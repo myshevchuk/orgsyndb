@@ -134,11 +134,11 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         strong=("product", "priority"), capped="product"),
     MainList(
         "substance", "/lab/registry/",
-        ("name", "key", "short_name", "group", "classes", "formula",
-         "molar_mass", "article"),
+        ("name", "short_name", "group", "classes", "formula",
+         "molar_mass"),
         "name", "substance-list-view",
         _under("/lab/registry/substances/", "detail/"),
-        "substance-count", strong=("name", "article"), capped="name"),
+        "substance-count", strong=("name", "formula"), capped="name"),
 )}
 
 BY_PATH = {spec.path: spec for spec in MAIN_LISTS.values()}

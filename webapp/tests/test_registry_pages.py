@@ -16,10 +16,15 @@ from .registry_support import (REGISTRY, VOCABULARIES, RegistryCase,
 from .structure_support import ETHANOL
 from .widget_support import kv, widget, widget_grid
 
-COLUMNS_DE = ["Name", "Schlüssel", "Kurzname", "Bestandsgruppe",
-              "Stoffklassen", "Summenformel", "Molmasse", "Artikelnr."]
-COLUMNS_EN = ["Name", "Key", "Short name", "Inventory group",
-              "Chemical classes", "Formula", "Molar mass", "Article no."]
+COLUMNS_DE = ["Name", "Kurzname", "Bestandsgruppe", "Stoffklassen",
+              "Summenformel", "Molmasse"]
+COLUMNS_EN = ["Name", "Short name", "Inventory group", "Chemical classes",
+              "Formula", "Molar mass"]
+
+
+def key_of(row: Any) -> str:
+    """The key of the substance a list row's name links to."""
+    return row["Name"].find("a").get("href").rstrip("/").split("/")[-1]
 
 
 def hrefs(root: Any) -> list[str]:
@@ -60,20 +65,20 @@ class ListTests(RegistryCase):
 
     def test_the_cells_of_a_substance(self) -> None:
         header, rows = table(self.get(REGISTRY))
-        row = next(r for r in rows if r["Schlüssel"].text()
-                   == "cinnamic-acid")
+        row = next(r for r in rows if key_of(r) == "cinnamic-acid")
         self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
         self.assertEqual(row["Kurzname"].text(), "ZS")
         self.assertIn("Endprodukte", row["Bestandsgruppe"].text())
         self.assertIn("Carbonsäuren", row["Stoffklassen"].text())
         self.assertEqual(row["Summenformel"].text(), "C9H8O2")
         self.assertRegex(row["Molmasse"].text(), r"148[,.]16")
-        self.assertEqual(row["Artikelnr."].text(), "CH-0012")
+        self.assertNotIn("Schlüssel", row)
+        self.assertNotIn("Artikelnr.", row)
 
     def test_the_name_links_to_the_substance(self) -> None:
         header, rows = table(self.get(REGISTRY))
         for row in rows:
-            key = row["Schlüssel"].text()
+            key = row["Name"].parent.get("data-item")
             with self.subTest(key=key):
                 self.assertEqual(
                     [a.get("href") for a in row["Name"].find_all("a")],
@@ -125,7 +130,7 @@ class SearchTests(RegistryCase):
 
     def found(self, query: str) -> list[str]:
         header, rows = table(self.get(f"{REGISTRY}?q={query}"))
-        return sorted(row["Schlüssel"].text() for row in rows)
+        return sorted(key_of(row) for row in rows)
 
     def test_the_search_field_is_labelled(self) -> None:
         search = self.get(REGISTRY).find("main").find("input", name="q")
@@ -562,14 +567,13 @@ class DemoRegistryPageTests(SeededCase):
     def test_substance_list_and_search(self) -> None:
         """Scenario: Substance list and search."""
         header, rows = table(self.get(f"{REGISTRY}?q=zimt"))
-        found = {row["Schlüssel"].text(): row for row in rows}
+        found = {key_of(row): row for row in rows}
         self.assertIn("cinnamic-acid", found)
         row = found["cinnamic-acid"]
         self.assertEqual(
             [a.get("href") for a in row["Name"].find_all("a")],
             ["/lab/registry/substances/cinnamic-acid/"])
         self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
-        self.assertEqual(row["Artikelnr."].text(), "CH-0012")
         from registry.models import Substance
         for key in found:
             with self.subTest(key=key):

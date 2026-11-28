@@ -28,13 +28,11 @@
 <tbody id="item-rows" data-refresh hx-target="#item-detail" hx-swap="outerHTML" hx-sync="#main:replace" hx-indicator="#item-detail">
 {% for found in substances %}<tr id="substance-row-{{ found.pk }}" data-item="{{ found.key }}" hx-get="/lab/registry/substances/{{ found.key }}/detail/" hx-trigger="item-select"{% if found == detail_substance %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{{ found.shown_name }}">{% substance found %}</td>
-<td>{{ found.key }}</td>
 <td>{{ found.short_name }}</td>
 <td>{{ found.group.shown_label }}</td>
 <td>{% for term in found.chemical_classes.all %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-<td>{{ found.formula }}</td>
+<td class="col-strong">{{ found.formula }}</td>
 <td class="number">{% if found.mw is not None %}{{ found.mw|decimal }}{% endif %}</td>
-<td class="col-strong">{{ found.article_number|default_if_none:"" }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

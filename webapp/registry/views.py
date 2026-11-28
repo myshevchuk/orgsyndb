@@ -36,8 +36,6 @@ SUBSTANCE_SPLIT_COOKIE = "substance-list-split"
 SUBSTANCE_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("name", gettext_lazy("Name"),
                lambda s: sort_value(s.shown_name)),
-    SortColumn("key", gettext_lazy("Key"),
-               lambda s: sort_value(s.key)),
     SortColumn("short_name", gettext_lazy("Short name"),
                lambda s: sort_value(s.short_name)),
     SortColumn("group", gettext_lazy("Inventory group"),
@@ -49,13 +47,11 @@ SUBSTANCE_COLUMNS: tuple[SortColumn, ...] = (
                lambda s: sort_value(s.formula)),
     SortColumn("molar_mass", gettext_lazy("Molar mass"),
                lambda s: sort_value(s.mw)),
-    SortColumn("article", gettext_lazy("Article no."),
-               lambda s: sort_value(s.article_number)),
 )
 SUBSTANCE_CLASSES = {
     "name": "col-strong col-name",
     "molar_mass": "number",
-    "article": "col-strong",
+    "formula": "col-strong",
 }
 # The vocabularies by the names of their pages, each with its model and
 # its heading.

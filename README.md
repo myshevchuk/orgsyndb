@@ -2367,8 +2367,9 @@ Search by key, English or German name, short name or CAS number, the
 chemical registry identifier. To narrow the list, choose an
 **Inventory group** (**Bestandsgruppe**) or a **Chemical class**
 (**Stoffklasse**); each choice also takes the terms filed under it. The
-list shows substances in name order, with their inventory group, chemical
-classes, formula, molar mass and article number.
+list shows substances in name order, with their short name, inventory
+group, chemical classes, formula and molar mass. The key and article
+number appear in the details and on the substance's page.
 Open a substance's name to see its full record, its structure image when
 it has a molfile, containers, batches and tasks. **Chargen** (**Batches**)
 lists batches newest first, links to their records and shows the amount

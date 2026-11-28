@@ -451,7 +451,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
                     )
 
     def test_the_header_links_update_the_list_in_place(self) -> None:
-        self.assert_live_header_links(REGISTRY_URL, "substance-count", 8)
+        self.assert_live_header_links(REGISTRY_URL, "substance-count", 6)
 
     def test_htmx_get_history_restore_and_plain_get(self) -> None:
         self.assert_complete_page_variants(

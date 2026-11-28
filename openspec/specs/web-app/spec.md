@@ -366,7 +366,7 @@ The lists of this table SHALL be the lab's main lists:
 | vessel list | `/lab/inventory/vessels/` | `vessel`, `name`, `kind`, `batch`, `source`, `amount`, `location`, `date` | `name` ascending | `/lab/inventory/vessels/<id>/detail/` | `vessel-list-view` |
 | planning list | `/lab/planning/` | `article`, `runway`, `synthesis`, `start`, `priority`, `tasks`, (`actions`) | `start` ascending | `/lab/planning/<article number>/detail/` | `planning-list-view` |
 | task list | `/lab/tasks/` | `number`, `product`, `priority`, `assignee`, `started`, `ended`, `progress`, `batch`, `report`, `qc`, `state` | `priority` ascending | `/lab/tasks/<number>/detail/` | `task-list-view` |
-| substance list | `/lab/registry/` | `name`, `key`, `short_name`, `group`, `classes`, `formula`, `molar_mass`, `article` | `name` ascending | `/lab/registry/substances/<key>/detail/` | `substance-list-view` |
+| substance list | `/lab/registry/` | `name`, `short_name`, `group`, `classes`, `formula`, `molar_mass` | `name` ascending | `/lab/registry/substances/<key>/detail/` | `substance-list-view` |
 
 The keys name a list's columns in the order its spec states them. A key in parentheses names a column that does not sort.
 
