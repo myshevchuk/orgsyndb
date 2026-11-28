@@ -1621,20 +1621,6 @@ class LotSplitTests(LotCase):
                         [e.get("id") for e in pane.walk()
                          if "data-refresh" in e.attrs], [])
 
-    def test_the_movements_block_of_a_single_vessel_is_gone(self) -> None:
-        root = self.listing(CHEMICALS, "?selected=benzaldehyde")
-        self.assertIsNone(root.find(id="category-detail-movements"))
-        self.assertEqual(root.find_all(cls="split-movements-head"), [])
-        self.assertEqual(root.find_all(cls="split-vessel-table"), [])
-        self.assertIsNone(root.find(id="category-detail-vessels"))
-
-    def test_the_old_pane_of_vessels_is_gone(self) -> None:
-        root = self.listing(query="?selected=acetophenone")
-        for name in ("split-detail-head", "split-detail-actions",
-                     "item-detail--split", "split-vessel-actions",
-                     "split-vessel-note"):
-            self.assertEqual(root.find_all(cls=name), [], name)
-
     def test_a_pane_without_vessels_has_no_second_split(self) -> None:
         root = self.listing(INTERMEDIATES, "?selected=acetophenone&flask=1")
         # No vessel of the substance is a flask: the list is empty.

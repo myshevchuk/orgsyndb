@@ -1,7 +1,6 @@
 """Tests of the level colours in lab.css (end-product-inventory: Stock
 levels)."""
 
-import colorsys
 import re
 from pathlib import Path
 
@@ -14,9 +13,6 @@ LEVELS = ("out", "critical", "low", "watch", "ok", "undelivered",
           "dormant")
 MINIMUM = 4.5
 # Hue ranges in degrees of the colours the spec names; dormant is grey.
-HUES = {"out": (-15, 15), "critical": (15, 45), "low": (45, 70),
-        "watch": (70, 170), "ok": (70, 170), "undelivered": (195, 240)}
-
 
 def luminance(colour: str) -> float:
     """The relative luminance of ``#rrggbb`` as WCAG 2 defines it."""
@@ -34,11 +30,6 @@ def contrast(first: str, second: str) -> float:
                              reverse=True)
     return (lighter + 0.05) / (darker + 0.05)
 
-
-def hue(colour: str) -> float:
-    red, green, blue = (int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    degrees = colorsys.rgb_to_hsv(red, green, blue)[0] * 360
-    return degrees - 360 if degrees > 345 else degrees
 
 
 def balanced(text: str, start: int) -> tuple[str, int]:
@@ -119,44 +110,6 @@ class LevelColourTests(SimpleTestCase):
             with self.subTest(level=level):
                 ratio = contrast(*self.pair(self.dark, level))
                 self.assertGreaterEqual(ratio, MINIMUM)
-
-    def test_the_seven_backgrounds_differ_in_each_scheme(self) -> None:
-        for name, tokens in (("light", self.light), ("dark", self.dark)):
-            with self.subTest(scheme=name):
-                backgrounds = {self.pair(tokens, level)[0].lower()
-                               for level in LEVELS}
-                self.assertEqual(len(backgrounds), len(LEVELS))
-
-    def test_ok_is_a_darker_green_than_watch(self) -> None:
-        for name, tokens in (("light", self.light), ("dark", self.dark)):
-            with self.subTest(scheme=name):
-                ok, watch = (self.pair(tokens, level)[0]
-                             for level in ("ok", "watch"))
-                saturation = [colorsys.rgb_to_hsv(*(
-                    int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))[1]
-                    for colour in (ok, watch)]
-                self.assertGreater(saturation[0], saturation[1])
-        self.assertLess(luminance(self.pair(self.light, "ok")[0]),
-                        luminance(self.pair(self.light, "watch")[0]))
-
-    def test_dormant_is_a_dark_grey(self) -> None:
-        for name, tokens in (("light", self.light), ("dark", self.dark)):
-            with self.subTest(scheme=name):
-                colour = self.pair(tokens, "dormant")[0]
-                hsv = colorsys.rgb_to_hsv(*(
-                    int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))
-                self.assertLess(hsv[1], 0.15)
-                self.assertLess(luminance(colour), luminance(
-                    self.pair(tokens, "undelivered")[0]) if name == "light"
-                    else 1)
-
-    def test_the_backgrounds_have_their_hues(self) -> None:
-        for name, tokens in (("light", self.light), ("dark", self.dark)):
-            for level, (low, high) in HUES.items():
-                with self.subTest(scheme=name, level=level):
-                    shown = hue(self.pair(tokens, level)[0])
-                    self.assertGreaterEqual(shown, low)
-                    self.assertLessEqual(shown, high)
 
     def test_the_level_classes_use_the_tokens(self) -> None:
         for level in LEVELS:

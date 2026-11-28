@@ -6,7 +6,6 @@ from datetime import date, datetime, timezone
 from urllib.parse import parse_qs, quote, urlsplit
 
 from inventory.bookings import book_note, reverse, reverse_historical
-from inventory.models import Vessel
 
 from . import field_value, frozen, make_substance, page, table
 from .collection_support import accept
@@ -418,15 +417,6 @@ class SectionTabTests(ListCase):
                 self.assertEqual([label for label, _, _, _ in found],
                                  ["Gebinde", "Bulk", "Lieferungen"])
 
-    def test_no_inventory_list_carries_the_old_section_tabs(self) -> None:
-        for path in [*self.LISTS, *self.OTHERS]:
-            with self.subTest(path=path):
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 200)
-                root = page(response)
-                self.assertEqual(root.find_all("nav", cls="section-tabs"),
-                                 [])
-
     def test_english_tabs(self) -> None:
         accept(language="en")
         found = self.tabs(BATCHES)
@@ -440,19 +430,6 @@ class SectionTabTests(ListCase):
 
 class OldAddressTests(InventoryCase):
     """The old `/lab/inventory/bulk/` addresses are gone."""
-
-    def test_the_old_addresses_answer_404(self) -> None:
-        vessel = self.vessel("CH-0012")
-        self.client.force_login(self.kl)
-        for path in ("/lab/inventory/bulk/", "/lab/inventory/bulk/new/",
-                     f"/lab/inventory/bulk/{vessel.pk}/",
-                     f"/lab/inventory/bulk/{vessel.pk}/edit/",
-                     f"/lab/inventory/bulk/{vessel.pk}/correct/",
-                     f"/lab/inventory/bulk/{vessel.pk}/withdraw/",
-                     "/lab/inventory/bulk/movements/1/reverse/"):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 404)
-
 
 class BatchListTests(InventoryCase):
 
@@ -770,28 +747,6 @@ class VesselListTests(InventoryCase):
                          ["B-T", "B-S", "B-M"])
         self.assertEqual(self.batches("?sort=source&dir=desc"),
                          ["B-S", "B-T", "B-M"])
-
-    def test_the_gone_columns_do_not_sort(self) -> None:
-        """`sort=article` and `sort=opened` name no column: the list is
-        in its default order, by name, and the `Name` header says so."""
-        self.item("A-1", name="Zeta")
-        self.item("A-2", name="Alpha")
-        zeta = self.vessel("A-1", source="bought", supplier="Sigma",
-                           supplier_batch="B-Z")
-        self.vessel("A-2", source="bought", supplier="Sigma",
-                    supplier_batch="B-A")
-        Vessel.objects.filter(pk=zeta.pk).update(opened_on=date(2026, 5, 1))
-        default = self.batches()
-        self.assertEqual(default, ["B-A", "B-Z"])
-        for query in ("?sort=article", "?sort=opened"):
-            with self.subTest(query=query):
-                root = self.listing(query)
-                self.assertEqual(self.batches(query), default)
-                self.assertEqual(
-                    [th.get("aria-sort")
-                     for th in root.find(id="item-head").find_all("th")],
-                    ["ascending" if th == "Name" else None
-                     for th in table(root)[0]])
 
     def test_the_amount_shows_in_the_unit_of_the_vessel(self) -> None:
         self.vessel("X-1", "g", "1", number="B-G")

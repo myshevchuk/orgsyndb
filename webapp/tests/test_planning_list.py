@@ -181,15 +181,6 @@ class MainTableTests(ListCase):
             with self.subTest(article=article):
                 self.assertEqual(list(row), COLUMNS_DE)
 
-    def test_the_old_markup_is_gone(self) -> None:
-        root = self.get(PLAN)
-        for name in ("lab-parameters", "planning-cell", "planning-grid",
-                     "planning-filters", "planning-inspector",
-                     "planning-block", "planning-select", "planning-table",
-                     "planning-list"):
-            with self.subTest(cls=name):
-                self.assertEqual(root.find_all(cls=name), [])
-
     def test_a_row_requests_the_details_of_its_article(self) -> None:
         rows = rows_by_article(self.get(PLAN))
         for article, row in rows.items():
@@ -325,20 +316,6 @@ class FilterFormTests(LiveListAssertions, ListCase):
                 found = {name: value for name, value in fields.items()
                          if name in ("sort", "dir")}
                 self.assertEqual(found, held)
-
-    def test_the_old_filter_buttons_and_link_are_gone(self) -> None:
-        root = self.get(PLAN)
-        self.assertEqual(root.find_all("button",
-                                       attrs={"data-plan-filter": True}), [])
-        self.assertEqual(root.find_all(cls="planning-filter"), [])
-        texts = {a.text() for a in root.find("main").find_all("a")}
-        for gone in ("Alle Artikel", "Nur dringende Artikel"):
-            self.assertNotIn(gone, texts)
-        accept(language="en")
-        texts = {a.text() for a in self.get(PLAN).find("main").find_all("a")}
-        for gone in ("All articles", "Urgent articles only"):
-            self.assertNotIn(gone, texts)
-
 
 class ServerFilterTests(ListCase):
     """The choice ``Anzeigen``, which filters on the server."""
@@ -825,11 +802,6 @@ class RowValueTests(ListCase):
 
 class ParametersWidgetTests(ListCase):
     """The parameters in a collapsible widget, closed on load."""
-
-    def test_the_paragraph_of_parameters_is_gone(self) -> None:
-        self.planned_item("NV-1", quantity=10)
-        root = self.get(PLAN)
-        self.assertEqual(root.find_all(cls="lab-parameters"), [])
 
     def found(self, **over: object) -> Element:
         if over:

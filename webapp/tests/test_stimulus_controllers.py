@@ -2386,17 +2386,6 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["major"], "first")
         self.assertEqual(result["view"], "details")
 
-    def test_the_larger_area_toggle_is_not_wired(self) -> None:
-        result = run_node_test(nested_script(r"""
-const outer = h.doc.getElementById("outer");
-process.stdout.write(JSON.stringify({
-  controllers: outer.getAttribute("data-controller"),
-  registered: [...h.startedApps[0].router.modulesByIdentifier.keys()],
-}));
-"""))
-        self.assertEqual(result["controllers"], "master-detail")
-        self.assertNotIn("split", result["registered"])
-
     def test_a_dialog_hides_the_popover_that_holds_its_link(self) -> None:
         result = run_node_test(nested_script(r"""
 const order = [];

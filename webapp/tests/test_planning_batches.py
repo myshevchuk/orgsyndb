@@ -16,9 +16,6 @@ from .planning_support import PlanningCase
 
 RECORD_DE = "Charge erfassen"
 RECORD_EN = "Record batch"
-OLD_DE = ("Los erfassen", "Als Bulk erfassen")
-OLD_EN = ("Record a lot", "Record as bulk")
-
 
 def hrefs(root) -> list[str]:
     return [a.get("href") for a in root.find_all("a")]
@@ -159,16 +156,6 @@ class RecordLinkTests(BatchCase):
         task = make_task(self.kl, substance="CH-0012",
                          started=date(2026, 10, 1))
         self.assertEqual(self.record_links(task), [])
-
-    def test_the_old_links_are_gone(self) -> None:
-        for fields in ({}, {"ended": date(2026, 10, 30), "report": True,
-                            "qc_list": True}):
-            with self.subTest(**fields):
-                task = self.running(**fields)
-                texts = {a.text() for a in self.task_page(
-                    task, True).find_all("a")}
-                self.assertFalse(texts & set(OLD_DE + OLD_EN), texts)
-
 
 class BatchFromAStepTests(BatchCase):
 

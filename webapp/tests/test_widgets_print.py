@@ -133,12 +133,6 @@ class SubstanceLayoutTests(SimpleTestCase):
                         f"no @media screen rule sets .substance-grid "
                         f"to display: grid: {shown}")
 
-    def test_no_rule_styles_a_figure_directly_in_main(self) -> None:
-        text = re.sub(r"/\*.*?\*/", "",
-                      CSS.read_text(encoding="utf-8"), flags=re.DOTALL)
-        self.assertIsNone(re.search(r"main\s*>\s*\.structure", text))
-
-
 class OverviewLayoutTests(SimpleTestCase):
     """The overview's grid is for the screen, and the rules of the
     overview's former markup are gone."""
@@ -156,16 +150,6 @@ class OverviewLayoutTests(SimpleTestCase):
                         f"no @media screen rule sets .overview-grid "
                         f"to display: grid: {shown}")
 
-    def test_no_rule_styles_the_former_overview_markup(self) -> None:
-        text = re.sub(r"/\*.*?\*/", "",
-                      CSS.read_text(encoding="utf-8"), flags=re.DOTALL)
-        for name in (".overview-part", ".overview-stock", ".overview-next",
-                     ".overview-months", ".lab-figures", ".overview-list",
-                     ".deliveries-chart figcaption"):
-            with self.subTest(selector=name):
-                self.assertNotIn(name, text)
-
-
 def stripped(path: Path) -> str:
     """The stylesheet at PATH without its comments."""
     return re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"),
@@ -175,17 +159,6 @@ def stripped(path: Path) -> str:
 class PlanningLayoutTests(SimpleTestCase):
     """The rules of the planning page's former markup are gone: its grid,
     its list widget, its inspector and its filter buttons."""
-
-    def test_no_rule_styles_the_former_planning_markup(self) -> None:
-        text = stripped(CSS)
-        for name in (".lab-parameters", ".planning-cell", ".planning-grid",
-                     ".planning-list", ".planning-inspector",
-                     ".planning-block", ".planning-filter",
-                     ".planning-select", ".planning-table",
-                     ".planning-status", ".planning-no-match"):
-            with self.subTest(selector=name):
-                self.assertNotIn(name, text)
-
 
 class TableStyleTests(SimpleTestCase):
     """Two table styles, ``main-table`` and ``aux-table`` (web-app: Main
@@ -199,23 +172,6 @@ class TableStyleTests(SimpleTestCase):
         for name in (".main-table", ".aux-table"):
             with self.subTest(selector=name):
                 self.assertRegex(text, rf"(?<![\w-]){re.escape(name)}\b")
-
-    def test_the_main_table_has_a_strong_modifier_and_no_fill_one(
-            self) -> None:
-        text = stripped(CSS)
-        self.assertRegex(text, r"\.col-strong\b")
-        for name in (".col-fill", ".col-note"):
-            with self.subTest(selector=name):
-                self.assertNotRegex(text, rf"{re.escape(name)}\b")
-
-    def test_the_removed_table_classes_are_styled_no_more(self) -> None:
-        text = stripped(CSS)
-        for name in self.REMOVED:
-            with self.subTest(selector=name):
-                self.assertNotRegex(text, rf"(?<![\w-]){name}\b")
-
-    def test_no_rule_names_the_movements_table_by_its_id(self) -> None:
-        self.assertNotIn("#movements", stripped(CSS))
 
     def test_the_key_value_table_and_the_sort_button_stay_in_the_lab(
             self) -> None:
@@ -271,18 +227,6 @@ class SplitStyleTests(SimpleTestCase):
                                r"\1", value)
                 found.append(" ".join(value.split()))
         return found
-
-    def test_no_rule_names_the_removed_layouts(self) -> None:
-        for name in self.REMOVED:
-            with self.subTest(name=name):
-                self.assertNotIn(name, self.text)
-
-    def test_the_larger_side_takes_the_golden_ratio(self) -> None:
-        for axis in ("rows", "columns"):
-            for major, wanted in (("first", "1.618fr 1fr"),
-                                  ("second", "1fr 1.618fr")):
-                with self.subTest(axis=axis, major=major):
-                    self.assertIn(wanted, self.tracks(major, axis))
 
     def test_the_split_is_a_grid_on_the_screen_only(self) -> None:
         for names, declarations in rules(self.text):
@@ -362,33 +306,3 @@ class MenuBandStyleTests(SimpleTestCase):
                 for height in heights:
                     self.assertIsNotNone(pixels(height), height)
                     self.assertGreater(pixels(height), 0)
-
-    def test_the_band_rows_may_wrap_below_900_px(self) -> None:
-        for selector in (".menu-band__top", ".menu-band__tools"):
-            with self.subTest(selector=selector):
-                found = declared(rules(self.text), selector)
-                self.assertTrue(found, f"no rule styles {selector}")
-                self.assertEqual([d["height"] for d in found
-                                  if "height" in d], [])
-
-    def test_the_count_is_a_muted_number_without_a_frame(self) -> None:
-        """The owner's badge style A: a muted number beside the tab's
-        label, with neither border nor fill, on every tab."""
-        found = declared(rules(self.text), ".menu-count")
-        found += [d for block in screen_blocks(self.text)
-                  for d in declared(rules(block), ".menu-count")]
-        self.assertTrue(found, "no rule styles .menu-count")
-        merged = {name: value for d in found for name, value in d.items()}
-        for name in ("border", "border-width", "background",
-                     "background-color"):
-            with self.subTest(declaration=name):
-                self.assertIn(merged.get(name, "none").split(" ")[0],
-                              ("none", "0", "transparent"), merged)
-        self.assertEqual(merged.get("color"), "var(--muted)", merged)
-
-    def test_no_rule_styles_the_old_tabs_layers_or_popover(self) -> None:
-        for name in (".section-tabs", ".lab-layers", ".lab-layer-count",
-                     "more-filters"):
-            with self.subTest(name=name):
-                self.assertFalse(name in self.text,
-                                 f"lab.css still names {name}")

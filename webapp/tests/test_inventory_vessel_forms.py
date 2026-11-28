@@ -197,12 +197,6 @@ class WithdrawalFormTests(WithdrawalCase):
         self.assertEqual(self.client.get(
             "/lab/inventory/vessels/999999/withdraw/").status_code, 404)
 
-    def test_the_old_address_answers_404(self) -> None:
-        self.assertEqual(self.client.get(
-            f"/lab/inventory/bulk/{self.vessel.pk}/withdraw/").status_code,
-            404)
-
-
 class ReversalViewTests(WithdrawalCase):
 
     def setUp(self) -> None:

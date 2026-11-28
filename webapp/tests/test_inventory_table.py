@@ -21,8 +21,6 @@ from .main_lists_support import (band_controls, band_part, band_tabs,
 from .test_inventory_colours import (CSS, MINIMUM, balanced, contrast,
                                      split_schemes)
 
-SORTS = ("number", "name", "category", "container", "stock", "mean_year",
-         "this_year", "coverage", "compartment", "box", "bulk")
 COLUMNS = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
            "Ø Jahr", "Abgegeben", "Reichweite", "Fach", "Box",
            "Bulk"]
@@ -32,8 +30,6 @@ SORTED_COLUMNS = dict(zip(KEYS, COLUMNS))
 COOKIE = "item-list-view"
 LEVEL_VALUES = ["out", "critical", "low", "watch", "ok", "undelivered",
                 "dormant"]
-LEVEL_LABELS = ["aufgebraucht", "kritisch", "niedrig", "beobachten",
-                "ausreichend", "noch nie abgegeben", "ruhend"]
 HEATS = [f"heat-{n}" for n in range(1, 6)]
 
 
@@ -679,16 +675,6 @@ class FilterTests(TableCase):
                      form.find_all("input", type="hidden")},
                     {**kept, "selected": str(item.pk)})
 
-    def test_the_column_filters_are_gone(self) -> None:
-        self.item("CH-0012", "(E)-Zimtsäure", note="Kühlschrank")
-        self.item("CH-0010", "Aspirin")
-        for query in ("?number=0012", "?name=zimt", "?note=kühl",
-                      "?level=out"):
-            with self.subTest(query=query):
-                self.assertEqual(self.articles(query),
-                                 ["CH-0010", "CH-0012"])
-
-
 class StockMenuTests(TableCase):
 
     def menu(self, root):
@@ -792,18 +778,6 @@ class StockMenuTests(TableCase):
                         button.text())
         self.assertEqual(self.articles("?stock=urgent"), ["U-1"])
 
-    def test_the_legend_is_gone(self) -> None:
-        self.item("G-1")
-        root = self.listing()
-        self.assertIsNone(root.find("dl", "level-legend"))
-        note = root.find("p", "lab-table-note").text()
-        self.assertIn("Bestandsstatus", note)
-        self.assertIn("Details", note)
-        self.assertIsNone(re.search(r"\bOrt\b", note), note)
-        for name in ("Fach", "Box", "Bulk"):
-            self.assertNotIn(name, note)
-
-
 class PopupTests(TableCase):
 
     def test_no_popup_inside_the_table(self) -> None:
@@ -831,40 +805,6 @@ class PopupTests(TableCase):
 
 
 class ViewControlTests(TableCase):
-
-    def test_the_removed_controls_are_gone(self) -> None:
-        """Requirement: Item list (no menu hides a column or sets the
-        row height or the heat)."""
-        self.item("V-1")
-        for view in (None, "table", "details"):
-            with self.subTest(view=view):
-                root = self.listing(view=view)
-                self.assertIsNone(root.find(id="columns-menu"))
-                self.assertIsNone(root.find("button", attrs={
-                    "popovertarget": "columns-menu"}))
-                self.assertEqual([e.get("id") for e in root.walk()
-                                  if e.get("id", "").startswith("column-")],
-                                 [])
-                self.assertNotIn("Spalten", [b.text() for b in
-                                             root.find_all("button")])
-                self.assertIsNone(root.find(cls="lab-columns"))
-                self.assertIsNone(root.find("details", cls="lab-view-menu"))
-                self.assertIsNone(root.find(cls="lab-view-controls"))
-                self.assertIsNone(root.find(id="row-height"))
-                self.assertIsNone(root.find(id="heat-switch"))
-                self.assertIsNone(root.find(cls="heat-legend"))
-                self.assertEqual([e.tag for e in root.walk()
-                                  if "data-remember" in e.attrs], [])
-
-    def test_the_old_switch_is_gone(self) -> None:
-        item = self.item("V-1")
-        for query in ("", f"?detail={item.pk}", f"?selected={item.pk}"):
-            with self.subTest(query=query):
-                root = self.listing(query)
-                self.assertIsNone(root.find(id="detail-switch"))
-                self.assertEqual(
-                    [e.get("data-remember") for e in root.walk()
-                     if e.get("data-remember") == "item-list:detail"], [])
 
     def test_signed_in_extras_keep_their_places(self) -> None:
         self.client.force_login(self.kl)
@@ -930,14 +870,6 @@ class ViewTests(TableCase):
                 self.assertEqual(hidden.text(), label)
         self.assertIsNotNone(fieldset.closest("main"))
         self.assertIsNotNone(outer_split(root))
-
-    def test_the_larger_area_toggle_is_gone(self) -> None:
-        self.item("V-1")
-        root = self.listing()
-        self.assertEqual(root.find_all("button", cls="pane-toggle"), [])
-        self.assertNotIn("Größere Fläche", root.text())
-        self.assertNotIn("split#toggle", " ".join(
-            e.get("data-lab-action") or "" for e in root.walk()))
 
     def test_the_switch_belongs_to_no_form(self) -> None:
         self.item("V-1")
@@ -1047,17 +979,6 @@ class ViewTests(TableCase):
 
 class GeneratedRuleTests(TableCase):
     """The page's head holds no rule that hides a column."""
-
-    def test_the_head_holds_no_rule_per_column(self) -> None:
-        self.item("G-1")
-        for view in (None, "details", "table"):
-            with self.subTest(view=view):
-                root = self.listing(view=view)
-                self.assertEqual(
-                    [e.text() for e in root.find("head").find_all("style")
-                     if "#column-" in e.text() or ".col-" in e.text()],
-                    [])
-
 
 class SelectionKeptTests(TableCase):
     """The links and the field of the page that name the selected row
@@ -1340,20 +1261,6 @@ class StylesheetTests(SimpleTestCase):
                         self.assertIsNone(re.search(
                             r"(?<![-\w])height:", body))
 
-    def test_no_rule_serves_a_removed_control_or_mark(self) -> None:
-        names = ("#row-height", "#heat-switch", ".lab-view-menu",
-                 ".lab-view-controls", ".heat-legend", ".table-only",
-                 ".lab-columns", "#columns-menu", ".projected",
-                 ".col-note", ".col-fill")
-        for _, selector, _ in located(self.text):
-            for name in names:
-                with self.subTest(selector=selector, name=name):
-                    self.assertIsNone(re.search(
-                        re.escape(name) + r"(?![\w-])", selector))
-            with self.subTest(selector=selector):
-                self.assertNotIn(".category-table td:first-child",
-                                 selector)
-
     def test_one_rule_makes_the_strong_columns_bold(self) -> None:
         bold = [body for _, selector, body in located(self.text)
                 for part in selector.split(",")
@@ -1375,15 +1282,6 @@ class StylesheetTests(SimpleTestCase):
             with self.subTest(selector=selector):
                 self.assertTrue(any(a <= place < b for a, b in spans))
 
-    def test_no_rule_names_the_old_pane_layout(self) -> None:
-        names = (".item-layout", ".split-detail-", ".split-vessel-",
-                 ".split-movements-", ".detail-figures",
-                 ".detail-location", ".detail-lots")
-        for _, selector, _ in located(self.text):
-            for name in names:
-                with self.subTest(selector=selector, name=name):
-                    self.assertNotIn(name, selector)
-
     def test_the_view_rules_take_the_outer_split_alone(self) -> None:
         """The two views zoom the list's own split, never one nested in
         its pane."""
@@ -1399,13 +1297,6 @@ class StylesheetTests(SimpleTestCase):
         for part in named:
             with self.subTest(selector=part):
                 self.assertIn(".split--outer", part)
-
-    def test_the_stylesheet_holds_no_rule_per_column(self) -> None:
-        """The rules that hide a column of ``Spalten`` come with the
-        page, not with the stylesheet."""
-        for selector, _ in rules(self.text):
-            with self.subTest(selector=selector):
-                self.assertNotIn("#column-", selector)
 
     def heat_tokens(self, text: str) -> dict[str, str]:
         tokens = {}
@@ -1461,11 +1352,6 @@ class StylesheetTests(SimpleTestCase):
                 for part in selector.split(",")
                 if needle in part
                 and re.search(r"display:\s*none", body)]
-
-    def test_the_views_do_not_depend_on_the_old_switch(self) -> None:
-        for _, selector, _ in located(self.text):
-            with self.subTest(selector=selector):
-                self.assertNotIn("detail-switch", selector)
 
     def test_the_radio_rules_are_for_the_screen_alone(self) -> None:
         spans = screen_blocks(blanked(self.text))

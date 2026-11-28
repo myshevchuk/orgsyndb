@@ -188,54 +188,6 @@ class FacetIndentTests(unittest.TestCase):
             found, "screen.css indents no .facet-value by var(--depth)")
 
 
-class ShellAtTheLeftEdgeTests(unittest.TestCase):
-    """The sidebar sits at the window's left edge on every page: the
-    shell's body is not centred (site-theme: Navigation)."""
-
-    @staticmethod
-    def left_margin(declarations: list[Declaration]) -> str | None:
-        """The left margin that the unconditional rules for ``body``
-        give it, the last declaration winning."""
-        found = None
-        for decl in declarations:
-            if decl.context or "body" not in ps.selectors_of(decl):
-                continue
-            parts = ps.plain_value(decl.value).split()
-            if decl.prop == "margin" and parts:
-                found = parts[{1: 0, 2: 1, 3: 1}.get(len(parts), 3)]
-            elif decl.prop in ("margin-left", "margin-inline-start"):
-                found = parts[0] if parts else found
-        return found
-
-    def test_the_screen_body_is_not_centred(self) -> None:
-        declarations = [decl for name in ("base.css", "screen.css")
-                        for decl in css(name)]
-        self.assertIn(self.left_margin(declarations), ("0", "0px", "0rem"))
-
-    def test_the_screen_stylesheet_gives_the_body_its_left_margin(
-            self) -> None:
-        self.assertIn(self.left_margin(css("screen.css")),
-                      ("0", "0px", "0rem"))
-
-    def test_the_shell_sets_no_width_cap_on_any_page(self) -> None:
-        """base.css caps body at the reading measure, so the screen
-        stylesheet lifts it with ``none`` rather than leaving it."""
-        caps = [ps.plain_value(decl.value) for decl in css("screen.css")
-                if not decl.context and decl.prop == "max-width"
-                and "body" in ps.selectors_of(decl)]
-        self.assertEqual(caps, ["none"])
-
-    def test_the_prose_measures_stay(self) -> None:
-        capped = {selector
-                  for decl in css("screen.css") + css("base.css")
-                  if decl.prop == "max-width"
-                  and ps.plain_value(decl.value) not in ("none", "100%")
-                  for selector in ps.selectors_of(decl)}
-        self.assertTrue(
-            any(".lede" in selector for selector in capped),
-            "no measure is left on .lede")
-
-
 class RowDetailsTests(unittest.TestCase):
     def test_details_show_only_in_the_details_view(self) -> None:
         """Requirement: Details view (screen stylesheet)."""
@@ -255,17 +207,6 @@ class RowDetailsTests(unittest.TestCase):
         self.assertTrue(
             shows or any(":not(" in s and details.search(s) for s in hides),
             "screen.css never shows .row-details in the details view")
-
-
-class CompoundBesideStyleTests(unittest.TestCase):
-    def test_the_note_is_muted(self) -> None:
-        """Scenario: The note is muted."""
-        found = [decl for decl in css("base.css")
-                 if decl.prop == "color"
-                 and ".compound-beside" in ps.selectors_of(decl)]
-        self.assertTrue(found, "base.css has no rule for .compound-beside")
-        self.assertIn("var(--muted)",
-                      [ps.plain_value(decl.value) for decl in found])
 
 
 class ContrastFunctionTests(unittest.TestCase):

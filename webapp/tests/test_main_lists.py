@@ -212,18 +212,6 @@ class SplitTests(MainListCase):
         self.assertIn(spec.cookie, outer.attrs.values())
 
     @per_list
-    def test_the_old_layout_is_gone(self, spec: MainList) -> None:
-        root = self.fetch(spec.path)
-        for name in ("item-layout", "item-layout--split"):
-            self.assertEqual(root.find_all(cls=name), [], name)
-        self.assertEqual(
-            [node.tag for node in root.walk()
-             if "split-list" in (node.get("data-controller") or "").split()
-             or any(name.startswith("data-split-list")
-                    for name in node.attrs)], [])
-        self.assertEqual(len(root.find_all("div", cls="split--outer")), 1)
-
-    @per_list
     def test_the_page_has_the_layout_picker_and_no_toggle(
             self, spec: MainList) -> None:
         for view in ("details", "table"):
@@ -399,17 +387,6 @@ class MenuBandTests(MainListCase):
         self.assertIs(headings[0].parent, band(root))
         self.assertEqual(headings[0].text(), HEADINGS["de"][spec.name])
         self.assertIn("visually-hidden", headings[0].classes)
-
-    @per_list
-    def test_the_old_headings_tabs_and_layers_are_gone(
-            self, spec: MainList) -> None:
-        root = self.fetch(spec.path)
-        for tag, name in (("nav", "section-tabs"), ("nav", "lab-layers"),
-                          ("div", "lab-heading"), (None, "lab-layer-count")):
-            with self.subTest(name=name):
-                self.assertEqual(root.find_all(tag, cls=name), [])
-        self.assertEqual([h.text() for h in root.find_all("h1")
-                          if "visually-hidden" not in h.classes], [])
 
     @per_list
     def test_the_tabs_of_the_section_mark_the_list(

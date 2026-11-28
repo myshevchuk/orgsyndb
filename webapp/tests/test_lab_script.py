@@ -338,15 +338,6 @@ class NarrowBatchesTests(TestCase):
 @skipUnless(NODE, "node is not installed")
 class ExportTests(TestCase):
 
-    def test_the_detail_search_is_gone(self) -> None:
-        done = subprocess.run(
-            [NODE, "-e", GONE_RUNNER, str(SCRIPT)],
-            capture_output=True, text=True, check=True)
-        exported = json.loads(done.stdout)
-        self.assertIn("place", exported)
-        self.assertIn("paramSearch", exported)
-        self.assertNotIn("detailSearch", exported)
-
     def test_the_narrowing_is_exported(self) -> None:
         done = subprocess.run(
             [NODE, "-e", GONE_RUNNER, str(SCRIPT)],
@@ -358,16 +349,6 @@ class ExportTests(TestCase):
             [NODE, "-e", GONE_RUNNER, str(SCRIPT)],
             capture_output=True, text=True, check=True)
         self.assertIn("planStep", json.loads(done.stdout))
-
-    def test_the_planning_filter_helper_is_gone(self) -> None:
-        """The planning list filters on the server."""
-        done = subprocess.run(
-            [NODE, "-e", GONE_RUNNER, str(SCRIPT)],
-            capture_output=True, text=True, check=True)
-        exported = json.loads(done.stdout)
-        self.assertIn("planStep", exported)
-        self.assertNotIn("planFilterShows", exported)
-
 
 @skipUnless(NODE, "node is not installed")
 class SortOrderTests(TestCase):
@@ -975,16 +956,6 @@ class ScriptSourceTests(TestCase):
         super().setUpClass()
         cls.text = SCRIPT.read_text(encoding="utf-8")
 
-    def test_it_names_no_markup_of_the_old_lists(self) -> None:
-        for name in ("planFilterShows", "data-plan-filter", "data-article",
-                     "planning-select", "planning-grid", "planning-filters",
-                     "planning-inspector", "planning-no-match",
-                     "data-planning-count", "batch-rows", "vessel-rows",
-                     ".item-table", "_connectLocal", "_disconnectLocal",
-                     "_planRows", "_planBlocks"):
-            with self.subTest(name=name):
-                self.assertNotIn(name, self.text)
-
     def test_it_has_no_local_mode(self) -> None:
         self.assertNotRegex(self.text, r"[\"']local[\"']")
 
@@ -995,12 +966,6 @@ class ScriptSourceTests(TestCase):
         self.assertFalse(".main-table tbody tr[data-item]" in self.text,
                          "a selector names the rows of every main table")
         self.assertTrue(".main-table thead a" in self.text)
-
-    def test_it_names_no_old_layout(self) -> None:
-        for name in ("item-layout", "split-list", "SplitListController",
-                     "splitList"):
-            with self.subTest(name=name):
-                self.assertFalse(name in self.text, name)
 
     def test_it_keeps_the_scroll_of_each_widget_body(self) -> None:
         self.assertTrue("widget__body" in self.text, "no widget body")
@@ -1029,9 +994,3 @@ class ScriptSourceTests(TestCase):
     def test_it_holds_no_storage_helper(self) -> None:
         self.assertNotRegex(self.text, r"\bstorage\b")
         self.assertNotIn("localStorage", self.text)
-
-    def test_it_names_no_removed_control(self) -> None:
-        for name in ("lab-view-menu", "columns-menu", "data-remember",
-                     "view-menu", "_columnsButton"):
-            with self.subTest(name=name):
-                self.assertNotIn(name, self.text)

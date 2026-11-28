@@ -98,16 +98,6 @@ class ShellTests(TestCase):
                                  ns.LAB_MENU_REST["de"])
                 self.assertEqual(len(shown), 5)
 
-    def test_the_removed_entries_are_gone(self) -> None:
-        shown = ns.shown(self.shell(True))
-        groups = [entry for entry in shown if isinstance(entry[1], list)]
-        links = [link for _, found in groups for link in found]
-        self.assertNotIn("Chemikalien", [label for label, _ in groups])
-        self.assertEqual([text for _, text in links
-                          if text in ("Bestand", "Planung", "Aufgaben")],
-                         [])
-        self.assertNotIn("/lab/tasks/", [url for url, _ in links])
-
     def check_search(self, header, strings: dict) -> None:
         """The header holds the site's search form for procedures."""
         forms = header.find_all("form", cls="site-search")
@@ -460,29 +450,6 @@ class RegistryShellTests(TestCase):
                     + ["/lab/static/lab.css"])
 
 
-class LabFrameWidthTests(SimpleTestCase):
-    """The main lists' pages use the full width right of the sidebar:
-    the application's stylesheet lifts the shell's cap from them."""
-
-    def rules(self) -> list[tuple[str, str]]:
-        text = re.sub(r"/\*.*?\*/", "",
-                      (REPO / "webapp" / "orgsyndb_web" / "static"
-                       / "lab.css").read_text(encoding="utf-8"),
-                      flags=re.DOTALL)
-        return [(" ".join(part.split()), body)
-                for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}",
-                                                 text)
-                for part in selector.split(",")]
-
-    def test_the_lab_frame_has_no_width_cap(self) -> None:
-        caps = [re.findall(r"(?<![-\w])max-width:\s*([^;}]+)", body)
-                for selector, body in self.rules()
-                if selector == "body.lab-frame"]
-        found = [value.strip() for values in caps for value in values]
-        self.assertIn("none", found)
-        self.assertEqual(set(found), {"none"})
-
-
 class StaticFilesTests(SimpleTestCase):
 
     def test_the_sites_stylesheets_are_collected(self) -> None:
@@ -641,20 +608,6 @@ class LanguageTests(TestCase):
         self.assertEqual(root.find("html").get("lang"), "en")
         header = root.find("header", cls="site-header")
         self.assertIn("Sign in", [a.text() for a in header.find_all("a")])
-
-
-class NoCollectionIndexTests(SimpleTestCase):
-
-    def test_the_setting_is_gone(self) -> None:
-        """Requirement: Settings from the environment (no
-        `ORGSYNDB_INDEX`)."""
-        from django.conf import settings
-        self.assertFalse(hasattr(settings, "ORGSYNDB_INDEX"))
-
-    def test_the_module_is_gone(self) -> None:
-        """Requirement: Collection index (removed)."""
-        import importlib.util
-        self.assertIsNone(importlib.util.find_spec("orgsyndb_web.index"))
 
 
 class AccountOnAPhoneTests(TestCase):

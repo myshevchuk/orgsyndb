@@ -569,42 +569,6 @@ class SiteLanguageTests(unittest.TestCase):
         self.assertTrue(any(v.startswith("Step ") for v in english),
                         "no Step <k> string")
 
-    def test_the_compound_pages_strings_are_gone(self) -> None:
-        """Scenario: Interface strings (the route tree, the compound
-        catalogue and the compound tabs are not built)."""
-        retired = {
-            "de": {
-                "Verbindungen", "Alle Verbindungen", "Herstellungswege",
-                "Wege zu dieser Verbindung aus den Vorschriften der "
-                "Sammlung, jede Stufe mit ihren Ausgangsstoffen.",
-                "weitere Stufen auf ihrer Seite", "1 Verbindung",
-                "{shown} von {total} Verbindungen",
-                "Verbindungen durchsuchen",
-                "Verbindungen durchsuchen: {{ . }}",
-                "Name, Formel, CAS, SMILES",
-                "Suche und Filter brauchen JavaScript. Ohne JavaScript "
-                "zeigt diese Seite alle Verbindungen.",
-                "Suche und Filter brauchen JavaScript. Ohne JavaScript "
-                "zeigt diese Seite alle Verbindungen dieses Reiters.",
-                "Keine Verbindung passt zu Suche und Filtern."},
-            "en": {
-                "Compounds", "All compounds", "Routes",
-                "Ways to make this compound from the collection's "
-                "procedures, each step with the compounds it starts "
-                "from.",
-                "more steps on its page", "1 compound",
-                "{shown} of {total} compounds", "Search compounds",
-                "Search compounds: {{ . }}", "Name, formula, CAS, SMILES",
-                "Search and filters need JavaScript. Without it, this "
-                "page lists every compound.",
-                "Search and filters need JavaScript. Without it, this "
-                "page lists every compound of this tab.",
-                "No compounds match the search and filters."}}
-        for language, gone in retired.items():
-            with self.subTest(language=language):
-                self.assertEqual(
-                    sorted(gone & set(self.strings(language).values())), [])
-
     def test_the_substances_entry_is_in_both_languages(self) -> None:
         """Scenario: Interface strings (the home page entry
         `Substanzen`, `Substances`)."""

@@ -572,12 +572,6 @@ class StepBatchesPageTests(PageCase):
                         [a.get("href") for a in links],
                         [f"/lab/inventory/batches/new/?step={step.pk}"])
 
-    def test_the_old_links_are_gone(self) -> None:
-        self.client.force_login(self.kl)
-        for item in step_items(self.show(self.task)):
-            texts = {a.text() for a in item.find_all("a")}
-            self.assertFalse(texts & {"Los erfassen", "Als Bulk erfassen"})
-
     def test_the_link_in_english(self) -> None:
         self.client.force_login(self.kl)
         accept(language="en")

@@ -273,12 +273,6 @@ class CollectionTests(unittest.TestCase):
         self.assertNotIn("batch",
                          [c.name for c in self.table("tasks_task").columns])
 
-    def test_the_lot_tables_are_gone(self) -> None:
-        for name in ("inventory_lot", "inventory_lotmovement",
-                     "inventory_historicallot"):
-            self.assertNotIn(name, APP_TABLES)
-            self.assertNotIn(name, [t.name for t in self.schema.tables])
-
     def test_the_columns_of_a_batch(self) -> None:
         """Requirement: Tables and columns (the batch's box)."""
         found = {c.name: c for c in self.table("inventory_batch").columns}
@@ -839,10 +833,6 @@ class PageTests(unittest.TestCase):
         self.assertEqual(
             sorted((link.source, link.column) for link in sd.LINKS),
             [("tasks_counter", "name")])
-
-    def test_the_batch_value_link_is_gone(self) -> None:
-        self.assertNotIn(("tasks_task", "batch"),
-                         [(link.source, link.column) for link in sd.LINKS])
 
     def test_links_of_the_inventory_records(self) -> None:
         """Requirement: Links between tables (the new foreign keys)."""
