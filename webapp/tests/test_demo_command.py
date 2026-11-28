@@ -14,7 +14,7 @@ from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
                                  make_import, make_token, manifest, post,
                                  request_id)
 from .demo_support import (ACCOUNTS, DAY, lab_records, noon, opening, run,
-                           seed, task_counter)
+                           seed_once, task_counter)
 from .registry_support import demo_registry
 
 # An ID the demo collection does not use, for the procedures and issued IDs
@@ -136,7 +136,7 @@ class ReplaceTests(TestCase):
         from registry.models import Substance
         from tasks.models import Task
         from vocabulary.models import Group
-        seed(DAY)
+        seed_once(DAY)
         kl = make_user("kl", "KL9")
         make_task(kl, substance="CH-0012", note="added after seeding")
         make_substance("stray-substance")
@@ -164,7 +164,7 @@ class ReplaceTests(TestCase):
         entries)."""
         from journal.models import Entry, Notebook
         from .journal_support import entry_of
-        seed(DAY)
+        seed_once(DAY)
         written = Entry.objects.count()
         kl = make_user("kl", "KL9")
         stray = Notebook.objects.create(code="ZZ-1", user=kl)
@@ -181,7 +181,7 @@ class ReplaceTests(TestCase):
         self.assertFalse(Entry.objects.filter(number=990).exists())
 
     def test_replace_writes_the_same_counts_again(self) -> None:
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         with frozen(noon(DAY)):
             run("--replace")
@@ -193,7 +193,7 @@ class ReplaceTests(TestCase):
         record, batches with their vessels)."""
         from inventory.models import Batch, Vessel, VesselMovement
         from . import make_batch
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         kl = make_user("kl", "KL9")
         loose = make_batch(kl, "CH-0012", number="STRAY-1")
@@ -221,7 +221,7 @@ class ReplaceTests(TestCase):
         from registry.models import Substance
 
         from . import make_batch
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         self.assertGreater(before["stocks"], 0)
         kl = make_user("kl", "KL9")
@@ -239,7 +239,7 @@ class ReplaceTests(TestCase):
         self.assertEqual(lab_records(), before)
 
     def test_replace_twice_runs_on_a_seeded_database(self) -> None:
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         for _ in range(2):
             with frozen(noon(DAY)):
@@ -259,7 +259,7 @@ class ReplaceTests(TestCase):
 
         from . import make_task, past
         from .task_support import make_product_batch
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         kl = make_user("kl", "KL9")
         task = make_task(kl, "CH-0012", steps=1, started=past(1))
@@ -278,7 +278,7 @@ class ReplaceTests(TestCase):
 
     def test_replace_removes_the_histories(self) -> None:
         from tasks.models import Task
-        seed(DAY)
+        seed_once(DAY)
         before = Task.history.count()
         with frozen(noon(DAY)):
             run("--replace")
@@ -289,7 +289,7 @@ class ReplaceTests(TestCase):
         from django.contrib.auth import get_user_model
         users = get_user_model().objects
         expected = dict(zip(ACCOUNTS, range(1, len(ACCOUNTS) + 1)))
-        seed(DAY)
+        seed_once(DAY)
         self.assertEqual(dict(users.values_list("username", "pk")), expected)
         kl = make_user("kl", "KL9")
         self.assertGreater(kl.pk, 5)
@@ -327,7 +327,7 @@ class AtStartTests(TestCase):
         self.assertEqual(demo_marks(), 1)
 
     def test_a_demo_database_is_left_alone(self) -> None:
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         with frozen(noon(DAY)):
             run("--if-empty")
@@ -373,7 +373,7 @@ class FailureTests(TestCase):
     def test_failure_under_replace(self) -> None:
         """Scenario: Failure changes nothing (replace)."""
         from tasks.models import Task
-        seed(DAY)
+        seed_once(DAY)
         before = lab_records()
         histories = Task.history.count()
         counter = task_counter()
@@ -389,7 +389,7 @@ class FailureTests(TestCase):
 class StderrTests(TestCase):
 
     def test_the_data_set_is_written_without_a_warning(self) -> None:
-        _out, err = seed(DAY)
+        _out, err = seed_once(DAY)
         self.assertEqual(err.strip(), "")
         self.assertEqual(lab_records()["accounts"], len(ACCOUNTS))
         self.assertEqual(demo_marks(), 1)
@@ -443,7 +443,7 @@ class DataSetImportTests(TestCase):
         demo texts)."""
         from collection.models import Import
         from registry import snapshot
-        seed(DAY)
+        seed_once(DAY)
         (own,) = Import.objects.all()
         self.assertEqual(own.commit, "0" * 40)
         self.assertIsNone(own.base)
@@ -460,7 +460,7 @@ class DataSetImportTests(TestCase):
         """Scenario: The pusher (the demo data command's import has
         none)."""
         from collection.models import Import
-        seed(DAY)
+        seed_once(DAY)
         (own,) = Import.objects.all()
         self.assertTrue(hasattr(own, "pushed_by"),
                         "the import has no pushed_by")
@@ -470,7 +470,7 @@ class DataSetImportTests(TestCase):
         """Requirement: Demo data command (the rows `webapp/demo/
         manifest.json` describes, general procedures marked)."""
         from collection.models import Procedure
-        seed(DAY)
+        seed_once(DAY)
         for body in demo_collection()["procedures"]:
             with self.subTest(id=body["id"]):
                 row = Procedure.objects.get(key=body["id"])
@@ -484,7 +484,7 @@ class DataSetImportTests(TestCase):
         registry)."""
         from collection.models import Import
         from registry.models import Substance
-        seed(DAY)
+        seed_once(DAY)
         (own,) = Import.objects.all()
         self.assertEqual(own.received_at.astimezone(BERLIN).date(),
                          opening(DAY))
@@ -496,7 +496,7 @@ class DataSetImportTests(TestCase):
         """Requirement: Demo data command (the language of the demo
         texts)."""
         from collection.models import Import
-        seed(DAY)
+        seed_once(DAY)
         accept(language="en")
         with frozen(noon(DAY)):
             run("--replace")
@@ -513,7 +513,7 @@ class ImportedRowsTests(TestCase):
         """Scenario: Replacing after an import."""
         from collection.models import Import, Procedure, Sequence
         from registry import snapshot
-        seed(DAY)
+        seed_once(DAY)
         later = import_collection(with_extra_procedure())
         self.assertEqual(snapshot.build()["import"]["id"], later.pk)
         self.assertEqual(Procedure.objects.count(), PROCEDURES + 1)
@@ -537,7 +537,7 @@ class ImportedRowsTests(TestCase):
         """Requirement: Demo data command (the builder's next cycle
         builds with the data set's import as its base)."""
         from collection.models import Import
-        seed(DAY)
+        seed_once(DAY)
         (own,) = Import.objects.all()
         stale = post(self.client, manifest())
         self.assertEqual(stale.status_code, 409, stale.content)
@@ -564,7 +564,7 @@ class ImportedRowsTests(TestCase):
         import)."""
         from inventory import bookings
         from registry import snapshot
-        seed(DAY)
+        seed_once(DAY)
         import_collection(with_extra_procedure())
         before = imported_rows()
         latest = snapshot.build()["import"]
@@ -603,7 +603,7 @@ class IssuedIdTests(TestCase):
     def test_the_data_set_adopts_its_ids(self) -> None:
         """Scenario: The data set's import (its IDs are adopted, to no
         account)."""
-        seed(DAY)
+        seed_once(DAY)
         self.assertEqual(issued_keys(), demo_ids())
         self.assertEqual(
             sorted(key for key in issued_keys() if issued_to(key)), [])
@@ -611,7 +611,7 @@ class IssuedIdTests(TestCase):
     def test_replacing_deletes_issued_ids_and_tokens(self) -> None:
         """Requirement: Demo data command (`--replace` deletes every lab
         record: accounts with their access tokens, issued IDs)."""
-        seed(DAY)
+        seed_once(DAY)
         import_collection(with_extra_procedure())
         issue_ids(ISSUED)
         done = request_id(self.client, "procedure",
@@ -631,7 +631,7 @@ class IssuedIdTests(TestCase):
     def test_the_next_id_after_replacing(self) -> None:
         """Requirement: Demo data command (`--replace` writes the data
         set again: the next ID lies above its own)."""
-        seed(DAY)
+        seed_once(DAY)
         request_id(self.client, "procedure", make_token("klehmann"))
         with frozen(noon(DAY)):
             run("--replace")
@@ -660,7 +660,7 @@ class IssuedIdTests(TestCase):
         """Scenario: Failure changes nothing (replace, with issued IDs
         and tokens)."""
         from inventory import bookings
-        seed(DAY)
+        seed_once(DAY)
         issue_ids(ISSUED)
         make_token("klehmann")
         before = (issued_keys(), tokens())
@@ -686,7 +686,7 @@ class SummaryTests(TestCase):
         from inventory.models import DeliveryNote, Item
         from registry.models import Substance
         from tasks.models import Task
-        out, _err = seed(DAY)
+        out, _err = seed_once(DAY)
         for count in (len(ACCOUNTS), Substance.objects.count(),
                       Item.objects.count(), DeliveryNote.objects.count(),
                       Task.objects.count()):

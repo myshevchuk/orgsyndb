@@ -147,11 +147,10 @@ leaves this file then.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
-  - 25 tests in `webapp/tests/test_demo_command.py` and
-    `test_demo_records.py` call `seed` themselves and write the demo
-    data set each time; those that only read it could use
-    `seed_once` or a seeded class.
-  - The lab suite takes about 6.5 minutes on CI's PostgreSQL job.
+  - The lab suite takes about 8.5 minutes on CI. The demo command's
+    tests still write the data set once each for the run they test
+    (`--replace` and the failures), about 14 s per write alone; each
+    worker also builds its test database from 84 migrations.
   - The root suite's slowest tests have not been measured; run it
     with `--durations=30` to find them.
 

@@ -13,7 +13,7 @@ from .collection_support import accept, demo_collection
 from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
                            NUMBERLESS, TASKS, SeededCase, noon,
-                           opening, run, sample_chemicals, seed)
+                           opening, run, sample_chemicals, seed_once)
 from .main_lists_support import projected_marks
 from .planning_support import detail_pane, details
 from .registry_support import demo_registry
@@ -1416,7 +1416,7 @@ class LanguageTests(TestCase):
     def replace_after(self, language: str) -> None:
         """Write the data set, accept an import of ``language`` and
         write the data set again with ``--replace``."""
-        seed(DAY)
+        seed_once(DAY)
         accept(language=language)
         with frozen(noon(DAY)):
             run("--replace")
@@ -1443,7 +1443,7 @@ class LanguageTests(TestCase):
     def test_an_empty_database_is_written_in_german(self) -> None:
         """Requirement: Language of the demo texts (German when it
         holds no import)."""
-        seed(DAY)
+        seed_once(DAY)
         self.assertEqual(self.names()["NV-0007"], "Neuverbindung 7")
 
     def test_the_language_is_the_latest_import_before_deleting(
@@ -1451,7 +1451,7 @@ class LanguageTests(TestCase):
         """Requirement: Language of the demo texts (the latest accepted
         import the database holds before the command deletes
         anything)."""
-        seed(DAY)
+        seed_once(DAY)
         accept(language="en")
         accept(language="de")
         with frozen(noon(DAY)):
@@ -1465,7 +1465,7 @@ class LanguageTests(TestCase):
 
     def test_the_substances_have_names_in_both_languages(self) -> None:
         from registry.models import Substance
-        seed(DAY)
+        seed_once(DAY)
         for key, english, german in (
                 ("new-compound-7", "New compound 7", "Neuverbindung 7"),
                 ("cinnamic-acid", "(E)-Cinnamic acid", "(E)-Zimtsäure")):
@@ -1476,7 +1476,7 @@ class LanguageTests(TestCase):
 
     def test_same_records_whatever_the_language(self) -> None:
         """Scenario: Same records whatever the language."""
-        seed(DAY)
+        seed_once(DAY)
         german = snapshot()
         accept(language="en")
         with frozen(noon(DAY)):

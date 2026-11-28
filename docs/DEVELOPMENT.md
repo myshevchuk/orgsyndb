@@ -75,6 +75,14 @@ The cache holds only while the database contains nothing but what the
 migrations wrote when `seed_once` runs; a class that writes other rows
 first must call `seed` instead.
 
+The demo command's own tests (`test_demo_command.py`,
+`test_demo_records.py`) take their starting data set from `seed_once`
+too, inside the test's transaction; the command runs they test, such
+as `--replace` and the failures, write for real. With the richer demo
+data set, one write takes about 14 s alone and a minute or more with
+every worker busy, so these tests decide the lab suite's time on CI:
+`Lab application` took 29 min before and 8.5 min after.
+
 ### Results
 
 | Suite | Before | After |
