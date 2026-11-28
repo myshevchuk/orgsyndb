@@ -371,20 +371,20 @@ class MenuBandStyleTests(SimpleTestCase):
                 self.assertEqual([d["height"] for d in found
                                   if "height" in d], [])
 
-    def test_the_count_badge_is_a_hairline_square_not_a_pill(self) -> None:
+    def test_the_count_is_a_muted_number_without_a_frame(self) -> None:
+        """The owner's badge style A: a muted number beside the tab's
+        label, with neither border nor fill, on every tab."""
         found = declared(rules(self.text), ".menu-count")
         found += [d for block in screen_blocks(self.text)
                   for d in declared(rules(block), ".menu-count")]
         self.assertTrue(found, "no rule styles .menu-count")
         merged = {name: value for d in found for name, value in d.items()}
-        border = merged.get("border") or merged.get("border-width") or ""
-        self.assertNotIn(border.split(" ")[0], ("", "0", "none"), merged)
-        radius = merged.get("border-radius")
-        self.assertIsNotNone(radius, "the badge sets no radius")
-        for part in radius.replace("/", " ").split():
-            with self.subTest(radius=part):
-                self.assertIsNotNone(pixels(part), radius)
-                self.assertLessEqual(pixels(part), 2)
+        for name in ("border", "border-width", "background",
+                     "background-color"):
+            with self.subTest(declaration=name):
+                self.assertIn(merged.get(name, "none").split(" ")[0],
+                              ("none", "0", "transparent"), merged)
+        self.assertEqual(merged.get("color"), "var(--muted)", merged)
 
     def test_no_rule_styles_the_old_tabs_layers_or_popover(self) -> None:
         for name in (".section-tabs", ".lab-layers", ".lab-layer-count",

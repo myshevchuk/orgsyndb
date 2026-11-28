@@ -537,18 +537,10 @@ body.lab-frame { max-width: none; }
 /* The count of a tab: a square label with a hairline border, the
    current tab's in the link colour. */
 .menu-count {
-  padding: 0.08em 0.38em;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  font-size: 0.71875rem;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: 0.82em;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-}
-.menu-tabs a[aria-current="page"] .menu-count {
-  border-color: var(--link);
-  color: var(--link);
 }
 .menu-band__summary {
   display: flex;
