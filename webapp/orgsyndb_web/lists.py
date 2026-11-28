@@ -1,4 +1,5 @@
-"""Shared query-choice, sorting, and HTMX URL helpers for list views."""
+"""Shared query-choice, sorting, menu-band, and HTMX URL helpers for list
+views."""
 
 from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass
@@ -56,6 +57,34 @@ class SortColumn:
     value: Callable[[Any], Any] | None = None
     sortable: bool = True
 
+
+@dataclass(frozen=True)
+class Tab:
+    """A tab of a section in a list's menu band: the URL of its list, its
+    LABEL, COUNT, the number of rows its list shows without filters, and
+    whether it is CURRENT, the list the page shows."""
+
+    url: str
+    label: Any
+    count: int
+    current: bool
+
+
+@dataclass(frozen=True)
+class Section:
+    """A section of the lab's lists as the menu band shows it: its LABEL,
+    which names the band's tabs, and its TABS in order."""
+
+    label: Any
+    tabs: list[Tab]
+
+
+def section(label: Any, current: str,
+            tabs: Sequence[tuple[str, Any, int]]) -> Section:
+    """Return the section LABEL of TABS, each given as its URL, label and
+    count, marking the tab whose URL is CURRENT."""
+    return Section(label, [Tab(url, name, count, url == current)
+                           for url, name, count in tabs])
 
 class Order:
     """Resolved sort order of a main list for one request."""

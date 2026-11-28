@@ -23,7 +23,7 @@ from inventory.history import history_entries
 from inventory.models import Batch, Item, Vessel, VesselKind, VesselMovement
 from inventory.views.common import (VESSEL_COOKIE, VESSEL_SPLIT_COOKIE,
                                     VESSELS, batch_url, form_page, item_form,
-                                    locations, saved, tabs, vessel_url)
+                                    lab_stock, locations, saved, vessel_url)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
@@ -118,7 +118,7 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
         "empty": empty,
         "kind": kind,
         "kinds": VesselKind.choices,
-        "tabs": tabs(VESSELS),
+        "section": lab_stock(VESSELS),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

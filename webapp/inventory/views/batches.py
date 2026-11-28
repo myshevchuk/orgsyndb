@@ -22,7 +22,7 @@ from inventory.models import (Batch, DeliveryLine, Item, Movement, Source,
                               VesselMovement)
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, form_page,
-                                    locations, saved, tabs)
+                                    lab_stock, locations, saved)
 from journal.entries import entry_for
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
@@ -131,7 +131,7 @@ def batch_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, BATCH_COOKIE),
         "major": split_major(request, BATCH_SPLIT_COOKIE, "first"),
         "q": q,
-        "tabs": tabs(BATCHES),
+        "section": lab_stock(BATCHES),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

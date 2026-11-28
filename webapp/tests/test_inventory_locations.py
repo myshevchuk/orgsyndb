@@ -125,12 +125,23 @@ class ListTests(InventoryCase):
         self.assertNotIn("Lagerort", header)
         self.assertEqual([(row["Fach"].text(), row["Box"].text())
                           for row in rows], [("2", "7"), ("10", "7")])
-        for query, wanted in (("?compartment=2", ["A-1"]),
-                              ("?box=7", ["A-1", "A-2"])):
+        header, rows = table(page(self.client.get(LIST + "?compartment=2")))
+        self.assertEqual([row[header[0]].text() for row in rows], ["A-1"])
+
+    def test_the_box_filters_no_list(self) -> None:
+        """Scenario: Locations (the box shows in its column, and no
+        parameter selects by it)."""
+        kept(self.item("A-1"), "2", "7")
+        kept(self.item("A-2"), "10", "8")
+        for query in ("?box=7", "?box=8", "?box=9"):
             with self.subTest(query=query):
-                header, rows = table(page(self.client.get(LIST + query)))
+                root = page(self.client.get(LIST + query))
+                header, rows = table(root)
                 self.assertEqual([row[header[0]].text() for row in rows],
-                                 wanted)
+                                 ["A-1", "A-2"])
+                self.assertEqual([row["Box"].text() for row in rows],
+                                 ["7", "8"])
+                self.assertEqual(root.find_all("select", name="box"), [])
 
     def test_the_filters_offer_the_values_in_use(self) -> None:
         kept(self.item("A-1"), "10", "7")

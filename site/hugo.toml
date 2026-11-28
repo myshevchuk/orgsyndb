@@ -61,35 +61,37 @@ url = "/lab/"
 weight = 11
 
 [[menus.main]]
-identifier = "nav_inventory"
-parent = "nav_lab"
-url = "/lab/inventory/end-products/"
-weight = 12
-params.paths = ["/lab/inventory/"]
-
-[[menus.main]]
-identifier = "nav_planning"
+identifier = "nav_synthesis"
 parent = "nav_lab"
 url = "/lab/planning/"
-weight = 13
-params.paths = ["/lab/planning/"]
+weight = 12
+params.paths = ["/lab/planning/", "/lab/tasks/"]
 
 [[menus.main]]
-identifier = "nav_tasks"
-parent = "nav_lab"
-url = "/lab/tasks/"
-weight = 14
-params.paths = ["/lab/tasks/"]
-
-[[menus.main]]
-identifier = "nav_chemicals"
+identifier = "nav_stock"
 weight = 15
 
 [[menus.main]]
-identifier = "nav_substances"
-parent = "nav_chemicals"
-url = "/lab/registry/"
+identifier = "nav_end_products"
+parent = "nav_stock"
+url = "/lab/inventory/end-products/"
 weight = 16
+params.paths = ["/lab/inventory/end-products/", "/lab/inventory/deliveries/",
+                "/lab/inventory/items/"]
+
+[[menus.main]]
+identifier = "nav_lab_stock"
+parent = "nav_stock"
+url = "/lab/inventory/intermediates/"
+weight = 17
+params.paths = ["/lab/inventory/intermediates/", "/lab/inventory/chemicals/",
+                "/lab/inventory/batches/", "/lab/inventory/vessels/"]
+
+[[menus.main]]
+identifier = "nav_substances"
+parent = "nav_stock"
+url = "/lab/registry/"
+weight = 18
 params.paths = ["/lab/registry/substances/"]
 
 [[menus.main]]

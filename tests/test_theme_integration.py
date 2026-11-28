@@ -1814,6 +1814,20 @@ class LabNavigationTests(SiteCase):
                 self.assertIsNotNone(nav, "no nav[aria-label=Site]")
                 self.assertEqual(ns.shown(page, nav), navigation)
 
+    def test_the_labs_groups_follow_the_workflow(self) -> None:
+        """Scenario: One navigation from the menu (the groups `Lab` and
+        `Stock` and their entries, on every page)."""
+        for path, page in self.pages():
+            with self.subTest(page=str(path.relative_to(self.public))):
+                nav = page.find("header", "site-header").find(
+                    "nav", aria_label="Site")
+                shown = ns.shown(page, nav)
+                self.assertEqual(shown[:2], ns.LAB_MENU["en"])
+                self.assertEqual(
+                    [first if isinstance(second, list) else second
+                     for first, second in shown[2:]],
+                    ns.LAB_MENU_REST["en"])
+
     def test_current_link_with_the_lab(self) -> None:
         """Scenario: Current link (with the lab)."""
         for path, page in self.pages():

@@ -17,8 +17,9 @@ from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 has_number, historical_line, item_url,
                                 note_blocks, note_url, num, vessel_url)
 from .journal_support import entry_of, make_notebook
-from .main_lists_support import (has_ancestor_class, must_pane, pane_head,
-                                 pane_widgets, projected_marks, record_tables,
+from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
+                                 must_pane, pane_head, pane_widgets,
+                                 projected_marks, record_tables,
                                  strong_columns)
 
 COLUMNS_DE = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
@@ -274,7 +275,7 @@ class ItemListFurnishingTests(ListCase):
     def summary(self, root):
         """The line that counts the items, which must precede the
         table."""
-        line = root.find("p", "list-summary")
+        line = root.find(id="list-summary")
         elements = list(root.walk())
         self.assertLess(elements.index(line),
                         elements.index(root.find("table")))
@@ -367,47 +368,74 @@ VIEWS = (None, "table", "details")
 
 
 class SectionTabTests(ListCase):
+    """The tabs of the lab stock in the menu band, and the old section
+    tabs that are gone (Batch list)."""
 
-    TABS = [(LIST, "Endprodukte"), (INTERMEDIATES, "Zwischenprodukte"),
-            (CHEMICALS, "Handelschemikalien"), (BATCHES, "Chargen"),
-            (VESSELS, "Alle Gefäße")]
-    LISTS = [(LIST, LIST), (BULK, LIST), (DELIVERIES, LIST),
-             (INTERMEDIATES, INTERMEDIATES), (CHEMICALS, CHEMICALS),
-             (BATCHES, BATCHES), (VESSELS, VESSELS)]
+    TABS = [("Zwischenprodukte", INTERMEDIATES),
+            ("Handelschemikalien", CHEMICALS), ("Chargen", BATCHES),
+            ("Alle Gefäße", VESSELS)]
+    LISTS = [INTERMEDIATES, CHEMICALS, BATCHES, VESSELS]
+    OTHERS = [LIST, BULK, DELIVERIES]
 
     def tabs(self, path: str):
         response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
-        nav = page(response).find("nav", cls="section-tabs")
-        self.assertIsNotNone(nav, f"{path} has no section tabs")
-        return nav.find_all("a")
+        return band_tabs(page(response))
 
-    def test_the_five_lists_carry_the_tabs(self) -> None:
-        """Requirement: Batch list ("The item list, the bulk list, the
-        delivery list, the intermediate list, the commercial chemical list,
-        the batch list and the vessel list carry section tabs `Endprodukte`,
-        `Zwischenprodukte`, `Handelschemikalien`, `Chargen` and `Alle Gefäße`
-        (`End products`, `Intermediates`, `Commercial chemicals`, `Batches`,
-        `All vessels`), linking to `/lab/inventory/end-products/`,
-        `/lab/inventory/intermediates/`, `/lab/inventory/chemicals/`,
-        `/lab/inventory/batches/` and `/lab/inventory/vessels/`, in the
-        site's `nav.section-tabs` markup.")."""
-        for path, current in self.LISTS:
+    def test_the_four_lists_of_the_lab_stock_carry_its_tabs(self) -> None:
+        """Requirement: Batch list (the lab stock's lists, the batch list
+        among them, carry the tabs `Zwischenprodukte`, `Handelschemikalien`,
+        `Chargen` and `Alle Gefäße` in the menu band, each with its
+        count, and mark their own as current)."""
+        self.vessel("CH-0012", flask=True)
+        self.vessel("acetophenone", source="bought")
+        self.vessel("benzaldehyde", source="bought", unit="g")
+        for path in self.LISTS:
             with self.subTest(path=path):
-                links = self.tabs(path)
-                self.assertEqual([(a.get("href"), a.text()) for a in links],
-                                 self.TABS)
+                found = self.tabs(path)
+                self.assertEqual([(a, b) for a, b, _, _ in found], self.TABS)
                 self.assertEqual(
-                    [a.get("aria-current") for a in links],
-                    ["page" if href == current else None
-                     for href, _ in self.TABS])
+                    [current for _, _, _, current in found],
+                    ["page" if href == path else None
+                     for _, href in self.TABS])
+                self.assertEqual([count for _, _, count, _ in found],
+                                 [1, 2, 3, 3])
+
+    def test_the_badges_do_not_follow_the_filters(self) -> None:
+        self.vessel("CH-0012", flask=True)
+        self.vessel("acetophenone", source="bought")
+        for path, query in ((INTERMEDIATES, "?q=nothing"),
+                            (CHEMICALS, "?q=nothing"),
+                            (BATCHES, "?q=nothing"),
+                            (VESSELS, "?kind=flask")):
+            with self.subTest(path=path):
+                self.assertEqual(self.tabs(path + query), self.tabs(path))
+
+    def test_the_end_product_lists_carry_the_layers_instead(self) -> None:
+        for path in self.OTHERS:
+            with self.subTest(path=path):
+                found = self.tabs(path)
+                self.assertEqual([label for label, _, _, _ in found],
+                                 ["Gebinde", "Bulk", "Lieferungen"])
+
+    def test_no_inventory_list_carries_the_old_section_tabs(self) -> None:
+        for path in [*self.LISTS, *self.OTHERS]:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                self.assertEqual(root.find_all("nav", cls="section-tabs"),
+                                 [])
 
     def test_english_tabs(self) -> None:
         accept(language="en")
+        found = self.tabs(BATCHES)
+        self.assertEqual([label for label, _, _, _ in found],
+                         ["Intermediates", "Commercial chemicals",
+                          "Batches", "All vessels"])
         self.assertEqual(
-            [a.text() for a in self.tabs(LIST)],
-            ["End products", "Intermediates", "Commercial chemicals",
-             "Batches", "All vessels"])
+            band_nav(page(self.client.get(BATCHES))).get("aria-label"),
+            "Lab stock")
 
 
 class OldAddressTests(InventoryCase):

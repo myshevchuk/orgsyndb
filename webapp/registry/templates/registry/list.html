@@ -2,9 +2,9 @@
 {% block title %}{% translate "Substances" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-{% translate "Substances" as heading %}<c-list-heading :title="heading" count="{{ substances|length }}" count_id="substance-count" count_refresh>
-{% if user.is_authenticated %}<c-slot name="actions"><p class="actions"><a href="/lab/registry/substances/new/">{% translate "New substance" %}</a></p></c-slot>{% endif %}
-</c-list-heading>
+{% translate "Substances" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><span class="lab-count"><span id="substance-count" data-refresh>{{ substances|length }}</span> {% translate "shown" context "count" %}</span></c-slot>
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/registry/substances/new/">{% translate "New substance" %}</a></c-slot>{% endif %}
 {% translate "Search substances" as search_label %}{% translate "Name, short name, key or CAS" as search_placeholder %}{% translate "Inventory group" as group_label %}{% translate "Chemical class" as class_label %}<c-filter-bar id="filters" action="/lab/registry/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/registry/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#substance-count:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="group" :label="group_label">
@@ -19,6 +19,7 @@
 {% endfor %}</c-filter-select>
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
+</c-menu-band>
 <c-split dir="rows" :major="major" cookie="substance-list-split" outer :view="view" view_cookie="substance-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table registry-table">

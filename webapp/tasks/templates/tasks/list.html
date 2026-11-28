@@ -2,12 +2,13 @@
 {% block title %}{% translate "Tasks" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-{% translate "Tasks" as heading %}<c-list-heading :title="heading">
-{% if user.is_authenticated %}<c-slot name="actions"><p class="actions"><a href="/lab/tasks/new/">{% translate "New task" %}</a></p></c-slot>{% endif %}
-</c-list-heading>
+{% translate "Tasks" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><p id="task-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/tasks/new/">{% translate "New task" %}</a></c-slot>{% endif %}
 {% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/lab/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#task-counts:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph">
+<c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="state" :label="state_label">
-{% for value, label in state_filters %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}>{{ label }}</option>
+{% for value, label in state_filters %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}{% if value == "active" %} data-default{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-select name="person" :label="person_label">
 <option value=""{% if not filters.person %} selected{% endif %}>{% translate "Everyone" %}</option>
@@ -18,10 +19,9 @@
 <option value=""{% if not filters.priority %} selected{% endif %}>{% translate "Any" %}</option>
 {% for value, label in priorities %}<option value="{{ value }}"{% if value == filters.priority %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
-<c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
-<p id="task-counts" class="count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p>
+</c-menu-band>
 <c-split dir="rows" :major="major" cookie="task-list-split" outer :view="view" view_cookie="task-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table">

@@ -32,9 +32,10 @@ from inventory.models import (FACTOR, LEVEL_ORDER, Item, Level, Movement,
 from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
-                                    categories, consumption_url, form_page,
-                                    in_use, item_form, item_url, layers,
-                                    open_vessels, render_form, saved, tabs)
+                                    categories, consumption_url,
+                                    end_products, form_page, in_use,
+                                    item_form, item_url, open_vessels,
+                                    render_form, saved)
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -142,8 +143,7 @@ SORT_COLUMNS: tuple[SortColumn, ...] = tuple(
 )
 SORTS = tuple(spec.key for spec in COLUMN_MODEL)
 DEFAULT_SORT = "category"
-FILTERS = ("q", "category", "stock", "container", "compartment", "box")
-MORE_FILTERS = ("container", "compartment", "box")
+FILTERS = ("q", "category", "stock", "container", "compartment")
 TIES = ("number", "container")
 
 
@@ -151,17 +151,15 @@ TIES = ("number", "container")
 class ItemFilters:
     """The item list's filters and order as the query gives them, each
     unknown value replaced by its default: Q, the searched text;
-    CATEGORY, CONTAINER as ``container_code`` gives it, COMPARTMENT and
-    BOX, admitting the items with that value; STOCK, any level or
-    empty, admitting that level alone; and ORDER, the resolved sort
-    order."""
+    CATEGORY, CONTAINER as ``container_code`` gives it, and COMPARTMENT,
+    admitting the items with that value; STOCK, any level or empty,
+    admitting that level alone; and ORDER, the resolved sort order."""
 
     q: str = ""
     category: str = ""
     stock: str = ""
     container: str = ""
     compartment: str = ""
-    box: str = ""
     order: Order = Order(SORT_COLUMNS, DEFAULT_SORT, False,
                          DEFAULT_SORT, False)
 
@@ -190,11 +188,6 @@ class ItemFilters:
         """Whether any filter is in force."""
         return any(getattr(self, name) for name in FILTERS)
 
-    @property
-    def more(self) -> int:
-        """The number of the filters under "More filters" in force."""
-        return sum(1 for name in MORE_FILTERS if getattr(self, name))
-
     def filter_pairs(self) -> list[tuple[str, str]]:
         """Return the active filter query pairs in canonical order."""
         return [(name, getattr(self, name)) for name in FILTERS
@@ -208,7 +201,6 @@ class ItemFilters:
                      or container_code(item) == self.container)
                 and (not self.compartment
                      or item.compartment == self.compartment)
-                and (not self.box or item.box == self.box)
                 and (not self.stock or row.figures.level == self.stock)
                 and (not self.q or self.q.casefold() in row.searched()))
 
@@ -428,14 +420,11 @@ def item_list(request: HttpRequest) -> HttpResponse:
         "containers": list(containers.items()),
         "compartments": sorted({item.compartment for item in items
                                 if item.compartment}, key=natural),
-        "boxes": sorted({item.box for item in items if item.box},
-                        key=natural),
         "stock_menu": menu,
         "stock_choice": next(entry for entry in menu if entry.current),
         "heats": [f"heat-{n}" for n in range(1, 6)],
         "today": today,
-        "tabs": tabs(LIST),
-        "layers": layers(LIST),
+        "section": end_products(LIST),
     })
     return htmx_list_push_url(
         request, response,

@@ -27,13 +27,13 @@ from .inventory_support import (
     NEW_BATCH,
     InventoryCase,
     batch_url,
-    count_beside,
     has_amount,
     has_number,
     item_url,
     vessel_url,
 )
-from .main_lists_support import (has_ancestor_class, must_pane, pane_head,
+from .main_lists_support import (band_nav, band_tabs,
+                                 has_ancestor_class, must_pane, pane_head,
                                  pane_widgets, record_tables,
                                  strong_columns)
 
@@ -62,21 +62,10 @@ def chosen_rows(root: Element) -> list[Element]:
             if row.get("aria-current") == "true"]
 
 
-def layer_links(root: Element) -> list[Element]:
-    """The links of the end-product layer switch in document order."""
-    targets = {LIST, BULK, DELIVERIES}
-    found = []
-    for link in root.find("main").find_all("a"):
-        if link.get("href") not in targets:
-            continue
-        nav = link.closest("nav")
-        if nav is not None and "section-tabs" in nav.classes:
-            continue
-        if link.closest("table") is not None \
-                or link.closest("aside") is not None:
-            continue
-        found.append(link)
-    return found
+def layers(root: Element) -> list[tuple[str, str, int, str | None]]:
+    """The end product layers of the menu band: the label, the address,
+    the count and the ``aria-current`` of each tab."""
+    return band_tabs(root)
 
 
 class BulkCase(InventoryCase):
@@ -115,27 +104,15 @@ class LayerTests(BulkCase):
             self.deliver(first, 1, number=f"LS-{n}")
         root = self.listing()
         self.assertEqual(root.find("main").find("h1").text(), "Endprodukte")
-        links = layer_links(root)
-        self.assertEqual([(a.get("href"), "Gebinde" in a.text(),
-                           "Bulk" in a.text(), "Lieferungen" in a.text())
-                          for a in links],
-                         [(LIST, True, False, False),
-                          (BULK, False, True, False),
-                          (DELIVERIES, False, False, True)])
-        labels = ["Gebinde", "Bulk", "Lieferungen"]
+        self.assertIn("visually-hidden",
+                      root.find("main").find("h1").classes)
         self.assertEqual(
-            [count_beside(link, label, labels)
-             for link, label in zip(links, labels)],
-            [2, 1, 3])
-        self.assertIn(links[1].get("aria-current"), ("page", "true"))
-        self.assertIsNone(links[0].get("aria-current"))
-        self.assertIsNone(links[2].get("aria-current"))
-        tabs = root.find("nav", cls="section-tabs").find_all("a")
-        self.assertEqual(
-            [(a.text(), a.get("aria-current")) for a in tabs],
-            [("Endprodukte", "page"), ("Zwischenprodukte", None),
-             ("Handelschemikalien", None), ("Chargen", None),
-             ("Alle Gefäße", None)])
+            layers(root),
+            [("Gebinde", LIST, 2, None), ("Bulk", BULK, 1, "page"),
+             ("Lieferungen", DELIVERIES, 3, None)])
+        self.assertEqual(band_nav(root).get("aria-label"), "Endprodukte")
+        self.assertEqual(root.find_all("nav", cls="section-tabs"), [])
+        self.assertEqual(root.find_all("nav", cls="lab-layers"), [])
 
     def test_all_three_lists_offer_the_layers(self) -> None:
         """Requirement: End product layers ("each has the heading
@@ -149,34 +126,30 @@ class LayerTests(BulkCase):
         self.vessel("CH-0012", "g", "1", location="Regal")
         self.vessel("acetophenone", "g", "1")
         self.deliver(item, 1, number="LS-1")
-        labels = ["Gebinde", "Bulk", "Lieferungen"]
         for path, active in ((LIST, 0), (BULK, 1), (BULK + "?flask=1", 1),
-                             (DELIVERIES, 2)):
+                             (DELIVERIES, 2), (LIST + "?q=nothing", 0),
+                             (DELIVERIES + "?q=nothing", 2)):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 root = page(response)
                 self.assertEqual(root.find("main").find("h1").text(),
                                  "Endprodukte")
-                links = layer_links(root)
-                self.assertEqual([a.get("href") for a in links],
-                                 [LIST, BULK, DELIVERIES])
+                found = layers(root)
+                self.assertEqual([(a, b) for a, b, _, _ in found],
+                                 [("Gebinde", LIST), ("Bulk", BULK),
+                                  ("Lieferungen", DELIVERIES)])
+                self.assertEqual([count for _, _, count, _ in found],
+                                 [1, 2, 1])
                 self.assertEqual(
-                    [count_beside(a, label, labels)
-                     for a, label in zip(links, labels)],
-                    [1, 2, 1])
-                for index, link in enumerate(links):
-                    if index == active:
-                        self.assertIn(link.get("aria-current"),
-                                      ("page", "true"))
-                    else:
-                        self.assertIsNone(link.get("aria-current"))
+                    [current for _, _, _, current in found],
+                    ["page" if index == active else None
+                     for index in range(3)])
         accept(language="en")
         root = self.listing()
         self.assertEqual(root.find("main").find("h1").text(), "End products")
-        en_labels = ["Containers", "Bulk", "Deliveries"]
-        for link, label in zip(layer_links(root), en_labels):
-            self.assertIn(label, link.text())
+        self.assertEqual([label for label, _, _, _ in layers(root)],
+                         ["Containers", "Bulk", "Deliveries"])
 
 
 class BulkListTests(BulkCase):

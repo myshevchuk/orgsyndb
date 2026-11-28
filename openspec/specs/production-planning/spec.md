@@ -153,7 +153,7 @@ An item's forecast, shown on the item page, SHALL hold for an item with demand: 
 - **THEN** the page shows the last delivery 2026-10-01, four deliveries in the past year, a usual interval of 31 days and the next delivery expected on 2026-11-01
 
 ### Requirement: Planning list
-`/lab/planning/` SHALL list the articles with a forecast whose priority is high or medium or for which an action is due, and, with `all=1`, every article with a forecast. Its default order is by slack, smallest first, then by article number. It is a main list (web-app "Main lists") under the heading `Planung` (`Planning`), followed by the number of its rows. The page also holds the planning parameters.
+`/lab/planning/` SHALL list the articles with a forecast whose priority is high or medium or for which an action is due, and, with `all=1`, every article with a forecast. Its default order is by slack, smallest first, then by article number. It is a main list (web-app "Main lists") under the heading `Planung` (`Planning`). The page also holds the planning parameters.
 
 **The filters.** A filter form above the list holds:
 

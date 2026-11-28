@@ -15,9 +15,9 @@ from inventory import bookings
 from inventory.forms import ROWS, NoteEditForm, NoteForm, ReversalForm
 from inventory.history import history_entries
 from inventory.models import DeliveryLine, DeliveryNote, Item, Movement
-from inventory.views.common import (DELIVERIES, LIST, NOTE_COOKIE,
-                                    NOTE_SPLIT_COOKIE, form_page, layers,
-                                    note_url, saved, tabs)
+from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
+                                    NOTE_SPLIT_COOKIE, end_products,
+                                    form_page, note_url, saved)
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -128,12 +128,11 @@ def note_list(request: HttpRequest) -> HttpResponse:
            if selected_note else {}),
         "view": list_view(request, NOTE_COOKIE),
         "major": split_major(request, NOTE_SPLIT_COOKIE, "second"),
-        "layers": layers(DELIVERIES),
+        "section": end_products(DELIVERIES),
         "q": q,
         "chosen": chosen,
         "items": sorted(Item.objects.numbered().with_substance(),
                         key=Item.sort_key),
-        "tabs": tabs(LIST),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

@@ -132,6 +132,15 @@ class ArticleForecast:
     rough: bool
 
     @property
+    def listed(self) -> bool:
+        """Whether the planning list shows the article without
+        ``all=1``: its priority is high or medium, an item is to be
+        filled from bulk, or an open vessel does not convert."""
+        return (self.priority in (Priority.HIGH, Priority.MEDIUM)
+                or any(entry.fill for entry in self.items)
+                or self.unconvertible)
+
+    @property
     def priority_label(self) -> str:
         """The priority as the active language names it."""
         return str(Priority(self.priority).label)
@@ -226,8 +235,7 @@ class Row:
     @property
     def listed(self) -> bool:
         """Whether its priority is high or medium or an action is due."""
-        return (self.forecast.priority in (Priority.HIGH, Priority.MEDIUM)
-                or bool(self.fill) or self.check_bulk)
+        return self.forecast.listed
 
 
 @dataclass(frozen=True)

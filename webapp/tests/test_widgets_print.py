@@ -304,3 +304,91 @@ class SplitStyleTests(SimpleTestCase):
                   if "#item-detail" in names
                   and declarations.get("display") == "none"]
         self.assertTrue(hidden, "no rule hides #item-detail on paper")
+
+
+WIDE = re.compile(r"@media\s+(?:screen\s+and\s+)?\(\s*min-width\s*:\s*"
+                  r"56\.25rem\s*\)\s*\{")
+LENGTH = re.compile(r"(\d*\.?\d+)(px|rem|em)?")
+
+
+def wide_blocks(text: str) -> list[str]:
+    """The contents of the stylesheet's blocks for windows of at least
+    900 px, ``@media (min-width: 56.25rem)``."""
+    blocks, position = [], 0
+    for found in WIDE.finditer(text):
+        if found.start() < position:
+            continue
+        body, position = balanced(text, found.start())
+        blocks.append(body)
+    return blocks
+
+
+def declared(found: list[tuple[list[str], dict[str, str]]],
+             selector: str) -> list[dict[str, str]]:
+    """The declarations of the rules in FOUND that name SELECTOR."""
+    return [declarations for names, declarations in found
+            if selector in names]
+
+
+def pixels(value: str) -> float | None:
+    """VALUE, a length in px, rem or em or a bare number, in px, or None
+    when it is anything else, such as a percentage."""
+    match = LENGTH.fullmatch(value.strip())
+    if match is None:
+        return None
+    return float(match.group(1)) * (16 if match.group(2) in ("rem", "em")
+                                    else 1)
+
+
+class MenuBandStyleTests(SimpleTestCase):
+    """The menu band's rules (lab-menu design: The menu band, Filters as
+    single controls, One header height): fixed heights from 900 px, the
+    square count badge, and the rules of the old markup gone."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.text = stripped(CSS)
+
+    def test_the_band_rows_have_fixed_heights_from_900_px(self) -> None:
+        wide = [rule for block in wide_blocks(self.text)
+                for rule in rules(block)]
+        for selector in (".menu-band__top", ".menu-band__tools"):
+            with self.subTest(selector=selector):
+                heights = [d["height"] for d in declared(wide, selector)
+                           if "height" in d]
+                self.assertTrue(heights, f"no rule of the 900 px block "
+                                f"gives {selector} a height")
+                for height in heights:
+                    self.assertIsNotNone(pixels(height), height)
+                    self.assertGreater(pixels(height), 0)
+
+    def test_the_band_rows_may_wrap_below_900_px(self) -> None:
+        for selector in (".menu-band__top", ".menu-band__tools"):
+            with self.subTest(selector=selector):
+                found = declared(rules(self.text), selector)
+                self.assertTrue(found, f"no rule styles {selector}")
+                self.assertEqual([d["height"] for d in found
+                                  if "height" in d], [])
+
+    def test_the_count_badge_is_a_hairline_square_not_a_pill(self) -> None:
+        found = declared(rules(self.text), ".menu-count")
+        found += [d for block in screen_blocks(self.text)
+                  for d in declared(rules(block), ".menu-count")]
+        self.assertTrue(found, "no rule styles .menu-count")
+        merged = {name: value for d in found for name, value in d.items()}
+        border = merged.get("border") or merged.get("border-width") or ""
+        self.assertNotIn(border.split(" ")[0], ("", "0", "none"), merged)
+        radius = merged.get("border-radius")
+        self.assertIsNotNone(radius, "the badge sets no radius")
+        for part in radius.replace("/", " ").split():
+            with self.subTest(radius=part):
+                self.assertIsNotNone(pixels(part), radius)
+                self.assertLessEqual(pixels(part), 2)
+
+    def test_no_rule_styles_the_old_tabs_layers_or_popover(self) -> None:
+        for name in (".section-tabs", ".lab-layers", ".lab-layer-count",
+                     "more-filters"):
+            with self.subTest(name=name):
+                self.assertFalse(name in self.text,
+                                 f"lab.css still names {name}")

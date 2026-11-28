@@ -503,24 +503,42 @@ def projected_marks(root: Element) -> list[str]:
     return found
 
 
-def stacked_controls(form: Element) -> list[str]:
-    """The controls of the filter form FORM that are not inline: each
-    select that is not in a ``label.lab-inline-select`` with its
-    ``span.lab-field-prefix``, and each search field that is not in a
-    ``label.lab-inline-field`` whose text sits in a
-    ``span.visually-hidden``. Empty when every control is inline."""
+def filter_name(control: Element) -> str:
+    """The name of the filter whose control CONTROL is: the text of the
+    ``label.filter-control`` around it without the control's own text,
+    without a trailing colon."""
+    label = control.parent
+    while label is not None and "filter-control" not in label.classes:
+        label = label.parent
+    assert label is not None, f"{control.get('name')} is in no filter-control"
+    return label.text(lambda node: node is control).rstrip(": ")
+
+
+def unframed_controls(form: Element) -> list[str]:
+    """The controls of the filter form FORM that are not the single
+    controls of the menu band (lab-menu: Filters as single controls):
+    each select that is not inside a ``label.filter-control`` that holds
+    the filter's name outside the select, each check box that is not
+    inside a ``label.filter-chip``, and each search field that has no
+    accessible name. Empty when every control is one."""
     found = []
     for select in form.find_all("select"):
         label = select.parent
-        if (label is None or label.tag != "label"
-                or "lab-inline-select" not in label.classes
-                or label.find("span", cls="lab-field-prefix") is None):
+        while label is not None and "filter-control" not in label.classes:
+            label = label.parent
+        if label is None or label.tag != "label" or not label.text(
+                lambda node: node is select):
             found.append(f"select {select.get('name')}")
+    for box in form.find_all("input", type="checkbox"):
+        label = box.parent
+        if (label is None or label.tag != "label"
+                or "filter-chip" not in label.classes):
+            found.append(f"checkbox {box.get('name')}")
     for search in form.find_all("input", type="search"):
         label = search.parent
-        if (label is None or label.tag != "label"
-                or "lab-inline-field" not in label.classes
-                or label.find("span", cls="visually-hidden") is None):
+        if not (search.get("aria-label")
+                or (label is not None and label.tag == "label"
+                    and label.text())):
             found.append(f"search {search.get('name')}")
     return found
 
@@ -538,3 +556,145 @@ def strong_columns(root: Element) -> tuple[list[str], list[str]]:
              if rows and all("col-strong" in row[index].classes
                              for row in rows)]
     return heads, found
+
+
+# ---------------------------------------------------------------------------
+# The menu band (lab-menu design: The menu band)
+
+ITEMS = "/lab/inventory/end-products/"
+BULK = "/lab/inventory/end-products/bulk/"
+DELIVERIES = "/lab/inventory/deliveries/"
+INTERMEDIATES = "/lab/inventory/intermediates/"
+CHEMICALS = "/lab/inventory/chemicals/"
+BATCHES = "/lab/inventory/batches/"
+VESSELS = "/lab/inventory/vessels/"
+PLANNING = "/lab/planning/"
+TASKS = "/lab/tasks/"
+SUBSTANCES = "/lab/registry/"
+
+# Each section of the band: the label of its ``nav.menu-tabs`` and its
+# tabs by label and address, in order, in German and in English.
+SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
+    "de": {
+        "synthesis": ("Synthese", [("Planung", PLANNING),
+                                   ("Aufgaben", TASKS)]),
+        "end": ("Endprodukte", [("Gebinde", ITEMS), ("Bulk", BULK),
+                                ("Lieferungen", DELIVERIES)]),
+        "lab": ("Laborlager", [("Zwischenprodukte", INTERMEDIATES),
+                               ("Handelschemikalien", CHEMICALS),
+                               ("Chargen", BATCHES),
+                               ("Alle Gefäße", VESSELS)]),
+        "substances": ("Substanzen", [("Substanzen", SUBSTANCES)]),
+    },
+    "en": {
+        "synthesis": ("Synthesis", [("Planning", PLANNING),
+                                    ("Tasks", TASKS)]),
+        "end": ("End products", [("Containers", ITEMS), ("Bulk", BULK),
+                                 ("Deliveries", DELIVERIES)]),
+        "lab": ("Lab stock", [("Intermediates", INTERMEDIATES),
+                              ("Commercial chemicals", CHEMICALS),
+                              ("Batches", BATCHES),
+                              ("All vessels", VESSELS)]),
+        "substances": ("Substances", [("Substances", SUBSTANCES)]),
+    },
+}
+# The section of each main list.
+SECTION_OF = {"item": "end", "bulk": "end", "delivery": "end",
+              "intermediate": "lab", "chemical": "lab", "batch": "lab",
+              "vessel": "lab", "planning": "synthesis",
+              "task": "synthesis", "substance": "substances"}
+# The text of each list's hidden ``h1``, in German and in English.
+HEADINGS = {
+    "de": {"item": "Endprodukte", "bulk": "Endprodukte",
+           "delivery": "Endprodukte", "intermediate": "Zwischenprodukte",
+           "chemical": "Handelschemikalien", "batch": "Chargen",
+           "vessel": "Gefäße", "planning": "Planung", "task": "Aufgaben",
+           "substance": "Substanzen"},
+    "en": {"item": "End products", "bulk": "End products",
+           "delivery": "End products", "intermediate": "Intermediates",
+           "chemical": "Commercial chemicals", "batch": "Batches",
+           "vessel": "Vessels", "planning": "Planning", "task": "Tasks",
+           "substance": "Substances"},
+}
+# The primary actions a signed-in user sees in the band, by list, in
+# German and in English; a list that has none is left out.
+ACTIONS = {
+    "de": {"item": ["Lieferschein mit Auswahl", "Neuer Artikel"],
+           "bulk": ["Neue Charge"], "delivery": ["Neuer Lieferschein"],
+           "intermediate": ["Neue Charge"], "chemical": ["Wareneingang"],
+           "batch": ["Neue Charge"], "vessel": ["Neue Charge"],
+           "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"]},
+    "en": {"item": ["Delivery note from selection", "New item"],
+           "bulk": ["New batch"], "delivery": ["New delivery note"],
+           "intermediate": ["New batch"], "chemical": ["Goods receipt"],
+           "batch": ["New batch"], "vessel": ["New batch"],
+           "task": ["New task"], "substance": ["New substance"]},
+}
+# A request that narrows each list: it lists fewer rows than the list
+# without filters, which the demo data set gives every list.
+NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "delivery": "?q=zzzz",
+             "intermediate": "?q=zzzz", "chemical": "?q=zzzz",
+             "batch": "?q=zzzz", "vessel": "?kind=flask",
+             "planning": "?show=late", "task": "?q=zzzz",
+             "substance": "?q=zzzz"}
+# The lists that have a search field.
+SEARCHED = ("item", "bulk", "delivery", "intermediate", "chemical",
+            "batch", "task", "substance")
+
+
+def band(root: Element) -> Element:
+    """The one ``div.menu-band`` of the page ROOT; fail when it has none
+    or several."""
+    found = root.find_all("div", cls="menu-band")
+    assert len(found) == 1, f"{len(found)} menu bands"
+    return found[0]
+
+
+def band_part(root: Element, name: str) -> Element:
+    """The one ``div.menu-band__<name>`` of the page ROOT's band."""
+    found = band(root).find_all("div", cls=f"menu-band__{name}")
+    assert len(found) == 1, f"{len(found)} menu-band__{name}"
+    return found[0]
+
+
+def band_nav(root: Element) -> Element:
+    """The one ``nav.menu-tabs`` of the page ROOT's band."""
+    found = band(root).find_all("nav", cls="menu-tabs")
+    assert len(found) == 1, f"{len(found)} nav.menu-tabs"
+    return found[0]
+
+
+def count_of(tab: Element) -> int:
+    """The number in the ``span.menu-count`` of the tab TAB."""
+    badges = tab.find_all("span", cls="menu-count")
+    assert len(badges) == 1, f"{tab.text()!r} holds {len(badges)} badges"
+    assert re.fullmatch(r"\d+", badges[0].text()), badges[0].text()
+    return int(badges[0].text())
+
+
+def tab_label(tab: Element) -> str:
+    """The label of the tab TAB without its count."""
+    return tab.text(lambda node: "menu-count" in node.classes)
+
+
+def band_tabs(root: Element) -> list[tuple[str, str, int, str | None]]:
+    """The tabs of the band of ROOT in order, each as its label, its
+    address, its count and its ``aria-current``."""
+    return [(tab_label(tab), path_of(tab.get("href") or ""), count_of(tab),
+             tab.get("aria-current"))
+            for tab in band_nav(root).find_all("a")]
+
+
+def band_controls(root: Element) -> list[Element]:
+    """The controls of the band's tools in page order: the selects, the
+    search fields, the check boxes and the radio buttons, without the
+    hidden fields."""
+    return [node for node in band_part(root, "tools").walk()
+            if node.tag == "select"
+            or node.tag == "input" and node.get("type") not in (
+                "hidden", "submit")]
+
+
+def band_actions(root: Element) -> list[Element]:
+    """The links and buttons of the band's action part, in order."""
+    return band_part(root, "actions").find_all(("a", "button"))

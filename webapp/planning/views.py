@@ -7,16 +7,18 @@ from urllib.parse import urlencode
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, pgettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
-from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
+from orgsyndb_web.lists import (Order, Section, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
-                                list_view, pick_selected, sort_value,
-                                split_major)
+                                list_view, pick_selected, section,
+                                sort_value, split_major)
 from planning.plan import Plan, Row
 
 PLAN = "/lab/planning/"
+TASKS = "/lab/tasks/"
 PLANNING_COOKIE = "planning-list-view"
 PLANNING_SPLIT_COOKIE = "planning-list-split"
 PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
@@ -57,6 +59,17 @@ PLANNING_CLASSES = {
     "synthesis": "num",
     "start": "col-strong",
 }
+
+
+def synthesis(current: str, plan: Plan, tasks: int) -> Section:
+    """Return the section of the synthesis for the menu band, marking
+    CURRENT, the path of the list shown: the planning list with the
+    number of articles of PLAN it lists without filters, and the task
+    list with TASKS, the number of tasks it lists without filters."""
+    return section(_("Synthesis"), current, (
+        (PLAN, _("Planning"), sum(found.listed
+                                  for found in plan.forecasts())),
+        (TASKS, _("Tasks"), tasks)))
 
 
 def _matches_show(row: Row, show: str) -> bool:
@@ -110,6 +123,8 @@ def planning_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, PLANNING_COOKIE, default="details"),
         "major": split_major(request, PLANNING_SPLIT_COOKIE, "first"),
         "parameters": plan.parameters,
+        "section": synthesis(PLAN, plan,
+                             sum(task.active for task in plan.tasks)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

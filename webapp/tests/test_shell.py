@@ -87,6 +87,27 @@ class ShellTests(TestCase):
                                  ("/", site_title()))
                 self.check_search(header, strings)
 
+    def test_the_menu_groups_the_lab_by_workflow(self) -> None:
+        """Requirement: Navigation (the groups `Labor` and `Bestand`)."""
+        for signed_in in (True, False):
+            with self.subTest(signed_in=signed_in):
+                self.client.logout()
+                shown = ns.shown(self.shell(signed_in))
+                self.assertEqual(shown[:2], ns.LAB_MENU["de"])
+                self.assertEqual(ns.lab_menu_texts(shown),
+                                 ns.LAB_MENU_REST["de"])
+                self.assertEqual(len(shown), 5)
+
+    def test_the_removed_entries_are_gone(self) -> None:
+        shown = ns.shown(self.shell(True))
+        groups = [entry for entry in shown if isinstance(entry[1], list)]
+        links = [link for _, found in groups for link in found]
+        self.assertNotIn("Chemikalien", [label for label, _ in groups])
+        self.assertEqual([text for _, text in links
+                          if text in ("Bestand", "Planung", "Aufgaben")],
+                         [])
+        self.assertNotIn("/lab/tasks/", [url for url, _ in links])
+
     def check_search(self, header, strings: dict) -> None:
         """The header holds the site's search form for procedures."""
         forms = header.find_all("form", cls="site-search")
@@ -107,24 +128,26 @@ class ShellTests(TestCase):
                          ("submit", strings["search_button"]))
 
     def test_current_link(self) -> None:
-        """Scenario: Current link on the application's pages."""
-        inside = {"/lab/tasks/": [task_url(self.task),
-                                  task_url(self.task, "edit"),
-                                  "/lab/tasks/new/"],
-                  "/lab/registry/": ["/lab/registry/groups/"],
-                  "/lab/journal/": ["/lab/journal/new/"]}
+        """Scenario: Current link on the application's pages, by route:
+        a task's pages lie in the section `Synthese`."""
+        planning, registry = ns.PLANNING_LINK, ns.SUBSTANCES_LINK
+        routes = {
+            "/lab/": {"/lab/": "page"},
+            "/lab/planning/": {planning: "page"},
+            "/lab/tasks/": {planning: "true"},
+            task_url(self.task): {planning: "true"},
+            task_url(self.task, "edit"): {planning: "true"},
+            "/lab/tasks/new/": {planning: "true"},
+            "/lab/registry/": {registry: "page"},
+            "/lab/registry/groups/": {"/lab/registry/groups/": "page"},
+            "/lab/journal/": {"/lab/journal/": "page"},
+            "/lab/journal/new/": {"/lab/journal/": "true"}}
         self.client.force_login(self.kl)
-        for entry in ns.links():
-            url = entry["url"]
-            if not url.startswith("/lab/"):
-                continue
-            for path in [url, *inside.get(url, [])]:
-                with self.subTest(path=path):
-                    response = self.client.get(path)
-                    self.assertEqual(response.status_code, 200)
-                    expected = ns.expected_marks(path)
-                    self.assertTrue(expected, f"{path} lies in no section")
-                    self.assertEqual(ns.marks(response), expected)
+        for path, expected in routes.items():
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(ns.marks(response), expected)
 
     def test_an_account_page_marks_nothing(self) -> None:
         self.client.force_login(self.kl)
@@ -277,18 +300,44 @@ class InventoryShellTests(TestCase):
                 f"/lab/inventory/items/{self.item.pk}/fill/",
                 f"/lab/inventory/items/{self.item.pk}/edit/"]
 
+    def routes(self) -> dict[str, dict[str, str]]:
+        """The marks of each page under the inventory, by address."""
+        end, lab = ns.END_PRODUCTS_LINK, ns.LAB_STOCK_LINK
+        batch, vessel = self.vessel.batch_id, self.vessel.pk
+        return {
+            end: {end: "page"},
+            "/lab/inventory/end-products/bulk/": {end: "true"},
+            "/lab/inventory/deliveries/": {end: "true"},
+            f"/lab/inventory/items/{self.item.pk}/": {end: "true"},
+            "/lab/inventory/end-products/new/": {end: "true"},
+            "/lab/inventory/deliveries/new/": {end: "true"},
+            f"/lab/inventory/items/{self.item.pk}/fill/": {end: "true"},
+            f"/lab/inventory/items/{self.item.pk}/edit/": {end: "true"},
+            lab: {lab: "page"},
+            "/lab/inventory/chemicals/": {lab: "true"},
+            "/lab/inventory/batches/": {lab: "true"},
+            "/lab/inventory/vessels/": {lab: "true"},
+            f"/lab/inventory/batches/{batch}/": {lab: "true"},
+            f"/lab/inventory/vessels/{vessel}/": {lab: "true"},
+            f"/lab/inventory/vessels/{vessel}/transfer/": {lab: "true"},
+            f"/lab/inventory/batches/{batch}/vessels/new/": {lab: "true"},
+            "/lab/inventory/batches/new/": {lab: "true"}}
+
     def test_every_page_under_the_inventory_marks_its_section(self) -> None:
+        """Requirement: Navigation (the end products' pages lie in
+        `Endprodukte`, the lab stock's in `Laborlager`)."""
         self.client.force_login(self.kl)
-        for path in ["/lab/inventory/end-products/", *self.paths()]:
+        for path, expected in self.routes().items():
             with self.subTest(path=path):
-                expected = ns.expected_marks(path)
-                self.assertTrue(expected, f"{path} lies in no section")
                 self.assertEqual(self.marks(path), expected)
 
     def test_english_texts(self) -> None:
         accept(language="en")
         response = self.client.get("/lab/inventory/end-products/")
-        self.assertEqual(ns.shown(page(response)), ns.expected("en"))
+        shown = ns.shown(page(response))
+        self.assertEqual(shown, ns.expected("en"))
+        self.assertEqual(shown[:2], ns.LAB_MENU["en"])
+        self.assertEqual(ns.lab_menu_texts(shown), ns.LAB_MENU_REST["en"])
 
     def test_the_inventory_pages_carry_the_shell(self) -> None:
         self.client.force_login(self.kl)
@@ -340,7 +389,7 @@ class PlanningShellTests(TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(ns.marks(response),
-                                 ns.expected_marks("/lab/planning/"))
+                                 {ns.PLANNING_LINK: "page"})
 
     def test_the_planning_list_carries_the_shell(self) -> None:
         for signed_in in (False, True):
@@ -366,6 +415,19 @@ class RegistryShellTests(TestCase):
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
         cls.substance = substance_for("CH-0012")
 
+    @staticmethod
+    def marks_of(path: str) -> dict[str, str]:
+        """The marks of the registry page at PATH: the list marks
+        `Substanzen`, a substance's pages lie in it, and each vocabulary
+        has a link of its own."""
+        if path == "/lab/registry/":
+            return {ns.SUBSTANCES_LINK: "page"}
+        if path.startswith("/lab/registry/substances/"):
+            return {ns.SUBSTANCES_LINK: "true"}
+        parts = path.strip("/").split("/")
+        link = "/".join(["", *parts[:3], ""])
+        return {link: "page" if len(parts) == 3 else "true"}
+
     def test_the_registry_pages_mark_their_section(self) -> None:
         self.client.force_login(self.kl)
         for path in ("/lab/registry/",
@@ -380,9 +442,7 @@ class RegistryShellTests(TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200, path)
-                expected = ns.expected_marks(path)
-                self.assertTrue(expected, f"{path} lies in no section")
-                self.assertEqual(ns.marks(response), expected)
+                self.assertEqual(ns.marks(response), self.marks_of(path))
 
     def test_the_registry_pages_carry_the_shell(self) -> None:
         for path in ("/lab/registry/", "/lab/registry/groups/",

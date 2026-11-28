@@ -7,6 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import navigation_support as ns
 import pipeline_support as ps
 import widget_support as ws
 from pipeline_support import DEMO, REPO, Declaration
@@ -457,3 +458,82 @@ class NoNodeInToolsTests(unittest.TestCase):
                          result.stdout + result.stderr)
         for line in (result.stdout + result.stderr).splitlines():
             self.assertNotRegex(line, r"(?i)\bnode\b")
+
+
+class LabNavigationMenuTests(unittest.TestCase):
+    """The menu `main` groups the lab by workflow (site-theme:
+    Navigation; lab-menu design decision 1). They read the menu and the
+    interface strings, so that they need no build."""
+
+    SITE = REPO / "site"
+
+    def test_the_first_two_groups_in_both_languages(self) -> None:
+        """Scenario: One navigation from the menu (the groups and
+        entries of the lab)."""
+        for language in ("de", "en"):
+            with self.subTest(language=language):
+                found = ns.expected(self.SITE, language, True)
+                self.assertEqual(found[:2], ns.LAB_MENU[language])
+                self.assertEqual(
+                    [first if isinstance(second, list) else second
+                     for first, second in found[2:]],
+                    ns.LAB_MENU_REST[language])
+
+    def test_each_link_names_the_paths_of_its_section(self) -> None:
+        entries = {entry["url"]: entry for entry in ns.menu(self.SITE)
+                   if "url" in entry}
+        for url, paths in ns.LAB_PATHS.items():
+            with self.subTest(url=url):
+                self.assertIn(url, entries)
+                self.assertEqual(
+                    entries[url].get("params", {}).get("paths", []), paths)
+
+    def test_no_link_leads_to_the_task_list_but_through_its_section(
+            self) -> None:
+        urls = [entry["url"] for entry in ns.menu(self.SITE)
+                if "url" in entry]
+        self.assertNotIn("/lab/tasks/", urls)
+        self.assertEqual(urls.count("/lab/planning/"), 1)
+
+    def test_the_section_a_route_lies_in(self) -> None:
+        """Scenario: Current link, by route and not by entry: a task's
+        pages lie in `Synthese`."""
+        end = "/lab/inventory/end-products/"
+        stock = "/lab/inventory/intermediates/"
+        for path, marked in (
+                ("/lab/", {"/lab/": "page"}),
+                ("/lab/planning/", {"/lab/planning/": "page"}),
+                ("/lab/tasks/", {"/lab/planning/": "true"}),
+                ("/lab/tasks/T-001/", {"/lab/planning/": "true"}),
+                ("/lab/tasks/new/", {"/lab/planning/": "true"}),
+                (end, {end: "page"}),
+                (end + "bulk/", {end: "true"}),
+                ("/lab/inventory/deliveries/", {end: "true"}),
+                ("/lab/inventory/deliveries/3/", {end: "true"}),
+                ("/lab/inventory/items/3/", {end: "true"}),
+                (stock, {stock: "page"}),
+                ("/lab/inventory/chemicals/", {stock: "true"}),
+                ("/lab/inventory/batches/", {stock: "true"}),
+                ("/lab/inventory/batches/4/", {stock: "true"}),
+                ("/lab/inventory/vessels/", {stock: "true"}),
+                ("/lab/inventory/vessels/5/", {stock: "true"}),
+                ("/lab/registry/", {"/lab/registry/": "page"}),
+                ("/lab/registry/substances/cinnamic-acid/",
+                 {"/lab/registry/": "true"}),
+                ("/lab/registry/groups/",
+                 {"/lab/registry/groups/": "page"}),
+                ("/procedures/", {"/procedures/": "page"})):
+            with self.subTest(path=path):
+                self.assertEqual(ns.marks(self.SITE, True, path), marked)
+
+    def test_a_build_without_the_lab_leaves_the_lab_groups_out(
+            self) -> None:
+        for language in ("de", "en"):
+            with self.subTest(language=language):
+                found = ns.expected(self.SITE, language, False)
+                self.assertEqual(
+                    [first if isinstance(second, list) else second
+                     for first, second in found],
+                    [ns.LAB_MENU_REST[language][0],
+                     ns.LAB_MENU_REST[language][2]])
+        self.assertEqual(ns.marks(self.SITE, False, "/lab/tasks/"), {})

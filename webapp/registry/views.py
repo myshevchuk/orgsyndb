@@ -21,7 +21,7 @@ from inventory.figures import newest_first, open_amounts
 from inventory.models import Batch, Item
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
-                                sort_value, split_major)
+                                section, sort_value, split_major)
 from registry import snapshot
 from registry.forms import SubstanceForm
 from registry.models import Substance, SubstanceClass
@@ -160,6 +160,8 @@ def substance_list(request: HttpRequest) -> HttpResponse:
             term.key != group for term, _ in groups),
         "class_unknown": bool(chemical_class) and all(
             term.key != chemical_class for term, _ in classes),
+        "section": section(_("Substances"), REGISTRY, (
+            (REGISTRY, _("Substances"), Substance.objects.count()),)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected_key:

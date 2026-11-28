@@ -243,7 +243,7 @@ Format und jeden erlaubten Wert.
 
 Das *Verbindungsregister* ist die Stoffliste der Laboranwendung. Alle
 Vorschriften, die diese Stoffe herstellen oder verwenden, teilen sich die
-Daten. Wählen Sie **Chemikalien › Substanzen** in der Laboranwendung oder
+Daten. Wählen Sie **Bestand › Substanzen** in der Laboranwendung oder
 öffnen Sie `/lab/registry/` und suchen Sie zuerst nach einem vorhandenen
 Stoff. Der Schlüssel bestimmt die Identität der Verbindung; die Website
 vergleicht keine Strukturen, um doppelte Einträge zu erkennen.
@@ -663,12 +663,14 @@ und wieder auf: Eingeklappt bleibt in breiten Fenstern nur ein schmaler
 Streifen mit der Schaltfläche, in schmalen nur die Titelzeile. Der Browser
 merkt sich die Wahl für alle Seiten der Website. Unter **Sammlung** wählen Sie
 **Synthesewege** oder **Vorschriften**; **Hilfe** folgt
-einzeln. Websites mit Laboranwendung zeigen davor die Gruppe **Labor** mit
-**Übersicht**, **Bestand**, **Planung** und **Aufgaben** und die Gruppe
-**Chemikalien** mit **Substanzen**, danach die Gruppe **Stammdaten** mit
-**Stoffklassen**, **Bestandsgruppen**, **Projekte**, **Reaktionstypen**,
-**Laborjournale** und **Importe**. Auf einer Vorschriftenseite zeigt das
-Suchfeld **Produkt, CAS oder SMILES**; auch Stichwörter werden gefunden.
+einzeln. Websites mit Laboranwendung zeigen zuerst die Gruppe **Labor** mit
+**Übersicht** und **Synthese**. Darauf folgt die Gruppe **Bestand** mit
+**Endprodukte**, **Laborlager** und **Substanzen**. Nach **Sammlung** folgt
+**Stammdaten** mit **Stoffklassen**, **Bestandsgruppen**, **Projekte**,
+**Reaktionstypen**, **Laborjournale** und **Importe**.
+
+Auf einer Vorschriftenseite zeigt das Suchfeld **Produkt, CAS oder SMILES**;
+auch Stichwörter werden gefunden.
 Klicken Sie auf die Lupe rechts im Feld oder drücken Sie die Eingabetaste,
 um Vorschriften zu suchen.
 

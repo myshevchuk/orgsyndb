@@ -197,7 +197,7 @@ and every allowed value.
 ### Find or add the compounds
 
 The *compound registry* is the lab application's list of substances, shared
-by every procedure that makes or uses them. Choose **Chemicals › Substances**
+by every procedure that makes or uses them. Choose **Stock › Substances**
 in the lab application or open `/lab/registry/` and look for an existing
 substance before adding one. The key identifies the compound; the site does
 not compare structures to find duplicates.
@@ -559,13 +559,15 @@ narrow one only the title's row. The browser remembers the choice for every
 page of the site.
 Under **Collection**, choose **Sequences** or **Procedures**;
 **Help** follows on its own. Sites with the lab application also show a
-**Lab** group first, with **Overview**, **Inventory**, **Planning** and
-**Tasks**; then **Chemicals**, with **Substances**; and, after
-**Collection**, **Master data**, with **Chemical classes**, **Inventory
-groups**, **Projects**, **Reaction types**, **Lab notebooks** and
-**Imports**. On a procedure page, the
-search hint is **Product, CAS or SMILES**; keywords still match. Choose the
-magnifier at the field's right end or press Enter to search procedures.
+**Lab** group first, with **Overview** and **Synthesis**. The **Stock**
+group follows, with **End products**, **Lab stock** and **Substances**.
+After **Collection**, **Master data** offers **Chemical classes**,
+**Inventory groups**, **Projects**, **Reaction types**, **Lab notebooks**
+and **Imports**.
+
+On a procedure page, the search hint is **Product, CAS or SMILES**;
+keywords still match. Choose the magnifier at the field's right end or
+press Enter to search procedures.
 
 The home page's **Browse** list includes **Substances** with their count,
 linking `/lab/registry/`, and **Sequences** with a count. Open the latter or

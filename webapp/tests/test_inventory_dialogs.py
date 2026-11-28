@@ -751,10 +751,10 @@ class MarkupTests(DialogCase):
         root = self.listing()
         parts = {
             "count": deepest(root, "2 Artikel"),
-            "summary": root.find("p", cls="list-summary"),
+            "summary": root.find(id="list-summary"),
             "table body": root.find("tbody"),
             "details": pane_of(root)}
-        for name in ("container", "compartment", "box"):
+        for name in ("container", "compartment"):
             parts[f"{name} choices"] = root.find("select", name=name)
         menu = [a for a in root.find_all("a")
                 if a.find("span", cls="swatch")]
@@ -785,7 +785,7 @@ class MarkupTests(DialogCase):
                          "details")
         for name, node in (("details", pane_of(root)),
                            ("table body", root.find("tbody")),
-                           ("summary", root.find("p", cls="list-summary"))):
+                           ("summary", root.find(id="list-summary"))):
             with self.subTest(part=name):
                 self.assert_marked(root, node)
 
@@ -793,7 +793,7 @@ class MarkupTests(DialogCase):
         root = page(self.client.get(f"{LIST}?q=no-such-item"))
         for name, node in (("details", pane_of(root)),
                            ("table body", root.find("tbody")),
-                           ("summary", root.find("p", cls="list-summary"))):
+                           ("summary", root.find(id="list-summary"))):
             with self.subTest(part=name):
                 self.assert_marked(root, node)
 

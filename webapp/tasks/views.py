@@ -31,6 +31,7 @@ from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 list_view, pick_selected, sort_value,
                                 split_major)
 from planning.plan import Plan, TaskPriority
+from planning.views import synthesis
 from tasks.closing import amounts
 from tasks.forms import TaskEditForm, TaskForm
 from tasks.history import history_entries
@@ -265,6 +266,8 @@ def task_list(request: HttpRequest) -> HttpResponse:
             "running": sum(t.state == State.RUNNING for t in counted),
             "followup": sum(t.needs_follow_up for t in counted),
         },
+        "section": synthesis(TASKS_URL, plan,
+                             sum(task.active for task in tasks)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected_key:

@@ -17,18 +17,22 @@ from django.contrib.auth import get_user_model
 
 from . import (Element, make_batch, make_task, make_vessel, page, past,
                substance_for)
+from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase
-from .main_lists_support import (HTMX, LOT_TABLE, MAIN_LISTS, MainList,
-                                 aria_sorts, body_rows, cells,
-                                 has_ancestor_class, head_cells,
-                                 hidden_fields, in_detail_pane, lists_records,
-                                 lot_keys, lot_marked, lot_tables,
-                                 main_table, main_tables, marked,
-                                 must_outer_split, must_pane,
+from .main_lists_support import (ACTIONS, HEADINGS, HTMX, LOT_TABLE,
+                                 MAIN_LISTS, NARROWING, SEARCHED,
+                                 SECTION_OF, SECTIONS, MainList, aria_sorts,
+                                 band, band_actions, band_controls,
+                                 band_nav, band_part, band_tabs,
+                                 body_rows, cells, has_ancestor_class,
+                                 head_cells, hidden_fields, in_detail_pane,
+                                 lists_records, lot_keys, lot_marked,
+                                 lot_tables, main_table, main_tables,
+                                 marked, must_outer_split, must_pane,
                                  pane_head, pane_widgets, path_of, query_of,
                                  replaced, row_keys, split_panes,
-                                 unsorted_reasons)
+                                 unframed_controls, unsorted_reasons)
 
 
 # The pages of the demo data set that tests of a visitor have read.
@@ -323,6 +327,246 @@ class SplitTests(MainListCase):
             self.assertNotIn("split--outer", nested[0].classes)
         else:
             self.assertEqual(nested, [])
+
+
+# ---------------------------------------------------------------------------
+# The menu band
+
+
+# The links of a signed-in user's actions in the band, by list and text.
+ACTION_LINKS = {
+    "item": {"Neuer Artikel": "/lab/inventory/end-products/new/"},
+    "bulk": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "delivery": {"Neuer Lieferschein": "/lab/inventory/deliveries/new/"},
+    "intermediate": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "chemical": {"Wareneingang": "/lab/inventory/batches/new/"
+                 "?source=bought"},
+    "batch": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "vessel": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "task": {"Neue Aufgabe": "/lab/tasks/new/"},
+    "substance": {"Neue Substanz": "/lab/registry/substances/new/"},
+}
+
+
+def summary_has(summary: Element, number: int) -> bool:
+    """Whether the text of SUMMARY holds NUMBER as a whole number."""
+    return re.search(rf"(?<![\d.,]){number}(?![\d.,])",
+                     summary.text()) is not None
+
+
+class MenuBandTests(MainListCase):
+    """One menu band opens each of the ten lists: the section's tabs
+    with their counts, the summary, the actions and the filters (lab-menu
+    design: The menu band)."""
+
+    @per_list
+    def test_one_band_comes_before_the_split(self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        found = band(root)
+        order = list(root.walk())
+        self.assertIsNotNone(found.closest("main"))
+        self.assertIsNone(has_ancestor_class(found, "split"))
+        self.assertLess(order.index(found),
+                        order.index(must_outer_split(root)))
+
+    @per_list
+    def test_the_band_holds_the_heading_the_top_and_the_tools(
+            self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        found = band(root)
+        parts = ("menu-band__top", "menu-band__tools")
+        self.assertEqual(
+            [(child.tag, next((name for name in parts
+                               if name in child.classes), None))
+             for child in found.children if isinstance(child, Element)],
+            [("h1", None), ("div", parts[0]), ("div", parts[1])])
+        top = band_part(root, "top")
+        order = list(found.walk())
+        positions = [order.index(part) for part in (
+            band_nav(root), band_part(root, "summary"),
+            band_part(root, "actions"), band_part(root, "tools"))]
+        self.assertEqual(positions, sorted(positions))
+        for part in (band_nav(root), band_part(root, "summary"),
+                     band_part(root, "actions")):
+            self.assertIn(part, list(top.walk()))
+
+    @per_list
+    def test_the_heading_stays_for_assistive_technology(
+            self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        headings = root.find("main").find_all("h1")
+        self.assertEqual(len(headings), 1)
+        self.assertIs(headings[0].parent, band(root))
+        self.assertEqual(headings[0].text(), HEADINGS["de"][spec.name])
+        self.assertIn("visually-hidden", headings[0].classes)
+
+    @per_list
+    def test_the_old_headings_tabs_and_layers_are_gone(
+            self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        for tag, name in (("nav", "section-tabs"), ("nav", "lab-layers"),
+                          ("div", "lab-heading"), (None, "lab-layer-count")):
+            with self.subTest(name=name):
+                self.assertEqual(root.find_all(tag, cls=name), [])
+        self.assertEqual([h.text() for h in root.find_all("h1")
+                          if "visually-hidden" not in h.classes], [])
+
+    @per_list
+    def test_the_tabs_of_the_section_mark_the_list(
+            self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        label, tabs = SECTIONS["de"][SECTION_OF[spec.name]]
+        self.assertEqual(band_nav(root).get("aria-label"), label)
+        found = band_tabs(root)
+        self.assertEqual([(name, path) for name, path, _, _ in found],
+                         tabs)
+        self.assertEqual(
+            [current for _, _, _, current in found],
+            ["page" if path == spec.path else None for _, path in tabs])
+
+    @per_list
+    def test_each_badge_counts_what_its_list_shows_without_filters(
+            self, spec: MainList) -> None:
+        for name, path, count, _ in band_tabs(self.fetch(spec.path)):
+            with self.subTest(tab=name):
+                self.assertGreater(count, 0)
+                self.assertEqual(len(row_keys(self.fetch(path))), count)
+
+    @per_list
+    def test_a_filter_changes_the_summary_not_the_badges(
+            self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        narrowed = self.fetch(spec.path + NARROWING[spec.name])
+        shown = len(row_keys(narrowed))
+        self.assertLess(shown, len(row_keys(root)))
+        self.assertEqual(band_tabs(narrowed), band_tabs(root))
+        summary = band_part(narrowed, "summary")
+        self.assertNotEqual(summary.text(),
+                            band_part(root, "summary").text())
+        self.assertTrue(summary_has(summary, shown), summary.text())
+
+    @per_list
+    def test_the_summary_holds_the_counts_with_their_ids(
+            self, spec: MainList) -> None:
+        summary = band_part(self.fetch(spec.path), "summary")
+        ids = [spec.count, *(["list-summary"] if spec.name == "item"
+                             else [])]
+        for name in ids:
+            with self.subTest(id=name):
+                found = summary.find(id=name)
+                self.assertIsNotNone(found)
+                self.assertIn("data-refresh", found.attrs)
+                self.assertTrue(found.text())
+
+    @per_list
+    def test_the_tools_hold_the_filter_form(self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        tools = band_part(root, "tools")
+        form = tools.find("form", id="filters")
+        self.assertIsNotNone(form)
+        self.assertEqual(form.get("method"), "get")
+        self.assertEqual(path_of(form.get("action")), spec.path)
+
+    @per_list
+    def test_the_search_comes_first_where_the_list_has_one(
+            self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        controls = band_controls(root)
+        searches = band(root).find_all("input", type="search")
+        if spec.name in SEARCHED:
+            self.assertEqual(len(searches), 1)
+            self.assertEqual(searches[0].get("name"), "q")
+            self.assertIs(controls[0], searches[0])
+        else:
+            self.assertEqual(searches, [])
+
+    @per_list
+    def test_the_layout_picker_comes_last(self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        picker = band_part(root, "tools").find_all(
+            "fieldset", cls="layout-picker")
+        self.assertEqual(len(picker), 1)
+        controls = band_controls(root)
+        inside = [has_ancestor_class(control, "layout-picker") is not None
+                  for control in controls]
+        self.assertEqual(inside[-3:], [True] * 3)
+        self.assertNotIn(True, inside[:-3])
+
+    @per_list
+    def test_every_filter_is_one_control(self, spec: MainList) -> None:
+        form = band_part(self.fetch(spec.path), "tools").find(
+            "form", id="filters")
+        self.assertEqual(unframed_controls(form), [])
+
+    @per_list
+    def test_a_visitor_sees_no_action(self, spec: MainList) -> None:
+        root = self.fetch(spec.path)
+        self.assertEqual(band_actions(root), [])
+        self.assertEqual(band(root).find_all(cls="lab-button"), [])
+
+    @per_list
+    def test_a_user_sees_the_primary_actions_as_buttons(
+            self, spec: MainList) -> None:
+        self.client.force_login(
+            get_user_model().objects.get(username="klehmann"))
+        root = self.fetch(spec.path)
+        actions = band_actions(root)
+        self.assertEqual(sorted(a.text() for a in actions),
+                         sorted(ACTIONS["de"].get(spec.name, [])))
+        for action in actions:
+            with self.subTest(action=action.text()):
+                self.assertIn("lab-button", action.classes)
+        for text, href in ACTION_LINKS.get(spec.name, {}).items():
+            link = next(a for a in actions if a.text() == text)
+            self.assertEqual((link.tag, link.get("href")), ("a", href))
+
+    def test_the_selection_form_keeps_its_submit_button(self) -> None:
+        self.client.force_login(
+            get_user_model().objects.get(username="klehmann"))
+        root = self.fetch(MAIN_LISTS["item"].path)
+        button = next(a for a in band_actions(root)
+                      if a.text() == "Lieferschein mit Auswahl")
+        self.assertEqual((button.tag, button.get("type")),
+                         ("button", "submit"))
+        form = root.find("form", id="pick")
+        self.assertEqual((form.get("method"), form.get("action")),
+                         ("get", "/lab/inventory/deliveries/new/"))
+        self.assertTrue(button.closest("form") is form
+                        or button.get("form") == "pick")
+        boxes = root.find_all("input", name="item")
+        self.assertTrue(boxes)
+        self.assertEqual({box.get("form") for box in boxes}, {"pick"})
+
+
+class EnglishMenuBandTests(InventoryCase):
+    """The band in English, on the empty database."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        accept(language="en")
+
+    @per_list
+    def test_the_section_the_tabs_and_the_heading(
+            self, spec: MainList) -> None:
+        root = page(self.client.get(spec.path))
+        label, tabs = SECTIONS["en"][SECTION_OF[spec.name]]
+        self.assertEqual(band_nav(root).get("aria-label"), label)
+        self.assertEqual([(name, path) for name, path, _, _
+                          in band_tabs(root)], tabs)
+        self.assertEqual(
+            [count for _, _, count, _ in band_tabs(root)],
+            [0] * len(tabs))
+        headings = root.find("main").find_all("h1")
+        self.assertEqual([h.text() for h in headings],
+                         [HEADINGS["en"][spec.name]])
+        self.assertIn("visually-hidden", headings[0].classes)
+
+    @per_list
+    def test_the_actions_of_a_user(self, spec: MainList) -> None:
+        self.client.force_login(self.kl)
+        root = page(self.client.get(spec.path))
+        self.assertEqual(sorted(a.text() for a in band_actions(root)),
+                         sorted(ACTIONS["en"].get(spec.name, [])))
 
 
 # ---------------------------------------------------------------------------

@@ -4,8 +4,8 @@
 // Exports five pure helpers on globalThis.OrgSynLab (place, paramSearch,
 // narrowBatches, sortOrder, planStep) so tests can run them without a
 // DOM. In a browser document, installs the no-eval htmx morph extension,
-// print-time collapsible widget fallback, and live-list document guards,
-// then starts Stimulus with actionAttribute "data-lab-action" and
+// print-time collapsible widget fallback, live-list document guards, and
+// the opening of a filter's select from its name, then starts Stimulus with actionAttribute "data-lab-action" and
 // registers six controllers:
 //   - popover-anchor: CSS Anchor Positioning with OrgSynLab.place fallback
 //   - batch-narrow: substance-scoped optgroup narrowing on [data-batch-for]
@@ -383,9 +383,30 @@
     }, true);
   };
 
+  // A filter of the menu band is one control: a click on its name opens
+  // the select's picker, where the browser has one, as a click on the
+  // select does; elsewhere the label still focuses the select.
+  const setupFilterControls = () => {
+    document.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest("label.filter-control");
+      const select = control && control.querySelector("select");
+      if (!select || event.target === select || select.disabled) return;
+      if (typeof select.showPicker !== "function") return;
+      event.preventDefault();
+      select.focus();
+      try {
+        select.showPicker();
+      } catch {
+        // A browser that refuses the picker leaves the select focused.
+      }
+    });
+  };
+
   setupMorphExtension();
   setupPrintWidgets();
   setupLiveListGuards();
+  setupFilterControls();
 
   if (typeof Stimulus === "undefined") return;
 

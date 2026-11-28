@@ -1365,7 +1365,7 @@ class AnchorPositioningCSSTests(SimpleTestCase):
             r"position-try-fallbacks:[^;]*flip-block[^;]*"
             r"--popover-below-inset[^;]*--popover-above-inset[^;]*"
             r"--popover-fit")
-        for popover_id in ("#stock-menu", "#more-filters"):
+        for popover_id in ("#stock-menu",):
             with self.subTest(popover=popover_id):
                 self.assertIn(popover_id, css)
                 self.assertRegex(
@@ -1377,6 +1377,8 @@ class AnchorPositioningCSSTests(SimpleTestCase):
                     css,
                     rf'popovertarget="{re.escape(target)}"[^{{]*\{{[^}}]*'
                     r"anchor-name:\s*--")
+        self.assertFalse("more-filters" in css,
+                         "lab.css still names the popover more-filters")
 
 
 @skipUnless(NODE, "node is not installed")
@@ -2636,10 +2638,11 @@ class TemplateWiringTests(PlanningCase):
                       self.controllers(root.find("dialog", id="lab-dialog")))
         layout = must_outer_split(root)
         self.assertEqual(self.controllers(layout), {"master-detail"})
-        for pop_id in ("stock-menu", "more-filters"):
-            with self.subTest(popover=pop_id):
-                self.assertIn("popover-anchor",
-                              self.controllers(root.find("div", id=pop_id)))
+        self.assertIn("popover-anchor",
+                      self.controllers(root.find("div", id="stock-menu")))
+        self.assertIsNone(root.find(id="more-filters"))
+        self.assertEqual(root.find_all(attrs={"popovertarget":
+                                              "more-filters"}), [])
         self.assertIsNone(root.find("details", cls="lab-view-menu"))
         self.assertEqual(root.find_all(attrs={"data-remember": True}), [])
         used = set().union(*(self.controllers(node)

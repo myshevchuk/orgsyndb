@@ -112,3 +112,39 @@ def marks(response: Any) -> dict[str, str]:
     return {a.get("href"): a.get("aria-current")
             for a in nav(page(response)).find_all("a")
             if a.get("aria-current") is not None}
+
+
+# The first two groups of the navigation, as lab-menu design decision 1
+# states them, by language: each group's label with its links by address
+# and text. The groups after them, `Sammlung`/`Collection` and
+# `Stammdaten`/`Master data`, and the link `Hilfe`/`Help` are as before.
+LAB_MENU: dict[str, list[Entry]] = {
+    "de": [("Labor", [("/lab/", "Übersicht"),
+                      ("/lab/planning/", "Synthese")]),
+           ("Bestand", [("/lab/inventory/end-products/", "Endprodukte"),
+                        ("/lab/inventory/intermediates/", "Laborlager"),
+                        ("/lab/registry/", "Substanzen")])],
+    "en": [("Lab", [("/lab/", "Overview"),
+                    ("/lab/planning/", "Synthesis")]),
+           ("Stock", [("/lab/inventory/end-products/", "End products"),
+                      ("/lab/inventory/intermediates/", "Lab stock"),
+                      ("/lab/registry/", "Substances")])],
+}
+# The texts of the entries after those groups, in order.
+LAB_MENU_REST: dict[str, list[str]] = {
+    "de": ["Sammlung", "Stammdaten", "Hilfe"],
+    "en": ["Collection", "Master data", "Help"],
+}
+# The sections of the navigation by address: the link of each lies in
+# the paths named (design decision 1).
+PLANNING_LINK = "/lab/planning/"
+END_PRODUCTS_LINK = "/lab/inventory/end-products/"
+LAB_STOCK_LINK = "/lab/inventory/intermediates/"
+SUBSTANCES_LINK = "/lab/registry/"
+
+
+def lab_menu_texts(entries: list[Entry]) -> list[str]:
+    """The texts of the entries of ENTRIES after the first two groups:
+    the label of a group, the text of a link."""
+    return [first if isinstance(second, list) else second
+            for first, second in entries[2:]]

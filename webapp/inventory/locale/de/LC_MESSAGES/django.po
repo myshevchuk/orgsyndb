@@ -641,9 +641,6 @@ msgstr "Alle Kategorien"
 msgid "Stock status"
 msgstr "Bestandsstatus"
 
-msgid "More filters"
-msgstr "Weitere Filter"
-
 msgid "%(shown)s of %(total)s item"
 msgid_plural "%(shown)s of %(total)s items"
 msgstr[0] "%(shown)s von %(total)s Artikel"
@@ -1194,3 +1191,6 @@ msgstr "Keine Gefäße"
 
 msgid "No substance is chosen."
 msgstr "Keine Substanz gewählt."
+
+msgid "Lab stock"
+msgstr "Laborlager"

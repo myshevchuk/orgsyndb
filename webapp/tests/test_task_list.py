@@ -8,7 +8,8 @@ from django.test import TestCase
 from . import (field_value, make_batch, make_task, make_user, numbers, page,
                past, substance_for, table, task_url)
 from .collection_support import accept
-from .main_lists_support import stacked_controls
+from .main_lists_support import (band_controls, band_part, band_tabs,
+                                 filter_name, unframed_controls)
 from .task_support import make_product_batch
 
 COLUMNS_DE = ["Nr.", "Produkt", "Priorität", "Bearbeitung", "Beginn",
@@ -327,6 +328,35 @@ class CountTests(ListCase):
         self.assertIn(f"2 geplant {MIDDLE_DOT} 3 in Arbeit {MIDDLE_DOT} "
                       "2 Nacharbeit", self.listing().text())
 
+    def test_the_badge_counts_the_tasks_listed_and_the_summary_the_filter(
+            self) -> None:
+        """Requirement: Task list (the tab `Aufgaben` counts the tasks the
+        list shows by default, the summary those the filters admit)."""
+        for _ in range(2):
+            make_task(self.kl)
+        for _ in range(3):
+            make_task(self.kl, started=past(1))
+        make_task(self.kl, started=past(1), ended=past(2))
+        make_task(self.kl, started=past(1), ended=past(2), report=True,
+                  qc_list=True)
+        make_task(self.kl, cancelled=True)
+        root = self.listing()
+        self.assertEqual(len(numbers(root)), 6)
+        tabs = band_tabs(root)
+        self.assertEqual([tab[:2] for tab in tabs],
+                         [("Planung", "/lab/planning/"),
+                          ("Aufgaben", "/lab/tasks/")])
+        self.assertEqual([tab[3] for tab in tabs], [None, "page"])
+        self.assertEqual(tabs[1][2], 6)
+        planned = self.listing("?state=planned")
+        self.assertEqual(len(numbers(planned)), 2)
+        self.assertEqual(band_tabs(planned), tabs)
+        # The counts span every state whatever the state filter (Live
+        # task list).
+        summary = band_part(planned, "summary")
+        self.assertIn(f"2 geplant {MIDDLE_DOT} 3 in Arbeit {MIDDLE_DOT} "
+                      "1 Nacharbeit", summary.find(id="task-counts").text())
+
     def test_there_is_no_paging(self) -> None:
         for _ in range(60):
             make_task(self.kl)
@@ -367,9 +397,13 @@ class FilterTests(ListCase):
         form = root.find("form", id="filters")
         self.assertEqual([s.get("name") for s in form.find_all("select")],
                          ["state", "person", "priority"])
-        self.assertEqual(stacked_controls(form), [])
-        prefixes = [e.text() for e in form.find_all(cls="lab-field-prefix")]
-        self.assertEqual(prefixes, ["Status:", "Person:", "Priorität:"])
+        self.assertEqual(unframed_controls(form), [])
+        self.assertEqual([filter_name(s) for s in form.find_all("select")],
+                         ["Status", "Person", "Priorität"])
+        self.assertEqual(
+            [c.get("name") for c in band_controls(root)
+             if c.get("type") != "radio"],
+            ["q", "state", "person", "priority"])
 
     def test_the_search_field_names_what_it_searches(self) -> None:
         search = self.listing().find("form", id="filters").find(

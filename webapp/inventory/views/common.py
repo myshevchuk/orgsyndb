@@ -20,8 +20,10 @@ from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 
 from inventory.bookings import Refused
 from inventory.forms import show_refusal
-from inventory.models import Article, Batch, DeliveryNote, Item, Vessel
+from inventory.models import (Article, Batch, DeliveryNote, Item, Source,
+                              Vessel)
 from inventory.summaries import natural
+from orgsyndb_web.lists import Section, section
 
 LIST = "/lab/inventory/end-products/"
 INTERMEDIATES = "/lab/inventory/intermediates/"
@@ -59,18 +61,6 @@ def batch_source_text(batch: Batch) -> str:
     return text
 
 
-def tabs(current: str) -> list[dict[str, Any]]:
-    """Return the section tabs of the inventory, marking CURRENT, the
-    path of the tab's list; the end products' layers are under
-    ``LIST``."""
-    return [{"url": url, "label": label, "current": url == current}
-            for url, label in ((LIST, _("End products")),
-                               (INTERMEDIATES, _("Intermediates")),
-                               (CHEMICALS, _("Commercial chemicals")),
-                               (BATCHES, _("Batches")),
-                               (VESSELS, _("All vessels")))]
-
-
 def bulk_vessels() -> Any:
     """Return the open vessels of the substances that have an article,
     with their batch, its step's task, the substance and its article
@@ -80,19 +70,38 @@ def bulk_vessels() -> Any:
     ).with_substance().select_related("batch__task_step__task")
 
 
-def layers(current: str) -> list[dict[str, Any]]:
-    """Return the layers of the end products, the item list, the bulk
-    list and the delivery list, each with its count, marking CURRENT,
-    the path of the layer shown."""
-    return [{"url": url, "label": label, "count": count,
-             "current": url == current}
-            for url, label, count in (
-                (LIST, pgettext_lazy("layer", "Containers"),
-                 Item.objects.count()),
-                (BULK, pgettext_lazy("layer", "Bulk"),
-                 bulk_vessels().count()),
-                (DELIVERIES, pgettext_lazy("layer", "Deliveries"),
-                 DeliveryNote.objects.count()))]
+def end_products(current: str) -> Section:
+    """Return the section of the end products for the menu band: the
+    item list, the bulk list and the delivery list, each with the number
+    of rows it shows without filters, marking CURRENT, the path of the
+    list shown."""
+    return section(_("End products"), current, (
+        (LIST, pgettext_lazy("layer", "Containers"), Item.objects.count()),
+        (BULK, pgettext_lazy("layer", "Bulk"), bulk_vessels().count()),
+        (DELIVERIES, pgettext_lazy("layer", "Deliveries"),
+         DeliveryNote.objects.count())))
+
+
+def _substances_in_stock(source: str) -> int:
+    """Return the number of substances without an article that hold an
+    open vessel of a batch from SOURCE."""
+    return Vessel.objects.open().filter(
+        batch__substance__article__isnull=True, batch__source=source
+    ).values("batch__substance").distinct().count()
+
+
+def lab_stock(current: str) -> Section:
+    """Return the section of the lab stock for the menu band: the
+    intermediate, commercial chemical, batch and vessel lists, each with
+    the number of rows it shows without filters, marking CURRENT, the
+    path of the list shown."""
+    return section(_("Lab stock"), current, (
+        (INTERMEDIATES, _("Intermediates"),
+         _substances_in_stock(Source.MADE)),
+        (CHEMICALS, _("Commercial chemicals"),
+         _substances_in_stock(Source.BOUGHT)),
+        (BATCHES, _("Batches"), Batch.objects.count()),
+        (VESSELS, _("All vessels"), Vessel.objects.open().count())))
 
 
 def oldest_vessel_order(vessel: Vessel) -> tuple[Any, ...]:

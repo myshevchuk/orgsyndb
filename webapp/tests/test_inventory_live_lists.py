@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 from . import Element, make_class, make_group, make_substance, page
-from .main_lists_support import row_keys
+from .main_lists_support import BY_PATH, band_part, row_keys
 from .inventory_support import (
     BATCHES,
     DELIVERIES,
@@ -31,13 +31,15 @@ ITEM_LIST_OOB = {
     "#item-detail:morph",
     "#stock-filter:morph",
     "#stock-entries:morph",
-    "#more-filters-button:morph",
     "#filter-selected:morph",
     "#filter-hidden:morph",
 }
 ITEM_RESET_OOB = (ITEM_LIST_OOB - {
     "#filter-selected:morph", "#filter-hidden:morph"
-}) | {"#filters:morph", "#more-filters:morph"}
+}) | {"#filters:morph"}
+# What the item list's live parts no longer name: the popover of the
+# more filters is gone.
+MORE_FILTERS_OOB = {"#more-filters-button:morph", "#more-filters:morph"}
 
 
 def form_oob(count: str) -> set[str]:
@@ -269,11 +271,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                 "has_search": True,
                 "has_select": True,
                 "has_checkbox": False,
-                "extra_triggers": (
-                    "change from:#filter-container",
-                    "change from:#filter-compartment",
-                    "change from:#filter-box",
-                ),
+                "extra_triggers": (),
                 "required_oob": ITEM_LIST_OOB,
                 "split_view": True,
                 "link_oob": ITEM_RESET_OOB,
@@ -379,10 +377,9 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                     has_checkbox=spec["has_checkbox"],
                     extra_triggers=spec["extra_triggers"],
                 )
-                count_el = root.find(cls="lab-count")
-                self.assertIsNotNone(count_el)
-                count_id = count_el.get("id")
-                self.assertTrue(count_id, f"{url} .lab-count lacks id")
+                count_id = BY_PATH[url].count
+                count_el = band_part(root, "summary").find(id=count_id)
+                self.assertIsNotNone(count_el, f"{url} #{count_id}")
                 self.assertIn(f"#{count_id}:morph", entries)
                 if spec["split_view"]:
                     self.assertEqual(tbody.get("hx-sync"), "#main:replace")
@@ -490,14 +487,18 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
             has_search=True,
             has_select=True,
             has_checkbox=False,
-            extra_triggers=(
-                "change from:#filter-container",
-                "change from:#filter-compartment",
-                "change from:#filter-box",
-            ),
         )
+        self.assertNotRegex(form.get("hx-trigger") or "",
+                            r"change from:#filter-")
+        for name in ("container", "compartment"):
+            self.assertIsNotNone(form.find("select", name=name), name)
+        self.assertEqual(root.find_all("select", name="box"), [])
         self.assertIsNotNone(form.find(id="filter-hidden"))
-        self.assertIsNotNone(root.find(id="more-filters-button"))
+        self.assertIsNone(root.find(id="more-filters-button"))
+        self.assertIsNone(root.find(id="more-filters"))
+        self.assertEqual(
+            set(oob_entries(form.get("hx-select-oob"))) & MORE_FILTERS_OOB,
+            set())
 
         head = root.find(id="item-head")
         self.assertIsNotNone(head)
@@ -510,7 +511,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                     link, root, expected_get=link.get("href"),
                     target="#item-rows", required_oob=ITEM_RESET_OOB,
                     forbidden_oob={"#filter-selected:morph",
-                                   "#filter-hidden:morph"},
+                                   "#filter-hidden:morph"}
+                    | MORE_FILTERS_OOB,
                 )
 
         entries = root.find(id="stock-entries")
@@ -524,7 +526,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                     link, root, expected_get=link.get("href"),
                     target="#item-rows", required_oob=ITEM_RESET_OOB,
                     forbidden_oob={"#filter-selected:morph",
-                                   "#filter-hidden:morph"},
+                                   "#filter-hidden:morph"}
+                    | MORE_FILTERS_OOB,
                 )
 
         summary = root.find(id="list-summary")
@@ -539,7 +542,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
             expected_get=reset.get("href"),
             target="#item-rows",
             required_oob=ITEM_RESET_OOB,
-            forbidden_oob={"#filter-selected:morph", "#filter-hidden:morph"},
+            forbidden_oob={"#filter-selected:morph", "#filter-hidden:morph"}
+            | MORE_FILTERS_OOB,
         )
         # `#list-summary:morph` removes the Reset link from the DOM
         # before htmx runs the main `morph:outerHTML` swap; htmx looks
@@ -573,7 +577,6 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                 "stock": "undelivered",
                 "container": "100 mg",
                 "compartment": "2",
-                "box": "7",
                 "sort": "name",
                 "selected": str(item.pk),
             },

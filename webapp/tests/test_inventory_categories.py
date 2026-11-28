@@ -48,7 +48,8 @@ from .inventory_support import (
     vessel_url,
 )
 from .journal_support import entry_of, make_notebook
-from .main_lists_support import (LOT_TABLE, has_ancestor_class, lot_keys,
+from .main_lists_support import (LOT_TABLE, band_part, band_tabs,
+                                 has_ancestor_class, lot_keys,
                                  lot_marked, lot_pane, lot_rows, marked,
                                  must_outer_split, pane_head, pane_widgets,
                                  path_of, query_of, replaced, split_panes,
@@ -263,9 +264,10 @@ class IntermediateListTests(InventoryCase):
 
     def test_heading_counts_and_substance_order(self) -> None:
         """Requirement: Lists by substance ("under the headings
-        `Zwischenprodukte` (`Intermediates`) ..., each followed by the number
-        of substances and of vessels listed, and ordered by the substance's
-        name regardless of case.")."""
+        `Zwischenprodukte` (`Intermediates`) ..., and ordered by the
+        substance's name regardless of case"), with the numbers of
+        substances and of vessels listed in the menu band's summary and
+        the tab's badge."""
         beta = make_substance("beta", "beta-Ketone")
         alpha = make_substance("alpha", "Alpha-Ketone")
         gamma = make_substance("gamma", "Gamma-Ketone", name_de="Ceta-Keton")
@@ -275,23 +277,30 @@ class IntermediateListTests(InventoryCase):
         make_vessel(self.kl, substance=gamma, unit="mg", amount="40")
 
         root = self.listing()
-        heading = root.find(cls="lab-heading")
-        self.assertEqual(heading.find("h1").text(), "Zwischenprodukte")
-        self.assertRegex(heading.text(), r"\b3\s+Substanzen\b")
-        self.assertRegex(heading.text(), r"\b4\s+Gefäße\b")
+        self.assertEqual(root.find("main").find("h1").text(),
+                         "Zwischenprodukte")
+        self.assertEqual(root.find_all(cls="lab-heading"), [])
+        counts = band_part(root, "summary").find(id="category-count")
+        self.assertRegex(counts.text(), r"\b3\s+Substanzen\b")
+        self.assertRegex(counts.text(), r"\b4\s+Gefäße\b")
+        self.assertEqual(band_tabs(root)[0][:3],
+                         ("Zwischenprodukte", INTERMEDIATES, 3))
         self.assertEqual(list(row_map(root)), ["alpha", "beta", "gamma"])
 
         filtered = self.listing("?q=beta")
-        fhead = filtered.find(cls="lab-heading")
-        self.assertRegex(fhead.text(), r"\b1\s+Substanz\b")
-        self.assertRegex(fhead.text(), r"\b2\s+Gefäße\b")
+        fcounts = band_part(filtered, "summary").find(id="category-count")
+        self.assertRegex(fcounts.text(), r"\b1\s+Substanz\b")
+        self.assertRegex(fcounts.text(), r"\b2\s+Gefäße\b")
+        self.assertEqual(band_tabs(filtered)[0][:3],
+                         ("Zwischenprodukte", INTERMEDIATES, 3))
 
         accept(language="en")
         en_root = self.listing()
-        en_head = en_root.find(cls="lab-heading")
-        self.assertEqual(en_head.find("h1").text(), "Intermediates")
-        self.assertRegex(en_head.text(), r"\b3\s+substances\b")
-        self.assertRegex(en_head.text(), r"\b4\s+vessels\b")
+        self.assertEqual(en_root.find("main").find("h1").text(),
+                         "Intermediates")
+        en_counts = band_part(en_root, "summary").find(id="category-count")
+        self.assertRegex(en_counts.text(), r"\b3\s+substances\b")
+        self.assertRegex(en_counts.text(), r"\b4\s+vessels\b")
         self.assertEqual(list(row_map(en_root)), ["alpha", "beta", "gamma"])
 
     def test_heading_new_batch_link_for_signed_in_user_only(self) -> None:
@@ -717,9 +726,9 @@ class CommercialListTests(InventoryCase):
 
     def test_heading_counts_and_substance_order(self) -> None:
         """Requirement: Lists by substance ("`Handelschemikalien`
-        (`Commercial chemicals`), each followed by the number of substances
-        and of vessels listed, and ordered by the substance's name regardless
-        of case.")."""
+        (`Commercial chemicals`), ... and ordered by the substance's name
+        regardless of case"), with the numbers of substances and of vessels
+        listed in the menu band's summary and the tab's badge."""
         b = make_substance("b", "beta")
         a = make_substance("a", "Alpha")
         make_vessel(self.kl, substance=b, source="bought")
@@ -727,18 +736,28 @@ class CommercialListTests(InventoryCase):
         make_vessel(self.kl, substance=a, source="bought")
 
         root = self.listing()
-        heading = root.find(cls="lab-heading")
-        self.assertEqual(heading.find("h1").text(), "Handelschemikalien")
-        self.assertRegex(heading.text(), r"\b2\s+Substanzen\b")
-        self.assertRegex(heading.text(), r"\b3\s+Gefäße\b")
+        self.assertEqual(root.find("main").find("h1").text(),
+                         "Handelschemikalien")
+        self.assertEqual(root.find_all(cls="lab-heading"), [])
+        counts = band_part(root, "summary").find(id="category-count")
+        self.assertRegex(counts.text(), r"\b2\s+Substanzen\b")
+        self.assertRegex(counts.text(), r"\b3\s+Gefäße\b")
+        self.assertEqual(band_tabs(root)[1][:3],
+                         ("Handelschemikalien", CHEMICALS, 2))
         self.assertEqual(list(row_map(root)), ["a", "b"])
+        narrowed = self.listing("?q=beta")
+        self.assertEqual(band_tabs(narrowed)[1][:3],
+                         ("Handelschemikalien", CHEMICALS, 2))
+        self.assertRegex(band_part(narrowed, "summary").text(),
+                         r"\b1\s+Substanz\b")
 
         accept(language="en")
         en_root = self.listing()
-        en_head = en_root.find(cls="lab-heading")
-        self.assertEqual(en_head.find("h1").text(), "Commercial chemicals")
-        self.assertRegex(en_head.text(), r"\b2\s+substances\b")
-        self.assertRegex(en_head.text(), r"\b3\s+vessels\b")
+        self.assertEqual(en_root.find("main").find("h1").text(),
+                         "Commercial chemicals")
+        en_counts = band_part(en_root, "summary").find(id="category-count")
+        self.assertRegex(en_counts.text(), r"\b2\s+substances\b")
+        self.assertRegex(en_counts.text(), r"\b3\s+vessels\b")
 
     def test_heading_goods_receipt_link_for_signed_in_user_only(self) -> None:
         """Requirement: Lists by substance ("`Wareneingang` (`Goods receipt`)
@@ -1354,7 +1373,7 @@ class VesselDialogTests(FormCase):
             with self.subTest(path=path):
                 root = page(self.client.get(path))
                 for node in [
-                        root.find(cls="lab-heading").find(cls="lab-count"),
+                        band_part(root, "summary").find(id="category-count"),
                              root.find("tbody"),
                              pane_of(root),
                              *(root.find("select", name=s) for s in selects)]:

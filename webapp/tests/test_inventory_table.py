@@ -16,7 +16,8 @@ from inventory.models import Item
 from . import field_value, make_substance, page, table
 from .collection_support import accept
 from .inventory_support import LIST, InventoryCase, fresh
-from .main_lists_support import must_outer_split, outer_split
+from .main_lists_support import (band_controls, band_part, band_tabs,
+                                 filter_name, must_outer_split, outer_split)
 from .test_inventory_colours import (CSS, MINIMUM, balanced, contrast,
                                      split_schemes)
 
@@ -102,7 +103,7 @@ class TableCase(InventoryCase):
         return query_of(self.headers(root)[column].find("a").get("href"))
 
     def summary(self, root) -> str:
-        return root.find("p", "list-summary").text()
+        return root.find(id="list-summary").text()
 
     def reset_link(self, root):
         found = [a for a in root.find_all("a") if a.text() == "Zurücksetzen"]
@@ -190,12 +191,21 @@ class ColumnTests(TableCase):
         self.assertEqual([e.tag for e in root.walk()
                           if "col-note" in e.classes], [])
 
-    def test_the_heading_counts_the_inventory(self) -> None:
+    def test_the_band_counts_the_inventory(self) -> None:
+        """Requirement: Item list (the heading `Endprodukte` stays, the
+        count after it is the band's)."""
         self.item("T-1", category="A")
         self.item("T-2", category="B")
-        heading = self.listing("?category=A").find(cls="lab-heading")
-        self.assertEqual(heading.find("h1").text(), "Endprodukte")
-        self.assertIn("2 Artikel", heading.text())
+        root = self.listing("?category=A")
+        heading = root.find("main").find("h1")
+        self.assertEqual(heading.text(), "Endprodukte")
+        self.assertIn("visually-hidden", heading.classes)
+        self.assertEqual(root.find_all(cls="lab-heading"), [])
+        self.assertEqual(band_tabs(root)[0][:3], ("Gebinde", LIST, 2))
+        summary = band_part(root, "summary")
+        self.assertIn("2 Artikel", summary.find(id="item-count").text())
+        self.assertEqual(self.summary(root).split(" · ")[0],
+                         "1 von 2 Artikeln")
 
 
 class SortTests(TableCase):
@@ -521,29 +531,68 @@ class FilterTests(TableCase):
         for name in ("number", "name", "note"):
             self.assertIsNone(root.find(("input", "select"), name=name))
 
-    def test_the_more_filters(self) -> None:
+    def test_the_container_and_compartment_filters_are_inline(self) -> None:
+        """Requirement: Item list (the container and the compartment are
+        filters of the form beside the category, no box and no popover of
+        more filters)."""
         kept(self.item("G-1", size="2.5", unit="mg"), "2", "7")
         kept(self.item("G-2", size="10", unit="umol"), "10", "7")
         root = self.listing()
-        form = root.find("form", id="filters")
-        triggers = [part.strip() for part in
-                    (form.get("hx-trigger") or "").split(",")]
-        button = root.find("button", attrs={"popovertarget": "more-filters"})
-        self.assertEqual(button.text(), "Weitere Filter")
-        popup = root.find(id="more-filters")
-        self.assertIn("popover", popup.attrs)
-        for name, label in (("container", "Gebinde"),
-                            ("compartment", "Fach"), ("box", "Box")):
+        form = band_part(root, "tools").find("form", id="filters")
+        names = [select.get("name") for select in form.find_all("select")]
+        self.assertEqual(names, ["category", "container", "compartment"])
+        for name, label in (("category", "Kategorie"),
+                            ("container", "Gebinde"),
+                            ("compartment", "Fach")):
             with self.subTest(name=name):
-                control = popup.find("select", name=name)
-                self.assertEqual(control.get("form"), "filters")
-                self.assertEqual(control.get("id"), f"filter-{name}")
+                control = form.find("select", name=name)
+                self.assertEqual(filter_name(control), label)
                 self.assertNotIn("data-submit", control.attrs)
-                self.assertIn(f"change from:#filter-{name}", triggers)
-                self.assertIn(label, control.parent.text())
-        self.assertEqual([(o.get("value"), o.text()) for o in popup.find(
+        self.assertEqual([(o.get("value"), o.text()) for o in form.find(
             "select", name="compartment").find_all("option")],
             [("", "Alle"), ("2", "2"), ("10", "10")])
+        self.assertEqual([(o.get("value"), o.text()) for o in form.find(
+            "select", name="container").find_all("option")],
+            [("", "Alle"), ("2.5 mg", "2,5 mg"), ("10 umol", "10 µmol")])
+        self.assertEqual(
+            [c.get("name") for c in band_controls(root)
+             if c.get("type") != "radio"],
+            ["q", "category", "container", "compartment"])
+
+    def test_the_form_triggers_on_a_change_of_its_selects(self) -> None:
+        self.item("G-1")
+        form = self.listing().find("form", id="filters")
+        triggers = [part.strip() for part in
+                    (form.get("hx-trigger") or "").split(",")]
+        self.assertIn("change target:select", triggers)
+        self.assertEqual([t for t in triggers if "from:#filter-" in t
+                          and t.startswith("change")], [])
+
+    def test_there_is_no_popover_of_more_filters(self) -> None:
+        kept(self.item("G-1"), "2", "7")
+        root = self.listing()
+        self.assertIsNone(root.find(id="more-filters"))
+        self.assertIsNone(root.find(id="more-filters-button"))
+        self.assertEqual(root.find_all("button", attrs={
+            "popovertarget": "more-filters"}), [])
+        self.assertNotIn("Weitere Filter", root.text())
+        self.assertEqual(root.find_all("select", name="box"), [])
+        accept(language="en")
+        self.assertNotIn("More filters", self.listing().text())
+
+    def test_the_box_is_no_filter_any_more(self) -> None:
+        kept(self.item("B-1"), "2", "7")
+        kept(self.item("B-2"), "2", "8")
+        for query in ("?box=7", "?box=8", "?box=nowhere"):
+            with self.subTest(query=query):
+                self.assertEqual(self.articles(query), ["B-1", "B-2"])
+                self.assertEqual(
+                    self.listing(query).find_all("select", name="box"), [])
+                self.assertIsNone(self.listing(query).find(
+                    "input", name="box"))
+        header, rows = table(self.listing())
+        self.assertEqual([row["Box"].text() for row in rows], ["7", "8"])
+        self.assertEqual(self.articles("?sort=box"), ["B-1", "B-2"])
 
     def test_locations(self) -> None:
         """Scenario: Locations."""
@@ -552,16 +601,8 @@ class FilterTests(TableCase):
         header, rows = table(self.listing())
         self.assertEqual([(row["Fach"].text(), row["Box"].text())
                           for row in rows], [("2", "7"), ("10", "7")])
-        for query, wanted in (("?compartment=2", ["L-1"]),
-                              ("?box=7", ["L-1", "L-2"])):
-            with self.subTest(query=query):
-                root = self.listing(query)
-                header, rows = table(root)
-                self.assertEqual([row[header[0]].text() for row in rows],
-                                 wanted)
-                self.assertEqual(root.find("button", attrs={
-                    "popovertarget": "more-filters"}).text(),
-                    "Weitere Filter (1)")
+        header, rows = table(self.listing("?compartment=2"))
+        self.assertEqual([row[header[0]].text() for row in rows], ["L-1"])
 
     def test_the_container_choice(self) -> None:
         self.item("G-1", size="2.5", unit="mg")
@@ -706,7 +747,8 @@ class StockMenuTests(TableCase):
         self.item("D-1", category="B")
         root = self.listing("?category=A")
         button, popup = self.menu(root)
-        self.assertEqual(button.text(), "Alle (2)")
+        self.assertTrue(button.text().endswith("Alle (2)"),
+                        button.text())
         entries = self.entries(popup)
         self.assertEqual(entries[0][1], "2")
         self.assertEqual(query_of(entries[0][2])["category"], ["A"])
@@ -722,7 +764,8 @@ class StockMenuTests(TableCase):
         for article, quantity in (("A-1", 0), ("A-2", 1), ("A-3", 3)):
             self.with_mean_quarter(self.item(article, quantity=quantity), 4)
         button, popup = self.menu(self.listing("?stock=critical"))
-        self.assertEqual(button.text(), "Kritisch (1)")
+        self.assertTrue(button.text().endswith("Kritisch (1)"),
+                        button.text())
         current = [link for link in popup.find_all("a")
                    if link.get("aria-current") == "true"]
         self.assertEqual([link.find("strong").text() for link in current],
@@ -745,7 +788,8 @@ class StockMenuTests(TableCase):
         self.item("U-1")
         root = self.listing("?stock=urgent")
         button, popup = self.menu(root)
-        self.assertEqual(button.text(), "Alle (1)")
+        self.assertTrue(button.text().endswith("Alle (1)"),
+                        button.text())
         self.assertEqual(self.articles("?stock=urgent"), ["U-1"])
 
     def test_the_legend_is_gone(self) -> None:
@@ -783,7 +827,7 @@ class PopupTests(TableCase):
         root = self.listing()
         self.assertEqual(sorted(e.get("id") for e in root.walk()
                                 if "popover" in e.attrs),
-                         ["more-filters", "stock-menu"])
+                         ["stock-menu"])
 
 
 class ViewControlTests(TableCase):
@@ -1268,8 +1312,33 @@ class StylesheetTests(SimpleTestCase):
             printed += balanced(self.text, found.start())[0]
         hidden = " ".join(selector for selector, body in rules(printed)
                           if re.search(r"display:\s*none", body))
-        for part in (".lab-toolbar", ".lab-table-note"):
-            self.assertIn(part, hidden)
+        self.assertIn(".lab-table-note", hidden)
+        self.assertTrue(
+            {".lab-toolbar", ".menu-band__tools", ".menu-band"}
+            & set(part.strip() for part in hidden.split(",")), hidden)
+
+    def test_every_main_table_header_cell_has_one_fixed_height(self) -> None:
+        """Scenario: lab-menu design, One header height."""
+        heights = {
+            height for _, selector, body in located(self.text)
+            for part in selector.split(",")
+            if " ".join(part.split()) == ".main-table thead th"
+            for height in re.findall(r"(?<![-\w])height:\s*([^;}]+)", body)}
+        self.assertEqual(len(heights), 1, heights)
+        self.assertRegex(heights.pop().strip(), r"^\d*\.?\d+(rem|em|px)$")
+        aligned = [body for _, selector, body in located(self.text)
+                   for part in selector.split(",")
+                   if " ".join(part.split()) == ".main-table thead th"
+                   and re.search(r"vertical-align:\s*bottom", body)]
+        self.assertTrue(aligned, "the header text does not sit at the "
+                        "bottom of its cell")
+        for _, selector, body in located(self.text):
+            for part in selector.split(","):
+                part = " ".join(part.split())
+                with self.subTest(selector=part):
+                    if "thead th" in part and part != ".main-table thead th":
+                        self.assertIsNone(re.search(
+                            r"(?<![-\w])height:", body))
 
     def test_no_rule_serves_a_removed_control_or_mark(self) -> None:
         names = ("#row-height", "#heat-switch", ".lab-view-menu",

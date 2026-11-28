@@ -374,6 +374,29 @@ class GermanSiteTests(GermanCase):
                          ["OSDB-0001", "OSDB-0008"])
 
 
+class GermanLabNavigationTests(GermanCase):
+    """The test collection built in German with the lab's views."""
+
+    ENV = {"ORGSYNDB_LAB": "true"}
+
+    def test_the_labs_groups_follow_the_workflow(self) -> None:
+        """Scenario: German page shell (the groups `Labor` and `Bestand`
+        and their entries, on every page)."""
+        pages = self.pages()
+        self.assertGreater(len(pages), 20)
+        for path, page in pages:
+            with self.subTest(page=str(path.relative_to(self.public))):
+                nav = page.find("header", "site-header").find(
+                    "nav", aria_label="Website")
+                self.assertIsNotNone(nav, "no nav[aria-label=Website]")
+                shown = ns.shown(page, nav)
+                self.assertEqual(shown[:2], ns.LAB_MENU["de"])
+                self.assertEqual(
+                    [first if isinstance(second, list) else second
+                     for first, second in shown[2:]],
+                    ns.LAB_MENU_REST["de"])
+
+
 class PartialTranslationTests(GermanCase):
     """Without the German OSDB-0001 and OSDB-0004, and with an English
     OSDB-0100 whose only file is tagged .en."""

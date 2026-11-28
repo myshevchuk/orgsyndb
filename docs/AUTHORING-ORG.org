@@ -52,6 +52,7 @@
 #+AI_PASS: doc-writer gpt-6.1-sol [2026-11-16 Mon 09:01] -- lab substance pages, compound links, navigation and route trees
 #+AI_PASS: claude-opus-5-5 [2026-11-22 Sun 23:00] -- procedure page widgets
 #+AI_PASS: claude-opus-5-5 [2026-11-23 Mon 20:25] -- notebook link on procedure pages
+#+AI_PASS: claude-opus-5-5 [2026-11-28 Sat 21:10] -- lab menu groups by workflow
 
 Eine deutsche Fassung dieser Anleitung ist [[file:AUTHORING-ORG.de.org][AUTHORING-ORG.de.org]].
 
@@ -249,7 +250,7 @@ Eine deutsche Fassung dieser Anleitung ist [[file:AUTHORING-ORG.de.org][AUTHORIN
 * Find or add the compounds
 
   The /compound registry/ is the lab application's list of substances, shared
-  by every procedure that makes or uses them. Choose *Chemicals › Substances*
+  by every procedure that makes or uses them. Choose *Stock › Substances*
   in the lab application or open ~/lab/registry/~ and look for an existing
   substance before adding one. The key identifies the compound; the site does
   not compare structures to find duplicates.
@@ -681,8 +682,8 @@ Eine deutsche Fassung dieser Anleitung ist [[file:AUTHORING-ORG.de.org][AUTHORIN
   page of the site.
   Under *Collection*, choose *Sequences* or *Procedures*;
   *Help* follows on its own. Sites with the lab application also show a
-  *Lab* group first, with *Overview*, *Inventory*, *Planning* and *Tasks*;
-  then *Chemicals*, with *Substances*; and, after *Collection*, *Master
+  *Lab* group first, with *Overview* and *Synthesis*; then *Stock*, with
+  *End products*, *Lab stock* and *Substances*; and, after *Collection*, *Master
   data*, with *Chemical classes*, *Inventory groups*, *Projects*, *Reaction
   types*, *Lab notebooks* and *Imports*. On a procedure page, the
   search hint is *Product, CAS or SMILES*; keywords still match. Choose the

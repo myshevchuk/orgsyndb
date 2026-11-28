@@ -202,3 +202,7 @@ msgstr "Auftrag"
 
 msgid "Name, short name, key or CAS"
 msgstr "Name, Kurzname, Schlüssel oder CAS"
+
+msgctxt "count"
+msgid "shown"
+msgstr "angezeigt"

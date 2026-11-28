@@ -13,10 +13,13 @@ Diese Anleitung gibt es auch auf Deutsch: [PLANNING.de.md](PLANNING.de.md).
 
 ## Find the figures behind a priority
 
-Open **Planning (Planung)** between **Inventory (Bestand)** and **Tasks
-(Aufgaben)** in the navigation. The list shows articles with high or
-medium priority and articles with an action due. It puts the smallest
-**Slack (Spielraum)** first: this is the time left before a new synthesis
+Choose **Synthesis (Synthese)** under **Lab (Labor)** to open the
+**Planning (Planung)** tab. The **Tasks (Aufgaben)** tab in the same menu
+band opens the task list.
+
+The planning list shows articles with high or medium priority and
+articles with an action due. It puts the smallest **Slack (Spielraum)**
+first: this is the time left before a new synthesis
 needs to start. Tick **All articles (Alle Artikel)** to see every
 article with a forecast. Click an article's row, or move with the arrow
 keys, to see its **Containers and demand (Gebinde & Bedarf)** and

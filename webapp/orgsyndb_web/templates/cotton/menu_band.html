@@ -1,0 +1,15 @@
+{% load l10n %}<c-vars heading="" section="" /><div class="menu-band">
+<h1 class="visually-hidden">{{ heading }}</h1>
+<div class="menu-band__top">
+<nav class="menu-tabs" aria-label="{{ section.label }}">
+<ul>
+{% for tab in section.tabs %}<li><a href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }} <span id="menu-count-{{ forloop.counter }}" class="menu-count" data-refresh>{{ tab.count|unlocalize }}</span></a></li>
+{% endfor %}</ul>
+</nav>
+<div class="menu-band__summary">{{ summary }}</div>
+<div class="menu-band__actions">{{ actions }}</div>
+</div>
+<div class="menu-band__tools">
+{{ slot }}
+</div>
+</div>

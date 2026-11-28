@@ -21,7 +21,7 @@ from inventory.summaries import (AgeSummary, LocationSummary, SourceSummary,
 from inventory.views.common import (CHEMICAL_COOKIE, CHEMICAL_SPLIT_COOKIE,
                                     CHEMICALS, INTERMEDIATE_COOKIE,
                                     INTERMEDIATE_SPLIT_COOKIE, INTERMEDIATES,
-                                    oldest_vessel_order, tabs)
+                                    lab_stock, oldest_vessel_order)
 from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (Order, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
@@ -452,7 +452,7 @@ def category_list_response(request: HttpRequest, category: str
         "groups": groups,
         "stale_class": stale_key(filters.chemical_class, classes),
         "stale_group": stale_key(filters.group, groups),
-        "tabs": tabs(config.base_url),
+        "section": lab_stock(config.base_url),
     })
     return htmx_list_push_url(
         request, response,

@@ -532,18 +532,36 @@ The **Collection** group lists **Sequences** and **Procedures** in that
 order (**Sammlung**, **Synthesewege** and **Vorschriften** on a German
 site). **Help** (**Hilfe**) follows on its own.
 A site built with `ORGSYNDB_LAB=true` adds three groups. **Lab**
-(**Labor**) comes first, with **Overview**, **Inventory**, **Planning** and
-**Tasks** (**Übersicht**, **Bestand**, **Planung** and **Aufgaben**),
-linking to `/lab/`, `/lab/inventory/end-products/`, `/lab/planning/` and
-`/lab/tasks/`. **Chemicals** (**Chemikalien**) follows, with **Substances**
-(**Substanzen**) at `/lab/registry/`. **Master data** (**Stammdaten**)
-comes after **Collection** and before **Help**, with **Chemical classes**,
-**Inventory groups**, **Projects**, **Reaction types**, **Lab notebooks**
-and **Imports** (**Stoffklassen**, **Bestandsgruppen**, **Projekte**,
-**Reaktionstypen**, **Laborjournale** and **Importe**); the four
-vocabularies are under `/lab/registry/`, the notebooks at `/lab/journal/`
-and the imports at `/lab/collection/`. Without the lab setting, these
-three groups and their links are absent.
+(**Labor**) comes first. **Overview** (**Übersicht**) opens `/lab/`.
+**Synthesis** (**Synthese**) opens the **Planning** (**Planung**) tab at
+`/lab/planning/`. Choose the **Tasks** (**Aufgaben**) tab to open
+`/lab/tasks/`.
+
+**Stock** (**Bestand**) follows. **End products** (**Endprodukte**) opens
+the **Containers** (**Gebinde**) tab at `/lab/inventory/end-products/`.
+**Lab stock** (**Laborlager**) opens the **Intermediates**
+(**Zwischenprodukte**) tab at `/lab/inventory/intermediates/`.
+**Substances** (**Substanzen**) opens the registry's single tab at
+`/lab/registry/`.
+
+**Master data** (**Stammdaten**) comes after **Collection** and before
+**Help**, with **Chemical classes**, **Inventory groups**, **Projects**,
+**Reaction types**, **Lab notebooks** and **Imports** (**Stoffklassen**,
+**Bestandsgruppen**, **Projekte**, **Reaktionstypen**, **Laborjournale** and
+**Importe**). The four vocabularies are under `/lab/registry/`, the
+notebooks at `/lab/journal/` and the imports at `/lab/collection/`.
+Without the lab setting, these three groups and their links are absent.
+
+The lab's main lists open with a menu band. The selected tab in the top
+row names the current list. Each tab shows how many rows its list opens
+with by default. To the right, the summary gives counts based on your
+filters. When you sign in, use the action buttons there, such as
+**New item** (**Neuer Artikel**), **New batch** (**Neue Charge**) or
+**New substance** (**Neue Substanz**), to add records.
+
+The row below holds the list search where available, the filters and the
+layout picker. A filter with choices shows its name and current value in
+one control. Click anywhere on a checkbox chip to toggle it.
 
 To add or remove a menu entry, edit `[[menus.main]]` in `site/hugo.toml`;
 each `identifier` needs text in both `site/i18n/de.toml` and
@@ -2359,7 +2377,7 @@ the summary; the builder updates only the static site.
 Before entering stock or planning a synthesis, find or add the substance
 in the lab registry. A **substance** is a compound, mixture or solution
 that you track as one material. Choose **Substanzen** (**Substances**)
-under **Chemikalien** (**Chemicals**) or open `/lab/registry/`. You can
+under **Bestand** (**Stock**) or open `/lab/registry/`. You can
 read the registry without signing in; creating or editing a record
 requires a signed-in account.
 
@@ -2630,17 +2648,27 @@ directly from the lab registry.
 ### End-product inventory
 
 Use the inventory to find material, book movements and see which end
-products are ready to deliver or need replenishing. Choose **Bestand**
-(**Inventory**) in the sidebar's **Labor** (**Lab**) group, or open
+products are ready to deliver or need replenishing. Choose **Endprodukte**
+(**End products**) under **Bestand** (**Stock**) in the sidebar, or open
 `/lab/inventory/end-products/`. `/lab/inventory/` redirects to the same
 list. `/lab/` opens the [lab overview](#lab-overview). You can read the
 inventory without signing in. Use the same account as for tasks to enter
 items, book stock changes or edit records.
 
-Use the five tabs to find stock or trace its source.
+Use the tabs at the top of **Endprodukte** to switch between three lists.
 
-- **Endprodukte** (**End products**), `/lab/inventory/end-products/`, shows
-  finished containers, material available for filling and delivery notes.
+- **Gebinde** (**Containers**) counts items, one per article and
+  container size. Use it to find finished containers and check how long
+  they will last.
+- **Bulk**, `/lab/inventory/end-products/bulk/`, counts open vessels of
+  substances with an article. Bulk is the material you can draw from
+  those vessels to fill containers.
+- **Lieferungen** (**Deliveries**), `/lab/inventory/deliveries/`, counts
+  delivery notes. Use it to find a past delivery or book a new one.
+
+Choose **Laborlager** (**Lab stock**) under **Bestand** to find other
+stock or trace its source. Its menu band has four tabs.
+
 - **Zwischenprodukte** (**Intermediates**), `/lab/inventory/intermediates/`,
   groups made stock by substance for substances without an article.
 - **Handelschemikalien** (**Commercial chemicals**),
@@ -2659,22 +2687,9 @@ look for its open vessels in **Endprodukte**. Otherwise, look in
 bought batches. Flasks follow the same rule. Giving a substance an
 article moves its open vessels to **Endprodukte**.
 
-On **Endprodukte**, use the links at the left of the toolbar to switch
-between three lists. Each link shows its total count, and the heading
-stays **Endprodukte** on all three.
-
-- **Gebinde** (**Containers**) counts items, one per article and
-  container size. Use it to find finished containers and check how long
-  they will last.
-- **Bulk**, `/lab/inventory/end-products/bulk/`, counts open vessels of
-  substances with an article. Bulk is the material you can draw from
-  those vessels to fill containers.
-- **Lieferungen** (**Deliveries**), `/lab/inventory/deliveries/`, counts
-  delivery notes. Use it to find a past delivery or book a new one.
-
-On the lab's main lists, three buttons at the right of the toolbar
-choose the layout. Their icons show it, and pointing at one shows its
-name: **Tabelle** (**Table**) shows the table alone to compare rows;
+On the lab's main lists, the three icons to the right of the filters
+show the available layouts. Point at a button to see its name.
+**Tabelle** (**Table**) shows the table alone to compare rows.
 **Details, Tabelle größer** (**Details, larger table**) and **Details,
 Details größer** (**Details, larger details**) show the selected record
 with the table and give the named side more space. The split puts the
@@ -2758,11 +2773,11 @@ Open **Aktionen** (**Actions**) for **Umfüllen** (**Transfer**),
 **Korrigieren** (**Correct**) or **Bearbeiten** (**Edit**). Each opens a
 dialog and updates the list when you save.
 
-To [record a batch](#record-a-batch), choose **Neue Charge** (**New batch**)
-on **Zwischenprodukte** or **Wareneingang** (**Goods receipt**) on
-**Handelschemikalien**. **Wareneingang** opens the new-batch form with
-**gekauft** (**bought**) selected. The buttons in **Details** also
-fill in the selected substance.
+To [record a batch](#record-a-batch), use the button at the top right.
+Choose **Neue Charge** (**New batch**) on **Zwischenprodukte** or
+**Wareneingang** (**Goods receipt**) on **Handelschemikalien**.
+**Wareneingang** opens the new-batch form with **gekauft** (**bought**)
+selected. The buttons in **Details** also fill in the selected substance.
 
 #### Enter items and find stock
 
@@ -2773,9 +2788,10 @@ and the article's number and category. An item's stock is the sum of
 its **shares**, the counts for each batch that has held its containers
 and the count for containers of unknown batch.
 
-Choose **New item** on the item list. In **Substance**, enter a key from
-the [substance registry](#substance-registry); suggestions show every
-key with its name. Create a missing substance in the registry first.
+On **Gebinde**, choose **Neuer Artikel** (**New item**) at the top right.
+In **Substance**, enter a key from the [substance registry](#substance-registry).
+Suggestions show every key with its name. Create a missing substance in
+the registry first.
 Enter the container size and unit (`mg`, `µmol`, `g` or `mmol`), opening
 count and note. You can choose one batch of the substance for the entire
 opening count. Leave **Charge** (**Batch**) at **unbekannt** (**unknown**)
@@ -2845,9 +2861,9 @@ and has no **Enter consumption** or **New batch** link.
 Enter items and past quarterly consumption by hand; there is no Excel
 import.
 
-Use the switch at the right end of the **Gebinde** toolbar. Choose
-**Tabelle** (**Table**) to compare items or **Details** to find where
-the selected item is stored and read its consumption figures.
+Use the layout picker to the right of the filters on **Gebinde**. Choose
+**Tabelle** (**Table**) to compare items or a **Details** layout to find
+where the selected item is stored and read its consumption figures.
 
 Both views always show all eleven columns in the same order.
 From left to right, they are **Artikelnr.** (**Article no.**), **Name**,
@@ -2936,31 +2952,33 @@ list exactly those items, keeping the other filters and order. Choose
 **Alle Bestandsstatus** (**All stock statuses**) to include every level.
 The button shows the chosen level, or **Alle** (**All**), and its count.
 
-To narrow the list, use the filters above the table. **Artikel suchen**
-(**Search items**) finds text anywhere in the article number, category,
-note or the substance's key, English or German name and short name,
-regardless of case. Press Enter to search. **Kategorie** offers
-**Alle Kategorien** (**All categories**) or
-one category in use. Open **Weitere Filter** (**More filters**) for
-**Gebinde**, **Fach** and **Box**. Each offers **Alle** or one value in use;
-choose a value to match it exactly. Container choices show size and unit;
-locations are ordered with `2` before `10`. **Weitere Filter** shows how
-many of its three filters are in force. Choices apply as soon as they
-change, and the controls show the filters in force. Consumption,
+To narrow the list, use the second row of the menu band.
+The **Artikel suchen** (**Search items**) field shows **Name oder Artikelnummer**
+(**Name or article number**) when empty. It finds text anywhere in the
+article number, category, note or the substance's key, English or German
+name and short name, regardless of case. Press Enter to search.
+The filters beside it are **Kategorie** (**Category**), **Bestandsstatus**
+(**Stock status**), **Gebinde** (**Container**) and **Fach** (**Compartment**).
+**Kategorie** offers **Alle Kategorien** (**All categories**) or one
+category in use. **Gebinde** and **Fach** each offer **Alle** (**All**) or
+one value in use. Choose a value to match it exactly. Container choices
+show size and unit. Compartments are ordered with `2` before `10`.
+With JavaScript, choices apply as soon as they change. Consumption,
 coverage and bulk have no filter.
 
-Beside the **Endprodukte** heading, read how many items match out of
-the whole inventory and how the list is sorted. While any filter is in force,
-**Zurücksetzen** (**Reset**) at the end of that line clears every filter
-and keeps your order.
+The summary at the top right shows how many items match out of the whole
+inventory and how the list is sorted. While any filter is in force,
+**Zurücksetzen** (**Reset**) in the summary clears every filter and keeps
+your order.
 
 To reorder the list, choose any column header.
 Choose it again to reverse the order. ▲ or ▼ marks the sorted column.
 Sorting keeps your filters, and filtering keeps your order. Text sorts
 regardless of case. Containers sort from smallest to largest, with mass
 sizes before amount-of-substance sizes, so 100 mg, 250 mg and 1 g come
-before µmol sizes. Locations sort with `2` before `10`. Consumption and
-coverage sort by value, smallest first. When **Bulk** sorts in ascending
+before µmol sizes. **Fach** and **Box** sort with `2` before `10`.
+Consumption and coverage sort by value, smallest first.
+When **Bulk** sorts in ascending
 order, items with bulk measured by mass come first, ordered by total
 mass in mg. Items with bulk measured only in amounts of substance
 follow, ordered by total in µmol. Items without a value in the sorting
@@ -2994,13 +3012,13 @@ values stay uncoloured, and filtering does not change the colours.
 the `item-list-view` cookie, separately from the address. Bookmark the
 address to save your filters and sort order.
 
-The **Bestandsstatus** and **Weitere Filter** menus open beside their
-buttons. Without JavaScript, these menus open in the centre of the
-window. Choose **Filtern** (**Filter**) to apply filter choices. You can
-still change the view for the current page. Remembering the chosen view
-and selecting another row by click or arrow key require JavaScript in
-either view. JavaScript also animates the switch when your browser
-supports view transitions and reduced motion is off.
+The **Bestandsstatus** menu opens beside its control. Without JavaScript,
+it opens in the centre of the window. Choose **Filtern** (**Filter**) to
+apply the choices in the filter form. You can still change the view for
+the current page. Remembering the chosen view and selecting another row
+by click or arrow key require JavaScript in either view. JavaScript also
+animates the switch when your browser supports view transitions and
+reduced motion is off.
 
 For a long or wide list, scroll inside the table's box. The column headers
 stay at the top, and **Artikelnr.** stays at the left. The box is at most
@@ -3023,7 +3041,7 @@ or a batch of another substance.
 To book a request for several articles, sign in and tick their rows in
 the item list's **Artikelnr.** (**Article no.**) column. Only items with an
 article number have a check box. Choose **Lieferschein mit Auswahl**
-(**Delivery note from selection**) beside the heading. The new note form
+(**Delivery note from selection**) at the top right. The new note form
 opens with the selected items in its first rows, in the list's order
 from top to bottom. Select the batches and enter the container counts.
 If you select more than ten items, only the first ten appear. Book a
@@ -3032,8 +3050,8 @@ second note for the rest.
 For one item, choose **Book delivery** on its item page to fill the
 note's first row. To start an empty note, open **Lieferungen** under
 **Endprodukte** and choose **Neuer Lieferschein** (**New delivery
-note**). Each item choice shows the article number, container size,
-name and location, for example
+note**) at the top right. Each item choice shows the article number,
+container size, name and location, for example
 `CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7`.
 An empty compartment or box is left out of the label; an item with neither
 shows no location.
@@ -3210,10 +3228,11 @@ in a stored vessel. The yield stays on the batch record as material
 moves out of its vessels.
 
 For a purchase or material made without a recorded step, choose
-**Neue Charge** (**New batch**) on the batch or vessel list. Select any
-substance by key. A substance can have made and bought batches. The form
-at `/lab/inventory/batches/new/` accepts `?substance=<key>` to fill in
-the key, as the **New batch** link on a numbered item's page does.
+**Neue Charge** (**New batch**) at the top right of the batch or vessel
+list. Select any substance by key. A substance can have made and bought
+batches. The form at `/lab/inventory/batches/new/` accepts
+`?substance=<key>` to fill in the key, as the **New batch** link on a
+numbered item's page does.
 
 - For **hergestellt** (**made**), the default, enter a batch number of at
   most 30 characters. Made batch numbers are unique across substances

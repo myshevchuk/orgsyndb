@@ -10,7 +10,8 @@ from . import (berlin, frozen, make_group, make_batch, make_item,
 from .collection_support import accept, make_import, make_procedure
 from .demo_support import SeededCase
 from .inventory_support import SUBSTANCE_PAGE
-from .main_lists_support import stacked_controls
+from .main_lists_support import (band_nav, band_part, band_tabs,
+                                 filter_name, unframed_controls)
 from .registry_support import (REGISTRY, VOCABULARIES, RegistryCase,
                                substance_url, term_url)
 from .structure_support import ETHANOL
@@ -42,17 +43,28 @@ class ListTests(RegistryCase):
     def test_the_page_needs_no_sign_in(self) -> None:
         self.assertEqual(self.client.get(REGISTRY).status_code, 200)
 
-    def test_the_heading_is_followed_by_the_number(self) -> None:
+    def test_the_heading_is_hidden_and_the_band_counts(self) -> None:
+        """Requirement: Registry pages (the heading `Substanzen`, its
+        number in the menu band)."""
         root = self.get(REGISTRY)
         heading = root.find("h1")
         self.assertEqual(heading.text(), "Substanzen")
-        self.assertRegex(heading.parent.text(), r"Substanzen\D{0,5}3\b")
+        self.assertIn("visually-hidden", heading.classes)
+        self.assertEqual(root.find_all(cls="lab-heading"), [])
+        self.assertEqual(band_tabs(root),
+                         [("Substanzen", REGISTRY, 3, "page")])
+        self.assertEqual(band_nav(root).get("aria-label"), "Substanzen")
+        self.assertRegex(
+            band_part(root, "summary").find(id="substance-count").text(),
+            r"(?<!\d)3(?!\d)")
 
     def test_the_heading_in_english(self) -> None:
         accept(language="en")
-        heading = self.get(REGISTRY).find("h1")
+        root = self.get(REGISTRY)
+        heading = root.find("h1")
         self.assertEqual(heading.text(), "Substances")
-        self.assertRegex(heading.parent.text(), r"Substances\D{0,5}3\b")
+        self.assertEqual(band_tabs(root),
+                         [("Substances", REGISTRY, 3, "page")])
 
     def test_the_columns(self) -> None:
         header, _rows = table(self.get(REGISTRY))
@@ -145,7 +157,9 @@ class SearchTests(RegistryCase):
         form = self.get(REGISTRY).find("form", id="filters")
         self.assertEqual([s.get("name") for s in form.find_all("select")],
                          ["group", "class"])
-        self.assertEqual(stacked_controls(form), [])
+        self.assertEqual(unframed_controls(form), [])
+        self.assertEqual([filter_name(s) for s in form.find_all("select")],
+                         ["Bestandsgruppe", "Stoffklasse"])
 
     def test_the_search_field_names_what_it_searches(self) -> None:
         search = self.get(REGISTRY).find("form", id="filters").find(
@@ -186,10 +200,14 @@ class SearchTests(RegistryCase):
     def test_without_text_every_substance_is_listed(self) -> None:
         self.assertEqual(len(self.found("")), 3)
 
-    def test_the_count_follows_the_search(self) -> None:
+    def test_the_summary_follows_the_search_and_the_badge_does_not(
+            self) -> None:
         root = self.get(f"{REGISTRY}?q=acetoph")
-        self.assertRegex(root.find("h1").parent.text(),
-                         r"Substanzen\D{0,5}1\b")
+        self.assertRegex(
+            band_part(root, "summary").find(id="substance-count").text(),
+            r"(?<!\d)1(?!\d)")
+        self.assertEqual(band_tabs(root),
+                         [("Substanzen", REGISTRY, 3, "page")])
 
 
 class SubstancePageTests(RegistryCase):

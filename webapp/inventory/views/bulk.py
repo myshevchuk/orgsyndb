@@ -15,8 +15,8 @@ from inventory.figures import containers_from, molar_mass
 from inventory.models import Item, Source, Vessel
 from inventory.summaries import natural
 from inventory.views.common import (BULK, BULK_COOKIE, BULK_SPLIT_COOKIE,
-                                    LIST, batch_source_text, bulk_vessels,
-                                    layers, tabs)
+                                    batch_source_text, bulk_vessels,
+                                    end_products)
 from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
@@ -162,8 +162,7 @@ def bulk_list(request: HttpRequest) -> HttpResponse:
         "sources": Source.choices,
         "flask": flask,
         "locations": locations,
-        "tabs": tabs(LIST),
-        "layers": layers(BULK),
+        "section": end_products(BULK),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

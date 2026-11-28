@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 from . import field_value, make_task, page, past, test_shell
-from .main_lists_support import stacked_controls
+from .main_lists_support import unframed_controls
 from .test_inventory_dialogs import HTMX, RESTORE, vary_of
 from .test_inventory_live_lists import LiveListAssertions
 from .test_registry_pages import RegistryCase
@@ -171,7 +171,7 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
                 root = page(self.client.get(TASKS_URL, **extra))
                 form = root.find("form", id="filters")
                 self.assertTrue(form.find("select"))
-                self.assertEqual(stacked_controls(form), [])
+                self.assertEqual(unframed_controls(form), [])
 
     def test_live_filtering_and_canonical_push_url(self) -> None:
         """Scenario: Live filtering and canonical URL on the task list."""
@@ -305,7 +305,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
                 root = page(self.client.get("/lab/registry/", **extra))
                 form = root.find("form", id="filters")
                 self.assertTrue(form.find("select"))
-                self.assertEqual(stacked_controls(form), [])
+                self.assertEqual(unframed_controls(form), [])
 
     def assert_selected_option(
         self, root: Any, field: str, expected: str,

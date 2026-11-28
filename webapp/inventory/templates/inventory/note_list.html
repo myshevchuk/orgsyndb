@@ -2,20 +2,18 @@
 {% block title %}{% translate "End products" %} · {% translate "Deliveries" context "layer" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-{% translate "End products" as heading %}<c-list-heading :title="heading" wrap_actions>
-<c-slot name="count_slot"><span id="note-count" class="lab-count" data-refresh>{% blocktranslate count count=notes|length %}{{ count }} delivery note{% plural %}{{ count }} delivery notes{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><p class="actions"><a href="/lab/inventory/deliveries/new/">{% translate "New delivery note" %}</a></p></c-slot>{% endif %}
-</c-list-heading>
-{% include "inventory/tabs.html" %}
+{% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><span id="note-count" class="lab-count" data-refresh>{% blocktranslate count count=notes|length %}{{ count }} delivery note{% plural %}{{ count }} delivery notes{% endblocktranslate %}</span></c-slot>
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/deliveries/new/">{% translate "New delivery note" %}</a></c-slot>{% endif %}
 {% translate "Item" as item_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/lab/inventory/deliveries/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/deliveries/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#note-count:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph" hx-push-url="true" hx-sync="#main:replace">
-<c-slot name="start">{% include "inventory/layers.html" %}</c-slot>
+<c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="item" :label="item_label">
 <option value=""{% if not chosen %} selected{% endif %}>{% translate "All" %}</option>
 {% for item in items %}<option value="{{ item.pk }}"{% if item.pk|stringformat:"d" == chosen %} selected{% endif %}>{{ item.article_number }} · {{ item.container }} · {{ item.name }}</option>
 {% endfor %}</c-filter-select>
-<c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
+</c-menu-band>
 <c-split dir="columns" :major="major" cookie="delivery-list-split" outer :view="view" view_cookie="delivery-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table note-table">

@@ -14,8 +14,11 @@ Die englische Fassung ist [PLANNING.md](PLANNING.md).
 
 ## Die Zahlen hinter einer Priorität finden
 
-Öffnen Sie **Planung** zwischen **Bestand** und **Aufgaben** in der
-Navigation. Die Liste zeigt Artikel mit hoher oder mittlerer Priorität und
+Wählen Sie **Synthese** unter **Labor**, um den Reiter **Planung** zu
+öffnen. Der Reiter **Aufgaben** in derselben Menüleiste öffnet die
+Aufgabenliste.
+
+Die Planungsliste zeigt Artikel mit hoher oder mittlerer Priorität und
 Artikel, bei denen eine Maßnahme ansteht. Der kleinste **Spielraum** steht
 zuerst: Das ist die Zeit, die bis zum nötigen Beginn einer neuen Synthese
 bleibt. Kreuzen Sie **Alle Artikel** an, um jeden Artikel mit einer

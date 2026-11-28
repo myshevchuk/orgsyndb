@@ -116,3 +116,38 @@ def texts(navigation: list[Entry]) -> list[str]:
         else:
             found.append(second)
     return found
+
+
+# The first two groups of the navigation as lab-menu design decision 1
+# states them, by language: the group's label and its links by address
+# and text. `Sammlung` and `Stammdaten` (`Collection`, `Master data`)
+# and the link `Hilfe` (`Help`) follow as before.
+LAB_MENU: dict[str, list[Entry]] = {
+    "de": [("Labor", [("/lab/", "Übersicht"),
+                      ("/lab/planning/", "Synthese")]),
+           ("Bestand", [("/lab/inventory/end-products/", "Endprodukte"),
+                        ("/lab/inventory/intermediates/", "Laborlager"),
+                        ("/lab/registry/", "Substanzen")])],
+    "en": [("Lab", [("/lab/", "Overview"),
+                    ("/lab/planning/", "Synthesis")]),
+           ("Stock", [("/lab/inventory/end-products/", "End products"),
+                      ("/lab/inventory/intermediates/", "Lab stock"),
+                      ("/lab/registry/", "Substances")])],
+}
+# The texts after those groups, in order.
+LAB_MENU_REST: dict[str, list[str]] = {
+    "de": ["Sammlung", "Stammdaten", "Hilfe"],
+    "en": ["Collection", "Master data", "Help"],
+}
+# The paths of the section of each of those links, in `params.paths`.
+LAB_PATHS: dict[str, list[str]] = {
+    "/lab/": [],
+    "/lab/planning/": ["/lab/planning/", "/lab/tasks/"],
+    "/lab/inventory/end-products/": [
+        "/lab/inventory/end-products/", "/lab/inventory/deliveries/",
+        "/lab/inventory/items/"],
+    "/lab/inventory/intermediates/": [
+        "/lab/inventory/intermediates/", "/lab/inventory/chemicals/",
+        "/lab/inventory/batches/", "/lab/inventory/vessels/"],
+    "/lab/registry/": ["/lab/registry/substances/"],
+}
