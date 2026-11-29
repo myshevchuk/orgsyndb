@@ -7,7 +7,8 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
@@ -205,26 +206,39 @@ def _prefill_rows(request: HttpRequest, form: DeliveryRows) -> None:
 
 
 def open_list(request: HttpRequest) -> HttpResponse:
-    """List uncollected deliveries in date and booking order."""
+    """List open deliveries by recipient, then by date and booking."""
     deliveries = bookings.open_deliveries().select_related(
         "item__article__substance", "batch", "user"
     ).order_by("date", "booked_at", "pk")
-    return render(request, "inventory/open_list.html",
-                  {"deliveries": deliveries})
+    groups: dict[str, list[Movement]] = defaultdict(list)
+    for delivery in deliveries:
+        groups[delivery.recipient].append(delivery)
+    return render(request, "inventory/open_list.html", {
+        "groups": [(recipient, groups[recipient]) for recipient in
+                   sorted(groups, key=lambda name: (name.casefold(), name))],
+    })
 
 
 @login_required
 def open_new(request: HttpRequest) -> HttpResponse:
-    """Show or book open deliveries for the signed-in user; ``?item=<id>``,
-    given once or several times, puts those items in the form's rows."""
+    """Book deliveries to a recipient or for own use.
+
+    Each ``item`` in the query puts that item into the next available row.
+    """
     form = OpenForm(request.POST if request.method == "POST" else None)
     _prefill_rows(request, form)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         deliveries = bookings.book_open(
             request.user, date=data["date"], lines=data["lines"],
+            recipient=data["recipient"], own_use=data["own_use"],
             note=data["note"])
         count = len(deliveries)
+        if data["own_use"]:
+            return saved(request, ngettext(
+                "%(count)s delivery for own use booked.",
+                "%(count)s deliveries for own use booked.", count)
+                % {"count": count}, OPEN_DELIVERIES)
         return saved(request, ngettext(
             "%(count)s open delivery booked.",
             "%(count)s open deliveries booked.", count) % {"count": count},
@@ -238,19 +252,26 @@ def open_new(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def note_collect(request: HttpRequest) -> HttpResponse:
-    """Show or collect open deliveries in a note for the signed-in user."""
-    form = CollectForm(request.POST if request.method == "POST" else None)
+    """Collect open deliveries for the recipient named in the query."""
+    recipient = request.GET.get("recipient", "")
+    posted = request.method == "POST"
+    form = CollectForm(request.POST if posted else None, recipient=recipient)
+    if not posted and not form.initial["delivery"]:
+        return redirect(OPEN_DELIVERIES)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         note = bookings.collect_note(
-            request.user, deliveries=list(data["delivery"]),
-            date=data["date"], number=data["number"],
-            recipient=data["recipient"], note=data["note"])
+            request.user, recipient=recipient,
+            deliveries=list(data["delivery"]), date=data["date"],
+            number=data["number"], note=data["note"])
         return saved(request, _("Delivery note %(note)s booked.")
                      % {"note": note}, note_url(note))
 
     return form_page(request, form, book,
                      {"title": _("Delivery note from open deliveries"),
+                      "recipient": recipient,
+                      "action": reverse("note_collect",
+                                        query={"recipient": recipient}),
                       "cancel": OPEN_DELIVERIES},
                      "inventory/collect_form.html")
 

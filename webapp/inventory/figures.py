@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
-from django.db.models import Count, QuerySet, Sum
+from django.db.models import Count, QuerySet
 
 from inventory.models import (BASE_UNIT, FACTOR, Batch, DeliveryLine,
                               EnteredConsumption, Item, Level, Movement,
@@ -69,11 +69,11 @@ def level(quantity: int, mean_quarter: Number | None, *,
           status: str = Status.ACTIVE, consumed: bool = True,
           recent: bool = True) -> str:
     """Return the level of an item holding QUANTITY containers against
-    its mean consumption per quarter MEAN_QUARTER.
+    its mean use per quarter MEAN_QUARTER.
 
     The level is ``dormant`` for an item whose STATUS sets it aside, or
-    that has CONSUMED containers but none RECENT, in the current year or
-    the one before; else ``undelivered`` for one that has consumed none;
+    that has use above zero (CONSUMED) but none RECENT, in the current
+    year or the one before; else ``undelivered`` for one with no use;
     else ``out`` at zero; else, with a mean above zero, ``critical``
     below half the mean, ``low`` below the mean and ``watch`` below
     twice the mean; else ``ok``.
@@ -104,21 +104,26 @@ class Consumption:
     """An item's consumption as of a day.
 
     ENTERED and DELIVERED map each quarter, a pair of year and quarter,
-    to its entered value and to the containers its counting delivery
-    lines hold; QUARTERS maps each quarter with either to their sum.
+    to its entered value and delivered containers for recipients.
+    QUARTERS maps each quarter with either to their sum. OWN_USE maps
+    quarters to containers delivered for own use.
     MEAN_YEAR is the mean over the complete years before the day's,
     from the first year with data, and MEAN_QUARTER a quarter of it;
     both are None without such a year. For an item whose consumption
     above zero all lies in the day's year they are instead PROJECTED
     from that year. THIS_YEAR is the consumption of the day's year.
-    COVERAGE is the quantity in quarters of the mean, None without a
-    mean above zero and for a dormant or never-delivered item, and
-    LEVEL is the item's level.
+    USE_MEAN_YEAR and USE_MEAN_QUARTER include own use. COVERAGE is the
+    quantity divided by the quarterly mean of use and is None without a
+    positive mean or for a dormant or never-delivered item. LEVEL is the
+    item's level based on use.
     """
 
     entered: dict[Quarter, int]
     delivered: dict[Quarter, int]
     quarters: dict[Quarter, int]
+    own_use: dict[Quarter, int]
+    use_mean_year: Decimal | None
+    use_mean_quarter: Decimal | None
     mean_year: Decimal | None
     mean_quarter: Decimal | None
     this_year: int
@@ -163,22 +168,36 @@ def delivery_reversals(movements: QuerySet[Movement], *fields: str
             for group in groups if group["undone"]}
 
 
-def counted_lines(item: Item | None = None,
-                  items: Iterable[Item] | None = None
-                  ) -> list[DeliveryLine]:
-    """Return the lines that count as consumption for ITEM or ITEMS.
+@dataclass(frozen=True)
+class CountedDelivery:
+    """A delivery movement or historical note line that counts as use.
 
-    With both arguments omitted, include every item's lines. A current
-    line counts the containers of its unreversed deliveries and is
-    omitted when none remain. A historical line counts its recorded
-    containers while its note is unreversed.
+    DAY is the movement or historical note date. NOTE_ID belongs to a
+    historical note and is None for movements. RECIPIENT comes from the
+    note when present, and is empty for own use.
+    """
+
+    item_id: int
+    item: Item
+    day: date
+    count: int
+    recipient: str
+    own_use: bool
+    note_id: int | None
+
+
+def counted_deliveries(item: Item | None = None,
+                       items: Iterable[Item] | None = None
+                       ) -> list[CountedDelivery]:
+    """Return unreversed delivery movements and historical note lines.
+
+    ITEM selects one item. Otherwise, ITEMS selects the items to include
+    and defaults to all items.
     """
     movements = Movement.objects.filter(
-        kind=Movement.Kind.DELIVERY, delivery_note__isnull=False,
-        reversal__isnull=True)
-    lines = DeliveryLine.objects.select_related(
-        "delivery_note", "item__article__substance").exclude(
-            delivery_note__historical=True, delivery_note__reversed=True)
+        kind=Movement.Kind.DELIVERY, reversal__isnull=True)
+    lines = DeliveryLine.objects.filter(
+        delivery_note__historical=True, delivery_note__reversed=False)
     if item is not None:
         movements = movements.filter(item=item)
         lines = lines.filter(item=item)
@@ -188,55 +207,45 @@ def counted_lines(item: Item | None = None,
             return []
         movements = movements.filter(item_id__in=ids)
         lines = lines.filter(item_id__in=ids)
-    recorded = list(lines)
-    totals = (movements.order_by()
-              .values("delivery_note_id", "item_id", "batch_id")
-              .annotate(containers=Sum("count"))
-              .values_list("delivery_note_id", "item_id", "batch_id",
-                           "containers"))
-    counts = {(note_id, item_id, batch_id): count
-              for note_id, item_id, batch_id, count in totals}
-    counted = []
-    for line in recorded:
-        if not line.delivery_note.historical:
-            line.count = counts.get(
-                (line.delivery_note_id, line.item_id, line.batch_id), 0)
-        if line.count:
-            counted.append(line)
+    related = ("delivery_note", "item__article__substance")
+    counted = [
+        CountedDelivery(movement.item_id, movement.item, movement.date,
+                        movement.count, movement.delivery_recipient,
+                        movement.own_use, None)
+        for movement in movements.select_related(*related)
+    ]
+    counted.extend(
+        CountedDelivery(line.item_id, line.item, line.delivery_note.date,
+                        line.count, line.delivery_note.recipient, False,
+                        line.delivery_note_id)
+        for line in lines.select_related(*related)
+    )
     return counted
 
 
 @dataclass(frozen=True)
 class ConsumptionBatch:
-    """Preloaded entered consumption and counted delivery lines indexed
-    by item ID, so repeated consumption and rhythm lookups issue no
-    further queries."""
+    """Preloaded entered consumption and counted deliveries by item ID."""
 
     entered: dict[int, dict[Quarter, int]]
-    lines: dict[int, list[DeliveryLine]]
-    all_lines: list[DeliveryLine]
+    deliveries: dict[int, list[CountedDelivery]]
+    all_deliveries: list[CountedDelivery]
 
     @classmethod
-    def load(cls, items: Iterable[Item] | None = None
-             ) -> "ConsumptionBatch":
-        """Load entered consumption and counted delivery lines for ITEMS,
-        or for every item when ITEMS is None."""
-        entered = entered_by_item(items)
-        all_lines = counted_lines(items=items)
-        by_item: dict[int, list[DeliveryLine]] = {}
-        for line in all_lines:
-            by_item.setdefault(line.item_id, []).append(line)
-        return cls(entered=entered, lines=by_item, all_lines=all_lines)
+    def load(cls, items: Iterable[Item] | None = None) -> "ConsumptionBatch":
+        """Load consumption data for ITEMS, or for every item if None."""
+        selected = None if items is None else list(items)
+        entered = entered_by_item(selected)
+        all_deliveries = counted_deliveries(items=selected)
+        by_item: dict[int, list[CountedDelivery]] = {}
+        for delivery in all_deliveries:
+            by_item.setdefault(delivery.item_id, []).append(delivery)
+        return cls(entered, by_item, all_deliveries)
 
     def consumption(self, item: Item, today: date) -> Consumption:
-        """Return the consumption of ITEM as of TODAY from the preloaded
-        data."""
-        delivered: dict[Quarter, int] = {}
-        for line in self.lines.get(item.pk, ()):
-            key = quarter_of(line.delivery_note.date)
-            delivered[key] = delivered.get(key, 0) + line.count
-        return figures_of(item.quantity, self.entered.get(item.pk, {}),
-                          delivered, today, item.status)
+        """Return the consumption of ITEM as of TODAY from preloaded data."""
+        return _item_figures(item, self.entered.get(item.pk, {}),
+                             self.deliveries.get(item.pk, ()), today)
 
 
 def vessels_by_substance(vessels: Iterable[Vessel]
@@ -260,67 +269,80 @@ def quarter_start(quarter: Quarter) -> date:
     return date(year, 3 * (number - 1) + 1, 1)
 
 
+def _quarter_mean(quarters: dict[Quarter, int], used: list[Quarter],
+                  today: date) -> tuple[int, int, bool]:
+    """Return the quarterly mean as a ratio and its projection flag.
+
+    A denominator of zero denotes a mean with no observation period.
+    USED is the list of quarters with positive counts.
+    """
+    if used and all(year == today.year for year, _ in used):
+        days = (today - quarter_start(min(used))).days + 1
+        total = sum(quarters[key] for key in used)
+        return total * QUARTER_DAYS, max(days * SCALE, QUARTER_DAYS), True
+    first_year = min((year for year, _ in quarters), default=today.year)
+    years = range(first_year, today.year)
+    total = sum(count for (year, _), count in quarters.items()
+                if year in years)
+    return total, 4 * len(years), False
+
+
 def figures_of(quantity: int, entered: dict[Quarter, int],
                delivered: dict[Quarter, int], today: date,
-               status: str = Status.ACTIVE) -> Consumption:
-    """Return the consumption of an item holding QUANTITY containers,
-    given its ENTERED values and DELIVERED containers per quarter and
-    its STATUS, as of TODAY.
+               status: str = Status.ACTIVE,
+               own_use: dict[Quarter, int] | None = None) -> Consumption:
+    """Return consumption and stock figures for an item as of TODAY.
 
-    An item whose consumption above zero all lies in TODAY's year has
-    projected means: that year's consumption times 91.3125 divided by
-    the days from the first day of the quarter of its first consumption
-    above zero to TODAY, TODAY included, or by 91.3125 when that is
-    fewer.
+    ENTERED and DELIVERED provide quarterly consumption. OWN_USE, when
+    given, adds to stock use. Coverage and level compare QUANTITY with
+    the mean use, with STATUS determining whether the item is set aside.
+    The mean is projected when all positive values are in TODAY's year.
     """
     quarters = {key: entered.get(key, 0) + delivered.get(key, 0)
                 for key in sorted({*entered, *delivered})}
-    used = [key for key, count in quarters.items() if count > 0]
-    this_year = sum(count for (year, _), count in quarters.items()
-                    if year == today.year)
-    years = range(min((year for year, _ in quarters), default=today.year),
-                  today.year)
-    mean_year = mean_quarter = coverage = None
-    projected = bool(used) and all(year == today.year for year, _ in used)
-    # Each figure divides whole numbers once, so that one that
-    # terminates, such as a coverage of 2.25, is exact and rounds as it
-    # should.
-    if projected:
-        days = (today - quarter_start(min(used))).days + 1
-        span = max(days * SCALE, QUARTER_DAYS)
-        mean_quarter = Decimal(this_year * QUARTER_DAYS) / span
-        mean_year = Decimal(4 * this_year * QUARTER_DAYS) / span
-        coverage = Decimal(quantity * span) / (this_year * QUARTER_DAYS)
-    elif years:
-        total = sum(count for (year, _), count in quarters.items()
-                    if year in years)
-        mean_year = Decimal(total) / len(years)
-        mean_quarter = Decimal(total) / (4 * len(years))
-        if total:
-            coverage = Decimal(quantity * 4 * len(years)) / total
-    found = level(quantity, mean_quarter, status=status,
+    own_use = own_use or {}
+    use = {key: quarters.get(key, 0) + own_use.get(key, 0)
+           for key in {*quarters, *own_use}}
+    consumed = [key for key, count in quarters.items() if count > 0]
+    used = [key for key, count in use.items() if count > 0]
+    total, span, projected = _quarter_mean(quarters, consumed, today)
+    use_total, use_span, _ = _quarter_mean(use, used, today)
+    use_mean_quarter = Decimal(use_total) / use_span if use_span else None
+    found = level(quantity, use_mean_quarter, status=status,
                   consumed=bool(used),
                   recent=any(year >= today.year - 1 for year, _ in used))
-    if found in (Level.DORMANT, Level.UNDELIVERED):
-        coverage = None
+    # Divide whole numbers once to preserve exact coverage at rounding ties.
+    coverage = None
+    if use_total > 0 and found not in (Level.DORMANT, Level.UNDELIVERED):
+        coverage = Decimal(quantity * use_span) / use_total
     return Consumption(
         entered=entered, delivered=delivered, quarters=quarters,
-        mean_year=mean_year, mean_quarter=mean_quarter,
-        this_year=this_year, coverage=coverage, level=found,
-        projected=projected)
+        own_use=own_use, use_mean_quarter=use_mean_quarter,
+        use_mean_year=Decimal(4 * use_total) / use_span if use_span else None,
+        mean_year=Decimal(4 * total) / span if span else None,
+        mean_quarter=Decimal(total) / span if span else None,
+        this_year=sum(count for (year, _), count in quarters.items()
+                      if year == today.year),
+        coverage=coverage, level=found, projected=projected)
+
+
+def _item_figures(item: Item, entered: dict[Quarter, int],
+                  deliveries: Iterable[CountedDelivery],
+                  today: date) -> Consumption:
+    """Return ITEM's figures from its quarterly entries and deliveries."""
+    delivered: dict[Quarter, int] = {}
+    own_use: dict[Quarter, int] = {}
+    for delivery in deliveries:
+        totals = own_use if delivery.own_use else delivered
+        key = quarter_of(delivery.day)
+        totals[key] = totals.get(key, 0) + delivery.count
+    return figures_of(item.quantity, entered, delivered, today,
+                      item.status, own_use)
 
 
 def consumption(item: Item, today: date) -> Consumption:
-    """Return the consumption of ITEM as of TODAY, with its quantity as
-    the item holds it."""
-    entered = dict(((row.year, row.quarter), row.count) for row in
-                   EnteredConsumption.objects.filter(item=item))
-    delivered: dict[Quarter, int] = {}
-    for line in counted_lines(item):
-        key = quarter_of(line.delivery_note.date)
-        delivered[key] = delivered.get(key, 0) + line.count
-    return figures_of(item.quantity, entered, delivered, today,
-                      item.status)
+    """Return the consumption of ITEM as of TODAY at its current stock."""
+    return ConsumptionBatch.load([item]).consumption(item, today)
 
 
 @dataclass(frozen=True)

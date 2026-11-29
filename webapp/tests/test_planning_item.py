@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase
 
+from inventory import bookings
 from inventory.bookings import book_note, reverse, reverse_historical
 from planning import forecast
 from planning.forecast import OrderModel, QuarterlyModel
@@ -17,7 +18,8 @@ from .collection_support import accept
 from .inventory_support import (MICRO, TODAY, delivery_line, has_amount,
                                 has_number, historical_line, item_url,
                                 newest_movement)
-from .planning_support import WINDOW, PlanningCase, has_date, has_days
+from .planning_support import (WINDOW, PlanningCase, details, has_date,
+                               has_days)
 from .widget_support import widget
 
 D = Decimal
@@ -494,13 +496,42 @@ class RhythmNoteTests(PlanningCase):
         found = self.rhythm()
         self.assertEqual((found.past_year, found.interval), (3, 31))
 
-    def test_two_notes_of_one_day_count_twice(self) -> None:
-        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a)
-        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.b)
+    def test_two_notes_of_one_day_to_two_recipients_count_twice(
+            self) -> None:
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a,
+                     recipient="AK Weber")
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.b,
+                     recipient="Produktion")
         self.deliver(self.item_, 1, date(2026, 9, 1))
         found = self.rhythm()
         self.assertEqual(found.past_year, 3)
         self.assertEqual(found.interval, 16)
+
+    def test_two_notes_of_one_day_to_one_recipient_count_once(self) -> None:
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a,
+                     recipient="AK Weber")
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.b,
+                     recipient="AK Weber")
+        self.deliver(self.item_, 1, date(2026, 9, 1))
+        found = self.rhythm()
+        self.assertEqual(found.past_year, 2)
+        self.assertIsNone(found.interval)
+
+    def test_two_notes_of_one_day_without_a_recipient_count_once(
+            self) -> None:
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a)
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.b)
+        self.deliver(self.item_, 1, date(2026, 9, 1))
+        self.assertEqual(self.rhythm().past_year, 2)
+
+    def test_two_historical_notes_count_twice_whatever_they_share(
+            self) -> None:
+        for _ in range(2):
+            book_note(self.kl, date=date(2026, 8, 1), historical=True,
+                      recipient="AK Weber",
+                      lines=[historical_line(self.item_, 1, self.a)])
+        self.deliver(self.item_, 1, date(2026, 9, 1))
+        self.assertEqual(self.rhythm().past_year, 3)
 
     def test_a_note_keeps_counting_while_one_of_its_lines_is_reversed(
             self) -> None:
@@ -527,7 +558,174 @@ class RhythmNoteTests(PlanningCase):
         self.assertIsNone(found.interval)
 
 
+class OrderTests(PlanningCase):
+    """An order is the containers of an item's deliveries of one day to
+    one recipient, own use included (production-planning: Demand
+    models)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.item_ = self.item("NV-1", "NV-1", "1", "mg", 200)
+        self.a = self.batch("NV-1", number="B1")
+        self.b = self.batch("NV-1", number="B2")
+
+    def entry(self):
+        found = self.forecast("NV-1")
+        self.assertIsNotNone(found)
+        return found.entry(self.item_)
+
+    def handout(self, day: date, *counts: int, recipient: str = "Produktion",
+                own_use: bool = False) -> None:
+        """Book one handout of COUNTS containers, one batch each."""
+        batches = [self.a, self.b]
+        lines = [(self.item_, batches[position], count)
+                 for position, count in enumerate(counts)]
+        bookings.book_open(
+            self.kl, date=day, lines=lines, own_use=own_use,
+            **({} if own_use else {"recipient": recipient}))
+
+    def test_one_handout_of_two_batches_is_one_order(self) -> None:
+        """Scenario: One handout of two batches is one order."""
+        self.handout(date(2026, 8, 1), 2, 1)
+        self.handout(date(2026, 9, 1), 2)
+        found = self.entry().rhythm
+        self.assertEqual((found.past_year, found.interval, found.last),
+                         (2, None, date(2026, 9, 1)))
+
+    def test_the_size_of_such_an_order_is_the_sum(self) -> None:
+        self.orders(self.item_, *[(date(2026, month, 10), 2)
+                                  for month in range(1, 6)])
+        self.handout(date(2026, 8, 1), 2, 1)
+        model = self.entry().model
+        self.assertIsInstance(model, OrderModel)
+        self.assertEqual(sorted(model.sizes), [2, 2, 2, 2, 2, 3])
+
+    def test_deliveries_of_one_day_to_one_recipient_are_one_order(
+            self) -> None:
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 1), 2, recipient="AK Weber")
+        self.handout(date(2026, 9, 1), 1)
+        self.assertEqual(self.entry().rhythm.past_year, 2)
+
+    def test_deliveries_of_one_day_to_two_recipients_are_two_orders(
+            self) -> None:
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 1), 2, recipient="Produktion")
+        self.handout(date(2026, 9, 1), 1)
+        found = self.entry().rhythm
+        self.assertEqual((found.past_year, found.interval), (3, 16))
+
+    def test_recipients_with_other_spellings_are_two_recipients(
+            self) -> None:
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 1), 1, recipient="ak weber")
+        self.handout(date(2026, 9, 1), 1)
+        self.assertEqual(self.entry().rhythm.past_year, 3)
+
+    def test_collected_deliveries_of_one_day_and_recipient_are_one_order(
+            self) -> None:
+        first = self.open_delivery(self.item_, 1, date(2026, 8, 1),
+                                   recipient="AK Weber", batch=self.a)
+        second = self.open_delivery(self.item_, 1, date(2026, 8, 1),
+                                    recipient="AK Weber", batch=self.b)
+        self.collect([first, second], date(2026, 8, 7))
+        self.open_delivery(self.item_, 1, date(2026, 9, 1))
+        found = self.entry().rhythm
+        self.assertEqual((found.past_year, found.last),
+                         (2, date(2026, 9, 1)))
+
+    def test_an_order_is_dated_the_day_of_its_deliveries(self) -> None:
+        delivery = self.open_delivery(self.item_, 2, date(2026, 8, 1))
+        found = self.entry().rhythm
+        self.assertEqual(found.last, date(2026, 8, 1))
+        self.collect([delivery], date(2026, 8, 7))
+        found = self.entry().rhythm
+        self.assertEqual((found.last, found.past_year),
+                         (date(2026, 8, 1), 1))
+
+    def test_own_use_is_an_order_of_its_own(self) -> None:
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 1), 1, own_use=True)
+        self.handout(date(2026, 9, 1), 1)
+        self.assertEqual(self.entry().rhythm.past_year, 3)
+
+    def test_own_use_is_not_the_order_of_a_note_without_a_recipient(
+            self) -> None:
+        self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a)
+        self.handout(date(2026, 8, 1), 1, own_use=True)
+        self.handout(date(2026, 9, 1), 1)
+        self.assertEqual(self.entry().rhythm.past_year, 3)
+
+    def test_two_deliveries_for_own_use_of_one_day_are_one_order(
+            self) -> None:
+        self.handout(date(2026, 8, 1), 1, own_use=True)
+        self.handout(date(2026, 8, 1), 2, own_use=True)
+        self.handout(date(2026, 9, 1), 1)
+        self.assertEqual(self.entry().rhythm.past_year, 2)
+
+    def test_a_reversed_delivery_for_own_use_is_no_order(self) -> None:
+        self.handout(date(2026, 8, 1), 1)
+        self.handout(date(2026, 8, 20), 1, own_use=True)
+        self.handout(date(2026, 9, 1), 1)
+        reverse(self.kl, self.item_.movements.get(
+            kind="delivery", date=date(2026, 8, 20)), note="falsch")
+        self.assertEqual(self.entry().rhythm.past_year, 2)
+
+    def test_own_use_completes_the_order_model(self) -> None:
+        """Scenario: Own use completes the order model."""
+        for day in (date(2025, 5, 15), date(2025, 8, 15),
+                    date(2025, 11, 15), date(2026, 2, 15),
+                    date(2026, 5, 15)):
+            self.handout(day, 5, 5, recipient="AK Weber")
+        self.handout(date(2026, 8, 15), 10, own_use=True)
+        model = self.entry().model
+        self.assertIsInstance(model, OrderModel)
+        self.assertEqual(sorted(model.sizes), [10] * 6)
+        reverse(self.kl, self.item_.movements.get(
+            kind="delivery", date=date(2026, 8, 15)), note="falsch")
+        self.assertIsInstance(self.entry().model, QuarterlyModel)
+
+    def test_an_item_used_in_house_only_has_a_forecast(self) -> None:
+        for month in range(1, 7):
+            self.handout(date(2026, month, 10), 2, own_use=True)
+        entry = self.entry()
+        self.assertIsInstance(entry.model, OrderModel)
+        self.assertEqual(sorted(entry.model.sizes), [2] * 6)
+        self.assertNotIn(entry.figures.level, ("dormant", "undelivered"))
+
+    def test_own_use_is_an_order(self) -> None:
+        """Scenario: Own use is an order."""
+        self.handout(date(2026, 6, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 31), 1, recipient="AK Weber")
+        self.handout(date(2026, 10, 1), 1, own_use=True)
+        self.handout(date(2026, 7, 1), 1, 1, recipient="AK Weber")
+        self.handout(date(2026, 7, 1), 1, recipient="Produktion")
+        found = self.entry().rhythm
+        self.assertEqual(
+            (found.past_year, found.last, found.interval, found.next),
+            (5, date(2026, 10, 1), 31, date(2026, 11, 1)))
+
+    def test_the_last_delivery_of_the_article_may_be_for_own_use(
+            self) -> None:
+        planned = self.planned_item("NV-2", quantity=30)
+        self.deliver(planned, 1, date(2026, 8, 1))
+        self.own_use(planned, 1, date(2026, 10, 1))
+        text = details(self.pane("NV-2"))["Letzte Lieferung"].text()
+        self.assertTrue(has_date(text, date(2026, 10, 1)), text)
+
+
 class RhythmPageTests(PageCase):
+
+    def test_the_page_counts_own_use_among_the_deliveries(self) -> None:
+        item = self.item("NV-1", "NV-1", "1", "mg", 30)
+        self.open_delivery(item, 1, date(2026, 8, 1), recipient="AK Weber")
+        self.open_delivery(item, 1, date(2026, 9, 1), recipient="AK Weber")
+        self.own_use(item, 1, date(2026, 10, 1))
+        text = self.prognosis(item).text()
+        self.assertTrue(has_date(text, date(2026, 10, 1)), text)
+        self.assertTrue(has_number(text, "3"), text)
+        self.assertTrue(has_days(text, 31), text)
+        self.assertTrue(has_date(text, date(2026, 11, 1)), text)
 
     def test_delivery_rhythm(self) -> None:
         """Scenario: Delivery rhythm."""

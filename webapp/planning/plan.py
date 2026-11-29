@@ -8,6 +8,7 @@ page asks one plan for every figure it shows.
 """
 
 import math
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -282,7 +283,7 @@ class Plan:
 
     @cached_property
     def consumption_batch(self) -> ConsumptionBatch:
-        """The preloaded entered consumption and counted delivery lines
+        """The preloaded entered consumption and counted deliveries
         for this plan's scope."""
         if self._batch is not None:
             return self._batch
@@ -502,10 +503,16 @@ class Plan:
         the molar mass of its substance; a dormant or never-delivered
         item has no demand model."""
         entered = self.consumption_batch.entered.get(item.pk, {})
-        lines = self.consumption_batch.lines.get(item.pk, ())
-        orders = [(line.delivery_note.date, line.count) for line in lines]
-        notes = {line.delivery_note_id: line.delivery_note.date
-                 for line in lines}
+        totals: dict[tuple[date, int | str | None], int] = defaultdict(int)
+        for delivery in self.consumption_batch.deliveries.get(item.pk, ()):
+            if delivery.note_id is not None:
+                order_key = delivery.note_id
+            elif delivery.own_use:
+                order_key = None
+            else:
+                order_key = delivery.recipient
+            totals[delivery.day, order_key] += delivery.count
+        orders = [(day, count) for (day, _), count in totals.items()]
         model = None if figures.level in UNPLANNED else forecast.demand(
             entered, orders, self.today, self.parameters)
         on_hand = None if model is None else model.runway(
@@ -514,7 +521,7 @@ class Plan:
             item=item, model=model, runway_on_hand=on_hand,
             size=convert(item.size, item.unit, unit, mass),
             figures=figures,
-            rhythm=forecast.rhythm(notes.values(), self.today),
+            rhythm=forecast.rhythm((day for day, _ in orders), self.today),
             fill=(on_hand is not None
                   and on_hand < self.parameters.buffer_days
                   and bulk(item, vessels).containers > 0))

@@ -463,15 +463,15 @@ class LedgerRow:
 @dataclass(frozen=True)
 class QuarterRow:
     """A quarter of the chart's table: its entered value, ``stored``
-    telling whether there is one, its deliveries and their sum, and the
-    path of the consumption form for the quarter, None where the table
-    offers none."""
+    telling whether there is one, its deliveries and their sum, its own
+    use, and the path of the consumption form if the table offers one."""
 
     year: int
     quarter: int
     entered: int
     delivered: int
     total: int
+    own_use: int
     stored: bool = False
     href: str | None = None
 
@@ -504,6 +504,7 @@ def consumption_section(item: Item, today: date, links: bool,
             year=year, quarter=quarter,
             entered=figures.entered.get(key, 0),
             delivered=figures.delivered.get(key, 0),
+            own_use=figures.own_use.get(key, 0),
             total=figures.total(key), stored=key in figures.entered,
             href=consumption_url(item, year, quarter) if takes else None))
     return {"figures": figures, "chart": chart(figures, today.year),

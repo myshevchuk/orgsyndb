@@ -50,7 +50,7 @@ def z_of(certainty: float) -> float:
 class QuarterlyModel:
     """Demand approximated from quarterly totals.
 
-    M is the mean consumption per quarter and V its variance, both in
+    M is the mean use per quarter and V its variance, both in
     containers and V at least M; QUARTERS is the number of quarters
     they come from. Over H days the demand is taken as normal with mean
     ``μH`` and standard deviation ``σ√H``, where ``μ = M / 91.3125`` and
@@ -253,12 +253,11 @@ def demand(entered: Mapping[Quarter, int], orders: Iterable[Order],
     """Return the demand model of an item as of TODAY, or None when it
     has no demand.
 
-    ENTERED maps quarters to their entered consumption and ORDERS are
-    the dates and counts of the item's counted delivery lines. The
-    history window holds the last ``history_quarters`` of SETTINGS
-    complete quarters, from the first with data; a quarter's total is
-    its entered value plus its orders. An empty window, or one whose
-    totals are all zero, gives None.
+    ENTERED maps quarters to entered consumption. ORDERS gives the
+    item's order dates and counts. The history window holds the last
+    ``history_quarters`` of SETTINGS complete quarters, from the first
+    with data. A quarter's total is its entered value plus its orders.
+    An empty window or one whose totals are all zero gives None.
 
     The order window runs from the latest entered quarter of the history
     window, not included, to its end, or covers it whole without one.
@@ -402,13 +401,13 @@ def priority(slack: float, high_days: int, medium_days: int) -> str:
 
 @dataclass(frozen=True)
 class Rhythm:
-    """The deliveries of an item as of a day.
+    """The delivery rhythm of an item as of a day.
 
-    LAST is the latest delivery's date, None without one; PAST_YEAR the
-    number of deliveries in the 365 days up to the day. INTERVAL is the
-    median of the days between consecutive deliveries of the 730 days up
-    to the day, rounded half up, and NEXT is LAST plus INTERVAL; both
-    are None with fewer than three deliveries in those 730 days.
+    LAST is the latest order's date, None without one. PAST_YEAR is the
+    number of orders in the past 365 days. INTERVAL is the median of the
+    gaps between orders in the past 730 days, rounded half up. NEXT is
+    LAST plus INTERVAL. Both are None with fewer than three orders in
+    those 730 days.
     """
 
     last: date | None
@@ -418,8 +417,8 @@ class Rhythm:
 
 
 def rhythm(dates: Iterable[date], today: date) -> Rhythm:
-    """Return the delivery rhythm of the deliveries on DATES, one date
-    for each delivery and in any order, as of TODAY."""
+    """Return the delivery rhythm as of TODAY from DATES, one date per
+    order in any order."""
     found = sorted(dates)
     recent = [day for day in found if (today - day).days < 730]
     interval = None

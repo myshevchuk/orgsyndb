@@ -21,10 +21,10 @@ the copies a page holds.
 <div class="table-scroll">
 <table class="aux-table consumption-table">
 <thead>
-<tr><th scope="col">{% translate "Quarter" %}</th><th scope="col">{% translate "Entered" %}</th><th scope="col">{% translate "Deliveries" %}</th><th scope="col">{% translate "Total" %}</th>{% if links %}<th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>{% endif %}</tr>
+<tr><th scope="col">{% translate "Quarter" %}</th><th scope="col">{% translate "Entered" %}</th><th scope="col">{% translate "Deliveries" %}</th><th scope="col">{% translate "Total" %}</th><th scope="col">{% translate "Own use" %}</th>{% if links %}<th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>{% endif %}</tr>
 </thead>
 <tbody>
-{% for row in quarters %}<tr><th scope="row">Q{{ row.quarter }} {{ row.year|unlocalize }}</th><td class="number">{{ row.entered }}</td><td class="number">{{ row.delivered }}</td><td class="number">{{ row.total }}</td>{% if links %}<td>{% if row.href %}<a href="{{ row.href }}"{% if link_mode == "dialog" %} data-dialog{% elif link_mode == "htmx" %} hx-get="{{ row.href }}" hx-target="#lab-dialog-body" hx-swap="innerHTML"{% endif %}>{% if row.stored %}{% translate "Change" context "consumption quarter" %}{% else %}{% translate "Enter" context "consumption quarter" %}{% endif %}</a>{% endif %}</td>{% endif %}</tr>
+{% for row in quarters %}<tr><th scope="row">Q{{ row.quarter }} {{ row.year|unlocalize }}</th><td class="number">{{ row.entered }}</td><td class="number">{{ row.delivered }}</td><td class="number">{{ row.total }}</td><td class="number">{{ row.own_use }}</td>{% if links %}<td>{% if row.href %}<a href="{{ row.href }}"{% if link_mode == "dialog" %} data-dialog{% elif link_mode == "htmx" %} hx-get="{{ row.href }}" hx-target="#lab-dialog-body" hx-swap="innerHTML"{% endif %}>{% if row.stored %}{% translate "Change" context "consumption quarter" %}{% else %}{% translate "Enter" context "consumption quarter" %}{% endif %}</a>{% endif %}</td>{% endif %}</tr>
 {% endfor %}</tbody>
 </table>
 </div>

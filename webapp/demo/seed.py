@@ -272,7 +272,8 @@ class _Writer:
                     historical=True)
             case data.BookDelivery():
                 bookings.book_open(
-                    user, date=day, lines=[
+                    user, date=day, recipient=change.recipient,
+                    own_use=change.own_use, lines=[
                         (self.items[change.item], self.batches[change.batch],
                          change.count)])
             case data.CollectNote():
@@ -280,7 +281,7 @@ class _Writer:
                     user, date=day, number=change.number,
                     recipient=change.recipient,
                     deliveries=list(bookings.open_deliveries().filter(
-                        date__lt=day)))
+                        date__lt=day, recipient=change.recipient)))
             case data.ReverseNote():
                 self.notes[change.number] = bookings.reverse_historical(
                     user, self.notes[change.number], note=change.note)

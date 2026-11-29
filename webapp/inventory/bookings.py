@@ -50,6 +50,7 @@ from registry.models import Substance
 from tasks.models import State, Task, TaskStep
 
 OPEN = (State.PLANNED, State.RUNNING)
+RECIPIENT_REQUIRED = gettext_lazy("Enter a recipient or select own use.")
 
 
 class Refused(ValidationError):
@@ -468,10 +469,13 @@ def book_note(user: Any, *, date: Date,
 
 def book_open(user: Any, *, date: Date,
               lines: Sequence[tuple[Item, Batch | None, int]],
+              recipient: str = "", own_use: bool = False,
               note: str = "") -> list[Movement]:
-    """Book open deliveries dated DATE for USER and return them in order.
+    """Book deliveries dated DATE for USER and return them in row order.
 
     LINES contains one or more triples of item, batch and positive count.
+    Supply exactly one of RECIPIENT text or OWN_USE. Recipient text is
+    stripped and may contain at most 100 characters.
     NOTE is recorded on each delivery. A batch short of containers takes
     the difference from the share of unknown batch by an assignment.
     Refuse a future date, empty booking, item without an article number,
@@ -480,6 +484,14 @@ def book_open(user: Any, *, date: Date,
     identifies the row where applicable and leaves stock unchanged.
     """
     day = _day(date)
+    recipient = recipient.strip()
+    if bool(recipient) == own_use:
+        raise Refused({"recipient": str(RECIPIENT_REQUIRED)})
+    field = Movement._meta.get_field("recipient")
+    try:
+        field.clean(recipient, None)
+    except ValidationError as error:
+        raise Refused({"recipient": " ".join(error.messages)}) from error
     if not lines:
         raise Refused(_("Enter at least one delivery."))
     rows = _delivery_rows(lines, _("The item and batch are already in "
@@ -488,41 +500,45 @@ def book_open(user: Any, *, date: Date,
         with transaction.atomic():
             _lock([item for item, _batch, _count in rows])
             return [_deliver(user, item, batch, count, day, position,
-                             note=note)
+                             recipient=recipient, own_use=own_use, note=note)
                     for position, (item, batch, count) in enumerate(rows)]
     except IntegrityError as error:
         raise Refused(str(COLLIDED)) from error
 
 
 def open_deliveries() -> QuerySet[Movement]:
-    """Return uncollected delivery movements that have no reversal."""
+    """Return unreversed, uncollected deliveries to recipients."""
     return Movement.objects.filter(
         kind=Movement.Kind.DELIVERY, delivery_note__isnull=True,
-        reversal__isnull=True)
+        reversal__isnull=True, own_use=False)
 
 
-def collect_note(user: Any, *, deliveries: Sequence[Movement], date: Date,
-                 number: str | None = "", recipient: str = "",
+def collect_note(user: Any, *, recipient: str,
+                 deliveries: Sequence[Movement], date: Date,
+                 number: str | None = "",
                  note: str = "") -> DeliveryNote:
-    """Collect DELIVERIES in a current delivery note and return the note.
+    """Collect DELIVERIES in a current note for RECIPIENT and return it.
 
-    The note belongs to USER and records NUMBER, DATE, RECIPIENT and NOTE.
+    The note belongs to USER and records DATE, NUMBER and NOTE.
     Its lines sum the chosen deliveries by item and batch. Collection
     sets their delivery note and leaves stock and movement dates intact.
-    Refuse an empty selection, a delivery that is no longer open, a DATE
-    after today or before a chosen delivery, a duplicate NUMBER and
-    metadata too long for its field. A refusal changes nothing.
+    Refuse a missing recipient, an empty selection, a delivery that is
+    no longer open for RECIPIENT, a DATE after today or before a chosen
+    delivery, a duplicate NUMBER and metadata too long for its field.
+    A refusal changes nothing.
     """
     day = _day(date)
     if not deliveries:
         raise Refused(_("Select at least one open delivery."))
     unavailable = _("Some selected deliveries are no longer open.")
+    if not recipient:
+        raise Refused(unavailable)
     ids = {movement.pk for movement in deliveries}
     record = _checked_note(user, day, number, recipient, note, False)
+    available = open_deliveries().filter(pk__in=ids, recipient=recipient)
     try:
         with transaction.atomic():
-            selected = list(open_deliveries().filter(pk__in=ids)
-                            .select_related("item").order_by("pk"))
+            selected = list(available.select_related("item").order_by("pk"))
             if len(selected) != len(ids):
                 raise Refused(unavailable)
             _lock([movement.item for movement in selected])
@@ -531,8 +547,7 @@ def collect_note(user: Any, *, deliveries: Sequence[Movement], date: Date,
                     "The note date may not be before a selected "
                     "delivery.")})
             _attributed(record, user).save()
-            claimed = open_deliveries().filter(pk__in=ids).update(
-                delivery_note=record)
+            claimed = available.update(delivery_note=record)
             if claimed != len(ids):
                 raise Refused(unavailable)
             counts: dict[tuple[int, int], int] = defaultdict(int)
@@ -604,11 +619,13 @@ def _note_collision(record: DeliveryNote) -> Refused:
 
 def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
              position: int, *, delivery_note: DeliveryNote | None = None,
+             recipient: str = "", own_use: bool = False,
              note: str = "") -> Movement:
     """Book and return a delivery from the locked ITEM's share of BATCH.
 
     COUNT containers leave on DAY, with NOTE and the optional
-    DELIVERY_NOTE. An assignment covers a shortage from unknown batch.
+    DELIVERY_NOTE, or as a handout to RECIPIENT or for OWN_USE.
+    An assignment covers a shortage from unknown batch.
     Refuse at POSITION when the two shares hold fewer than COUNT.
     """
     lacking = max(count - _held(item, batch), 0)
@@ -626,7 +643,7 @@ def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
     after = _shift(item, batch, -count)
     return _movement(user, item, Movement.Kind.DELIVERY, count, after,
                      day, batch=batch, delivery_note=delivery_note,
-                     note=note)
+                     recipient=recipient, own_use=own_use, note=note)
 
 
 def _check_quarters(lines: Sequence[tuple[Item, Batch | None, int]],

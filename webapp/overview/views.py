@@ -18,7 +18,7 @@ def overview(request: HttpRequest) -> HttpResponse:
     batch = ConsumptionBatch.load()
     plan = Plan(today, batch=batch)
     items = figures.end_products()
-    deliveries = figures.delivered(batch.all_lines)
+    deliveries = figures.delivered(batch.all_deliveries)
     months = figures.months_ending(today)
     return render(request, "overview/overview.html", {
         "summary": figures.summary(today, plan, items, deliveries,
@@ -44,5 +44,5 @@ def summary(request: HttpRequest) -> HttpResponse:
     return render(request, "overview/summary.html", {
         "summary": figures.summary(
             today, Plan(today, batch=batch), figures.end_products(),
-            figures.delivered(batch.all_lines), batch=batch),
+            figures.delivered(batch.all_deliveries), batch=batch),
     })

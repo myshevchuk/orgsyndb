@@ -18,7 +18,7 @@ from django.utils.formats import date_format, number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
-from inventory.bookings import (NOTE_NUMBER_TAKEN, Refused,
+from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED, Refused,
                                 open_deliveries)
 from inventory.figures import to_base
 from inventory.models import (FACTOR, Batch, BatchStock, DeliveryNote, Item,
@@ -414,9 +414,29 @@ class NoteForm(DeliveryRows, NoteFields):
 
 
 class OpenForm(DeliveryRows):
-    """A booking of open deliveries from one or more rows."""
+    """A booking of deliveries to a recipient or for own use."""
 
-    field_order = ("date", "note")
+    recipient = forms.CharField(label=_("Recipient"), max_length=100,
+                                required=False, widget=forms.TextInput(
+                                    attrs={"list": "delivery-recipients"}))
+    own_use = forms.BooleanField(label=_("Own use"), required=False)
+    field_order = ("date", "recipient", "own_use", "note")
+
+    def recipients(self) -> list[str]:
+        """Return distinct nonempty recipients, in case-insensitive order."""
+        noted = DeliveryNote.objects.exclude(recipient="").order_by()
+        opened = open_deliveries().exclude(recipient="").order_by()
+        recipients = noted.values_list("recipient", flat=True).union(
+            opened.values_list("recipient", flat=True))
+        return sorted(recipients, key=lambda name: (name.casefold(), name))
+
+    def clean(self) -> dict[str, Any]:
+        """Require exactly one of a recipient or own use."""
+        cleaned = self.cleaned_data
+        if ("recipient" in cleaned
+                and bool(cleaned["recipient"]) == cleaned["own_use"]):
+            self.add_error("recipient", RECIPIENT_REQUIRED)
+        return super().clean()
 
 
 class OpenDeliveryChoice(forms.ModelMultipleChoiceField):
@@ -430,6 +450,8 @@ class OpenDeliveryChoice(forms.ModelMultipleChoiceField):
 class CollectForm(NoteFields):
     """A current delivery note with a choice of open deliveries."""
 
+    recipient = None
+    field_order = ("number", "date", "note")
     delivery = OpenDeliveryChoice(
         queryset=Movement.objects.none(),
         widget=forms.CheckboxSelectMultiple,
@@ -441,9 +463,12 @@ class CollectForm(NoteFields):
                 "Some selected deliveries are no longer open."),
         })
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, recipient: str, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["delivery"].queryset = open_deliveries().select_related(
+        queryset = open_deliveries().filter(recipient=recipient)
+        if not recipient:
+            queryset = queryset.none()
+        self.fields["delivery"].queryset = queryset.select_related(
             "item__article__substance", "batch"
         ).order_by("date", "booked_at", "pk")
         if not self.is_bound:

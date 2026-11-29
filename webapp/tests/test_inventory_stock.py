@@ -1,6 +1,6 @@
 """Tests of the stock by batch: the shares an item keeps, the movements
 that change them, the delivery lines that name a batch, and the readers
-of those lines (end-product-inventory: Stock by batch, Items, Item
+of the deliveries (end-product-inventory: Stock by batch, Items, Item
 movements, Delivery notes)."""
 
 from datetime import date
@@ -11,9 +11,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.utils import translation
 
-from inventory.bookings import (Refused, book_note, correct, create_item,
+from inventory.bookings import (book_note, correct, create_item,
                                 fill, reverse, reverse_historical)
-from inventory.figures import counted_lines
+from inventory.figures import counted_deliveries
 from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
                               Movement)
 
@@ -597,8 +597,8 @@ class InvariantTests(StockCase):
 
 
 class ReaderTests(StockCase):
-    """The readers of delivery lines keep the siblings of a line whose
-    delivery is reversed (Delivery notes)."""
+    """The readers of deliveries keep the siblings of a delivery that is
+    reversed (Delivery notes)."""
 
     def two_lines(self) -> tuple[Item, Movement]:
         """An item with a note of 2 of ``KL0412`` and 3 of ``KL0413``
@@ -616,22 +616,22 @@ class ReaderTests(StockCase):
         reverse(self.kl, delivery, note="falsch gebucht")
         self.assertEqual(self.consumption(item).quarters[(2026, 3)], 3)
         self.assertEqual(
-            [(line.batch_id, line.count) for line in counted_lines(item)],
-            [(self.b.pk, 3)])
+            [(each.day, each.count) for each in counted_deliveries(item)],
+            [(date(2026, 8, 12), 3)])
 
     def test_the_sibling_stays_for_every_item_too(self) -> None:
         item, delivery = self.two_lines()
         reverse(self.kl, delivery, note="falsch")
         self.assertEqual(
-            [(line.item_id, line.batch_id) for line in counted_lines()],
-            [(item.pk, self.b.pk)])
+            [(each.item_id, each.count) for each in counted_deliveries()],
+            [(item.pk, 3)])
 
     def test_both_lines_go_when_both_deliveries_are_reversed(self) -> None:
         item, delivery = self.two_lines()
         reverse(self.kl, delivery, note="falsch")
         reverse(self.kl, item.movements.get(kind="delivery", batch=self.b),
                 note="falsch")
-        self.assertEqual(counted_lines(item), [])
+        self.assertEqual(counted_deliveries(item), [])
         self.assertEqual(
             self.consumption(item).quarters.get((2026, 3), 0), 0)
 
@@ -643,15 +643,26 @@ class ReaderTests(StockCase):
         reverse(self.kl, item.movements.get(kind="delivery", batch=self.a),
                 note="falsch")
         self.assertEqual(
-            [(line.batch_id, line.count) for line in counted_lines(item)],
-            [(self.b.pk, 1)])
+            [each.count for each in counted_deliveries(item)], [1])
+
+    def test_an_assignment_is_no_delivery(self) -> None:
+        item = self.holding((None, 5))
+        book_note(self.kl, date=date(2026, 8, 12),
+                  lines=[(item, self.a, 2)])
+        self.assertTrue(item.movements.filter(kind="assignment").exists())
+        self.assertEqual(
+            [each.count for each in counted_deliveries(item)], [2])
 
     def test_lines_of_a_historical_note_count_one_by_one(self) -> None:
         item = self.holding((None, 5))
         note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
                          lines=[(item, self.a, 4), (item, self.b, 1)])
         self.assertEqual(self.consumption(item).quarters[(2025, 1)], 5)
+        self.assertEqual(
+            sorted((each.count, each.note_id)
+                   for each in counted_deliveries(item)),
+            [(1, note.pk), (4, note.pk)])
         reverse_historical(self.kl, note, note="falsch")
-        self.assertEqual(counted_lines(item), [])
+        self.assertEqual(counted_deliveries(item), [])
         self.assertEqual(
             self.consumption(item).quarters.get((2025, 1), 0), 0)

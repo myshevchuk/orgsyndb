@@ -1,13 +1,13 @@
-"""The overview's figures, computed from the delivery lines that count as
-consumption, the items, the forecasts and the tasks."""
+"""The overview's figures from deliveries, items, forecasts and tasks."""
 
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
-from inventory.figures import ConsumptionBatch, counted_lines
-from inventory.models import DeliveryLine, DeliveryNote, Item, Level
+from inventory.figures import (ConsumptionBatch, CountedDelivery,
+                               counted_deliveries)
+from inventory.models import DeliveryNote, Item, Level
 from planning.plan import ArticleForecast, Plan, TaskLine
 from tasks.models import Priority, State
 
@@ -17,26 +17,11 @@ type Month = tuple[int, int]
 SHOWN = 5
 
 
-@dataclass(frozen=True)
-class Delivered:
-    """Containers that went out: COUNT of ITEM on DAY to RECIPIENT, from
-    a delivery line that counts as consumption."""
-
-    day: date
-    item: Item
-    recipient: str
-    count: int
-
-
-def delivered(lines: Iterable[DeliveryLine] | None = None
-              ) -> list[Delivered]:
-    """Return every delivery that counts as consumption, dated by its
-    note."""
-    source = counted_lines() if lines is None else lines
-    return [Delivered(day=line.delivery_note.date, item=line.item,
-                      recipient=line.delivery_note.recipient.strip(),
-                      count=line.count)
-            for line in source]
+def delivered(deliveries: Iterable[CountedDelivery] | None = None
+              ) -> list[CountedDelivery]:
+    """Return deliveries to recipients from DELIVERIES or the database."""
+    source = counted_deliveries() if deliveries is None else deliveries
+    return [delivery for delivery in source if not delivery.own_use]
 
 
 def a_year_before(day: date) -> date:
@@ -48,7 +33,7 @@ def a_year_before(day: date) -> date:
         return day.replace(year=day.year - 1, day=28)
 
 
-def total(deliveries: list[Delivered], start: date, end: date) -> int:
+def total(deliveries: list[CountedDelivery], start: date, end: date) -> int:
     """Return the containers of DELIVERIES from START through END."""
     return sum(each.count for each in deliveries if start <= each.day <= end)
 
@@ -61,7 +46,7 @@ def months_ending(today: date, count: int = 12) -> list[Month]:
             for number in range(index - count + 1, index + 1)]
 
 
-def per_month(deliveries: list[Delivered], months: list[Month]
+def per_month(deliveries: list[CountedDelivery], months: list[Month]
               ) -> list[int]:
     """Return the containers of DELIVERIES in each of MONTHS."""
     counts: Counter[Month] = Counter()
@@ -80,7 +65,7 @@ class Requested:
     count: int
 
 
-def most_requested(deliveries: list[Delivered], year: int,
+def most_requested(deliveries: list[CountedDelivery], year: int,
                    items: list[Item]) -> list[Requested]:
     """Return the articles with the most containers delivered in YEAR,
     most first, then by article number, at most ``SHOWN``; ITEMS are
@@ -98,7 +83,7 @@ def most_requested(deliveries: list[Delivered], year: int,
             for number, count in ranked[:SHOWN]]
 
 
-def recipients(deliveries: list[Delivered], year: int
+def recipients(deliveries: list[CountedDelivery], year: int
                ) -> list[tuple[str, int]]:
     """Return the recipients of the most containers delivered in YEAR,
     most first, then by recipient regardless of case, at most ``SHOWN``;
@@ -187,7 +172,7 @@ class Summary:
 
 
 def summary(today: date, plan: Plan, items: list[Item],
-            deliveries: list[Delivered],
+            deliveries: list[CountedDelivery],
             batch: ConsumptionBatch | None = None) -> Summary:
     """Return the summary on TODAY of ITEMS, every item, of DELIVERIES
     and of what PLAN holds; the open vessels counted are those of any

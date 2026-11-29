@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.test import TestCase
 
@@ -24,6 +25,9 @@ NEW_NOTE = "/lab/inventory/deliveries/new/"
 OPEN_DELIVERIES = "/lab/inventory/deliveries/open/"
 NEW_OPEN = "/lab/inventory/deliveries/open/new/"
 COLLECT = "/lab/inventory/deliveries/collect/"
+# The recipient of the open deliveries that the helpers book when a test
+# names none.
+RECIPIENT = "Produktion"
 NEW_BATCH = "/lab/inventory/batches/new/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
 SUBSTANCE_PAGE = re.compile(r"/lab/registry/substances/[^/]+/\Z")
@@ -471,21 +475,35 @@ class InventoryCase(Refusals, TestCase):
                       batch: Any = None, **extra: Any) -> Any:
         """Book an open delivery of ``count`` containers of ``batch``,
         the first batch of the item's substance by default, dated
-        ``day``, today by default; return its movement."""
+        ``day``, today by default, to ``RECIPIENT`` unless ``extra``
+        names a ``recipient`` or ``own_use``; return its movement."""
         from inventory import bookings
+        if not extra.get("own_use"):
+            extra.setdefault("recipient", RECIPIENT)
         (movement,) = bookings.book_open(
             user or self.kl, date=day or TODAY,
             lines=[(item, batch or batch_for(item), count)], **extra)
         return movement
 
+    def own_use(self, item: Any, count: int, day: date | None = None,
+                user: Any = None, batch: Any = None, **extra: Any) -> Any:
+        """Book a delivery of ``count`` containers for own use (see
+        ``open_delivery``); return its movement."""
+        return self.open_delivery(item, count, day, user, batch,
+                                  own_use=True, **extra)
+
     def collect(self, deliveries: Any, day: date | None = None,
                 user: Any = None, **extra: Any) -> Any:
         """Make a current delivery note of the open ``deliveries``,
-        dated ``day``, today by default; return the note."""
+        dated ``day``, today by default, to ``recipient`` or, when
+        ``extra`` names none, to the recipient of the first delivery;
+        return the note."""
         from inventory import bookings
+        chosen = list(deliveries)
+        if "recipient" not in extra:
+            extra["recipient"] = chosen[0].recipient if chosen else RECIPIENT
         return bookings.collect_note(
-            user or self.kl, deliveries=list(deliveries),
-            date=day or TODAY, **extra)
+            user or self.kl, deliveries=chosen, date=day or TODAY, **extra)
 
     def deliver_movement(self, item: Any, count: int,
                          day: date | None = None) -> Any:
@@ -575,8 +593,10 @@ def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
     ``(item, count, batch)`` in its first rows and the other rows empty.
     A row without a batch names the first batch of the item's substance;
     no containers are moved into its share beforehand, so that the
-    booking assigns what the share lacks."""
-    data = {"date": TODAY.isoformat(), "note": ""}
+    booking assigns what the share lacks. The recipient is
+    ``RECIPIENT`` and the check box ``own_use`` is unchecked, unless
+    OVER says otherwise."""
+    data = {"date": TODAY.isoformat(), "recipient": RECIPIENT, "note": ""}
     for index in range(10):
         data[f"item_{index}"] = ""
         data[f"batch_{index}"] = ""
@@ -592,19 +612,40 @@ def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
 
 def collect_data(deliveries: Any, **over: Any) -> dict[str, Any]:
     """The collection form with the delivery movements ``deliveries``
-    checked."""
-    data = {"number": "", "date": TODAY.isoformat(), "recipient": "",
-            "note": "", "delivery": [str(each.pk) for each in deliveries]}
+    checked. It has no field for the recipient, which the address
+    names (see ``collect_url``)."""
+    data = {"number": "", "date": TODAY.isoformat(), "note": "",
+            "delivery": [str(each.pk) for each in deliveries]}
     data.update(over)
     return data
 
 
+def collect_url(recipient: str = RECIPIENT) -> str:
+    """The address of the collection form of ``recipient``, the text
+    encoded in the query."""
+    return f"{COLLECT}?{urlencode({'recipient': recipient})}"
+
+
+def collect_links(root: Any) -> list[Any]:
+    """The links of ``root`` to a collection form, in page order."""
+    return [a for a in root.find_all("a")
+            if urlsplit(a.get("href", "")).path == COLLECT]
+
+
+def recipient_of(link: Any) -> str | None:
+    """The recipient that the collection link ``link`` names in its
+    query, decoded."""
+    found = parse_qs(urlsplit(link.get("href", "")).query).get("recipient")
+    return found[0] if found else None
+
+
 def still_open() -> list[Any]:
     """The open deliveries: the delivery movements that name no
-    delivery note and are not reversed, oldest booking first."""
+    delivery note, are not for own use and are not reversed, oldest
+    booking first."""
     from inventory.models import Movement
     return list(Movement.objects.filter(
-        kind="delivery", delivery_note__isnull=True,
+        kind="delivery", delivery_note__isnull=True, own_use=False,
         reversal__isnull=True).order_by("pk"))
 
 

@@ -151,6 +151,72 @@ class FigureTests(OverviewCase):
             ["02.10.2026", "01.10.2026", "02.03.2026", "01.12.2025",
              "01.06.2025"])
 
+    def deliveries_counted_on_their_day(self) -> None:
+        """The books of scenario Deliveries counted on their day."""
+        item = self.item("CH-0012", quantity=40)
+        first = self.open_delivery(item, 2, date(2026, 9, 30),
+                                   recipient="AK Weber")
+        self.collect([first], date(2026, 10, 2))
+        self.open_delivery(item, 1, date(2026, 11, 2),
+                           recipient="Produktion")
+        self.own_use(item, 4, date(2026, 11, 3))
+
+    def test_deliveries_counted_on_their_day(self) -> None:
+        """Scenario: Deliveries counted on their day."""
+        self.deliveries_counted_on_their_day()
+        root = self.get()
+        self.assertRegex(figure_values(root)["Abgegeben 2026"], r"^3(?!\d)")
+        current, _previous = bars(root)
+        self.assertEqual(
+            [title_of_bar(bar) for bar in current[-3:]],
+            ["September 2026: 2", "Oktober 2026: 0", "November 2026: 1"])
+        requested = rows(root, "Meistgefragt 2026")
+        self.assertEqual([(r["Artikelnr."].text(), r["Gebinde"].text())
+                          for r in requested], [("CH-0012", "3")])
+        self.assertEqual(
+            [(r["Empfänger"].text(), r["Gebinde"].text())
+             for r in rows(root, "Empfänger 2026")],
+            [("AK Weber", "2"), ("Produktion", "1")])
+
+    def test_the_note_that_collected_a_delivery_is_listed(self) -> None:
+        self.deliveries_counted_on_their_day()
+        (note,) = rows(self.get(), "Letzte Lieferscheine")
+        self.assertEqual(
+            (note["Datum"].text(), note["Empfänger"].text(),
+             note["Gebinde"].text()), ("02.10.2026", "AK Weber", "2"))
+
+    def test_own_use_is_left_out_of_every_list(self) -> None:
+        item = self.item("CH-0012", quantity=40)
+        self.own_use(item, 4, date(2026, 11, 3))
+        root = self.get()
+        self.assertRegex(figure_values(root)["Abgegeben 2026"], r"^0(?!\d)")
+        for title in ("Meistgefragt 2026", "Empfänger 2026"):
+            with self.subTest(title=title):
+                self.assertIn("Keine Abgaben.", widget(root, title).text())
+        current, _previous = bars(root)
+        self.assertEqual([float(bar.get("height")) for bar in current],
+                         [0.0] * 12)
+        self.assertEqual(value_labels(root), [])
+
+    def test_a_delivery_follows_its_notes_recipient(self) -> None:
+        """Scenario: A delivery takes its note's recipient (the
+        overview)."""
+        from inventory.models import DeliveryNote
+        item = self.item("CH-0012", quantity=40)
+        delivery = self.open_delivery(item, 2, date(2026, 10, 1),
+                                      recipient="AK Weber")
+        note = self.collect([delivery], date(2026, 10, 2))
+        self.client.force_login(self.kl)
+        self.client.post(f"/lab/inventory/deliveries/{note.pk}/edit/", {
+            "number": "", "recipient": "AK Weber-Schulz", "note": ""})
+        self.assertEqual(DeliveryNote.objects.get().recipient,
+                         "AK Weber-Schulz")
+        self.client.logout()
+        self.assertEqual(
+            [(r["Empfänger"].text(), r["Gebinde"].text())
+             for r in rows(self.get(), "Empfänger 2026")],
+            [("AK Weber-Schulz", "2")])
+
     def test_open_vessels_of_any_substance_flasks_among_them(self) -> None:
         """Requirement: Overview page (`Offene Gefäße`, the number of
         vessels of any substance holding an amount above zero)."""

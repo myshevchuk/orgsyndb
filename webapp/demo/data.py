@@ -161,11 +161,16 @@ class BookNote(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class BookDelivery(Change):
-    """Deliver COUNT containers of BATCH from ITEM on the change's day."""
+    """Deliver COUNT containers of BATCH from ITEM on the change's day.
+
+    The delivery goes to RECIPIENT or is for OWN_USE.
+    """
 
     item: str
     batch: str
     count: int
+    recipient: str
+    own_use: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1275,19 +1280,34 @@ def _collection_day(day: date) -> date:
     return _friday(day + timedelta(days=1))
 
 
+def _recipient(line: _Timeline, day: date) -> str:
+    """Return the recipient of a handout made on DAY, empty for own use."""
+    if day < line.opening:
+        friday = _friday(day)
+    else:
+        friday = _collection_day(day)
+        offset = (day - line.opening).days
+        if friday <= line.today and offset % 11 == 0:
+            return ""
+    index = friday.toordinal() // 7 + (day.weekday() in (0, 2))
+    return line.text(RECIPIENTS[index % len(RECIPIENTS)])
+
+
 def _reversed_order(line: _Timeline, orders: dict[str, list[tuple[date, int]]],
                     own: list[tuple[date, int]]) -> int:
     """Return the position of the single-container order to reverse.
 
     The order is indexed among current orders for the item. Its Friday
-    also collects at least one other order.
+    also collects at least one other order for the same recipient.
     """
-    by_week = Counter(_collection_day(day) for rows in orders.values()
-                      for day, _ in rows if day >= line.opening)
+    by_note = Counter((_collection_day(day), recipient)
+                      for rows in orders.values() for day, _ in rows
+                      if day >= line.opening
+                      and (recipient := _recipient(line, day)))
     current = [(day, count) for day, count in own if day >= line.opening]
     for position, (day, count) in enumerate(current):
-        if position >= REVERSED[2] and count == 1 and by_week[
-                _collection_day(day)] > 1:
+        if position >= REVERSED[2] and count == 1 and by_note[
+                _collection_day(day), _recipient(line, day)] > 1:
             return position
     raise ValueError("No delivery to reverse on a shared weekly note")
 
@@ -1633,38 +1653,44 @@ def _task(line: _Timeline, key: str, substance: str,
 
 def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
            ) -> None:
-    """Add historical Friday notes and collect current handouts weekly.
+    """Add handouts and each recipient's historical and current notes.
 
     ORDERS contains the day, item, batch and count of each delivery.
-    Notes are numbered in date order, with a reversed historical copy.
+    Notes are numbered by date and recipient and include a reversed
+    historical copy.
     """
-    historical: dict[date, dict[tuple[str, str], int]] = defaultdict(
+    historical: dict[tuple[date, str], dict[tuple[str, str], int]]
+    historical = defaultdict(
         lambda: defaultdict(int))
-    current = set()
+    current: set[tuple[date, str]] = set()
     for day, item, batch, count in orders:
+        recipient = _recipient(line, day)
         if day < line.opening:
-            historical[_friday(day)][item, batch] += count
+            historical[_friday(day), recipient][item, batch] += count
         else:
             line.add(day, DELIVERY, BookDelivery,
                      user=staff((day - line.opening).days), item=item,
-                     batch=batch, count=count)
+                     batch=batch, count=count, recipient=recipient,
+                     own_use=not recipient)
             friday = _collection_day(day)
-            if friday <= line.today:
-                current.add(friday)
+            if recipient and friday <= line.today:
+                current.add((friday, recipient))
 
-    historical_days = sorted(historical)
-    duplicate = (historical_days[DUPLICATED]
-                 if len(historical_days) > DUPLICATED else None)
-    numbered = [(day, False) for day in sorted(set(historical) | current)]
+    keys = sorted(historical.keys() | current,
+                  key=lambda key: (key[0], key[1].casefold(), key[1]))
+    historical_keys = [key for key in keys if key in historical]
+    duplicate = (historical_keys[DUPLICATED]
+                 if len(historical_keys) > DUPLICATED else None)
+    numbered = [(key, False) for key in keys]
     if duplicate is not None:
-        numbered.insert(DUPLICATED + 1, (duplicate, True))
+        numbered.insert(keys.index(duplicate) + 1, (duplicate, True))
     counters: dict[int, int] = defaultdict(int)
     original = ""
-    for position, (day, copy) in enumerate(numbered):
+    for position, (key, copy) in enumerate(numbered):
+        day, recipient = key
         counters[day.year] += 1
         number = f"LS-{day.year}-{counters[day.year]:03d}"
-        recipient = line.text(RECIPIENTS[day.toordinal() % len(RECIPIENTS)])
-        if day in current:
+        if key in current:
             line.add(day, NOTE, CollectNote,
                      user=staff((day - line.opening).days), number=number,
                      recipient=recipient)
@@ -1672,7 +1698,7 @@ def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
         offset = 2 + position % (ENTRY_DAYS - 4)
         lines = tuple((item, batch, count)
                       for (item, batch), count in sorted(
-                          historical[day].items()))
+                          historical[key].items()))
         line.add(line.day(offset), HISTORICAL, BookNote,
                  user=FIRST_WEEKS[position % 2], number=number, day=day,
                  recipient=recipient, lines=lines)
@@ -1681,5 +1707,5 @@ def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
                      user="klehmann", number=number,
                      note=line.text(NOTES["duplicate"]).format(
                          number=original))
-        elif day == duplicate:
+        elif key == duplicate:
             original = number

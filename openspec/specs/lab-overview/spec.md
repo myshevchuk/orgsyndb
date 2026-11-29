@@ -16,12 +16,12 @@ The package `overview` SHALL answer `/lab/` with the page `Labor auf einen Blick
 - **`Abgaben je Monat` (`Deliveries per month`)**: an inline `svg` with a bar per month of the twelve months ending with the current one, oldest first, its height the containers delivered in that month, and beside it a bar `.previous` for the same month a year before, each bar titled `<month> <year>: <n>`, the month as the language names it, and each month labelled below its bars; each bar of a value above 0 shows its value above it, as a `text.chart-value`, and a legend names the bars `Aktuelle 12 Monate` (`Last 12 months`) and `Vorjahresmonat` (`Same month a year before`).
 - **The year's lists**, each of at most five rows:
   - `Meistgefragt <year>` (`Most requested in <year>`): the article numbers with the most containers delivered in the current year, most first, then by article number, each linking to the page of the article's first item in the item list's order, with the article's name and the containers;
-  - `Empfänger <year>` (`Recipients in <year>`): the recipients of the most containers delivered in the current year, most first, then by recipient regardless of case, notes without a recipient left out, each with the containers;
+  - `Empfänger <year>` (`Recipients in <year>`): the recipients of the most containers delivered in the current year, most first, then by recipient regardless of case, deliveries without a recipient left out, each with the containers;
   - `Letzte Lieferscheine` (`Latest delivery notes`), with a link `Alle →` (`All →`) to the delivery list `/lab/inventory/deliveries/` in its title bar: the first five notes of the delivery list (end-product-inventory "Delivery list"), each with its date, its number linking to its page, or `#<id>` linking to it for a note without one, `<id>` the note's database id, its recipient, or `–` for a note without one, and the containers of its lines.
 
   A list without entries reads `Keine Abgaben.` (`No deliveries.`).
 
-The figures and the stock are the page's summary, which `/lab/summary/` shows alone (Summary for the home page). The containers delivered on a day are the counts of the delivery lines that count as consumption (end-product-inventory "Consumption") on notes of that day. Beyond the page shell's, the page carries no form.
+The figures and the stock are the page's summary, which `/lab/summary/` shows alone (Summary for the home page). The containers delivered on a day are those that count as consumption on that day (end-product-inventory "Consumption"): of the deliveries made that day, whether a delivery note names them or not, each to its recipient (end-product-inventory "Item movements"), and of the lines of historical notes dated that day, each to its note's recipient; deliveries for own use are left out. Beyond the page shell's, the page carries no form.
 
 #### Scenario: Stock bar
 - **WHEN** the database holds two items at the level ok and one at low, and a test client not signed in requests `/lab/`
@@ -50,6 +50,10 @@ The figures and the stock are the page's summary, which `/lab/summary/` shows al
 #### Scenario: A note without a number
 - **WHEN** the newest delivery note has no number and a test client requests `/lab/`
 - **THEN** the first row of `Letzte Lieferscheine` reads `#<id>` with the note's id, linking to `/lab/inventory/deliveries/<id>/`, and the widget's title bar links `Alle →` to `/lab/inventory/deliveries/`
+
+#### Scenario: Deliveries counted on their day
+- **WHEN** on 2026-11-07 an open delivery of 2 containers of `CH-0012` to `AK Weber` is dated 2026-09-30 and collected by a note dated 2026-10-02, an open delivery of 1 of `CH-0012` to `Produktion` is dated 2026-11-02, and a delivery for own use of 4 of `CH-0012` is dated 2026-11-03, and a test client requests `/lab/`
+- **THEN** the figures read 3 delivered in 2026, the deliveries per month show 2 in September 2026, none in October and 1 in November, `CH-0012` is most requested with 3, and the recipients are `AK Weber` with 2 and `Produktion` with 1
 
 ### Requirement: Summary for the home page
 `/lab/summary/` SHALL show, readable without signing in, the overview's summary alone: a `section.lab-summary` holding the `h1` `Labor auf einen Blick` (`Lab at a glance`), visually hidden, and the figures and the stock as the overview page shows them, every link opening in the top window. It has no link of its own to `/lab/`: the home page that frames it carries that link. It is a page made to be framed: the web-app Page shell states its shell, without the site's header and with the demo note of a demo database. The site's home page frames it in a build that links the lab (site-theme "Home page").

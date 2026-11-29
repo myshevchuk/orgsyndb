@@ -15,7 +15,8 @@ from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
                            NUMBERLESS, TASKS, SeededCase, noon,
                            opening, run, sample_chemicals, seed_once)
-from .inventory_support import OPEN_DELIVERIES, has_number
+from .inventory_support import (OPEN_DELIVERIES, collect_links, has_number,
+                                recipient_of)
 from .main_lists_support import projected_marks
 from .planning_support import detail_pane, details
 from .registry_support import demo_registry
@@ -48,6 +49,13 @@ def history_models() -> list:
     from django.apps import apps
     return [model for model in apps.get_models()
             if model.__name__.startswith("Historical")]
+
+
+def shown_recipient(movement) -> str:
+    """The recipient of a delivery as it shows: its note's when a note
+    names it, else the one entered; empty for own use."""
+    note = movement.delivery_note
+    return (movement.recipient if note is None else note.recipient).strip()
 
 
 def compound_names() -> dict[str, str]:
@@ -549,14 +557,16 @@ class InventoryTests(SeededCase):
             with self.subTest(note=note.pk):
                 self.assertIsNotNone(match, note.number)
                 self.assertEqual(int(match.group(1)), note.date.year)
-            by_year[note.date.year].append((int(match.group(2)), note.date))
+            by_year[note.date.year].append(
+                (int(match.group(2)), note.date,
+                 note.recipient.strip().casefold()))
         for year, numbered in by_year.items():
             numbered.sort()
             with self.subTest(year=year):
-                self.assertEqual([n for n, _ in numbered],
+                self.assertEqual([n for n, _, _ in numbered],
                                  list(range(1, len(numbered) + 1)))
-                dates = [day for _, day in numbered]
-                self.assertEqual(dates, sorted(dates))
+                keys = [(day, recipient) for _, day, recipient in numbered]
+                self.assertEqual(keys, sorted(keys))
 
     def test_reversal_and_correction(self) -> None:
         from inventory.models import Movement
@@ -874,7 +884,8 @@ class InventoryTests(SeededCase):
         for note in notes:
             with self.subTest(note=str(note)):
                 self.assertEqual(note.date.weekday(), 4, note.date)
-                week = note.date.isocalendar()[:2]
+                week = (note.recipient.strip(), *note.date.isocalendar()[:2])
+                self.assertTrue(note.recipient.strip())
                 self.assertNotIn(week, weeks)
                 weeks.add(week)
         copy = DeliveryNote.objects.get(reversed=True)
@@ -883,13 +894,81 @@ class InventoryTests(SeededCase):
         self.assertTrue(current.exists())
         for note in current:
             self.assertGreaterEqual(note.date, O)
+        recipients = defaultdict(set)
+        for note in notes:
+            recipients[note.date].add(note.recipient.strip())
+        self.assertTrue(any(len(found) >= 2 for found in recipients.values()),
+                        recipients)
+        friday = defaultdict(set)
+        for note in current:
+            friday[note.date].add(note.recipient.strip())
+        self.assertTrue(any(len(found) >= 2 for found in friday.values()),
+                        friday)
         for movement in Movement.objects.filter(
-                kind=Movement.Kind.DELIVERY).exclude(delivery_note=None):
+                kind=Movement.Kind.DELIVERY).exclude(
+                    delivery_note=None).select_related("delivery_note"):
             with self.subTest(delivery=movement.pk):
                 note = movement.delivery_note
                 self.assertLess(movement.date, note.date)
+                self.assertFalse(movement.own_use)
                 self.assertFalse(current.filter(
-                    date__gt=movement.date, date__lt=note.date).exists())
+                    recipient=note.recipient, date__gt=movement.date,
+                    date__lt=note.date).exists())
+
+    def test_a_note_collects_every_open_delivery_of_its_recipient(
+            self) -> None:
+        """Scenario: Weekly notes (each Friday's note of a recipient
+        takes every open delivery of that recipient made before it)."""
+        from inventory.models import DeliveryNote, Movement
+        deliveries = [
+            (movement, shown_recipient(movement))
+            for movement in Movement.objects.filter(
+                kind=Movement.Kind.DELIVERY, own_use=False, reversal=None
+            ).select_related("delivery_note")]
+        self.assertTrue(deliveries)
+        for note in DeliveryNote.objects.filter(historical=False):
+            with self.subTest(note=str(note)):
+                for movement, recipient in deliveries:
+                    if recipient != note.recipient.strip() \
+                            or movement.date >= note.date:
+                        continue
+                    self.assertIsNotNone(movement.delivery_note,
+                                         movement.pk)
+                    self.assertLessEqual(movement.delivery_note.date,
+                                         note.date)
+
+    def test_every_delivery_has_a_recipient_or_is_for_own_use(self) -> None:
+        """Requirement: Demo inventory (every delivery from the opening
+        day on booked as an open delivery to a recipient, or for own
+        use)."""
+        from inventory.models import Movement
+        deliveries = Movement.objects.filter(
+            kind=Movement.Kind.DELIVERY).select_related("delivery_note")
+        self.assertTrue(deliveries.filter(own_use=False).exists())
+        for movement in deliveries:
+            with self.subTest(delivery=movement.pk):
+                if movement.own_use:
+                    self.assertEqual(movement.recipient, "")
+                    self.assertIsNone(movement.delivery_note)
+                else:
+                    self.assertTrue(shown_recipient(movement))
+                    self.assertEqual(movement.recipient,
+                                     movement.recipient.strip())
+                    self.assertLessEqual(len(movement.recipient), 100)
+
+    def test_deliveries_for_own_use(self) -> None:
+        """Scenario: Weekly notes (deliveries for own use of two items,
+        none named by a note)."""
+        from inventory.models import Movement
+        own = Movement.objects.filter(kind=Movement.Kind.DELIVERY,
+                                      own_use=True)
+        self.assertGreaterEqual(len({m.item_id for m in own}), 2)
+        for movement in own:
+            with self.subTest(delivery=movement.pk):
+                self.assertIsNone(movement.delivery_note)
+                self.assertGreaterEqual(movement.date, O)
+        self.assertFalse(Movement.objects.exclude(
+            kind=Movement.Kind.DELIVERY).filter(own_use=True).exists())
 
     def test_the_open_deliveries_since_the_last_note(self) -> None:
         """Scenario: Weekly notes (the open deliveries)."""
@@ -898,12 +977,14 @@ class InventoryTests(SeededCase):
         newest = max(current, key=lambda note: note.created_at)
         opened = Movement.objects.filter(
             kind=Movement.Kind.DELIVERY, delivery_note=None,
-            reversal=None)
+            own_use=False, reversal=None)
         self.assertTrue(opened.exists())
         for movement in opened:
             with self.subTest(delivery=movement.pk):
                 self.assertGreater(movement.booked_at, newest.created_at)
                 self.assertGreaterEqual(movement.date, newest.date)
+                self.assertTrue(movement.recipient.strip())
+        self.client.force_login(self.account("klehmann"))
         root = self.get(OPEN_DELIVERIES)
         hrefs = {a.get("href") for a in root.find_all("a")}
         for movement in opened:
@@ -912,6 +993,8 @@ class InventoryTests(SeededCase):
                               hrefs)
                 self.assertIn(
                     f"/lab/inventory/batches/{movement.batch_id}/", hrefs)
+        self.assertEqual({recipient_of(a) for a in collect_links(root)},
+                         {movement.recipient for movement in opened})
         link = self.get(DELIVERIES).find("a", href=OPEN_DELIVERIES)
         self.assertIsNotNone(link)
         self.assertTrue(has_number(link.text(), str(opened.count())),

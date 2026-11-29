@@ -649,8 +649,10 @@ class Movement(models.Model):
     share of unknown batch; an assignment moves containers from the
     share of unknown batch into BATCH. DATE is the day it took place,
     BOOKED_AT the time it was booked. Deliveries and assignments booked
-    through a note name it as DELIVERY_NOTE. A delivery booked on its
-    own names a note once collected, and its assignment has no note.
+    through a note name it as DELIVERY_NOTE. An open delivery records
+    its RECIPIENT and names a note once collected. An OWN_USE delivery
+    has neither recipient nor note. Assignments booked without a note
+    have no note.
     A filling and its reversal name the vessel's movement as
     VESSEL_MOVEMENT. A reversal names the movement it REVERSES, which
     is reversed at most once.
@@ -683,6 +685,8 @@ class Movement(models.Model):
         DeliveryNote, verbose_name=_("delivery note"),
         on_delete=models.PROTECT, null=True, blank=True,
         related_name="movements")
+    recipient = models.CharField(_("Recipient"), max_length=100, blank=True)
+    own_use = models.BooleanField(_("Own use"), default=False)
     vessel_movement = models.OneToOneField(
         VesselMovement, verbose_name=_("vessel movement"),
         on_delete=models.PROTECT, null=True, blank=True,
@@ -695,6 +699,13 @@ class Movement(models.Model):
         ordering = ["-id"]
         verbose_name = _("movement")
         verbose_name_plural = _("movements")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(own_use=False) | Q(
+                    kind="delivery", delivery_note__isnull=True,
+                    recipient=""),
+                name="inventory_movement_own_use_delivery"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.item} {self.get_kind_display()} {self.count}"
@@ -703,6 +714,16 @@ class Movement(models.Model):
     def reversible(self) -> bool:
         """Whether the movement is a delivery or a filling."""
         return self.kind in (self.Kind.DELIVERY, self.Kind.FILLING)
+
+    @property
+    def delivery_recipient(self) -> str:
+        """Return the named note's recipient or the stored text.
+
+        A delivery for own use has empty recipient text.
+        """
+        if self.delivery_note_id is not None:
+            return self.delivery_note.recipient
+        return self.recipient
 
 
 class BatchStock(models.Model):

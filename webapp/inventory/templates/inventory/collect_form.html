@@ -2,7 +2,8 @@
 {% block title %}{{ title }}{% endblock %}
 {% block main %}
 <h1>{{ title }}</h1>
-<form class="lab-form" method="post">{% csrf_token %}
+<p>{% translate "Recipient" %} <strong>{{ recipient }}</strong></p>
+<form class="lab-form" method="post" action="{{ action }}">{% csrf_token %}
 {{ form.non_field_errors }}
 {% for field in form.head %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
 {{ field.label_tag }}

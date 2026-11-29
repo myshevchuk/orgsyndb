@@ -1234,3 +1234,18 @@ msgid "%(count)s open delivery booked."
 msgid_plural "%(count)s open deliveries booked."
 msgstr[0] "%(count)s offene Abgabe gebucht."
 msgstr[1] "%(count)s offene Abgaben gebucht."
+
+msgid "Own use"
+msgstr "Eigener Bedarf"
+
+msgid "Make delivery note"
+msgstr "Lieferschein erstellen"
+
+msgid "Enter a recipient or select own use."
+msgstr "Geben Sie einen Empfänger ein oder wählen Sie „Eigener Bedarf“."
+
+#, python-format
+msgid "%(count)s delivery for own use booked."
+msgid_plural "%(count)s deliveries for own use booked."
+msgstr[0] "%(count)s Abgabe für den eigenen Bedarf gebucht."
+msgstr[1] "%(count)s Abgaben für den eigenen Bedarf gebucht."

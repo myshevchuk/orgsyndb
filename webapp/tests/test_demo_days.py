@@ -200,10 +200,49 @@ class DayChecks:
             self.assertEqual(note.date.weekday(), 4, note.date)
         newest = max(note.created_at for note in notes)
         opened = Movement.objects.filter(
-            kind="delivery", delivery_note=None, reversal=None)
+            kind="delivery", delivery_note=None, own_use=False,
+            reversal=None)
         self.assertTrue(opened.exists())
         for movement in opened:
             self.assertGreater(movement.booked_at, newest, movement.pk)
+            self.assertTrue(movement.recipient.strip(), movement.pk)
+
+    def test_recipients_and_own_use(self: Any) -> None:
+        """Requirement: Demo inventory (every delivery booked to a
+        recipient or for own use, own use of two items, none on a note),
+        on every seeding day."""
+        from inventory.models import Movement
+        deliveries = Movement.objects.filter(
+            kind="delivery").select_related("delivery_note")
+        self.assertTrue(deliveries.exists())
+        for movement in deliveries:
+            note = movement.delivery_note
+            if movement.own_use:
+                self.assertIsNone(note, movement.pk)
+                self.assertEqual(movement.recipient, "", movement.pk)
+            else:
+                shown = (movement.recipient if note is None
+                         else note.recipient)
+                self.assertTrue(shown.strip(), movement.pk)
+        own = deliveries.filter(own_use=True)
+        self.assertGreaterEqual(len({m.item_id for m in own}), 2)
+
+    def test_notes_are_one_to_a_recipient_and_week(self: Any) -> None:
+        """Requirement: Demo inventory (at most one note to a recipient
+        in a calendar week, and some Fridays with notes to two or more
+        recipients), on every seeding day."""
+        from inventory.models import DeliveryNote
+        seen = set()
+        recipients: dict[Any, set[str]] = {}
+        for note in DeliveryNote.objects.filter(reversed=False):
+            key = (note.recipient.strip(), *note.date.isocalendar()[:2])
+            self.assertNotIn(key, seen)
+            seen.add(key)
+            if not note.historical:
+                recipients.setdefault(note.date, set()).add(
+                    note.recipient.strip())
+        self.assertTrue(any(len(found) >= 2
+                            for found in recipients.values()), recipients)
 
     def test_levels(self: Any) -> None:
         header, rows = table(self.get(ITEMS))

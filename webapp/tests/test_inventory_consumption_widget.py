@@ -75,11 +75,31 @@ def quarter_rows(root: Element) -> dict[tuple[int, int], Element]:
     return rows
 
 
+COLUMNS = {"Nachgetragen": "entered", "Entered": "entered",
+           "Lieferungen": "delivered", "Deliveries": "delivered",
+           "Summe": "total", "Total": "total",
+           "Eigener Bedarf": "own_use", "Own use": "own_use"}
+
+
+def quarter_figures(root: Element) -> dict[tuple[int, int], dict[str, Any]]:
+    """The figures of each row of the table of quarters in ``root``, each
+    by the column it stands in: ``entered``, ``delivered``, ``total``
+    and, where the table has the column, ``own_use``. The columns are
+    found by their headers, wherever they stand."""
+    rows = quarter_rows(root)
+    grid = next(iter(rows.values())).closest("table")
+    head = next(row for row in grid.find_all("tr") if row.find("th"))
+    names = [COLUMNS.get(cell.text()) for cell in cells(head)]
+    return {key: {name: num(cell) for name, cell in zip(names, cells(row))
+                  if name}
+            for key, row in rows.items()}
+
+
 def figures_of(root: Element) -> dict[tuple[int, int], list[Any]]:
     """The entered value, deliveries and total of each row of the table
     of quarters."""
-    return {key: [num(cell) for cell in cells(row)[1:4]]
-            for key, row in quarter_rows(root).items()}
+    return {key: [found["entered"], found["delivered"], found["total"]]
+            for key, found in quarter_figures(root).items()}
 
 
 def bars_of(root: Element) -> list[str]:

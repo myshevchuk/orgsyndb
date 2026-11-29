@@ -1396,7 +1396,7 @@ This keeps the demo apart from the local development database. The command loads
 back from today in Europe/Berlin. For example, a successful run prints:
 
 ```text
-Demo data as of 2026-11-29 written: 5 accounts, 110 substances, 43 items, 75 delivery notes and 27 tasks.
+Demo data as of 2026-11-29 written: 5 accounts, 110 substances, 43 items, 128 delivery notes and 27 tasks.
 ```
 
 The date and counts depend on the day you run it. Open
@@ -2114,7 +2114,7 @@ for the calculation and its parameters.
 The task page shows the matching article's runway (how many days the
 stock lasts at the chosen certainty), synthesis time, slack and latest
 start, with its article number linking to the planning list.
-An article without consumption shows **Kein Verbrauch, keine Prognose.**
+An article without use shows **Kein Verbrauch, keine Prognose.**
 (**No consumption, no forecast.**). The same applies when all its items
 are dormant or never delivered; see
 [Stock levels](#enter-past-consumption-and-read-stock-levels).
@@ -2216,12 +2216,15 @@ An order that spans batches has a separate delivery per batch. On the
 seeding day you can find an item holding containers from two batches
 and an item holding containers of unknown batch.
 
-From the opening day on, the demo books each delivery as an open
-delivery on the day it takes place. On Fridays, one current note
-collects any open deliveries from earlier days. Friday's own deliveries
-wait for the next note. Historical notes also group deliveries by week
-and carry Friday dates. The demo includes a reversed copy of one
-historical note and leaves open deliveries to try collecting.
+From the opening day on, the demo books each delivery on the day it
+takes place. It rotates through recipients and books some deliveries
+for own use across at least two items. Each Friday, the demo creates one
+current note per recipient with open deliveries from earlier days, so
+several notes can share a date. Deliveries to recipients on Friday wait
+for the next note. Historical notes also group deliveries by week and
+recipient and carry Friday dates. Note numbers run in order of date,
+then recipient, within each year. The demo includes a reversed copy of
+one historical note and leaves open deliveries for you to try collecting.
 
 `CH-0012` in 1 g is **auslaufend** (**discontinued**), and `CH-0010` in
 25 g is **nicht benötigt** (**not needed**). Both were set aside after
@@ -2358,21 +2361,23 @@ Hover over a bar for its month, year and container count.
 **Meistgefragt &lt;year&gt;** (**Most requested in &lt;year&gt;**) lists up to
 five articles with the most containers delivered this year, with names
 and counts. **Empfänger &lt;year&gt;** (**Recipients in &lt;year&gt;**) lists
-up to five recipients by the same measure; notes without a recipient
-are excluded. In both lists a bar beside each count shows its share of
-the list's largest count.
+up to five recipients by the same measure. It uses the recipient of
+each delivery and skips deliveries without one. In both lists a bar
+beside each count shows its share of the list's largest count.
 **Letzte Lieferscheine** (**Latest delivery notes**) shows the first five
 notes in the delivery list, with number, date, recipient and container
-count. Follow the number to open a note; a note without a number uses
-`–` as its link, and a note without a recipient shows `–` for it. Empty lists show **Keine Abgaben.** (**No deliveries.**).
+count. Follow the number to open a note. A note without a number uses
+its ID prefixed with `#` as the link. A note without a recipient shows
+`–` for it. Empty lists show **Keine Abgaben.** (**No deliveries.**).
 
-The yearly delivery figure, monthly chart and yearly lists use
-delivery-note lines that count as consumption, using the note's date.
-Reversed deliveries are excluded; notes entered later (**nachgetragen**)
-count. Entered quarterly consumption is excluded because it has no day
-or month. Years recorded only as quarterly values
-therefore show no deliveries here. The comparison with last year becomes
-meaningful once you have a year of delivery notes.
+The yearly delivery figure, monthly chart and rankings count containers
+on the day you delivered them, including deliveries that are still open.
+Historical notes (**nachgetragen**) count on the date of the note. These
+figures exclude reversed deliveries, reversed historical notes and
+deliveries for own use. They also exclude consumption entered as a
+quarterly total because it has no day or month. Years recorded only as
+quarterly values therefore show no deliveries here. The comparison with
+last year becomes meaningful once you have a year of dated deliveries.
 
 With `ORGSYNDB_LAB=true`, the site's home page embeds only the stock bar
 and four figures from `/lab/summary/`, with a link to this overview. For
@@ -2930,7 +2935,7 @@ closes the dialog without saving. A form opened in a new tab still works
 as a page of its own.
 
 Under **Bestand & Lagerort** (**Stock and location**), read the stock
-count, stock level, coverage in quarters, this year's consumption to
+count, stock level, coverage in quarters (of use, own use included), this year's consumption to
 date in containers and the means per year and per quarter. A dash (`–`)
 marks a missing mean or coverage. Read **Fach** and **Box** to find the
 finished containers. Each empty location field reads **nicht hinterlegt**
@@ -3070,27 +3075,47 @@ With JavaScript, choosing an item narrows that row's batch choices to
 the item's substance and clears a selected batch if it disappears from
 the list. Without JavaScript, all the form's batch choices stay visible.
 
-If you hand out stock now and write the delivery note later, book an
-open delivery. Sign in and choose **Ohne Lieferschein abgeben**
-(**Deliver without note**) on the item page to fill the first row.
+Use the delivery form without a note when you hand out stock before
+writing the note or take stock for use in the lab. Sign in and choose
+**Ohne Lieferschein abgeben** (**Deliver without note**) on the item
+page to fill the first row.
 To start with empty rows, go to **Lieferungen** and follow **Offene
 Abgaben** (**Open deliveries**), which shows the number of open
 deliveries. Choose **Abgabe ohne Lieferschein** (**Delivery without
 note**). Use one row per delivery to enter the item, batch and container
-count. Set the delivery date, which defaults to today, and add a note
-if needed. Saving lowers stock immediately and opens **Offene Abgaben**.
-The item ledger shows the delivery as **offen** (**open**).
+count. Set the delivery date, which defaults to today, and add a note if
+needed. These fields apply to every row in the booking.
 
-When you are ready to write the note, choose **Lieferschein aus offenen
-Abgaben** (**Delivery note from open deliveries**) under **Offene
-Abgaben**. All open deliveries are checked by default. Leave at least
-one checked and clear the check boxes for any deliveries you want to
-leave open. The note date defaults to today and must fall between the
-newest checked delivery's date and today, inclusive. Saving creates one
-current note with one line per item and batch. Each line totals the
-container counts of its checked deliveries. The deliveries keep their
-dates and link to the note in the item ledger. Saving books no movement
-and leaves stock unchanged.
+Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
+(**Own use**). This choice applies to every row. The recipient field
+suggests names from earlier delivery notes and open deliveries. If you
+choose both or neither, the form shows an error at the recipient field.
+Saving lowers stock immediately and opens **Offene Abgaben**. Deliveries
+to a recipient stay open until you collect them on a note or reverse
+them. Deliveries for own use are complete when you book them and are
+excluded from the open list and delivery notes.
+
+In **Offene Abgaben**, find the recipient by name. The list sorts the
+names without regard to case and shows each recipient's delivery count.
+Names with different spelling or capitalization appear in separate
+groups. If a typo created a separate group, reverse the delivery and
+book it again with the correct recipient.
+
+Choose **Lieferschein erstellen** (**Make delivery note**) in the
+recipient's group. The form fixes the recipient and checks all that
+recipient's open deliveries. Leave at least one checked and clear the
+check boxes for any deliveries you want to leave open. The note date
+defaults to today and must fall between the newest checked delivery's
+date and today, inclusive. Saving creates one current note with one line
+per item and batch. Each line totals the container counts of its checked
+deliveries. The deliveries keep their dates and link to the note in the
+item ledger. The original bookings already lowered stock. Collecting
+the deliveries leaves stock unchanged.
+
+If the recipient has no open deliveries when you open the form, the
+application returns you to **Offene Abgaben**. If a delivery you checked
+has already been collected or reversed when you save, the form shows an
+error and the application saves nothing.
 
 Old stock entered without a batch stays under **unbekannt** (**unknown**)
 until you deliver it. Use the batch number printed on the containers.
@@ -3099,17 +3124,17 @@ item's substance. Enter the batch number, clear the default date and
 leave the amount empty. Yearly stock-taking (**Inventur**) to assign
 batches outside a delivery is still pending.
 
-When you book an open delivery or book a delivery directly on a current
-note, the application uses containers already recorded under its batch
-first. If that share is too small, the application moves the shortfall
-from unknown stock into the named batch before booking the delivery.
+When you book a delivery, with or without a current note, the application
+uses containers already recorded under its batch first. If that share is
+too small, the application moves the shortfall from unknown stock into
+the named batch before booking the delivery.
 The item's ledger shows this move as **Zuordnung** (**Assignment**).
 An assignment booked directly on a current note links to that note.
-For an assignment booked with an open delivery, the note column stays
-blank even after a note collects the delivery. If any row asks for more
-containers than its batch and the item's unknown stock hold together,
-the application refuses the whole booking and changes nothing. A
-historical note records consumption without changing stock.
+For an assignment booked with a delivery without a note, the note column
+stays blank even if a note later collects the delivery. If any row asks
+for more containers than its batch and the item's unknown stock hold
+together, the application refuses the whole booking and changes
+nothing. A historical note records consumption without changing stock.
 
 In **Lieferungen**, find the newest notes first. Filter by item or
 search by number or recipient. In both views, each row shows the note's
@@ -3143,7 +3168,10 @@ Stock changes only through bookings. The item page's ledger records the
 opening count, deliveries, assignments, fillings, corrections and
 reversals. Each entry shows its date, who booked it, the item's total
 count after the booking and the batch, or **unbekannt** for a movement
-in that share.
+in that share. The ledger shows **offen** (**open**) and the recipient
+for an open delivery. For a delivery booked for own use, it shows
+**Eigener Bedarf** (**Own use**). For a delivery on a note, it shows
+the note link and recipient.
 
 After counting the containers, choose **Bestand korrigieren**
 (**Correct count**) to correct one share. Choose a batch of the item's
@@ -3155,8 +3183,8 @@ In the item ledger, **Stornieren** (**Reverse**) is available only for
 deliveries and fillings. Reverse each delivery separately, even if a
 note groups several on one line. You can also reverse an open delivery
 from **Offene Abgaben**. Give a note when you reverse a booking.
-Reversing a delivery returns its containers to its batch. A delivery
-already on a note stops counting toward consumption. A reversed open
+Reversing a delivery returns its containers to its batch and removes
+them from the quarter's consumption or own-use count. A reversed open
 delivery leaves **Offene Abgaben** and cannot be collected. Any
 assignment stays in the ledger and in effect. Reversing a filling
 removes its containers from the filling's batch and returns the amount
@@ -3166,7 +3194,8 @@ or running.
 
 The application keeps ledger entries and delivery notes on record.
 Ledger entries are read-only. You can edit a delivery note's number,
-recipient and note. Its date and lines are fixed.
+recipient and note. Editing the recipient also changes the recipient
+of the deliveries on that note. The date and lines are fixed.
 
 #### Enter past consumption and read stock levels
 
@@ -3175,8 +3204,12 @@ On an item page with an article number, choose **Verbrauch nachtragen**
 count. You cannot enter a quarter that has not begun.
 Entering another value for the same quarter replaces it; leaving the
 count empty removes it.
-Deliveries count toward consumption in the quarter of the delivery
-note's date. An open delivery starts counting when a note collects it.
+
+Handouts count toward consumption in the quarter when you deliver the
+stock. This includes open deliveries. Collecting them on a note keeps
+them in the same quarter. Historical notes count in the quarter of the
+note's date. Deliveries booked for own use count separately.
+
 To correct a quarter, choose **Ändern** (**Change**) beside its value
 in the item page's table of quarters, or **Nachtragen** (**Enter**)
 where it has none. The form opens in a dialog for that quarter, filled
@@ -3208,14 +3241,23 @@ projected quarterly mean is this year's consumption times 91.3125 divided
 by that day count; the yearly mean is four times the quarterly mean.
 From the next year, the means use complete calendar years again.
 
-**Coverage** is stock divided by the quarterly mean, expressed in
-quarters. It is blank without a positive mean and for dormant or
-never-delivered items. Their means still show when available. The item
-list, details pane and item page use the same format for projected means
-and their coverage as for figures based on complete years. The means
-also determine the stock level. The item page shows quarterly consumption
-for the last two complete years and the current year as a bar chart and
-table.
+The item page charts quarterly consumption for the last two complete
+years and the current year. Its table adds entered consumption and
+deliveries in the **Summe** (**Total**) column. Read the containers used
+in the lab in the **Eigener Bedarf** (**Own use**) column for each
+quarter. Own use is excluded from the consumption totals, chart and
+means.
+
+**Coverage** is stock divided by mean quarterly use, expressed in
+quarters. Use combines consumption and own use. The application
+calculates its mean by the same rules as the consumption mean. It uses
+mean quarterly use to determine the stock level too, so an item used
+only in the lab can have coverage and a stock level based on that use.
+Coverage is blank without a positive mean of use and for dormant or
+never-delivered items. Their consumption means still show when available.
+The item list, details pane and item page use the same format for
+projected means and their coverage as for figures based on complete
+years.
 
 Every item has exactly one stock level: the first matching row below.
 The item page and planning list show the level's name alongside its
@@ -3223,17 +3265,17 @@ coloured stock count; the item list shows the count alone.
 
 | Level | Colour | When it applies |
 |---|---|---|
-| ruhend (Dormant) | Dark grey | Set aside as not needed or discontinued, or has positive consumption but none in this calendar year or the previous one |
-| noch nie abgegeben (Never delivered) | Light slate blue | No consumption above zero |
+| ruhend (Dormant) | Dark grey | Set aside as not needed or discontinued, or has had use but none in this calendar year or the previous one |
+| noch nie abgegeben (Never delivered) | Light slate blue | No use above zero |
 | aufgebraucht (Out) | Red | No containers |
-| kritisch (Critical) | Orange | Above zero, below half the quarterly mean |
-| niedrig (Low) | Yellow | At least half the quarterly mean, below the quarterly mean |
-| beobachten (Watch) | Pale green | At least the quarterly mean, below twice that mean |
-| ausreichend (Sufficient) | Darker green | At least twice the quarterly mean |
+| kritisch (Critical) | Orange | Above zero, below half the mean quarterly use |
+| niedrig (Low) | Yellow | At least half the mean quarterly use, below that mean |
+| beobachten (Watch) | Pale green | At least the mean quarterly use, below twice that mean |
+| ausreichend (Sufficient) | Darker green | At least twice the mean quarterly use |
 
 Dormant and never-delivered items keep those levels even with no
-containers left. A positive entered consumption value counts when
-deciding whether an item has been delivered, as do delivery notes.
+containers left. A positive entered consumption value, a delivery or a
+line on a historical note can count as use.
 
 The item page's **Prognose** (**Forecast**) section shows how demand is
 estimated and how many days the filled containers last at the chosen
@@ -3241,16 +3283,24 @@ certainty, its runway on hand. It also shows the article's usable bulk,
 combined runway for all sizes, synthesis time with its basis, slack,
 latest start and priority. Figures estimated from quarterly totals are
 marked **grob** (**rough**). A dormant item shows **Ruhend, keine
-Prognose.** (**Dormant, no forecast.**). Without consumption, it shows
+Prognose.** (**Dormant, no forecast.**). Without demand, it shows
 **Kein Verbrauch, keine Prognose.** (**No consumption, no forecast.**).
 
 The forecast gives the amount a new synthesis must yield to cover its
 synthesis time, the delivery buffer and the target coverage, beyond the
-containers and usable bulk already available. It also shows the last
-delivery and the number of deliveries in the past 365 days. With at least
-three delivery notes in the past 730 days, it shows their usual interval,
-the median gap in whole days, and the next delivery expected that long
-after the last. Each forecast figure names the parameters it uses.
+containers and usable bulk already available. The delivery rhythm counts
+orders. For each item, deliveries on the same day to the same recipient
+form one order, with counts added across batches. Own-use deliveries
+form one order per day for each item. Each historical note forms one
+order per item, dated as the note. Reversed deliveries and reversed
+historical notes are excluded.
+
+**Letzte Lieferung** (**Last delivery**) shows the date of the latest
+order. The forecast also shows the number of orders in the past 365
+days. With at least three orders in the past 730 days, it shows their
+usual interval, the median gap in whole days, and the next delivery
+expected that long after the last. Each forecast figure names the
+parameters it uses.
 
 #### Record a batch
 
@@ -3446,7 +3496,7 @@ today plus that slack. By default, priority is high below 14 days of
 slack, medium from 14 to below 56, and low from 56. Work already under way
 does not change the article's priority.
 
-With enough delivery-note orders, the forecast uses their measured rate
+With enough orders, own use included, the forecast uses their measured rate
 and sizes. Otherwise it estimates demand from quarterly totals and marks
 its figures **grob** (**rough**). Forecasts depend on the entered history;
 they assume independent orders at a steady rate and do not model seasons.

@@ -10,12 +10,13 @@ from inventory.bookings import (book_note, correct, correct_vessel, reverse,
 
 from . import make_batch, make_task, make_vessel, page, past
 from .collection_support import accept
-from .inventory_support import (MICRO, InventoryCase, batch_url, cells,
+from .inventory_support import (MICRO, InventoryCase, batch_url,
                                 delivery_line, has_amount, has_number,
                                 historical_line, item_url, ledger,
-                                movement_url, note_url, num, vessel_ledger,
+                                movement_url, note_url, vessel_ledger,
                                 vessel_url)
 from .journal_support import entry_of, make_notebook
+from .test_inventory_consumption_widget import quarter_figures
 
 QUARTERS = [(year, quarter) for year in (2024, 2025, 2026)
             for quarter in (1, 2, 3, 4)]
@@ -122,15 +123,11 @@ class ChartTests(PageCase):
 
     def test_the_table_lists_the_same_values(self) -> None:
         root = self.show(item_url(self.chart_item()))
-        grids = [t for t in root.find_all("table")
-                 if len([r for r in t.find_all("tr") if r.find("td")]) == 12]
-        self.assertEqual(len(grids), 1)
-        triples = []
-        for row in grids[0].find_all("tr"):
-            if not row.find("td"):
-                continue
-            last = [num(c) or Decimal(0) for c in cells(row)[-3:]]
-            triples.append(tuple(int(v) for v in last))
+        found = quarter_figures(root)
+        self.assertEqual(len(found), 12)
+        triples = [tuple(int(row[name] or Decimal(0)) for name in
+                         ("entered", "delivered", "total"))
+                   for row in found.values()]
         expected = [(0, 0, 0)] * 4 + [(11, 0, 11), (13, 0, 13), (17, 0, 17),
                                       (0, 0, 0), (0, 7, 7), (0, 0, 0),
                                       (0, 9, 9), (0, 0, 0)]
@@ -681,12 +678,76 @@ class OpenDeliveryItemPageTests(PageCase):
         rows = [row for kind, row in ledger(root) if kind == "delivery"]
         open_row, noted_row = rows
         self.assertIn("offen", open_row.text())
+        self.assertIn("Produktion", open_row.text())
         self.assertNotIn("LS-9", open_row.text())
         self.assertIn("LS-9", noted_row.text())
         self.assertNotIn("offen", noted_row.text())
         opening = [row for kind, row in ledger(root) if kind == "opening"]
         self.assertNotIn("offen", opening[0].text())
         self.assertIsNotNone(root.find("a", href=movement_url(movement)))
+
+    def test_an_open_delivery_and_a_delivery_for_own_use_in_the_ledger(
+            self) -> None:
+        """Scenario: An open delivery in the ledger (with a delivery for
+        own use)."""
+        item = self.item("CH-0012", quantity=10)
+        open_ = self.open_delivery(item, 2, date(2026, 10, 28),
+                                   recipient="AK Weber")
+        own = self.own_use(item, 1, date(2026, 10, 29))
+        self.client.force_login(self.kl)
+        root = self.show(item_url(item))
+        shown = {}
+        for movement in (open_, own):
+            link = root.find("a", href=movement_url(movement))
+            self.assertIsNotNone(link)
+            self.assertEqual(link.text(), "Stornieren")
+            shown[movement.pk] = link.closest("tr").text()
+        self.assertIn("offen", shown[open_.pk])
+        self.assertIn("AK Weber", shown[open_.pk])
+        self.assertNotIn("Eigener Bedarf", shown[open_.pk])
+        self.assertIn("Eigener Bedarf", shown[own.pk])
+        self.assertNotIn("offen", shown[own.pk])
+        self.assertNotIn("AK Weber", shown[own.pk])
+        self.assertEqual(self.links(item)["Ohne Lieferschein abgeben"],
+                         f"{self.NEW_OPEN}?item={item.pk}")
+
+    def test_the_ledger_in_english(self) -> None:
+        accept(language="en")
+        item = self.item("CH-0012", quantity=10)
+        open_ = self.open_delivery(item, 2, date(2026, 10, 28),
+                                   recipient="AK Weber")
+        own = self.own_use(item, 1, date(2026, 10, 29))
+        self.client.force_login(self.kl)
+        root = self.show(item_url(item))
+        open_text = root.find("a", href=movement_url(open_)).closest(
+            "tr").text()
+        own_text = root.find("a", href=movement_url(own)).closest(
+            "tr").text()
+        self.assertIn("open", open_text)
+        self.assertIn("AK Weber", open_text)
+        self.assertIn("Own use", own_text)
+        self.assertNotIn("open", own_text)
+
+    def test_a_reversed_delivery_for_own_use_is_marked(self) -> None:
+        item = self.item("CH-0012", quantity=10)
+        own = self.own_use(item, 1, date(2026, 10, 29))
+        reverse(self.kl, own, note="falsch")
+        text = dict(ledger(self.show(item_url(item))))["delivery"].text()
+        self.assertIn("storniert", text)
+        self.assertNotIn("offen", text)
+
+    def test_a_note_s_recipient_edit_shows_on_its_deliveries(self) -> None:
+        """Scenario: A delivery takes its note's recipient (the ledger)."""
+        item = self.item("CH-0012", quantity=10)
+        movement = self.open_delivery(item, 2, date(2026, 10, 28),
+                                      recipient="AK Weber")
+        note = self.collect([movement], date(2026, 10, 30), number="LS-W")
+        self.client.force_login(self.kl)
+        self.client.post(note_url(note, "edit"), {
+            "number": "LS-W", "recipient": "AK Weber-Schulz", "note": ""})
+        (row,) = [row for kind, row in ledger(self.show(item_url(item)))
+                  if kind == "delivery"]
+        self.assertIn("AK Weber-Schulz", row.text())
 
     def test_a_collected_delivery_shows_its_note(self) -> None:
         item = self.item("CH-0012", quantity=10)
