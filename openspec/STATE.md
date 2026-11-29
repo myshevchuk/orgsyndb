@@ -149,8 +149,11 @@ leaves this file then.
   Still slow:
   - The lab suite takes about 8.5 minutes on CI. The demo command's
     tests still write the data set once each for the run they test
-    (`--replace` and the failures), about 14 s per write alone; each
-    worker also builds its test database from 84 migrations.
+    (`--replace` and the failures), about 14 s per write alone.
+  - Building a worker's test database from the migrations takes
+    about 16 s; one regenerated migration per app would save about
+    5 s of it, `--nomigrations` about 16 s (measured 2026-11-29).
+    Not worth it for speed alone.
   - The root suite's slowest tests have not been measured; run it
     with `--durations=30` to find them.
 
