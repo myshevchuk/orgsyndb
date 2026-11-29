@@ -496,12 +496,12 @@ class ArticleCellTests(ListCase):
         self.assertEqual(len(links), 1, cell.text())
         return links[0]
 
-    def test_the_name_links_the_substance_and_the_number_stands_by(
+    def test_the_name_links_the_article_page_and_the_number_stands_by(
             self) -> None:
         self.planned_item("NV-1", quantity=10, name="Probe Eins")
         cell = self.articles()["NV-1"]["Artikel"]
         link = self.link_of(cell, "Probe Eins")
-        self.assertEqual(link.get("href"), "/lab/registry/substances/nv-1/")
+        self.assertEqual(link.get("href"), "/lab/inventory/articles/nv-1/")
         self.assertTrue(has_word(cell.text(), "NV-1"), cell.text())
 
     def test_the_number_comes_first_on_one_line(self) -> None:
@@ -527,14 +527,14 @@ class ArticleCellTests(ListCase):
             strong_columns(root),
             (["Artikel", "Spätester Start"], ["Artikel", "Spätester Start"]))
 
-    def test_every_link_of_the_cell_leads_to_the_substance(self) -> None:
+    def test_every_link_of_the_cell_leads_to_the_article_page(self) -> None:
         self.planned_item("NV-1", quantity=10, name="Probe Eins")
         cell = self.articles()["NV-1"]["Artikel"]
         links = cell.find_all("a")
         self.assertTrue(links)
         for link in links:
             self.assertEqual(link.get("href"),
-                             "/lab/registry/substances/nv-1/")
+                             "/lab/inventory/articles/nv-1/")
 
     def test_the_name_is_that_of_the_substance(self) -> None:
         self.item("NV-1", "Erste", "5", "mg", 1)
@@ -547,7 +547,7 @@ class ArticleCellTests(ListCase):
         link = self.link_of(self.articles()["CH-0012"]["Artikel"],
                             "(E)-Zimtsäure")
         self.assertEqual(link.get("href"),
-                         "/lab/registry/substances/cinnamic-acid/")
+                         "/lab/inventory/articles/cinnamic-acid/")
         accept(language="en")
         self.link_of(self.articles()["CH-0012"]["Article"],
                      "(E)-Cinnamic acid")

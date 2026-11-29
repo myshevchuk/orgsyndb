@@ -48,6 +48,7 @@
 </table>
 </div>
 {% else %}<p class="lab-empty">{% translate "None" context "registry" %}</p>
+{% endif %}{% if has_article %}<p class="widget__foot"><a href="/lab/inventory/articles/{{ substance.key }}/">{% translate "Article page" %}</a></p>
 {% endif %}</c-widget>
 {% translate "Batches" context "substance" as batches_title %}<c-widget :title="batches_title" count="{% if batches %}{{ batches|length }}{% endif %}" flush>
 {% if batches %}<div class="table-scroll">

@@ -3,15 +3,27 @@
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from django import template
 from django.utils.formats import number_format
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
 
 from inventory.models import Batch, Item, Level, Vessel, plain, shown
 from orgsyndb_web.lists import (amount_data_sort, format_decimal_key,
                                 pairs_data_sort)
 
 register = template.Library()
+
+
+@register.simple_tag
+def article(found: Any) -> SafeString:
+    """Return the article of the substance FOUND as HTML: the
+    substance's name in the active language, linking to the article's
+    page."""
+    return format_html('<a href="/lab/inventory/articles/{}/">{}</a>',
+                       found.key, found.shown_name)
 
 
 @register.filter

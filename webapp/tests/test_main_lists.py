@@ -323,7 +323,7 @@ class SplitTests(MainListCase):
 
 # The links of a signed-in user's actions in the band, by list and text.
 ACTION_LINKS = {
-    "item": {"Neuer Artikel": "/lab/inventory/end-products/new/"},
+    "item": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
     "bulk": {"Neue Charge": "/lab/inventory/batches/new/"},
     "delivery": {"Neuer Lieferschein": "/lab/inventory/deliveries/new/"},
     "intermediate": {"Neue Charge": "/lab/inventory/batches/new/"},
@@ -559,8 +559,8 @@ PAGES_OF = {
     "batch": r"^/lab/inventory/batches/{key}/$",
     "vessel": r"^/lab/inventory/vessels/{key}/$",
     # The planning list is keyed by article number: its pane links to the
-    # page of the article's substance.
-    "planning": r"^/lab/registry/substances/[a-z0-9-]+/$",
+    # article's page, which the substance's key addresses.
+    "planning": r"^/lab/inventory/articles/[a-z0-9-]+/$",
     "task": r"^/lab/tasks/{key}/$",
     "substance": r"^/lab/registry/substances/{key}/$",
 }

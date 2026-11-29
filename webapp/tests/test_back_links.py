@@ -1,7 +1,7 @@
 """Tests of the back links on the lab's record pages (web-app: Back
 links), on the pages of the demo data set."""
 
-from typing import Iterator
+from typing import Any, Iterator
 from urllib.parse import urlsplit
 
 from . import Element, page
@@ -37,9 +37,13 @@ class BackLinkTests(SeededCase):
         from journal.models import Notebook
         from registry.models import Substance
         from tasks.models import Task
+        item = Item.objects.first()
         return [
-            ("item", f"/lab/inventory/items/{Item.objects.first().pk}/",
+            ("article",
+             f"/lab/inventory/articles/{item.article.substance.key}/",
              "/lab/inventory/end-products/"),
+            ("item", f"/lab/inventory/items/{item.pk}/",
+             f"/lab/inventory/articles/{item.article.substance.key}/"),
             ("batch",
              f"/lab/inventory/batches/{Batch.objects.first().pk}/",
              "/lab/inventory/batches/"),
@@ -58,14 +62,30 @@ class BackLinkTests(SeededCase):
              "/lab/journal/"),
         ]
 
+    def url_of(self, kind: str) -> str:
+        """The URL of the record page of KIND."""
+        return next(url for each, url, _ in self.records()
+                    if each == kind)
+
+    def first_size(self) -> Any:
+        """The first item, in the order of the article page's part
+        ``Gebinde``, of the article of the first item: the active ones
+        first, each group by container."""
+        from inventory.models import Item
+        article = Item.objects.first().article
+        return min(article.items.all(), key=lambda each: (
+            each.status != "active", each.container_order()))
+
     def selections(self) -> dict[str, str | None]:
         """The ``selected`` that the back link of each kind of record
-        names: the record's key, none for a notebook."""
-        from inventory.models import Batch, DeliveryNote, Item, Vessel
+        names: the record's key, the first size for an article, none for
+        an item and a notebook."""
+        from inventory.models import Batch, DeliveryNote, Vessel
         from registry.models import Substance
         from tasks.models import Task
         return {
-            "item": str(Item.objects.first().pk),
+            "article": str(self.first_size().pk),
+            "item": None,
             "batch": str(Batch.objects.first().pk),
             "vessel": str(Vessel.objects.first().pk),
             "delivery note": str(DeliveryNote.objects.first().pk),
@@ -122,26 +142,32 @@ class BackLinkTests(SeededCase):
         """Scenario: English back links."""
         accept(language="en")
         self.check_links()
-        root = self.get(self.records()[0][1])
-        self.assertEqual(self.back_link(root).find("a").text(hidden),
-                         "End products")
-        root = self.get(self.records()[5][1])
-        self.assertEqual(self.back_link(root).find("a").text(hidden),
-                         "Substances")
+        for kind, wanted in (("article", "End products"),
+                             ("substance", "Substances")):
+            with self.subTest(kind=kind):
+                root = self.get(self.url_of(kind))
+                self.assertEqual(
+                    self.back_link(root).find("a").text(hidden), wanted)
+        article = self.get(self.url_of("article"))
+        item = self.get(self.url_of("item"))
+        self.assertEqual(self.back_link(item).find("a").text(hidden),
+                         article.find("h1").text())
+        self.assertRegex(article.find("h1").text(), r" · \S")
 
     def test_the_text_is_the_lists_german_heading(self) -> None:
         """Scenario: Back links match their lists (the table's German
         headings)."""
         found = {kind: self.back_link(root).find("a").text(hidden)
                  for kind, root, _, _ in self.pages()}
-        self.assertEqual(found["item"], "Endprodukte")
+        self.assertEqual(found["article"], "Endprodukte")
         self.assertEqual(found["substance"], "Substanzen")
         self.assertEqual(found["notebook"], "Laborjournale")
 
     def test_the_addresses_name_the_record_in_selected(self) -> None:
         """Requirement: Back links (the table of addresses)."""
         wanted = {
-            "item": "/lab/inventory/end-products/?selected={}",
+            "article": "/lab/inventory/end-products/?selected={}",
+            "item": "/lab/inventory/articles/{}/",
             "batch": "/lab/inventory/batches/?selected={}",
             "vessel": "/lab/inventory/vessels/?{}selected={}",
             "delivery note": "/lab/inventory/deliveries/?selected={}",
@@ -152,6 +178,8 @@ class BackLinkTests(SeededCase):
         from inventory.models import Vessel
         from tasks.models import Task
         keys = self.selections()
+        from inventory.models import Item
+        keys["item"] = Item.objects.first().article.substance.key
         # A list that hides the record by default is told to show it.
         hidden = {
             "task": "" if Task.objects.get(number=keys["task"]).active
@@ -182,7 +210,7 @@ class BackLinkTests(SeededCase):
         for kind, root, _, _ in self.pages():
             link = self.back_link(root).find("a")
             names = query_of(link.get("href")).get("selected")
-            if kind == "notebook":
+            if kind in ("item", "notebook"):
                 self.assertIsNone(names)
                 continue
             with self.subTest(kind=kind):

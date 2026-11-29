@@ -117,9 +117,16 @@ def open_vessels(item: Item | None = None) -> list[Vessel]:
     ITEM's substance, or of every substance when ITEM is None, by their
     batch's date, oldest first and undated ones last, then by ID, each
     with its batch, substance and the substance's article read."""
+    return substance_vessels(None if item is None else item.article_id)
+
+
+def substance_vessels(substance_id: int | None = None) -> list[Vessel]:
+    """Return the open vessels of the substance with the ID
+    SUBSTANCE_ID, or of every substance when it is None, in the order
+    ``open_vessels`` gives."""
     vessels = Vessel.objects.open().with_substance()
-    if item is not None:
-        vessels = vessels.filter(batch__substance_id=item.article_id)
+    if substance_id is not None:
+        vessels = vessels.filter(batch__substance_id=substance_id)
     return sorted(vessels, key=oldest_vessel_order)
 
 
@@ -231,6 +238,11 @@ def item_url(item: Item, action: str = "") -> str:
     """Return the path of ITEM's page, or of its form ACTION."""
     return f"/lab/inventory/items/{item.pk}/" + (f"{action}/" if action
                                                  else "")
+
+
+def article_url(article: Article) -> str:
+    """Return the path of ARTICLE's page."""
+    return f"/lab/inventory/articles/{article.substance.key}/"
 
 
 def consumption_url(item: Item, year: int, quarter: int) -> str:

@@ -134,7 +134,7 @@ Every page but the admin's, the authorization endpoint's error page and the summ
 - **THEN** each loads `/lab/static/htmx/htmx.min.js`, `/lab/static/idiomorph/idiomorph-ext.min.js`, `/lab/static/stimulus/stimulus.umd.js`, and then `/lab/static/lab.js`, all with `defer`
 
 ### Requirement: Substance links
-Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/lab/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list does for an item without an article number (end-product-inventory "Item list"). A form field for a substance takes its key and offers, through a `datalist`, every substance's key labelled with its name; an unknown key is an error at the field.
+Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/lab/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list, the planning list and the bulk list do, linking an article's name to its article's page (end-product-inventory "Article page"). A form field for a substance takes its key and offers, through a `datalist`, every substance's key labelled with its name; an unknown key is an error at the field.
 
 #### Scenario: A task's substance
 - **WHEN** the demo data set is written and a test client requests `/lab/tasks/?state=all`
@@ -310,11 +310,12 @@ A collapsible widget's open or closed state and a sortable table's sorting are v
 - **AND** the change history's table and every `kv-table` carry no `data-sortable`
 
 ### Requirement: Back links
-Each of these record pages SHALL begin its own content with a `p.lab-back`, after the notices of the page shell (the demo note and the messages, Page shell) and before its `h1`, holding one link to the list the record belongs to, with the record selected, whose text is that list's heading, preceded by an arrow `←` hidden from assistive technology:
+Each of these record pages SHALL begin its own content with a `p.lab-back`, after the notices of the page shell (the demo note and the messages, Page shell) and before its `h1`, holding one link to the list the record belongs to, with the record selected, whose text is that list's heading, or, for an item, to its article's page, whose text is that page's heading, preceded by an arrow `←` hidden from assistive technology:
 
 | Page | Link | Text |
 |---|---|---|
-| an item, `/lab/inventory/items/<id>/` | `/lab/inventory/end-products/?selected=<id>` | `Endprodukte` (`End products`) |
+| an article, `/lab/inventory/articles/<key>/` | `/lab/inventory/end-products/?selected=<id>`, `<id>` its first item's (end-product-inventory "Article page") | `Endprodukte` (`End products`) |
+| an item, `/lab/inventory/items/<id>/` | `/lab/inventory/articles/<key>/`, `<key>` its article's | its article page's heading |
 | a batch, `/lab/inventory/batches/<id>/` | `/lab/inventory/batches/?selected=<id>` | its list's heading |
 | a vessel, `/lab/inventory/vessels/<id>/` | `/lab/inventory/vessels/?selected=<id>` | its list's heading |
 | a delivery note, `/lab/inventory/deliveries/<id>/` | `/lab/inventory/deliveries/?selected=<id>` | its list's heading |
@@ -322,15 +323,15 @@ Each of these record pages SHALL begin its own content with a `p.lab-back`, afte
 | a substance, `/lab/registry/substances/<key>/` | `/lab/registry/?selected=<key>` | `Substanzen` (`Substances`) |
 | a notebook, `/lab/journal/<code>/` | `/lab/journal/` | `Laborjournale` (`Lab notebooks`) |
 
-A list's heading is the `h1` of its page in the same language. A task the task list hides by default, one neither planned, running nor needing follow-up, adds `state=all` before `selected`, and a used-up vessel adds `empty=1`, so the list shows the record it selects. The notebook list selects nothing, so its link carries no `selected`. When the page was opened from a page of that list in the same tab, activating the link with no modifier key returns there as the browser's back button does, so the list shows the filters, selection and view it had; otherwise, and without scripts, the link opens its address.
+A list's heading is the `h1` of its page in the same language. A task the task list hides by default, one neither planned, running nor needing follow-up, adds `state=all` before `selected`, and a used-up vessel adds `empty=1`, so the list shows the record it selects. The notebook list selects nothing, so its link carries no `selected`; nor does an item's link, since the article page is no list and selects nothing. When the page was opened from the page its link leads to in the same tab, activating the link with no modifier key returns there as the browser's back button does, so the list shows the filters, selection and view it had; otherwise, and without scripts, the link opens its address.
 
-The back link is the page's only link to that list outside the navigation and the section tabs; the notebook page's former plain link to `/lab/journal/` is gone.
+The back link is the page's only link to that list, or to the article's page, outside the navigation and the section tabs; the notebook page's former plain link to `/lab/journal/` is gone.
 
 #### Scenario: Back links match their lists
 - **WHEN** the demo data set is written and a test client requests one page of each kind in the table, and each list page the links lead to
-- **THEN** each record page has exactly one `p.lab-back`, after the demo note and before its `h1`, whose link leads to the stated address and whose text, without the arrow, equals that list page's `h1`, and the arrow carries `aria-hidden="true"`
-- **AND** outside the navigation and the section tabs, each record page has exactly one link to its list, the back link
-- **AND** each list page selects the record its back link names
+- **THEN** each record page has exactly one `p.lab-back`, after the demo note and before its `h1`, whose link leads to the stated address and whose text, without the arrow, equals the `h1` of the page it leads to, and the arrow carries `aria-hidden="true"`
+- **AND** outside the navigation and the section tabs, each record page has exactly one link to the page its back link leads to, the back link
+- **AND** each list page selects the record its back link names, the article page and the notebook list excepted
 
 #### Scenario: Back to the list as it was
 - **WHEN** a user on `/lab/registry/?q=aceto&selected=acetophenone` opens the substance's page from the details and activates its back link
@@ -338,8 +339,8 @@ The back link is the page's only link to that list outside the navigation and th
 - **AND** on the same page opened directly in a new tab, the back link opens `/lab/registry/?selected=acetophenone`
 
 #### Scenario: English back links
-- **WHEN** a test client with the interface language English requests one page of each kind in the table, and each list page
-- **THEN** each back link's text, without the arrow, equals the English list page's `h1`, `End products` and `Substances` among them
+- **WHEN** a test client with the interface language English requests one page of each kind in the table, and each page their back links lead to
+- **THEN** each back link's text, without the arrow, equals the English `h1` of the page it leads to, `End products` and `Substances` among them
 
 ### Requirement: Live lists
 A list page whose spec opts into live updates SHALL keep its filter form as a complete GET form with a submit button so it works without scripts, and wire that form with HTMX (`hx-get`, `hx-push-url="true"`, `hx-sync="#main:replace"`, scoped triggers bound only to the list's own controls with at most one `change` clause per form, `hx-target`, `hx-select`, `hx-swap="morph:outerHTML"`, and disjoint `hx-select-oob` entries using `:morph` for dependent counts, details, and hidden filter state) so changing filters or typing in a search field updates the list in place without a full-page reload. All live controls and split-view row detail requests on the page SHALL share `hx-sync="#main:replace"` so the latest user action aborts any in-flight request, any pending debounced search trigger older than a newer `#main:replace` action SHALL be cancelled before aborting that newer action, and modified or non-primary clicks on live `a[href][hx-get]` links SHALL fall through to native browser navigation. The page shell's `meta` `htmx-config` SHALL set `historyCacheSize` to `0` and `refreshOnHistoryMiss` to `true` so browser Back and Forward reload the full page cleanly. Every live list view SHALL return the complete page for plain GET requests and for HTMX history restores (`HX-History-Restore-Request: true`), vary on `HX-Request` and `HX-History-Restore-Request`, and answer non-restore HTMX requests with `HX-Push-Url` set to the canonical list URL reflecting the cleaned active filters and, on a split-view list, the resolved `selected` parameter (omitted when the list is empty). A split-view detail endpoint SHALL continue returning only its pane's fragment for HTMX requests, `#item-detail` or, for a nested level, that level's own pane, and redirecting non-HTMX requests, and SHALL set `HX-Replace-Url` on HTMX responses to the list URL carrying the active filter query from a same-host `HX-Current-URL` (falling back to the request query where the endpoint carries filters, else none) with `selected` naming the requested record, or for a nested level `selected` naming the outer record and the level's own parameter naming the requested one, varying on `HX-Request` and `HX-Current-URL`.

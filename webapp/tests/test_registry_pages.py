@@ -9,7 +9,6 @@ from . import (berlin, frozen, make_group, make_batch, make_item,
                make_substance, make_task, make_vessel, table)
 from .collection_support import accept, make_import, make_procedure
 from .demo_support import SeededCase
-from .inventory_support import SUBSTANCE_PAGE
 from .main_lists_support import (band_nav, band_part, band_tabs,
                                  filter_name, unframed_controls)
 from .registry_support import (REGISTRY, VOCABULARIES, RegistryCase,
@@ -360,8 +359,9 @@ class SectionTests(RegistryCase):
         held = self.sections("cinnamic-acid")["Gebinde"]
         self.assertEqual(
             sorted(a.get("href") for a in held.find_all("a")),
-            sorted(f"/lab/inventory/items/{item.pk}/"
-                   for item in (small, large)))
+            sorted([f"/lab/inventory/items/{item.pk}/"
+                    for item in (small, large)]
+                   + ["/lab/inventory/articles/cinnamic-acid/"]))
         self.assertNotIn("Keine", held.text())
 
     def test_the_batches_of_the_substance(self) -> None:
@@ -615,22 +615,21 @@ class DemoRegistryPageTests(SeededCase):
         self.assertEqual(
             kv(widget(root, "Verbindung"))["Artikelnr."].text(), "CH-0012")
         held = widget(root, "Gebinde")
-        self.assertTrue(held.find_all("a"))
+        links = [a.get("href") for a in held.find_all("a")]
+        self.assertIn("/lab/inventory/articles/cinnamic-acid/", links)
         self.assertTrue(all(
-            re.fullmatch(r"/lab/inventory/items/\d+/", a.get("href"))
-            for a in held.find_all("a")))
+            re.fullmatch(r"/lab/inventory/items/\d+/", href)
+            for href in links
+            if href != "/lab/inventory/articles/cinnamic-acid/"))
 
-    def test_item_names_link_to_their_substances(self) -> None:
+    def test_item_names_link_to_their_articles(self) -> None:
         header, rows = table(self.get("/lab/inventory/end-products/"))
         for row in rows:
             link = row[header[1]].find("a")
             with self.subTest(name=row[header[1]].text()):
                 self.assertIsNotNone(link)
-                if row[header[0]].text():
-                    self.assertRegex(link.get("href"), SUBSTANCE_PAGE)
-                else:
-                    self.assertTrue(link.get("href").startswith(
-                        "/lab/inventory/items/"))
+                self.assertRegex(link.get("href"),
+                                 r"/lab/inventory/articles/[^/]+/\Z")
 
 
 def figures(root: Any) -> list[Any]:

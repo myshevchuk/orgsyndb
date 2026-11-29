@@ -1,4 +1,4 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n l10n lab planning %}
+{% extends "orgsyndb_web/base.html" %}{% load i18n l10n lab inventory planning %}
 {% block title %}{% translate "Lab at a glance" %}{% endblock %}
 {% block main %}
 <h1>{% translate "Lab at a glance" %}</h1>
@@ -16,7 +16,7 @@
 </thead>
 <tbody>
 {% for entry in next %}<tr>
-<td class="nowrap"><a href="/lab/inventory/items/{{ entry.item.pk }}/">{{ entry.forecast.article_number }}</a></td>
+<td class="nowrap"><a href="/lab/inventory/articles/{{ entry.forecast.substance.key }}/">{{ entry.forecast.article_number }}</a></td>
 <td>{% substance entry.forecast.substance %}</td>
 <td data-sort="{{ entry.forecast.priority|priority_rank }}">{{ entry.forecast.priority_label }}</td>
 <td class="nowrap"{% if entry.forecast.latest_start %} data-sort="{{ entry.forecast.latest_start|date:'Y-m-d' }}"{% endif %}>{{ entry.forecast.latest_start|default_if_none:"–" }}</td>
@@ -56,7 +56,7 @@
 </thead>
 <tbody>
 {% for entry in requested %}<tr>
-<td class="nowrap"><a href="/lab/inventory/items/{{ entry.item.pk }}/">{{ entry.article_number }}</a></td>
+<td class="nowrap"><a href="/lab/inventory/articles/{{ entry.item.substance.key }}/">{{ entry.article_number }}</a></td>
 <td>{% substance entry.item.substance %}</td>
 <td class="num"><span class="rank-cell"><span class="rank-bar" aria-hidden="true"><span style="width: {% widthratio entry.count top 100 %}%"></span></span><strong>{{ entry.count }}</strong></span></td>
 </tr>

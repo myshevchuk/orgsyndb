@@ -199,9 +199,9 @@ class ColumnTests(TableCase):
         self.assertEqual(root.find_all(cls="lab-heading"), [])
         self.assertEqual(band_tabs(root)[0][:3], ("Gebinde", LIST, 2))
         summary = band_part(root, "summary")
-        self.assertIn("2 Artikel", summary.find(id="item-count").text())
+        self.assertIn("2 Gebinde", summary.find(id="item-count").text())
         self.assertEqual(self.summary(root).split(" · ")[0],
-                         "1 von 2 Artikeln")
+                         "1 von 2 Gebinden")
 
 
 class SortTests(TableCase):
@@ -225,7 +225,7 @@ class SortTests(TableCase):
                          [False, False, True, True])
         self.assertEqual(self.headers(root)["Kategorie"].get("aria-sort"),
                          "ascending")
-        self.assertEqual(self.summary(root), "4 von 4 Artikeln · "
+        self.assertEqual(self.summary(root), "4 von 4 Gebinden · "
                          "Kategorie, Artikelnr., Gebinde aufsteigend")
 
     def test_categories_start_in_descending_order_too(self) -> None:
@@ -292,7 +292,7 @@ class SortTests(TableCase):
                  "Bulk, Artikelnr., Gebinde aufsteigend")):
             with self.subTest(query=query):
                 self.assertEqual(self.summary(self.listing(query)),
-                                 f"1 von 1 Artikel · {order}")
+                                 f"1 von 1 Gebinde · {order}")
 
     def test_the_english_order_line(self) -> None:
         accept(language="en")
@@ -512,7 +512,7 @@ class FilterTests(TableCase):
         self.assertIsNone(form.closest("table"))
         search = form.find("input", name="q")
         self.assertEqual(search.get("type"), "search")
-        self.assertIn("Artikel suchen", search.parent.text())
+        self.assertIn("Gebinde suchen", search.parent.text())
         category = form.find("select", name="category")
         self.assertIn("Kategorie", category.parent.text())
         self.assertNotIn("data-submit", category.attrs)

@@ -114,7 +114,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 
 #### Scenario: Item list
 - **WHEN** the data set is written as of `D` and a test client requests `/lab/inventory/end-products/`
-- **THEN** the list shows the article number of every substance of the demo registry that has one, the name of each item with an article number linking to its substance's page, `Neuverbindung 7` among them, and the item `1-Phenylethanol` without an article number after the other items of its category, its name linking to its page
+- **THEN** the list shows the article number of every substance of the demo registry that has one, the name of each item linking to its article's page, `Neuverbindung 7` among them, and the item `1-Phenylethanol` without an article number after the other items of its category
 
 #### Scenario: Levels on any seeding day
 - **WHEN** the data set is written, each time into an empty database, as of 2026-01-01, 2026-02-14, 2026-03-31, 2026-11-07 and 2028-02-29, and a test client requests `/lab/inventory/end-products/` on that day

@@ -750,7 +750,7 @@ class MarkupTests(DialogCase):
         """Scenario: Refreshed parts come from the page (the list)."""
         root = self.listing()
         parts = {
-            "count": deepest(root, "2 Artikel"),
+            "count": deepest(root, "2 Gebinde"),
             "summary": root.find(id="list-summary"),
             "table body": root.find("tbody"),
             "details": pane_of(root)}

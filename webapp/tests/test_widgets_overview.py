@@ -246,8 +246,8 @@ class StockWidgetTests(OverviewCase):
     def test_the_number_of_items_follows_the_legend(self) -> None:
         self.levels()
         found = stock_widget(self.get())
-        self.assertIn("7 Artikel", found.text())
-        self.assertTrue(all("Artikel" not in entry.text()
+        self.assertIn("7 Gebinde", found.text())
+        self.assertTrue(all("Gebinde" not in entry.text()
                             for _, entry in legend(found)))
 
     def test_the_legend_is_outside_the_bar(self) -> None:
@@ -279,7 +279,7 @@ class StockWidgetTests(OverviewCase):
         found = stock_widget(self.get())
         self.assertEqual(found.find("div", "stock-bar").find_all("a"), [])
         self.assertEqual(found.find_all("li"), [])
-        self.assertIn("0 Artikel", found.text())
+        self.assertIn("0 Gebinde", found.text())
 
     def test_the_stock_in_english(self) -> None:
         self.levels()
@@ -462,16 +462,16 @@ class YearListTests(OverviewCase):
             with self.subTest(title=title):
                 self.assertIn("No deliveries.", widget(root, title).text())
 
-    def test_the_most_requested_link_their_first_items(self) -> None:
+    def test_the_most_requested_link_their_article_pages(self) -> None:
         second = self.item("CH-0012", size="5", quantity=20)
-        first = self.item("CH-0012", size="1", quantity=20)
+        self.item("CH-0012", size="1", quantity=20)
         self.deliver(second, 2, date(2026, 3, 2))
         _, found = self.grid("Meistgefragt 2026")
         self.assertEqual(len(found), 1)
         link = found[0]["Artikelnr."].find("a")
         self.assertEqual(link.text(), "CH-0012")
         self.assertEqual(link.get("href"),
-                         f"/lab/inventory/items/{first.pk}/")
+                         "/lab/inventory/articles/cinnamic-acid/")
 
     def test_the_two_rankings_draw_a_bar_in_proportion(self) -> None:
         self.ranked()
@@ -675,7 +675,7 @@ class SummaryWidgetTests(OverviewCase):
         self.assertTrue(number_in(entries[0][1].text(), 1))
         self.assertIn("ausreichend", entries[1][1].text())
         self.assertTrue(number_in(entries[1][1].text(), 2))
-        self.assertIn("3 Artikel", found.text())
+        self.assertIn("3 Gebinde", found.text())
 
     def test_the_summary_of_an_empty_lab(self) -> None:
         root = self.summary()

@@ -22,9 +22,7 @@ from .widget_support import (ISO_DATE, ISO_MOMENT, carries, grid, item_widget,
 PROJECTED = "hochgerechnet aus dem laufenden Jahr"
 STOCK, COVERAGE = "Bestand", "Reichweite"
 MEAN_QUARTER, MEAN_YEAR, THIS_YEAR = "Ø Quartal", "Ø Jahr", "lfd. Jahr"
-BULK, LATEST = "Nutzbares Bulk", "Spätester Start"
-LABELS = [STOCK, COVERAGE, MEAN_QUARTER, MEAN_YEAR, THIS_YEAR, BULK,
-          LATEST]
+LABELS = [STOCK, COVERAGE, MEAN_QUARTER, MEAN_YEAR, THIS_YEAR]
 CERTAINTY = r"(?<![\d,.])(?:0,9|90)(?!\d)"
 
 
@@ -233,32 +231,10 @@ class FiguresStripTests(ItemPageCase):
                 self.assertFalse(carries(found, "class", "projected"))
                 self.assertFalse(carries(found, "title", PROJECTED))
 
-    def test_a_rough_figure_is_marked(self) -> None:
-        item = self.planned_item("NV-1", quantity=10)
-        found = tile(self.show(item), LATEST)
-        self.assertTrue(has_date(found.text(), date(2026, 11, 15)),
-                        found.text())
-        self.assertTrue(rough(found.text()), found.text())
-
-    def test_a_figure_of_the_order_model_is_not_rough(self) -> None:
-        item = self.item("NV-1", "NV-1", "1", "mg", 10)
-        self.orders(item, *[(date(2026, month, 10), size) for month, size
-                            in enumerate([2, 3, 5, 8, 17, 23, 31, 40, 59],
-                                         1)])
-        found = tile(self.show(item), LATEST)
-        self.assertFalse(rough(found.text()), found.text())
-        self.assertNotIn("–", tile_value(found, LATEST))
-
-    def test_the_usable_bulk(self) -> None:
-        item = self.planned_item("NV-1", quantity=10)
-        self.vessel("NV-1", "mg", "6")
-        found = tile(self.show(item), BULK)
-        self.assertTrue(has_amount(found.text(), "5", "mg"), found.text())
-
     def test_a_missing_figure_reads_a_dash(self) -> None:
         item = self.item("N-1")
         root = self.show(item)
-        for label in (MEAN_QUARTER, MEAN_YEAR, COVERAGE, LATEST):
+        for label in (MEAN_QUARTER, MEAN_YEAR, COVERAGE):
             with self.subTest(label=label):
                 self.assertEqual(
                     tile_value(tile(root, label), label), "–")
@@ -268,7 +244,6 @@ class FiguresStripTests(ItemPageCase):
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
         root = self.show(item)
         self.assertEqual(len(tiles(root)), len(LABELS))
-        self.assertEqual(tile_value(tile(root, LATEST), LATEST), "–")
         self.assertIn("Kein Verbrauch, keine Prognose.",
                       widget(root, "Prognose").text())
 
@@ -511,10 +486,13 @@ class SortableTablesTests(ItemPageCase):
 
 
 class ForecastWidgetTests(ItemPageCase):
+    """The item's forecast: its model, its runway on hand and its
+    delivery rhythm (production-planning: Item forecast)."""
 
-    KEYS = ["Bedarfsmodell", "Reichweite des Bestands", "Nutzbares Bulk",
-            "Reichweite", "Synthesedauer", "Spielraum", "Spätester Start",
-            "Priorität", "Neue Synthese"]
+    KEYS = ["Bedarfsmodell", "Reichweite des Bestands"]
+    ARTICLE_KEYS = ["Nutzbares Bulk", "Reichweite", "Synthesedauer",
+                    "Spielraum", "Spätester Start", "Priorität",
+                    "Neue Synthese"]
     RHYTHM = ["Letzte Lieferung", "Lieferungen der letzten 365 Tage",
               "Übliches Intervall", "Nächste Lieferung erwartet"]
 
@@ -537,16 +515,25 @@ class ForecastWidgetTests(ItemPageCase):
         self.assertEqual(found.tag, "section")
         self.assertIsNotNone(found.find("table", cls="kv-table"))
         keys = kv(found)
-        for key in self.KEYS:
+        for key in self.KEYS + self.RHYTHM:
             with self.subTest(key=key):
                 self.assertIn(key, keys)
 
-    def test_the_article_and_the_rhythm_keep_their_sub_headings(
-            self) -> None:
+    def test_the_article_figures_are_not_in_the_item_forecast(self) -> None:
+        """Scenario: Forecast figures (no slack, latest start or
+        priority)."""
         item = self.planned_item("NV-1", quantity=10)
+        self.vessel("NV-1", "mg", "6")
         found = self.forecast(item)
-        headings = [h.text() for h in found.find_all("h3")]
-        self.assertIn("Artikel NV-1", headings)
+        keys = kv(found)
+        self.assertIn("Bedarfsmodell", keys)
+        for key in self.ARTICLE_KEYS:
+            with self.subTest(key=key):
+                self.assertNotIn(key, keys)
+
+    def test_the_rhythm_keeps_its_sub_heading(self) -> None:
+        item = self.planned_item("NV-1", quantity=10)
+        headings = [h.text() for h in self.forecast(item).find_all("h3")]
         self.assertIn("Lieferrhythmus", headings)
 
     def test_the_delivery_rhythm_is_in_the_widget(self) -> None:
@@ -576,78 +563,26 @@ class ForecastWidgetTests(ItemPageCase):
                       keys["Übliches Intervall"].text())
         self.assertEqual(keys["Nächste Lieferung erwartet"].text(), "–")
 
-    def test_each_figure_is_bold_and_its_parameters_are_beneath(
+    def test_the_runway_on_hand_is_bold_and_names_its_parameters(
             self) -> None:
         keys = kv(self.forecast(self.planned_item("NV-1", quantity=10)))
-        for key in ("Reichweite", "Spielraum", "Priorität",
-                    "Neue Synthese", "Synthesedauer", "Spätester Start",
-                    "Nutzbares Bulk", "Reichweite des Bestands"):
-            with self.subTest(key=key):
-                self.assertTrue(self.bold(keys[key]),
-                                f"{key} shows no bold figure")
-        for key in ("Reichweite", "Spielraum", "Priorität",
-                    "Neue Synthese", "Synthesedauer", "Nutzbares Bulk",
-                    "Reichweite des Bestands"):
-            with self.subTest(key=key):
-                self.assertTrue(self.sub(keys[key]),
-                                f"{key} shows no .kv-sub line")
-
-    def test_the_bold_figures(self) -> None:
-        keys = kv(self.forecast(self.planned_item("NV-1", quantity=10)))
-        self.assertTrue(has_days(self.bold(keys["Reichweite"]), 60),
-                        self.bold(keys["Reichweite"]))
-        self.assertTrue(has_days(self.bold(keys["Spielraum"]), 11),
-                        self.bold(keys["Spielraum"]))
-        self.assertTrue(has_days(self.bold(keys["Synthesedauer"]), 21),
-                        self.bold(keys["Synthesedauer"]))
-        self.assertTrue(has_date(self.bold(keys["Spätester Start"]),
-                                 date(2026, 11, 15)),
-                        self.bold(keys["Spätester Start"]))
-        self.assertTrue(has_amount(self.bold(keys["Neue Synthese"]), "42",
-                                   "mg"), self.bold(keys["Neue Synthese"]))
-        self.assertIn("hoch", self.bold(keys["Priorität"]))
-
-    def test_the_parameters_beneath_the_defaults(self) -> None:
-        keys = kv(self.forecast(self.planned_item("NV-1", quantity=10)))
-        self.assertRegex(self.sub(keys["Reichweite"]),
+        found = keys["Reichweite des Bestands"]
+        self.assertTrue(has_days(self.bold(found), 60), self.bold(found))
+        self.assertTrue(self.sub(found), "no .kv-sub line")
+        self.assertRegex(self.sub(found),
                          r"(?<![\d,.])(?:0,95|95)(?!\d)")
-        self.assertTrue(has_number(self.sub(keys["Spielraum"]), "28"),
-                        self.sub(keys["Spielraum"]))
-        sub = self.sub(keys["Neue Synthese"])
-        for shown in ("28", "365"):
-            self.assertTrue(has_number(sub, shown), sub)
-        self.assertRegex(sub, r"(?<![\d,.])(?:0,95|95)(?!\d)")
-        sub = self.sub(keys["Priorität"])
-        for shown in ("14", "56"):
-            self.assertTrue(has_number(sub, shown), sub)
-        self.assertIn("Vorgabe", self.sub(keys["Synthesedauer"]))
 
     def test_the_parameters_beneath_follow_the_settings(self) -> None:
         item = self.planned_item("NV-1", quantity=10)
         self.parameters(certainty=0.9, buffer_days=33, target_days=222)
         keys = kv(self.forecast(item))
-        self.assertRegex(self.sub(keys["Reichweite"]), CERTAINTY)
-        self.assertTrue(has_number(self.sub(keys["Spielraum"]), "33"),
-                        self.sub(keys["Spielraum"]))
-        sub = self.sub(keys["Neue Synthese"])
-        for shown in ("33", "222"):
-            self.assertTrue(has_number(sub, shown), sub)
-        self.assertRegex(sub, CERTAINTY)
         self.assertRegex(self.sub(keys["Reichweite des Bestands"]),
                          CERTAINTY)
 
-    def test_the_basis_of_the_synthesis_time_is_beneath(self) -> None:
-        item = self.planned_item("NV-1", quantity=10)
-        for days in (30, 35, 40):
-            self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
-        keys = kv(self.forecast(item))
-        self.assertTrue(has_days(self.bold(keys["Synthesedauer"]), 40))
-        self.assertIn("längste der letzten 3 Synthesen",
-                      self.sub(keys["Synthesedauer"]))
-
     def test_a_rough_figure_keeps_its_mark(self) -> None:
-        text = self.forecast(self.planned_item("NV-1", quantity=10)).text()
-        self.assertGreaterEqual(len(re.findall(r"(?<!\w)grob", text)), 5)
+        keys = kv(self.forecast(self.planned_item("NV-1", quantity=10)))
+        self.assertTrue(rough(keys["Bedarfsmodell"].text()))
+        self.assertTrue(rough(keys["Reichweite des Bestands"].text()))
 
     def test_the_demand_model(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
@@ -660,7 +595,7 @@ class ForecastWidgetTests(ItemPageCase):
             self.assertTrue(has_number(text, shown), text)
         self.assertFalse(rough(text), text)
 
-    def test_the_figures_of_an_article_of_two_sizes(self) -> None:
+    def test_the_runway_on_hand_of_each_size(self) -> None:
         small = self.planned_item("NV-2", size="10", quantity=0)
         large = self.item("NV-2", "NV-2", "20", "mg", 0)
         from .planning_support import WINDOW
@@ -670,11 +605,8 @@ class ForecastWidgetTests(ItemPageCase):
         for item in (small, large):
             with self.subTest(size=item.size):
                 keys = kv(self.forecast(item))
-                self.assertTrue(has_amount(
-                    keys["Nutzbares Bulk"].text(), "340", "mg"),
-                    keys["Nutzbares Bulk"].text())
-                self.assertTrue(has_days(keys["Reichweite"].text(), 62))
-                self.assertTrue(has_days(keys["Spielraum"].text(), 13))
+                self.assertIn("Reichweite des Bestands", keys)
+                self.assertNotIn("Nutzbares Bulk", keys)
 
     def test_an_item_without_a_forecast_says_so_in_the_widget(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
@@ -691,8 +623,8 @@ class ForecastWidgetTests(ItemPageCase):
     def test_the_forecast_is_public(self) -> None:
         item = self.planned_item("NV-1", quantity=10)
         self.client.logout()
-        self.assertIn("Spielraum", kv(self.forecast(item)))
-        self.assertIn("Spielraum", kv(widget(
+        self.assertIn("Reichweite des Bestands", kv(self.forecast(item)))
+        self.assertIn("Reichweite des Bestands", kv(widget(
             self.show(item, signed_in=True), "Prognose")))
 
     def test_the_english_page(self) -> None:
@@ -700,7 +632,137 @@ class ForecastWidgetTests(ItemPageCase):
         item = self.planned_item("NV-1", quantity=10)
         found = widget(self.show(item), "Forecast")
         keys = kv(found)
+        for key in ("Last delivery", "Next delivery expected",
+                    "Runway on hand"):
+            with self.subTest(key=key):
+                self.assertIn(key, keys)
+        for key in ("Slack", "Latest start", "Priority", "New synthesis"):
+            with self.subTest(key=key):
+                self.assertNotIn(key, keys)
+
+
+class ArticleForecastWidgetTests(ItemPageCase):
+    """The article's forecast on its page (production-planning: Article
+    forecast)."""
+
+    KEYS = ["Nutzbares Bulk", "Reichweite", "Synthesedauer", "Spielraum",
+            "Spätester Start", "Priorität", "Neue Synthese"]
+
+    def forecast(self, key: str = "nv-1") -> Element:
+        return widget(self.get(f"/lab/inventory/articles/{key}/"),
+                      "Prognose")
+
+    bold = ForecastWidgetTests.bold
+    sub = ForecastWidgetTests.sub
+
+    def test_the_forecast_is_a_key_value_widget(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        found = self.forecast()
+        self.assertIsNotNone(found.find("table", cls="kv-table"))
+        keys = kv(found)
+        for key in self.KEYS + ["Letzte Lieferung"]:
+            with self.subTest(key=key):
+                self.assertIn(key, keys)
+
+    def test_each_figure_is_bold_and_its_parameters_are_beneath(
+            self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        keys = kv(self.forecast())
+        for key in self.KEYS:
+            with self.subTest(key=key):
+                self.assertTrue(self.bold(keys[key]),
+                                f"{key} shows no bold figure")
+        for key in ("Reichweite", "Spielraum", "Priorität",
+                    "Neue Synthese", "Synthesedauer", "Nutzbares Bulk"):
+            with self.subTest(key=key):
+                self.assertTrue(self.sub(keys[key]),
+                                f"{key} shows no .kv-sub line")
+
+    def test_the_bold_figures(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        keys = kv(self.forecast())
+        self.assertTrue(has_days(self.bold(keys["Reichweite"]), 60),
+                        self.bold(keys["Reichweite"]))
+        self.assertTrue(has_days(self.bold(keys["Spielraum"]), 11),
+                        self.bold(keys["Spielraum"]))
+        self.assertTrue(has_days(self.bold(keys["Synthesedauer"]), 21),
+                        self.bold(keys["Synthesedauer"]))
+        self.assertTrue(has_date(self.bold(keys["Spätester Start"]),
+                                 date(2026, 11, 15)),
+                        self.bold(keys["Spätester Start"]))
+        self.assertTrue(has_amount(self.bold(keys["Neue Synthese"]), "42",
+                                   "mg"), self.bold(keys["Neue Synthese"]))
+        self.assertIn("hoch", self.bold(keys["Priorität"]))
+
+    def test_the_usable_bulk(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        self.vessel("NV-1", "mg", "6")
+        keys = kv(self.forecast())
+        self.assertTrue(has_amount(keys["Nutzbares Bulk"].text(), "5",
+                                   "mg"), keys["Nutzbares Bulk"].text())
+
+    def test_the_parameters_beneath_the_defaults(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        keys = kv(self.forecast())
+        self.assertRegex(self.sub(keys["Reichweite"]),
+                         r"(?<![\d,.])(?:0,95|95)(?!\d)")
+        self.assertTrue(has_number(self.sub(keys["Spielraum"]), "28"),
+                        self.sub(keys["Spielraum"]))
+        sub = self.sub(keys["Neue Synthese"])
+        for shown in ("28", "365"):
+            self.assertTrue(has_number(sub, shown), sub)
+        self.assertRegex(sub, r"(?<![\d,.])(?:0,95|95)(?!\d)")
+        sub = self.sub(keys["Priorität"])
+        for shown in ("14", "56"):
+            self.assertTrue(has_number(sub, shown), sub)
+        self.assertIn("Vorgabe", self.sub(keys["Synthesedauer"]))
+
+    def test_the_parameters_beneath_follow_the_settings(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        self.parameters(certainty=0.9, buffer_days=33, target_days=222)
+        keys = kv(self.forecast())
+        self.assertRegex(self.sub(keys["Reichweite"]), CERTAINTY)
+        self.assertTrue(has_number(self.sub(keys["Spielraum"]), "33"),
+                        self.sub(keys["Spielraum"]))
+        sub = self.sub(keys["Neue Synthese"])
+        for shown in ("33", "222"):
+            self.assertTrue(has_number(sub, shown), sub)
+        self.assertRegex(sub, CERTAINTY)
+
+    def test_the_basis_of_the_synthesis_time_is_beneath(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        for days in (30, 35, 40):
+            self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
+        keys = kv(self.forecast())
+        self.assertTrue(has_days(self.bold(keys["Synthesedauer"]), 40))
+        self.assertIn("längste der letzten 3 Synthesen",
+                      self.sub(keys["Synthesedauer"]))
+
+    def test_a_rough_figure_keeps_its_mark(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        text = self.forecast().text()
+        self.assertGreaterEqual(len(re.findall(r"(?<!\w)grob", text)), 5)
+
+    def test_the_figures_of_an_article_of_two_sizes(self) -> None:
+        self.planned_item("NV-2", size="10", quantity=0)
+        large = self.item("NV-2", "NV-2", "20", "mg", 0)
+        from .planning_support import WINDOW
+        for year, quarter in WINDOW:
+            self.enter(large, year, quarter, 9)
+        self.vessel("NV-2", "mg", "360")
+        keys = kv(self.forecast("nv-2"))
+        self.assertTrue(has_amount(keys["Nutzbares Bulk"].text(), "340",
+                                   "mg"), keys["Nutzbares Bulk"].text())
+        self.assertTrue(has_days(keys["Reichweite"].text(), 62))
+        self.assertTrue(has_days(keys["Spielraum"].text(), 13))
+
+    def test_the_english_page(self) -> None:
+        accept(language="en")
+        self.planned_item("NV-1", quantity=10)
+        found = widget(self.get("/lab/inventory/articles/nv-1/"),
+                       "Forecast")
+        keys = kv(found)
         for key in ("Slack", "Latest start", "Priority", "New synthesis",
-                    "Last delivery", "Next delivery expected"):
+                    "Last delivery"):
             with self.subTest(key=key):
                 self.assertIn(key, keys)

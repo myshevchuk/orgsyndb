@@ -2,7 +2,7 @@
 {% block title %}{% if item.article_number %}{{ item.article_number }} {% endif %}{{ item.name }}{% endblock %}
 {% block main %}
 <div id="item-refresh" data-refresh>
-{% translate "End products" as back %}{% include "orgsyndb_web/back.html" with url="/lab/inventory/end-products/" key=item.pk text=back %}
+{% include "orgsyndb_web/back.html" with url=article_url text=item.article.heading %}
 <h1>{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.name }}{% if item|new_on:today %}<sup class="mark-new">{% translate "new" context "item" %}</sup>{% endif %}</h1>
 {% if user.is_authenticated %}<div class="lab-actions">
 {% include "inventory/item_actions.html" %}</div>
@@ -12,8 +12,6 @@
 <div class="figure-tile"><span class="figure-tile__label">{% translate "Mean per quarter" %}</span><span class="figure-tile__value">{% if figures.mean_quarter is not None %}{{ figures.mean_quarter|floatformat:1 }}{% else %}–{% endif %}</span></div>
 <div class="figure-tile"><span class="figure-tile__label">{% translate "Mean per year" %}</span><span class="figure-tile__value">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% else %}–{% endif %}</span></div>
 <div class="figure-tile"><span class="figure-tile__label">{% translate "This year" %}</span><span class="figure-tile__value">{{ figures.this_year }}</span></div>
-<div class="figure-tile"><span class="figure-tile__label">{% translate "Usable bulk" %}</span><span class="figure-tile__value">{% if entry.model %}{{ forecast.usable_bulk|amount }} {{ forecast.bulk_unit_label }}{% else %}–{% endif %}</span></div>
-<div class="figure-tile"><span class="figure-tile__label">{% translate "Latest start" %}</span><span class="figure-tile__value">{% if entry.model and forecast.latest_start %}{{ forecast.latest_start }}{{ forecast.rough|rough }}{% else %}–{% endif %}</span></div>
 </div>
 <div class="item-grid">
 <div class="item-col">

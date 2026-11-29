@@ -206,7 +206,7 @@ class BulkListTests(BulkCase):
         self.assertIn("CH-0012", row["Artikel"].text())
         self.assertIn("(E)-Zimtsäure", row["Artikel"].text())
         self.assertEqual([a.get("href") for a in row["Artikel"].find_all("a")],
-                         ["/lab/registry/substances/cinnamic-acid/"])
+                         ["/lab/inventory/articles/cinnamic-acid/"])
         self.assertEqual([a.get("href") for a in row["Gefäß"].find_all("a")],
                          [vessel_url(vessel)])
         self.assertEqual(row["Charge"].text(), "KL0412")
@@ -226,7 +226,7 @@ class BulkListTests(BulkCase):
         self.assertIn("Neuverbindung 9", plain["Artikel"].text())
         self.assertEqual(
             [a.get("href") for a in plain["Artikel"].find_all("a")],
-            ["/lab/registry/substances/neuverbindung-9/"])
+            ["/lab/inventory/articles/neuverbindung-9/"])
         self.assertEqual(plain["Ort"].text(), "")
         self.assertEqual(plain["Datum"].text(), "")
 

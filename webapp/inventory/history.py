@@ -1,6 +1,6 @@
-"""The change history of an item, a batch, a vessel or a delivery note as
-its page shows it; an item's includes that of its entered
-consumption."""
+"""The change history of an article, an item, a batch, a vessel or a
+delivery note as its page shows it; an item's includes that of its
+entered consumption."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -16,6 +16,7 @@ from inventory.models import shown as in_unit
 from journal.models import Entry as JournalEntry
 
 FIELDS = {
+    "article": ["article_number", "category"],
     "item": ["status", "stocked_on", "compartment", "box", "note"],
     "batch": ["number", "journal_entry", "yield_amount", "supplier",
               "supplier_article_number", "supplier_batch", "date", "note"],
@@ -156,8 +157,8 @@ def _consumption(item: Item) -> list[tuple[Any, Entry]]:
 
 
 def history_entries(record: models.Model) -> list[Entry]:
-    """Return the history of RECORD, an item, a lot or a delivery note,
-    newest record first.
+    """Return the history of RECORD, an article, an item, a batch, a
+    vessel or a delivery note, newest record first.
 
     The record that created it has no changes; each later record lists
     the fields, of those its page shows, whose values differ from the

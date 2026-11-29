@@ -23,6 +23,7 @@ urlpatterns = [
          name="chemical_detail"),
     path("chemicals/<str:key>/lots/<int:pk>/", views.chemical_lot_detail,
          name="chemical_lot_detail"),
+    path("articles/<str:key>/", views.article_page, name="article"),
     path("items/<int:pk>/", views.item_page, name="item"),
     path("items/<int:pk>/detail/", views.item_detail, name="item_detail"),
     path("items/<int:pk>/edit/", views.item_edit, name="item_edit"),

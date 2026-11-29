@@ -99,6 +99,9 @@ msgstr "Stoffklassen von Substanzen"
 msgid "Substance"
 msgstr "Substanz"
 
+msgid "Article page"
+msgstr "Artikelseite"
+
 msgid "Substances"
 msgstr "Substanzen"
 

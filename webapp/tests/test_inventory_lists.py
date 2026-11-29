@@ -11,7 +11,7 @@ from . import field_value, frozen, make_substance, page, table
 from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
-                                OPEN_DELIVERIES, SUBSTANCE_PAGE, VESSELS,
+                                OPEN_DELIVERIES, VESSELS,
                                 InventoryCase,
                                 batch_url, delivery_line, has_amount,
                                 has_number, historical_line, item_url,
@@ -21,7 +21,7 @@ from .journal_support import entry_of, make_notebook
 from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
                                  must_pane, pane_head, pane_widgets,
                                  projected_marks, record_tables, row_for,
-                                 strong_columns)
+                                 strong_columns, texts_of_links)
 
 COLUMNS_DE = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
               "Ø Jahr", "Abgegeben", "Reichweite", "Fach", "Box",
@@ -82,9 +82,8 @@ class ItemColumnTests(ListCase):
         link = row["Artikelnr."].find("a")
         self.assertEqual(link.text(), "CH-0012")
         self.assertEqual(link.get("href"), item_url(item))
-        self.assertEqual([a.get("href") for a in row["Name"].find_all("a")
-                          if SUBSTANCE_PAGE.search(a.get("href", ""))],
-                         ["/lab/registry/substances/cinnamic-acid/"])
+        self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
+                         ["/lab/inventory/articles/cinnamic-acid/"])
         self.assertFalse([a for a in row["Name"].find_all("a")
                           if COMPOUND_PAGE.match(a.get("href", ""))])
         self.assertIn("Zimtsäure", row["Name"].text())
@@ -145,13 +144,31 @@ class ItemColumnTests(ListCase):
         self.assertEqual(row["Mean per year"].text(), "18.0")
         self.assertEqual(row["Coverage"].text(), "0.7")
 
-    def test_an_item_outside_the_collection_links_its_substance(
+    def test_an_item_outside_the_collection_links_its_article(
             self) -> None:
         self.item("X-9999", name="Neu")
         row = self.rows()[0]
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/lab/registry/substances/x-9999/"])
+                         ["/lab/inventory/articles/x-9999/"])
         self.assertIn("Neu", row["Name"].text())
+
+    def test_every_name_links_its_article_page(self) -> None:
+        """Scenario: Items without an article number last."""
+        from inventory.models import Item
+        self.item("CH-0012")
+        self.item("CH-0001")
+        for name in ("Neuverbindung 9", "Brücke 3"):
+            self.item(None, name)
+        _, rows = table(self.listing())
+        self.assertEqual(len(rows), 4)
+        found = [[a.get("href") for a in row["Name"].find_all("a")]
+                 for row in rows]
+        for hrefs in found:
+            self.assertEqual(len(hrefs), 1)
+        self.assertEqual(
+            sorted(hrefs[0] for hrefs in found),
+            sorted(f"/lab/inventory/articles/{item.article.substance.key}/"
+                   for item in Item.objects.all()))
 
 
 class ItemOrderTests(ListCase):
@@ -285,17 +302,17 @@ class ItemListFurnishingTests(ListCase):
     def test_the_count_is_above_the_table(self) -> None:
         for number in range(7):
             self.item(f"C-{number}")
-        self.assertEqual(self.summary(self.listing()), "7 von 7 Artikeln")
+        self.assertEqual(self.summary(self.listing()), "7 von 7 Gebinden")
 
     def test_the_count_follows_the_filter(self) -> None:
         for number in range(7):
             self.item(f"C-{number}", category="Eins" if number < 3 else "")
         self.assertEqual(self.summary(self.listing("?category=Eins")),
-                         "3 von 7 Artikeln")
+                         "3 von 7 Gebinden")
 
     def test_one_item(self) -> None:
         self.item("C-1")
-        self.assertEqual(self.summary(self.listing()), "1 von 1 Artikel")
+        self.assertEqual(self.summary(self.listing()), "1 von 1 Gebinde")
 
     def test_the_stock_menu_names_the_levels_above_the_table(self) -> None:
         self.item("C-1")
@@ -313,13 +330,19 @@ class ItemListFurnishingTests(ListCase):
         self.assertIsNone(self.listing().find("a", href=NEW_ITEM))
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_ITEM)
-        self.assertEqual([a.text() for a in links], ["Neuer Artikel"])
+        self.assertEqual([a.text() for a in links], ["Neues Gebinde"])
 
     def test_english_link(self) -> None:
         accept(language="en")
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_ITEM)
         self.assertEqual([a.text() for a in links], ["New item"])
+
+    def test_the_details_link_the_item_page(self) -> None:
+        item = self.item()
+        detail = self.listing().find("aside", id="item-detail")
+        self.assertEqual(texts_of_links(detail)["Gebindeseite öffnen"],
+                         f"/lab/inventory/items/{item.pk}/")
 
     def test_the_inventory_redirects_to_the_list(self) -> None:
         done = self.client.get("/lab/inventory/")

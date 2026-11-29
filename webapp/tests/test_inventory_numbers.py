@@ -12,7 +12,7 @@ from . import (datalist, field_value, make_article, make_item, make_substance,
                make_user, make_vessel, page, table)
 from .collection_support import accept
 from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
-                                NEW_NOTE, SUBSTANCE_PAGE, FormCase,
+                                NEW_NOTE, FormCase,
                                 InventoryCase, fresh, has_amount,
                                 has_number, historical_line, item_data,
                                 item_url, note_data, snapshot)
@@ -256,14 +256,16 @@ class ListTests(InventoryCase):
         self.assertEqual([row[header[0]].text() for row in rows][2:],
                          ["", ""])
         for row, item in zip(rows[2:], (early, late)):
-            self.assertEqual(row[header[1]].find("a").get("href"),
-                             item_url(item))
+            self.assertEqual(
+                [a.get("href") for a in row[header[1]].find_all("a")],
+                ["/lab/inventory/articles/"
+                 f"{item.article.substance.key}/"])
 
-    def test_a_numbered_name_links_its_substance(self) -> None:
+    def test_a_numbered_name_links_its_article(self) -> None:
         self.item("CH-0012", "Zimtsäure")
         header, rows = table(page(self.client.get(LIST)))
-        self.assertRegex(rows[0][header[1]].find("a").get("href"),
-                         SUBSTANCE_PAGE)
+        self.assertEqual(rows[0][header[1]].find("a").get("href"),
+                         "/lab/inventory/articles/cinnamic-acid/")
 
     def test_the_search_finds_them_by_name(self) -> None:
         numberless(self.kl, "Neuverbindung 9")

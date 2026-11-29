@@ -208,6 +208,37 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(second["Bestand"].text(), "1 Gebinde")
         self.assertNotIn("Keine", found.text())
 
+    def article_links(self, title: str, key: str = "cinnamic-acid",
+                      ) -> list[Element]:
+        return [a for a in self.widget_of(title, key).find_all("a")
+                if a.get("href", "").startswith("/lab/inventory/articles/")]
+
+    def test_the_containers_link_the_article_page(self) -> None:
+        make_item(self.kl, "CH-0012", size="10", quantity=3,
+                  substance=self.records["cinnamic"])
+        links = self.article_links("Gebinde")
+        self.assertEqual([(a.text(), a.get("href")) for a in links],
+                         [("Artikelseite",
+                           "/lab/inventory/articles/cinnamic-acid/")])
+
+    def test_the_article_page_link_in_english(self) -> None:
+        accept(language="en")
+        make_item(self.kl, "CH-0012", size="10", quantity=3,
+                  substance=self.records["cinnamic"])
+        links = self.article_links("Containers")
+        self.assertEqual([(a.text(), a.get("href")) for a in links],
+                         [("Article page",
+                           "/lab/inventory/articles/cinnamic-acid/")])
+
+    def test_an_article_without_items_is_still_linked(self) -> None:
+        from . import make_article
+        make_article(self.records["cinnamic"], "CH-0012", user=self.kl)
+        self.assertEqual(len(self.article_links("Gebinde")), 1)
+
+    def test_a_substance_without_an_article_links_no_article_page(
+            self) -> None:
+        self.assertEqual(self.article_links("Gebinde", "acetophenone"), [])
+
     def test_the_count_is_the_number_of_rows(self) -> None:
         cinnamic = self.records["cinnamic"]
         make_item(self.kl, "CH-0012", size="10", quantity=3,

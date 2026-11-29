@@ -27,7 +27,7 @@ msgid "A delivery note needs at least one line."
 msgstr "Ein Lieferschein braucht mindestens eine Zeile."
 
 msgid "The item and batch are already in the note."
-msgstr "Artikel und Charge stehen schon auf dem Lieferschein."
+msgstr "Gebinde und Charge stehen schon auf dem Lieferschein."
 
 msgid "Choose the batch."
 msgstr "Bitte die Charge wählen."
@@ -109,10 +109,10 @@ msgid "entered later – stock unchanged"
 msgstr "nachgetragen – Bestand bleibt unverändert"
 
 msgid "Item"
-msgstr "Artikel"
+msgstr "Gebinde"
 
 msgid "Item %(row)s"
-msgstr "Artikel %(row)s"
+msgstr "Gebinde %(row)s"
 
 msgid "Count"
 msgstr "Anzahl"
@@ -124,7 +124,7 @@ msgid "Batch %(row)s"
 msgstr "Charge %(row)s"
 
 msgid "Choose an item."
-msgstr "Bitte einen Artikel wählen."
+msgstr "Bitte ein Gebinde wählen."
 
 msgid "Choose a batch."
 msgstr "Bitte eine Charge wählen."
@@ -188,10 +188,10 @@ msgid "Stock"
 msgstr "Bestand"
 
 msgid "item"
-msgstr "Artikel"
+msgstr "Gebinde"
 
 msgid "items"
-msgstr "Artikel"
+msgstr "Gebinde"
 
 msgid "Entered later"
 msgstr "Nachgetragen"
@@ -327,7 +327,7 @@ msgid "Consumption Q%(quarter)s %(year)s"
 msgstr "Verbrauch Q%(quarter)s %(year)s"
 
 msgid "New item"
-msgstr "Neuer Artikel"
+msgstr "Neues Gebinde"
 
 msgid "All"
 msgstr "Alle"
@@ -340,8 +340,8 @@ msgstr "Filtern"
 
 msgid "%(count)s item"
 msgid_plural "%(count)s items"
-msgstr[0] "%(count)s Artikel"
-msgstr[1] "%(count)s Artikel"
+msgstr[0] "%(count)s Gebinde"
+msgstr[1] "%(count)s Gebinde"
 
 msgid "Container"
 msgstr "Gebinde"
@@ -466,13 +466,13 @@ msgid "Movement"
 msgstr "Buchung"
 
 msgid "Items"
-msgstr "Artikel"
+msgstr "Gebinde"
 
 msgid "Item %(item)s created."
-msgstr "Artikel %(item)s angelegt."
+msgstr "Gebinde %(item)s angelegt."
 
 msgid "Item %(item)s saved."
-msgstr "Artikel %(item)s gespeichert."
+msgstr "Gebinde %(item)s gespeichert."
 
 msgid "Edit %(item)s"
 msgstr "%(item)s bearbeiten"
@@ -523,7 +523,7 @@ msgid "Enter the item's article number before its first delivery."
 msgstr "Vor der ersten Abgabe die Artikelnummer eintragen."
 
 msgid "An item without an article number has never been delivered."
-msgstr "Ein Artikel ohne Artikelnummer wurde noch nie abgegeben."
+msgstr "Ein Gebinde ohne Artikelnummer wurde noch nie abgegeben."
 
 msgctxt "level"
 msgid "sufficient"
@@ -569,13 +569,13 @@ msgid "new"
 msgstr "neu"
 
 msgid "The day the item entered the end-product stock; left empty, the opening count sets it when it is above zero."
-msgstr "Der Tag, an dem der Artikel in den Endproduktbestand kam; bleibt es leer, setzt ihn der Anfangsbestand, wenn er über null liegt."
+msgstr "Der Tag, an dem das Gebinde in den Endproduktbestand kam; bleibt es leer, setzt ihn der Anfangsbestand, wenn er über null liegt."
 
 msgid "A size not needed or being discontinued is dormant: planning leaves it out."
 msgstr "Eine nicht benötigte oder auslaufende Größe ruht: Die Planung lässt sie aus."
 
 msgid "The day the item entered the end-product stock; it is new in that calendar year."
-msgstr "Der Tag, an dem der Artikel in den Endproduktbestand kam; in diesem Kalenderjahr ist er neu."
+msgstr "Der Tag, an dem das Gebinde in den Endproduktbestand kam; in diesem Kalenderjahr ist es neu."
 
 msgid "The quarter has not begun yet."
 msgstr "Das Quartal hat noch nicht begonnen."
@@ -630,7 +630,7 @@ msgid "All stock statuses"
 msgstr "Alle Bestandsstatus"
 
 msgid "Search items"
-msgstr "Artikel suchen"
+msgstr "Gebinde suchen"
 
 msgid "Name or article number"
 msgstr "Name oder Artikelnummer"
@@ -643,8 +643,8 @@ msgstr "Bestandsstatus"
 
 msgid "%(shown)s of %(total)s item"
 msgid_plural "%(shown)s of %(total)s items"
-msgstr[0] "%(shown)s von %(total)s Artikel"
-msgstr[1] "%(shown)s von %(total)s Artikeln"
+msgstr[0] "%(shown)s von %(total)s Gebinde"
+msgstr[1] "%(shown)s von %(total)s Gebinden"
 
 msgctxt "item list"
 msgid "View"
@@ -661,7 +661,7 @@ msgid "<strong>Stock:</strong> colours and meanings in the filter “Stock statu
 msgstr "<strong>Bestand:</strong> Farben und Bedeutungen im Filter „Bestandsstatus“."
 
 msgid "<strong>Details</strong> shows the chosen item's details with the table."
-msgstr "<strong>Details</strong> zeigt die Details des gewählten Artikels mit der Tabelle."
+msgstr "<strong>Details</strong> zeigt die Details des gewählten Gebindes mit der Tabelle."
 
 msgid "not recorded"
 msgstr "nicht hinterlegt"
@@ -682,10 +682,10 @@ msgid "Batch details"
 msgstr "Chargendaten"
 
 msgid "Open item page"
-msgstr "Artikelseite öffnen"
+msgstr "Gebindeseite öffnen"
 
 msgid "No item is chosen."
-msgstr "Kein Artikel gewählt."
+msgstr "Kein Gebinde gewählt."
 
 msgid "%(year)s to %(day)s"
 msgstr "%(year)s bis %(day)s"
@@ -952,7 +952,7 @@ msgid "Used-up vessels too"
 msgstr "Auch aufgebrauchte"
 
 msgid "Item, task or vessel"
-msgstr "Artikel, Aufgabe oder Gefäß"
+msgstr "Gebinde, Aufgabe oder Gefäß"
 
 #, python-format
 msgid "Batch %(batch)s recorded."
@@ -1034,7 +1034,7 @@ msgid "Change"
 msgstr "Änderung"
 
 msgid "Item data"
-msgstr "Artikeldaten"
+msgstr "Gebindedaten"
 
 #, python-format
 msgid "%(count)s batch"
@@ -1218,7 +1218,7 @@ msgid "Enter at least one delivery."
 msgstr "Mindestens eine Abgabe eingeben."
 
 msgid "The item and batch are already in the booking."
-msgstr "Artikel und Charge sind bereits in der Buchung enthalten."
+msgstr "Gebinde und Charge sind bereits in der Buchung enthalten."
 
 msgid "Select at least one open delivery."
 msgstr "Mindestens eine offene Abgabe auswählen."

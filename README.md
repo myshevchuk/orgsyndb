@@ -556,7 +556,7 @@ The lab's main lists open with a menu band. The selected tab in the top
 row names the current list. Each tab shows how many rows its list opens
 with by default. To the right, the summary gives counts based on your
 filters. When you sign in, use the action buttons there, such as
-**New item** (**Neuer Artikel**), **New batch** (**Neue Charge**) or
+**New item** (**Neues Gebinde**), **New batch** (**Neue Charge**) or
 **New substance** (**Neue Substanz**), to add records.
 
 The row below holds the list search where available, the filters and the
@@ -2345,7 +2345,7 @@ Four figures head the page, above the stock bar:
 a forecast, smallest slack first, in the same order as planning's
 **All articles** view. Each row shows the article number, name, priority,
 latest start and a planned or running task when one exists. The article
-number opens its first item in the item list's order. The task number
+number opens the article's page. The task number
 opens the task; its state and any **verspätet** (**late**) mark appear
 beside it. Running tasks come before planned tasks, then task number
 decides which one appears. **Zur Planung** (**To planning**) opens the
@@ -2358,17 +2358,18 @@ for the same month a year before. Each bar shows its container count
 above it, unless the count is 0, and a legend names the two colours.
 Hover over a bar for its month, year and container count.
 
-**Meistgefragt &lt;year&gt;** (**Most requested in &lt;year&gt;**) lists up to
-five articles with the most containers delivered this year, with names
-and counts. **Empfänger &lt;year&gt;** (**Recipients in &lt;year&gt;**) lists
-up to five recipients by the same measure. It uses the recipient of
-each delivery and skips deliveries without one. In both lists a bar
-beside each count shows its share of the list's largest count.
-**Letzte Lieferscheine** (**Latest delivery notes**) shows the first five
-notes in the delivery list, with number, date, recipient and container
-count. Follow the number to open a note. A note without a number uses
-its ID prefixed with `#` as the link. A note without a recipient shows
-`–` for it. Empty lists show **Keine Abgaben.** (**No deliveries.**).
+**Meistgefragt &lt;year&gt;** (**Most requested in &lt;year&gt;**) lists
+up to five articles with the most containers delivered this year, with
+names and counts; each article number opens the article's page.
+**Empfänger &lt;year&gt;** (**Recipients in &lt;year&gt;**) lists up to
+five recipients by the same measure. It uses the recipient of each
+delivery and skips deliveries without one. In both lists a bar beside
+each count shows its share of the list's largest count. **Letzte
+Lieferscheine** (**Latest delivery notes**) shows the first five notes
+in the delivery list, with number, date, recipient and container count.
+Follow the number to open a note. A note without a number uses its ID
+prefixed with `#` as the link. A note without a recipient shows `–` for
+it. Empty lists show **Keine Abgaben.** (**No deliveries.**).
 
 The yearly delivery figure, monthly chart and rankings count containers
 on the day you delivered them, including deliveries that are still open.
@@ -2396,33 +2397,34 @@ read the registry without signing in; creating or editing a record
 requires a signed-in account.
 
 Search by key, English or German name, short name or CAS number, the
-chemical registry identifier. To narrow the list, choose an
-**Inventory group** (**Bestandsgruppe**) or a **Chemical class**
-(**Stoffklasse**); each choice also takes the terms filed under it. The
-list shows substances in name order, with their short name, inventory
-group, chemical classes, formula and molar mass. The key and article
-number appear in the details and on the substance's page.
-Open a substance's name to see its full record, its structure image when
-it has a molfile, containers, batches and tasks. **Chargen** (**Batches**)
-lists batches newest first, links to their records and shows the amount
-in their open vessels by unit. **Copy** (**Kopieren**) beside the SMILES
-string copies it. When the collection's procedures involve the
-substance, the page also lists
-them: **Made by** (**Hergestellt nach**), the procedures and
-general-procedure entries that make it, each with its yield and status;
-**Used in** (**Verwendet in**), the procedures that start from it;
-**Sequences** (**Synthesewege**), the sequences whose target it is; and
-**Routes** (**Herstellungswege**), the ways to make it from the
-collection's procedures, each step with the substances it starts from.
-The procedure lists follow procedure ID, with general-procedure entries
-in entry order; **Used in** lists each procedure once. **Sequences** links
-titles in sequence ID order. These come from the latest accepted import,
-and procedures and sequences link to their pages on the site. These links
+chemical registry identifier. To narrow the list, choose an **Inventory
+group** (**Bestandsgruppe**) or a **Chemical class** (**Stoffklasse**);
+each choice also takes the terms filed under it. The list shows
+substances in name order, with their short name, inventory group,
+chemical classes, formula and molar mass. The key and article number
+appear in the details and on the substance's page. Open a substance's
+name to see its full record, its structure image when it has a molfile,
+containers, batches and tasks. **Artikelseite** (**Article page**)
+beside the containers opens the substance's article. **Chargen**
+(**Batches**) lists batches newest first, links to their records and
+shows the amount in their open vessels by unit. **Copy** (**Kopieren**)
+beside the SMILES string copies it. When the collection's procedures
+involve the substance, the page also lists them: **Made by**
+(**Hergestellt nach**), the procedures and general-procedure entries
+that make it, each with its yield and status; **Used in** (**Verwendet
+in**), the procedures that start from it; **Sequences**
+(**Synthesewege**), the sequences whose target it is; and **Routes**
+(**Herstellungswege**), the ways to make it from the collection's
+procedures, each step with the substances it starts from. The procedure
+lists follow procedure ID, with general-procedure entries in entry
+order; **Used in** lists each procedure once. **Sequences** links titles
+in sequence ID order. These come from the latest accepted import, and
+procedures and sequences link to their pages on the site. These links
 assume the site serves that import’s release. After a lost response to a
-manifest, or for the demo data set’s own import before the builder’s first
-build, they can lead to pages the site does not serve yet. The lab draws
-the route tree from imported procedures, excluding withdrawn procedures
-and entries.
+manifest, or for the demo data set’s own import before the builder’s
+first build, they can lead to pages the site does not serve yet. The lab
+draws the route tree from imported procedures, excluding withdrawn
+procedures and entries.
 
 Read **Routes** as nested lists: steps under a substance are alternatives;
 all starting materials under a step are required. Starting materials link
@@ -2802,7 +2804,7 @@ and the article's number and category. An item's stock is the sum of
 its **shares**, the counts for each batch that has held its containers
 and the count for containers of unknown batch.
 
-On **Gebinde**, choose **Neuer Artikel** (**New item**) at the top right.
+On **Gebinde**, choose **Neues Gebinde** (**New item**) at the top right.
 In **Substance**, enter a key from the [substance registry](#substance-registry).
 Suggestions show every key with its name. Create a missing substance in
 the registry first.
@@ -2901,8 +2903,21 @@ each unit, for example `150 mg`.
 In either view, select an item with a plain click on its row, away from
 links and the check box. When focus is in the table, press ↑ or ↓ to
 select the previous or next row. A click on a link follows it in either
-view. The article number opens the item page, as does the name of an
-unnumbered item. Use the row's check box to select it for a delivery note.
+view. The article number opens the item page, and the name opens the
+article's page, for unnumbered items too. Use the row's check box to
+select it for a delivery note.
+
+An article's page, `/lab/inventory/articles/<key>/` with the key of its
+substance, gathers all of the article's container sizes. **Gebinde**
+(**Containers**) lists the sizes in use first, then those set aside with
+their status, each with its stock and level, its consumption and its
+runway on hand, and links to the size's item page. **Prognose**
+(**Forecast**) shows the article's planning figures, **Bulk** the open
+vessels of its substance, **Aufgaben** (**Tasks**) the tasks that make
+it, running and planned ones first, and **Änderungen** (**History**)
+changes to its article number and category. An item page's back link
+leads to its article's page, and the article page's back link to
+**Gebinde** with its first size selected.
 
 Selecting a row loads that item's details in either view. While they
 load, the pane dims and its links are unavailable. When the details
@@ -2918,7 +2933,7 @@ recipient's own view.
 
 The pane's header shows the item's name, article number when present,
 container size and category when set. It marks new items with **neu**
-(**new**) and shows the status of items set aside. Choose **Artikelseite
+(**new**) and shows the status of items set aside. Choose **Gebindeseite
 öffnen** (**Open item page**) to read the full item page, including its
 quarterly mean and stock movements.
 
@@ -2966,19 +2981,19 @@ list exactly those items, keeping the other filters and order. Choose
 **Alle Bestandsstatus** (**All stock statuses**) to include every level.
 The button shows the chosen level, or **Alle** (**All**), and its count.
 
-To narrow the list, use the second row of the menu band.
-The **Artikel suchen** (**Search items**) field shows **Name oder Artikelnummer**
+To narrow the list, use the second row of the menu band. The **Gebinde
+suchen** (**Search items**) field shows **Name oder Artikelnummer**
 (**Name or article number**) when empty. It finds text anywhere in the
 article number, category, note or the substance's key, English or German
-name and short name, regardless of case. Press Enter to search.
-The filters beside it are **Kategorie** (**Category**), **Bestandsstatus**
-(**Stock status**), **Gebinde** (**Container**) and **Fach** (**Compartment**).
-**Kategorie** offers **Alle Kategorien** (**All categories**) or one
-category in use. **Gebinde** and **Fach** each offer **Alle** (**All**) or
-one value in use. Choose a value to match it exactly. Container choices
-show size and unit. Compartments are ordered with `2` before `10`.
-With JavaScript, choices apply as soon as they change. Consumption,
-coverage and bulk have no filter.
+name and short name, regardless of case. Press Enter to search. The
+filters beside it are **Kategorie** (**Category**), **Bestandsstatus**
+(**Stock status**), **Gebinde** (**Container**) and **Fach**
+(**Compartment**). **Kategorie** offers **Alle Kategorien** (**All
+categories**) or one category in use. **Gebinde** and **Fach** each
+offer **Alle** (**All**) or one value in use. Choose a value to match it
+exactly. Container choices show size and unit. Compartments are ordered
+with `2` before `10`. With JavaScript, choices apply as soon as they
+change. Consumption, coverage and bulk have no filter.
 
 The summary at the top right shows how many items match out of the whole
 inventory and how the list is sorted. While any filter is in force,
@@ -3281,22 +3296,23 @@ containers left. A positive entered consumption value, a delivery or a
 line on a historical note can count as use.
 
 The item page's **Prognose** (**Forecast**) section shows how demand is
-estimated and how many days the filled containers last at the chosen
-certainty, its runway on hand. It also shows the article's usable bulk,
-combined runway for all sizes, synthesis time with its basis, slack,
-latest start and priority. Figures estimated from quarterly totals are
-marked **grob** (**rough**). A dormant item shows **Ruhend, keine
-Prognose.** (**Dormant, no forecast.**). Without demand, it shows
+estimated, how many days the filled containers last at the chosen
+certainty, its runway on hand, and the delivery rhythm. The article's
+page shows the figures that concern all sizes together: the last
+delivery, usable bulk, combined runway, synthesis time with its basis,
+slack, latest start and priority. Figures estimated from quarterly
+totals are marked **grob** (**rough**). A dormant item shows **Ruhend,
+keine Prognose.** (**Dormant, no forecast.**). Without demand, it shows
 **Kein Verbrauch, keine Prognose.** (**No consumption, no forecast.**).
 
-The forecast gives the amount a new synthesis must yield to cover its
-synthesis time, the delivery buffer and the target coverage, beyond the
-containers and usable bulk already available. The delivery rhythm counts
-orders. For each item, deliveries on the same day to the same recipient
-form one order, with counts added across batches. Own-use deliveries
-form one order per day for each item. Each historical note forms one
-order per item, dated as the note. Reversed deliveries and reversed
-historical notes are excluded.
+The article's forecast gives the amount a new synthesis must yield to
+cover its synthesis time, the delivery buffer and the target coverage,
+beyond the containers and usable bulk already available. The delivery
+rhythm counts orders. For each item, deliveries on the same day to the
+same recipient form one order, with counts added across batches. Own-use
+deliveries form one order per day for each item. Each historical note
+forms one order per item, dated as the note. Reversed deliveries and
+reversed historical notes are excluded.
 
 **Letzte Lieferung** (**Last delivery**) shows the date of the latest
 order. The forecast also shows the number of orders in the past 365
@@ -3420,7 +3436,8 @@ record a correction.
 To find a vessel for filling, choose **Bulk** under **Endprodukte**.
 The list includes every open vessel of a substance with an article,
 including flasks and bought stock. In **Tabelle** (**Table**), each
-row identifies the article, vessel and batch and shows the source,
+row identifies the article, linking to its page, the vessel and batch
+and shows the source,
 amount, location and batch date. A flask shows **Kolben** (**Flask**)
 under **Ort** (**Location**).
 Search by name, article number or batch, or filter by **Ort**,
@@ -3508,14 +3525,14 @@ The planning list shows articles with a forecast whose priority is high
 or medium, or for which an action is due. Choose **All articles**
 (`/lab/planning/?all=1`) to see every article with a forecast. Rows are
 ordered by slack, smallest first, then by article number. Each row shows
-the article number and name, with stock, level and runway on hand for
-each container size. Container sizes link to their item pages. The row
-also shows demand per year, the last delivery and usable bulk in the
-**Bulk** column. It gives the article's runway, synthesis time, latest
-start, priority, tasks and actions. Planned and running tasks link
-to their task pages and show their expected end, with **verspätet**
-(**late**) when their slack is below zero. The line above the table shows
-the parameters in force.
+the article number and name, the name opening the article's page, with
+stock, level and runway on hand for each container size. Container sizes
+link to their item pages. The row also shows demand per year, the last
+delivery and usable bulk in the **Bulk** column. It gives the article's
+runway, synthesis time, latest start, priority, tasks and actions.
+Planned and running tasks link to their task pages and show their
+expected end, with **verspätet** (**late**) when their slack is below
+zero. The line above the table shows the parameters in force.
 
 Actions are not records that anyone enters. Planning works them out
 from stock, open vessels and tasks each time the list loads, and an

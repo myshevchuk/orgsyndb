@@ -313,22 +313,29 @@ class PageCase(PlanningCase):
         return widget(self.get(item_url(item), signed_in), "Prognose",
                       "Forecast")
 
+    def article_prognosis(self, article: str = "nv-1",
+                          signed_in: bool = False):
+        """The forecast widget of the page of the article of the
+        substance ``article``."""
+        return widget(self.get(f"/lab/inventory/articles/{article}/",
+                               signed_in), "Prognose", "Forecast")
+
 
 class ForecastPageTests(PageCase):
+    """The item page's forecast: the item's own figures."""
 
     def test_forecast_figures(self) -> None:
         """Scenario: Forecast figures."""
         item = self.planned_item("NV-1", quantity=10)
-        found = self.prognosis(item)
-        text = found.text()
+        text = self.prognosis(item).text()
+        self.assertTrue(has_number(text, "9"), text)
         self.assertTrue(has_days(text, 60), text)
-        self.assertTrue(has_days(text, 21), text)
-        self.assertIn("Vorgabe", text)
-        self.assertTrue(has_days(text, 11), text)
-        self.assertTrue(has_date(text, date(2026, 11, 15)), text)
-        self.assertIn("hoch", text)
-        self.assertTrue(has_amount(text, "42", "mg"), text)
-        self.assertGreaterEqual(rough_marks(text), 5, text)
+        self.assertGreaterEqual(rough_marks(text), 2, text)
+        for shown in ("Spielraum", "Spätester Start", "Priorität"):
+            with self.subTest(shown=shown):
+                self.assertNotIn(shown, text)
+        self.assertFalse(has_days(text, 21), text)
+        self.assertFalse(has_date(text, date(2026, 11, 15)), text)
 
     def test_the_forecast_is_public(self) -> None:
         item = self.planned_item("NV-1", quantity=10)
@@ -355,44 +362,13 @@ class ForecastPageTests(PageCase):
         self.assertTrue(has_number(text, "59"), text)
         self.assertEqual(rough_marks(text), 0, text)
 
-    def test_the_basis_of_the_synthesis_time(self) -> None:
-        item = self.planned_item("NV-1", quantity=10)
-        for days in (30, 35, 40):
-            self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
-        text = self.prognosis(item).text()
-        self.assertTrue(has_days(text, 40), text)
-        self.assertIn("längste der letzten 3 Synthesen", text)
-        self.assertNotIn("Vorgabe", text)
-
     def test_the_english_page(self) -> None:
         accept(language="en")
         item = self.planned_item("NV-1", quantity=10)
         text = self.prognosis(item).text()
         self.assertTrue(has_days(text, 60), text)
-        self.assertIn("default", text)
-        self.assertGreaterEqual(rough_marks(text), 5, text)
-        self.assertTrue(has_date(text, date(2026, 11, 15)), text)
-        for days in (30, 35, 40):
-            self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
-        self.assertIn("longest of the last 3 syntheses",
-                      self.prognosis(item).text())
-
-    def test_the_article_of_two_sizes(self) -> None:
-        small = self.planned_item("NV-2", size="10", quantity=0)
-        large = self.item("NV-2", "NV-2", "20", "mg", 0)
-        for year, quarter in WINDOW:
-            self.enter(large, year, quarter, 9)
-        self.vessel("NV-2", "mg", "360")
-        for item in (small, large):
-            with self.subTest(item=item.size):
-                text = self.prognosis(item).text()
-                self.assertTrue(has_days(text, 62), text)
-                self.assertTrue(has_days(text, 13), text)
-                self.assertTrue(has_amount(text, "340", "mg"), text)
-                self.assertTrue(has_amount(text, "1280", "mg")
-                                or has_amount(text, "1.280", "mg"), text)
-                self.assertTrue(
-                    has_date(text, TODAY + timedelta(days=13)), text)
+        self.assertGreaterEqual(rough_marks(text), 2, text)
+        self.assertNotIn("Slack", text)
 
     def test_the_runway_on_hand_is_that_of_the_item(self) -> None:
         small = self.planned_item("NV-1", size="1", quantity=10)
@@ -402,36 +378,11 @@ class ForecastPageTests(PageCase):
         self.assertTrue(has_days(self.prognosis(small).text(), 60))
         self.assertTrue(has_days(self.prognosis(large).text(), 140))
 
-    def test_micromoles_and_milligrams(self) -> None:
-        item = self.planned_item("CH-0012", size="10", unit="umol",
-                                 quantity=5)
-        self.vessel("CH-0012", "mg", "20")
-        text = self.prognosis(item).text()
-        self.assertTrue(has_amount(text, "346", MICRO + "mol"), text)
-        self.assertTrue(has_amount(text, "52", "mg"), text)
-
-    def test_an_item_that_does_not_convert_shows_containers(self) -> None:
-        self.planned_item("NV-6", size="5", unit="mg", quantity=10)
-        micro = self.planned_item("NV-6", size="1", unit="umol",
-                                  quantity=10)
-        text = self.prognosis(micro).text()
-        self.assertTrue(has_number(text, "44"), text)
-        self.assertTrue(has_amount(text, "220", "mg"), text)
-
-    def test_each_figure_names_its_parameters(self) -> None:
+    def test_the_runway_on_hand_names_the_certainty(self) -> None:
         item = self.planned_item("NV-1", quantity=10)
-        self.parameters(certainty=0.9, buffer_days=33, target_days=222)
-        text = self.prognosis(item).text()
-        self.assertRegex(text, r"(?<![\d,.])(?:0,9|90)(?!\d)")
-        self.assertTrue(has_number(text, "33"), text)
-        self.assertTrue(has_number(text, "222"), text)
-
-    def test_the_default_parameters_are_named_too(self) -> None:
-        item = self.planned_item("NV-1", quantity=10)
-        text = self.prognosis(item).text()
-        self.assertRegex(text, r"(?<![\d,.])(?:0,95|95)(?!\d)")
-        self.assertTrue(has_number(text, "28"), text)
-        self.assertTrue(has_number(text, "365"), text)
+        self.parameters(certainty=0.9)
+        self.assertRegex(self.prognosis(item).text(),
+                         r"(?<![\d,.])(?:0,9|90)(?!\d)")
 
     def test_an_item_without_demand(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
@@ -454,6 +405,108 @@ class ForecastPageTests(PageCase):
         item = self.planned_item("NV-1", quantity=10)
         root = self.get(item_url(item))
         headings = [h.text() for h in root.find_all(("h1", "h2", "h3"))]
+        self.assertIn("Prognose", headings)
+
+
+class ArticleForecastPageTests(PageCase):
+    """The article page's forecast (production-planning: Article
+    forecast)."""
+
+    def test_article_figures(self) -> None:
+        """Scenario: Article figures."""
+        self.planned_item("NV-1", quantity=10)
+        text = self.article_prognosis().text()
+        self.assertTrue(has_days(text, 60), text)
+        self.assertTrue(has_days(text, 21), text)
+        self.assertIn("Vorgabe", text)
+        self.assertTrue(has_days(text, 11), text)
+        self.assertTrue(has_date(text, date(2026, 11, 15)), text)
+        self.assertIn("hoch", text)
+        self.assertTrue(has_amount(text, "42", "mg"), text)
+        self.assertGreaterEqual(rough_marks(text), 5, text)
+
+    def test_the_basis_of_the_synthesis_time(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        for days in (30, 35, 40):
+            self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
+        text = self.article_prognosis().text()
+        self.assertTrue(has_days(text, 40), text)
+        self.assertIn("längste der letzten 3 Synthesen", text)
+        self.assertNotIn("Vorgabe", text)
+
+    def test_the_english_page(self) -> None:
+        accept(language="en")
+        self.planned_item("NV-1", quantity=10)
+        text = self.article_prognosis().text()
+        self.assertTrue(has_days(text, 60), text)
+        self.assertIn("default", text)
+        self.assertGreaterEqual(rough_marks(text), 5, text)
+        self.assertTrue(has_date(text, date(2026, 11, 15)), text)
+        for days in (30, 35, 40):
+            self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
+        self.assertIn("longest of the last 3 syntheses",
+                      self.article_prognosis().text())
+
+    def test_the_article_of_two_sizes_has_one_forecast(self) -> None:
+        self.planned_item("NV-2", size="10", quantity=0)
+        large = self.item("NV-2", "NV-2", "20", "mg", 0)
+        for year, quarter in WINDOW:
+            self.enter(large, year, quarter, 9)
+        self.vessel("NV-2", "mg", "360")
+        text = self.article_prognosis("nv-2").text()
+        self.assertTrue(has_days(text, 62), text)
+        self.assertTrue(has_days(text, 13), text)
+        self.assertTrue(has_amount(text, "340", "mg"), text)
+        self.assertTrue(has_amount(text, "1280", "mg")
+                        or has_amount(text, "1.280", "mg"), text)
+        self.assertTrue(has_date(text, TODAY + timedelta(days=13)), text)
+
+    def test_micromoles_and_milligrams(self) -> None:
+        self.planned_item("CH-0012", size="10", unit="umol", quantity=5)
+        self.vessel("CH-0012", "mg", "20")
+        text = self.article_prognosis("cinnamic-acid").text()
+        self.assertTrue(has_amount(text, "346", MICRO + "mol"), text)
+        self.assertTrue(has_amount(text, "52", "mg"), text)
+
+    def test_an_item_that_does_not_convert_shows_containers(self) -> None:
+        self.planned_item("NV-6", size="5", unit="mg", quantity=10)
+        self.planned_item("NV-6", size="1", unit="umol", quantity=10)
+        text = self.article_prognosis("nv-6").text()
+        self.assertTrue(has_number(text, "44"), text)
+        self.assertTrue(has_amount(text, "220", "mg"), text)
+
+    def test_each_figure_names_its_parameters(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        self.parameters(certainty=0.9, buffer_days=33, target_days=222)
+        text = self.article_prognosis().text()
+        self.assertRegex(text, r"(?<![\d,.])(?:0,9|90)(?!\d)")
+        self.assertTrue(has_number(text, "33"), text)
+        self.assertTrue(has_number(text, "222"), text)
+
+    def test_the_default_parameters_are_named_too(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        text = self.article_prognosis().text()
+        self.assertRegex(text, r"(?<![\d,.])(?:0,95|95)(?!\d)")
+        self.assertTrue(has_number(text, "28"), text)
+        self.assertTrue(has_number(text, "365"), text)
+
+    def test_the_forecast_is_public(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        self.assertTrue(has_days(self.article_prognosis().text(), 60))
+        self.assertTrue(has_days(
+            self.article_prognosis(signed_in=True).text(), 60))
+
+    def test_an_article_without_demand(self) -> None:
+        self.item("NV-1", "NV-1", "1", "mg", 10)
+        text = self.article_prognosis().text()
+        self.assertIn(NO_FORECAST_DE, text)
+        self.assertNotIn("Tage", text)
+        self.assertEqual(rough_marks(text), 0)
+
+    def test_the_forecast_has_a_heading_of_its_own(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        root = self.get("/lab/inventory/articles/nv-1/")
+        headings = [h.text() for h in root.find_all(("h2", "h3"))]
         self.assertIn("Prognose", headings)
 
 

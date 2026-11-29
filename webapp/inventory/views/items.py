@@ -32,7 +32,7 @@ from inventory.models import (FACTOR, LEVEL_ORDER, Item, Level, Movement,
 from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
-                                    categories, consumption_url,
+                                    article_url, categories, consumption_url,
                                     end_products, form_page, in_use,
                                     item_form, item_url, open_vessels,
                                     render_form, saved)
@@ -536,7 +536,7 @@ def consumption_section(item: Item, today: date, links: bool,
 def item_page(request: HttpRequest, pk: int) -> HttpResponse:
     """Show the item PK with its figures, containers by batch, chart,
     movements, bulk, forecast and history; answer 404 for an unknown
-    ID.
+    ID. The back link leads to the item's article page.
 
     The containers by batch are the shares above zero: ``stocks`` those
     of a batch, and ``unknown`` the containers of unknown batch.
@@ -560,6 +560,7 @@ def item_page(request: HttpRequest, pk: int) -> HttpResponse:
             if stock.quantity]
     return render(request, "inventory/item_page.html", {
         "item": item,
+        "article_url": article_url(item.article),
         "today": today,
         "stocks": [stock for stock in held if stock.batch_id is not None],
         "unknown": sum(stock.quantity for stock in held

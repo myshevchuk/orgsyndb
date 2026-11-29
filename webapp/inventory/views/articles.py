@@ -1,0 +1,96 @@
+"""The article page: an article with its sizes, forecast, bulk, tasks and
+change history."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+
+from inventory.figures import Consumption, ConsumptionBatch
+from inventory.history import history_entries
+from inventory.models import Article, Item, Status
+from inventory.views.common import substance_vessels
+from planning.plan import Plan
+from tasks.models import State, Task
+
+
+@dataclass(frozen=True)
+class Size:
+    """An item of an article with its CONSUMPTION and its RUNWAY_ON_HAND,
+    the days its quantity lasts, None without demand."""
+
+    item: Item
+    consumption: Consumption
+    runway_on_hand: float | None
+
+
+@dataclass(frozen=True)
+class TaskRow:
+    """A task that matches an article, and whether it is LATE: planned
+    or running with a slack below zero."""
+
+    task: Task
+    late: bool
+
+
+def size_order(item: Item) -> tuple[bool, tuple[bool, Decimal]]:
+    """Return the place of ITEM among the sizes of its article: the
+    items whose status is active first, then the others, each group by
+    container size as ``Item.container_order`` gives it."""
+    return (item.status != Status.ACTIVE, item.container_order())
+
+
+def task_order(task: Task) -> tuple[int, bool, int, int]:
+    """Return the place of TASK among the tasks of an article: running
+    ones first, then planned ones, each by number, then the others by
+    end date, newest first and those without one last, then by
+    number."""
+    if task.state == State.RUNNING:
+        return (0, False, 0, task.serial)
+    if task.state == State.PLANNED:
+        return (1, False, 0, task.serial)
+    ended = task.ended
+    return (2, ended is None, -ended.toordinal() if ended else 0,
+            task.serial)
+
+
+def article_page(request: HttpRequest, key: str) -> HttpResponse:
+    """Show the article of the substance KEY with its sizes, forecast,
+    open vessels of its substance, matching tasks and change history;
+    answer 404 for a key that names no substance and for a substance
+    without an article.
+
+    The forecast is the one the planning list shows for the article,
+    none for an article without an article number. The back link leads
+    to the item list with the article's first size selected.
+    """
+    article = get_object_or_404(Article.objects.select_related("substance"),
+                                substance__key=key)
+    today = timezone.localdate()
+    items = sorted(Item.objects.with_substance().filter(article=article),
+                   key=size_order)
+    number = article.article_number
+    plan = None if number is None else Plan(today, article_number=number)
+    found = None if plan is None else plan.forecast(number)
+    batch = ConsumptionBatch.load(items)
+    entries = {} if found is None else {entry.item.pk: entry
+                                        for entry in found.items}
+    sizes = [Size(item, batch.consumption(item, today),
+                  entries[item.pk].runway_on_hand if item.pk in entries
+                  else None)
+             for item in items]
+    tasks = [TaskRow(task, plan is not None
+                     and (plan.task_slack(task) or 0) < 0)
+             for task in sorted(Task.objects.filter(
+                 substance=article.substance), key=task_order)]
+    return render(request, "inventory/article_page.html", {
+        "article": article,
+        "sizes": sizes,
+        "first": items[0] if items else None,
+        "found": found,
+        "vessels": substance_vessels(article.pk),
+        "tasks": tasks,
+        "history": history_entries(article),
+    })

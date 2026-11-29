@@ -1,0 +1,14 @@
+{% load i18n planning inventory %}{% translate "Forecast" as forecast_title %}<c-widget :title="forecast_title" flush>
+{% if found %}{% with settings=found.parameters %}<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Usable bulk" %}</th> <td><strong>{{ found.usable_bulk|amount }} {{ found.bulk_unit_label }}</strong> <span class="kv-sub">{% translate "each open vessel less the largest container size" %}</span></td></tr>
+<tr><th scope="row">{% translate "Runway" %}</th> <td><strong>{{ found.runway|days }}</strong>{{ found.rough|rough }} <span class="kv-sub">{% blocktranslate with certainty=found.certainty|percent %}at a certainty of {{ certainty }} for each size{% endblocktranslate %}</span></td></tr>
+<tr><th scope="row">{% translate "Synthesis time" %}</th> <td><strong>{{ found.synthesis_days|days }}</strong> <span class="kv-sub">{% include "planning/basis.html" %}</span></td></tr>
+<tr><th scope="row">{% translate "Slack" %}</th> <td><strong>{{ found.slack|days }}</strong>{{ found.rough|rough }} <span class="kv-sub">{% blocktranslate with buffer=settings.buffer_days|days %}runway less buffer ({{ buffer }}) and synthesis time{% endblocktranslate %}</span></td></tr>
+<tr><th scope="row">{% translate "Latest start" %}</th> <td><strong>{{ found.latest_start|default_if_none:"–" }}</strong>{{ found.rough|rough }}</td></tr>
+<tr><th scope="row">{% translate "Priority" %}</th> <td><strong>{{ found.priority_label }}</strong>{{ found.rough|rough }} <span class="kv-sub">{% blocktranslate with high=settings.high_days medium=settings.medium_days %}high below {{ high }} and medium below {{ medium }} days of slack{% endblocktranslate %}</span></td></tr>
+<tr><th scope="row">{% translate "New synthesis" %}</th> <td><strong>{% if found.yield_amount is not None %}{{ found.yield_amount|amount }} {{ found.bulk_unit_label }}{% if found.yield_mg is not None %} ({{ found.yield_mg }} mg){% endif %}{% endif %}{% for item, count in found.lacking_items %}{% if found.yield_amount is not None or not forloop.first %} · {% endif %}{{ count }} × {{ item.container }}{% endfor %}</strong>{{ found.rough|rough }} <span class="kv-sub">{% blocktranslate with days=found.yield_days|days synthesis=found.synthesis_days|days buffer=settings.buffer_days|days target=settings.target_days|days certainty=found.certainty|percent %}to last {{ days }} (synthesis time {{ synthesis }}, buffer {{ buffer }}, target {{ target }}) at a certainty of {{ certainty }} for each size, beyond the containers and the usable bulk{% endblocktranslate %}</span></td></tr>
+<tr><th scope="row">{% translate "Last delivery" %}</th> <td>{{ found.last_delivery|default_if_none:"–" }}</td></tr>
+</tbody></table>
+{% endwith %}{% else %}<p class="lab-empty">{% translate "No consumption, no forecast." %}</p>
+{% endif %}
+</c-widget>

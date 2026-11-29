@@ -167,9 +167,6 @@ msgstr "Reichweite des Bestands"
 msgid "%(runway)s for %(stock)s containers at a certainty of %(certainty)s"
 msgstr "%(runway)s für %(stock)s Gebinde bei einer Sicherheit von %(certainty)s"
 
-msgid "Article %(article)s"
-msgstr "Artikel %(article)s"
-
 msgid "Usable bulk"
 msgstr "Nutzbares Bulk"
 

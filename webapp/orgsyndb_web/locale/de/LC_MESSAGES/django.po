@@ -51,6 +51,9 @@ msgstr "Chargenseite öffnen"
 msgid "Open task page"
 msgstr "Aufgabenseite öffnen"
 
+msgid "Open article page"
+msgstr "Artikelseite öffnen"
+
 msgid "Open substance page"
 msgstr "Substanzseite öffnen"
 

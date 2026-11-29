@@ -13,6 +13,7 @@ from .inventory_support import (COMPOUND_PAGE, LIST, MICRO, NEW_ITEM,
                                 item_url, snapshot)
 
 SUBSTANCE = "/lab/registry/substances/cinnamic-acid/"
+ARTICLE = "/lab/inventory/articles/cinnamic-acid/"
 
 
 class FieldTests(InventoryCase):
@@ -186,21 +187,21 @@ class SubstanceThroughTheArticleTests(InventoryCase):
         self.assertTrue(links)
         self.assertIn("Zimtsäure", root.text())
 
-    def test_the_name_links_to_the_substance_in_the_list(self) -> None:
+    def test_the_name_links_to_the_article_in_the_list(self) -> None:
         self.item("CH-0012", "Zimtsäure")
         _, rows = table(page(self.client.get(LIST)))
         cell = rows[0]["Name"]
         self.assertEqual([a.get("href") for a in cell.find_all("a")],
-                         [SUBSTANCE])
+                         [ARTICLE])
         self.assertIn("Zimtsäure", cell.text())
 
-    def test_each_size_links_its_substance(self) -> None:
+    def test_each_size_links_its_article(self) -> None:
         self.item("CH-0012", size="10", unit="umol")
         self.item("CH-0012", size="50", unit="mg")
         _, rows = table(page(self.client.get(LIST)))
         hrefs = [a.get("href") for row in rows
                  for a in row["Name"].find_all("a")]
-        self.assertEqual(hrefs, [SUBSTANCE] * 2)
+        self.assertEqual(hrefs, [ARTICLE] * 2)
 
     def test_the_site_page_is_linked_from_the_substance_alone(self) -> None:
         item = self.item("CH-0012", "Zimtsäure")

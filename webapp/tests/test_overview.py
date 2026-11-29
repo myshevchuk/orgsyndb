@@ -84,7 +84,7 @@ class StockBarTests(OverviewCase):
         self.assertEqual([a.get("style") for a in links],
                          ["flex-grow: 1", "flex-grow: 2"])
         shell_scripts(root)
-        self.assertIn("3 Artikel", found.text())
+        self.assertIn("3 Gebinde", found.text())
         for label in ("niedrig", "ausreichend"):
             with self.subTest(label=label):
                 self.assertIn(label, found.text())
@@ -379,15 +379,15 @@ class NextSynthesesTests(OverviewCase):
         self.planned_item("NV-1", quantity=0, name="Erste")
         found = rows(self.get(), "Nächste Synthesen")
         self.assertEqual(found[0]["Name"].text(), "Erste")
-        self.assertEqual([a.get("href") for a in found[0]["Name"].find_all(
-            "a")], ["/lab/registry/substances/nv-1/"])
 
-    def test_the_article_links_its_first_item(self) -> None:
+    def test_the_article_links_its_article_page(self) -> None:
+        """Scenario: Next syntheses (the article's page)."""
         self.planned_item("NV-1", size="5", quantity=0)
-        first = self.planned_item("NV-1", size="1", quantity=0)
+        self.planned_item("NV-1", size="1", quantity=0)
         found = rows(self.get(), "Nächste Synthesen")
-        self.assertEqual(found[0]["Artikelnr."].find("a").get("href"),
-                         f"/lab/inventory/items/{first.pk}/")
+        self.assertEqual(
+            [a.get("href") for a in found[0]["Artikelnr."].find_all("a")],
+            ["/lab/inventory/articles/nv-1/"])
 
 
 class EmptyTests(OverviewCase):

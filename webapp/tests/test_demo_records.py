@@ -369,8 +369,9 @@ class InventoryTests(SeededCase):
         self.assertEqual(last[header[1]].text().removesuffix("neu"),
                          NUMBERLESS[0])
         item = Item.objects.get(article__article_number__isnull=True)
-        self.assertEqual(last[header[1]].find("a").get("href"),
-                         f"/lab/inventory/items/{item.pk}/")
+        self.assertEqual(
+            [a.get("href") for a in last[header[1]].find_all("a")],
+            [f"/lab/inventory/articles/{item.article.substance.key}/"])
         keys = compound_keys()
         for row in numbered:
             article = row[header[0]].text()
@@ -379,7 +380,7 @@ class InventoryTests(SeededCase):
                 link = name.find("a")
                 self.assertIsNotNone(link)
                 self.assertEqual(link.get("href"),
-                                 f"/lab/registry/substances/"
+                                 f"/lab/inventory/articles/"
                                  f"{keys[article]}/")
                 if article == "NV-0007":
                     self.assertEqual(name.text(), "Neuverbindung 7")

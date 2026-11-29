@@ -107,6 +107,15 @@ class Article(LockedWrites, models.Model):
         """The name of the article's substance in the active language."""
         return self.substance.shown_name
 
+    @property
+    def heading(self) -> str:
+        """The article's heading on its page: its article number and
+        name as ``<number> · <name>``, or the name alone for an article
+        without an article number."""
+        if self.article_number is None:
+            return self.name
+        return f"{self.article_number} · {self.name}"
+
 
 class ItemQuerySet(models.QuerySet["Item"]):
     """Reusable filters and joins for ``Item`` queries."""

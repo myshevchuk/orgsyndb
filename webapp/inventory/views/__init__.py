@@ -1,5 +1,6 @@
 """The inventory's lists, pages and forms."""
 
+from inventory.views.articles import article_page
 from inventory.views.batches import (batch_detail, batch_edit, batch_list,
                                      batch_new, batch_page)
 from inventory.views.bulk import bulk_detail, bulk_list
@@ -24,6 +25,7 @@ from inventory.views.vessels import (vessel_correct, vessel_detail,
 
 __all__ = [
     "LIST",
+    "article_page",
     "batch_detail",
     "batch_edit",
     "batch_list",

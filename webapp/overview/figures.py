@@ -136,11 +136,10 @@ def stock_parts(items: list[Item], today: date,
 
 @dataclass(frozen=True)
 class NextSynthesis:
-    """An article with a forecast, the first of its items, and its first
-    planned or running task, None without one."""
+    """An article with a forecast and its first planned or running task,
+    None without one."""
 
     forecast: ArticleForecast
-    item: Item
     task: TaskLine | None
 
     @property
@@ -202,8 +201,7 @@ def next_syntheses(plan: Plan) -> list[NextSynthesis]:
     found = []
     for forecast in ranked[:SHOWN]:
         tasks = plan.task_lines(forecast)
-        found.append(NextSynthesis(forecast, forecast.items[0].item,
-                                   tasks[0] if tasks else None))
+        found.append(NextSynthesis(forecast, tasks[0] if tasks else None))
     return found
 
 

@@ -156,8 +156,7 @@ class PaneTests(InspectorCase):
         self.assertIn("(E)-Cinnamic acid",
                       heading_of(self.pane("CH-0012")).text())
 
-    def test_the_head_links_the_page_of_the_articles_substance(
-            self) -> None:
+    def test_the_head_links_the_article_page(self) -> None:
         self.demo_item()
         found = self.pane("CH-0012")
         head = pane_head(found)
@@ -165,7 +164,7 @@ class PaneTests(InspectorCase):
         title = head.find("h2", id="item-detail-title")
         self.assertIsNotNone(title, "the head has no title")
         self.assertEqual(title.find("a").get("href"),
-                         "/lab/registry/substances/cinnamic-acid/")
+                         "/lab/inventory/articles/cinnamic-acid/")
         self.assertTrue(pane_widgets(found))
         for each in pane_widgets(found):
             self.assertIsNotNone(each.find(cls="widget__head").find("h3"))
@@ -234,9 +233,31 @@ class PaneTests(InspectorCase):
         self.assertIn(unused["Reichweite"].get("data-sort"),
                       (None, "", "–"))
 
-    def test_the_link_to_the_substance_page_is_in_the_pane(self) -> None:
+    def test_the_pane_links_the_article_page(self) -> None:
         self.demo_item()
-        links = texts_of_links(self.pane("CH-0012"))
+        found = self.pane("CH-0012")
+        self.assertEqual(texts_of_links(found)["Artikelseite öffnen"],
+                         "/lab/inventory/articles/cinnamic-acid/")
+        self.assertNotIn("Substanzseite öffnen", texts_of_links(found))
+
+    def test_the_pane_links_the_article_page_in_english(self) -> None:
+        accept(language="en")
+        self.demo_item()
+        self.assertEqual(
+            texts_of_links(self.pane("CH-0012"))["Open article page"],
+            "/lab/inventory/articles/cinnamic-acid/")
+
+    def test_the_article_page_link_is_the_only_one_of_the_head(
+            self) -> None:
+        self.demo_item()
+        head = pane_head(self.pane("CH-0012"))
+        self.assertEqual(
+            {a.get("href") for a in head.find_all("a")},
+            {"/lab/inventory/articles/cinnamic-acid/"})
+
+    def test_the_substance_is_still_linked_in_the_details(self) -> None:
+        self.demo_item()
+        links = texts_of_links(details_of(self.pane("CH-0012")))
         self.assertEqual(links["(E)-Zimtsäure"],
                          "/lab/registry/substances/cinnamic-acid/")
 

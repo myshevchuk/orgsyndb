@@ -18,7 +18,7 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 from collection import routes
 from collection.models import EntrySubstance, Procedure, Role, Sequence
 from inventory.figures import newest_first, open_amounts
-from inventory.models import Batch, Item
+from inventory.models import Article, Batch, Item
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
@@ -259,8 +259,8 @@ def route(substance: Substance) -> list[dict[str, Any]]:
 def substance_page(request: HttpRequest, key: str) -> HttpResponse:
     """Show the substance KEY with its fields, the procedures that make
     it and that start from it, the sequences whose target it is, its
-    route tree, its article's items, its batches and its tasks;
-    answer 404 for an unknown key."""
+    route tree, its article's items with a link to the article's page,
+    its batches and its tasks; answer 404 for an unknown key."""
     substance = get_object_or_404(
         Substance.objects.select_related("group").defer("structure_svg"),
         key=key)
@@ -279,6 +279,7 @@ def substance_page(request: HttpRequest, key: str) -> HttpResponse:
             target=substance, withdrawn=False).order_by("key"),
         "route": route(substance),
         "items": items,
+        "has_article": Article.objects.filter(pk=substance.pk).exists(),
         "batches": [(batch, stock[batch.pk]) for batch in batches],
         "tasks": sorted(Task.objects.filter(substance=substance),
                         key=lambda task: task.serial),

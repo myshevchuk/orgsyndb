@@ -150,11 +150,11 @@ A planned or running task with a slack SHALL have the priority of that slack, it
 - **THEN** it shows `niedrig` with `manuell`
 
 ### Requirement: Item forecast
-An item's forecast, shown on the item page, SHALL hold for an item with demand: its model, with `λ`, the number of orders and their median and largest size, or `m`, `v` and the number of quarters, marked `grob`; its runway on hand; and for its article the bulk, runway, synthesis time with its basis, slack, latest start and priority. It shows the amount a new synthesis must yield: for the converting items with demand, the sum of the whole containers each lacks for `L + buffer_days + target_days` days at `q_k`, its need minus its quantity where positive, rounded up, times its container size, minus the usable bulk, at least zero, in the bulk unit rounded up to a whole mg or µmol, and, when the bulk unit is µmol, also in mg, the unrounded amount converted and rounded up to a whole mg; and for each item that does not convert, the whole containers it lacks for that time, rounded up, as a count of its own size. It shows the delivery rhythm: the last delivery's date, the number of orders (Demand models) in the past 365 days, and, given at least three orders in the past 730 days, the median number of days between their consecutive dates, rounded half up to a whole day, and the next delivery expected that many days after the last. Reversed deliveries and the lines of reversed historical notes do not count. Each figure names the parameters it used. A dormant item shows `Ruhend, keine Prognose.` (`Dormant, no forecast.`), and every other item without demand `Kein Verbrauch, keine Prognose.` (`No consumption, no forecast.`).
+An item's forecast, shown on the item page, SHALL hold for an item with demand: its model, with `λ`, the number of orders and their median and largest size, or `m`, `v` and the number of quarters, marked `grob`; its runway on hand; and its delivery rhythm: the last delivery's date, the number of orders (Demand models) in the past 365 days, and, given at least three orders in the past 730 days, the median number of days between their consecutive dates, rounded half up to a whole day, and the next delivery expected that many days after the last. Reversed deliveries and the lines of reversed historical notes do not count. Each figure names the parameters it used. A dormant item shows `Ruhend, keine Prognose.` (`Dormant, no forecast.`), and every other item without demand `Kein Verbrauch, keine Prognose.` (`No consumption, no forecast.`). The figures of the item's article are on the article's page (Article forecast).
 
 #### Scenario: Forecast figures
 - **WHEN** on 2026-11-04 with the default parameters the page of the 1 mg item with 10 containers, `m` 9, `v` 9, no bulk and a substance without molar mass is requested
-- **THEN** it shows the runway 60 days, the synthesis time 21 days by default, the slack 11 days, the latest start 2026-11-15, the priority high, and 42 mg for a new synthesis, all marked `grob`
+- **THEN** it shows the quarterly model with `m` 9 and `v` 9 and the runway on hand 60 days, marked `grob`, and no slack, latest start or priority
 
 #### Scenario: Delivery rhythm
 - **WHEN** on 2026-11-04 an item has delivery notes dated 2026-06-01, 2026-07-01, 2026-08-31 and 2026-10-01
@@ -181,7 +181,7 @@ The form keeps their values and the order in force. It implements live list upda
 
 **The list's table** has the columns `Artikel`, `Reichweite`, `Synthesedauer`, `Spätester Start`, `Priorität`, `Aufgaben` and `Maßnahmen` (`Article`, `Runway`, `Synthesis time`, `Latest start`, `Priority`, `Tasks`, `Actions`), and each row carries `data-item` with its article number.
 
-- `Artikel` holds the article's name, the shown name of its substance, linking to the substance's page, and the article number.
+- `Artikel` holds the article's name, the shown name of its substance, linking to the article's page (end-product-inventory "Article page"), and the article number.
 - `Reichweite` holds the runway, marked `grob` when the model is rough; `Synthesedauer` the synthesis time; `Spätester Start` the latest start, or `–`; and `Priorität` the priority. The runway and the synthesis time sort by their days.
 - `Aufgaben` lists every matching planned or running task, running first, then by number, with its number linking to it and its state, marked `verspätet` (`late`) when its slack is below zero. It reads `–` when there is none, and sorts by its first task's number.
 - `Maßnahmen` gives each action that applies, or reads `–`:
@@ -195,7 +195,7 @@ When the list has no article, `#item-rows` holds a single row whose one cell, sp
 - otherwise `Kein Artikel braucht eine Synthese oder eine andere Maßnahme.` (`No article needs a synthesis or another action.`);
 - or, with `all=1`, `Kein Artikel hat eine Prognose.` (`No article has a forecast.`).
 
-**The details of an article**, `/lab/planning/<article number>/detail/`, the article number percent-encoded as one path segment, `/` among its characters, show the article's name and number as heading and two parts:
+**The details of an article**, `/lab/planning/<article number>/detail/`, the article number percent-encoded as one path segment, `/` among its characters, show the article's name and number as heading, with a link `Artikelseite öffnen` (`Open article page`) to the article's page, and two parts:
 
 - `Gebinde & Bedarf` (`Containers and demand`): a table with the columns `Gebinde`, `Bestand`, `Reichweite` and `Bedarf/Jahr` (`Container`, `Stock`, `Runway`, `Demand per year`), one row per item in the item list's order. Each row holds the item's size linking to its page; its quantity with its level; its runway on hand, or `–`; and its demand per year in containers, rounded half up to one place, or `–`.
 - `Planungsdetails` (`Planning details`), with the priority: a key–value table with these entries:
@@ -272,4 +272,11 @@ A batch made by a step of a task (end-product-inventory "Batches") SHALL belong 
 #### Scenario: A batch without a step
 - **WHEN** a signed-in user records a made batch of `cinnamic-acid` without a step while a task of `cinnamic-acid` is running
 - **THEN** neither the task's page nor the batch's page links the other
+
+### Requirement: Article forecast
+An article's forecast, shown on the article's page (end-product-inventory "Article page"), SHALL hold for an article with a forecast: the last delivery, the latest date of the orders of its items (Demand models); its bulk unit and usable bulk; its runway; its synthesis time with its basis; its slack; its latest start; its priority; and the amount a new synthesis must yield: for the converting items with demand, the sum of the whole containers each lacks for `L + buffer_days + target_days` days at `q_k`, its need minus its quantity where positive, rounded up, times its container size, minus the usable bulk, at least zero, in the bulk unit rounded up to a whole mg or µmol, and, when the bulk unit is µmol, also in mg, the unrounded amount converted and rounded up to a whole mg; and for each item that does not convert, the whole containers it lacks for that time, rounded up, as a count of its own size. Figures that rest on the quarterly model of one of its items are marked `grob`. Each figure names the parameters it used. An article without a forecast shows `Kein Verbrauch, keine Prognose.` (`No consumption, no forecast.`).
+
+#### Scenario: Article figures
+- **WHEN** on 2026-11-04 with the default parameters the page of the article whose only item, of 1 mg, has 10 containers, `m` 9, `v` 9, no bulk and a substance without molar mass is requested
+- **THEN** it shows the runway 60 days, the synthesis time 21 days by default, the slack 11 days, the latest start 2026-11-15, the priority high, and 42 mg for a new synthesis, all marked `grob`
 
