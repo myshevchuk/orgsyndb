@@ -21,6 +21,7 @@ serially. The full suites run on CI for every pushed branch:
 | `Program` | `program.yml` | root suite, Fedora, latest stable Emacs | yes |
 | `Lab application` | `webapp.yml` | lab suite on PostgreSQL | yes |
 | `Emacs versions (informational)` | `emacs.yml` | Emacs tests on older stable Emacs | no |
+| `Demo seeding days (informational)` | `demo-days.yml` | seeding-day checks, when `demo/`, `inventory/`, `planning/` or `tasks/` change | no |
 
 The baseline for a change is the CI result of the commit its branch
 grew from (`gh run list --commit <sha>`), not a local full run. A
@@ -84,6 +85,15 @@ every worker busy, so these tests decide the lab suite's time on CI:
 `Lab application` took 29 min before and 8.5 min after. Merging the
 tests that each ran a replace for one more kind of record brought it
 to 6 min.
+
+The seeding-day checks (`test_demo_days.py`) write the data set as of
+five days, one write per day and test process. They guard that the
+demo is complete whatever day it is seeded on, which depends on the
+demo generator and on the stock level, forecast and planning code, so
+they carry the `seeding_days` marker, which `pyproject.toml` excludes
+by default; `uv run pytest -m seeding_days tests/test_demo_days.py`
+runs them, and so does the `Demo seeding days` workflow when that code
+changes.
 
 ### Results
 

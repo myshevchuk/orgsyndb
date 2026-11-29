@@ -31,3 +31,9 @@ pythonpath = ["."]
 testpaths = ["tests"]
 # The suite runs without collectstatic, so STATIC_ROOT does not exist.
 filterwarnings = ["ignore:No directory at:UserWarning"]
+# The seeding-day checks write the demo data set once per day; they run
+# on demand (`-m seeding_days`) and in the Demo seeding days workflow.
+addopts = "-m 'not seeding_days'"
+markers = [
+    "seeding_days: the demo data set written as of each seeding day",
+]

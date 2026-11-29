@@ -1,0 +1,55 @@
+# Runs the seeding-day checks (webapp/tests/test_demo_days.py): the demo
+# data set written as of each seeding day, with every stock level and
+# the planning rows the lab-demo spec names. The Lab application
+# workflow leaves them out. They depend on the demo generator and on the
+# stock level, forecast and planning code, so this workflow runs only
+# when those change. It reports and never blocks a merge.
+name: Demo seeding days (informational)
+
+on:
+  push:
+    paths:
+      - "webapp/demo/**"
+      - "webapp/inventory/**"
+      - "webapp/planning/**"
+      - "webapp/tasks/**"
+      - "webapp/tests/test_demo_days.py"
+      - "webapp/tests/demo_support.py"
+      - "webapp/tests/planning_support.py"
+      - ".github/workflows/demo-days.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: lab
+          POSTGRES_PASSWORD: lab
+          POSTGRES_DB: lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lab -d lab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: webapp
+    env:
+      ORGSYNDB_DATABASE_URL: postgres://lab:lab@localhost:5432/lab
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run pytest -n auto -m seeding_days tests/test_demo_days.py
