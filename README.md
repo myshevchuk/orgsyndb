@@ -3071,15 +3071,6 @@ lines to deliver two containers of `KL0412` and one of `KL0413` of the
 same item. The form refuses a line with a missing batch or a batch of
 another substance.
 
-To book a request for several articles, sign in and tick their rows in
-the item list's **Artikelnr.** (**Article no.**) column. Only items with an
-article number have a check box. Choose **Lieferschein mit Auswahl**
-(**Delivery note from selection**) at the top right. The new note form
-opens with the selected items in its first rows, in the list's order
-from top to bottom. Select the batches and enter the container counts.
-If you select more than ten items, only the first ten appear. Book a
-second note for the rest.
-
 For one item, choose **Abgabe buchen** (**Book delivery**) on its item
 page to fill the note's first row. To start an empty note, open
 **Lieferungen** under **Endprodukte** and choose **Neuer Lieferschein**
@@ -3097,6 +3088,13 @@ Use the delivery form without a note when you hand out stock before
 writing the note or take stock for use in the lab. Sign in and choose
 **Ohne Lieferschein abgeben** (**Deliver without note**) on the item
 page to fill the first row.
+To hand out several items at once, tick their rows in the item list's
+**Artikelnr.** (**Article no.**) column; only items with an article
+number have a check box. Choose **Auswahl abgeben** (**Deliver
+selection**) at the top right. The form opens with the selected items in
+its first rows, in the list's order from top to bottom. If you select
+more than ten items, only the first ten appear; book the rest in a
+second round.
 To start with empty rows, go to **Lieferungen** and follow **Offene
 Abgaben** (**Open deliveries**), which shows the number of open
 deliveries. Choose **Abgabe ohne Lieferschein** (**Delivery without

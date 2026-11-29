@@ -619,12 +619,12 @@ HEADINGS = {
 # The primary actions a signed-in user sees in the band, by list, in
 # German and in English; a list that has none is left out.
 ACTIONS = {
-    "de": {"item": ["Lieferschein mit Auswahl", "Neues Gebinde"],
+    "de": {"item": ["Auswahl abgeben", "Neues Gebinde"],
            "bulk": ["Neue Charge"], "delivery": ["Neuer Lieferschein"],
            "intermediate": ["Neue Charge"], "chemical": ["Wareneingang"],
            "batch": ["Neue Charge"], "vessel": ["Neue Charge"],
            "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"]},
-    "en": {"item": ["Delivery note from selection", "New item"],
+    "en": {"item": ["Deliver selection", "New item"],
            "bulk": ["New batch"], "delivery": ["New delivery note"],
            "intermediate": ["New batch"], "chemical": ["Goods receipt"],
            "batch": ["New batch"], "vessel": ["New batch"],

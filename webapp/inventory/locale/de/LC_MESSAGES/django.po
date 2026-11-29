@@ -586,8 +586,8 @@ msgstr "Fach"
 msgid "Box"
 msgstr "Box"
 
-msgid "Delivery note from selection"
-msgstr "Lieferschein mit Auswahl"
+msgid "Deliver selection"
+msgstr "Auswahl abgeben"
 
 #, python-format
 msgid "Select %(item)s"

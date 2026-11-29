@@ -6,8 +6,8 @@ from inventory.models import Item
 
 from . import field_value, make_user, page, table
 from .inventory_support import (DELIVERIES, LIST, NEW_ITEM, NEW_NOTE,
-                                FormCase, InventoryCase, fresh, item_url,
-                                note_data, note_url)
+                                NEW_OPEN, FormCase, InventoryCase, fresh,
+                                item_url, note_data, note_url)
 from .widget_support import history_widget, item_widget, kv
 
 ADMIN_ITEMS = "/lab/admin/inventory/item/"
@@ -173,11 +173,10 @@ class TickingTests(FormCase):
                          sorted([str(first.pk), str(second.pk)]))
         form = root.find("form", id="pick")
         self.assertEqual(form.get("method"), "get")
-        self.assertEqual(form.get("action"), NEW_NOTE)
+        self.assertEqual(form.get("action"), NEW_OPEN)
         self.assertTrue(all(box.get("form") == "pick" for box in boxes))
         self.assertIsNone(form.closest("form"))
-        self.assertEqual(form.find("button").text(),
-                         "Lieferschein mit Auswahl")
+        self.assertEqual(form.find("button").text(), "Auswahl abgeben")
         header, rows = table(root)
         self.assertEqual(sorted(row[header[0]].text() for row in rows
                                 if row[header[0]].text()),

@@ -502,12 +502,12 @@ class MenuBandTests(MainListCase):
             get_user_model().objects.get(username="klehmann"))
         root = self.fetch(MAIN_LISTS["item"].path)
         button = next(a for a in band_actions(root)
-                      if a.text() == "Lieferschein mit Auswahl")
+                      if a.text() == "Auswahl abgeben")
         self.assertEqual((button.tag, button.get("type")),
                          ("button", "submit"))
         form = root.find("form", id="pick")
         self.assertEqual((form.get("method"), form.get("action")),
-                         ("get", "/lab/inventory/deliveries/new/"))
+                         ("get", "/lab/inventory/deliveries/open/new/"))
         self.assertTrue(button.closest("form") is form
                         or button.get("form") == "pick")
         boxes = root.find_all("input", name="item")
