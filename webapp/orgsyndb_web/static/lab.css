@@ -366,7 +366,29 @@ span.stock[class*="level-"] { padding: 0 var(--space-2); border-radius: 0.25rem;
   padding: 0 0.42rem;
   white-space: nowrap;
 }
-.main-table tr.category-start > td { border-top: 1px solid var(--muted); }
+.main-table tr.category-start > td { border-top: 1px solid var(--border); }
+/* A barely visible tint per category, and the article number and name
+   dimmed on the rows that continue the article of the row above. */
+:root {
+  --tint-mix: 5%;
+  --tint-1: #2f6fd0;
+  --tint-2: #2e9a4f;
+  --tint-3: #c98a12;
+  --tint-4: #7a4fc4;
+  --tint-5: #138a8a;
+  --tint-6: #c23d6b;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --tint-mix: 9%; }
+}
+.main-table tbody tr.tint-1 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-1) var(--tint-mix), var(--bg)); }
+.main-table tbody tr.tint-2 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-2) var(--tint-mix), var(--bg)); }
+.main-table tbody tr.tint-3 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-3) var(--tint-mix), var(--bg)); }
+.main-table tbody tr.tint-4 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-4) var(--tint-mix), var(--bg)); }
+.main-table tbody tr.tint-5 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-5) var(--tint-mix), var(--bg)); }
+.main-table tbody tr.tint-6 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-6) var(--tint-mix), var(--bg)); }
+.main-table tr.same-article > :is(td.col-number, td.col-name),
+.main-table tr.same-article > :is(td.col-number, td.col-name) a { color: var(--muted); }
 .main-table tr[data-state="cancelled"] td,
 .main-table tr[data-state="failed"] td { color: var(--muted); }
 .main-table progress { width: 4rem; vertical-align: middle; }

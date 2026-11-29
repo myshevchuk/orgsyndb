@@ -3008,11 +3008,14 @@ without coverage come last within their level in this order.
 The default order is by category, then article number, then container
 size in the order described above. Items without a category come last.
 Within a category, items without an article number follow those with one,
-ordered by name, then container size. A darker line separates categories
-when you sort by **Kategorie**. Each size has its own row showing its
-name and article number when present, in every order. Each numbered row
-keeps its own article-number link and, when you are signed in, its own
-check box.
+ordered by name, then container size. Each category's rows carry a faint
+background tint of their own, in every order, and a thin line separates
+categories when you sort by **Kategorie**. Each size has its own row
+showing its name and article number when present, in every order; where
+a row follows another size of the same article, its name and article
+number are dimmed, so the sizes of one article read as a group. Each
+numbered row keeps its own article-number link and, when you are signed
+in, its own check box.
 
 To spot heavily used items in either view, compare the five colour steps
 in **Ø Jahr** and **Abgegeben**. Read the scale from **wenig** (**little**)

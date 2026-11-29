@@ -44,7 +44,7 @@
 <tr>{% for column in columns %}<c-sort-th :label="column.label" :href="column.href" :classes="column.classes" :aria_sort="column.aria_sort" :unit="column.unit" hx-get="{{ column.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target="#item-detail" hx-swap="outerHTML" hx-sync="#main:replace" hx-indicator="#item-detail">
-{% for row in rows %}<tr id="item-row-{{ row.item.pk }}" data-item="{{ row.item.pk }}" hx-get="/lab/inventory/items/{{ row.item.pk }}/detail/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}{% if row.category_start %} class="category-start"{% endif %}>
+{% for row in rows %}<tr id="item-row-{{ row.item.pk }}" data-item="{{ row.item.pk }}" hx-get="/lab/inventory/items/{{ row.item.pk }}/detail/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}{% if row.category_start or row.tint or row.same_article %} class="{% if row.category_start %}category-start {% endif %}{% if row.tint %}tint-{{ row.tint }} {% endif %}{% if row.same_article %}same-article{% endif %}"{% endif %}>
 {% for column in columns %}{% partial cell %}{% endfor %}
 </tr>
 {% endfor %}</tbody>

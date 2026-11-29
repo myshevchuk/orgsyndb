@@ -50,7 +50,9 @@ class Row:
     HEAT_MEAN and HEAT_YEAR are the classes of the heat of its mean per
     year and of its current year's consumption, empty without one;
     CATEGORY_START tells whether it is the first row of its category
-    after another category's."""
+    after another category's; TINT is the number, 1 to CATEGORY_TINTS,
+    of its category's tint, 0 without a category; and SAME_ARTICLE
+    tells whether the row before it is of the same article."""
 
     item: Item
     figures: Consumption
@@ -59,6 +61,8 @@ class Row:
     heat_mean: str = ""
     heat_year: str = ""
     category_start: bool = False
+    tint: int = 0
+    same_article: bool = False
 
     def searched(self) -> str:
         """The text the list's search looks in, folded for a comparison
@@ -315,6 +319,22 @@ def by_category(rows: list[Row]) -> list[Row]:
         for index, row in enumerate(rows)]
 
 
+CATEGORY_TINTS = 6
+
+
+def grouped(rows: list[Row], categories: list[str]) -> list[Row]:
+    """ROWS, each with the tint of its category, the category's place
+    in CATEGORIES counted from 1 and taken modulo CATEGORY_TINTS, and
+    marked when the row before it is of the same article."""
+    tints = {folded(category): index % CATEGORY_TINTS + 1
+             for index, category in enumerate(categories)}
+    return [replace(row, tint=tints.get(folded(row.item.category), 0),
+                    same_article=bool(
+                        index and row.item.article_id
+                        == rows[index - 1].item.article_id))
+            for index, row in enumerate(rows)]
+
+
 @dataclass(frozen=True)
 class StockEntry:
     """An entry of the stock menu: its LEVEL, empty for every level, its
@@ -397,6 +417,9 @@ def item_list(request: HttpRequest) -> HttpResponse:
     shown = filters.ordered([row for row in rows if filters.admits(row)])
     if filters.sort == "category":
         shown = by_category(shown)
+    categories = sorted({item.category for item in items
+                         if item.category})
+    shown = grouped(shown, categories)
     containers = {container_code(item): item.container for item in
                   sorted(items, key=Item.container_order)}
     chosen, selected = pick_selected(
@@ -415,8 +438,7 @@ def item_list(request: HttpRequest) -> HttpResponse:
         "sort_order": filters.order,
         "reset": LIST + filters.canonical_query(filtered=False,
                                                 selected=selected),
-        "categories": sorted({item.category for item in items
-                              if item.category}),
+        "categories": categories,
         "containers": list(containers.items()),
         "compartments": sorted({item.compartment for item in items
                                 if item.compartment}, key=natural),
