@@ -1339,9 +1339,9 @@ change branch is checked before it is merged.
 
 The full suite takes several minutes. Run it in parallel, one worker per
 processor core, with `uv run pytest -n auto`, or pass the files you need,
-such as `uv run pytest tests/test_inventory_table.py`. The checks of the
-demo data on each seeding day run only on demand, with
-`uv run pytest -m seeding_days tests/test_demo_days.py`.
+such as `uv run pytest tests/test_inventory_table.py`. The tests that
+write the demo data set run only on demand, with
+`uv run pytest -m demo_data`.
 
 The standalone [database diagram](webapp/docs/database-schema.html) shows
 the lab application's tables and their relationships, generated from the

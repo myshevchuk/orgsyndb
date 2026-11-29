@@ -1,22 +1,20 @@
-# Runs the seeding-day checks (webapp/tests/test_demo_days.py): the demo
-# data set written as of each seeding day, with every stock level and
-# the planning rows the lab-demo spec names. The Lab application
-# workflow leaves them out. They depend on the demo generator and on the
-# stock level, forecast and planning code, so this workflow runs only
-# when those change. It reports and never blocks a merge.
-name: Demo seeding days (informational)
+# Runs the tests that write the demo data set with the demo_data command
+# (marker demo_data): the command's own tests, the language tests of the
+# demo records and the seeding-day checks. The Lab application workflow
+# leaves them out. The command deletes every lab record before it writes
+# the data set again, so a change to any of the application's code can
+# break it; this workflow runs on every change to it, reports, and never
+# blocks a merge.
+name: Demo data (informational)
 
 on:
   push:
     paths:
+      - "webapp/**/*.py"
       - "webapp/demo/**"
-      - "webapp/inventory/**"
-      - "webapp/planning/**"
-      - "webapp/tasks/**"
-      - "webapp/tests/test_demo_days.py"
-      - "webapp/tests/demo_support.py"
-      - "webapp/tests/planning_support.py"
-      - ".github/workflows/demo-days.yml"
+      - "webapp/pyproject.toml"
+      - "webapp/uv.lock"
+      - ".github/workflows/demo-data.yml"
   workflow_dispatch:
 
 permissions:
@@ -52,4 +50,4 @@ jobs:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
-      - run: uv run pytest -n auto -m seeding_days tests/test_demo_days.py
+      - run: uv run pytest -n auto -m demo_data

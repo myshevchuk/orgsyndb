@@ -40,11 +40,12 @@ on CI.
   `gh run watch`, and squash-merge it into `develop` only when they
   are green. `Emacs versions (informational)` runs the Emacs tests on
   older stable Emacs versions too; its failures are worth knowing and
-  fixing in time, and never block a merge. `Demo seeding days
-  (informational)` runs the seeding-day checks, which the default
-  `uv run pytest` leaves out (`-m seeding_days` runs them), when the
-  demo, inventory, planning or task code changes; it never blocks a
-  merge either. Work
+  fixing in time, and never block a merge. `Demo data
+  (informational)` runs the tests that write the demo data set,
+  which the default `uv run pytest` leaves out (`-m demo_data` runs
+  them), when the application's Python code changes; it never blocks
+  a merge either, but a red run there is fixed before the demo is
+  next reseeded. Work
   committed on `develop` itself is checked by the same runs after the
   push; a red run there is fixed before anything else.
 - A delegated stage, such as the test writer or an implementer, runs

@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
+import pytest
 from django.test import TestCase
 
 from . import BERLIN, DEMO_NOTEBOOKS, frozen, page, table
@@ -1411,6 +1412,8 @@ class RecordedPastTests(SeededCase):
                     history_user=None).exists())
 
 
+# Each replaces the data set: on demand only.
+@pytest.mark.demo_data
 class LanguageTests(TestCase):
 
     def names(self) -> dict[str, str]:

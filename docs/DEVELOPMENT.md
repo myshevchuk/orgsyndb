@@ -21,7 +21,7 @@ serially. The full suites run on CI for every pushed branch:
 | `Program` | `program.yml` | root suite, Fedora, latest stable Emacs | yes |
 | `Lab application` | `webapp.yml` | lab suite on PostgreSQL | yes |
 | `Emacs versions (informational)` | `emacs.yml` | Emacs tests on older stable Emacs | no |
-| `Demo seeding days (informational)` | `demo-days.yml` | seeding-day checks, when `demo/`, `inventory/`, `planning/` or `tasks/` change | no |
+| `Demo data (informational)` | `demo-data.yml` | tests that write the demo data set, when Python code under `webapp/` changes | no |
 
 The baseline for a change is the CI result of the commit its branch
 grew from (`gh run list --commit <sha>`), not a local full run. A
@@ -86,14 +86,15 @@ every worker busy, so these tests decide the lab suite's time on CI:
 tests that each ran a replace for one more kind of record brought it
 to 6 min.
 
-The seeding-day checks (`test_demo_days.py`) write the data set as of
-five days, one write per day and test process. They guard that the
-demo is complete whatever day it is seeded on, which depends on the
-demo generator and on the stock level, forecast and planning code, so
-they carry the `seeding_days` marker, which `pyproject.toml` excludes
-by default; `uv run pytest -m seeding_days tests/test_demo_days.py`
-runs them, and so does the `Demo seeding days` workflow when that code
-changes.
+The tests that write the data set with the command itself carry the
+`demo_data` marker, which `pyproject.toml` excludes by default:
+`test_demo_command.py`, the language tests of `test_demo_records.py`,
+and the seeding-day checks (`test_demo_days.py`), which write it as of
+five days. They guard the demo database only, never real data, so
+they run on demand (`uv run pytest -m demo_data`) and in the
+informational `Demo data` workflow, on every change to the
+application's Python code, since a new record anywhere can break
+`--replace`. The `Lab application` workflow leaves them out.
 
 ### Results
 

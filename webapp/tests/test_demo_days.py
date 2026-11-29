@@ -12,7 +12,7 @@ from .demo_support import (ITEMS, LEVELS, NUMBERLESS, PLAN, SEEDING_DAYS,
 from .planning_support import priority_of, rows_by_article, task_texts
 
 # Each day writes the data set once per test process: on demand only.
-pytestmark = pytest.mark.seeding_days
+pytestmark = pytest.mark.demo_data
 
 LISTED = {"CH-0012", "CH-0013", "CH-0010", "CH-0016", "NV-0007"}
 ALSO_WITH_ALL = {"CH-0001", "CH-0002"}

@@ -147,10 +147,9 @@ leaves this file then.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
-  - The lab suite takes about 6 minutes on CI; the seeding-day checks
-    run on demand and in their own informational workflow. The demo command's
-    tests still write the data set once each for the run they test
-    (`--replace` and the failures), about 14 s per write alone.
+  - The tests that write the demo data set (marker `demo_data`) run
+    on demand and in the informational `Demo data` workflow; each
+    writes it for real, about 14 s per write alone.
   - Building a worker's test database from the migrations takes
     about 16 s; one regenerated migration per app would save about
     5 s of it, `--nomigrations` about 16 s (measured 2026-11-29).

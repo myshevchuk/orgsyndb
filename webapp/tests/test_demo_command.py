@@ -2,6 +2,7 @@
 
 from unittest import mock
 
+import pytest
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
@@ -16,6 +17,9 @@ from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
 from .demo_support import (ACCOUNTS, DAY, lab_records, noon, opening, run,
                            seed_once, task_counter)
 from .registry_support import demo_registry
+
+# Every test runs the command and writes the data set: on demand only.
+pytestmark = pytest.mark.demo_data
 
 # An ID the demo collection does not use, for the procedures and issued IDs
 # that the tests add to it.
