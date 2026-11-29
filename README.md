@@ -3517,6 +3517,13 @@ to their task pages and show their expected end, with **verspätet**
 (**late**) when their slack is below zero. The line above the table shows
 the parameters in force.
 
+Actions are not records that anyone enters. Planning works them out
+from stock, open vessels and tasks each time the list loads, and an
+action disappears by itself once its cause is gone: after the filling,
+once the vessel's amount converts, or as soon as a matching task is
+planned, which the row then lists under its tasks. You cannot add an
+action of your own or dismiss one.
+
 Use the actions offered for each article:
 
 - `Abfüllen <size>` (`Fill <size>`) opens that size's filling form

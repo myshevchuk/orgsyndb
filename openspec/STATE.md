@@ -90,6 +90,20 @@ leaves this file then.
   that print legibly, with their level and heat. Open: whether paper
   keeps the colours, through `print-color-adjust: exact`, or marks
   level and heat another way, such as a letter beside the value.
+- **Planning actions of one's own.** The planning list's `Maßnahmen`
+  are computed from stock, bulk and tasks each time it loads, and
+  nothing else can be added: no "order from the supplier" or "ask the
+  recipient about their demand". Wanted, the owner agreed on
+  2026-11-29: keep the computed actions and add a free-text planning
+  note per article. Open: whether the note shows in the list or only
+  in the article's details, and whether it counts as an action for the
+  filter `Mit Maßnahme`.
+- **Setting a planning action aside.** A computed action stays until
+  its cause is gone, also when the lab has decided not to act on it,
+  for instance not to fill a size that will be discontinued. Wanted:
+  a way to dismiss an action, or snooze it until a date. Open: whether
+  a dismissal lapses by itself when the figures change, and whether
+  it is recorded in the article's history.
 - **Planning a new item's first quarter.** The demand models read only
   complete quarters, so an item first delivered in the current quarter
   has no forecast until the quarter ends, though the item list projects
