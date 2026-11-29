@@ -1194,3 +1194,43 @@ msgstr "Keine Substanz gewählt."
 
 msgid "Lab stock"
 msgstr "Laborlager"
+
+msgid "Open deliveries"
+msgstr "Offene Abgaben"
+
+msgid "Delivery without note"
+msgstr "Abgabe ohne Lieferschein"
+
+msgid "Delivery note from open deliveries"
+msgstr "Lieferschein aus offenen Abgaben"
+
+msgid "Deliver without note"
+msgstr "Ohne Lieferschein abgeben"
+
+msgid "There are no open deliveries."
+msgstr "Es gibt keine offenen Abgaben."
+
+msgctxt "delivery"
+msgid "open"
+msgstr "offen"
+
+msgid "Enter at least one delivery."
+msgstr "Mindestens eine Abgabe eingeben."
+
+msgid "The item and batch are already in the booking."
+msgstr "Artikel und Charge sind bereits in der Buchung enthalten."
+
+msgid "Select at least one open delivery."
+msgstr "Mindestens eine offene Abgabe auswählen."
+
+msgid "Some selected deliveries are no longer open."
+msgstr "Einige der ausgewählten Abgaben sind nicht mehr offen."
+
+msgid "The note date may not be before a selected delivery."
+msgstr "Das Lieferscheindatum darf nicht vor einer ausgewählten Abgabe liegen."
+
+#, python-format
+msgid "%(count)s open delivery booked."
+msgid_plural "%(count)s open deliveries booked."
+msgstr[0] "%(count)s offene Abgabe gebucht."
+msgstr[1] "%(count)s offene Abgaben gebucht."

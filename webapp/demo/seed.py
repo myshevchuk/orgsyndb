@@ -269,16 +269,27 @@ class _Writer:
                     lines=[(self.items[key], self.batches[batch], count)
                            for key, batch, count in change.lines],
                     number=change.number, recipient=change.recipient,
-                    historical=change.historical)
+                    historical=True)
+            case data.BookDelivery():
+                bookings.book_open(
+                    user, date=day, lines=[
+                        (self.items[change.item], self.batches[change.batch],
+                         change.count)])
+            case data.CollectNote():
+                self.notes[change.number] = bookings.collect_note(
+                    user, date=day, number=change.number,
+                    recipient=change.recipient,
+                    deliveries=list(bookings.open_deliveries().filter(
+                        date__lt=day)))
             case data.ReverseNote():
                 self.notes[change.number] = bookings.reverse_historical(
                     user, self.notes[change.number], note=change.note)
             case data.ReverseDelivery():
-                for movement in Movement.objects.filter(
-                        delivery_note=self.notes[change.number],
-                        item=self.items[change.item],
-                        kind=Movement.Kind.DELIVERY).order_by("pk"):
-                    bookings.reverse(user, movement, note=change.note)
+                movement = Movement.objects.exclude(delivery_note=None).get(
+                    item=self.items[change.item],
+                    batch=self.batches[change.batch], date=change.day,
+                    kind=Movement.Kind.DELIVERY)
+                bookings.reverse(user, movement, note=change.note)
             case data.RecordBatch():
                 batch = bookings.record_batch(
                     user, substance=Substance.objects.get(

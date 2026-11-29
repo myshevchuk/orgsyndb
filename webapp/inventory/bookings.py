@@ -24,6 +24,7 @@ and stored after it closed is refused. A closure of the task takes the
 same lock.
 """
 
+from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
@@ -31,7 +32,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.db.models.functions import Round
 from django.utils import timezone
 from django.utils.formats import number_format
@@ -56,8 +57,8 @@ class Refused(ValidationError):
 
     The message is a text, or a dict that maps the names of the
     booking's arguments to texts, such as ``{"count": ...}``. LINE is
-    the position, from zero, of the line of a delivery note the refusal
-    concerns, or None.
+    the position, from zero, of the delivery row the refusal concerns,
+    or None.
     """
 
     def __init__(self, message: str | dict[str, str],
@@ -256,6 +257,7 @@ def number_taken(article: Article | None, article_number: str) -> bool:
 
 
 OTHER_SUBSTANCE = gettext_lazy("The batch is of another substance.")
+NOTE_NUMBER_TAKEN = gettext_lazy("Another delivery note has this number.")
 COLLIDED = gettext_lazy(
     "The stock changed while this was booked; check the counts and book "
     "again.")
@@ -443,32 +445,9 @@ def book_note(user: Any, *, date: Date,
     day = _day(date)
     if not lines:
         raise Refused(_("A delivery note needs at least one line."))
-    seen: set[tuple[int, int]] = set()
-    for position, (item, batch, count) in enumerate(lines):
-        if _stored_number(item.article_id) is None:
-            raise Refused({"item": _(
-                "Enter the item's article number before its first "
-                "delivery.")}, line=position)
-        if batch is None:
-            raise Refused({"batch": _("Choose the batch.")}, line=position)
-        if batch.substance_id != item.article_id:
-            raise Refused({"batch": str(OTHER_SUBSTANCE)}, line=position)
-        if (item.pk, batch.pk) in seen:
-            raise Refused({"batch": _(
-                "The item and batch are already in the note.")},
-                line=position)
-        seen.add((item.pk, batch.pk))
-        if count <= 0:
-            raise Refused({"count": _("The count must be above zero.")},
-                          line=position)
-    record = DeliveryNote(number=number or None, date=day,
-                          recipient=recipient, note=note,
-                          historical=historical, created_by=user)
-    _checked(record)
-    taken = _("Another delivery note has this number.")
-    if record.number and DeliveryNote.objects.filter(
-            number=record.number).exists():
-        raise Refused({"number": taken})
+    lines = _delivery_rows(lines, _("The item and batch are already in "
+                                    "the note."))
+    record = _checked_note(user, day, number, recipient, note, historical)
     try:
         with transaction.atomic():
             _lock([item for item, _batch, _count in lines])
@@ -480,23 +459,158 @@ def book_note(user: Any, *, date: Date,
                                             item=item, batch=batch,
                                             count=count)
                 if not historical:
-                    _deliver(user, item, batch, count, day, record,
-                             position)
+                    _deliver(user, item, batch, count, day, position,
+                             delivery_note=record)
     except IntegrityError as error:
-        if record.number and DeliveryNote.objects.filter(
-                number=record.number).exists():
-            raise Refused({"number": taken}) from error
-        raise Refused(str(COLLIDED)) from error
+        raise _note_collision(record) from error
     return record
 
 
+def book_open(user: Any, *, date: Date,
+              lines: Sequence[tuple[Item, Batch | None, int]],
+              note: str = "") -> list[Movement]:
+    """Book open deliveries dated DATE for USER and return them in order.
+
+    LINES contains one or more triples of item, batch and positive count.
+    NOTE is recorded on each delivery. A batch short of containers takes
+    the difference from the share of unknown batch by an assignment.
+    Refuse a future date, empty booking, item without an article number,
+    missing or mismatched batch, duplicate item and batch, and a count
+    the two shares cannot cover after the preceding rows. A refusal
+    identifies the row where applicable and leaves stock unchanged.
+    """
+    day = _day(date)
+    if not lines:
+        raise Refused(_("Enter at least one delivery."))
+    rows = _delivery_rows(lines, _("The item and batch are already in "
+                                   "the booking."))
+    try:
+        with transaction.atomic():
+            _lock([item for item, _batch, _count in rows])
+            return [_deliver(user, item, batch, count, day, position,
+                             note=note)
+                    for position, (item, batch, count) in enumerate(rows)]
+    except IntegrityError as error:
+        raise Refused(str(COLLIDED)) from error
+
+
+def open_deliveries() -> QuerySet[Movement]:
+    """Return uncollected delivery movements that have no reversal."""
+    return Movement.objects.filter(
+        kind=Movement.Kind.DELIVERY, delivery_note__isnull=True,
+        reversal__isnull=True)
+
+
+def collect_note(user: Any, *, deliveries: Sequence[Movement], date: Date,
+                 number: str | None = "", recipient: str = "",
+                 note: str = "") -> DeliveryNote:
+    """Collect DELIVERIES in a current delivery note and return the note.
+
+    The note belongs to USER and records NUMBER, DATE, RECIPIENT and NOTE.
+    Its lines sum the chosen deliveries by item and batch. Collection
+    sets their delivery note and leaves stock and movement dates intact.
+    Refuse an empty selection, a delivery that is no longer open, a DATE
+    after today or before a chosen delivery, a duplicate NUMBER and
+    metadata too long for its field. A refusal changes nothing.
+    """
+    day = _day(date)
+    if not deliveries:
+        raise Refused(_("Select at least one open delivery."))
+    unavailable = _("Some selected deliveries are no longer open.")
+    ids = {movement.pk for movement in deliveries}
+    record = _checked_note(user, day, number, recipient, note, False)
+    try:
+        with transaction.atomic():
+            selected = list(open_deliveries().filter(pk__in=ids)
+                            .select_related("item").order_by("pk"))
+            if len(selected) != len(ids):
+                raise Refused(unavailable)
+            _lock([movement.item for movement in selected])
+            if any(movement.date > day for movement in selected):
+                raise Refused({"date": _(
+                    "The note date may not be before a selected "
+                    "delivery.")})
+            _attributed(record, user).save()
+            claimed = open_deliveries().filter(pk__in=ids).update(
+                delivery_note=record)
+            if claimed != len(ids):
+                raise Refused(unavailable)
+            counts: dict[tuple[int, int], int] = defaultdict(int)
+            for movement in selected:
+                key = movement.item_id, movement.batch_id
+                counts[key] += movement.count
+            DeliveryLine.objects.bulk_create([
+                DeliveryLine(delivery_note=record, item_id=item_id,
+                             batch_id=batch_id, count=count)
+                for (item_id, batch_id), count in counts.items()
+            ])
+    except IntegrityError as error:
+        raise _note_collision(record) from error
+    return record
+
+
+def _delivery_rows(
+        lines: Sequence[tuple[Item, Batch | None, int]], duplicate: str
+        ) -> list[tuple[Item, Batch, int]]:
+    """Return LINES with their batches checked.
+
+    Refuse a row without a numbered item, a batch of its substance or
+    a positive count. Refuse a repeated item and batch with DUPLICATE.
+    """
+    checked = []
+    seen: set[tuple[int, int]] = set()
+    for position, (item, batch, count) in enumerate(lines):
+        if _stored_number(item.article_id) is None:
+            raise Refused({"item": _(
+                "Enter the item's article number before its first "
+                "delivery.")}, line=position)
+        if batch is None:
+            raise Refused({"batch": _("Choose the batch.")}, line=position)
+        if batch.substance_id != item.article_id:
+            raise Refused({"batch": str(OTHER_SUBSTANCE)}, line=position)
+        if (item.pk, batch.pk) in seen:
+            raise Refused({"batch": duplicate}, line=position)
+        seen.add((item.pk, batch.pk))
+        if count <= 0:
+            raise Refused({"count": _("The count must be above zero.")},
+                          line=position)
+        checked.append((item, batch, count))
+    return checked
+
+
+def _checked_note(user: Any, day: Date, number: str | None, recipient: str,
+                  note: str, historical: bool) -> DeliveryNote:
+    """Return an unsaved delivery note with validated fields.
+
+    Refuse metadata that does not fit the note or a number in use.
+    """
+    record = DeliveryNote(number=number or None, date=day,
+                          recipient=recipient, note=note,
+                          historical=historical, created_by=user)
+    _checked(record)
+    if record.number and DeliveryNote.objects.filter(
+            number=record.number).exists():
+        raise Refused({"number": str(NOTE_NUMBER_TAKEN)})
+    return record
+
+
+def _note_collision(record: DeliveryNote) -> Refused:
+    """Return a refusal for the conflicting booking of RECORD."""
+    if record.number and DeliveryNote.objects.filter(
+            number=record.number).exists():
+        return Refused({"number": str(NOTE_NUMBER_TAKEN)})
+    return Refused(str(COLLIDED))
+
+
 def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
-             note: DeliveryNote, position: int) -> None:
-    """Book the delivery of COUNT containers of BATCH of ITEM for the
-    line at POSITION of NOTE, dated DAY, after the assignment of what
-    the share of BATCH lacks from the share of unknown batch; refuse, at
-    the line, when the two shares hold fewer. The item's row is locked
-    by the caller."""
+             position: int, *, delivery_note: DeliveryNote | None = None,
+             note: str = "") -> Movement:
+    """Book and return a delivery from the locked ITEM's share of BATCH.
+
+    COUNT containers leave on DAY, with NOTE and the optional
+    DELIVERY_NOTE. An assignment covers a shortage from unknown batch.
+    Refuse at POSITION when the two shares hold fewer than COUNT.
+    """
     lacking = max(count - _held(item, batch), 0)
     if lacking:
         after = _shift(item, None, -lacking)
@@ -508,10 +622,11 @@ def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
                     "item": item, "batch": batch}}, line=position)
         after = _shift(item, batch, lacking)
         _movement(user, item, Movement.Kind.ASSIGNMENT, lacking, after, day,
-                  batch=batch, delivery_note=note)
+                  batch=batch, delivery_note=delivery_note)
     after = _shift(item, batch, -count)
-    _movement(user, item, Movement.Kind.DELIVERY, count, after, day,
-              batch=batch, delivery_note=note)
+    return _movement(user, item, Movement.Kind.DELIVERY, count, after,
+                     day, batch=batch, delivery_note=delivery_note,
+                     note=note)
 
 
 def _check_quarters(lines: Sequence[tuple[Item, Batch | None, int]],

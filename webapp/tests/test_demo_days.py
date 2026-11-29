@@ -188,6 +188,23 @@ class DayChecks:
         self.assertTrue(all(plan.task_slack(line.task) < -MARGIN
                             for line in late))
 
+    def test_open_deliveries_since_the_newest_note(self: Any) -> None:
+        """Requirement: Demo inventory (current notes each made on a
+        Friday, and on the day at least one open delivery, every one
+        booked after the newest current note was made), on every
+        seeding day."""
+        from inventory.models import DeliveryNote, Movement
+        notes = list(DeliveryNote.objects.filter(historical=False))
+        self.assertTrue(notes)
+        for note in notes:
+            self.assertEqual(note.date.weekday(), 4, note.date)
+        newest = max(note.created_at for note in notes)
+        opened = Movement.objects.filter(
+            kind="delivery", delivery_note=None, reversal=None)
+        self.assertTrue(opened.exists())
+        for movement in opened:
+            self.assertGreater(movement.booked_at, newest, movement.pk)
+
     def test_levels(self: Any) -> None:
         header, rows = table(self.get(ITEMS))
         cells = [row["Bestand"] for row in rows]

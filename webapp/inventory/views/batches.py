@@ -15,10 +15,10 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
-from inventory.figures import newest_first, open_amounts
+from inventory.figures import delivery_reversals, newest_first, open_amounts
 from inventory.forms import BatchEditForm, BatchForm
 from inventory.history import history_entries
-from inventory.models import (Batch, DeliveryLine, Item, Movement, Source,
+from inventory.models import (Batch, Item, Movement, Source,
                               VesselMovement)
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, form_page,
@@ -78,16 +78,6 @@ class FillingRow:
 
     movement: VesselMovement
     item: Item
-    reversed: bool
-
-
-@dataclass(frozen=True)
-class LineRow:
-    """A delivery line of a batch as the batch's page shows it: the LINE,
-    whether its note is HISTORICAL, and whether the line is REVERSED."""
-
-    line: DeliveryLine
-    historical: bool
     reversed: bool
 
 
@@ -166,8 +156,8 @@ def batch_page(request: HttpRequest, pk: int) -> HttpResponse:
         vessel__batch=batch, kind=VesselMovement.Kind.FILLING
         ).select_related("vessel", "item_movement__item__article",
                          "item_movement__reversal").order_by("-id")
-    undone = set(Movement.objects.reversed_deliveries().filter(
-        batch=batch).values_list("delivery_note_id", "item_id"))
+    states = delivery_reversals(Movement.objects.filter(batch=batch),
+                                "delivery_note_id", "item_id")
     lines = batch.delivery_lines.select_related(
         "delivery_note", "item__article__substance").order_by(
             "-delivery_note__date", "-delivery_note__created_at",
@@ -181,12 +171,10 @@ def batch_page(request: HttpRequest, pk: int) -> HttpResponse:
             for movement in fillings if hasattr(movement, "item_movement")],
         "stocks": batch.stocks.filter(quantity__gt=0).select_related(
             "item__article__substance"),
-        "lines": [LineRow(
-            line=line, historical=line.delivery_note.historical,
-            reversed=line.delivery_note.reversed
-            if line.delivery_note.historical
-            else (line.delivery_note_id, line.item_id) in undone)
-            for line in lines],
+        "lines": [(line, ("reversed" if line.delivery_note.reversed else "")
+                   if line.delivery_note.historical else states.get(
+                       (line.delivery_note_id, line.item_id), ""))
+                  for line in lines],
         "history": history_entries(batch),
     })
 

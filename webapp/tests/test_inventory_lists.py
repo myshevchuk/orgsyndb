@@ -11,14 +11,16 @@ from . import field_value, frozen, make_substance, page, table
 from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
-                                SUBSTANCE_PAGE, VESSELS, InventoryCase,
+                                OPEN_DELIVERIES, SUBSTANCE_PAGE, VESSELS,
+                                InventoryCase,
                                 batch_url, delivery_line, has_amount,
                                 has_number, historical_line, item_url,
-                                note_blocks, note_url, num, vessel_url)
+                                note_blocks, note_url, num, still_open,
+                                vessel_url)
 from .journal_support import entry_of, make_notebook
 from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
                                  must_pane, pane_head, pane_widgets,
-                                 projected_marks, record_tables,
+                                 projected_marks, record_tables, row_for,
                                  strong_columns)
 
 COLUMNS_DE = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
@@ -1094,6 +1096,49 @@ class DeliveryListTests(InventoryCase):
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_NOTE)
         self.assertEqual([a.text() for a in links], ["Neuer Lieferschein"])
+
+    def test_open_deliveries_counted(self) -> None:
+        """Scenario: Open deliveries counted."""
+        item = self.item("CH-0012", quantity=20)
+        batch = self.batch("CH-0012", number="KL0412")
+        self.open_delivery(item, 1, date(2026, 10, 26), batch=batch)
+        self.open_delivery(item, 1, date(2026, 10, 27), batch=batch)
+        gone = self.open_delivery(item, 1, date(2026, 10, 28), batch=batch)
+        reverse(self.kl, gone, note="falsch")
+        taken = self.open_delivery(item, 1, date(2026, 10, 29), batch=batch)
+        self.collect([taken], date(2026, 10, 30), number="LS-W")
+        self.deliver(item, 1, date(2026, 10, 31), number="LS-1")
+        (link,) = self.listing().find_all("a", href=OPEN_DELIVERIES)
+        self.assertTrue(has_number(link.text(), "2"), link.text())
+        reverse(self.kl, still_open()[0], note="falsch")
+        (link,) = self.listing().find_all("a", href=OPEN_DELIVERIES)
+        self.assertTrue(has_number(link.text(), "1"), link.text())
+
+    def test_the_link_to_the_open_deliveries_is_for_everyone(self) -> None:
+        item = self.item("CH-0012", quantity=20)
+        self.open_delivery(item, 1, date(2026, 10, 26))
+        self.assertEqual(len(self.listing().find_all(
+            "a", href=OPEN_DELIVERIES)), 1)
+        self.client.force_login(self.kl)
+        self.assertEqual(len(self.listing().find_all(
+            "a", href=OPEN_DELIVERIES)), 1)
+
+    def test_a_collected_note_is_listed_with_its_lines(self) -> None:
+        item = self.item("CH-0012", quantity=20)
+        other = self.item("CH-0013", quantity=20)
+        batch = self.batch("CH-0012", number="KL0412")
+        deliveries = [
+            self.open_delivery(item, 1, date(2026, 10, 26), batch=batch),
+            self.open_delivery(item, 2, date(2026, 10, 27), batch=batch),
+            self.open_delivery(other, 1, date(2026, 10, 27))]
+        note = self.collect(deliveries, date(2026, 10, 30), number="LS-W",
+                            recipient="Produktion")
+        row = row_for(self.listing(), str(note.pk)).text()
+        self.assertIn("Produktion", row)
+        self.assertIn("30.10.2026", row)
+        counted = row.replace("LS-W", "")
+        self.assertTrue(has_number(counted, "2"), row)
+        self.assertFalse(has_number(counted, "3"), row)
 
     def test_english_link(self) -> None:
         accept(language="en")

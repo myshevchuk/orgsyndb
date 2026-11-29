@@ -98,11 +98,12 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - each item's opening count, dated `O`, or later for a size added afterwards, of unknown batch, and a compartment and a box, numbers such as `3` and `12`, the sizes of an article in one compartment;
 - for the items that have them, entered consumption for each of the seven quarters from the eighth before the quarter of `O` to the second before it, and for `CH-0001` in 250 mg for the four from the eighth to the fifth, entered in the 30 days from `O`;
 - every delivery line naming a batch of its item's substance;
-- historical delivery notes dated from the first day of the quarter before that of `O` to the day before `O`, entered in the 30 days from `O`, one of them later reversed with a note;
-- current delivery notes from `O` on, each with a recipient, some with several lines, lines delivering containers of unknown batch among them, so that the data set holds assignments (end-product-inventory "Stock by batch");
+- historical delivery notes, each dated a Friday from the first day of the quarter before that of `O` to the day before `O`, at most one in a calendar week, none dated before a delivery it records, entered in the 30 days from `O`, and a copy of one of them, entered a second time and later reversed with a note;
+- every delivery from `O` on booked as an open delivery on the day it was made (end-product-inventory "Open deliveries"), deliveries from containers of unknown batch among them, so that the data set holds assignments (end-product-inventory "Stock by batch");
+- current delivery notes from `O` on, each made on a Friday, at most one in a calendar week, from every open delivery made before that Friday, each with a recipient, some with several lines; and, on `D`, at least one open delivery, every one booked after the newest current note was made;
 - on the day `D`, an item holding containers of two batches, and an item holding containers of unknown batch;
 - every delivery note numbered `LS-<year>-<nnn>`, where `<year>` is the year of its date and `<nnn>` counts the notes of that year in the order of their dates from `001`;
-- one delivery reversed with a note, and one correction with a note;
+- one delivery reversed with a note after a note collected it, and one correction with a note;
 - batches and vessels: made batches recorded from task steps, each naming its step's journal entry where the step names one, two of them naming one entry; made batches recorded without a step of two kinds: some each with its number, the date it was made and a stored vessel with a location, and others with their number alone and no vessel, the batches printed on old containers, among them one of every substance with delivered items that no task makes; a batch of `NV-0007` with a vessel in `umol`; a batch bought from a supplier, with the supplier's article number and batch; and an open vessel of a made batch of a substance that has no article;
 - fillings, each from a vessel and naming its movement; one vessel used up, one corrected with a note, and one transfer from a flask into a stored vessel;
 - on `D`, an open vessel of every substance that a sample procedure starts from or lists in its Reagents table (sample-procedures "Reagents in the registry"): of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
@@ -134,6 +135,10 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 #### Scenario: Opened and sealed bottles
 - **WHEN** the data set is written as of `D`
 - **THEN** among the open vessels of bought batches some have an `opened_on` no later than `D` and some are sealed, at least one substance has one of each, and no vessel of a made batch has an `opened_on`
+
+#### Scenario: Weekly notes
+- **WHEN** the data set is written as of `D`
+- **THEN** every delivery note but the reversed historical copy is dated a Friday, no two of them fall in one calendar week, no note is dated before a delivery it records or collected, and the open-delivery list lists at least one delivery, each booked after the newest current note was made
 
 ### Requirement: Demo tasks and parameters
 The data set SHALL hold tasks for the articles of the demo inventory and for its item without an article number, each checked by the task's own validation before every save, as a form's would be, and numbered in the order they were created:

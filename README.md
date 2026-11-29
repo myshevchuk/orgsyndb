@@ -1396,7 +1396,7 @@ This keeps the demo apart from the local development database. The command loads
 back from today in Europe/Berlin. For example, a successful run prints:
 
 ```text
-Demo data as of 2026-11-07 written: 5 accounts, 21 substances, 17 items, 234 delivery notes and 22 tasks.
+Demo data as of 2026-11-29 written: 5 accounts, 110 substances, 43 items, 75 delivery notes and 27 tasks.
 ```
 
 The date and counts depend on the day you run it. Open
@@ -2212,9 +2212,16 @@ article with orders has a batch for its old stock, recorded as
 name this batch. Current orders draw from the most recently filled
 batch first and use the `ALT` batch for containers of unknown batch.
 Deliveries that use unknown stock book assignments to record its batch.
-An order that spans batches uses one line per batch. On the seeding day
-you can find an item holding containers from two batches and an item
-holding containers of unknown batch.
+An order that spans batches has a separate delivery per batch. On the
+seeding day you can find an item holding containers from two batches
+and an item holding containers of unknown batch.
+
+From the opening day on, the demo books each delivery as an open
+delivery on the day it takes place. On Fridays, one current note
+collects any open deliveries from earlier days. Friday's own deliveries
+wait for the next note. Historical notes also group deliveries by week
+and carry Friday dates. The demo includes a reversed copy of one
+historical note and leaves open deliveries to try collecting.
 
 `CH-0012` in 1 g is **auslaufend** (**discontinued**), and `CH-0010` in
 25 g is **nicht benötigt** (**not needed**). Both were set aside after
@@ -3032,13 +3039,14 @@ view switch and the note below the table stay on screen only.
 
 Enter the item's article number before its first delivery. Delivery-note
 rows offer only items with an article number, for current and historical
-deliveries alike. A delivery note (`Lieferschein`) holds an optional
-number, date, recipient, note and up to ten lines. Each line, including
-one entered later on a historical note, needs an item, a batch of its
-substance and a container count. Use one line per item and batch. For
-example, use two lines to deliver two containers of `KL0412` and one of
-`KL0413` of the same item. The form refuses a line with a missing batch
-or a batch of another substance.
+deliveries alike. A delivery note (`Lieferschein`) holds a date and can
+include a number, recipient and note. The form for entering a note
+directly offers up to ten lines. Each line, including one entered later
+on a historical note, needs an item, a batch of its substance and a
+container count. Use one line per item and batch. For example, use two
+lines to deliver two containers of `KL0412` and one of `KL0413` of the
+same item. The form refuses a line with a missing batch or a batch of
+another substance.
 
 To book a request for several articles, sign in and tick their rows in
 the item list's **Artikelnr.** (**Article no.**) column. Only items with an
@@ -3049,11 +3057,11 @@ from top to bottom. Select the batches and enter the container counts.
 If you select more than ten items, only the first ten appear. Book a
 second note for the rest.
 
-For one item, choose **Book delivery** on its item page to fill the
-note's first row. To start an empty note, open **Lieferungen** under
-**Endprodukte** and choose **Neuer Lieferschein** (**New delivery
-note**) at the top right. Each item choice shows the article number,
-container size, name and location, for example
+For one item, choose **Abgabe buchen** (**Book delivery**) on its item
+page to fill the note's first row. To start an empty note, open
+**Lieferungen** under **Endprodukte** and choose **Neuer Lieferschein**
+(**New delivery note**) at the top right. Each item choice shows the
+article number, container size, name and location, for example
 `CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7`.
 An empty compartment or box is left out of the label; an item with neither
 shows no location.
@@ -3062,6 +3070,28 @@ With JavaScript, choosing an item narrows that row's batch choices to
 the item's substance and clears a selected batch if it disappears from
 the list. Without JavaScript, all the form's batch choices stay visible.
 
+If you hand out stock now and write the delivery note later, book an
+open delivery. Sign in and choose **Ohne Lieferschein abgeben**
+(**Deliver without note**) on the item page to fill the first row.
+To start with empty rows, go to **Lieferungen** and follow **Offene
+Abgaben** (**Open deliveries**), which shows the number of open
+deliveries. Choose **Abgabe ohne Lieferschein** (**Delivery without
+note**). Use one row per delivery to enter the item, batch and container
+count. Set the delivery date, which defaults to today, and add a note
+if needed. Saving lowers stock immediately and opens **Offene Abgaben**.
+The item ledger shows the delivery as **offen** (**open**).
+
+When you are ready to write the note, choose **Lieferschein aus offenen
+Abgaben** (**Delivery note from open deliveries**) under **Offene
+Abgaben**. All open deliveries are checked by default. Leave at least
+one checked and clear the check boxes for any deliveries you want to
+leave open. The note date defaults to today and must fall between the
+newest checked delivery's date and today, inclusive. Saving creates one
+current note with one line per item and batch. Each line totals the
+container counts of its checked deliveries. The deliveries keep their
+dates and link to the note in the item ledger. Saving books no movement
+and leaves stock unchanged.
+
 Old stock entered without a batch stays under **unbekannt** (**unknown**)
 until you deliver it. Use the batch number printed on the containers.
 If it has no record yet, choose [**New batch**](#record-a-batch) for the
@@ -3069,14 +3099,17 @@ item's substance. Enter the batch number, clear the default date and
 leave the amount empty. Yearly stock-taking (**Inventur**) to assign
 batches outside a delivery is still pending.
 
-Each line of a current note uses containers already recorded under its
-batch first. If that share is too small, the application moves the
-shortfall from unknown stock into the named batch before booking the
-delivery. The item's ledger shows this move as **Zuordnung**
-(**Assignment**) and links it to the delivery note. If a line asks for
-more containers than its batch and the item's unknown stock hold
-together, the application refuses the whole note and changes nothing.
-A historical note records consumption without changing stock.
+When you book an open delivery or book a delivery directly on a current
+note, the application uses containers already recorded under its batch
+first. If that share is too small, the application moves the shortfall
+from unknown stock into the named batch before booking the delivery.
+The item's ledger shows this move as **Zuordnung** (**Assignment**).
+An assignment booked directly on a current note links to that note.
+For an assignment booked with an open delivery, the note column stays
+blank even after a note collects the delivery. If any row asks for more
+containers than its batch and the item's unknown stock hold together,
+the application refuses the whole booking and changes nothing. A
+historical note records consumption without changing stock.
 
 In **Lieferungen**, find the newest notes first. Filter by item or
 search by number or recipient. In both views, each row shows the note's
@@ -3090,9 +3123,13 @@ page.
 
 On the note page, each batch links to its own page. Each line also
 shows the item's current **Fach** and **Box**, including on historical
-notes and reprints. Print the note as a pick list when fetching the
-containers. Use **Endprodukte** on the note page to return to
-**Lieferungen**.
+notes and reprints. A line on a current note can include several
+deliveries. The note page lists each delivery with its date and who
+booked it. If you reverse some deliveries on a line, the line shows
+**teilweise storniert** (**partly reversed**). If you reverse them all,
+it shows **storniert** (**reversed**). Print the note as a pick list when
+fetching the containers. Use **Endprodukte** on the note page to return
+to **Lieferungen**.
 
 On the item page, **Gebinde nach Charge** (**Containers by batch**)
 shows the count for each batch with stock and links to its page. It
@@ -3100,7 +3137,7 @@ shows the **unbekannt** count when there are containers of unknown
 batch. Open a batch to see which items hold its containers and how
 many they hold. The batch page also lists its current and historical
 delivery lines, with **nachgetragen** (**entered later**) and
-**storniert** (**reversed**) where applicable.
+the same **storniert** and **teilweise storniert** marks where applicable.
 
 Stock changes only through bookings. The item page's ledger records the
 opening count, deliveries, assignments, fillings, corrections and
@@ -3115,19 +3152,21 @@ recorded count. Enter the actual count for that share and a note
 explaining the correction. The item's total changes by the difference.
 
 In the item ledger, **Stornieren** (**Reverse**) is available only for
-deliveries and fillings. Give a note when you reverse a booking.
-Reversing a delivery returns the containers to the delivery's batch
-and removes the delivery from consumption. Any assignment stays in
-the ledger and in effect. Reversing a filling removes its containers
-from the filling's batch and returns the amount taken to the source
-vessel. That batch must still hold enough containers. For a filling
-from a flask, the task must still be planned or running.
+deliveries and fillings. Reverse each delivery separately, even if a
+note groups several on one line. You can also reverse an open delivery
+from **Offene Abgaben**. Give a note when you reverse a booking.
+Reversing a delivery returns its containers to its batch. A delivery
+already on a note stops counting toward consumption. A reversed open
+delivery leaves **Offene Abgaben** and cannot be collected. Any
+assignment stays in the ledger and in effect. Reversing a filling
+removes its containers from the filling's batch and returns the amount
+taken to the source vessel. That batch must still hold enough
+containers. For a filling from a flask, the task must still be planned
+or running.
 
-You cannot edit or delete ledger entries or delete delivery notes. A
-delivery note's date and lines are fixed; its number, recipient and note
-can be edited. Reverse a current note's deliveries one line at a time
-from the items' ledgers. If the note has several lines for one item,
-reversing a line affects only that line's batch.
+The application keeps ledger entries and delivery notes on record.
+Ledger entries are read-only. You can edit a delivery note's number,
+recipient and note. Its date and lines are fixed.
 
 #### Enter past consumption and read stock levels
 
@@ -3136,8 +3175,8 @@ On an item page with an article number, choose **Verbrauch nachtragen**
 count. You cannot enter a quarter that has not begun.
 Entering another value for the same quarter replaces it; leaving the
 count empty removes it.
-Subsequent deliveries add to consumption in the quarter of the delivery
-note's date.
+Deliveries count toward consumption in the quarter of the delivery
+note's date. An open delivery starts counting when a note collects it.
 To correct a quarter, choose **Ändern** (**Change**) beside its value
 in the item page's table of quarters, or **Nachtragen** (**Enter**)
 where it has none. The form opens in a dialog for that quarter, filled

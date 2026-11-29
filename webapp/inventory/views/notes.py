@@ -1,5 +1,6 @@
 """Delivery note list, detail, page, and form views."""
 
+from collections import defaultdict
 from typing import Any
 from urllib.parse import urlencode
 
@@ -8,16 +9,19 @@ from django.db.models import Count
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy
+from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
-from inventory.forms import ROWS, NoteEditForm, NoteForm, ReversalForm
+from inventory.figures import delivery_reversals
+from inventory.forms import (ROWS, CollectForm, DeliveryRows, NoteEditForm,
+                             NoteForm, OpenForm, ReversalForm)
 from inventory.history import history_entries
 from inventory.models import DeliveryLine, DeliveryNote, Item, Movement
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
-                                    NOTE_SPLIT_COOKIE, end_products,
-                                    form_page, note_url, saved)
+                                    NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
+                                    end_products, form_page, note_url,
+                                    saved)
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -40,46 +44,44 @@ NOTE_CLASSES = {
 
 
 def note_states(notes: list[DeliveryNote]) -> dict[int, str]:
-    """Return the reversal state of each of NOTES by its ID: ``reversed``
-    for a reversed historical note and a current note whose lines are all
-    reversed, ``partly`` for a current note with some reversed, and the
-    empty string otherwise."""
-    reversed_lines = dict(
-        Movement.objects.reversed_deliveries().filter(
-            delivery_note__in=notes).values("delivery_note")
-        .annotate(count=Count("id")).values_list("delivery_note", "count"))
-    states = {}
-    for note in notes:
-        done = reversed_lines.get(note.pk, 0)
-        if note.historical:
-            states[note.pk] = "reversed" if note.reversed else ""
-        elif done and done >= note.line_count:
-            states[note.pk] = "reversed"
-        else:
-            states[note.pk] = "partly" if done else ""
-    return states
+    """Return the reversal marks of NOTES by note ID."""
+    states = delivery_reversals(
+        Movement.objects.filter(delivery_note__in=notes), "delivery_note_id")
+    return {note.pk: ("reversed" if note.reversed else "")
+            if note.historical else states.get((note.pk,), "")
+            for note in notes}
 
 
 def note_context(note: DeliveryNote, *, state: str | None = None,
                  lines: list[DeliveryLine] | None = None
                  ) -> dict[str, Any]:
-    """Return the context NOTE is shown with, on its page and in the
-    delivery list's details: the note, its state and its lines, each
-    with its delivery movement, found by item and batch, and whether
-    that is reversed; the assignments the note booked are left out."""
-    movements = {(movement.item_id, movement.batch_id): movement
-                 for movement in note.movements.filter(
-                     kind=Movement.Kind.DELIVERY).select_related(
-                         "user", "reversal")}
+    """Return NOTE, its mark and its lines with their deliveries.
+
+    STATE and LINES may supply the note's mark and lines. Each line
+    includes its reversal mark and the flags of its own deliveries.
+    """
+    movements: dict[tuple[int, int | None], list[tuple[Movement, bool]]]
+    movements = defaultdict(list)
+    for movement in note.movements.filter(
+            kind=Movement.Kind.DELIVERY).select_related(
+                "user", "reversal").order_by("date", "booked_at", "pk"):
+        movements[movement.item_id, movement.batch_id].append(
+            (movement, hasattr(movement, "reversal")))
     if lines is None:
         lines = list(note.lines.select_related(
             "item__article__substance", "batch"))
-    shown = [(line, movements.get((line.item_id, line.batch_id)))
-             for line in lines]
+    shown = []
+    for line in lines:
+        deliveries = movements.get((line.item_id, line.batch_id), [])
+        reversed_count = sum(reversed_ for _, reversed_ in deliveries)
+        mark = ""
+        if reversed_count:
+            mark = ("reversed" if reversed_count == len(deliveries)
+                    else "partly")
+        shown.append((line, deliveries, mark))
     return {"note": note,
             "state": note_states([note])[note.pk] if state is None else state,
-            "lines": [(line, movement, hasattr(movement, "reversal"))
-                      for line, movement in shown]}
+            "lines": shown}
 
 
 @vary_on_cookie
@@ -117,6 +119,7 @@ def note_list(request: HttpRequest) -> HttpResponse:
         filter_pairs.append(("item", chosen))
     response = render(request, "inventory/note_list.html", {
         "notes": [(note, states[note.pk]) for note in shown],
+        "open_count": bookings.open_deliveries().count(),
         "selected_note": selected_note,
         "selected": selected,
         "order": order,
@@ -171,16 +174,7 @@ def note_new(request: HttpRequest) -> HttpResponse:
     the form's rows, leaving out items the form does not offer and
     repeats."""
     form = NoteForm(request.POST or None)
-    offered = set(form.fields["item_0"].queryset.values_list(
-        "pk", flat=True))
-    chosen: list[int] = []
-    for value in request.GET.getlist("item"):
-        if value.isdigit() and int(value) in offered \
-                and int(value) not in chosen:
-            chosen.append(int(value))
-    if not form.is_bound:
-        for row, pk in enumerate(chosen[:ROWS]):
-            form.initial[f"item_{row}"] = pk
+    _prefill_rows(request, form)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         note = bookings.book_note(
@@ -193,6 +187,72 @@ def note_new(request: HttpRequest) -> HttpResponse:
     return form_page(request, form, book,
                      {"title": _("New delivery note"), "cancel": DELIVERIES},
                      "inventory/note_form.html")
+
+
+def _prefill_rows(request: HttpRequest, form: DeliveryRows) -> None:
+    """Fill an unbound FORM with offered items from the query in order."""
+    if form.is_bound:
+        return
+    offered = set(form.fields["item_0"].queryset.values_list(
+        "pk", flat=True))
+    chosen: list[int] = []
+    for value in request.GET.getlist("item"):
+        if value.isdigit() and int(value) in offered \
+                and int(value) not in chosen:
+            chosen.append(int(value))
+    for row, pk in enumerate(chosen[:ROWS]):
+        form.initial[f"item_{row}"] = pk
+
+
+def open_list(request: HttpRequest) -> HttpResponse:
+    """List uncollected deliveries in date and booking order."""
+    deliveries = bookings.open_deliveries().select_related(
+        "item__article__substance", "batch", "user"
+    ).order_by("date", "booked_at", "pk")
+    return render(request, "inventory/open_list.html",
+                  {"deliveries": deliveries})
+
+
+@login_required
+def open_new(request: HttpRequest) -> HttpResponse:
+    """Show or book open deliveries for the signed-in user; ``?item=<id>``,
+    given once or several times, puts those items in the form's rows."""
+    form = OpenForm(request.POST if request.method == "POST" else None)
+    _prefill_rows(request, form)
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        deliveries = bookings.book_open(
+            request.user, date=data["date"], lines=data["lines"],
+            note=data["note"])
+        count = len(deliveries)
+        return saved(request, ngettext(
+            "%(count)s open delivery booked.",
+            "%(count)s open deliveries booked.", count) % {"count": count},
+            OPEN_DELIVERIES)
+
+    return form_page(request, form, book,
+                     {"title": _("Delivery without note"),
+                      "cancel": OPEN_DELIVERIES},
+                     "inventory/open_form.html")
+
+
+@login_required
+def note_collect(request: HttpRequest) -> HttpResponse:
+    """Show or collect open deliveries in a note for the signed-in user."""
+    form = CollectForm(request.POST if request.method == "POST" else None)
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        note = bookings.collect_note(
+            request.user, deliveries=list(data["delivery"]),
+            date=data["date"], number=data["number"],
+            recipient=data["recipient"], note=data["note"])
+        return saved(request, _("Delivery note %(note)s booked.")
+                     % {"note": note}, note_url(note))
+
+    return form_page(request, form, book,
+                     {"title": _("Delivery note from open deliveries"),
+                      "cancel": OPEN_DELIVERIES},
+                     "inventory/collect_form.html")
 
 
 @login_required

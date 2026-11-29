@@ -1,4 +1,5 @@
 {% load i18n %}{% if item.article_number %}<a href="/lab/inventory/deliveries/new/?item={{ item.pk }}">{% translate "Book delivery" %}</a>
+<a href="{% url 'open_new' %}?item={{ item.pk }}">{% translate "Deliver without note" %}</a>
 {% else %}<a href="/lab/inventory/items/{{ item.pk }}/edit/" data-dialog>{% translate "Enter article number" %}</a>
 {% endif %}<a href="/lab/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>
 <a href="/lab/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>

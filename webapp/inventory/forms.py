@@ -14,14 +14,15 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.forms import BaseForm
 from django.utils import timezone
-from django.utils.formats import number_format
+from django.utils.formats import date_format, number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
-from inventory.bookings import Refused
+from inventory.bookings import (NOTE_NUMBER_TAKEN, Refused,
+                                open_deliveries)
 from inventory.figures import to_base
 from inventory.models import (FACTOR, Batch, BatchStock, DeliveryNote, Item,
-                              Source, Unit, Vessel)
+                              Movement, Source, Unit, Vessel)
 from journal.entries import entry_for, named
 from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
@@ -283,30 +284,51 @@ class ItemChoiceField(forms.ModelChoiceField):
     article number, container and name, and where it is kept."""
 
     def label_from_instance(self, obj: Any) -> str:
-        parts = [obj.article_number, obj.container, obj.name, obj.place]
-        return " · ".join(part for part in parts if part)
+        return _item_label(obj)
 
 
-class NoteForm(forms.Form):
-    """A delivery note with up to ten lines, each an item, the batch it
-    is delivered from and a count; rows left empty are ignored, and a row
-    with only some of the three is refused at the field missing.
+def _item_label(item: Item) -> str:
+    """Return the label of ITEM in a delivery form."""
+    parts = [item.article_number, item.container, item.name, item.place]
+    return " · ".join(part for part in parts if part)
 
-    A row's batches are those of the substances of the items the form
-    offers, and the batch must be one of its item's substance. An item
-    may be in several rows, once for each batch.
-    """
+
+class DeliveryForm(forms.Form):
+    """The date and note of a delivery booking."""
+
+    date = forms.DateField(label=_("Date"), widget=DATE,
+                           validators=[not_in_future],
+                           initial=timezone.localdate)
+    note = forms.CharField(label=pgettext_lazy("inventory", "Note"),
+                           required=False, widget=NOTE)
+
+    def head(self) -> list[forms.BoundField]:
+        """Return the bound fields that apply to the whole booking."""
+        return [self[name] for name in self.field_order]
+
+
+class NoteFields(DeliveryForm):
+    """The shared fields of a new delivery note."""
 
     number = forms.CharField(label=_("Number"), max_length=30,
                              required=False)
-    date = forms.DateField(label=_("Date"), widget=DATE,
-                           validators=[not_in_future])
     recipient = forms.CharField(label=_("Recipient"), max_length=100,
                                 required=False)
-    note = forms.CharField(label=pgettext_lazy("inventory", "Note"),
-                           required=False, widget=NOTE)
-    historical = forms.BooleanField(
-        label=_("entered later – stock unchanged"), required=False)
+    field_order = ("number", "date", "recipient", "note")
+
+    def clean_number(self) -> str:
+        """Return the number stripped and refuse a number in use."""
+        number = self.cleaned_data["number"].strip()
+        if number and DeliveryNote.objects.filter(number=number).exists():
+            raise forms.ValidationError(NOTE_NUMBER_TAKEN)
+        return number
+
+
+class DeliveryRows(DeliveryForm):
+    """Ten delivery rows with a numbered item, its batch and a count."""
+
+    duplicate_row = _("The item and batch are already in the booking.")
+    empty_rows = _("Enter at least one delivery.")
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -327,27 +349,13 @@ class NoteForm(forms.Form):
                 label=_("Count"), required=False, min_value=1,
                 widget=forms.NumberInput(attrs={
                     "aria-label": _("Count %(row)s") % {"row": row + 1}}))
-        self.fields["date"].initial = timezone.localdate()
 
-    def head(self) -> list[Any]:
-        """Return the bound fields of the note itself, without its
-        rows."""
-        return [self[name] for name in ("number", "date", "recipient",
-                                        "note", "historical")]
-
-    def rows(self) -> list[tuple[Any, Any, Any]]:
+    def rows(self) -> list[tuple[forms.BoundField, forms.BoundField,
+                                 forms.BoundField]]:
         """Return the bound fields of each row: its item, its batch and
         its count."""
         return [(self[f"item_{row}"], self[f"batch_{row}"],
                  self[f"count_{row}"]) for row in range(ROWS)]
-
-    def clean_number(self) -> str:
-        """Return the number stripped; refuse one another note has."""
-        number = self.cleaned_data["number"].strip()
-        if number and DeliveryNote.objects.filter(number=number).exists():
-            raise forms.ValidationError(
-                _("Another delivery note has this number."))
-        return number
 
     def clean(self) -> dict[str, Any]:
         """Collect the rows that hold a line into ``lines``, triples of
@@ -355,7 +363,7 @@ class NoteForm(forms.Form):
 
         Refuse a row that lacks its item, its batch or its count, at the
         field missing; a batch of another substance than the item's and
-        an item with a batch twice, at the batch; and a note without
+        an item with a batch twice, at the batch; and a booking without
         lines.
         """
         cleaned = super().clean()
@@ -384,16 +392,70 @@ class NoteForm(forms.Form):
                 self.add_error(names[1],
                                _("The batch is of another substance."))
             elif (item.pk, batch.pk) in seen:
-                self.add_error(names[1], _(
-                    "The item and batch are already in the note."))
+                self.add_error(names[1], self.duplicate_row)
             elif count is not None:
                 seen.add((item.pk, batch.pk))
                 lines.append((item, batch, count))
                 rows.append(row)
         if not lines and not self.errors:
-            raise forms.ValidationError(
-                _("A delivery note needs at least one line."))
+            raise forms.ValidationError(self.empty_rows)
         cleaned["lines"], cleaned["rows"] = lines, rows
+        return cleaned
+
+
+class NoteForm(DeliveryRows, NoteFields):
+    """A delivery note with rows of items, batches and counts."""
+
+    historical = forms.BooleanField(
+        label=_("entered later – stock unchanged"), required=False)
+    field_order = (*NoteFields.field_order, "historical")
+    duplicate_row = _("The item and batch are already in the note.")
+    empty_rows = _("A delivery note needs at least one line.")
+
+
+class OpenForm(DeliveryRows):
+    """A booking of open deliveries from one or more rows."""
+
+    field_order = ("date", "note")
+
+
+class OpenDeliveryChoice(forms.ModelMultipleChoiceField):
+    """Checkboxes for the open deliveries available for collection."""
+
+    def label_from_instance(self, obj: Movement) -> str:
+        return (f"{date_format(obj.date)} · {_item_label(obj.item)} · "
+                f"{obj.batch} · {number_format(obj.count)}")
+
+
+class CollectForm(NoteFields):
+    """A current delivery note with a choice of open deliveries."""
+
+    delivery = OpenDeliveryChoice(
+        queryset=Movement.objects.none(),
+        widget=forms.CheckboxSelectMultiple,
+        label=_("Open deliveries"), required=False,
+        error_messages={
+            "invalid_choice": _(
+                "Some selected deliveries are no longer open."),
+            "invalid_pk_value": _(
+                "Some selected deliveries are no longer open."),
+        })
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["delivery"].queryset = open_deliveries().select_related(
+            "item__article__substance", "batch"
+        ).order_by("date", "booked_at", "pk")
+        if not self.is_bound:
+            self.initial["delivery"] = [
+                movement.pk for movement in self.fields["delivery"].queryset]
+
+    def clean(self) -> dict[str, Any]:
+        """Return the cleaned fields and require a selection."""
+        cleaned = super().clean()
+        if "delivery" in cleaned and not cleaned["delivery"]:
+            raise forms.ValidationError(
+                _("Select at least one open delivery."))
         return cleaned
 
 

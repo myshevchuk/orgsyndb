@@ -31,6 +31,7 @@ CHEMICALS = "/lab/inventory/chemicals/"
 BATCHES = "/lab/inventory/batches/"
 VESSELS = "/lab/inventory/vessels/"
 DELIVERIES = "/lab/inventory/deliveries/"
+OPEN_DELIVERIES = f"{DELIVERIES}open/"
 BULK = "/lab/inventory/end-products/bulk/"
 
 VIEW_COOKIE = "item-list-view"

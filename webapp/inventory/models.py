@@ -230,11 +230,10 @@ class Item(models.Model):
 class DeliveryNote(models.Model):
     """A delivery note (``Lieferschein``) and its lines.
 
-    A current note books one delivery movement per line, after an
-    assignment where the line's batch lacks containers; a historical
-    note records deliveries made before they could be booked and changes
-    no quantity. A historical note is reversed whole, by its REVERSED
-    flag; a current note's lines are reversed through their movements.
+    A current note books deliveries or collects existing deliveries.
+    A historical note records deliveries without moving stock, and its
+    REVERSED flag applies to the whole note. A current note's deliveries
+    are reversed individually through their movements.
     The date, the kind and the lines are fixed once the note exists.
     """
 
@@ -268,8 +267,9 @@ class DeliveryLine(models.Model):
 
     The batch is a batch of the item's substance. Its column is nullable
     only for lines stored before lines named a batch; forms, bookings and
-    the admin require it. A note has at most one line of an item and
-    batch.
+    the admin require it. A note has at most one line per item and
+    batch. A line of a current note counts the deliveries of its item
+    and batch on the note together.
     """
 
     delivery_note = models.ForeignKey(
@@ -639,15 +639,6 @@ class VesselMovement(models.Model):
         return f"{self.vessel} {self.get_kind_display()}"
 
 
-class MovementQuerySet(models.QuerySet["Movement"]):
-    """Reusable filters for ``Movement`` queries."""
-
-    def reversed_deliveries(self) -> "MovementQuerySet":
-        """Keep delivery movements that have been reversed."""
-        return self.filter(kind=Movement.Kind.DELIVERY,
-                           reversal__isnull=False)
-
-
 class Movement(models.Model):
     """A change of an item's quantity.
 
@@ -657,13 +648,13 @@ class Movement(models.Model):
     BATCH is the batch whose share the movement changes, None for the
     share of unknown batch; an assignment moves containers from the
     share of unknown batch into BATCH. DATE is the day it took place,
-    BOOKED_AT the time it was booked. A delivery and an assignment name
-    their DELIVERY_NOTE; a filling from a vessel, and the reversal of
-    one, name the vessel's movement as VESSEL_MOVEMENT; a reversal names
-    the movement it REVERSES, which is reversed at most once.
+    BOOKED_AT the time it was booked. Deliveries and assignments booked
+    through a note name it as DELIVERY_NOTE. A delivery booked on its
+    own names a note once collected, and its assignment has no note.
+    A filling and its reversal name the vessel's movement as
+    VESSEL_MOVEMENT. A reversal names the movement it REVERSES, which
+    is reversed at most once.
     """
-
-    objects = MovementQuerySet.as_manager()
 
     class Kind(models.TextChoices):
         OPENING = "opening", _("Opening count")

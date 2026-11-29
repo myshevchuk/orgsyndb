@@ -1,0 +1,42 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
+{% block title %}{% translate "Open deliveries" %}{% endblock %}
+{% block main %}
+<div id="open-deliveries" data-refresh>
+{% translate "Deliveries" context "layer" as back %}{% url "note_list" as notes_url %}{% include "orgsyndb_web/back.html" with url=notes_url text=back %}
+<h1>{% translate "Open deliveries" %}</h1>
+{% if user.is_authenticated %}<div class="lab-actions">
+<a href="{% url 'open_new' %}">{% translate "Delivery without note" %}</a>
+{% if deliveries %}<a href="{% url 'note_collect' %}">{% translate "Delivery note from open deliveries" %}</a>
+{% endif %}</div>
+{% endif %}{% if deliveries %}<div class="table-scroll">
+<table class="aux-table">
+<thead><tr>
+<th scope="col">{% translate "Date" %}</th>
+<th scope="col">{% translate "Article no." %}</th>
+<th scope="col">{% translate "Name" %}</th>
+<th scope="col">{% translate "Container" %}</th>
+<th scope="col">{% translate "Batch" %}</th>
+<th scope="col" class="number">{% translate "Count" %}</th>
+<th scope="col">{% translate "User" %}</th>
+<th scope="col">{% translate "Note" context "inventory" %}</th>
+{% if user.is_authenticated %}<th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th>{% endif %}
+</tr></thead>
+<tbody>
+{% for delivery in deliveries %}<tr>
+<td>{{ delivery.date }}</td>
+<td><a href="{% url 'item' delivery.item_id %}">{{ delivery.item.article_number }}</a></td>
+<td>{{ delivery.item.name }}</td>
+<td>{{ delivery.item.container }}</td>
+<td><a href="{% url 'batch' delivery.batch_id %}">{{ delivery.batch }}</a></td>
+<td class="number">{{ delivery.count }}</td>
+<td>{% person delivery.user %}</td>
+<td>{{ delivery.note }}</td>
+{% if user.is_authenticated %}<td><a href="{% url 'movement_reverse' delivery.item_id delivery.pk %}" data-dialog>{% translate "Reverse" %}</a></td>{% endif %}
+</tr>
+{% endfor %}</tbody>
+</table>
+</div>
+{% else %}<p class="lab-empty">{% translate "There are no open deliveries." %}</p>
+{% endif %}
+</div>
+{% endblock %}

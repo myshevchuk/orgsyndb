@@ -21,6 +21,9 @@ VESSELS = "/lab/inventory/vessels/"
 DELIVERIES = "/lab/inventory/deliveries/"
 NEW_ITEM = "/lab/inventory/end-products/new/"
 NEW_NOTE = "/lab/inventory/deliveries/new/"
+OPEN_DELIVERIES = "/lab/inventory/deliveries/open/"
+NEW_OPEN = "/lab/inventory/deliveries/open/new/"
+COLLECT = "/lab/inventory/deliveries/collect/"
 NEW_BATCH = "/lab/inventory/batches/new/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
 SUBSTANCE_PAGE = re.compile(r"/lab/registry/substances/[^/]+/\Z")
@@ -463,6 +466,27 @@ class InventoryCase(Refusals, TestCase):
         return book_note(user or self.kl, date=day or TODAY,
                          lines=[delivery_line(item, count, batch)], **extra)
 
+    def open_delivery(self, item: Any, count: int,
+                      day: date | None = None, user: Any = None,
+                      batch: Any = None, **extra: Any) -> Any:
+        """Book an open delivery of ``count`` containers of ``batch``,
+        the first batch of the item's substance by default, dated
+        ``day``, today by default; return its movement."""
+        from inventory import bookings
+        (movement,) = bookings.book_open(
+            user or self.kl, date=day or TODAY,
+            lines=[(item, batch or batch_for(item), count)], **extra)
+        return movement
+
+    def collect(self, deliveries: Any, day: date | None = None,
+                user: Any = None, **extra: Any) -> Any:
+        """Make a current delivery note of the open ``deliveries``,
+        dated ``day``, today by default; return the note."""
+        from inventory import bookings
+        return bookings.collect_note(
+            user or self.kl, deliveries=list(deliveries),
+            date=day or TODAY, **extra)
+
     def deliver_movement(self, item: Any, count: int,
                          day: date | None = None) -> Any:
         self.deliver(item, count, day)
@@ -544,6 +568,44 @@ def note_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
         data[f"count_{index}"] = str(count)
     data.update(over)
     return data
+
+
+def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
+    """The open-delivery form with the rows ``(item, count)`` or
+    ``(item, count, batch)`` in its first rows and the other rows empty.
+    A row without a batch names the first batch of the item's substance;
+    no containers are moved into its share beforehand, so that the
+    booking assigns what the share lacks."""
+    data = {"date": TODAY.isoformat(), "note": ""}
+    for index in range(10):
+        data[f"item_{index}"] = ""
+        data[f"batch_{index}"] = ""
+        data[f"count_{index}"] = ""
+    for index, (item, count, *chosen) in enumerate(lines):
+        batch = (chosen[0] if chosen else None) or batch_for(item)
+        data[f"item_{index}"] = str(item.pk)
+        data[f"batch_{index}"] = str(batch.pk)
+        data[f"count_{index}"] = str(count)
+    data.update(over)
+    return data
+
+
+def collect_data(deliveries: Any, **over: Any) -> dict[str, Any]:
+    """The collection form with the delivery movements ``deliveries``
+    checked."""
+    data = {"number": "", "date": TODAY.isoformat(), "recipient": "",
+            "note": "", "delivery": [str(each.pk) for each in deliveries]}
+    data.update(over)
+    return data
+
+
+def still_open() -> list[Any]:
+    """The open deliveries: the delivery movements that name no
+    delivery note and are not reversed, oldest booking first."""
+    from inventory.models import Movement
+    return list(Movement.objects.filter(
+        kind="delivery", delivery_note__isnull=True,
+        reversal__isnull=True).order_by("pk"))
 
 
 def fill_data(**over: str) -> dict[str, str]:

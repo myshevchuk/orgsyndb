@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
+from django.db.models import Count, QuerySet, Sum
+
 from inventory.models import (BASE_UNIT, FACTOR, Batch, DeliveryLine,
                               EnteredConsumption, Item, Level, Movement,
                               Status, Unit, Vessel, shown)
@@ -146,21 +148,37 @@ def entered_by_item(items: Iterable[Item] | None = None
     return found
 
 
+def delivery_reversals(movements: QuerySet[Movement], *fields: str
+                       ) -> dict[tuple[int | None, ...], str]:
+    """Return reversal marks for deliveries grouped by FIELDS.
+
+    Each mark is "reversed" for an entirely reversed group and "partly"
+    for a group with both reversed and unreversed deliveries.
+    """
+    groups = (movements.filter(kind=Movement.Kind.DELIVERY).order_by()
+              .values(*fields).annotate(total=Count("pk"),
+                                        undone=Count("reversal")))
+    return {tuple(group[field] for field in fields):
+            "reversed" if group["undone"] == group["total"] else "partly"
+            for group in groups if group["undone"]}
+
+
 def counted_lines(item: Item | None = None,
                   items: Iterable[Item] | None = None
                   ) -> list[DeliveryLine]:
-    """Return the delivery lines of ITEM, of ITEMS, or of every item when
-    both are None, that count as consumption: those of current notes
-    whose own delivery movement is not reversed, and those of historical
-    notes that are not reversed.
+    """Return the lines that count as consumption for ITEM or ITEMS.
 
-    A line is matched to its delivery by note, item and batch, so that
-    the reversal of one line leaves the note's other lines of the item in
-    the result.
+    With both arguments omitted, include every item's lines. A current
+    line counts the containers of its unreversed deliveries and is
+    omitted when none remain. A historical line counts its recorded
+    containers while its note is unreversed.
     """
-    movements = Movement.objects.reversed_deliveries()
+    movements = Movement.objects.filter(
+        kind=Movement.Kind.DELIVERY, delivery_note__isnull=False,
+        reversal__isnull=True)
     lines = DeliveryLine.objects.select_related(
-        "delivery_note", "item__article__substance")
+        "delivery_note", "item__article__substance").exclude(
+            delivery_note__historical=True, delivery_note__reversed=True)
     if item is not None:
         movements = movements.filter(item=item)
         lines = lines.filter(item=item)
@@ -170,13 +188,22 @@ def counted_lines(item: Item | None = None,
             return []
         movements = movements.filter(item_id__in=ids)
         lines = lines.filter(item_id__in=ids)
-    reversed_lines = set(movements.values_list(
-        "item_id", "delivery_note_id", "batch_id"))
-    return [line for line in lines
-            if not (line.delivery_note.historical
-                    and line.delivery_note.reversed)
-            and (line.item_id, line.delivery_note_id, line.batch_id)
-            not in reversed_lines]
+    recorded = list(lines)
+    totals = (movements.order_by()
+              .values("delivery_note_id", "item_id", "batch_id")
+              .annotate(containers=Sum("count"))
+              .values_list("delivery_note_id", "item_id", "batch_id",
+                           "containers"))
+    counts = {(note_id, item_id, batch_id): count
+              for note_id, item_id, batch_id, count in totals}
+    counted = []
+    for line in recorded:
+        if not line.delivery_note.historical:
+            line.count = counts.get(
+                (line.delivery_note_id, line.item_id, line.batch_id), 0)
+        if line.count:
+            counted.append(line)
+    return counted
 
 
 @dataclass(frozen=True)

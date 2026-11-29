@@ -35,7 +35,7 @@
 <td class="num" data-sort="{{ movement.quantity_after|unlocalize }}">{{ movement.quantity_after }}</td>
 <td>{% if movement.batch %}<a href="/lab/inventory/batches/{{ movement.batch.pk }}/">{{ movement.batch }}</a>{% else %}{% translate "unknown" %}{% endif %}</td>
 <td>{% person movement.user %}</td>
-<td>{% if movement.delivery_note %}<a href="/lab/inventory/deliveries/{{ movement.delivery_note.pk }}/">{{ movement.delivery_note }}</a> {{ movement.delivery_note.recipient }}{% endif %}</td>
+<td>{% if movement.delivery_note %}<a href="/lab/inventory/deliveries/{{ movement.delivery_note.pk }}/">{{ movement.delivery_note }}</a> {{ movement.delivery_note.recipient }}{% elif movement.kind == "delivery" and not row.reversed %}{% translate "open" context "delivery" %}{% endif %}</td>
 <td>{% if movement.delivery_note.note %}{{ movement.delivery_note.note }} {% endif %}{{ movement.note }}</td>
 {% if user.is_authenticated %}<td>{% if row.reversible %}<a href="/lab/inventory/items/{{ item.pk }}/movements/{{ movement.pk }}/reverse/" data-dialog>{% translate "Reverse" %}</a>{% endif %}</td>{% endif %}
 </tr>

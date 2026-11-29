@@ -1,0 +1,20 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+<form class="lab-form" method="post">{% csrf_token %}
+{{ form.non_field_errors }}
+{% for field in form.head %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+{{ field.label_tag }}
+{{ field }}
+{{ field.errors }}
+</div>
+{% endfor %}<fieldset class="lab-field{% if form.delivery.errors %} lab-field--error{% endif %}">
+<legend>{{ form.delivery.label }}</legend>
+{{ form.delivery.errors }}
+{{ form.delivery }}
+</fieldset>
+<p class="lab-buttons"><button type="submit">{% translate "Save" %}</button>
+<a href="{{ cancel }}">{% translate "Cancel" %}</a></p>
+</form>
+{% endblock %}

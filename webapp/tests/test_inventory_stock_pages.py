@@ -328,6 +328,113 @@ class NotePageStockTests(StockPageCase):
         self.assertIn("storniert", self.show(note_url(note)).text())
 
 
+    # -- notes that collected open deliveries ----------------------------
+
+    def collected(self, *counts: int, batch: Any = None
+                  ) -> tuple[Any, Any, list[Any]]:
+        """A note of Friday 2026-10-30 that collected open deliveries
+        of COUNTS containers of BATCH, the first dated 2026-10-26 by
+        ``KL``, the second 2026-10-28 by ``AE``; return the item, the
+        note and the deliveries."""
+        item = self.item("CH-0012", quantity=20)
+        days = [date(2026, 10, 26), date(2026, 10, 28)]
+        users = [self.kl, self.ae]
+        deliveries = [
+            self.open_delivery(item, count, days[index], users[index],
+                               batch=batch or self.a)
+            for index, count in enumerate(counts)]
+        return item, self.collect(deliveries, date(2026, 10, 30),
+                                  number="LS-W"), deliveries
+
+    @staticmethod
+    def around(root: Element, *needles: str) -> Element | None:
+        """The innermost element of ROOT whose text holds every one of
+        NEEDLES."""
+        found = [e for e in root.walk()
+                 if all(n in e.text() for n in needles)]
+        inner = [e for e in found
+                 if not any(c is not e and c in found for c in e.walk())]
+        return inner[0] if inner else None
+
+    def test_a_line_of_two_deliveries(self) -> None:
+        """Scenario: A line of two deliveries."""
+        _item, note, (_one, two) = self.collected(2, 1)
+        reverse(self.kl, two, note="falsch gebucht")
+        root = self.show(note_url(note))
+        line = self.lines_of(root, self.a)[0]
+        self.assertIn("teilweise storniert", line.text())
+        self.assertTrue(has_number(line.text(), "3"), line.text())
+        first = self.around(root, "26.10.2026", "KL")
+        second = self.around(root, "28.10.2026", "AE")
+        self.assertIsNotNone(first, "the first delivery is not shown")
+        self.assertIsNotNone(second, "the second delivery is not shown")
+        self.assertNotIn("storniert", first.text())
+        self.assertIn("storniert", second.text())
+        self.assertEqual(
+            root.find("main").text().replace("teilweise storniert", "")
+            .count("storniert"), 1)
+        self.assertIn("teilweise storniert", self.row_of(note))
+        self.assertIn("teilweise storniert",
+                      self.details_of(note).text())
+        self.assertIsNotNone(
+            self.around(self.details_of(note), "28.10.2026", "AE"))
+
+    def test_the_deliveries_of_a_line_show_each_its_date_and_user(
+            self) -> None:
+        _item, note, _ = self.collected(2, 1)
+        root = self.show(note_url(note))
+        first = self.around(root, "26.10.2026", "KL")
+        second = self.around(root, "28.10.2026", "AE")
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertIsNot(first, second)
+        self.assertNotIn("storniert", root.text())
+        self.assertNotIn("storniert", self.row_of(note))
+
+    def test_a_line_whose_deliveries_are_all_reversed(self) -> None:
+        _item, note, (one, two) = self.collected(2, 1)
+        reverse(self.kl, one, note="falsch")
+        reverse(self.kl, two, note="falsch")
+        root = self.show(note_url(note))
+        line = self.lines_of(root, self.a)[0]
+        self.assertIn("storniert", line.text())
+        self.assertNotIn("teilweise", line.text())
+        self.assertNotIn("teilweise", root.find("main").text())
+        self.assertIn("storniert", self.row_of(note))
+        self.assertNotIn("teilweise", self.row_of(note))
+
+    def test_a_line_with_all_deliveries_reversed_beside_another_line(
+            self) -> None:
+        """A note is reversed when all its deliveries are, not when as
+        many deliveries as it has lines are."""
+        item = self.item("CH-0012", quantity=20)
+        other = self.item("CH-0012", size="50", quantity=20)
+        one = self.open_delivery(item, 2, date(2026, 10, 26), batch=self.a)
+        two = self.open_delivery(item, 1, date(2026, 10, 28), batch=self.a)
+        three = self.open_delivery(other, 1, date(2026, 10, 28),
+                                   batch=self.a)
+        note = self.collect([one, two, three], date(2026, 10, 30),
+                            number="LS-W")
+        reverse(self.kl, one, note="falsch")
+        reverse(self.kl, two, note="falsch")
+        self.assertIn("teilweise storniert", self.row_of(note))
+        self.assertNotIn("storniert", self.row_of(note).replace(
+            "teilweise storniert", ""))
+        reverse(self.kl, three, note="falsch")
+        self.assertNotIn("teilweise", self.row_of(note))
+        self.assertIn("storniert", self.row_of(note))
+
+    def test_a_collected_line_shows_no_assignment(self) -> None:
+        item = self.item("CH-0012", quantity=5)
+        delivery = self.open_delivery(item, 3, date(2026, 10, 26),
+                                      batch=self.a)
+        note = self.collect([delivery], date(2026, 10, 30))
+        self.assertTrue(item.movements.filter(kind="assignment").exists())
+        line = self.lines_of(self.show(note_url(note)), self.a)[0]
+        self.assertIn("Abgabe", line.text())
+        self.assertNotIn("Zuordnung", self.show(note_url(note)).text())
+
+
 class BatchPageStockTests(StockPageCase):
 
     def links_to(self, root: Element, item: Any) -> list[Element]:
@@ -419,3 +526,43 @@ class BatchPageStockTests(StockPageCase):
                          number="ALT-1", lines=[(item, self.a, 4)])
         root = self.show(batch_url(self.a))
         self.assertIsNotNone(root.find("a", href=note_url(note)))
+
+
+    def test_a_line_partly_reversed_on_the_batch_page(self) -> None:
+        """Scenario: A line partly reversed on the batch page."""
+        item = self.item("CH-0012", quantity=20)
+        one = self.open_delivery(item, 2, date(2026, 10, 26), batch=self.a)
+        two = self.open_delivery(item, 1, date(2026, 10, 28), batch=self.a)
+        note = self.collect([one, two], date(2026, 10, 30), number="LS-W")
+        reverse(self.kl, two, note="falsch")
+        root = self.show(batch_url(self.a))
+        row = next(a for a in root.find_all("a")
+                   if a.get("href") == note_url(note)).closest("tr")
+        text = row.text()
+        self.assertTrue(has_number(text.replace("LS-W", ""), "3"), text)
+        self.assertIn("teilweise storniert", text)
+        self.assertNotIn("storniert", text.replace("teilweise storniert",
+                                                   ""))
+
+    def test_a_line_of_two_reversed_deliveries_is_reversed(self) -> None:
+        item = self.item("CH-0012", quantity=20)
+        one = self.open_delivery(item, 2, date(2026, 10, 26), batch=self.a)
+        two = self.open_delivery(item, 1, date(2026, 10, 28), batch=self.a)
+        note = self.collect([one, two], date(2026, 10, 30), number="LS-W")
+        reverse(self.kl, one, note="falsch")
+        reverse(self.kl, two, note="falsch")
+        root = self.show(batch_url(self.a))
+        row = next(a for a in root.find_all("a")
+                   if a.get("href") == note_url(note)).closest("tr")
+        self.assertIn("storniert", row.text())
+        self.assertNotIn("teilweise", row.text())
+
+    def test_one_line_for_the_deliveries_of_a_note(self) -> None:
+        item = self.item("CH-0012", quantity=20)
+        one = self.open_delivery(item, 2, date(2026, 10, 26), batch=self.a)
+        two = self.open_delivery(item, 1, date(2026, 10, 28), batch=self.a)
+        note = self.collect([one, two], date(2026, 10, 30), number="LS-W")
+        root = self.show(batch_url(self.a))
+        self.assertEqual(
+            len([a for a in root.find_all("a")
+                 if a.get("href") == note_url(note)]), 1)

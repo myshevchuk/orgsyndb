@@ -9,7 +9,7 @@ every other date a change holds is one the record it makes names.
 own write paths.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -148,15 +148,32 @@ class EnterConsumption(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class BookNote(Change):
-    """Book the delivery note NUMBER dated DAY, current or HISTORICAL,
-    with LINES, triples of an item key, the key of a batch of the item's
-    substance and a count."""
+    """Book the historical delivery note NUMBER dated DAY.
+
+    LINES gives each item key, batch key and count.
+    """
 
     number: str
     day: date
     recipient: str
     lines: tuple[tuple[str, str, int], ...]
-    historical: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class BookDelivery(Change):
+    """Deliver COUNT containers of BATCH from ITEM on the change's day."""
+
+    item: str
+    batch: str
+    count: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class CollectNote(Change):
+    """Collect earlier open deliveries into NUMBER for RECIPIENT."""
+
+    number: str
+    recipient: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -169,11 +186,11 @@ class ReverseNote(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class ReverseDelivery(Change):
-    """Reverse the deliveries of ITEM by the current note NUMBER, one
-    for each batch the note's lines of the item name."""
+    """Reverse the collected delivery of ITEM and BATCH made on DAY."""
 
-    number: str
     item: str
+    batch: str
+    day: date
     note: str
 
 
@@ -914,7 +931,7 @@ FIRST_WEEKS = ("mwolf", "tbauer")
 # The variation of entered quarters around a size's rate.
 VARIATION = (0.9, 1.1, 1.0, 0.85, 1.15, 1.0, 1.0)
 # The delivery reversed: its article, the position of its size and the
-# position of the order among the size's current orders. The size
+# first eligible order among the size's current orders. The size
 # corrected: its article, its position and the day. The vessel corrected:
 # its article, the position of its synthesis, the day and the amount
 # found missing. The historical note entered twice, by its position.
@@ -997,8 +1014,8 @@ class _Timeline:
 # Ranks of the changes of one day: a task ends after its product batch
 # is recorded and its flask emptied.
 ACCOUNT, REGISTRY, PARAMETERS, ITEM, TASK, BATCH, END, FILL, WITHDRAWAL, \
-    TRANSFER, NOTE, REVERSAL, CORRECTION, ENTRY, HISTORICAL, \
-    VESSEL_CORRECTION, STATUS = range(17)
+    TRANSFER, NOTE, DELIVERY, REVERSAL, CORRECTION, ENTRY, HISTORICAL, \
+    VESSEL_CORRECTION, STATUS = range(18)
 
 
 def staff(offset: int, turn: int = 0) -> str:
@@ -1043,9 +1060,8 @@ def changes(today: date, language: str) -> list[Change]:
     LANGUAGE, ``de`` or ``en``, in the order they are made.
 
     The inventory opens ``OPENING_DAYS`` before TODAY; no change lies
-    later than the day before TODAY. Raise ValueError when the lab's
-    plan cannot be met, such as a size whose stock would fall below
-    zero.
+    later than TODAY. Raise ValueError when the lab's plan cannot be
+    met, such as a size whose stock would fall below zero.
     """
     line = _Timeline(today, language)
     for account in ACCOUNTS:
@@ -1061,10 +1077,11 @@ def changes(today: date, language: str) -> list[Change]:
              fields={**DEFAULTS, "target_days": 180})
     line.add(line.day(200), PARAMETERS, SaveParameters, user="klehmann",
              fields={"target_days": 365})
-    orders: list[tuple[date, str, str, int]] = []
+    orders = _all_orders(line)
+    deliveries: list[tuple[date, str, str, int]] = []
     numbers = _numbers(line)
     for article in ARTICLES:
-        orders += _article(line, article, numbers)
+        deliveries += _article(line, article, numbers, orders)
     for intermediate in INTERMEDIATES:
         _intermediate(line, intermediate, numbers)
     _loose(line, numbers)
@@ -1105,7 +1122,7 @@ def changes(today: date, language: str) -> list[Change]:
                  amount=Decimal("250"),
                  location=line.text(SECOND_PLACES[key]),
                  date=line.day(10))
-    _notes(line, orders)
+    _notes(line, deliveries)
     return line.changes()
 
 
@@ -1155,8 +1172,9 @@ def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
 
 
 def _article(line: _Timeline, article: _Article,
-             numbers: dict[tuple[str, Any], str]) -> list[
-                 tuple[date, str, str, int]]:
+             numbers: dict[tuple[str, Any], str],
+             orders: dict[str, list[tuple[date, int]]]
+             ) -> list[tuple[date, str, str, int]]:
     """Add the changes of ARTICLE but its delivery notes, and return its
     order lines, each a day, an item key, a batch key and a count.
 
@@ -1164,7 +1182,6 @@ def _article(line: _Timeline, article: _Article,
     stock, recorded by its number alone on the opening day; the later
     ones name the batches the items' containers are of (``_share_out``).
     """
-    history = quarter_start(back(quarter_of(line.opening), 1))
     yields = set()
     for position, synthesis in enumerate(article.syntheses):
         key = f"{article.number}#{position}"
@@ -1181,11 +1198,14 @@ def _article(line: _Timeline, article: _Article,
     legacy = f"{article.number}/legacy"
     for turn, size in enumerate(article.sizes):
         key = size_key(article.number, size)
-        own = _orders(line, size, history)
+        own = orders[key]
+        reversed_order = (_reversed_order(line, orders, own)
+                          if (article.number, turn) == REVERSED[:2]
+                          else None)
         found += [(day, key, legacy, count) for day, count in own
                   if day < line.opening]
         found += _size(line, article, turn, size, key, own, opportunities,
-                       taken, legacy)
+                       taken, legacy, reversed_order)
     if found:
         line.add(line.opening, BATCH, RecordBatch, user="klehmann",
                  key=legacy, substance=article.substance, source="made",
@@ -1231,18 +1251,64 @@ def _product(line: _Timeline, key: str, substance: str, unit: str,
              date=recorded, step=(key, _last(synthesis)))
 
 
+def _all_orders(line: _Timeline) -> dict[str, list[tuple[date, int]]]:
+    """Return the orders by item, with a handout on the final day if
+    the week would end without open deliveries."""
+    history = quarter_start(back(quarter_of(line.opening), 1))
+    orders = {size_key(article.number, size): _orders(line, size, history)
+              for article in ARTICLES for size in article.sizes}
+    friday = _friday(line.today)
+    if friday > line.today:
+        friday -= timedelta(days=7)
+    if not any(day >= friday for rows in orders.values() for day, _ in rows):
+        orders["CH-0010/1g"].append((line.today, 1))
+    return orders
+
+
+def _friday(day: date) -> date:
+    """Return the Friday on or after DAY."""
+    return day + timedelta(days=(4 - day.weekday()) % 7)
+
+
+def _collection_day(day: date) -> date:
+    """Return the Friday that collects a delivery made on DAY."""
+    return _friday(day + timedelta(days=1))
+
+
+def _reversed_order(line: _Timeline, orders: dict[str, list[tuple[date, int]]],
+                    own: list[tuple[date, int]]) -> int:
+    """Return the position of the single-container order to reverse.
+
+    The order is indexed among current orders for the item. Its Friday
+    also collects at least one other order.
+    """
+    by_week = Counter(_collection_day(day) for rows in orders.values()
+                      for day, _ in rows if day >= line.opening)
+    current = [(day, count) for day, count in own if day >= line.opening]
+    for position, (day, count) in enumerate(current):
+        if position >= REVERSED[2] and count == 1 and by_week[
+                _collection_day(day)] > 1:
+            return position
+    raise ValueError("No delivery to reverse on a shared weekly note")
+
+
 def _orders(line: _Timeline, size: _Size, history: date
             ) -> list[tuple[date, int]]:
-    """The orders of SIZE from the day HISTORY to the day before the
-    seeding day, from its opening count on."""
+    """Return the orders of SIZE from HISTORY to before the seeding day.
+
+    Historical orders in the days between the last historical Friday
+    and the opening are dated that Friday.
+    """
     if not size.gap:
         return []
     found = []
+    last_friday = _friday(line.opening) - timedelta(days=7)
     day = history + timedelta(days=size.phase)
     turn = 0
     while day < line.today:
         if size.opened == 0 or day >= line.day(size.opened):
-            found.append((day, size.sizes[turn % len(size.sizes)]))
+            ordered = min(day, last_friday) if day < line.opening else day
+            found.append((ordered, size.sizes[turn % len(size.sizes)]))
             turn += 1
         day += timedelta(days=size.gap)
     return found
@@ -1251,13 +1317,14 @@ def _orders(line: _Timeline, size: _Size, history: date
 def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
           key: str, orders: list[tuple[date, int]],
           opportunities: list[tuple[int, int]],
-          taken: dict[int, Decimal], legacy: str
+          taken: dict[int, Decimal], legacy: str,
+          reversed_order: int | None
           ) -> list[tuple[date, str, str, int]]:
     """Add the opening count, entered consumption, fillings and
     corrections of the item KEY, so that its stock covers its ORDERS
-    and is ``size.final`` on the seeding day, and return the lines of
-    its orders from the opening on, each a day, KEY, a batch key and a
-    count.
+    and leaves ``size.final`` before any seeding-day handout. Return
+    the lines of its orders from the opening on, each a day, KEY, a
+    batch key and a count.
 
     The opening count is of unknown batch. LEGACY is the key of the
     article's batch of old stock, which a line names for containers of
@@ -1270,37 +1337,39 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
     """
     opened = line.day(size.opened)
     current = [(day, count) for day, count in orders if day >= opened]
-    reversal = (current[REVERSED[2]]
-                if (article.number, turn) == REVERSED[:2] else None)
+    reversal_day = None
+    if reversed_order is not None:
+        delivered_on, returned = current[reversed_order]
+        reversal_day = _collection_day(delivered_on) + timedelta(days=1)
     correction = (line.day(CORRECTED[2])
                   if (article.number, turn) == CORRECTED[:2] else None)
-    # Net demand by day: orders, a reversal two days after its order
-    # giving its containers back, and a correction finding one missing.
     demand: dict[date, int] = defaultdict(int)
     for day, count in current:
         demand[day] += count
-    if reversal:
-        demand[reversal[0] + timedelta(days=2)] -= reversal[1]
+    if reversal_day is not None:
+        demand[reversal_day] -= returned
     if correction:
         demand[correction] += 1
     fills = [(line.day(offset), position) for offset, position
              in opportunities if line.day(offset) >= opened] \
         if size.filled else []
-    ends = [day for day, _ in fills[1:]] + [line.today]
+    horizon = line.today + timedelta(days=1)
+    final = size.final - demand[line.today]
+    ends = [day for day, _ in fills[1:]] + [horizon]
     cushion = max(size.sizes, default=0)
 
     def between(start: date, end: date) -> int:
         return sum(count for day, count in demand.items()
                    if start <= day < end)
 
-    first = fills[0][0] if fills else line.today
-    opening = between(opened, first) + (cushion if fills else size.final)
+    first = fills[0][0] if fills else horizon
+    opening = between(opened, first) + (cushion if fills else final)
     stock = opening - between(opened, first)
     booked: list[tuple[date, int, int]] = []
     for (day, position), end in zip(fills, ends):
         count = between(day, end) - stock + (
-            size.final if end == line.today else cushion)
-        if count < 0 and end == line.today:
+            final if end == horizon else cushion)
+        if count < 0 and end == horizon:
             raise ValueError(f"{key} ends above its final stock")
         if count > 0:
             booked.append((day, position, count))
@@ -1324,8 +1393,7 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
     lines, corrected = _share_out(
         opening, [(day, f"{article.number}#{position}", count)
                   for day, position, count in booked],
-        current, current.index(reversal) if reversal else None,
-        correction, legacy, key)
+        current, reversed_order, reversal_day, correction, legacy, key)
     if corrected:
         line.add(correction, CORRECTION, Correct,
                  user=staff(CORRECTED[2]), item=key, batch=corrected[0],
@@ -1335,11 +1403,11 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
     if size.status != "active":
         line.add(line.day(size.set_aside), STATUS, SetStatus,
                  user="klehmann", item=key, status=size.status)
-    if reversal:
-        day = reversal[0] + timedelta(days=2)
-        line.add(day, REVERSAL, ReverseDelivery,
-                 user=staff((day - line.opening).days),
-                 number=reversal[0].isoformat(), item=key,
+    if reversal_day is not None:
+        (batch, _count), = lines[reversed_order]
+        line.add(reversal_day, REVERSAL, ReverseDelivery,
+                 user=staff((reversal_day - line.opening).days),
+                 item=key, batch=batch, day=current[reversed_order][0],
                  note=line.text(NOTES["reversed delivery"]))
     return [(order[0], key, batch, count)
             for order, split in zip(current, lines)
@@ -1348,7 +1416,8 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
 
 def _share_out(opening: int, fills: list[tuple[date, str, int]],
                orders: list[tuple[date, int]], reversed_order: int | None,
-               corrected: date | None, legacy: str, key: str
+               reversal_day: date | None, corrected: date | None,
+               legacy: str, key: str
                ) -> tuple[list[list[tuple[str, int]]],
                           tuple[str | None, int] | None]:
     """Follow the shares of the item KEY through the day's changes and
@@ -1360,8 +1429,8 @@ def _share_out(opening: int, fills: list[tuple[date, str, int]],
     hold it takes from the item's old stock, naming the batch LEGACY,
     which the booking fills from the containers of unknown batch. An
     order that no single batch covers is several lines. The order
-    REVERSED_ORDER, a position or None, is reversed two days after its
-    day and returns each line's containers to its batch. On the day
+    REVERSED_ORDER, a position or None, must come from one batch and
+    returns its containers on REVERSAL_DAY. On the day
     CORRECTED, or none, one container is found missing from the share
     of unknown batch, or from the largest share when that holds none.
 
@@ -1372,11 +1441,10 @@ def _share_out(opening: int, fills: list[tuple[date, str, int]],
     """
     events = [(day, FILL, n, "fill", (batch, count))
               for n, (day, batch, count) in enumerate(fills)]
-    events += [(day, NOTE, n, "order", n)
+    events += [(day, DELIVERY, n, "order", n)
                for n, (day, _count) in enumerate(orders)]
     if reversed_order is not None:
-        events.append((orders[reversed_order][0] + timedelta(days=2),
-                       REVERSAL, 0, "reversal", reversed_order))
+        events.append((reversal_day, REVERSAL, 0, "reversal", reversed_order))
     if corrected is not None:
         events.append((corrected, CORRECTION, 0, "correction", None))
     held: dict[str | None, int] = {None: opening}
@@ -1408,8 +1476,10 @@ def _share_out(opening: int, fills: list[tuple[date, str, int]],
             if remaining:
                 raise ValueError(f"{key} runs out on {day}")
         elif kind == "reversal":
-            for batch, count in lines[what]:
-                held[batch] = held.get(batch, 0) + count
+            if len(lines[what]) != 1:
+                raise ValueError(f"{key} needs a delivery in one batch")
+            (batch, count), = lines[what]
+            held[batch] += count
         else:
             target = None if held[None] else max(
                 held, key=lambda batch: held[batch])
@@ -1563,55 +1633,53 @@ def _task(line: _Timeline, key: str, substance: str,
 
 def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
            ) -> None:
-    """Add the delivery notes of ORDERS, each a day, an item key, a batch
-    key and a count: one note a day, numbered by year in the order of
-    their dates; historical for the days before the opening, entered in
-    its first weeks, one of them twice and reversed; and the reversal of
-    the delivery ``REVERSED`` names."""
-    by_day: dict[date, list[tuple[str, str, int]]] = defaultdict(list)
-    for day, key, batch, count in orders:
-        by_day[day].append((key, batch, count))
-    days = sorted(by_day)
-    historical = [day for day in days if day < line.opening]
-    duplicate = historical[DUPLICATED] if len(historical) > DUPLICATED \
-        else None
-    numbered: list[tuple[date, bool]] = []
-    for day in days:
-        numbered.append((day, False))
-        if day == duplicate:
-            numbered.append((day, True))
+    """Add historical Friday notes and collect current handouts weekly.
+
+    ORDERS contains the day, item, batch and count of each delivery.
+    Notes are numbered in date order, with a reversed historical copy.
+    """
+    historical: dict[date, dict[tuple[str, str], int]] = defaultdict(
+        lambda: defaultdict(int))
+    current = set()
+    for day, item, batch, count in orders:
+        if day < line.opening:
+            historical[_friday(day)][item, batch] += count
+        else:
+            line.add(day, DELIVERY, BookDelivery,
+                     user=staff((day - line.opening).days), item=item,
+                     batch=batch, count=count)
+            friday = _collection_day(day)
+            if friday <= line.today:
+                current.add(friday)
+
+    historical_days = sorted(historical)
+    duplicate = (historical_days[DUPLICATED]
+                 if len(historical_days) > DUPLICATED else None)
+    numbered = [(day, False) for day in sorted(set(historical) | current)]
+    if duplicate is not None:
+        numbered.insert(DUPLICATED + 1, (duplicate, True))
     counters: dict[int, int] = defaultdict(int)
-    numbers: dict[date, str] = {}
+    original = ""
     for position, (day, copy) in enumerate(numbered):
         counters[day.year] += 1
         number = f"LS-{day.year}-{counters[day.year]:03d}"
-        if not copy:
-            numbers[day] = number
         recipient = line.text(RECIPIENTS[day.toordinal() % len(RECIPIENTS)])
-        lines = tuple(sorted(by_day[day]))
-        if day < line.opening:
-            offset = 2 + position % (ENTRY_DAYS - 4)
-            line.add(line.day(offset), HISTORICAL, BookNote,
-                     user=FIRST_WEEKS[position % 2], number=number, day=day,
-                     recipient=recipient, lines=lines, historical=True)
-            if copy:
-                line.add(line.day(ENTRY_DAYS - 1), REVERSAL, ReverseNote,
-                         user="klehmann", number=number,
-                         note=line.text(NOTES["duplicate"]).format(
-                             number=numbers[day]))
-        else:
-            offset = (day - line.opening).days
-            line.add(day, NOTE, BookNote, user=staff(offset), number=number,
-                     day=day, recipient=recipient, lines=lines)
-    _renumber_reversal(line, numbers)
-
-
-def _renumber_reversal(line: _Timeline, numbers: dict[date, str]) -> None:
-    """Point the reversed delivery at the number of its note, which the
-    reversal names by its date until the notes are numbered."""
-    for index, entry in enumerate(line.pending):
-        on, rank, seq, kind, fields = entry
-        if kind is ReverseDelivery:
-            fields = {**fields,
-                      "number": numbers[date.fromisoformat(fields["number"])]}
-            line.pending[index] = (on, rank, seq, kind, fields)
+        if day in current:
+            line.add(day, NOTE, CollectNote,
+                     user=staff((day - line.opening).days), number=number,
+                     recipient=recipient)
+            continue
+        offset = 2 + position % (ENTRY_DAYS - 4)
+        lines = tuple((item, batch, count)
+                      for (item, batch), count in sorted(
+                          historical[day].items()))
+        line.add(line.day(offset), HISTORICAL, BookNote,
+                 user=FIRST_WEEKS[position % 2], number=number, day=day,
+                 recipient=recipient, lines=lines)
+        if copy:
+            line.add(line.day(ENTRY_DAYS - 1), REVERSAL, ReverseNote,
+                     user="klehmann", number=number,
+                     note=line.text(NOTES["duplicate"]).format(
+                         number=original))
+        elif day == duplicate:
+            original = number

@@ -15,6 +15,7 @@ from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
                            NUMBERLESS, TASKS, SeededCase, noon,
                            opening, run, sample_chemicals, seed_once)
+from .inventory_support import OPEN_DELIVERIES, has_number
 from .main_lists_support import projected_marks
 from .planning_support import detail_pane, details
 from .registry_support import demo_registry
@@ -568,6 +569,33 @@ class InventoryTests(SeededCase):
         self.assertEqual(corrections.count(), 1)
         self.assertTrue(corrections.get().note.strip())
 
+    def test_one_delivery_is_reversed_after_its_note_collected_it(
+            self) -> None:
+        """Requirement: Demo inventory (one delivery reversed with a note
+        after a note collected it)."""
+        from inventory.models import Movement
+        reversal = Movement.objects.get(
+            kind=Movement.Kind.REVERSAL,
+            reverses__kind=Movement.Kind.DELIVERY)
+        delivery = reversal.reverses
+        note = delivery.delivery_note
+        self.assertIsNotNone(note)
+        self.assertFalse(note.historical)
+        self.assertGreater(reversal.date, note.date)
+        self.assertEqual((reversal.item_id, reversal.batch_id,
+                          reversal.count),
+                         (delivery.item_id, delivery.batch_id,
+                          delivery.count))
+        before = reversal.item.movements.filter(
+            pk__lt=reversal.pk).order_by("-pk").first()
+        self.assertEqual(reversal.quantity_after,
+                         before.quantity_after + delivery.count)
+        on_note = Movement.objects.filter(
+            kind=Movement.Kind.DELIVERY, delivery_note=note)
+        self.assertGreater(on_note.count(), 1)
+        self.assertEqual(
+            on_note.filter(reversal__isnull=False).get(), delivery)
+
     def test_every_filling_names_a_vessel(self) -> None:
         """Requirement: Demo inventory (fillings, each from a vessel and
         naming its movement)."""
@@ -670,16 +698,31 @@ class InventoryTests(SeededCase):
                                  line.item.article_id)
 
     def test_every_delivery_names_the_batch_of_its_line(self) -> None:
+        """Requirement: Demo inventory (every delivery a note collected
+        in the line of its item and batch, the line counting the sum of
+        its deliveries; every other delivery open)."""
+        from django.db.models import Sum
+
         from inventory.models import DeliveryLine, Movement
         deliveries = Movement.objects.filter(kind=Movement.Kind.DELIVERY)
         self.assertTrue(deliveries.exists())
+        collected = deliveries.exclude(delivery_note=None)
+        self.assertTrue(collected.exists())
+        self.assertTrue(deliveries.filter(delivery_note=None).exists())
         for movement in deliveries:
             with self.subTest(movement=movement.pk):
                 self.assertIsNotNone(movement.batch)
-                line = DeliveryLine.objects.get(
-                    delivery_note=movement.delivery_note,
-                    item=movement.item, batch=movement.batch)
-                self.assertEqual(line.count, movement.count)
+                if movement.delivery_note is not None:
+                    self.assertTrue(DeliveryLine.objects.filter(
+                        delivery_note=movement.delivery_note,
+                        item=movement.item, batch=movement.batch).exists())
+        for line in DeliveryLine.objects.filter(
+                delivery_note__historical=False):
+            with self.subTest(line=line.pk):
+                total = collected.filter(
+                    delivery_note=line.delivery_note, item=line.item,
+                    batch=line.batch).aggregate(total=Sum("count"))["total"]
+                self.assertEqual(line.count, total)
 
     def test_the_quantity_of_every_item_is_the_sum_of_its_shares(
             self) -> None:
@@ -698,9 +741,9 @@ class InventoryTests(SeededCase):
                                          item.article_id)
 
     def test_the_demo_holds_assignments(self) -> None:
-        """Requirement: Demo inventory (current delivery notes with
-        lines delivering containers of unknown batch, so that the data
-        set holds assignments)."""
+        """Requirement: Demo inventory (open deliveries delivering
+        containers of unknown batch, so that the data set holds
+        assignments, which name no note)."""
         from inventory.models import Movement
         assignments = Movement.objects.filter(
             kind=Movement.Kind.ASSIGNMENT)
@@ -709,18 +752,17 @@ class InventoryTests(SeededCase):
             with self.subTest(assignment=assignment.pk):
                 self.assertIsNotNone(assignment.batch)
                 self.assertGreater(assignment.count, 0)
-                note = assignment.delivery_note
-                self.assertIsNotNone(note)
-                self.assertFalse(note.historical)
-                self.assertEqual(assignment.date, note.date)
+                self.assertIsNone(assignment.delivery_note)
                 before = assignment.item.movements.filter(
                     pk__lt=assignment.pk).order_by("-pk").first()
                 self.assertEqual(assignment.quantity_after,
                                  before.quantity_after)
-                self.assertTrue(assignment.item.movements.filter(
-                    kind=Movement.Kind.DELIVERY, delivery_note=note,
-                    batch=assignment.batch, pk__gt=assignment.pk
-                ).exists())
+                after = assignment.item.movements.filter(
+                    pk__gt=assignment.pk).order_by("pk").first()
+                self.assertEqual(
+                    (after.kind, after.batch_id, after.date),
+                    (Movement.Kind.DELIVERY, assignment.batch_id,
+                     assignment.date))
 
     def test_containers_by_batch(self) -> None:
         """Scenario: Containers by batch."""
@@ -820,7 +862,60 @@ class InventoryTests(SeededCase):
         self.assertEqual(sum("storniert" in text and "teilweise" not in text
                              for text in historical), 1)
         current = [text for text in texts if "nachgetragen" not in text]
-        self.assertTrue(any("storniert" in text for text in current))
+        self.assertEqual(
+            sum("teilweise storniert" in text for text in current), 1)
+
+
+    def test_weekly_notes(self) -> None:
+        """Scenario: Weekly notes."""
+        from inventory.models import DeliveryNote, Movement
+        notes = DeliveryNote.objects.filter(reversed=False)
+        weeks = set()
+        for note in notes:
+            with self.subTest(note=str(note)):
+                self.assertEqual(note.date.weekday(), 4, note.date)
+                week = note.date.isocalendar()[:2]
+                self.assertNotIn(week, weeks)
+                weeks.add(week)
+        copy = DeliveryNote.objects.get(reversed=True)
+        self.assertTrue(copy.historical)
+        current = DeliveryNote.objects.filter(historical=False)
+        self.assertTrue(current.exists())
+        for note in current:
+            self.assertGreaterEqual(note.date, O)
+        for movement in Movement.objects.filter(
+                kind=Movement.Kind.DELIVERY).exclude(delivery_note=None):
+            with self.subTest(delivery=movement.pk):
+                note = movement.delivery_note
+                self.assertLess(movement.date, note.date)
+                self.assertFalse(current.filter(
+                    date__gt=movement.date, date__lt=note.date).exists())
+
+    def test_the_open_deliveries_since_the_last_note(self) -> None:
+        """Scenario: Weekly notes (the open deliveries)."""
+        from inventory.models import DeliveryNote, Movement
+        current = DeliveryNote.objects.filter(historical=False)
+        newest = max(current, key=lambda note: note.created_at)
+        opened = Movement.objects.filter(
+            kind=Movement.Kind.DELIVERY, delivery_note=None,
+            reversal=None)
+        self.assertTrue(opened.exists())
+        for movement in opened:
+            with self.subTest(delivery=movement.pk):
+                self.assertGreater(movement.booked_at, newest.created_at)
+                self.assertGreaterEqual(movement.date, newest.date)
+        root = self.get(OPEN_DELIVERIES)
+        hrefs = {a.get("href") for a in root.find_all("a")}
+        for movement in opened:
+            with self.subTest(listed=movement.pk):
+                self.assertIn(f"/lab/inventory/items/{movement.item_id}/",
+                              hrefs)
+                self.assertIn(
+                    f"/lab/inventory/batches/{movement.batch_id}/", hrefs)
+        link = self.get(DELIVERIES).find("a", href=OPEN_DELIVERIES)
+        self.assertIsNotNone(link)
+        self.assertTrue(has_number(link.text(), str(opened.count())),
+                        link.text())
 
 
 class SampleVesselTests(SeededCase):

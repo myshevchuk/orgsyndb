@@ -27,15 +27,15 @@
 <tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Container" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Compartment" %}</th><th scope="col">{% translate "Box" %}</th><th scope="col">{% translate "Count" %}</th>{% if not note.historical %}<th scope="col">{% translate "Movement" %}</th>{% endif %}</tr>
 </thead>
 <tbody>
-{% for line, movement, reversed in lines %}<tr>
+{% for line, deliveries, line_state in lines %}<tr>
 <td><a href="/lab/inventory/items/{{ line.item.pk }}/">{{ line.item.article_number }}</a></td>
 <td>{{ line.item.name }}</td>
 <td class="number">{{ line.item.container }}</td>
 <td>{% if line.batch %}<a href="/lab/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% else %}–{% endif %}</td>
 <td>{{ line.item.compartment }}</td>
 <td>{{ line.item.box }}</td>
-<td class="number">{{ line.count }}</td>
-{% if not note.historical %}<td>{% if movement %}{{ movement.get_kind_display }} {{ movement.date }} {% person movement.user %}{% if reversed %} <span class="badge badge--reversed">{% translate "reversed" %}</span>{% endif %}{% endif %}</td>{% endif %}
+<td class="number">{{ line.count }}{% include "inventory/note_marks.html#reversal" with state=line_state %}</td>
+{% if not note.historical %}<td>{% include "inventory/note_marks.html#deliveries" %}</td>{% endif %}
 </tr>
 {% endfor %}</tbody>
 </table>

@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from inventory.bookings import Refused, book_note, enter_consumption, reverse
+from inventory.figures import ConsumptionBatch, counted_lines
 from inventory.models import EnteredConsumption
 
 from .inventory_support import (InventoryCase, fresh, historical_line,
@@ -257,3 +258,107 @@ class ExactCoverageTests(InventoryCase):
         self.enter(item, 2026, 1, 1)
         figures = self.consumption(item)
         self.assertEqual(figures.coverage, Decimal("2.25"))
+
+
+class OpenDeliveryConsumptionTests(InventoryCase):
+    """Open deliveries count as consumption once a note collects them,
+    as the lines of that note (end-product-inventory: Consumption)."""
+
+    MONDAY = date(2026, 10, 26)
+    WEDNESDAY = date(2026, 10, 28)
+    FRIDAY = date(2026, 10, 30)
+
+    def two_deliveries(self):
+        """A note of the Friday that collected open deliveries of 2 and
+        1 containers of one batch, and the item."""
+        item = self.item("CH-0012", quantity=9)
+        batch = self.batch("CH-0012", number="KL0412")
+        first = self.open_delivery(item, 2, self.MONDAY, batch=batch)
+        second = self.open_delivery(item, 1, self.WEDNESDAY, batch=batch)
+        return item, first, second, self.collect([first, second],
+                                                 self.FRIDAY)
+
+    def test_an_open_delivery_counts_once_collected(self) -> None:
+        """Scenario: An open delivery counts once collected."""
+        item = self.item(quantity=5)
+        delivery = self.open_delivery(item, 2, date(2026, 9, 30))
+        before = self.consumption(item).quarters
+        self.assertEqual(before.get((2026, 3), 0), 0)
+        self.assertEqual(before.get((2026, 4), 0), 0)
+        self.collect([delivery], date(2026, 10, 2))
+        after = self.consumption(item).quarters
+        self.assertEqual(after[(2026, 4)], 2)
+        self.assertEqual(after.get((2026, 3), 0), 0)
+
+    def test_an_open_delivery_counts_in_no_quarter_before(self) -> None:
+        item = self.item(quantity=5)
+        self.open_delivery(item, 2, self.MONDAY)
+        self.assertEqual(
+            sum(self.consumption(item).quarters.values()), 0)
+        self.assertEqual(counted_lines(item), [])
+
+    def test_a_reversed_open_delivery_never_counts(self) -> None:
+        item = self.item(quantity=5)
+        movement = self.open_delivery(item, 2, self.MONDAY)
+        reverse(self.kl, movement, note="falsch")
+        self.assertEqual(
+            sum(self.consumption(item).quarters.values()), 0)
+
+    def test_the_containers_of_a_line_are_their_deliveries(self) -> None:
+        item, _first, _second, _note = self.two_deliveries()
+        self.assertEqual(self.consumption(item).quarters[(2026, 4)], 3)
+        self.assertEqual([line.count for line in counted_lines(item)], [3])
+
+    def test_one_delivery_of_a_line_reversed(self) -> None:
+        """Scenario: One delivery of a line reversed (consumption)."""
+        item, _first, second, _note = self.two_deliveries()
+        reverse(self.kl, second, note="falsch")
+        self.assertEqual(self.consumption(item).quarters[(2026, 4)], 2)
+        self.assertEqual([line.count for line in counted_lines(item)], [2])
+
+    def test_a_line_whose_deliveries_are_all_reversed_is_left_out(
+            self) -> None:
+        item, first, second, note = self.two_deliveries()
+        reverse(self.kl, first, note="falsch")
+        reverse(self.kl, second, note="falsch")
+        self.assertEqual(
+            self.consumption(item).quarters.get((2026, 4), 0), 0)
+        self.assertEqual(counted_lines(item), [])
+        self.assertEqual(counted_lines(items=[item]), [])
+        self.assertEqual(
+            ConsumptionBatch.load([item]).lines.get(item.pk, []), [])
+        self.assertEqual(ConsumptionBatch.load().all_lines, [])
+        self.assertEqual(note.lines.count(), 1)
+
+    def test_a_reversal_leaves_the_notes_other_lines(self) -> None:
+        item, first, second, _note = self.two_deliveries()
+        other = self.item("CH-0013", quantity=5)
+        collected = self.open_delivery(other, 4, self.WEDNESDAY)
+        self.collect([collected], self.FRIDAY)
+        reverse(self.kl, first, note="falsch")
+        reverse(self.kl, second, note="falsch")
+        self.assertEqual(
+            [line.item_id for line in counted_lines(items=[item, other])],
+            [other.pk])
+        self.assertEqual(self.consumption(other).quarters[(2026, 4)], 4)
+
+    def test_the_quarter_is_the_notes_not_the_deliveries(self) -> None:
+        item = self.item(quantity=5)
+        batch = self.batch()
+        early = self.open_delivery(item, 2, date(2026, 9, 29), batch=batch)
+        late = self.open_delivery(item, 1, date(2026, 9, 30), batch=batch)
+        self.collect([early, late], date(2026, 10, 2))
+        quarters = self.consumption(item).quarters
+        self.assertEqual(quarters[(2026, 4)], 3)
+        self.assertEqual(quarters.get((2026, 3), 0), 0)
+
+    def test_a_delivery_left_open_counts_in_a_later_note(self) -> None:
+        item = self.item(quantity=9)
+        batch = self.batch()
+        early = self.open_delivery(item, 2, date(2026, 9, 29), batch=batch)
+        late = self.open_delivery(item, 1, date(2026, 9, 30), batch=batch)
+        self.collect([early], date(2026, 9, 30))
+        self.assertEqual(self.consumption(item).quarters[(2026, 3)], 2)
+        self.collect([late], date(2026, 10, 2))
+        quarters = self.consumption(item).quarters
+        self.assertEqual((quarters[(2026, 3)], quarters[(2026, 4)]), (2, 1))

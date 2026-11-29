@@ -659,3 +659,85 @@ class NotePageTests(PageCase):
         self.assertEqual(
             self.client.get("/lab/inventory/deliveries/9999/").status_code,
             404)
+
+
+class OpenDeliveryItemPageTests(PageCase):
+    """The item page and open deliveries (end-product-inventory: Item
+    page, "An open delivery in the ledger")."""
+
+    NEW_OPEN = "/lab/inventory/deliveries/open/new/"
+
+    def links(self, item) -> dict[str, str]:
+        return {a.text(): a.get("href")
+                for a in self.show(item_url(item)).find_all("a")}
+
+    def test_an_open_delivery_in_the_ledger(self) -> None:
+        """Scenario: An open delivery in the ledger."""
+        item = self.item("CH-0012", quantity=10)
+        self.deliver(item, 1, date(2026, 10, 15), number="LS-9")
+        movement = self.open_delivery(item, 2, date(2026, 10, 28))
+        self.client.force_login(self.kl)
+        root = self.show(item_url(item))
+        rows = [row for kind, row in ledger(root) if kind == "delivery"]
+        open_row, noted_row = rows
+        self.assertIn("offen", open_row.text())
+        self.assertNotIn("LS-9", open_row.text())
+        self.assertIn("LS-9", noted_row.text())
+        self.assertNotIn("offen", noted_row.text())
+        opening = [row for kind, row in ledger(root) if kind == "opening"]
+        self.assertNotIn("offen", opening[0].text())
+        self.assertIsNotNone(root.find("a", href=movement_url(movement)))
+
+    def test_a_collected_delivery_shows_its_note(self) -> None:
+        item = self.item("CH-0012", quantity=10)
+        movement = self.open_delivery(item, 2, date(2026, 10, 28))
+        self.collect([movement], date(2026, 10, 30), number="LS-W",
+                     recipient="Produktion")
+        (row,) = [row for kind, row in ledger(self.show(item_url(item)))
+                  if kind == "delivery"]
+        self.assertIn("LS-W", row.text())
+        self.assertIn("Produktion", row.text())
+        self.assertNotIn("offen", row.text())
+
+    def test_a_reversed_open_delivery_is_marked(self) -> None:
+        item = self.item("CH-0012", quantity=10)
+        movement = self.open_delivery(item, 2, date(2026, 10, 28))
+        reverse(self.kl, movement, note="falsch")
+        rows = dict(ledger(self.show(item_url(item))))
+        self.assertIn("storniert", rows["delivery"].text())
+
+    def test_the_link_to_the_open_delivery_form(self) -> None:
+        item = self.item("CH-0012", quantity=10)
+        self.assertNotIn("Ohne Lieferschein abgeben", self.links(item))
+        self.client.force_login(self.kl)
+        links = self.links(item)
+        self.assertEqual(links["Ohne Lieferschein abgeben"],
+                         f"{self.NEW_OPEN}?item={item.pk}")
+        self.assertEqual(links["Abgabe buchen"],
+                         f"/lab/inventory/deliveries/new/?item={item.pk}")
+
+    def test_the_english_link(self) -> None:
+        accept(language="en")
+        item = self.item("CH-0012", quantity=10)
+        self.client.force_login(self.kl)
+        self.assertEqual(self.links(item)["Deliver without note"],
+                         f"{self.NEW_OPEN}?item={item.pk}")
+
+    def test_an_item_without_an_article_number_has_no_such_link(
+            self) -> None:
+        item = self.item(None, "Neuverbindung 9", quantity=10)
+        self.client.force_login(self.kl)
+        links = self.links(item)
+        self.assertNotIn("Ohne Lieferschein abgeben", links)
+        self.assertNotIn("Abgabe buchen", links)
+        self.assertIn("Artikelnr. eintragen", links)
+        self.assertNotIn(self.NEW_OPEN, [h.split("?")[0]
+                                         for h in links.values()])
+
+    def test_the_form_opened_from_the_page_names_the_item(self) -> None:
+        from . import field_value
+        item = self.item("CH-0012", quantity=10)
+        self.client.force_login(self.kl)
+        root = page(self.client.get(self.links(item)[
+            "Ohne Lieferschein abgeben"]))
+        self.assertEqual(field_value(root, "item_0"), str(item.pk))
