@@ -1,0 +1,179 @@
+"""The answers of the lab's forms, as a dialog and as a page.
+
+A form view answers a request for the lab's dialog with the form alone
+and a save with ``204 No Content`` and the event ``lab-saved``; any
+other request gets the complete page and, after a save, a redirect.
+"""
+
+from collections.abc import Callable
+from functools import wraps
+from typing import Any
+from urllib.parse import urlsplit
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import ValidationError
+from django.db.models import Model
+from django.forms import BaseForm
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.vary import vary_on_headers
+from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
+
+FORM_TEMPLATE = "orgsyndb_web/form.html"
+
+# The records a main list selects after a save that created one, by
+# the model's name: the kind the list names and the attribute of the
+# record that its ``selected`` parameter takes.
+SELECTION: dict[str, tuple[str, str]] = {
+    "item": ("item", "pk"),
+    "batch": ("batch", "pk"),
+    "deliverynote": ("note", "pk"),
+    "task": ("task", "number"),
+    "substance": ("substance", "key"),
+}
+
+
+def for_dialog(request: HttpRequest) -> bool:
+    """Tell whether REQUEST asks for a form to show in the lab's dialog.
+
+    That is an htmx request that is not htmx's reload of a page from its
+    history, which needs the complete page.
+    """
+    return bool(request.htmx and not request.htmx.history_restore_request)
+
+
+def sign_in_next(request: HttpRequest) -> str:
+    """Return the address to which signing in leads back after REQUEST.
+
+    That is the path and query of the page that made the htmx request
+    REQUEST, named by its ``HX-Current-URL`` header, when the page is on
+    the host of REQUEST; otherwise the path of REQUEST.
+    """
+    current = request.htmx.current_url or ""
+    if current and url_has_allowed_host_and_scheme(
+            current, {request.get_host()}, request.is_secure()):
+        parts = urlsplit(current)
+        return (parts.path or "/") + (f"?{parts.query}" if parts.query
+                                      else "")
+    return request.path
+
+
+def form_view(view: Callable[..., HttpResponse]
+              ) -> Callable[..., HttpResponse]:
+    """Decorate the form VIEW to need a signed-in user and to answer a
+    request for a dialog (see ``for_dialog``).
+
+    A request without a signed-in user is redirected to the sign-in page
+    with ``next`` the path of the request. Where the request is for a
+    dialog, the answer is instead ``204 No Content`` with ``HX-Redirect``
+    to the sign-in page, whose ``next`` is the address of the page that
+    made the request (see ``sign_in_next``), which htmx makes the page
+    follow. Every answer varies with the headers ``HX-Request`` and
+    ``HX-History-Restore-Request``.
+    """
+    signed_in = login_required(view)
+
+    @wraps(view)
+    @vary_on_headers("HX-Request", "HX-History-Restore-Request")
+    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any
+                ) -> HttpResponse:
+        if for_dialog(request) and not request.user.is_authenticated:
+            return HttpResponseClientRedirect(
+                redirect_to_login(sign_in_next(request)).url, status=204)
+        return signed_in(request, *args, **kwargs)
+
+    return wrapper
+
+
+def show_refusal(form: BaseForm, refused: ValidationError,
+                 rows: list[int] | None = None) -> None:
+    """Add the errors of REFUSED to FORM, each at the field it names.
+
+    For a refusal that concerns a line of a delivery note, that is one
+    whose ``line`` attribute is not None, ROWS maps the line's position
+    to the row of the form that holds it, and the error goes to that
+    row's field, such as ``count_3``. An error at a name the form lacks
+    goes to the form as a whole.
+    """
+    if not hasattr(refused, "error_dict"):
+        form.add_error(None, refused.messages)
+        return
+    line = getattr(refused, "line", None)
+    for name, errors in refused.error_dict.items():
+        if line is not None and rows is not None:
+            name = f"{name}_{rows[line]}"
+        form.add_error(name if name in form.fields else None,
+                       [message for error in errors
+                        for message in error.messages])
+
+
+def render_form(request: HttpRequest, form: BaseForm,
+                context: dict[str, Any],
+                template: str = FORM_TEMPLATE) -> HttpResponse:
+    """Render TEMPLATE with FORM and CONTEXT.
+
+    When REQUEST is for a dialog (see ``for_dialog``), only the template's
+    partial ``form`` is rendered, to post from the dialog; otherwise the
+    complete page is.
+    """
+    if for_dialog(request):
+        return render(request, f"{template}#form",
+                      {"form": form, "dialog": True, **context})
+    return render(request, template, {"form": form, **context})
+
+
+def form_page(request: HttpRequest, form: BaseForm,
+              book: Callable[[dict[str, Any]], HttpResponse],
+              context: dict[str, Any],
+              template: str = FORM_TEMPLATE) -> HttpResponse:
+    """Show FORM, or pass the cleaned data of the posted FORM to BOOK and
+    return its response.
+
+    A form with errors, and one whose booking is refused by raising a
+    ``ValidationError``, shows again with the errors at their fields.
+    CONTEXT goes to TEMPLATE beside the form (see ``render_form``).
+    """
+    if request.method == "POST" and form.is_valid():
+        try:
+            return book(form.cleaned_data)
+        except ValidationError as refused:
+            show_refusal(form, refused, form.cleaned_data.get("rows"))
+    return render_form(request, form, context, template)
+
+
+def finish(request: HttpRequest, target: str, record: Model | None = None,
+           created: bool = False) -> HttpResponse:
+    """Answer a form that was saved, without leaving a message.
+
+    A request for a dialog (see ``for_dialog``) gets ``204 No Content``
+    with an ``HX-Trigger`` header that fires the event ``lab-saved``.
+    Its detail names RECORD's ID, when given, under the record's model
+    name, such as ``item``. When CREATED is true and the record's kind
+    has a main list, the detail also holds ``select``, the kind and the
+    value the list's ``selected`` parameter takes for the record (see
+    ``SELECTION``). Any other request is redirected to TARGET.
+    """
+    if not for_dialog(request):
+        return redirect(target)
+    detail: dict[str, Any] = {}
+    if record is not None:
+        name = record._meta.model_name
+        detail[name] = record.pk
+        if created and name in SELECTION:
+            kind, attribute = SELECTION[name]
+            detail["select"] = {"kind": kind,
+                                "value": getattr(record, attribute)}
+    return trigger_client_event(HttpResponse(status=204), "lab-saved",
+                                detail)
+
+
+def saved(request: HttpRequest, text: str, target: str,
+          record: Model | None = None, created: bool = False
+          ) -> HttpResponse:
+    """Leave the message TEXT and answer the saved form (see
+    ``finish``)."""
+    messages.success(request, text)
+    return finish(request, target, record, created)

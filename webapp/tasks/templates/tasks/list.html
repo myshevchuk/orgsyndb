@@ -4,7 +4,7 @@
 {% block main %}
 {% translate "Tasks" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><p id="task-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/tasks/new/">{% translate "New task" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/tasks/new/" data-dialog>{% translate "New task" %}</a></c-slot>{% endif %}
 {% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/lab/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#task-counts:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="state" :label="state_label">
@@ -22,7 +22,7 @@
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="task-list-split" outer :view="view" view_cookie="task-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="rows" :major="major" cookie="task-list-split" outer :view="view" view_cookie="task-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="task">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table">
 <thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#task-counts:morph,#item-head:morph,#item-detail:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
@@ -48,7 +48,7 @@
 <c-slot name="second">{% partialdef detail inline %}{% if detail_task %}{% with task=detail_task shown=detail_shown %}{% translate "Open task page" as open_page %}{% translate "Steps" as steps_title %}{% translate "Note" as note_title %}{% translate "Task details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ task.number }}" aria-labelledby="item-detail-title">
 <c-pane-head title="{{ task.number }} · {{ task.substance.shown_name }}" href="/lab/tasks/{{ task.number }}/" :page_label="open_page">
 <c-slot name="meta">{% include "tasks/state.html" %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/lab/tasks/{{ task.number }}/edit/">{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a href="/lab/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <div class="widget-grid__col">

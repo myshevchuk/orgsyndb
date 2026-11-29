@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
-from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
@@ -21,9 +20,10 @@ from inventory.history import history_entries
 from inventory.models import (Batch, Item, Movement, Source,
                               VesselMovement)
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
-                                    batch_source_text, batch_url, form_page,
-                                    lab_stock, locations, saved)
+                                    batch_source_text, batch_url, lab_stock,
+                                    locations)
 from journal.entries import entry_for
+from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -201,7 +201,7 @@ def step_initial(step: TaskStep) -> dict[str, Any]:
             "source": Source.MADE, "date": timezone.localdate()}
 
 
-@login_required
+@form_view
 def batch_new(request: HttpRequest) -> HttpResponse:
     """Record a batch, booked by the signed-in user; ``substance`` in the
     query fills in the substance's key.
@@ -229,7 +229,8 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                 amount=amount, unit=data["unit"] if amount is not None
                 else "", location=data["location"])
         return saved(request, _("Batch %(batch)s recorded.")
-                     % {"batch": batch}, batch_url(batch))
+                     % {"batch": batch}, batch_url(batch), batch,
+                     created=True)
 
     if step is not None:
         initial = step_initial(step)
@@ -243,11 +244,11 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     return form_page(
         request, BatchForm(request.POST or None, initial=initial,
                            step=step), book,
-        {"title": title, "cancel": BATCHES, "substances": True,
-         "locations": locations()})
+        {"title": title, "cancel": BATCHES, "width": "wide",
+         "substances": True, "locations": locations()})
 
 
-@login_required
+@form_view
 def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the batch PK: its number, journal entry and yield when
     made, its supplier's fields when bought, and its date and note;
@@ -264,9 +265,9 @@ def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
             raise Refused({"number": _(
                 "Another made batch has this number.")}) from error
         return saved(request, _("Batch %(batch)s saved.")
-                     % {"batch": form.instance}, batch_url(batch))
+                     % {"batch": form.instance}, batch_url(batch), batch)
 
     form = BatchEditForm(request.POST or None, instance=batch)
     return form_page(request, form, book,
-                     {"title": _("Edit %(item)s") % {"item": batch},
-                      "cancel": batch_url(batch)})
+                     {"title": _("Edit"), "context_line": str(batch),
+                      "width": "wide", "cancel": batch_url(batch)})

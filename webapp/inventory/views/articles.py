@@ -17,8 +17,8 @@ from inventory.forms import ArticleNumberForm
 from inventory.history import history_entries
 from inventory.models import Article, Item, Status
 from inventory.numbering import next_number
-from inventory.views.common import (article_url, form_page, item_form,
-                                    saved, substance_vessels)
+from inventory.views.common import article_url, substance_vessels
+from orgsyndb_web.dialogs import form_page, form_view, saved
 from planning.plan import Plan
 from tasks.models import State, Task
 
@@ -115,7 +115,7 @@ def article_page(request: HttpRequest, key: str) -> HttpResponse:
     })
 
 
-@item_form
+@form_view
 def article_number(request: HttpRequest, key: str) -> HttpResponse:
     """Give the article of the substance KEY, which has no article
     number, the number entered, suggesting the one after the highest in
@@ -137,5 +137,5 @@ def article_number(request: HttpRequest, key: str) -> HttpResponse:
     form = ArticleNumberForm(request.POST or None,
                              initial={"article_number": next_number(in_use)})
     return form_page(request, form, book,
-                     {"title": _("Enter article number"), "cancel": page},
-                     dialog=True)
+                     {"title": _("Enter article number"),
+                      "context_line": article.heading, "cancel": page})

@@ -2,12 +2,13 @@
 {% block title %}{% translate "Delivery note" %} {{ note }}{% endblock %}
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
+<div id="note-refresh" class="record-refresh" data-refresh>
 {% translate "End products" as back %}<c-record-band back_url="/lab/inventory/deliveries/" :back_text="back" :back_key="note.pk">
 <c-slot name="title_slot">{% translate "Delivery note" %} {{ note }}</c-slot>
 <c-slot name="badges">{% include "inventory/note_marks.html" %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a class="lab-button" href="/lab/inventory/deliveries/{{ note.pk }}/edit/">{% translate "Edit" %}</a>
-{% if note.historical and not note.reversed %}<a class="lab-button lab-button--danger" href="/lab/inventory/deliveries/{{ note.pk }}/reverse/">{% translate "Reverse" %}</a>
+<a class="lab-button" href="/lab/inventory/deliveries/{{ note.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% if note.historical and not note.reversed %}<a class="lab-button lab-button--danger" href="/lab/inventory/deliveries/{{ note.pk }}/reverse/" data-dialog>{% translate "Reverse" %}</a>
 {% endif %}</div>
 {% endif %}</c-record-band>
 <div class="record-body">
@@ -47,6 +48,7 @@
 {% if note.note %}<div class="item-note">{{ note.note|linebreaks }}</div>
 {% endif %}</c-widget>
 </aside>
+</div>
 </div>
 </div>
 {% endblock %}

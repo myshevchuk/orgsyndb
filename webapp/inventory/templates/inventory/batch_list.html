@@ -4,13 +4,13 @@
 {% block main %}
 {% translate "Batches" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="batch-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} batch{% plural %}{{ count }} batches{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/batches/new/">{% translate "New batch" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/batches/new/" data-dialog>{% translate "New batch" %}</a></c-slot>{% endif %}
 {% translate "Search" as search_label %}{% translate "Batch, substance or supplier" as search_placeholder %}<c-filter-bar id="filters" action="/lab/inventory/batches/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/batches/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#batch-count:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" autocomplete="off" />
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="batch-list-split" outer :view="view" view_cookie="batch-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="rows" :major="major" cookie="batch-list-split" outer :view="view" view_cookie="batch-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="batch">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table">
 <thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#batch-count:morph,#item-head:morph,#item-detail:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
@@ -33,8 +33,8 @@
 <c-slot name="second">{% partialdef detail inline %}{% if detail_batch %}{% with batch=detail_batch %}{% translate "Open batch page" as open_page %}{% translate "Open vessels" as vessels_title %}{% translate "Batch details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ batch.pk }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="batch" href="/lab/inventory/batches/{{ batch.pk }}/" :page_label="open_page">
 <c-slot name="meta">{% substance batch.substance %}{% if batch.article_number %} · {{ batch.article_number }}{% endif %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/batches/{{ batch.pk }}/vessels/new/">{% translate "New vessel" %}</a></c-slot>
-<c-slot name="menu"><a href="/lab/inventory/batches/{{ batch.pk }}/edit/">{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/batches/{{ batch.pk }}/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>
+<c-slot name="menu"><a href="/lab/inventory/batches/{{ batch.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <c-widget :title="vessels_title" heading="h3" flush>

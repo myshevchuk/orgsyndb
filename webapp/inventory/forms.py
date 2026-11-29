@@ -2,7 +2,7 @@
 
 The booking forms validate what a person typed; the bookings in
 ``inventory.bookings`` then decide, and a refusal they raise is shown at
-the field it names by ``show_refusal``.
+the field it names by ``orgsyndb_web.dialogs.show_refusal``.
 """
 
 from collections.abc import Iterator
@@ -12,13 +12,12 @@ from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.forms import BaseForm
 from django.utils import timezone
 from django.utils.formats import date_format, number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
-from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED, Refused,
+from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED,
                                 open_deliveries)
 from inventory.figures import to_base
 from inventory.models import (FACTOR, Batch, BatchStock, DeliveryNote, Item,
@@ -44,26 +43,6 @@ CATEGORY_HELP = _("Saved on the article, for every size of it.")
 NOTE = forms.Textarea(attrs={"rows": 3})
 ROWS = 10
 UNKNOWN = _("unknown")
-
-
-def show_refusal(form: BaseForm, refused: Refused,
-                 rows: list[int] | None = None) -> None:
-    """Add the errors of REFUSED to FORM, each at the field it names.
-
-    For a refusal that concerns a line of a delivery note, ROWS maps the
-    line's position to the row of the form that holds it, and the error
-    goes to that row's field, such as ``count_3``. An error at a name
-    the form lacks goes to the form as a whole.
-    """
-    if not hasattr(refused, "error_dict"):
-        form.add_error(None, refused.messages)
-        return
-    for name, errors in refused.error_dict.items():
-        if refused.line is not None and rows is not None:
-            name = f"{name}_{rows[refused.line]}"
-        form.add_error(name if name in form.fields else None,
-                       [message for error in errors
-                        for message in error.messages])
 
 
 def not_in_future(day: Any) -> None:

@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, pgettext_lazy
@@ -26,6 +27,7 @@ from inventory.figures import stock_of
 from inventory.models import Batch, Vessel, VesselMovement, shown
 from journal.entries import entry_for
 from orgsyndb_web import lock
+from orgsyndb_web.dialogs import form_view, render_form, saved
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
@@ -471,51 +473,58 @@ def task_page(request: HttpRequest, number: str) -> HttpResponse:
     })
 
 
-def form_page(request: HttpRequest, form_class: type[TaskForm],
-              task: Task, initial: dict[str, Any] | None = None
+def task_form(request: HttpRequest, form_class: type[TaskForm],
+              task: Task, title: str, initial: dict[str, Any] | None = None
               ) -> HttpResponse:
-    """Show FORM_CLASS for TASK, with the INITIAL values given, or save
-    the posted form and return to the task's page with a message; a
-    form with errors shows again.
+    """Show FORM_CLASS for TASK headed TITLE, with the INITIAL values
+    given, or save the posted form and answer the save with a message
+    (see ``saved``); a form with errors shows again.
 
     A posted form is checked and saved in one transaction that holds
     the import lock and, for an existing task, its row, so that the
     steps it checks are the steps it changes and a sequence's steps
     and the latest accepted import are read as one import left them.
     """
+    created = task.pk is None
+    context = {"title": title, "substances": True,
+               "context_line": "" if created else task.number,
+               "cancel": TASKS_URL if created
+               else reverse("task", kwargs={"number": task.number})}
     if request.method == "POST":
         with transaction.atomic():
             lock.hold()
-            if task.pk is not None:
+            if not created:
                 task = Task.objects.select_for_update().get(pk=task.pk)
             form = form_class(request.POST, instance=task,
                               user=request.user)
-            if form.is_valid():
-                saved = form.save()
-                messages.success(request, _("Task %(number)s saved.")
-                                 % {"number": saved.number})
-                return redirect("task", number=saved.number)
+            stored = form.save() if form.is_valid() else None
+        if stored is not None:
+            return saved(request, _("Task %(number)s saved.")
+                         % {"number": stored.number},
+                         reverse("task", kwargs={"number": stored.number}),
+                         stored, created=created)
     else:
         form = form_class(instance=task, initial=initial, user=request.user)
-    return render(request, "tasks/form.html", {"form": form, "task": task})
+    return render_form(request, form, context)
 
 
-@login_required
+@form_view
 def task_new(request: HttpRequest) -> HttpResponse:
     """Create a task, made by the signed-in user; ``substance``,
     ``sequence`` and ``start_step`` in the query fill in the substance's
     key, the sequence's ID and the start step."""
-    return form_page(request, TaskForm, Task(created_by=request.user), {
-        name: request.GET[name]
-        for name in ("substance", "sequence", "start_step")
-        if name in request.GET})
+    return task_form(
+        request, TaskForm, Task(created_by=request.user), _("New task"), {
+            name: request.GET[name]
+            for name in ("substance", "sequence", "start_step")
+            if name in request.GET})
 
 
-@login_required
+@form_view
 def task_edit(request: HttpRequest, number: str) -> HttpResponse:
     """Change the task NUMBER; answer 404 for an unknown number."""
-    return form_page(request, TaskEditForm,
-                     get_object_or_404(Task, number=number))
+    return task_form(request, TaskEditForm,
+                     get_object_or_404(Task, number=number), _("Edit"))
 
 
 def _start(task: Task) -> str:

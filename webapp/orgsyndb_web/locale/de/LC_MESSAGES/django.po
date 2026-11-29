@@ -20,6 +20,21 @@ msgstr "Zum Inhalt springen"
 msgid "Close"
 msgstr "Schließen"
 
+msgid "The form was changed. Discard the changes?"
+msgstr "Das Formular wurde geändert. Änderungen verwerfen?"
+
+msgid "Keep editing"
+msgstr "Weiter bearbeiten"
+
+msgid "Discard changes"
+msgstr "Änderungen verwerfen"
+
+msgid "Please correct the following:"
+msgstr "Bitte Folgendes korrigieren:"
+
+msgid "Required field"
+msgstr "Pflichtfeld"
+
 msgid "%(name)s: change password"
 msgstr "%(name)s: Passwort ändern"
 

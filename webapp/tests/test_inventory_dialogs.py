@@ -20,7 +20,6 @@ from django.test import RequestFactory, SimpleTestCase
 from . import PASSWORD, Element, field_value, page
 from .inventory_support import (
     LIST,
-    NEW_ITEM,
     NEW_NOTE,
     TODAY,
     FormCase,
@@ -28,7 +27,6 @@ from .inventory_support import (
     fill_data,
     fresh,
     has_number,
-    item_data,
     item_url,
     movement_url,
     note_data,
@@ -44,7 +42,7 @@ LOGIN = "/lab/accounts/login/"
 CONTROLS = ("input", "select", "textarea")
 FORM_NAMES = ("edit", "fill", "correct", "consumption", "reverse")
 DIALOG_LINKS = ("Abfüllen", "Bestand korrigieren", "Verbrauch nachtragen",
-                "Bearbeiten")
+                "Bearbeiten", "Abgabe buchen")
 # Controls that a refresh of the list must not replace: the search the
 # user typed in, the view switch and the field that names the selected
 # item.
@@ -252,21 +250,6 @@ class TheFormAloneTests(DialogCase):
         page_response = self.client.get(url)
         self.assertTrue(hasattr(page_response.wsgi_request, "htmx"))
         self.assertFalse(page_response.wsgi_request.htmx)
-
-    def test_other_forms_are_unchanged(self) -> None:
-        for path in (NEW_ITEM, NEW_NOTE):
-            with self.subTest(path=path, method="GET"):
-                response = self.client.get(path, **HTMX)
-                root = page(response)
-                self.assertIsNotNone(root.find("html"))
-                form = root.find("main").find("form")
-                self.assertNotIn("hx-post", form.attrs)
-        for path, data in ((NEW_ITEM, item_data(size="50")),
-                           (NEW_NOTE, note_data((self.target, 1)))):
-            with self.subTest(path=path, method="POST"):
-                done = self.client.post(path, data, **HTMX)
-                self.assertEqual(done.status_code, 302)
-                self.assertNotIn("HX-Trigger", done)
 
 
 class ErrorsInTheDialogTests(DialogCase):
@@ -603,18 +586,16 @@ class SignedOutTests(InventoryCase):
         self.assertEqual(done.status_code, 302)
         self.assertEqual(done["Location"], f"{LOGIN}?next={path}")
 
-    def test_the_delivery_note_is_unchanged(self) -> None:
+    def test_a_delivery_note_dialog_leads_to_sign_in_and_back(self) -> None:
         before = snapshot()
-        headers = current("/lab/inventory/end-products/?q=CH&selected=3")
-        login = f"{LOGIN}?next={NEW_NOTE}"
+        origin = "/lab/inventory/end-products/?q=CH&selected=3"
+        headers = current(origin)
         for method, done in (
                 ("GET", self.client.get(NEW_NOTE, **headers)),
                 ("POST", self.client.post(
                     NEW_NOTE, note_data((self.target, 1)), **headers))):
             with self.subTest(method=method):
-                self.assertEqual(done.status_code, 302)
-                self.assertEqual(done["Location"], login)
-                self.assertNotIn("HX-Redirect", done)
+                self.assertEqual(self.led_to(done), origin)
         self.assertEqual(snapshot(), before)
 
 
@@ -634,9 +615,7 @@ class LinksTests(DialogCase):
                   "Bearbeiten": item_url(item, "edit")}
         if numbered:
             wanted["Verbrauch nachtragen"] = item_url(item, "consumption")
-            self.assertEqual(len(by_text["Abgabe buchen"]), 1)
-            self.assertNotIn("data-dialog",
-                             by_text["Abgabe buchen"][0].attrs)
+            wanted["Abgabe buchen"] = f"{NEW_NOTE}?item={item.pk}"
         else:
             self.assertNotIn("Abgabe buchen", by_text)
             self.assertNotIn("Verbrauch nachtragen", by_text)
@@ -679,12 +658,15 @@ class LinksTests(DialogCase):
         for link in reversals:
             self.assertIn("data-dialog", link.attrs)
         # The quarters of the consumption table link their own form
-        # (end-product-inventory "Item page").
+        # (end-product-inventory "Item page"); the bulk widget offers a
+        # new batch of the substance and the item offers an open delivery
+        # (Inventory forms, Open deliveries).
         self.assertEqual(
             {a.text() for a in root.find("main").find_all("a")
              if "data-dialog" in a.attrs
              and "year=" not in a.get("href", "")},
-            {*DIALOG_LINKS, "Stornieren"})
+            {*DIALOG_LINKS, "Stornieren", "Neue Charge",
+             "Ohne Lieferschein abgeben"})
 
     def test_links_on_the_page_of_an_item_without_a_number(self) -> None:
         bare = self.item(None, "Neuverbindung 9")

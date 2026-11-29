@@ -2,14 +2,13 @@
 {% block title %}{{ title }}{% endblock %}
 {% block main %}
 <h1>{{ title }}</h1>
-<form class="lab-form" method="post">{% csrf_token %}
-{{ form.non_field_errors }}
-{% for field in form.head %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
-{% if field.widget_type == "checkbox" %}{{ field }} {{ field.label_tag }}{% else %}{{ field.label_tag }}
-{{ field }}{% endif %}
-{{ field.errors }}
-</div>
-{% endfor %}{% block extra_fields %}{% endblock %}<table class="aux-table note-lines">
+{% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"sheet" }}{% endif %}">
+{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post" action="{{ request.get_full_path }}"{% if dialog %} hx-post="{{ request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form.head %}{% include "orgsyndb_web/form_parts.html#field" %}
+{% endfor %}{% if form.recipients is not None %}<datalist id="delivery-recipients">
+{% for recipient in form.recipients %}<option value="{{ recipient }}"></option>
+{% endfor %}</datalist>
+{% endif %}<table class="aux-table note-lines">
 <thead>
 <tr><th scope="col">{% translate "Item" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Count" %}</th></tr>
 </thead>
@@ -21,7 +20,6 @@
 </tr>
 {% endfor %}</tbody>
 </table>
-<p class="lab-buttons"><button type="submit">{% translate "Book" %}</button>
-<a href="{{ cancel }}">{% translate "Cancel" %}</a></p>
-</form>
-{% endblock %}
+{% translate "Book" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}</form>
+</div>
+{% endpartialdef %}{% endblock %}

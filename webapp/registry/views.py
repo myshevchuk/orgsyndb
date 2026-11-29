@@ -6,11 +6,9 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
 
-from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
@@ -19,6 +17,7 @@ from collection import routes
 from collection.models import EntrySubstance, Procedure, Role, Sequence
 from inventory.figures import newest_first, open_amounts
 from inventory.models import Article, Batch, Item
+from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
@@ -286,18 +285,28 @@ def substance_page(request: HttpRequest, key: str) -> HttpResponse:
     })
 
 
-def form_page(request: HttpRequest, form: Any, title: str, cancel: str,
-              done: Any) -> HttpResponse:
-    """Show FORM, or save the posted, valid FORM and redirect to the
-    path DONE gives for the saved record, with a message; a form with
-    errors shows again."""
-    if request.method == "POST" and form.is_valid():
+def record_form(request: HttpRequest, form: Any, title: str, cancel: str,
+                done: Any, context_line: str = "", created: bool = False,
+                width: str = "narrow") -> HttpResponse:
+    """Show FORM headed TITLE, with CONTEXT_LINE naming the record it
+    changes, or save the posted, valid FORM and answer the save with a
+    message naming the record (see ``saved``); a form with errors shows
+    again.
+
+    The path DONE gives for the saved record is where a page leads, and
+    CANCEL is where cancelling leads. CREATED tells that the form makes
+    a record, which a main list of its kind selects after the save. WIDTH
+    is the width of the form in a dialog.
+    """
+
+    def book(data: dict[str, Any]) -> HttpResponse:
         record = form.save()
-        messages.success(request, _("%(record)s saved.")
-                         % {"record": record})
-        return redirect(done(record))
-    return render(request, "registry/form.html", {
-        "form": form, "title": title, "cancel": cancel})
+        return saved(request, _("%(record)s saved.") % {"record": record},
+                     done(record), record, created=created)
+
+    return form_page(request, form, book, {
+        "title": title, "context_line": context_line, "cancel": cancel,
+        "width": width})
 
 
 # The headers of a structure image: it runs no script and loads nothing
@@ -321,24 +330,25 @@ def structure_image(request: HttpRequest, key: str) -> HttpResponse:
                         headers=IMAGE_HEADERS)
 
 
-@login_required
+@form_view
 def substance_new(request: HttpRequest) -> HttpResponse:
     """Create a substance with its chemical classes."""
-    return form_page(
+    return record_form(
         request, SubstanceForm(request.POST or None, request.FILES or None),
-        _("New substance"), REGISTRY, substance_url)
+        _("New substance"), REGISTRY, substance_url, created=True,
+        width="wide")
 
 
-@login_required
+@form_view
 def substance_edit(request: HttpRequest, key: str) -> HttpResponse:
     """Change the substance KEY, its key excepted; answer 404 for an
     unknown key."""
     substance = get_object_or_404(Substance, key=key)
-    return form_page(
+    return record_form(
         request, SubstanceForm(request.POST or None, request.FILES or None,
                                instance=substance),
-        _("Edit %(record)s") % {"record": substance.shown_name},
-        substance_url(substance), substance_url)
+        _("Edit"), substance_url(substance), substance_url,
+        context_line=substance.shown_name, width="wide")
 
 
 def vocabulary_of(name: str) -> tuple[type[Term], Any]:
@@ -387,18 +397,19 @@ def vocabulary_page(request: HttpRequest, vocabulary: str) -> HttpResponse:
     })
 
 
-@login_required
+@form_view
 def term_new(request: HttpRequest, vocabulary: str) -> HttpResponse:
     """Create a term of VOCABULARY; answer 404 for an unknown
     vocabulary."""
     model, heading = vocabulary_of(vocabulary)
     page = f"{REGISTRY}{vocabulary}/"
-    return form_page(request, term_form(model, data=request.POST or None),
-                     _("New term: %(vocabulary)s") % {"vocabulary": heading},
-                     page, lambda term: page)
+    return record_form(
+        request, term_form(model, data=request.POST or None),
+        _("New term: %(vocabulary)s") % {"vocabulary": heading}, page,
+        lambda term: page)
 
 
-@login_required
+@form_view
 def term_edit(request: HttpRequest, vocabulary: str, key: str
               ) -> HttpResponse:
     """Change the term KEY of VOCABULARY, its key excepted; answer 404
@@ -406,10 +417,9 @@ def term_edit(request: HttpRequest, vocabulary: str, key: str
     model, heading = vocabulary_of(vocabulary)
     term = get_object_or_404(model, key=key)
     page = f"{REGISTRY}{vocabulary}/"
-    return form_page(
+    return record_form(
         request, term_form(model, term, data=request.POST or None),
-        _("Edit %(record)s") % {"record": term.key}, page,
-        lambda saved: page)
+        _("Edit"), page, lambda term: page, context_line=term.key)
 
 
 def snapshot_json(request: HttpRequest) -> JsonResponse:

@@ -4,7 +4,7 @@
 {% block main %}
 {% translate "Substances" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span class="lab-count"><span id="substance-count" data-refresh>{{ substances|length }}</span> {% translate "shown" context "count" %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/registry/substances/new/">{% translate "New substance" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/registry/substances/new/" data-dialog>{% translate "New substance" %}</a></c-slot>{% endif %}
 {% translate "Search substances" as search_label %}{% translate "Name, short name, key or CAS" as search_placeholder %}{% translate "Inventory group" as group_label %}{% translate "Chemical class" as class_label %}<c-filter-bar id="filters" action="/lab/registry/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/registry/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#substance-count:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="group" :label="group_label">
@@ -20,7 +20,7 @@
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="substance-list-split" outer :view="view" view_cookie="substance-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="rows" :major="major" cookie="substance-list-split" outer :view="view" view_cookie="substance-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="substance">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table registry-table">
 <thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#substance-count:morph,#item-head:morph,#item-detail:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
@@ -40,7 +40,7 @@
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Tasks" as tasks_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.key }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="substance.shown_name" href="/lab/registry/substances/{{ substance.key }}/" :page_label="open_page">
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/lab/registry/substances/{{ substance.key }}/edit/">{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a href="/lab/registry/substances/{{ substance.key }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <c-widget :title="compound_title" heading="h3" flush>

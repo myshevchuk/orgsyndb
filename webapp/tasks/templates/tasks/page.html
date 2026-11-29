@@ -2,11 +2,12 @@
 {% block title %}{{ task.number }}{% endblock %}
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
+<div id="task-refresh" class="record-refresh" data-refresh>
 {% translate "Tasks" as back %}{% with state_query=task.active|yesno:',state=all' %}<c-record-band back_url="/lab/tasks/" :back_text="back" :back_key="task.number" :back_query="state_query">
 <c-slot name="title_slot">{{ task.number }} · {{ task.substance.shown_name }}</c-slot>
 <c-slot name="badges">{% include "tasks/state.html" %}{% if shown.computed and shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a class="lab-button" href="/lab/tasks/{{ task.number }}/edit/">{% translate "Edit" %}</a>
+<a class="lab-button" href="/lab/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a>
 {% for name, label in actions %}<form method="post" action="/lab/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
 {% endfor %}</div>
 {% endif %}</c-record-band>{% endwith %}
@@ -41,6 +42,7 @@
 </tbody></table>
 </c-widget>
 </aside>
+</div>
 </div>
 </div>
 {% endblock %}

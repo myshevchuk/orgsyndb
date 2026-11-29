@@ -2,13 +2,14 @@
 {% block title %}{{ vessel }}{% endblock %}
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
+<div id="vessel-refresh" class="record-refresh" data-refresh>
 {% translate "Vessels" as back %}{% with empty_query=vessel.amount|yesno:',empty=1' %}<c-record-band back_url="/lab/inventory/vessels/" :back_text="back" :back_key="vessel.pk" :back_query="empty_query" :heading="vessel">
 <c-slot name="badges">{% if not vessel.amount %}<span class="badge badge--reversed">{% translate "used up" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-{% if vessel.amount %}<a class="lab-button lab-button--primary" href="/lab/inventory/vessels/{{ vessel.pk }}/withdraw/">{% translate "Withdraw" %}</a>
-<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/transfer/">{% translate "Transfer" %}</a>
-{% endif %}<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/correct/">{% translate "Correct" %}</a>
-<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/edit/">{% translate "Edit" %}</a>
+{% if vessel.amount %}<a class="lab-button lab-button--primary" href="/lab/inventory/vessels/{{ vessel.pk }}/withdraw/" data-dialog>{% translate "Withdraw" %}</a>
+<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/transfer/" data-dialog>{% translate "Transfer" %}</a>
+{% endif %}<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/correct/" data-dialog>{% translate "Correct" %}</a>
+<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>
 {% endif %}</c-record-band>{% endwith %}
 <div class="record-body">
@@ -52,6 +53,7 @@
 {% if vessel.note %}<div class="item-note">{{ vessel.note|linebreaks }}</div>
 {% endif %}</c-widget>
 </aside>
+</div>
 </div>
 </div>
 {% endblock %}

@@ -141,21 +141,115 @@
 }
 .lab-buttons { display: flex; align-items: center; gap: var(--space-3); }
 
-/* The dialog in the shell that a form chosen on a page opens in. */
+/* The dialog in the shell that a form chosen on a page opens in: a
+   header with the title and the record the form acts on, the fields in
+   a body that scrolls, and a footer, with the note on required fields
+   and the buttons, that stays at the dialog's foot. Its width follows
+   the form's: narrow by default, wide, or nearly the whole window for
+   a sheet; a narrow screen is filled. */
 .lab-dialog {
   position: fixed;
-  width: min(42rem, calc(100vw - 2 * var(--space-3)));
-  max-height: calc(100vh - 2 * var(--space-3));
-  overflow: auto;
-  padding: var(--space-4);
+  width: min(28rem, calc(100vw - 2 * var(--space-3)));
+  max-height: calc(100dvh - 2 * var(--space-3));
+  padding: 0;
+  overflow: hidden;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 0.5rem;
 }
+.lab-dialog:has(.lab-dialog--wide) { width: min(40rem, calc(100vw - 2 * var(--space-3))); }
+.lab-dialog:has(.lab-dialog--sheet) { width: min(76rem, calc(100vw - 2 * var(--space-3))); }
+.lab-dialog[open] { display: flex; flex-direction: column; }
 .lab-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
-.lab-dialog h2 { margin-top: 0; padding-right: 2.5rem; }
-.lab-dialog .lab-form { max-width: none; }
+#lab-dialog-body,
+.lab-dialog .lab-form-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.lab-dialog .lab-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+  padding: var(--space-3) var(--space-4) 0;
+  overflow: auto;
+}
+.lab-dialog-head {
+  padding: var(--space-3) 3rem var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.lab-dialog-head h2 { margin: 0; font-size: 1.125rem; }
+.lab-dialog-context { margin: 0; color: var(--muted); font-family: var(--font-ui); font-size: 0.875rem; }
+.lab-dialog-head .lab-dialog-context { margin-top: var(--space-1); }
+.lab-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  font-family: var(--font-ui);
+}
+.lab-dialog .lab-dialog-foot {
+  position: sticky;
+  bottom: 0;
+  margin: auto calc(-1 * var(--space-4)) 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.lab-required-note { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+.lab-dialog-foot .lab-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: 0 0 0 auto;
+}
+.lab-required { color: var(--link); }
+fieldset.lab-field { min-width: 0; padding: 0; border: 0; }
+fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
+.lab-error-summary {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--banner-fg);
+  background: var(--banner-bg);
+  border: 1px solid var(--banner-border);
+  border-radius: 0.25rem;
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+}
+.lab-error-summary p { margin: 0 0 var(--space-1); font-weight: 600; }
+.lab-error-summary ul { margin: 0; padding-left: var(--space-4); }
+.lab-error-summary a { color: inherit; font-weight: 600; }
+.lab-discard {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--link);
+  border-radius: 0.25rem;
+  font-family: var(--font-ui);
+}
+.lab-discard p { margin: 0 0 var(--space-2); }
+.lab-discard__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: 0; }
+@media (max-width: 40rem) {
+  .lab-dialog,
+  .lab-dialog:has(.lab-dialog--wide),
+  .lab-dialog:has(.lab-dialog--sheet) {
+    inset: 0;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
 .lab-dialog-close {
   position: absolute;
   top: var(--space-2);

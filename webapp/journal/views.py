@@ -2,17 +2,16 @@
 
 from typing import Any
 
-from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Prefetch
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext as _
 
 from collection.models import Procedure
 from inventory.models import Batch
 from journal.forms import NotebookEditForm, NotebookForm
 from journal.models import Notebook
+from orgsyndb_web.dialogs import form_page, form_view, saved
 from tasks.models import TaskStep
 
 JOURNAL = "/lab/journal/"
@@ -48,36 +47,40 @@ def notebook_page(request: HttpRequest, code: str) -> HttpResponse:
         "notebook": notebook, "entries": entries})
 
 
-def form_page(request: HttpRequest, form: Any, title: str,
-              cancel: str) -> HttpResponse:
-    """Show FORM, or save the posted, valid FORM and lead to the saved
-    notebook's page with a message; a form with errors shows again."""
-    if request.method == "POST" and form.is_valid():
+def notebook_form(request: HttpRequest, form: Any, title: str,
+                  cancel: str, context_line: str = "") -> HttpResponse:
+    """Show FORM headed TITLE, with CONTEXT_LINE naming the notebook it
+    changes, or save the posted, valid FORM and answer the save with a
+    message (see ``saved``), which leads a page to the saved notebook's
+    page; a form with errors shows again. CANCEL is where cancelling
+    leads."""
+
+    def book(data: dict[str, Any]) -> HttpResponse:
         notebook = form.save()
-        messages.success(request, _("Lab notebook %(code)s saved.")
-                         % {"code": notebook.code})
-        return redirect(notebook_url(notebook))
-    return render(request, "registry/form.html", {
-        "form": form, "title": title, "cancel": cancel})
+        return saved(request, _("Lab notebook %(code)s saved.")
+                     % {"code": notebook.code}, notebook_url(notebook),
+                     notebook)
+
+    return form_page(request, form, book, {
+        "title": title, "context_line": context_line, "cancel": cancel})
 
 
-@login_required
+@form_view
 def notebook_new(request: HttpRequest) -> HttpResponse:
     """Register a notebook, owned by the signed-in user unless the form
     names another account."""
-    return form_page(
+    return notebook_form(
         request, NotebookForm(request.POST or None,
                               initial={"user": request.user.pk}),
         _("New lab notebook"), JOURNAL)
 
 
-@login_required
+@form_view
 def notebook_edit(request: HttpRequest, code: str) -> HttpResponse:
     """Change the owner and the note of the notebook CODE; answer 404 for
     an unknown code."""
     notebook = get_object_or_404(Notebook, code=code)
-    return form_page(
+    return notebook_form(
         request, NotebookEditForm(request.POST or None, instance=notebook),
-        _("Edit %(record)s") % {"record": notebook.code},
-        notebook_url(notebook))
+        _("Edit"), notebook_url(notebook), notebook.code)
 

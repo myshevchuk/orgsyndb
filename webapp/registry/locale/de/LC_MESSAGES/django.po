@@ -117,9 +117,6 @@ msgstr "%(record)s gespeichert."
 msgid "New substance"
 msgstr "Neue Substanz"
 
-msgid "Edit %(record)s"
-msgstr "%(record)s bearbeiten"
-
 msgid "Inventory groups"
 msgstr "Bestandsgruppen"
 

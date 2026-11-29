@@ -474,20 +474,11 @@ msgstr "Gebinde %(item)s angelegt."
 msgid "Item %(item)s saved."
 msgstr "Gebinde %(item)s gespeichert."
 
-msgid "Edit %(item)s"
-msgstr "%(item)s bearbeiten"
-
 msgid "Filling of %(item)s booked."
 msgstr "Abfüllung von %(item)s gebucht."
 
-msgid "Fill %(item)s"
-msgstr "%(item)s abfüllen"
-
 msgid "Count of %(item)s corrected."
 msgstr "Bestand von %(item)s korrigiert."
-
-msgid "Correct the count of %(item)s"
-msgstr "Bestand von %(item)s korrigieren"
 
 msgid "%(kind)s of %(item)s reversed."
 msgstr "%(kind)s von %(item)s storniert."
@@ -498,9 +489,6 @@ msgstr "Stornieren: %(kind)s von %(count)s, %(date)s"
 msgid "Consumption of %(item)s saved."
 msgstr "Verbrauch von %(item)s gespeichert."
 
-msgid "Enter consumption of %(item)s"
-msgstr "Verbrauch von %(item)s nachtragen"
-
 msgid "Delivery note %(note)s booked."
 msgstr "Lieferschein %(note)s gebucht."
 
@@ -509,9 +497,6 @@ msgstr "Lieferschein %(note)s gespeichert."
 
 msgid "Delivery note %(note)s reversed."
 msgstr "Lieferschein %(note)s storniert."
-
-msgid "Reverse delivery note %(note)s"
-msgstr "Lieferschein %(note)s stornieren"
 
 msgid "Enter article number"
 msgstr "Artikelnr. eintragen"
@@ -971,16 +956,8 @@ msgid "Vessel %(vessel)s opened."
 msgstr "Gefäß %(vessel)s angelegt."
 
 #, python-format
-msgid "New vessel of %(batch)s"
-msgstr "Neues Gefäß der Charge %(batch)s"
-
-#, python-format
 msgid "Withdrawal from %(vessel)s booked."
 msgstr "Entnahme aus %(vessel)s gebucht."
-
-#, python-format
-msgid "Withdraw from %(vessel)s"
-msgstr "Entnahme aus %(vessel)s"
 
 #, python-format
 msgid "Withdrawal from %(vessel)s reversed."
@@ -991,20 +968,12 @@ msgid "Transfer from %(vessel)s booked."
 msgstr "Umfüllung von %(vessel)s gebucht."
 
 #, python-format
-msgid "Transfer from %(vessel)s"
-msgstr "Umfüllen von %(vessel)s"
-
-#, python-format
 msgid "Vessel %(vessel)s saved."
 msgstr "Gefäß %(vessel)s gespeichert."
 
 #, python-format
 msgid "Amount of %(vessel)s corrected."
 msgstr "Menge von %(vessel)s korrigiert."
-
-#, python-format
-msgid "Correct the amount of %(vessel)s"
-msgstr "Menge von %(vessel)s korrigieren"
 
 msgid "unknown"
 msgstr "unbekannt"

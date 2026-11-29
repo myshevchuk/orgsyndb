@@ -4,10 +4,10 @@ from collections import defaultdict
 from typing import Any
 from urllib.parse import urlencode
 
-from django.contrib.auth.decorators import login_required
+from django.contrib import messages
 from django.db.models import Count
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext
@@ -21,8 +21,8 @@ from inventory.history import history_entries
 from inventory.models import DeliveryLine, DeliveryNote, Item, Movement
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
-                                    end_products, form_page, note_url,
-                                    saved)
+                                    end_products, note_url)
+from orgsyndb_web.dialogs import finish, form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -168,7 +168,7 @@ def note_detail(request: HttpRequest, pk: int) -> HttpResponse:
         lambda: note_context(note))
 
 
-@login_required
+@form_view
 def note_new(request: HttpRequest) -> HttpResponse:
     """Book a delivery note made by the signed-in user; each ``item`` in
     the query puts that item in the next row, in the order given, up to
@@ -183,10 +183,11 @@ def note_new(request: HttpRequest) -> HttpResponse:
             number=data["number"], recipient=data["recipient"],
             note=data["note"], historical=data["historical"])
         return saved(request, _("Delivery note %(note)s booked.")
-                     % {"note": note}, note_url(note))
+                     % {"note": note}, note_url(note), note, created=True)
 
     return form_page(request, form, book,
-                     {"title": _("New delivery note"), "cancel": DELIVERIES},
+                     {"title": _("New delivery note"), "cancel": DELIVERIES,
+                      "width": "sheet"},
                      "inventory/note_form.html")
 
 
@@ -219,7 +220,7 @@ def open_list(request: HttpRequest) -> HttpResponse:
     })
 
 
-@login_required
+@form_view
 def open_new(request: HttpRequest) -> HttpResponse:
     """Book deliveries to a recipient or for own use.
 
@@ -246,18 +247,19 @@ def open_new(request: HttpRequest) -> HttpResponse:
 
     return form_page(request, form, book,
                      {"title": _("Delivery without note"),
-                      "cancel": OPEN_DELIVERIES},
-                     "inventory/open_form.html")
+                      "cancel": OPEN_DELIVERIES, "width": "sheet"},
+                     "inventory/note_form.html")
 
 
-@login_required
+@form_view
 def note_collect(request: HttpRequest) -> HttpResponse:
     """Collect open deliveries for the recipient named in the query."""
     recipient = request.GET.get("recipient", "")
     posted = request.method == "POST"
     form = CollectForm(request.POST if posted else None, recipient=recipient)
     if not posted and not form.initial["delivery"]:
-        return redirect(OPEN_DELIVERIES)
+        messages.info(request, _("There are no open deliveries."))
+        return finish(request, OPEN_DELIVERIES)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         note = bookings.collect_note(
@@ -265,18 +267,19 @@ def note_collect(request: HttpRequest) -> HttpResponse:
             deliveries=list(data["delivery"]), date=data["date"],
             number=data["number"], note=data["note"])
         return saved(request, _("Delivery note %(note)s booked.")
-                     % {"note": note}, note_url(note))
+                     % {"note": note}, note_url(note), note, created=True)
 
     return form_page(request, form, book,
                      {"title": _("Delivery note from open deliveries"),
-                      "recipient": recipient,
+                      "context_line": f"{_('Recipient')}: {recipient}",
+                      "width": "sheet",
                       "action": reverse("note_collect",
                                         query={"recipient": recipient}),
                       "cancel": OPEN_DELIVERIES},
                      "inventory/collect_form.html")
 
 
-@login_required
+@form_view
 def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the number, recipient and note of the delivery note PK."""
     note = get_object_or_404(DeliveryNote, pk=pk)
@@ -284,15 +287,15 @@ def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
     def book(data: dict[str, Any]) -> HttpResponse:
         form.save()
         return saved(request, _("Delivery note %(note)s saved.")
-                     % {"note": note}, note_url(note))
+                     % {"note": note}, note_url(note), note)
 
     form = NoteEditForm(request.POST or None, instance=note)
     return form_page(request, form, book,
-                     {"title": _("Edit %(item)s") % {"item": note},
+                     {"title": _("Edit"), "context_line": str(note),
                       "cancel": note_url(note)})
 
 
-@login_required
+@form_view
 def note_reverse(request: HttpRequest, pk: int) -> HttpResponse:
     """Mark the historical delivery note PK reversed."""
     note = get_object_or_404(DeliveryNote, pk=pk)
@@ -300,8 +303,8 @@ def note_reverse(request: HttpRequest, pk: int) -> HttpResponse:
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.reverse_historical(request.user, note, note=data["note"])
         return saved(request, _("Delivery note %(note)s reversed.")
-                     % {"note": note}, note_url(note))
+                     % {"note": note}, note_url(note), note)
 
     return form_page(request, ReversalForm(request.POST or None), book,
-                     {"title": _("Reverse delivery note %(note)s")
-                      % {"note": note}, "cancel": note_url(note)})
+                     {"title": _("Reverse"), "context_line": str(note),
+                      "cancel": note_url(note)})

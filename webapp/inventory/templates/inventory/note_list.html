@@ -4,7 +4,7 @@
 {% block main %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="note-count" class="lab-count" data-refresh>{% blocktranslate count count=notes|length %}{{ count }} delivery note{% plural %}{{ count }} delivery notes{% endblocktranslate %}</span> · <a href="{% url 'open_list' %}">{% translate "Open deliveries" %} ({{ open_count }})</a></c-slot>
-<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="/lab/inventory/deliveries/new/">{% translate "New delivery note" %}</a>{% endif %}</c-slot>
+<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="/lab/inventory/deliveries/new/" data-dialog>{% translate "New delivery note" %}</a>{% endif %}</c-slot>
 {% translate "Item" as item_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/lab/inventory/deliveries/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/deliveries/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#note-count:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="item" :label="item_label">
@@ -14,7 +14,7 @@
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="columns" :major="major" cookie="delivery-list-split" outer :view="view" view_cookie="delivery-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="columns" :major="major" cookie="delivery-list-split" outer :view="view" view_cookie="delivery-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="note">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table note-table">
 <thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#note-count:morph,#item-head:morph,#item-detail:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">

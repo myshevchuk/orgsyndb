@@ -1,6 +1,0 @@
-{% extends "inventory/note_form.html" %}
-{% block extra_fields %}
-<datalist id="delivery-recipients">
-{% for recipient in form.recipients %}<option value="{{ recipient }}"></option>
-{% endfor %}</datalist>
-{% endblock %}

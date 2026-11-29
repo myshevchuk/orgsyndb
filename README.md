@@ -1960,6 +1960,28 @@ the browser require a signed-in account. The interface uses the latest
 accepted collection import's German or English language, or German until an import is
 accepted.
 
+With JavaScript enabled, links and buttons that open forms for entering,
+editing, booking or reversing lab data show them in a dialog over the
+current page. This includes lists, details panes, record pages, the
+planning list, task steps and the open-delivery list. Each form keeps
+its own URL. You get the full form page when you open the link in a new
+tab, reload the form URL or use the lab without JavaScript. Sign-in,
+access-token and admin forms use full pages.
+
+Fields that are always required carry `*`, with `* Pflichtfeld`
+(`* Required field`) in the footer. If the lab refuses a save, the form
+stays open. A summary above the fields lists the errors and links each
+field error to its field. To close without saving, choose **Abbrechen**
+(**Cancel**) or the close button, or press Escape. If you have changed
+the form, the dialog asks you to choose **Weiter bearbeiten** (**Keep
+editing**) or **Änderungen verwerfen** (**Discard changes**).
+
+A successful save closes the dialog and updates the page in place with a
+confirmation, keeping your filters, view and scroll position. When you
+create an item, batch, delivery note, task or substance from its own main
+list, the list selects the new record if it appears after the update.
+Otherwise it keeps the previous selection while that record is visible.
+
 Each task has a number such as `T-001`, the substance it makes, priority,
 assignee, start and end dates, ordered steps, calculated progress, report
 and QC-list flags, and a note. QC means quality control. The flag records
@@ -1976,12 +1998,13 @@ the task's own substance. The task list's **Charge** (**Batch**) column
 shows the product batch numbers, and the task page links to their
 records.
 
-To enter a task, sign in and choose **New task**. In **Substance**, enter
-a key from the [substance registry](#substance-registry); the suggestions
-pair each key with its name. Add a missing substance in the registry
-first. `/lab/tasks/new/?substance=cinnamic-acid`, for example, fills in
-that key. Search the task list by substance key, either language's name
-or the number of a batch its steps recorded.
+To enter a task, sign in and choose **Neue Aufgabe** (**New task**) on the
+task list to open the dialog. In **Substance**, enter a key from the
+[substance registry](#substance-registry). The suggestions pair each key
+with its name. Add a missing substance in the registry first.
+`/lab/tasks/new/?substance=cinnamic-acid`, for example, fills in that
+key. Search the task list by substance key, either language's name or the
+number of a batch its steps recorded.
 
 In **Sequence**, choose an imported synthesis sequence by ID and title,
 or leave it empty to plan steps yourself. The sequence must make the
@@ -2036,16 +2059,17 @@ step done today. Record at least one product batch from a step before
 ending the task. **Abschließen** (**End**) appears on a running task once
 it has a product batch. It sets the end date to today and marks every
 open step done on that date. On an ended task, the report and QC-list
-buttons set those flags.
+buttons set those flags. These buttons act as soon as you choose them.
 
 If a running synthesis fails and has no product batch, choose
 **Fehlgeschlagen** (**Failed**). This sets the end date to today and
 keeps the steps as they are.
 
-Choose **Edit** on the task page to change its fields, including the
-**Cancelled** and **Failed** flags. The form refuses the **Failed** flag
-on a task with a product batch. Unless the task is cancelled or failed,
-saving an end date requires a product batch.
+Choose **Bearbeiten** (**Edit**) in the task's details pane or on its page
+to open the dialog for changing its fields, including the **Cancelled**
+and **Failed** flags. The form refuses the **Failed** flag on a task with
+a product batch. Unless the task is cancelled or failed, saving an end
+date requires a product batch.
 
 To enter a successful synthesis after the fact, save the task as running,
 record its product batch from a step, then save the end date.
@@ -2067,22 +2091,24 @@ For a general procedure, **Eintrag &lt;n&gt;**
 
 Under each step, **Laborjournal &lt;entry&gt;** (**Lab notebook &lt;entry&gt;**)
 links to the notebook page when the step names a journal entry. Sign in
-to set it with the step's **Laborjournal** (**Lab notebook**) field and
-**Speichern** (**Save**), whatever the task's state. Enter `<code>/<number>`
-of a registered notebook, for example `AE-2/8`, or leave the field empty
-to clear it. A saved value shows **Laborjournal von Stufe &lt;n&gt; gespeichert.**
+and use the **Laborjournal** (**Lab notebook**) field and **Speichern**
+(**Save**) under the step on the task page, whatever the task's state.
+Enter `<code>/<number>` of a registered notebook, for example `AE-2/8`,
+or leave the field empty to clear it. A saved value shows
+**Laborjournal von Stufe &lt;n&gt; gespeichert.**
 (**Lab notebook of step &lt;n&gt; saved.**) and appears in the task's change
 history. An invalid value shows an error and changes nothing.
 
 Under each step, the page links to the batches it made and shows the
 amounts in their flasks and stored vessels. Withdrawals into the step
 link to their source vessels. While the task is planned or running,
-sign in and choose **Charge erfassen** (**Record batch**) to open
-`/lab/inventory/batches/new/?step=<id>` for that step. When open vessels
-are available, **Entnahme buchen** (**Book a withdrawal**) lists those of
-the step's substrates, the substances it takes. An open vessel holds an
-amount above zero. For a plain step, the action lists every open vessel.
-Choose one to open its withdrawal form with the step filled in.
+sign in and choose **Charge erfassen** (**Record batch**) to open the
+batch dialog for that step. Its form URL is
+`/lab/inventory/batches/new/?step=<id>`. When open vessels are available,
+**Entnahme buchen** (**Book a withdrawal**) lists those of the step's
+substrates, the substances it takes. An open vessel holds an amount
+above zero. For a plain step, the action lists every open vessel. Choose
+one to open the withdrawal dialog with the step filled in.
 
 A withdrawn sequence or procedure appears without a link, marked
 **nicht in der Sammlung** (**not in the collection**). A step whose entry
@@ -2457,13 +2483,15 @@ the owner's initials and name, entry count and note. An empty list shows
 **Keine Laborjournale.** (**No lab notebooks.**).
 
 Sign in and choose **Neues Laborjournal** (**New lab notebook**) to open
-`/lab/journal/new/`. Enter the code as written on the cover, an owner and
-an optional note. The code uses capital letters and digits joined by
-single hyphens, at most 20 characters, for example `AE-2`. It must be
-unused and cannot change once saved. You can choose any account as owner;
-your signed-in account is preselected. A bad or taken code shows an error
-and saves nothing. Saving opens the notebook page with **Laborjournal
-&lt;code&gt; gespeichert.** (**Lab notebook &lt;code&gt; saved.**).
+the registration dialog. Enter the code as written on the cover, an
+owner and an optional note. The code uses capital letters and digits
+joined by single hyphens, at most 20 characters, for example `AE-2`. It
+must be unused and cannot change once saved. You can choose any account
+as owner. Your signed-in account is preselected. A bad or taken code shows
+an error and saves nothing. Saving the dialog updates the notebook list
+and shows **Laborjournal &lt;code&gt; gespeichert.** (**Lab notebook
+&lt;code&gt; saved.**). Saving at `/lab/journal/new/` as a full page opens
+the notebook page with the same message.
 
 Open a code to read `/lab/journal/<code>/`: its owner, note and entries in
 number order. `AE-2/8` means entry 8 of notebook `AE-2`; numbers run from 1
@@ -2476,12 +2504,12 @@ A withdrawn procedure is marked **nicht in der Sammlung** (**not in the
 collection**) and has no link. A notebook without entries shows **Keine
 Einträge.** (**No entries.**).
 
-Sign in and choose **Bearbeiten** (**Edit**) at
-`/lab/journal/<code>/edit/` to change the owner or note; the code stays
-fixed. Staff can also search notebooks by code and inspect their change
-histories in `/lab/admin/`. Journal entries there are read-only, with no
-add or edit action. A notebook with entries cannot be deleted, nor can an
-account that owns a notebook.
+Sign in and choose **Bearbeiten** (**Edit**) on the notebook page to
+change the owner or note in a dialog. The full form page is at
+`/lab/journal/<code>/edit/`. The code stays fixed. Staff can also search
+notebooks by code and inspect their change histories in `/lab/admin/`.
+Journal entries there are read-only, with no add or edit action. A notebook
+with entries cannot be deleted, nor can an account that owns a notebook.
 
 #### Inspect collection imports
 
@@ -2553,12 +2581,13 @@ account and time; an adopted ID has no account.
 
 #### Add substances and vocabulary terms
 
-To add a substance, choose **Neue Substanz** (**New substance**). Enter
-a key, such as `cinnamic-acid`, and an English name, choose a group and
-check at least one chemical class. A key uses lowercase letters and
-digits joined by single hyphens. It must be unique and cannot change
-after creation. Use **Edit** on the substance’s
-page to change its other fields.
+To add a substance, choose **Neue Substanz** (**New substance**) on the
+substance list. In the dialog, enter a key, such as `cinnamic-acid`, and
+an English name. Choose a group and check at least one chemical class.
+A key uses lowercase letters and digits joined by single hyphens. It
+must be unique and cannot change after creation. Choose **Bearbeiten**
+(**Edit**) in the substance's details pane or on its page to edit its
+other fields in a dialog.
 
 You can also enter a German name, short name, formula, molar mass in
 g/mol, SMILES structure notation, CAS number and note. Formula, molar mass
@@ -2597,11 +2626,12 @@ included, for projects and reaction types. Parents appear before their
 children, with siblings ordered by key.
 
 To add a missing inventory group or class before creating a substance,
-open its vocabulary and choose **New term**. Enter a unique key using the
-same rule as substance keys and an English label. You can add a German label
-and, in a tree, a parent. The parent cannot be the term itself or one
-filed under it. Choose a term's key to edit its labels or parent; its
-key stays fixed. Changes to substances and terms keep a history.
+open its vocabulary and choose **Neuer Begriff** (**New term**). In the
+dialog, enter a unique key using the same rule as substance keys and an
+English label. You can add a German label and, in a tree, a parent. The
+parent cannot be the term itself or one filed under it. Choose a term's
+key to open its editing dialog and change its labels or parent. Its key
+stays fixed. Changes to substances and terms keep a history.
 Staff can delete them in `/lab/admin/` only while no record uses them;
 the registry pages offer no deletion.
 
@@ -2793,7 +2823,8 @@ Choose **Gefäßseite öffnen** (**Open vessel page**) for the full ledger.
 When you sign in, the lot header offers **Entnahme** (**Withdraw**).
 Open **Aktionen** (**Actions**) for **Umfüllen** (**Transfer**),
 **Korrigieren** (**Correct**) or **Bearbeiten** (**Edit**). Each opens a
-dialog and updates the list when you save.
+dialog and updates the list when you save. The same actions on the
+vessel page open dialogs there.
 
 To [record a batch](#record-a-batch), use the button at the top right.
 Choose **Neue Charge** (**New batch**) on **Zwischenprodukte** or
@@ -2968,16 +2999,14 @@ container size and category when set. It marks new items with **neu**
 öffnen** (**Open item page**) to read the full item page, including its
 quarterly mean and stock movements.
 
-When you sign in, the header offers **Book delivery** for a numbered
-item. **Book delivery** opens the delivery note form as a page. Under
-**Aktionen** (**Actions**), choose **Fill**, **Correct count**, **Edit**
-or, for numbered items, **Enter consumption**. These actions open
-dialogs from both the pane and the item page. **Reverse** on the item
-page also opens a dialog. Saving closes the dialog and updates the page
-in place with a confirmation, keeping your filters, chosen item and
-ticked rows. **Abbrechen** (**Cancel**), the close button or Escape
-closes the dialog without saving. A form opened in a new tab still works
-as a page of its own.
+When you sign in, **Abgabe buchen** (**Book delivery**) opens the delivery
+note dialog for a numbered item from its details pane or its item page.
+Both also offer dialogs for **Abfüllen** (**Fill**), **Bestand korrigieren**
+(**Correct count**), **Bearbeiten** (**Edit**) and, for numbered items,
+**Verbrauch nachtragen** (**Enter consumption**). In the pane, find these
+four actions under **Aktionen** (**Actions**). On the item page,
+**Stornieren** (**Reverse**) in the ledger also opens a dialog. Saving a
+dialog from the item list keeps your ticked rows.
 
 Under **Bestand & Lagerort** (**Stock and location**), read the stock
 count, stock level, coverage in quarters (of use, own use included), this year's consumption to
@@ -3101,11 +3130,12 @@ lines to deliver two containers of `KL0412` and one of `KL0413` of the
 same item. The form refuses a line with a missing batch or a batch of
 another substance.
 
-For one item, choose **Abgabe buchen** (**Book delivery**) on its item
-page to fill the note's first row. To start an empty note, open
-**Lieferungen** under **Endprodukte** and choose **Neuer Lieferschein**
-(**New delivery note**) at the top right. Each item choice shows the
-article number, container size, name and location, for example
+For one item, choose **Abgabe buchen** (**Book delivery**) in its details
+pane or on its page to open the note dialog with that item in the first
+row. To start an empty note, open **Lieferungen** under **Endprodukte**
+and choose **Neuer Lieferschein** (**New delivery note**) at the top right.
+Each item choice shows the article number, container size, name and
+location, for example
 `CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7`.
 An empty compartment or box is left out of the label; an item with neither
 shows no location.
@@ -3117,29 +3147,30 @@ the list. Without JavaScript, all the form's batch choices stay visible.
 Use the delivery form without a note when you hand out stock before
 writing the note or take stock for use in the lab. Sign in and choose
 **Ohne Lieferschein abgeben** (**Deliver without note**) on the item
-page to fill the first row.
+page to open the dialog with that item in the first row.
 To hand out several items at once, tick their rows in the item list's
 **Artikelnr.** (**Article no.**) column; only items with an article
 number have a check box. Choose **Auswahl abgeben** (**Deliver
-selection**) at the top right. The form opens with the selected items in
+selection**) at the top right. The dialog opens with the selected items in
 its first rows, in the list's order from top to bottom. If you select
 more than ten items, only the first ten appear; book the rest in a
 second round.
 To start with empty rows, go to **Lieferungen** and follow **Offene
 Abgaben** (**Open deliveries**), which shows the number of open
 deliveries. Choose **Abgabe ohne Lieferschein** (**Delivery without
-note**). Use one row per delivery to enter the item, batch and container
-count. Set the delivery date, which defaults to today, and add a note if
-needed. These fields apply to every row in the booking.
+note**). In the dialog, use one row per delivery to enter the item, batch
+and container count. Set the delivery date, which defaults to today, and
+add a note if needed. These fields apply to every row in the booking.
 
 Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
 (**Own use**). This choice applies to every row. The recipient field
 suggests names from earlier delivery notes and open deliveries. If you
 choose both or neither, the form shows an error at the recipient field.
-Saving lowers stock immediately and opens **Offene Abgaben**. Deliveries
-to a recipient stay open until you collect them on a note or reverse
-them. Deliveries for own use are complete when you book them and are
-excluded from the open list and delivery notes.
+Saving lowers stock immediately. The dialog closes and updates the page
+where you started. Saving the full form page opens **Offene Abgaben**.
+Deliveries to a recipient stay open until you collect them on a note or
+reverse them. Deliveries for own use are complete when you book them and
+are excluded from the open list and delivery notes.
 
 In **Offene Abgaben**, find the recipient by name. The list sorts the
 names without regard to case and shows each recipient's delivery count.
@@ -3148,7 +3179,7 @@ groups. If a typo created a separate group, reverse the delivery and
 book it again with the correct recipient.
 
 Choose **Lieferschein erstellen** (**Make delivery note**) in the
-recipient's group. The form fixes the recipient and checks all that
+recipient's group. The dialog fixes the recipient and checks all that
 recipient's open deliveries. Leave at least one checked and clear the
 check boxes for any deliveries you want to leave open. The note date
 defaults to today and must fall between the newest checked delivery's
@@ -3158,10 +3189,11 @@ deliveries. The deliveries keep their dates and link to the note in the
 item ledger. The original bookings already lowered stock. Collecting
 the deliveries leaves stock unchanged.
 
-If the recipient has no open deliveries when you open the form, the
-application returns you to **Offene Abgaben**. If a delivery you checked
-has already been collected or reversed when you save, the form shows an
-error and the application saves nothing.
+If the recipient has no open deliveries when you choose **Lieferschein
+erstellen**, **Offene Abgaben** refreshes and shows a message. Opening the
+full form URL also takes you to **Offene Abgaben** in this case. If a
+delivery you checked has already been collected or reversed when you save,
+the form shows an error and the application saves nothing.
 
 Old stock entered without a batch stays under **unbekannt** (**unknown**)
 until you deliver it. Use the batch number printed on the containers.
@@ -3259,9 +3291,12 @@ note's date. Deliveries booked for own use count separately.
 To correct a quarter, choose **Ändern** (**Change**) beside its value
 in the item page's table of quarters, or **Nachtragen** (**Enter**)
 where it has none. The form opens in a dialog for that quarter, filled
-in with the stored count and naming the value a save replaces; it shows
-the same chart and table, whose links switch to another quarter. A
-quarter that has not begun, or that holds lines of a historical
+in with the stored count and naming the value a save replaces. The
+chart and table also appear in the dialog. Use the table's links to
+change quarters in the same dialog. If you have made changes, choose
+**Änderungen verwerfen** (**Discard changes**) to switch quarters or
+**Weiter bearbeiten** (**Keep editing**) to stay on the current quarter.
+A quarter that has not begun, or that holds lines of a historical
 delivery note, has no such link. Every entry, change and removal of a
 quarter's value appears in the item's history under **Verbrauch Q3
 2026** and the like, with the old and new count.
@@ -3445,8 +3480,9 @@ To take material into a synthesis, choose **Entnahme** (**Withdraw**)
 on an open vessel at `/lab/inventory/vessels/<id>/withdraw/`. Select
 a step of a planned or running task, then enter the amount in the
 vessel's unit and the date. The amount must be above zero and within
-the available stock. **Stornieren** (**Reverse**) beside a withdrawal
-returns the amount to the vessel. Each withdrawal can be reversed once.
+the available stock. The **Stornieren** (**Reverse**) button beside a
+withdrawal returns the amount to the vessel as soon as you choose it.
+Each withdrawal can be reversed once.
 A closed task's flask stays empty. You can correct its amount or
 reverse a withdrawal only while the task is planned or running.
 
@@ -3571,7 +3607,7 @@ action of your own or dismiss one.
 
 Use the actions offered for each article:
 
-- `Abfüllen <size>` (`Fill <size>`) opens that size's filling form
+- `Abfüllen <size>` (`Fill <size>`) opens that size's filling dialog
   when its filled containers last less than the buffer and an open
   vessel can fill at least one container.
 - **Bulk prüfen** (**Check bulk**) opens the vessel list when the amount
@@ -3586,9 +3622,11 @@ Use the actions offered for each article:
   For each sequence that makes the article's substance and is not
   withdrawn, it offers **Synthese planen über &lt;ID&gt;**
   (**Plan synthesis via &lt;ID&gt;**), in sequence-ID order.
-  The link fills in the substance key, sequence ID and proposed start step.
+  The link opens the task dialog with the substance key, sequence ID and
+  proposed start step filled in.
   When no sequence makes the substance, **Synthese planen**
-  (**Plan synthesis**) fills in only the substance key.
+  (**Plan synthesis**) opens the dialog with only the substance key filled
+  in.
 
 To skip work whose product is already in stock, planning proposes the
 latest sequence step whose preceding step's intermediate has an open

@@ -22,8 +22,9 @@ from inventory.forms import (NewVesselForm, TransferForm,
 from inventory.history import history_entries
 from inventory.models import Batch, Item, Vessel, VesselKind, VesselMovement
 from inventory.views.common import (VESSEL_COOKIE, VESSEL_SPLIT_COOKIE,
-                                    VESSELS, batch_url, form_page, item_form,
-                                    lab_stock, locations, saved, vessel_url)
+                                    VESSELS, batch_url, lab_stock, locations,
+                                    vessel_url)
+from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
@@ -182,7 +183,7 @@ def vessel_ledger(vessel: Vessel, limit: int | None = None
     return rows
 
 
-@login_required
+@form_view
 def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
     """Open a stored vessel of the batch PK with its opening amount,
     booked by the signed-in user; answer 404 for an unknown batch."""
@@ -191,15 +192,15 @@ def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
     def book(data: dict[str, Any]) -> HttpResponse:
         vessel = bookings.open_vessel(request.user, batch, **data)
         return saved(request, _("Vessel %(vessel)s opened.")
-                     % {"vessel": vessel}, batch_url(batch))
+                     % {"vessel": vessel}, batch_url(batch), vessel)
 
     return form_page(
         request, NewVesselForm(request.POST or None), book,
-        {"title": _("New vessel of %(batch)s") % {"batch": batch},
+        {"title": _("New vessel"), "context_line": str(batch),
          "cancel": batch_url(batch), "locations": locations()})
 
 
-@item_form
+@form_view
 def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
     """Book a withdrawal from the vessel PK into a task step, chosen in
     the form or filled in from ``step`` in the query; answer 404 for an
@@ -216,9 +217,8 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
     return form_page(
         request, WithdrawalForm(request.POST or None, initial={
             "step": request.GET.get("step", "")}), book,
-        {"title": _("Withdraw from %(vessel)s") % {"vessel": vessel},
-         "cancel": vessel_url(vessel), "unit": vessel.unit_label},
-        dialog=True)
+        {"title": _("Withdraw"), "context_line": str(vessel),
+         "cancel": vessel_url(vessel), "unit": vessel.unit_label})
 
 
 @login_required
@@ -240,7 +240,7 @@ def vessel_movement_reverse(request: HttpRequest, pk: int
                  % {"vessel": vessel}, vessel_url(vessel))
 
 
-@item_form
+@form_view
 def vessel_transfer(request: HttpRequest, pk: int) -> HttpResponse:
     """Transfer an amount from the vessel PK into another stored vessel
     of its batch or into a new one; answer 404 for an unknown vessel."""
@@ -254,12 +254,12 @@ def vessel_transfer(request: HttpRequest, pk: int) -> HttpResponse:
 
     return form_page(
         request, TransferForm(request.POST or None, source=vessel), book,
-        {"title": _("Transfer from %(vessel)s") % {"vessel": vessel},
+        {"title": _("Transfer"), "context_line": str(vessel),
          "cancel": vessel_url(vessel), "unit": vessel.unit_label,
-         "locations": locations()}, dialog=True)
+         "locations": locations()})
 
 
-@item_form
+@form_view
 def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the location and note of the vessel PK; answer 404 for an
     unknown vessel."""
@@ -274,12 +274,12 @@ def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
     form = VesselEditForm(request.POST or None, instance=vessel)
     return form_page(request, form, book,
-                     {"title": _("Edit %(item)s") % {"item": vessel},
+                     {"title": _("Edit"), "context_line": str(vessel),
                       "cancel": vessel_url(vessel),
-                      "locations": locations()}, dialog=True)
+                      "locations": locations()})
 
 
-@item_form
+@form_view
 def vessel_correct(request: HttpRequest, pk: int) -> HttpResponse:
     """Set the amount of the vessel PK after weighing; answer 404 for an
     unknown vessel."""
@@ -294,7 +294,5 @@ def vessel_correct(request: HttpRequest, pk: int) -> HttpResponse:
     return form_page(
         request, VesselCorrectionForm(request.POST or None, initial={
             "amount": vessel.shown_amount}), book,
-        {"title": _("Correct the amount of %(vessel)s") % {
-            "vessel": vessel},
-         "cancel": vessel_url(vessel), "unit": vessel.unit_label},
-        dialog=True)
+        {"title": _("Correct"), "context_line": str(vessel),
+         "cancel": vessel_url(vessel), "unit": vessel.unit_label})

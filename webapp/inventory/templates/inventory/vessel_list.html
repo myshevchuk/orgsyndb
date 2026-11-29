@@ -4,7 +4,7 @@
 {% block main %}
 {% translate "Vessels" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="vessel-count" class="lab-count" data-refresh>{% blocktranslate count count=vessels|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/batches/new/">{% translate "New batch" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/batches/new/" data-dialog>{% translate "New batch" %}</a></c-slot>{% endif %}
 {% translate "Kind" as kind_label %}{% translate "Used-up vessels too" as empty_label %}<c-filter-bar id="filters" action="/lab/inventory/vessels/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/vessels/" hx-trigger="submit, change target:(select, input[type=checkbox])" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#vessel-count:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-select name="kind" :label="kind_label">
 <option value=""{% if not kind %} selected{% endif %}>{% translate "All kinds" %}</option>

@@ -11,7 +11,9 @@ from pathlib import Path
 from unittest import skipUnless
 from urllib.parse import parse_qs, urlsplit
 
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase
+from django.utils.translation import override
 
 from . import (REPO, make_batch, make_item, make_substance, make_task,
                make_user, make_vessel, page, shell_scripts, test_shell)
@@ -320,8 +322,14 @@ function createHarness(options = {}) {
       }
       return node;
     }
-    appendChild(node) { return this._insertNode(node, null); }
-    insertBefore(node, ref) { return this._insertNode(node, ref); }
+    appendChild(node) { return this.insertBefore(node, null); }
+    insertBefore(node, ref) {
+      if (node.nodeType === 11) {
+        for (const child of node.childNodes) this._insertNode(child, ref);
+        return node;
+      }
+      return this._insertNode(node, ref);
+    }
     removeChild(node) {
       const idx = this._children.indexOf(node);
       if (idx < 0) return node;
@@ -441,6 +449,15 @@ function createHarness(options = {}) {
     cloneNode(deep = false) {
       if (this.nodeType === 3) {
         return new Text(this.nodeValue, this.ownerDocument);
+      }
+      if (this.nodeType === 11) {
+        const fragment = this.ownerDocument.createDocumentFragment();
+        if (deep) {
+          for (const ch of this.childNodes) {
+            fragment.appendChild(ch.cloneNode(true));
+          }
+        }
+        return fragment;
       }
       const copy = new HTMLElement(this.tagName, this.ownerDocument);
       for (const [k, v] of this._attrs) copy._attrs.set(k, v);
@@ -616,18 +633,20 @@ function createHarness(options = {}) {
     }
     get elements() {
       if (this.tagName !== "FORM") return undefined;
-      const controls = [
-        ...this.querySelectorAll("input, select, textarea, button"),
-      ];
-      if (this.id) {
-        for (const c of this.ownerDocument.querySelectorAll(
-          `[form="${this.id}"]`)) {
-          if (!controls.includes(c)) controls.push(c);
-        }
-      }
+      const controls = this.ownerDocument
+        .querySelectorAll("input, select, textarea, button")
+        .filter((control) => control.form === this);
       controls.namedItem = (name) => controls.find(
         (c) => c.name === name) || null;
       return controls;
+    }
+    get method() {
+      return (this.getAttribute("method") || "get").toLowerCase();
+    }
+    get action() {
+      return new URL(
+        this.getAttribute("action") || "", this.ownerDocument._location.href
+      ).href;
     }
     get href() {
       if (!this.hasAttribute("href")) return "";
@@ -752,7 +771,15 @@ function createHarness(options = {}) {
       this.documentElement.appendChild(this.body);
       this.activeElement = this.body;
     }
-    createElement(tag) { return new HTMLElement(tag, this); }
+    createElement(tag) {
+      const element = new HTMLElement(tag, this);
+      if (tag === "template") element.content = this.createDocumentFragment();
+      return element;
+    }
+    createDocumentFragment() { return new Node(11, this); }
+    importNode(node, deep = false) {
+      return this.adoptNode(node.cloneNode(deep));
+    }
     adoptNode(node) {
       if (node.parentNode) node.parentNode.removeChild(node);
       const fixDoc = (n) => {
@@ -849,7 +876,7 @@ function createHarness(options = {}) {
       const rawAttrs = match[3];
       if (closing) {
         for (let i = stack.length - 1; i > 0; i -= 1) {
-          if (stack[i].localName === tag) {
+          if ((stack[i].localName || stack[i].templateTag) === tag) {
             stack.length = i;
             break;
           }
@@ -867,7 +894,8 @@ function createHarness(options = {}) {
       }
       stack[stack.length - 1].appendChild(el);
       if (!VOID.has(tag) && !rawAttrs.trim().endsWith("/")) {
-        stack.push(el);
+        if (el.content) el.content.templateTag = tag;
+        stack.push(el.content || el);
       }
     }
   }
@@ -1757,9 +1785,10 @@ process.stdout.write(JSON.stringify({
 const refreshedHtml = `<!DOCTYPE html><html><head><title>Updated</title>
 </head><body><main id="main">
   <div id="item-refresh" data-refresh>
-    <h1 id="page-h1">Item 1</h1>
+    <h1 id="page-h1">Umbenannt</h1>
+    <p id="record-state">Aufgebraucht</p>
     <a id="edit-link" href="/lab/inventory/items/1/changed/"
-       data-dialog>Edit</a>
+       data-dialog>Bestand korrigieren</a>
     <div class="table-scroll">
       <table id="movements" data-sortable data-controller="sortable-table">
         <thead><tr>
@@ -1797,6 +1826,7 @@ const h = createHarness({
     <main id="main">
       <div id="item-refresh" data-refresh>
         <h1 id="page-h1">Item 1</h1>
+        <p id="record-state">Verfügbar</p>
         <a id="edit-link" href="/lab/inventory/items/1/edit/"
            data-dialog>Edit</a>
         <div class="table-scroll">
@@ -1872,6 +1902,17 @@ releaseFetch();
 await new Promise((r) => setTimeout(r, 20));
 await h.flush();
 
+const fresh = new h.context.DOMParser().parseFromString(
+  refreshedHtml, "text/html");
+const recordBand = (document) => {
+  const link = document.getElementById("edit-link");
+  return {
+    heading: document.getElementById("page-h1").textContent,
+    state: document.getElementById("record-state").textContent,
+    label: link.textContent,
+    link: link.getAttribute("href"),
+  };
+};
 const afterSave = {
   morphCount: h.morphCalls.length,
   sameTableNode: h.doc.getElementById("movements") === movements,
@@ -1926,6 +1967,8 @@ process.stdout.write(JSON.stringify({
   ajaxMethod: ajaxCall ? ajaxCall.method : null,
   ajaxTargetId: ajaxCall && ajaxCall.opts ? ajaxCall.opts.target.id : null,
   openAfterSwap,
+  recordBand: recordBand(h.doc),
+  freshRecordBand: recordBand(fresh),
   inertWhilePosting,
   cancelPreventedWhilePosting: cancelWhilePosting.defaultPrevented,
   whileSaving,
@@ -1942,6 +1985,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["ajaxMethod"], "GET")
         self.assertEqual(result["ajaxTargetId"], "lab-dialog-body")
         self.assertTrue(result["openAfterSwap"])
+        self.assertEqual(result["recordBand"], result["freshRecordBand"])
         self.assertTrue(result["inertWhilePosting"])
         self.assertTrue(result["cancelPreventedWhilePosting"])
         self.assertEqual(result["whileSaving"], {
@@ -2667,6 +2711,10 @@ class TemplateWiringTests(PlanningCase):
         self.planned_item("NV-10", quantity=10)
         make_task(self.kl, "NV-10")
         make_vessel(self.kl, article="NV-10", unit="mg", amount="5")
+        kinds = {"/lab/inventory/end-products/": "item",
+                 "/lab/inventory/deliveries/": "note",
+                 "/lab/inventory/batches/": "batch",
+                 "/lab/tasks/": "task", "/lab/registry/": "substance"}
         for path in ("/lab/inventory/end-products/",
                      "/lab/inventory/end-products/bulk/",
                      "/lab/inventory/deliveries/",
@@ -2680,13 +2728,15 @@ class TemplateWiringTests(PlanningCase):
                 layout = must_outer_split(root)
                 self.assertEqual(self.controllers(layout),
                                  {"master-detail"})
+                expected = {"data-master-detail-level-value": "outer",
+                            "data-master-detail-rows-value": "item-rows",
+                            "data-master-detail-pane-value": "item-detail",
+                            "data-master-detail-param-value": "selected"}
+                if path in kinds:
+                    expected["data-master-detail-kind-value"] = kinds[path]
                 self.assertEqual(
                     {name: value for name, value in layout.attrs.items()
-                     if name.startswith("data-master-detail-")},
-                    {"data-master-detail-level-value": "outer",
-                     "data-master-detail-rows-value": "item-rows",
-                     "data-master-detail-pane-value": "item-detail",
-                     "data-master-detail-param-value": "selected"})
+                     if name.startswith("data-master-detail-")}, expected)
                 self.assertRegex(layout.get("data-split-cookie"),
                                  r"^[a-z]+-list-split$")
                 self.assertIsNone(layout.get("data-split-cookie-value"))
@@ -2708,3 +2758,373 @@ class TemplateWiringTests(PlanningCase):
                 self.assertTrue(selects)
                 for select in selects:
                     self.assertIn("batch-narrow", self.controllers(select))
+
+
+DIALOG_SCRIPT = r"""
+const h = createHarness({pathname: "/lab/inventory/items/1/", bodyHtml: shell});
+await h.flush();
+const dialog = h.doc.getElementById("lab-dialog");
+const body = h.doc.getElementById("lab-dialog-body");
+const opener = h.doc.createElement("a");
+opener.setAttribute("href", "/lab/inventory/items/1/consumption/");
+opener.setAttribute("data-dialog", "");
+h.doc.body.appendChild(opener);
+h.fire(opener, "click", {button: 0});
+const form = h.doc.createElement("form");
+const input = h.doc.createElement("input");
+input.name = "count";
+form.appendChild(input);
+const buttons = h.doc.createElement("div");
+buttons.className = "lab-buttons";
+const cancel = h.doc.createElement("a");
+cancel.setAttribute("href", "/lab/inventory/items/1/");
+cancel.textContent = "Abbrechen";
+buttons.appendChild(cancel);
+form.appendChild(buttons);
+body.appendChild(form);
+h.fireCustom(body, "htmx:afterSwap", {target: body});
+const button = (label) => [...dialog.querySelectorAll("button")]
+  .find((element) => element.textContent.trim() === label
+    && !element.closest("[hidden]"));
+const keep = () => button("Weiter bearbeiten");
+const discard = () => button("Änderungen verwerfen");
+const click = (element) => {
+  if (element && element.isConnected) h.fire(element, "click", {button: 0});
+};
+const escape = () => {
+  const event = h.fire(dialog, "cancel", {bubbles: false, cancelable: true});
+  if (!event.defaultPrevented) dialog.close();
+};
+const state = () => ({
+  open: dialog.open,
+  prompt: Boolean(keep() && discard()),
+  keepFocused: Boolean(keep() && h.doc.activeElement === keep()),
+  count: input.isConnected ? input.value : null,
+});
+"""
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class DialogFormControllerTests(SimpleTestCase):
+
+    def dialog_flow(self, script: str) -> dict:
+        with override("de"):
+            shell = render_to_string("orgsyndb_web/base.html")
+        return run_node_test(
+            f"const shell = {json.dumps(shell)};\n" + DIALOG_SCRIPT + script)
+
+    def test_a_changed_form_asks_before_every_way_of_closing(self) -> None:
+        result = self.dialog_flow(r"""
+input.value = "5";
+h.fire(input, "input");
+click(cancel);
+const afterCancel = state();
+click(keep());
+const afterKeep = state();
+escape();
+const afterEscape = state();
+escape();
+const afterSecondEscape = state();
+click(dialog.querySelector(".lab-dialog-close"));
+const afterCloseButton = state();
+click(discard());
+process.stdout.write(JSON.stringify({
+  afterCancel, afterKeep, afterEscape, afterSecondEscape, afterCloseButton,
+  afterDiscard: state(),
+  posted: h.htmxCalls.some((call) => call.method === "POST"),
+}));
+""")
+        asking = {"open": True, "prompt": True, "keepFocused": True,
+                  "count": "5"}
+        editing = {"open": True, "prompt": False, "keepFocused": False,
+                   "count": "5"}
+        self.assertEqual(result, {
+            "afterCancel": asking, "afterKeep": editing,
+            "afterEscape": asking, "afterSecondEscape": editing,
+            "afterCloseButton": asking,
+            "afterDiscard": {"open": False, "prompt": False,
+                             "keepFocused": False, "count": None},
+            "posted": False,
+        })
+
+    def test_an_unchanged_form_closes_on_escape_without_a_prompt(self) -> None:
+        result = self.dialog_flow(r"""
+const opened = dialog.open;
+escape();
+process.stdout.write(JSON.stringify({opened, ...state()}));
+""")
+        self.assertEqual(result, {
+            "opened": True, "open": False, "prompt": False,
+            "keepFocused": False, "count": None,
+        })
+
+    def test_a_save_answering_the_request_to_open_refreshes(self) -> None:
+        # A form with nothing left to offer answers the request for the
+        # dialog with lab-saved, which htmx fires on the request's source
+        # (web-app "Form dialogs", "Nothing left to collect").
+        result = run_node_test(r"""
+const fetched = [];
+let reloaded = false;
+const h = createHarness({
+  pathname: "/lab/inventory/deliveries/open/",
+  bodyHtml: `
+    <main><div id="open-deliveries" data-refresh>alt</div>
+      <a id="opener" data-dialog
+         href="/lab/inventory/deliveries/collect/?recipient=X">Erstellen</a>
+    </main>
+    <dialog id="lab-dialog" data-controller="dialog">
+      <div id="lab-dialog-body"></div>
+    </dialog>
+  `,
+  fetch: async (address) => {
+    fetched.push(address);
+    return {
+      ok: true, redirected: false,
+      async text() {
+        return '<div id="open-deliveries" data-refresh>neu</div>';
+      },
+    };
+  },
+});
+h.locationObj.reload = () => { reloaded = true; };
+await h.flush();
+const body = h.doc.getElementById("lab-dialog-body");
+const opener = h.doc.getElementById("opener");
+h.fire(opener, "click", {button: 0});
+const first = h.htmxCalls.filter((call) => call.kind === "ajax").at(-1);
+h.fireCustom(first.opts.source, "lab-saved", {});
+await h.flush();
+h.fire(opener, "click", {button: 0});
+process.stdout.write(JSON.stringify({
+  source: first.opts.source === body,
+  refreshed: fetched.length,
+  open: h.doc.getElementById("lab-dialog").open,
+  requests: h.htmxCalls.filter((call) => call.kind === "ajax").length,
+  reloaded,
+}));
+""")
+        self.assertEqual(result, {
+            "source": True, "refreshed": 1, "open": False, "requests": 2,
+            "reloaded": False,
+        })
+
+    def test_a_form_returned_by_a_post_asks_before_closing(self) -> None:
+        result = self.dialog_flow(r"""
+h.fireCustom(form, "htmx:beforeRequest", {
+  requestConfig: {verb: "post"}, target: body,
+});
+const reply = form.cloneNode(true);
+body.replaceChildren(reply);
+reply.querySelector("input").value = "7";
+h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.fireCustom(dialog, "htmx:afterRequest", {
+  requestConfig: {verb: "post"}, target: body, successful: true,
+  xhr: {status: 200},
+});
+click(reply.querySelector("a"));
+process.stdout.write(JSON.stringify({
+  open: dialog.open,
+  prompt: Boolean(keep() && discard()),
+  keepFocused: Boolean(keep() && h.doc.activeElement === keep()),
+  value: reply.isConnected ? reply.querySelector("input").value : null,
+}));
+""")
+        self.assertEqual(result, {
+            "open": True, "prompt": True, "keepFocused": True, "value": "7",
+        })
+
+    def test_the_open_delivery_get_uses_checked_items_in_document_order(
+            self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  pathname: "/lab/inventory/end-products/",
+  search: "?selected=10",
+  bodyHtml: `
+    <form id="pick" data-dialog method="get"
+          action="/lab/inventory/deliveries/open/new/">
+      <button type="submit">Auswahl abgeben</button>
+    </form>
+    <input form="pick" type="checkbox" name="item" value="20" checked>
+    <input form="pick" type="checkbox" name="item" value="50">
+    <input form="pick" type="checkbox" name="item" value="10" checked>
+    <dialog id="lab-dialog" data-controller="dialog">
+      <div id="lab-dialog-body"></div>
+    </dialog>
+  `,
+});
+await h.flush();
+const form = h.doc.getElementById("pick");
+const body = h.doc.getElementById("lab-dialog-body");
+const event = h.fire(form, "submit", {submitter: form.querySelector("button")});
+const request = h.htmxCalls.find((call) => call.kind === "ajax");
+const url = request && new URL(request.url, h.locationObj.href);
+const target = request?.opts?.target;
+if (request) h.fireCustom(body, "htmx:afterSwap", {target: body});
+process.stdout.write(JSON.stringify({
+  prevented: event.defaultPrevented,
+  method: request?.method ?? null,
+  target: typeof target === "string" ? h.doc.querySelector(target)?.id
+    : target?.id ?? null,
+  path: url?.pathname ?? null,
+  items: url?.searchParams.getAll("item") ?? [],
+  open: h.doc.getElementById("lab-dialog").open,
+  address: h.locationObj.search,
+}));
+""")
+        self.assertEqual(result, {
+            "prevented": True, "method": "GET", "target": "lab-dialog-body",
+            "path": "/lab/inventory/deliveries/open/new/",
+            "items": ["20", "10"], "open": True, "address": "?selected=10",
+        })
+
+    def test_changing_quarter_waits_for_discard(self) -> None:
+        result = self.dialog_flow(r"""
+const quarter = h.doc.createElement("a");
+const url = "/lab/inventory/items/1/consumption/?year=2026&quarter=2";
+quarter.setAttribute("href", url);
+quarter.setAttribute("hx-get", url);
+quarter.setAttribute("hx-target", "#lab-dialog-body");
+quarter.textContent = "Ändern";
+body.appendChild(quarter);
+let loads = 0;
+const swapQuarter = () => {
+  loads += 1;
+  const title = h.doc.createElement("h2");
+  title.textContent = "Q2 2026";
+  body.replaceChildren(title);
+  h.fireCustom(body, "htmx:afterSwap", {target: body});
+};
+// htmx issues a request for an hx-get link unless htmx:confirm is canceled.
+quarter.addEventListener("click", (event) => {
+  if (event.defaultPrevented) return;
+  const confirmation = h.fireCustom(quarter, "htmx:confirm", {
+    elt: quarter, target: body, path: url, verb: "get",
+    triggeringEvent: event, issueRequest: swapQuarter,
+  });
+  if (!confirmation.defaultPrevented) swapQuarter();
+  event.preventDefault();
+});
+input.value = "6";
+h.fire(input, "change");
+click(quarter);
+const beforeDiscard = {loads, ...state()};
+click(discard());
+if (h.htmxCalls.some((call) => call.kind === "ajax"
+    && new URL(call.url, h.locationObj.href).pathname ===
+       new URL(url, h.locationObj.href).pathname
+    && new URL(call.url, h.locationObj.href).search === "?year=2026&quarter=2")) {
+  swapQuarter();
+}
+process.stdout.write(JSON.stringify({
+  beforeDiscard, loads, open: dialog.open, title: body.textContent.trim(),
+  address: h.locationObj.search,
+}));
+""")
+        self.assertEqual(result, {
+            "beforeDiscard": {"loads": 0, "open": True, "prompt": True,
+                              "keepFocused": True, "count": "6"},
+            "loads": 1, "open": True, "title": "Q2 2026", "address": "",
+        })
+
+
+SELECTION_SCRIPT = r"""
+const select = `data-master-detail-level-value="outer"
+                data-master-detail-rows-value="item-rows"
+                data-master-detail-pane-value="item-detail"
+                data-master-detail-param-value="selected"
+                data-master-detail-kind-value="task"`;
+const rows = (numbers) => `<table><tbody id="item-rows" data-refresh>
+  ${numbers.map((number) => `<tr data-item="${number}">
+      <td>${number}</td></tr>`).join("")}
+</tbody></table>`;
+const pane = (number) => `<aside id="item-detail" data-refresh
+  ${number ? `data-item="${number}"` : ""}>${number || ""}</aside>`;
+const initial = filter ? "T-002" : "T-001";
+const calls = [];
+let reloaded = false;
+const h = createHarness({
+  pathname: "/lab/tasks/",
+  search: `?${filter ? "state=running&" : ""}selected=${initial}`,
+  bodyHtml: `
+    <main id="main">
+      <a id="opener" data-dialog href="/lab/tasks/new/">Neue Aufgabe</a>
+      <div data-controller="master-detail" ${select}>
+        ${rows([initial])}${pane(initial)}
+      </div>
+    </main>
+    <dialog id="lab-dialog" data-controller="dialog">
+      <div id="lab-dialog-body"></div>
+    </dialog>
+  `,
+  fetch: async (address) => {
+    const url = new URL(address, "http://testserver");
+    const selected = url.searchParams.get("selected");
+    calls.push([url.pathname, url.searchParams.get("state"), selected]);
+    const shown = visible.includes(selected) ? selected : visible[0];
+    return {
+      ok: true, redirected: false,
+      async text() { return rows(visible) + pane(shown); },
+    };
+  },
+});
+h.locationObj.reload = () => { reloaded = true; };
+await h.flush();
+const body = h.doc.getElementById("lab-dialog-body");
+h.fire(h.doc.getElementById("opener"), "click", {button: 0});
+const form = h.doc.createElement("form");
+body.appendChild(form);
+h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.fireCustom(form, "lab-saved", {select: {kind, value: "T-003"}});
+await h.flush();
+const search = new URLSearchParams(h.locationObj.search);
+process.stdout.write(JSON.stringify({
+  calls, reloaded, selected: search.get("selected"), state: search.get("state"),
+  marked: [...h.doc.querySelectorAll("#item-rows tr[aria-current=true]")]
+    .map((row) => row.dataset.item),
+  pane: h.doc.getElementById("item-detail").dataset.item ?? null,
+  open: h.doc.getElementById("lab-dialog").open,
+}));
+"""
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class CreatedRecordSelectionTests(SimpleTestCase):
+
+    def refresh(self, visible: list[str], *, filter_running: bool = False,
+                kind: str = "task") -> dict:
+        options = json.dumps({"visible": visible, "filter": filter_running,
+                              "kind": kind})
+        return run_node_test(
+            f"const {{visible, filter, kind}} = {options};\n" + SELECTION_SCRIPT)
+
+    def assert_selection(self, result: dict, selected: str | None,
+                         filter_state: str | None,
+                         requested: list[str]) -> None:
+        self.assertEqual(result, {
+            "calls": [["/lab/tasks/", filter_state, item] for item in requested],
+            "reloaded": False, "selected": selected, "state": filter_state,
+            "marked": [selected] if selected else [], "pane": selected,
+            "open": False,
+        })
+
+    def test_a_visible_new_task_is_selected_and_named_in_the_address(
+            self) -> None:
+        result = self.refresh(["T-001", "T-003"])
+        self.assert_selection(result, "T-003", None, ["T-003"])
+
+    def test_a_filtered_out_task_keeps_the_prior_running_task(self) -> None:
+        result = self.refresh(["T-005", "T-002"], filter_running=True)
+        self.assert_selection(result, "T-002", "running", ["T-003", "T-002"])
+
+    def test_the_server_default_is_used_when_both_tasks_are_absent(
+            self) -> None:
+        result = self.refresh(["T-005"], filter_running=True)
+        self.assert_selection(result, "T-005", "running", ["T-003", "T-002"])
+
+    def test_an_empty_list_clears_the_selection_but_keeps_filters(self) -> None:
+        result = self.refresh([], filter_running=True)
+        self.assert_selection(result, None, "running", ["T-003", "T-002"])
+
+    def test_a_record_of_another_kind_keeps_the_prior_selection(self) -> None:
+        result = self.refresh(["T-001", "T-003"], kind="item")
+        self.assert_selection(result, "T-001", None, ["T-001"])

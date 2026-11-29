@@ -3,6 +3,7 @@
 from typing import Any
 
 from django import template
+from django.forms import BaseForm, BoundField
 from django.utils.html import format_html
 from django.utils.safestring import SafeString, mark_safe
 from django.utils.translation import gettext as _
@@ -91,3 +92,31 @@ def person(user: Any) -> SafeString:
 def yes_no(value: bool) -> str:
     """Return ``yes`` or ``no`` in the active language."""
     return _("yes") if value else _("no")
+
+
+@register.simple_tag
+def field_label(field: BoundField) -> SafeString:
+    """Return the ``<label>`` of FIELD without a suffix, a required
+    field's followed by the mark ``*``, which assistive technology skips
+    (``aria-hidden``)."""
+    tag = str(field.label_tag(label_suffix=""))
+    if not field.field.required:
+        return mark_safe(tag)
+    return mark_safe(tag.removesuffix("</label>")
+                     + ' <span aria-hidden="true" class="lab-required">'
+                     "*</span></label>")
+
+
+@register.simple_tag
+def error_name(field: BoundField) -> str:
+    """Return the name that the error summary gives FIELD: its
+    ``aria-label``, such as ``Count 3`` for a row of a delivery note,
+    or else its label."""
+    return field.field.widget.attrs.get("aria-label") or field.label
+
+
+@register.filter
+def has_required(form: BaseForm) -> bool:
+    """Tell whether FORM shows a required field, which carries the
+    mark ``*``."""
+    return any(field.field.required for field in form.visible_fields())

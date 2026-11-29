@@ -5,14 +5,14 @@
 {% translate "Deliveries" context "layer" as back %}{% url "note_list" as notes_url %}{% include "orgsyndb_web/back.html" with url=notes_url text=back %}
 <h1>{% translate "Open deliveries" %}</h1>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a href="{% url 'open_new' %}">{% translate "Delivery without note" %}</a>
+<a href="{% url 'open_new' %}" data-dialog>{% translate "Delivery without note" %}</a>
 </div>
 {% endif %}
 {% for recipient, deliveries in groups %}
 <section>
 <h2>{{ recipient }} ({{ deliveries|length }})</h2>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a href="{% url 'note_collect' %}?recipient={{ recipient|urlencode:'' }}">{% translate "Make delivery note" %}</a>
+<a href="{% url 'note_collect' %}?recipient={{ recipient|urlencode:'' }}" data-dialog>{% translate "Make delivery note" %}</a>
 </div>{% endif %}
 <div class="table-scroll">
 <table class="aux-table">

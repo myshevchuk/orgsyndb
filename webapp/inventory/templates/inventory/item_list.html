@@ -5,8 +5,8 @@
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="item-count" class="visually-hidden" data-refresh>{% blocktranslate count count=total %}{{ count }} item{% plural %}{{ count }} items{% endblocktranslate %}</span>
 <p id="list-summary" class="list-summary" data-refresh>{% blocktranslate with shown=rows|length count total=total %}{{ shown }} of {{ total }} item{% plural %}{{ shown }} of {{ total }} items{% endblocktranslate %} · {{ order }}{% if filters.active %} · <a href="{{ reset }}" hx-get="{{ reset }}" hx-ext="morph" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</p></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><form id="pick" class="lab-pick" method="get" action="/lab/inventory/deliveries/open/new/"><button type="submit" class="lab-button">{% translate "Deliver selection" %}</button></form>
-<a class="lab-button lab-button--primary" href="/lab/inventory/end-products/new/">{% translate "New item" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="actions"><form id="pick" class="lab-pick" method="get" data-dialog action="/lab/inventory/deliveries/open/new/"><button type="submit" class="lab-button">{% translate "Deliver selection" %}</button></form>
+<a class="lab-button lab-button--primary" href="/lab/inventory/end-products/new/" data-dialog>{% translate "New item" %}</a></c-slot>{% endif %}
 {% translate "Search items" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Container" as container_label %}{% translate "Compartment" as compartment_label %}<c-filter-bar id="filters" action="/lab/inventory/end-products/" :selected="selected" hx-get="/lab/inventory/end-products/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filter-selected:morph,#filter-hidden:morph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
@@ -37,7 +37,7 @@
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="item-list-split" outer :view="view" view_cookie="item-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="rows" :major="major" cookie="item-list-split" outer :view="view" view_cookie="item-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="item">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table">
 <thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
@@ -54,7 +54,7 @@
 <c-pane-head :title="item.name" href="/lab/inventory/items/{{ item.pk }}/" :page_label="open_page">
 {% if item|new_on:today %}<c-slot name="title_extra"><sup class="mark-new">{% translate "new" context "item" %}</sup></c-slot>{% endif %}
 <c-slot name="meta">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}{% if item.category %} · {{ item.category }}{% endif %}{% if item.status != "active" %} · {{ item.get_status_display }}{% endif %}</c-slot>
-{% if user.is_authenticated %}{% if item.article_number %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/deliveries/new/?item={{ item.pk }}">{% translate "Book delivery" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}{% if item.article_number %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/deliveries/new/?item={{ item.pk }}" data-dialog>{% translate "Book delivery" %}</a></c-slot>{% endif %}
 <c-slot name="menu"><a href="/lab/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>
 <a href="/lab/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>
 {% if item.article_number %}<a href="/lab/inventory/items/{{ item.pk }}/consumption/" data-dialog>{% translate "Enter consumption" %}</a>

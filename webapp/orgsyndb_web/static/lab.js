@@ -12,7 +12,8 @@
 //   - sortable-table: client-side sorting on table[data-sortable]
 //   - master-detail: nestable row selection, stepping, and view switching
 //   - split: golden-ratio major-side toggle persisted per list
-//   - dialog: shell modal lifecycle and in-place [data-refresh] morphing
+//   - dialog: shell modal lifecycle, the prompt before input is
+//     discarded, and in-place [data-refresh] morphing
 (() => {
   "use strict";
 
@@ -711,6 +712,7 @@
       rows: String,
       pane: String,
       param: String,
+      kind: String,
     };
 
     _isOuter() {
@@ -949,8 +951,35 @@
     }
   }
 
-  // Manages the page shell's #lab-dialog modal and in-place page refresh
-  // on lab-saved.
+  // The query string a GET submission of FORM sends: its named,
+  // enabled controls in document order, those associated through their
+  // form attribute included, a check box or radio button only when
+  // checked, and no buttons or files.
+  const formQuery = (form) => {
+    const params = new URLSearchParams();
+    for (const control of form.elements) {
+      const type = control.type;
+      if (!control.name || control.disabled
+          || ["submit", "button", "image", "reset", "file"].includes(type)
+          || ((type === "checkbox" || type === "radio")
+              && !control.checked)) {
+        continue;
+      }
+      if (type === "select-multiple") {
+        for (const option of control.selectedOptions) {
+          params.append(control.name, option.value);
+        }
+      } else {
+        params.append(control.name, control.value);
+      }
+    }
+    return params.toString();
+  };
+
+  // Manages the page shell's #lab-dialog modal: opening a form from a
+  // link or a GET form, the prompt before input is discarded, and the
+  // in-place page refresh on lab-saved, which selects the record the
+  // form created in a main list of its kind.
   class DialogController extends Stimulus.Controller {
     connect() {
       this._body = document.getElementById("lab-dialog-body");
@@ -962,50 +991,62 @@
       this._loading = null;
       this._saving = false;
       this._posting = false;
+      this._resetInput();
 
       this._onDocClick = (event) => {
         if (!plain(event) || !(event.target instanceof Element)) return;
         const link = event.target.closest("a[data-dialog]");
         if (link && typeof htmx !== "undefined") {
           event.preventDefault();
-          if (this._loading !== null || this.element.open) return;
-          this._opener = link;
-          this._openerHref = link.getAttribute("href") || "";
-          this._openerInPopover = Boolean(link.closest("[popover]"));
-          const pane = link.closest("#lot-detail, #item-detail");
-          this._openerPane = pane ? pane.id : "";
-          let openPopover = link.closest("[popover]");
-          try {
-            if (openPopover && !openPopover.matches(":popover-open")) {
-              openPopover = null;
-            }
-          } catch {
-            // A browser without :popover-open has no open popover.
-            openPopover = null;
-          }
-          if (openPopover && typeof openPopover.hidePopover === "function") {
-            try {
-              openPopover.hidePopover();
-            } catch {
-              // Already closed.
-            }
-          }
-          this._loading = link.href;
-          htmx.ajax("GET", link.href,
-                    { target: this._body, swap: "innerHTML" });
+          this._open(link, link.href);
+          return;
+        }
+        const jump = event.target.closest(".lab-error-summary a");
+        if (jump && this.element.contains(jump)
+            && (jump.getAttribute("href") || "").startsWith("#")) {
+          event.preventDefault();
+          this._focusField(jump.getAttribute("href").slice(1));
           return;
         }
         const closer = event.target.closest(
           ".lab-dialog-close, #lab-dialog-body .lab-buttons a");
         if (closer && this.element.contains(closer)) {
           event.preventDefault();
-          if (!this._saving && !this._posting) this.element.close();
+          this._requestClose();
         }
+      };
+
+      this._onDocSubmit = (event) => {
+        const form = event.target instanceof Element
+          ? event.target.closest("form[data-dialog]") : null;
+        if (!form || form.method !== "get" || typeof htmx === "undefined") {
+          return;
+        }
+        event.preventDefault();
+        const address = new URL(form.getAttribute("action") || location.href,
+                                location.href);
+        address.search = formQuery(form);
+        this._open(event.submitter || form, address.href);
+      };
+
+      this._onInput = () => {
+        if (!this._saving) this._changed = true;
+      };
+
+      this._onConfirm = (event) => {
+        const detail = event.detail;
+        if (!this._changed || !detail || !this._body.contains(detail.elt)
+            || String(detail.verb).toLowerCase() !== "get") {
+          return;
+        }
+        event.preventDefault();
+        this._askBeforeDiscarding(() => detail.issueRequest());
       };
 
       this._onBodyAfterSwap = () => {
         const opening = this._loading !== null;
         this._loading = null;
+        this._resetInput();
         if (!this.element.open && opening) this.element.showModal();
       };
 
@@ -1019,9 +1060,28 @@
         location.assign(href);
       };
 
-      this._onClose = () => this._body.replaceChildren();
+      this._onClose = () => {
+        this._body.replaceChildren();
+        this._resetInput();
+      };
       this._onCancel = (event) => {
-        if (this._saving || this._posting) event.preventDefault();
+        if (this._saving || this._posting) {
+          event.preventDefault();
+        } else if (this._prompt) {
+          event.preventDefault();
+          this._keepEditing();
+        } else if (this._changed) {
+          event.preventDefault();
+          this._askBeforeDiscarding(() => this.element.close());
+        }
+      };
+      // Escape is handled on its keydown, which a browser may otherwise
+      // turn into a close request that cannot be cancelled twice running.
+      this._onDialogKeydown = (event) => {
+        if (event.key !== "Escape") return;
+        if (this._saving || this._posting || this._prompt || this._changed) {
+          this._onCancel(event);
+        }
       };
 
       this._onBeforeRequest = (event) => {
@@ -1036,12 +1096,16 @@
         location.reload();
       };
 
-      this._onAfterRequest = () => {
+      this._onAfterRequest = (event) => {
+        const config = event.detail && event.detail.requestConfig;
+        const posted = Boolean(config)
+          && String(config.verb).toLowerCase() === "post";
         this._posting = false;
         if (this._saving) {
           this._lockDialog(true);
         } else {
           this._guardBody();
+          if (posted && this.element.open) this._changed = true;
           if (this.element.open) this._focusError();
         }
       };
@@ -1051,9 +1115,12 @@
             || !this.element.contains(event.target) || this._saving) {
           return;
         }
+        // A form with nothing left to offer answers its request for the
+        // dialog as a save does, before the dialog has opened.
+        this._loading = null;
         this._lockDialog(true);
         try {
-          await this._refreshPage();
+          await this._refreshPage(event.detail && event.detail.select);
         } catch {
           location.reload();
           return;
@@ -1064,12 +1131,17 @@
       };
 
       document.addEventListener("click", this._onDocClick);
+      document.addEventListener("submit", this._onDocSubmit);
       document.addEventListener("htmx:responseError", this._onUnopened);
       document.addEventListener("htmx:sendError", this._onUnopened);
       document.addEventListener("lab-saved", this._onSaved);
       this._body.addEventListener("htmx:afterSwap", this._onBodyAfterSwap);
+      this._body.addEventListener("input", this._onInput);
+      this._body.addEventListener("change", this._onInput);
       this.element.addEventListener("close", this._onClose);
       this.element.addEventListener("cancel", this._onCancel);
+      this.element.addEventListener("keydown", this._onDialogKeydown);
+      this.element.addEventListener("htmx:confirm", this._onConfirm);
       this.element.addEventListener(
         "htmx:beforeRequest", this._onBeforeRequest);
       this.element.addEventListener(
@@ -1080,12 +1152,17 @@
     disconnect() {
       if (!this._body) return;
       document.removeEventListener("click", this._onDocClick);
+      document.removeEventListener("submit", this._onDocSubmit);
       document.removeEventListener("htmx:responseError", this._onUnopened);
       document.removeEventListener("htmx:sendError", this._onUnopened);
       document.removeEventListener("lab-saved", this._onSaved);
       this._body.removeEventListener("htmx:afterSwap", this._onBodyAfterSwap);
+      this._body.removeEventListener("input", this._onInput);
+      this._body.removeEventListener("change", this._onInput);
       this.element.removeEventListener("close", this._onClose);
       this.element.removeEventListener("cancel", this._onCancel);
+      this.element.removeEventListener("keydown", this._onDialogKeydown);
+      this.element.removeEventListener("htmx:confirm", this._onConfirm);
       this.element.removeEventListener(
         "htmx:beforeRequest", this._onBeforeRequest);
       this.element.removeEventListener(
@@ -1093,6 +1170,121 @@
       this.element.removeEventListener(
         "htmx:afterRequest", this._onAfterRequest);
       this._body = null;
+    }
+
+    // Opens the form at HREF in the dialog for OPENER, the link or
+    // button that asked for it.
+    _open(opener, href) {
+      if (this._loading !== null || this.element.open) return;
+      this._opener = opener;
+      this._openerHref = opener.getAttribute("href");
+      this._openerInPopover = Boolean(opener.closest("[popover]"));
+      const pane = opener.closest("#lot-detail, #item-detail");
+      this._openerPane = pane ? pane.id : "";
+      let openPopover = opener.closest("[popover]");
+      try {
+        if (openPopover && !openPopover.matches(":popover-open")) {
+          openPopover = null;
+        }
+      } catch {
+        // A browser without :popover-open has no open popover.
+        openPopover = null;
+      }
+      if (openPopover && typeof openPopover.hidePopover === "function") {
+        try {
+          openPopover.hidePopover();
+        } catch {
+          // Already closed.
+        }
+      }
+      this._loading = href;
+      htmx.ajax("GET", href, {
+        source: this._body, target: this._body, swap: "innerHTML",
+      });
+    }
+
+    _resetInput() {
+      this._changed = false;
+      this._prompt = null;
+      this._proceed = null;
+      this._returnFocus = null;
+    }
+
+    _requestClose() {
+      if (this._saving || this._posting) return;
+      if (this._changed) {
+        this._askBeforeDiscarding(() => this.element.close());
+      } else {
+        this.element.close();
+      }
+    }
+
+    // Shows the prompt inside the dialog, above the form's buttons, that
+    // asks whether to discard the input, and runs PROCEED when the user
+    // agrees. Keeping on editing is focused.
+    _askBeforeDiscarding(proceed) {
+      this._proceed = proceed;
+      if (!this._prompt) {
+        const template = document.getElementById("lab-dialog-discard");
+        if (!template) {
+          proceed();
+          return;
+        }
+        const prompt = document.importNode(template.content, true)
+          .children[0];
+        prompt.querySelector(".lab-discard__keep").addEventListener(
+          "click", () => this._keepEditing());
+        prompt.querySelector(".lab-discard__discard").addEventListener(
+          "click", () => this._discard());
+        const buttons = this._body.querySelector(".lab-buttons");
+        const anchor = buttons
+          && (buttons.closest(".lab-dialog-foot") || buttons);
+        if (anchor) {
+          anchor.parentNode.insertBefore(prompt, anchor);
+        } else {
+          this._body.appendChild(prompt);
+        }
+        this._prompt = prompt;
+        this._returnFocus = document.activeElement;
+        if (typeof prompt.scrollIntoView === "function") {
+          prompt.scrollIntoView({ block: "nearest" });
+        }
+      }
+      this._prompt.querySelector(".lab-discard__keep").focus();
+    }
+
+    _hidePrompt() {
+      if (this._prompt) this._prompt.remove();
+      this._prompt = null;
+      this._proceed = null;
+    }
+
+    _keepEditing() {
+      const back = this._returnFocus;
+      this._hidePrompt();
+      if (back && back.isConnected) back.focus();
+    }
+
+    _discard() {
+      const proceed = this._proceed;
+      this._hidePrompt();
+      this._changed = false;
+      if (proceed) proceed();
+    }
+
+    // Moves the focus to the field named by the id ID, or to the first
+    // control of the group it names.
+    _focusField(id) {
+      let target;
+      try {
+        target = document.getElementById(decodeURIComponent(id));
+      } catch {
+        return;
+      }
+      if (!target) return;
+      const field = target.matches("input, select, textarea")
+        ? target : target.querySelector("input, select, textarea");
+      if (field) field.focus();
     }
 
     _guardBody() {
@@ -1148,13 +1340,17 @@
       return head ? `${pane?.id || ""}:${head.textContent.trim()}` : "";
     }
 
-    async _refreshPage() {
-      const beforeCtrls = this._masterDetailControllers();
+    // The page as a reload would show it, parsed, with each main list
+    // selecting the item CHOSEN names for its controller (a Map) and
+    // otherwise the item its details pane shows now.
+    async _fetchPage(chosen) {
+      const ctrls = this._masterDetailControllers();
       let address = location.href;
-      if (beforeCtrls.length) {
+      if (ctrls.length) {
         let search = location.search;
-        for (const ctrl of beforeCtrls) {
-          const item = paneItemOf(ctrl.paneValue);
+        for (const ctrl of ctrls) {
+          const item = chosen.has(ctrl)
+            ? chosen.get(ctrl) : paneItemOf(ctrl.paneValue);
           if (item) search = paramSearch(search, ctrl.paramValue, item);
         }
         address = `${location.pathname}${search}`;
@@ -1167,8 +1363,29 @@
       if (!response.ok || response.redirected) {
         throw new Error(`refresh answered ${response.status}`);
       }
-      const fresh = new DOMParser().parseFromString(
+      return new DOMParser().parseFromString(
         await response.text(), "text/html");
+    }
+
+    // Refreshes the page's [data-refresh] parts from the page as a
+    // reload shows it. SELECT, when given, is {kind, value}: the record
+    // a form created. The main list of that kind selects it when the
+    // fetched list shows it, else keeps the selection it had.
+    async _refreshPage(select) {
+      const created = select
+        ? this._masterDetailControllers().find(
+          (ctrl) => ctrl.kindValue === select.kind) : undefined;
+      let fresh;
+      if (created) {
+        const value = String(select.value);
+        fresh = await this._fetchPage(new Map([[created, value]]));
+        const rows = fresh.getElementById(created.rowsValue);
+        const shown = rows && [...rows.querySelectorAll("tr[data-item]")]
+          .some((row) => row.dataset.item === value);
+        if (!shown) fresh = await this._fetchPage(new Map());
+      } else {
+        fresh = await this._fetchPage(new Map());
+      }
       const ticked = new Set(
         [...document.querySelectorAll("input[name=item]:checked")]
           .map((box) => box.value));

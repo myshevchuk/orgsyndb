@@ -106,9 +106,6 @@ msgstr "Ein Ende braucht einen Beginn."
 msgid "The end may not precede the start."
 msgstr "Das Ende darf nicht vor dem Beginn liegen."
 
-msgid "Edit %(number)s"
-msgstr "%(number)s bearbeiten"
-
 msgid "New task"
 msgstr "Neue Aufgabe"
 

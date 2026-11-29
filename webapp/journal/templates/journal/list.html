@@ -1,10 +1,11 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
 {% block title %}{% translate "Lab notebooks" %}{% endblock %}
 {% block main %}
+<div id="notebooks-refresh" data-refresh>
 <div class="lab-heading">
 <h1>{% translate "Lab notebooks" %}</h1>
 <span class="lab-count">{{ notebooks|length }}</span>
-{% if user.is_authenticated %}<p class="actions"><a href="/lab/journal/new/">{% translate "New lab notebook" %}</a></p>
+{% if user.is_authenticated %}<p class="actions"><a href="/lab/journal/new/" data-dialog>{% translate "New lab notebook" %}</a></p>
 {% endif %}</div>
 <div class="table-scroll">
 <table class="aux-table registry-table">
@@ -22,4 +23,6 @@
 </table>
 </div>
 {% if not notebooks %}<p>{% translate "No lab notebooks." %}</p>
-{% endif %}{% endblock %}
+{% endif %}
+</div>
+{% endblock %}

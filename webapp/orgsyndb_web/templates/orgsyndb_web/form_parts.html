@@ -1,0 +1,35 @@
+{% load i18n lab %}{% comment %}
+The parts of a form that every lab form shows alike: its heading with
+the context line, the summary of its errors, one field and the footer
+with the note on required fields and the buttons. The context holds
+``form``, ``title``, ``context_line`` and ``dialog``; ``submit`` names
+the button that saves and ``propose`` adds the button that proposes
+an amount.
+{% endcomment %}{% partialdef head %}{% if dialog %}<div class="lab-dialog-head">
+<h2 id="lab-dialog-title">{{ title }}</h2>
+{% if context_line %}<p class="lab-dialog-context">{{ context_line }}</p>
+{% endif %}</div>
+{% elif context_line %}<p class="lab-dialog-context">{{ context_line }}</p>
+{% endif %}{% endpartialdef %}{% partialdef summary %}{% if form.errors %}<div class="lab-error-summary" role="alert">
+<p>{% translate "Please correct the following:" %}</p>
+<ul>
+{% for error in form.non_field_errors %}<li>{{ error }}</li>
+{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{% if field.is_hidden %}{{ error }}{% else %}<a href="#{{ field.auto_id }}">{% error_name field %}</a>: {{ error }}{% endif %}</li>
+{% endfor %}{% endfor %}</ul>
+</div>
+{% endif %}{% endpartialdef %}{% partialdef field %}{% if field.widget_type == "checkboxselectmultiple" %}<fieldset class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+<legend>{{ field.label }}{% if field.field.required %} <span aria-hidden="true" class="lab-required">*</span>{% endif %}</legend>
+{{ field }}
+{% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+{{ field.errors }}
+</fieldset>{% else %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+{% if field.widget_type == "checkbox" %}{{ field }} {% field_label field %}{% else %}{% field_label field %}
+{{ field }}{% endif %}
+{% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+{{ field.errors }}
+</div>{% endif %}{% endpartialdef %}{% partialdef foot %}<div class="lab-dialog-foot">
+{% if form|has_required %}<p class="lab-required-note">* {% translate "Required field" %}</p>
+{% endif %}<p class="lab-buttons"><button type="submit" class="lab-button lab-button--primary">{{ submit }}</button>
+{% if propose %}<button type="submit" name="propose" value="1" class="lab-button">{% translate "Propose amount" %}</button>
+{% endif %}<a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
+</div>{% endpartialdef %}
