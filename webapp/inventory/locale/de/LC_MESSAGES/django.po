@@ -1072,6 +1072,10 @@ msgid "Bulk"
 msgstr "Bulk"
 
 msgctxt "layer"
+msgid "Articles"
+msgstr "Artikel"
+
+msgctxt "layer"
 msgid "Deliveries"
 msgstr "Lieferungen"
 
@@ -1105,6 +1109,24 @@ msgstr "Letzte Buchungen"
 
 msgid "No vessel is chosen."
 msgstr "Kein Gefäß ist gewählt."
+
+msgid "No article is chosen."
+msgstr "Kein Artikel ist gewählt."
+
+msgid "Introduced"
+msgstr "Eingeführt"
+
+msgid "First delivery"
+msgstr "Erste Lieferung"
+
+msgid "Without article no."
+msgstr "Ohne Artikelnr."
+
+#, python-format
+msgid "%(count)s article"
+msgid_plural "%(count)s articles"
+msgstr[0] "%(count)s Artikel"
+msgstr[1] "%(count)s Artikel"
 
 msgid "Open delivery note"
 msgstr "Lieferschein öffnen"

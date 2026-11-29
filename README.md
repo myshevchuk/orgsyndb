@@ -2671,7 +2671,7 @@ list. `/lab/` opens the [lab overview](#lab-overview). You can read the
 inventory without signing in. Use the same account as for tasks to enter
 items, book stock changes or edit records.
 
-Use the tabs at the top of **Endprodukte** to switch between three lists.
+Use the tabs at the top of **Endprodukte** to switch between four lists.
 
 - **Gebinde** (**Containers**) counts items, one per article and
   container size. Use it to find finished containers and check how long
@@ -2679,6 +2679,9 @@ Use the tabs at the top of **Endprodukte** to switch between three lists.
 - **Bulk**, `/lab/inventory/end-products/bulk/`, counts open vessels of
   substances with an article. Bulk is the material you can draw from
   those vessels to fill containers.
+- **Artikel** (**Articles**), `/lab/inventory/end-products/articles/`,
+  counts articles. Use it to see when each was introduced and first
+  delivered.
 - **Lieferungen** (**Deliveries**), `/lab/inventory/deliveries/`, counts
   delivery notes. Use it to find a past delivery or book a new one.
 
@@ -2842,15 +2845,17 @@ columns.
 
 Before the first delivery, open the article's page and choose
 **Artikelnr. eintragen** (**Enter article number**); the button shows
-only while the article has none. The form suggests the next number:
-the highest number in use made of letters, a hyphen and digits, such
-as `CH-0030`, counted up by one to `CH-0031`. Change it if you need
+only while the article has none. The form suggests the next number: the
+highest number in use made of letters, a hyphen and digits, such as
+`CH-0030`, counted up by one to `CH-0031`. Change it if you need
 another; the number must not belong to another article. Enter it once;
 it is fixed after you save it, including in the admin, and appears on
-every size of that article. On an item's **Edit** you can still change
-the category and the item's note. Clearing the category
-on **Edit** clears it for every size. Change the name on the substance's
-page, which the item links to.
+every size of that article. You can also enter it from the details of
+the **Artikel** list, where **Ohne Artikelnr.** (**Without article
+no.**) shows the articles still waiting for one. On an item's **Edit**
+you can still change the category and the item's note. Clearing the
+category on **Edit** clears it for every size. Change the name on the
+substance's page, which the item links to.
 
 To set aside one container size, choose **Edit** on its item page and
 change **Status** from **aktiv** (**active**), the default, to **nicht
@@ -2924,7 +2929,26 @@ vessels of its substance, **Aufgaben** (**Tasks**) the tasks that make
 it, running and planned ones first, and **Änderungen** (**History**)
 changes to its article number and category. An item page's back link
 leads to its article's page, and the article page's back link to
-**Gebinde** with its first size selected.
+**Artikel** with the article selected.
+
+The **Artikel** list shows one row per article: **Artikelnr.**
+(**Article no.**), empty when it has none, **Name**, which links to the
+article's page, **Kategorie** (**Category**), **Eingeführt**
+(**Introduced**) and **Erste Lieferung** (**First delivery**).
+**Eingeführt** is the earlier of the items' earliest **Im Bestand seit**
+and the first delivery. **Erste Lieferung** is the earliest delivery
+that counts as consumption, by the day it was handed out, or the line of
+a historical note; reversed deliveries and own use do not count. Either
+shows `–` where there is no day. Search by article number, substance key
+or name, filter by **Kategorie**, or choose **Ohne Artikelnr.** to see
+only unnumbered articles. Click a column heading to sort; the default is
+by article number, unnumbered articles last, then by name. The views,
+layout buttons and row selection work as in the other lists, and
+signed-in users see **Neues Gebinde**. The details show
+**Artikeldaten**, **Gebinde**, **Prognose**, **Bulk** and **Aufgaben**,
+a link to the article's page and, for an unnumbered article,
+**Artikelnr. eintragen** when you are signed in; it opens the number
+form in a dialog. **Änderungen** stays on the page.
 
 Selecting a row loads that item's details in either view. While they
 load, the pane dims and its links are unavailable. When the details

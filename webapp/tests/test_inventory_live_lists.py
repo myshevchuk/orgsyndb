@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, unquote_plus, urlsplit
 from . import Element, make_class, make_group, make_substance, page
 from .main_lists_support import BY_PATH, band_part, row_keys
 from .inventory_support import (
+    ARTICLES,
     BATCHES,
     DELIVERIES,
     LIST,
@@ -59,6 +60,7 @@ def link_oob(count: str) -> set[str]:
 
 CATEGORY_OOB = form_oob("category-count")
 BULK_OOB = form_oob("bulk-count")
+ARTICLE_OOB = form_oob("article-count")
 DELIVERY_OOB = form_oob("note-count")
 BATCH_OOB = form_oob("batch-count")
 VESSEL_OOB = form_oob("vessel-count")
@@ -308,6 +310,17 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                 "required_oob": BULK_OOB,
                 "split_view": True,
                 "link_oob": link_oob("bulk-count"),
+            },
+            {
+                "url": ARTICLES,
+                "active_query": "?q=CH",
+                "has_search": True,
+                "has_select": True,
+                "has_checkbox": True,
+                "extra_triggers": (),
+                "required_oob": ARTICLE_OOB,
+                "split_view": True,
+                "link_oob": link_oob("article-count"),
             },
             {
                 "url": DELIVERIES,
@@ -830,12 +843,13 @@ class OtherInventoryListsLiveTests(LiveListAssertions, InventoryCase):
     """Live filtering and canonical ``HX-Push-Url`` on bulk, delivery, batch,
     and vessel lists."""
 
-    def test_live_filtering_on_bulk_delivery_batch_and_vessel_lists(
+    def test_live_filtering_on_bulk_article_delivery_batch_and_vessel_lists(
         self,
     ) -> None:
-        """Scenario: Live filtering on bulk, delivery, batch, and vessel
-        lists."""
+        """Scenario: Live filtering on bulk, article, delivery, batch, and
+        vessel lists."""
         item = self.item("CH-0012")
+        unnumbered = self.item(None, "Zimt-Derivat")
         flask = self.vessel("CH-0012", number="B-1", flask=True)
         note = self.deliver(item, 1, number="LS-1")
         used_up = self.vessel("CH-0012", amount="0", number="USED-1")
@@ -858,6 +872,29 @@ class OtherInventoryListsLiveTests(LiveListAssertions, InventoryCase):
             res_bulk,
             BULK,
             {"q": "CH", "flask": "1", "selected": str(flask.pk)},
+        )
+
+        res_article = self.client.get(
+            f"{ARTICLES}?q=+zimt+&category=&unnumbered=1", **HTMX)
+        root_article = page(res_article)
+        self.assert_live_element(
+            root_article.find("form", id="filters"),
+            root_article,
+            expected_get=ARTICLES,
+            target="#item-rows",
+            required_oob=ARTICLE_OOB,
+        )
+        self.assert_scoped_triggers(
+            root_article.find("form", id="filters"),
+            has_search=True, has_select=True, has_checkbox=True,
+        )
+        key = unnumbered.article.substance.key
+        self.assertEqual(row_keys(root_article), [key])
+        self.assert_push_url(
+            res_article,
+            ARTICLES,
+            {"q": "zimt", "unnumbered": "1", "selected": key},
+            exact_url=f"{ARTICLES}?q=zimt&unnumbered=1&selected={key}",
         )
 
         res_note = self.client.get(
@@ -986,7 +1023,7 @@ class OtherInventoryListsLiveTests(LiveListAssertions, InventoryCase):
 
 class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
     """``HX-Replace-Url``, single ``#item-detail`` body, and ``Vary`` across
-    all seven split-view detail endpoints."""
+    all eight split-view detail endpoints."""
 
     def test_inventory_detail_endpoints_replace_the_list_url(self) -> None:
         """Scenario: Inventory detail endpoints replace the list URL."""
@@ -1025,6 +1062,18 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
             f"{BATCHES}?q=KL&sort=yield&selected={batch.pk}",
         )
 
+        unnumbered = self.item(None, "Neuverbindung 9")
+        key = unnumbered.article.substance.key
+        res_article = self.client.get(
+            f"{ARTICLES}{key}/",
+            **current(f"{ARTICLES}?unnumbered=1&selected=nope"),
+        )
+        self.assert_single_detail_fragment(res_article, key)
+        self.assertEqual(
+            res_article["HX-Replace-Url"],
+            f"{ARTICLES}?unnumbered=1&selected={key}",
+        )
+
         res_foreign = self.client.get(
             f"/lab/inventory/items/{item.pk}/detail/",
             **current(
@@ -1038,7 +1087,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
             f"{LIST}?selected={item.pk}",
         )
 
-    def test_all_seven_detail_endpoints_vary_and_replace_url(self) -> None:
+    def test_all_eight_detail_endpoints_vary_and_replace_url(self) -> None:
         """Scenario: Split-view detail response sets HX-Replace-Url."""
         item = self.item("CH-0012", category="Ester")
         bulk_v = self.vessel("CH-0012", flask=True)
@@ -1059,6 +1108,8 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
              "supplier=Sigma", "benzaldehyde", True),
             (f"{BULK}{bulk_v.pk}/", BULK,
              "flask=1", str(bulk_v.pk), False),
+            (f"{ARTICLES}{item.article.substance.key}/", ARTICLES,
+             "category=Ester", item.article.substance.key, False),
             (f"{DELIVERIES}{note.pk}/detail/", DELIVERIES,
              "q=LS", str(note.pk), False),
             (f"{BATCHES}{batch_v.batch_id}/detail/", BATCHES,

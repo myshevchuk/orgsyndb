@@ -22,6 +22,7 @@ from . import (
 )
 from .collection_support import accept
 from .inventory_support import (
+    ARTICLES,
     DELIVERIES,
     LIST,
     NEW_BATCH,
@@ -95,40 +96,53 @@ class BulkCase(InventoryCase):
 
 class LayerTests(BulkCase):
 
-    def test_three_layers(self) -> None:
-        """Scenario: Three layers."""
+    def test_four_layers(self) -> None:
+        """Scenario: Four layers."""
         first = self.item("CH-0012", size="100", unit="mg", quantity=4)
         self.item("CH-0012", size="1", unit="g", quantity=2)
         self.vessel("CH-0012", "g", "2")
         for n in range(1, 4):
             self.deliver(first, 1, number=f"LS-{n}")
-        root = self.listing()
-        self.assertEqual(root.find("main").find("h1").text(), "Endprodukte")
-        self.assertIn("visually-hidden",
-                      root.find("main").find("h1").classes)
-        self.assertEqual(
-            layers(root),
-            [("Gebinde", LIST, 2, None), ("Bulk", BULK, 1, "page"),
-             ("Lieferungen", DELIVERIES, 3, None)])
-        self.assertEqual(band_nav(root).get("aria-label"), "Endprodukte")
-        self.assertEqual(root.find_all("nav", cls="section-tabs"), [])
-        self.assertEqual(root.find_all("nav", cls="lab-layers"), [])
+        for path, current in ((BULK, 1), (ARTICLES, 2)):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                self.assertEqual(root.find("main").find("h1").text(),
+                                 "Endprodukte")
+                self.assertIn("visually-hidden",
+                              root.find("main").find("h1").classes)
+                self.assertEqual(
+                    layers(root),
+                    [("Gebinde", LIST, 2, None),
+                     ("Bulk", BULK, 1, "page" if current == 1 else None),
+                     ("Artikel", ARTICLES, 1,
+                      "page" if current == 2 else None),
+                     ("Lieferungen", DELIVERIES, 3, None)])
+                self.assertEqual(band_nav(root).get("aria-label"),
+                                 "Endprodukte")
+                self.assertEqual(root.find_all("nav", cls="section-tabs"),
+                                 [])
+                self.assertEqual(root.find_all("nav", cls="lab-layers"), [])
 
-    def test_all_three_lists_offer_the_layers(self) -> None:
+    def test_all_four_lists_offer_the_layers(self) -> None:
         """Requirement: End product layers ("each has the heading
-        `Endprodukte` (`End products`) and offers the three layers as links,
-        to `/lab/inventory/end-products/`, `/lab/inventory/end-products/bulk/`
-        and `/lab/inventory/deliveries/`, each with its count, the number of
-        all items, of the vessels the bulk list lists without filters and of
-        all delivery notes, and marks its own as current.")."""
+        `Endprodukte` (`End products`) and offers the four layers as links,
+        to `/lab/inventory/end-products/`, `/lab/inventory/end-products/bulk/`,
+        `/lab/inventory/end-products/articles/` and
+        `/lab/inventory/deliveries/`, each with its count, the number of
+        all items, of the vessels the bulk list lists without filters, of
+        all articles and of all delivery notes, and marks its own as
+        current.")."""
         item = self.item("CH-0012", quantity=5)
         self.vessel("CH-0012", "g", "2", flask=True)
         self.vessel("CH-0012", "g", "1", location="Regal")
         self.vessel("acetophenone", "g", "1")
         self.deliver(item, 1, number="LS-1")
         for path, active in ((LIST, 0), (BULK, 1), (BULK + "?flask=1", 1),
-                             (DELIVERIES, 2), (LIST + "?q=nothing", 0),
-                             (DELIVERIES + "?q=nothing", 2)):
+                             (ARTICLES, 2), (ARTICLES + "?q=nothing", 2),
+                             (DELIVERIES, 3), (LIST + "?q=nothing", 0),
+                             (DELIVERIES + "?q=nothing", 3)):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
@@ -138,18 +152,19 @@ class LayerTests(BulkCase):
                 found = layers(root)
                 self.assertEqual([(a, b) for a, b, _, _ in found],
                                  [("Gebinde", LIST), ("Bulk", BULK),
+                                  ("Artikel", ARTICLES),
                                   ("Lieferungen", DELIVERIES)])
                 self.assertEqual([count for _, _, count, _ in found],
-                                 [1, 2, 1])
+                                 [1, 2, 1, 1])
                 self.assertEqual(
                     [current for _, _, _, current in found],
                     ["page" if index == active else None
-                     for index in range(3)])
+                     for index in range(4)])
         accept(language="en")
         root = self.listing()
         self.assertEqual(root.find("main").find("h1").text(), "End products")
         self.assertEqual([label for label, _, _, _ in layers(root)],
-                         ["Containers", "Bulk", "Deliveries"])
+                         ["Containers", "Bulk", "Articles", "Deliveries"])
 
 
 class BulkListTests(BulkCase):

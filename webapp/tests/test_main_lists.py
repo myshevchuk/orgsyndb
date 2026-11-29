@@ -1,4 +1,4 @@
-"""Tests of what the ten main lists share (web-app: Main lists): the main
+"""Tests of what the eleven main lists share (web-app: Main lists): the main
 table, sorting, the canonical address, the selection, the views, the
 details endpoints and the two table classes.
 
@@ -41,7 +41,7 @@ PAGES: dict[str, Element] = {}
 
 def per_list(test: Callable[..., None]) -> Callable[[Any], None]:
     """The test method TEST, which takes a main list, as a method that
-    runs it for each of the ten lists, each in its own subtest."""
+    runs it for each of the eleven lists, each in its own subtest."""
     def run(self: Any) -> None:
         for spec in MAIN_LISTS.values():
             with self.subTest(list=spec.name):
@@ -63,7 +63,7 @@ def link_of(cell: Element) -> Element:
 
 
 class MainListCase(SeededCase):
-    """The demo data set, which fills each of the ten lists."""
+    """The demo data set, which fills each of the eleven lists."""
 
     def fetch(self, path: str, **extra: Any) -> Element:
         """The parsed page at PATH. A page of a visitor without cookies
@@ -162,6 +162,7 @@ class MainTableTests(MainListCase):
 
 SPLIT_COOKIES = {
     "item": "item-list-split", "bulk": "bulk-list-split",
+    "article": "article-list-split",
     "delivery": "delivery-list-split",
     "intermediate": "intermediate-list-split",
     "chemical": "chemical-list-split", "batch": "batch-list-split",
@@ -325,6 +326,7 @@ class SplitTests(MainListCase):
 ACTION_LINKS = {
     "item": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
     "bulk": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "article": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
     "delivery": {"Neuer Lieferschein": "/lab/inventory/deliveries/new/"},
     "intermediate": {"Neue Charge": "/lab/inventory/batches/new/"},
     "chemical": {"Wareneingang": "/lab/inventory/batches/new/"
@@ -343,7 +345,7 @@ def summary_has(summary: Element, number: int) -> bool:
 
 
 class MenuBandTests(MainListCase):
-    """One menu band opens each of the ten lists: the section's tabs
+    """One menu band opens each of the eleven lists: the section's tabs
     with their counts, the summary, the actions and the filters (lab-menu
     design: The menu band)."""
 
@@ -553,6 +555,7 @@ class EnglishMenuBandTests(InventoryCase):
 PAGES_OF = {
     "item": r"^/lab/inventory/items/{key}/$",
     "bulk": r"^/lab/inventory/vessels/{key}/$",
+    "article": r"^/lab/inventory/articles/{key}/$",
     "delivery": r"^/lab/inventory/deliveries/{key}/$",
     "intermediate": r"^/lab/registry/substances/{key}/$",
     "chemical": r"^/lab/registry/substances/{key}/$",
@@ -905,9 +908,9 @@ class ViewTests(MainListCase):
 
 
 class DetailsEndpointTests(MainListCase):
-    """The details endpoints of the five lists that gain one."""
+    """The details endpoints of the six lists that gain one."""
 
-    NEW = ("task", "substance", "batch", "vessel", "planning")
+    NEW = ("task", "substance", "batch", "vessel", "planning", "article")
 
     def test_details_requested_without_htmx_redirect_to_the_list(
             self) -> None:
@@ -1004,7 +1007,7 @@ class DetailsEndpointTests(MainListCase):
 
 
 class MainTableLookTests(MainListCase):
-    """The look all ten main tables share: bold columns, whole names in
+    """The look all eleven main tables share: bold columns, whole names in
     the tooltip of a name that the screen cuts, and the planning list's
     article on one line."""
 

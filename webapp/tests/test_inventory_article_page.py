@@ -15,7 +15,7 @@ from .widget_support import (body_rows, cells_of, history_entries, kv_rows,
                              title_of, widget, widgets)
 
 ARTICLES = "/lab/inventory/articles/"
-LIST = "/lab/inventory/end-products/"
+LIST = "/lab/inventory/end-products/articles/"
 TITLES_DE = ["Gebinde", "Prognose", "Bulk", "Aufgaben", "Änderungen"]
 TITLES_EN = ["Containers", "Forecast", "Bulk", "Tasks", "History"]
 NO_FORECAST = "Kein Verbrauch, keine Prognose."
@@ -251,33 +251,25 @@ class BackLinkTests(ArticleCase):
         self.assertEqual(len(links), 1)
         return links[0]
 
-    def test_the_link_selects_the_first_size(self) -> None:
-        found = self.zimt()
+    def test_the_link_selects_the_article(self) -> None:
+        """Scenario: Back links match their lists (the article page)."""
+        self.zimt()
         link = self.back(self.show("cinnamic-acid"))
-        self.assertEqual(link.get("href"),
-                         f"{LIST}?selected={found['small'].pk}")
+        self.assertEqual(link.get("href"), f"{LIST}?selected=cinnamic-acid")
         self.assertEqual(link.text().removeprefix("←").strip(),
                          "Endprodukte")
 
-    def test_an_active_size_comes_before_a_smaller_one_set_aside(
-            self) -> None:
-        self.item("NV-1", size="50", unit="mg", status="not_needed")
-        active = self.item("NV-1", size="1", unit="g")
-        link = self.back(self.show("nv-1"))
-        self.assertEqual(link.get("href"),
-                         f"{LIST}?selected={active.pk}")
-
-    def test_an_article_without_items_selects_none(self) -> None:
+    def test_an_article_without_items_selects_itself(self) -> None:
         make_article(make_substance("nv-5", "Neuverbindung 5"), "NV-5",
                      user=self.kl)
         link = self.back(self.show("nv-5"))
-        self.assertEqual(link.get("href"), LIST)
+        self.assertEqual(link.get("href"), f"{LIST}?selected=nv-5")
 
     def test_the_link_in_english(self) -> None:
         accept(language="en")
-        item = self.item("CH-0012")
+        self.item("CH-0012")
         link = self.back(self.show("cinnamic-acid"))
-        self.assertEqual(link.get("href"), f"{LIST}?selected={item.pk}")
+        self.assertEqual(link.get("href"), f"{LIST}?selected=cinnamic-acid")
         self.assertEqual(link.text().removeprefix("←").strip(),
                          "End products")
 

@@ -1,7 +1,7 @@
 """Fixtures and helpers shared by the tests of the main lists (web-app:
 Main lists).
 
-The table ``MAIN_LISTS`` states each of the ten lists as that requirement
+The table ``MAIN_LISTS`` states each of the eleven lists as that requirement
 does: its path, its columns by key, its default order, its details
 endpoint and its view cookie. Nothing here imports Django.
 """
@@ -84,6 +84,12 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         _under("/lab/inventory/end-products/bulk/"), "bulk-count",
         unsorted=frozenset({"fills"}), strong=("article", "amount"),
         capped="article"),
+    MainList(
+        "article", "/lab/inventory/end-products/articles/",
+        ("number", "name", "category", "introduced", "first_delivery"),
+        "number", "article-list-view",
+        _under("/lab/inventory/end-products/articles/"), "article-count",
+        strong=("name",), capped="name"),
     MainList(
         "delivery", "/lab/inventory/deliveries/",
         ("number", "date", "recipient", "lines"),
@@ -563,6 +569,7 @@ def strong_columns(root: Element) -> tuple[list[str], list[str]]:
 
 ITEMS = "/lab/inventory/end-products/"
 BULK = "/lab/inventory/end-products/bulk/"
+ARTICLES = "/lab/inventory/end-products/articles/"
 DELIVERIES = "/lab/inventory/deliveries/"
 INTERMEDIATES = "/lab/inventory/intermediates/"
 CHEMICALS = "/lab/inventory/chemicals/"
@@ -579,6 +586,7 @@ SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
         "synthesis": ("Synthese", [("Planung", PLANNING),
                                    ("Aufgaben", TASKS)]),
         "end": ("Endprodukte", [("Gebinde", ITEMS), ("Bulk", BULK),
+                                ("Artikel", ARTICLES),
                                 ("Lieferungen", DELIVERIES)]),
         "lab": ("Laborlager", [("Zwischenprodukte", INTERMEDIATES),
                                ("Handelschemikalien", CHEMICALS),
@@ -590,6 +598,7 @@ SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
         "synthesis": ("Synthesis", [("Planning", PLANNING),
                                     ("Tasks", TASKS)]),
         "end": ("End products", [("Containers", ITEMS), ("Bulk", BULK),
+                                 ("Articles", ARTICLES),
                                  ("Deliveries", DELIVERIES)]),
         "lab": ("Lab stock", [("Intermediates", INTERMEDIATES),
                               ("Commercial chemicals", CHEMICALS),
@@ -599,19 +608,22 @@ SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
     },
 }
 # The section of each main list.
-SECTION_OF = {"item": "end", "bulk": "end", "delivery": "end",
+SECTION_OF = {"item": "end", "bulk": "end", "article": "end",
+              "delivery": "end",
               "intermediate": "lab", "chemical": "lab", "batch": "lab",
               "vessel": "lab", "planning": "synthesis",
               "task": "synthesis", "substance": "substances"}
 # The text of each list's hidden ``h1``, in German and in English.
 HEADINGS = {
     "de": {"item": "Endprodukte", "bulk": "Endprodukte",
-           "delivery": "Endprodukte", "intermediate": "Zwischenprodukte",
+           "article": "Endprodukte", "delivery": "Endprodukte",
+           "intermediate": "Zwischenprodukte",
            "chemical": "Handelschemikalien", "batch": "Chargen",
            "vessel": "Gefäße", "planning": "Planung", "task": "Aufgaben",
            "substance": "Substanzen"},
     "en": {"item": "End products", "bulk": "End products",
-           "delivery": "End products", "intermediate": "Intermediates",
+           "article": "End products", "delivery": "End products",
+           "intermediate": "Intermediates",
            "chemical": "Commercial chemicals", "batch": "Batches",
            "vessel": "Vessels", "planning": "Planning", "task": "Tasks",
            "substance": "Substances"},
@@ -620,25 +632,28 @@ HEADINGS = {
 # German and in English; a list that has none is left out.
 ACTIONS = {
     "de": {"item": ["Auswahl abgeben", "Neues Gebinde"],
-           "bulk": ["Neue Charge"], "delivery": ["Neuer Lieferschein"],
+           "bulk": ["Neue Charge"], "article": ["Neues Gebinde"],
+           "delivery": ["Neuer Lieferschein"],
            "intermediate": ["Neue Charge"], "chemical": ["Wareneingang"],
            "batch": ["Neue Charge"], "vessel": ["Neue Charge"],
            "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"]},
     "en": {"item": ["Deliver selection", "New item"],
-           "bulk": ["New batch"], "delivery": ["New delivery note"],
+           "bulk": ["New batch"], "article": ["New item"],
+           "delivery": ["New delivery note"],
            "intermediate": ["New batch"], "chemical": ["Goods receipt"],
            "batch": ["New batch"], "vessel": ["New batch"],
            "task": ["New task"], "substance": ["New substance"]},
 }
 # A request that narrows each list: it lists fewer rows than the list
 # without filters, which the demo data set gives every list.
-NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "delivery": "?q=zzzz",
+NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "article": "?q=zzzz",
+             "delivery": "?q=zzzz",
              "intermediate": "?q=zzzz", "chemical": "?q=zzzz",
              "batch": "?q=zzzz", "vessel": "?kind=flask",
              "planning": "?show=late", "task": "?q=zzzz",
              "substance": "?q=zzzz"}
 # The lists that have a search field.
-SEARCHED = ("item", "bulk", "delivery", "intermediate", "chemical",
+SEARCHED = ("item", "bulk", "article", "delivery", "intermediate", "chemical",
             "batch", "task", "substance")
 
 

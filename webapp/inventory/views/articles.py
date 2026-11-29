@@ -2,6 +2,7 @@
 change history."""
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -62,19 +63,15 @@ def task_order(task: Task) -> tuple[int, bool, int, int]:
             task.serial)
 
 
-def article_page(request: HttpRequest, key: str) -> HttpResponse:
-    """Show the article of the substance KEY with its sizes, forecast,
-    open vessels of its substance, matching tasks and change history;
-    answer 404 for a key that names no substance and for a substance
-    without an article.
+def article_parts(article: Article, today: date) -> dict[str, Any]:
+    """Return the template context of the parts of ARTICLE that the
+    article page and the article list's details share, as of TODAY: its
+    ``article``, its ``sizes``, the ``found`` forecast, the open
+    ``vessels`` of its substance and its ``tasks``.
 
     The forecast is the one the planning list shows for the article,
-    none for an article without an article number. The back link leads
-    to the item list with the article's first size selected.
+    None for an article without an article number.
     """
-    article = get_object_or_404(Article.objects.select_related("substance"),
-                                substance__key=key)
-    today = timezone.localdate()
     items = sorted(Item.objects.with_substance().filter(article=article),
                    key=size_order)
     number = article.article_number
@@ -91,13 +88,29 @@ def article_page(request: HttpRequest, key: str) -> HttpResponse:
                      and (plan.task_slack(task) or 0) < 0)
              for task in sorted(Task.objects.filter(
                  substance=article.substance), key=task_order)]
-    return render(request, "inventory/article_page.html", {
+    return {
         "article": article,
         "sizes": sizes,
-        "first": items[0] if items else None,
         "found": found,
         "vessels": substance_vessels(article.pk),
         "tasks": tasks,
+    }
+
+
+def article_page(request: HttpRequest, key: str) -> HttpResponse:
+    """Show the article of the substance KEY with its sizes, forecast,
+    open vessels of its substance, matching tasks and change history;
+    answer 404 for a key that names no substance and for a substance
+    without an article.
+
+    The forecast is the one the planning list shows for the article,
+    none for an article without an article number. The back link leads
+    to the article list with the article selected.
+    """
+    article = get_object_or_404(Article.objects.select_related("substance"),
+                                substance__key=key)
+    return render(request, "inventory/article_page.html", {
+        **article_parts(article, timezone.localdate()),
         "history": history_entries(article),
     })
 

@@ -1,7 +1,7 @@
 """Tests of the back links on the lab's record pages (web-app: Back
 links), on the pages of the demo data set."""
 
-from typing import Any, Iterator
+from typing import Iterator
 from urllib.parse import urlsplit
 
 from . import Element, page
@@ -41,7 +41,7 @@ class BackLinkTests(SeededCase):
         return [
             ("article",
              f"/lab/inventory/articles/{item.article.substance.key}/",
-             "/lab/inventory/end-products/"),
+             "/lab/inventory/end-products/articles/"),
             ("item", f"/lab/inventory/items/{item.pk}/",
              f"/lab/inventory/articles/{item.article.substance.key}/"),
             ("batch",
@@ -67,24 +67,15 @@ class BackLinkTests(SeededCase):
         return next(url for each, url, _ in self.records()
                     if each == kind)
 
-    def first_size(self) -> Any:
-        """The first item, in the order of the article page's part
-        ``Gebinde``, of the article of the first item: the active ones
-        first, each group by container."""
-        from inventory.models import Item
-        article = Item.objects.first().article
-        return min(article.items.all(), key=lambda each: (
-            each.status != "active", each.container_order()))
-
     def selections(self) -> dict[str, str | None]:
         """The ``selected`` that the back link of each kind of record
-        names: the record's key, the first size for an article, none for
-        an item and a notebook."""
-        from inventory.models import Batch, DeliveryNote, Vessel
+        names: the record's key, the key of its substance for an article,
+        none for an item and a notebook."""
+        from inventory.models import Batch, DeliveryNote, Item, Vessel
         from registry.models import Substance
         from tasks.models import Task
         return {
-            "article": str(self.first_size().pk),
+            "article": Item.objects.first().article.substance.key,
             "item": None,
             "batch": str(Batch.objects.first().pk),
             "vessel": str(Vessel.objects.first().pk),
@@ -166,7 +157,7 @@ class BackLinkTests(SeededCase):
     def test_the_addresses_name_the_record_in_selected(self) -> None:
         """Requirement: Back links (the table of addresses)."""
         wanted = {
-            "article": "/lab/inventory/end-products/?selected={}",
+            "article": "/lab/inventory/end-products/articles/?selected={}",
             "item": "/lab/inventory/articles/{}/",
             "batch": "/lab/inventory/batches/?selected={}",
             "vessel": "/lab/inventory/vessels/?{}selected={}",
@@ -179,7 +170,7 @@ class BackLinkTests(SeededCase):
         from tasks.models import Task
         keys = self.selections()
         from inventory.models import Item
-        keys["item"] = Item.objects.first().article.substance.key
+        keys["item"] = keys["article"]
         # A list that hides the record by default is told to show it.
         hidden = {
             "task": "" if Task.objects.get(number=keys["task"]).active

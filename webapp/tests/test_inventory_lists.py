@@ -440,7 +440,7 @@ class SectionTabTests(ListCase):
             with self.subTest(path=path):
                 found = self.tabs(path)
                 self.assertEqual([label for label, _, _, _ in found],
-                                 ["Gebinde", "Bulk", "Lieferungen"])
+                                 ["Gebinde", "Bulk", "Artikel", "Lieferungen"])
 
     def test_english_tabs(self) -> None:
         accept(language="en")

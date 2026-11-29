@@ -1,4 +1,4 @@
-{% load i18n planning inventory %}{% translate "Forecast" as forecast_title %}<c-widget :title="forecast_title" flush>
+{% load i18n planning inventory %}{% translate "Forecast" as forecast_title %}<c-widget :title="forecast_title" :heading="widget_heading" flush>
 {% if found %}{% with settings=found.parameters %}<table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Usable bulk" %}</th> <td><strong>{{ found.usable_bulk|amount }} {{ found.bulk_unit_label }}</strong> <span class="kv-sub">{% translate "each open vessel less the largest container size" %}</span></td></tr>
 <tr><th scope="row">{% translate "Runway" %}</th> <td><strong>{{ found.runway|days }}</strong>{{ found.rough|rough }} <span class="kv-sub">{% blocktranslate with certainty=found.certainty|percent %}at a certainty of {{ certainty }} for each size{% endblocktranslate %}</span></td></tr>

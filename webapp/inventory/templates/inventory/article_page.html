@@ -3,62 +3,21 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="article-refresh" class="record-refresh" data-refresh>
-{% translate "End products" as back %}<c-record-band back_url="/lab/inventory/end-products/" :back_text="back" :back_key="first.pk" :heading="article.heading">
+{% translate "End products" as back %}<c-record-band back_url="/lab/inventory/end-products/articles/" :back_text="back" :back_key="article.substance.key" :heading="article.heading">
 {% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category }}</span></c-slot>{% endif %}
 {% if user.is_authenticated and not article.article_number %}<div class="lab-actions"><a class="lab-button lab-button--primary" href="/lab/inventory/articles/{{ article.substance.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a></div>{% endif %}
 </c-record-band>
 <div class="record-body">
 <div class="record-grid">
 <div class="record-main">
-{% translate "Containers" as containers_title %}<c-widget :title="containers_title" count="{% if sizes %}{{ sizes|length }}{% endif %}" flush>
-<div class="table-scroll">
-<table id="article-sizes" class="aux-table" data-sortable data-controller="sortable-table">
-<thead>
-<tr><th scope="col">{% translate "Container" %}</th><th scope="col">{% translate "Stock" %}</th><th scope="col" class="num">{% translate "Mean per year" %}</th><th scope="col" class="num">{% translate "This year" %}</th><th scope="col" class="num">{% translate "Runway on hand" %}</th></tr>
-</thead>
-<tbody>
-{% for size in sizes %}{% with item=size.item figures=size.consumption %}<tr>
-<td class="nowrap" data-sort="{{ item|container_sort }}"><a href="/lab/inventory/items/{{ item.pk }}/">{{ item.container }}</a>{% if item.status != "active" %} <span class="badge badge--reversed">{{ item.get_status_display }}</span>{% endif %}</td>
-<td data-sort="{{ item.quantity }}"><span class="stock level-{{ figures.level }}">{{ item.quantity }} <span class="level-label">{{ figures.level|level_label }}</span></span></td>
-<td class="num{% if figures.mean_year is None %} muted{% endif %}">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% else %}–{% endif %}</td>
-<td class="num">{{ figures.this_year }}</td>
-<td class="num{% if size.runway_on_hand is None %} muted{% endif %}"{% if size.runway_on_hand is not None %} data-sort="{{ size.runway_on_hand|whole_days }}"{% endif %}>{% if size.runway_on_hand is not None %}{{ size.runway_on_hand|days }}{% else %}–{% endif %}</td>
-</tr>
-{% endwith %}{% endfor %}</tbody>
-</table>
-</div>
-{% if not sizes %}<p class="lab-empty">{% translate "None" %}</p>
-{% endif %}</c-widget>
-{% translate "Tasks" as tasks_title %}<c-widget :title="tasks_title" count="{% if tasks %}{{ tasks|length }}{% endif %}" flush>
-{% if tasks %}<div class="table-scroll">
-<table id="article-tasks" class="aux-table" data-sortable data-controller="sortable-table">
-<thead><tr><th scope="col">{% translate "Task" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
-<tbody>
-{% for row in tasks %}<tr>
-<td class="nowrap"><a href="/lab/tasks/{{ row.task.number }}/">{{ row.task.number }}</a></td>
-<td>{% include "tasks/state.html" with task=row.task %}{% if row.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</td>
-</tr>
-{% endfor %}</tbody>
-</table>
-</div>
-{% else %}<p class="lab-empty">{% translate "None" %}</p>
-{% endif %}</c-widget>
+{% include "inventory/article_widgets.html#sizes" with widget_heading="h2" %}
+{% include "inventory/article_widgets.html#tasks" with widget_heading="h2" %}
 {% include "inventory/history.html" %}
 </div>
 <aside class="record-aside">
-{% translate "Article data" as article_data_title %}<c-widget :title="article_data_title" note="{{ article.article_number|default:'' }}" note_class="compound-key" flush>
-<table class="aux-table kv-table"><tbody>
-<tr><th scope="row">{% translate "Substance" %}</th><td>{% substance article.substance %}</td></tr>
-<tr><th scope="row">{% translate "Category" %}</th><td{% if not article.category %} class="muted"{% endif %}>{{ article.category|default:"–" }}</td></tr>
-</tbody></table>
-</c-widget>
-{% include "planning/article_forecast.html" %}
-{% translate "Bulk" as bulk_title %}<c-widget :title="bulk_title" count="{% if vessels %}{{ vessels|length }}{% endif %}" flush>
-{% if vessels %}<ul class="pane-list">
-{% for vessel in vessels %}<li><strong>{% if vessel.location %}{{ vessel.location }}{% elif vessel.flask %}{% translate "Flask" %}{% else %}{% translate "not recorded" %}{% endif %}</strong> <a href="/lab/inventory/vessels/{{ vessel.pk }}/">{{ vessel }}</a> · {{ vessel.amount|in_vessel_unit:vessel }}</li>
-{% endfor %}</ul>
-{% else %}<p class="lab-empty">{% translate "None" %}</p>
-{% endif %}</c-widget>
+{% include "inventory/article_widgets.html#data" with widget_heading="h2" %}
+{% include "inventory/article_widgets.html#forecast" with widget_heading="h2" %}
+{% include "inventory/article_widgets.html#bulk" with widget_heading="h2" %}
 </aside>
 </div>
 </div>

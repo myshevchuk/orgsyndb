@@ -1,0 +1,46 @@
+{% load i18n lab inventory planning %}{% partialdef sizes %}{% translate "Containers" as containers_title %}<c-widget :title="containers_title" :heading="widget_heading" count="{% if sizes %}{{ sizes|length }}{% endif %}" flush>
+<div class="table-scroll">
+<table id="article-sizes" class="aux-table" data-sortable data-controller="sortable-table">
+<thead>
+<tr><th scope="col">{% translate "Container" %}</th><th scope="col">{% translate "Stock" %}</th><th scope="col" class="num">{% translate "Mean per year" %}</th><th scope="col" class="num">{% translate "This year" %}</th><th scope="col" class="num">{% translate "Runway on hand" %}</th></tr>
+</thead>
+<tbody>
+{% for size in sizes %}{% with item=size.item figures=size.consumption %}<tr>
+<td class="nowrap" data-sort="{{ item|container_sort }}"><a href="/lab/inventory/items/{{ item.pk }}/">{{ item.container }}</a>{% if item.status != "active" %} <span class="badge badge--reversed">{{ item.get_status_display }}</span>{% endif %}</td>
+<td data-sort="{{ item.quantity }}"><span class="stock level-{{ figures.level }}">{{ item.quantity }} <span class="level-label">{{ figures.level|level_label }}</span></span></td>
+<td class="num{% if figures.mean_year is None %} muted{% endif %}">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% else %}–{% endif %}</td>
+<td class="num">{{ figures.this_year }}</td>
+<td class="num{% if size.runway_on_hand is None %} muted{% endif %}"{% if size.runway_on_hand is not None %} data-sort="{{ size.runway_on_hand|whole_days }}"{% endif %}>{% if size.runway_on_hand is not None %}{{ size.runway_on_hand|days }}{% else %}–{% endif %}</td>
+</tr>
+{% endwith %}{% endfor %}</tbody>
+</table>
+</div>
+{% if not sizes %}<p class="lab-empty">{% translate "None" %}</p>
+{% endif %}</c-widget>{% endpartialdef %}
+{% partialdef tasks %}{% translate "Tasks" as tasks_title %}<c-widget :title="tasks_title" :heading="widget_heading" count="{% if tasks %}{{ tasks|length }}{% endif %}" flush>
+{% if tasks %}<div class="table-scroll">
+<table id="article-tasks" class="aux-table" data-sortable data-controller="sortable-table">
+<thead><tr><th scope="col">{% translate "Task" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
+<tbody>
+{% for row in tasks %}<tr>
+<td class="nowrap"><a href="/lab/tasks/{{ row.task.number }}/">{{ row.task.number }}</a></td>
+<td>{% include "tasks/state.html" with task=row.task %}{% if row.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</td>
+</tr>
+{% endfor %}</tbody>
+</table>
+</div>
+{% else %}<p class="lab-empty">{% translate "None" %}</p>
+{% endif %}</c-widget>{% endpartialdef %}
+{% partialdef data %}{% translate "Article data" as article_data_title %}<c-widget :title="article_data_title" :heading="widget_heading" note="{{ article.article_number|default:'' }}" note_class="compound-key" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Substance" %}</th><td>{% substance article.substance %}</td></tr>
+<tr><th scope="row">{% translate "Category" %}</th><td{% if not article.category %} class="muted"{% endif %}>{{ article.category|default:"–" }}</td></tr>
+</tbody></table>
+</c-widget>{% endpartialdef %}
+{% partialdef forecast %}{% include "planning/article_forecast.html" %}{% endpartialdef %}
+{% partialdef bulk %}{% translate "Bulk" as bulk_title %}<c-widget :title="bulk_title" :heading="widget_heading" count="{% if vessels %}{{ vessels|length }}{% endif %}" flush>
+{% if vessels %}<ul class="pane-list">
+{% for vessel in vessels %}<li><strong>{% if vessel.location %}{{ vessel.location }}{% elif vessel.flask %}{% translate "Flask" %}{% else %}{% translate "not recorded" %}{% endif %}</strong> <a href="/lab/inventory/vessels/{{ vessel.pk }}/">{{ vessel }}</a> · {{ vessel.amount|in_vessel_unit:vessel }}</li>
+{% endfor %}</ul>
+{% else %}<p class="lab-empty">{% translate "None" %}</p>
+{% endif %}</c-widget>{% endpartialdef %}

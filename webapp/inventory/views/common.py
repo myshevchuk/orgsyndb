@@ -33,9 +33,11 @@ VESSELS = "/lab/inventory/vessels/"
 DELIVERIES = "/lab/inventory/deliveries/"
 OPEN_DELIVERIES = f"{DELIVERIES}open/"
 BULK = "/lab/inventory/end-products/bulk/"
+ARTICLES = "/lab/inventory/end-products/articles/"
 
 VIEW_COOKIE = "item-list-view"
 BULK_COOKIE = "bulk-list-view"
+ARTICLE_COOKIE = "article-list-view"
 NOTE_COOKIE = "delivery-list-view"
 INTERMEDIATE_COOKIE = "intermediate-list-view"
 CHEMICAL_COOKIE = "chemical-list-view"
@@ -44,6 +46,7 @@ VESSEL_COOKIE = "vessel-list-view"
 
 ITEM_SPLIT_COOKIE = "item-list-split"
 BULK_SPLIT_COOKIE = "bulk-list-split"
+ARTICLE_SPLIT_COOKIE = "article-list-split"
 NOTE_SPLIT_COOKIE = "delivery-list-split"
 INTERMEDIATE_SPLIT_COOKIE = "intermediate-list-split"
 CHEMICAL_SPLIT_COOKIE = "chemical-list-split"
@@ -73,12 +76,14 @@ def bulk_vessels() -> Any:
 
 def end_products(current: str) -> Section:
     """Return the section of the end products for the menu band: the
-    item list, the bulk list and the delivery list, each with the number
-    of rows it shows without filters, marking CURRENT, the path of the
-    list shown."""
+    item list, the bulk list, the article list and the delivery list,
+    each with the number of rows it shows without filters, marking
+    CURRENT, the path of the list shown."""
     return section(_("End products"), current, (
         (LIST, pgettext_lazy("layer", "Containers"), Item.objects.count()),
         (BULK, pgettext_lazy("layer", "Bulk"), bulk_vessels().count()),
+        (ARTICLES, pgettext_lazy("layer", "Articles"),
+         Article.objects.count()),
         (DELIVERIES, pgettext_lazy("layer", "Deliveries"),
          DeliveryNote.objects.count())))
 

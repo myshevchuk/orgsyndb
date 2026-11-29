@@ -17,6 +17,7 @@ NOW = berlin(2026, 11, 4, 8)
 TODAY = date(2026, 11, 4)
 MICRO = "µ"
 LIST = "/lab/inventory/end-products/"
+ARTICLES = "/lab/inventory/end-products/articles/"
 BATCHES = "/lab/inventory/batches/"
 VESSELS = "/lab/inventory/vessels/"
 DELIVERIES = "/lab/inventory/deliveries/"
