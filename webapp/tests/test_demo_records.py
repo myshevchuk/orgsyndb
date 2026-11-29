@@ -1413,32 +1413,10 @@ class RecordedPastTests(SeededCase):
 
 class LanguageTests(TestCase):
 
-    def replace_after(self, language: str) -> None:
-        """Write the data set, accept an import of ``language`` and
-        write the data set again with ``--replace``."""
-        seed_once(DAY)
-        accept(language=language)
-        with frozen(noon(DAY)):
-            run("--replace")
-
     def names(self) -> dict[str, str]:
         header, rows = table(page(self.client.get(ITEMS)))
         return {row[header[0]].text(): row[header[1]].text()
                 for row in rows if row[header[0]].text()}
-
-    def test_english_collection(self) -> None:
-        """Scenario: English collection."""
-        self.replace_after("en")
-        names = self.names()
-        self.assertEqual(names["NV-0007"], "New compound 7")
-        self.assertEqual(names["CH-0012"], "(E)-Cinnamic acid")
-
-    def test_a_german_collection_names_the_items_in_german(self) -> None:
-        """Requirement: Language of the demo texts (German)."""
-        self.replace_after("de")
-        names = self.names()
-        self.assertEqual(names["NV-0007"], "Neuverbindung 7")
-        self.assertEqual(names["CH-0012"], "(E)-Zimtsäure")
 
     def test_an_empty_database_is_written_in_german(self) -> None:
         """Requirement: Language of the demo texts (German when it
@@ -1449,19 +1427,27 @@ class LanguageTests(TestCase):
     def test_the_language_is_the_latest_import_before_deleting(
             self) -> None:
         """Requirement: Language of the demo texts (the latest accepted
-        import the database holds before the command deletes
-        anything)."""
+        import the database holds before the command deletes anything;
+        the data set's import in that language). Scenarios: English
+        collection; Same records whatever the language."""
+        from collection.models import Import
         seed_once(DAY)
-        accept(language="en")
-        accept(language="de")
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertEqual(self.names()["NV-0007"], "Neuverbindung 7")
-        accept(language="de")
-        accept(language="en")
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertEqual(self.names()["NV-0007"], "New compound 7")
+        german = snapshot()
+        for languages, expected, own in (
+                (("en", "de"), {"NV-0007": "Neuverbindung 7",
+                                "CH-0012": "(E)-Zimtsäure"}, "de"),
+                (("de", "en"), {"NV-0007": "New compound 7",
+                                "CH-0012": "(E)-Cinnamic acid"}, "en")):
+            with self.subTest(latest=own):
+                for language in languages:
+                    accept(language=language)
+                with frozen(noon(DAY)):
+                    run("--replace")
+                names = self.names()
+                self.assertEqual({key: names[key] for key in expected},
+                                 expected)
+                self.assertEqual(Import.objects.get().language, own)
+                self.assertEqual(snapshot(), german)
 
     def test_the_substances_have_names_in_both_languages(self) -> None:
         from registry.models import Substance
@@ -1473,16 +1459,6 @@ class LanguageTests(TestCase):
                 found = Substance.objects.get(key=key)
                 self.assertEqual((found.name, found.name_de),
                                  (english, german))
-
-    def test_same_records_whatever_the_language(self) -> None:
-        """Scenario: Same records whatever the language."""
-        seed_once(DAY)
-        german = snapshot()
-        accept(language="en")
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertEqual(snapshot(), german)
-
 
 def snapshot() -> dict:
     """The records that must not depend on the language, without their

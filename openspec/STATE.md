@@ -147,7 +147,7 @@ leaves this file then.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
-  - The lab suite takes about 8.5 minutes on CI. The demo command's
+  - The lab suite takes about 6 minutes on CI. The demo command's
     tests still write the data set once each for the run they test
     (`--replace` and the failures), about 14 s per write alone.
   - Building a worker's test database from the migrations takes

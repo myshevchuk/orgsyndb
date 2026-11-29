@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from . import (BERLIN, frozen, make_group, make_substance, make_task,
                make_user)
 from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
-                                 TOKEN, accept, copy_procedure,
+                                 TOKEN, copy_procedure,
                                  demo_collection, ids_of, import_collection,
                                  issue_ids, issued_keys, issued_to,
                                  make_import, make_token, manifest, post,
@@ -112,23 +112,128 @@ class RecordsPresentTests(TestCase):
         self.assertEqual(Task.history.count(), histories)
         self.assertEqual(demo_marks(), 0)
 
-    def test_replace_sets_the_counter_of_an_empty_database_to_zero(
-            self) -> None:
+    def test_replace_writes_an_empty_database(self) -> None:
+        """Requirement: Demo data command (`--replace` on an empty
+        database writes the data set, its task counter from zero)."""
         from tasks.models import Counter, Task
         Counter.objects.create(name="task", value=42)
         with frozen(noon(DAY)):
             run("--replace")
+        self.assertEqual(lab_records()["accounts"], len(ACCOUNTS))
+        self.assertEqual(demo_marks(), 1)
         first = Task.objects.order_by("created_at", "id").first()
         self.assertEqual(first.number, "T-001")
 
-    def test_replace_writes_an_empty_database(self) -> None:
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertEqual(lab_records()["accounts"], len(ACCOUNTS))
-        self.assertEqual(demo_marks(), 1)
-
-
 class ReplaceTests(TestCase):
+
+    def test_replace_deletes_every_lab_record(self) -> None:
+        """Requirement: Demo data command (`--replace` deletes every lab
+        record and writes the data set again): notebooks with their
+        entries, batches with and without vessels, shares before their
+        items and batches, a flask whose movements name each other, the
+        histories, an import, accounts with their access tokens and
+        issued IDs; the next ID lies above the data set's own.
+        Scenario: Replacing after an import."""
+        from decimal import Decimal
+
+        from collection.models import Import, Procedure, Sequence
+        from inventory.bookings import create_item, transfer, \
+            write_off_flasks
+        from inventory.models import (Batch, BatchStock, Item, Vessel,
+                                      VesselMovement)
+        from journal.models import Entry, Notebook
+        from registry import snapshot
+        from registry.models import Substance
+        from tasks.models import Task
+
+        from . import make_batch, make_vessel, past
+        from .journal_support import entry_of
+        from .task_support import make_product_batch
+        seed_once(DAY)
+        before = lab_records()
+        histories = Task.history.count()
+        entries = Entry.objects.count()
+        self.assertGreater(before["stocks"], 0)
+        kl = make_user("kl", "KL9")
+        # Notebooks and entries.
+        stray_book = Notebook.objects.create(code="ZZ-1", user=kl)
+        entry_of("AE-1/990")
+        entry_of("ZZ-1/1")
+        self.assertEqual(Entry.objects.count(), entries + 2)
+        # A batch without vessels and one with a vessel.
+        loose = make_batch(kl, "CH-0012", number="STRAY-1")
+        stored = make_batch(kl, "CH-0012", number="STRAY-2")
+        vessel = make_vessel(kl, stored, location="Regal")
+        # A share of an item in a batch.
+        shared = make_batch(kl, "CH-0012", number="STRAY-3")
+        item = create_item(
+            kl, substance=Substance.objects.get(key="cinnamic-acid"),
+            article_number=None, size=Decimal("7"), unit="mg", quantity=2,
+            batch=shared)
+        self.assertTrue(BatchStock.objects.filter(batch=shared).exists())
+        # A flask with a transfer and a remainder written off.
+        task = make_task(kl, "CH-0012", steps=1, started=past(1))
+        product = make_product_batch(task, "2", "g", flask=True)
+        flask = product.vessels.get()
+        transfer(kl, flask, amount=Decimal("1.5"), location="Regal")
+        write_off_flasks(kl, task)
+        self.assertEqual(VesselMovement.objects.filter(
+            vessel__batch=product).count(), 4)
+        # A later import, issued IDs and access tokens.
+        later = import_collection(with_extra_procedure())
+        self.assertEqual(snapshot.build()["import"]["id"], later.pk)
+        self.assertEqual(Procedure.objects.count(), PROCEDURES + 1)
+        issue_ids(ISSUED)
+        done = request_id(self.client, "procedure",
+                          make_token("klehmann"))
+        self.assertEqual(done.status_code, 201, done.content)
+        make_token("tbauer", "Server")
+        self.assertEqual(tokens(), 2)
+        self.assertEqual(len(issued_keys()), len(demo_ids()) + 1 + 1 + 1)
+
+        with frozen(noon(DAY)):
+            out, _err = run("--replace")
+
+        self.assertTrue(out.strip())
+        self.assertEqual(lab_records(), before)
+        self.assertEqual(Task.history.count(), histories)
+        self.assertEqual(demo_marks(), 1)
+        self.assertFalse(Notebook.objects.filter(pk=stray_book.pk).exists())
+        self.assertEqual(
+            sorted(Notebook.objects.values_list("code", flat=True)),
+            ["AE-1", "AE-2", "CE-1", "CE-3"])
+        self.assertEqual(Entry.objects.count(), entries)
+        self.assertFalse(Entry.objects.filter(number=990).exists())
+        for batch in (loose, stored, shared, product):
+            with self.subTest(batch=batch.number):
+                self.assertFalse(Batch.objects.filter(pk=batch.pk).exists())
+                self.assertFalse(
+                    Vessel.objects.filter(batch_id=batch.pk).exists())
+        self.assertFalse(VesselMovement.objects.filter(
+            vessel_id=vessel.pk).exists())
+        self.assertFalse(
+            BatchStock.objects.filter(batch_id=shared.pk).exists())
+        self.assertFalse(Item.objects.filter(pk=item.pk).exists())
+        self.assertFalse(Task.objects.filter(pk=task.pk).exists())
+        (own,) = Import.objects.all()
+        self.assertEqual(own.release, "demo")
+        self.assertNotEqual(own.pk, later.pk)
+        self.assertEqual(snapshot.build()["import"]["id"], own.pk)
+        self.assertEqual(
+            sorted(Procedure.objects.values_list("key", flat=True)),
+            sorted(p["id"] for p in demo_collection()["procedures"]))
+        self.assertEqual(
+            sorted(Sequence.objects.values_list("key", flat=True)),
+            sorted(s["id"] for s in demo_collection()["sequences"]))
+        self.assertEqual(issued_keys(), demo_ids())
+        self.assertEqual(
+            sorted(key for key in issued_keys() if issued_to(key)), [])
+        self.assertEqual(tokens(), 0)
+        done = request_id(self.client, "procedure",
+                          make_token("klehmann"))
+        last = max(int(key.removeprefix("OSDB-")) for key in demo_ids()
+                   if key.startswith("OSDB-"))
+        self.assertEqual(done.json(), {"id": f"OSDB-{last + 1:04d}"})
 
     def test_replace_a_demo_database(self) -> None:
         """Scenario: Replace a demo database."""
@@ -158,86 +263,6 @@ class ReplaceTests(TestCase):
         self.assertEqual(first.number, "T-001")
         self.assertEqual(demo_marks(), 1)
 
-    def test_replace_deletes_the_notebooks_and_entries(self) -> None:
-        """Requirement: Demo data command (`--replace` deletes every lab
-        record, notebooks with their entries among them; only it deletes
-        entries)."""
-        from journal.models import Entry, Notebook
-        from .journal_support import entry_of
-        seed_once(DAY)
-        written = Entry.objects.count()
-        kl = make_user("kl", "KL9")
-        stray = Notebook.objects.create(code="ZZ-1", user=kl)
-        entry_of("AE-1/990")
-        entry_of("ZZ-1/1")
-        self.assertEqual(Entry.objects.count(), written + 2)
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertFalse(Notebook.objects.filter(pk=stray.pk).exists())
-        self.assertEqual(
-            sorted(Notebook.objects.values_list("code", flat=True)),
-            ["AE-1", "AE-2", "CE-1", "CE-3"])
-        self.assertEqual(Entry.objects.count(), written)
-        self.assertFalse(Entry.objects.filter(number=990).exists())
-
-    def test_replace_writes_the_same_counts_again(self) -> None:
-        seed_once(DAY)
-        before = lab_records()
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertEqual(lab_records(), before)
-
-    def test_replace_deletes_batches_those_without_vessels_among_them(
-            self) -> None:
-        """Requirement: Demo data command (`--replace` deletes every lab
-        record, batches with their vessels)."""
-        from inventory.models import Batch, Vessel, VesselMovement
-        from . import make_batch
-        seed_once(DAY)
-        before = lab_records()
-        kl = make_user("kl", "KL9")
-        loose = make_batch(kl, "CH-0012", number="STRAY-1")
-        stored = make_batch(kl, "CH-0012", number="STRAY-2")
-        from . import make_vessel
-        vessel = make_vessel(kl, stored, location="Regal")
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertFalse(Batch.objects.filter(pk=loose.pk).exists())
-        self.assertFalse(Batch.objects.filter(pk=stored.pk).exists())
-        self.assertFalse(Vessel.objects.filter(pk=vessel.pk).exists())
-        self.assertFalse(VesselMovement.objects.filter(
-            vessel_id=vessel.pk).exists())
-        self.assertEqual(lab_records(), before)
-
-    def test_replace_deletes_the_shares_before_their_items_and_batches(
-            self) -> None:
-        """Design (Migration plan): the reset deletes shares before items
-        and batches, so that a second replacement runs on a seeded
-        database."""
-        from decimal import Decimal
-
-        from inventory.bookings import create_item
-        from inventory.models import Batch, BatchStock, Item
-        from registry.models import Substance
-
-        from . import make_batch
-        seed_once(DAY)
-        before = lab_records()
-        self.assertGreater(before["stocks"], 0)
-        kl = make_user("kl", "KL9")
-        stray = make_batch(kl, "CH-0012", number="STRAY-3")
-        item = create_item(
-            kl, substance=Substance.objects.get(key="cinnamic-acid"),
-            article_number=None, size=Decimal("7"), unit="mg", quantity=2,
-            batch=stray)
-        self.assertTrue(BatchStock.objects.filter(batch=stray).exists())
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertFalse(BatchStock.objects.filter(batch_id=stray.pk).exists())
-        self.assertFalse(Batch.objects.filter(pk=stray.pk).exists())
-        self.assertFalse(Item.objects.filter(pk=item.pk).exists())
-        self.assertEqual(lab_records(), before)
-
     def test_replace_twice_runs_on_a_seeded_database(self) -> None:
         seed_once(DAY)
         before = lab_records()
@@ -245,44 +270,6 @@ class ReplaceTests(TestCase):
             with frozen(noon(DAY)):
                 run("--replace")
             self.assertEqual(lab_records(), before)
-
-    def test_replace_deletes_a_flask_with_transfers_and_a_remainder(
-            self) -> None:
-        """Requirement: Vessels (`demo_data --replace` deletes every
-        vessel with its movements): a flask whose movements name each
-        other."""
-        from decimal import Decimal
-
-        from inventory.bookings import transfer, write_off_flasks
-        from inventory.models import Batch, Vessel, VesselMovement
-        from tasks.models import Task
-
-        from . import make_task, past
-        from .task_support import make_product_batch
-        seed_once(DAY)
-        before = lab_records()
-        kl = make_user("kl", "KL9")
-        task = make_task(kl, "CH-0012", steps=1, started=past(1))
-        batch = make_product_batch(task, "2", "g", flask=True)
-        flask = batch.vessels.get()
-        transfer(kl, flask, amount=Decimal("1.5"), location="Regal")
-        write_off_flasks(kl, task)
-        self.assertEqual(VesselMovement.objects.filter(
-            vessel__batch=batch).count(), 4)
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertFalse(Batch.objects.filter(pk=batch.pk).exists())
-        self.assertFalse(Vessel.objects.filter(batch_id=batch.pk).exists())
-        self.assertFalse(Task.objects.filter(pk=task.pk).exists())
-        self.assertEqual(lab_records(), before)
-
-    def test_replace_removes_the_histories(self) -> None:
-        from tasks.models import Task
-        seed_once(DAY)
-        before = Task.history.count()
-        with frozen(noon(DAY)):
-            run("--replace")
-        self.assertEqual(Task.history.count(), before)
 
     def test_keys_survive_a_replace(self) -> None:
         """Scenario: Keys that survive a replace."""
@@ -492,45 +479,10 @@ class DataSetImportTests(TestCase):
             "history_date").first().history_date
         self.assertGreaterEqual(own.received_at, created)
 
-    def test_the_import_has_the_language_of_the_texts(self) -> None:
-        """Requirement: Demo data command (the language of the demo
-        texts)."""
-        from collection.models import Import
-        seed_once(DAY)
-        accept(language="en")
-        with frozen(noon(DAY)):
-            run("--replace")
-        (own,) = Import.objects.all()
-        self.assertEqual(own.language, "en")
-
-
 @override_settings(ORGSYNDB_BUILDER_TOKEN=TOKEN)
 class ImportedRowsTests(TestCase):
     """The collection's imports are lab records (lab-demo: Demo data
     command)."""
-
-    def test_replacing_after_an_import(self) -> None:
-        """Scenario: Replacing after an import."""
-        from collection.models import Import, Procedure, Sequence
-        from registry import snapshot
-        seed_once(DAY)
-        later = import_collection(with_extra_procedure())
-        self.assertEqual(snapshot.build()["import"]["id"], later.pk)
-        self.assertEqual(Procedure.objects.count(), PROCEDURES + 1)
-        with frozen(noon(DAY)):
-            out, _err = run("--replace")
-        self.assertTrue(out.strip())
-        (own,) = Import.objects.all()
-        self.assertEqual(own.release, "demo")
-        self.assertNotEqual(own.pk, later.pk)
-        self.assertEqual(snapshot.build()["import"]["id"], own.pk)
-        self.assertEqual(
-            sorted(Procedure.objects.values_list("key", flat=True)),
-            sorted(p["id"] for p in demo_collection()["procedures"]))
-        self.assertEqual(
-            sorted(Sequence.objects.values_list("key", flat=True)),
-            sorted(s["id"] for s in demo_collection()["sequences"]))
-        self.assertEqual(demo_marks(), 1)
 
     def test_the_collection_is_built_after_the_data_sets_import(
             self) -> None:
@@ -607,39 +559,6 @@ class IssuedIdTests(TestCase):
         self.assertEqual(issued_keys(), demo_ids())
         self.assertEqual(
             sorted(key for key in issued_keys() if issued_to(key)), [])
-
-    def test_replacing_deletes_issued_ids_and_tokens(self) -> None:
-        """Requirement: Demo data command (`--replace` deletes every lab
-        record: accounts with their access tokens, issued IDs)."""
-        seed_once(DAY)
-        import_collection(with_extra_procedure())
-        issue_ids(ISSUED)
-        done = request_id(self.client, "procedure",
-                          make_token("klehmann"))
-        self.assertEqual(done.status_code, 201, done.content)
-        make_token("tbauer", "Server")
-        self.assertEqual(tokens(), 2)
-        self.assertEqual(len(issued_keys()), len(demo_ids()) + 1 + 1 + 1)
-        with frozen(noon(DAY)):
-            out, _err = run("--replace")
-        self.assertTrue(out.strip())
-        self.assertEqual(issued_keys(), demo_ids())
-        self.assertEqual(
-            sorted(key for key in issued_keys() if issued_to(key)), [])
-        self.assertEqual(tokens(), 0)
-
-    def test_the_next_id_after_replacing(self) -> None:
-        """Requirement: Demo data command (`--replace` writes the data
-        set again: the next ID lies above its own)."""
-        seed_once(DAY)
-        request_id(self.client, "procedure", make_token("klehmann"))
-        with frozen(noon(DAY)):
-            run("--replace")
-        done = request_id(self.client, "procedure",
-                          make_token("klehmann"))
-        last = max(int(key.removeprefix("OSDB-")) for key in demo_ids()
-                   if key.startswith("OSDB-"))
-        self.assertEqual(done.json(), {"id": f"OSDB-{last + 1:04d}"})
 
     def test_issued_ids_alone_are_lab_records(self) -> None:
         """Requirement: Demo data command (issued IDs are lab

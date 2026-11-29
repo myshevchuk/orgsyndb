@@ -81,7 +81,9 @@ too, inside the test's transaction; the command runs they test, such
 as `--replace` and the failures, write for real. With the richer demo
 data set, one write takes about 14 s alone and a minute or more with
 every worker busy, so these tests decide the lab suite's time on CI:
-`Lab application` took 29 min before and 8.5 min after.
+`Lab application` took 29 min before and 8.5 min after. Merging the
+tests that each ran a replace for one more kind of record brought it
+to 6 min.
 
 ### Results
 
