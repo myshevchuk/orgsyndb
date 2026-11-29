@@ -565,7 +565,6 @@ class LinkTests(DetailCase):
         item = self.item(None, "Neuverbindung 9")
         self.client.force_login(self.kl)
         self.assertEqual(self.actions(item), {
-            "Artikelnr. eintragen": item_url(item, "edit"),
             "Abfüllen": item_url(item, "fill"),
             "Bestand korrigieren": item_url(item, "correct"),
             "Bearbeiten": item_url(item, "edit")})
@@ -668,8 +667,7 @@ class DetailViewTests(DetailCase):
                          & set(ACTIONS), set())
         self.client.force_login(self.kl)
         after = page(self.client.get(detail_url(item), **HTMX))
-        self.assertLessEqual({"Artikelnr. eintragen", "Bearbeiten"},
-                             {a.text() for a in after.find_all("a")})
+        self.assertIn("Bearbeiten", {a.text() for a in after.find_all("a")})
 
     def test_without_htmx_it_redirects_to_the_list(self) -> None:
         item = self.item("CH-0012")

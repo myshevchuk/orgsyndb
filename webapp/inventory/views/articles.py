@@ -3,15 +3,21 @@ change history."""
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
+from inventory import bookings
 from inventory.figures import Consumption, ConsumptionBatch
+from inventory.forms import ArticleNumberForm
 from inventory.history import history_entries
 from inventory.models import Article, Item, Status
-from inventory.views.common import substance_vessels
+from inventory.numbering import next_number
+from inventory.views.common import (article_url, form_page, item_form,
+                                    saved, substance_vessels)
 from planning.plan import Plan
 from tasks.models import State, Task
 
@@ -94,3 +100,29 @@ def article_page(request: HttpRequest, key: str) -> HttpResponse:
         "tasks": tasks,
         "history": history_entries(article),
     })
+
+
+@item_form
+def article_number(request: HttpRequest, key: str) -> HttpResponse:
+    """Give the article of the substance KEY, which has no article
+    number, the number entered, suggesting the one after the highest in
+    use (see ``next_number``); answer 404 for a key that names no
+    article without a number. A number another article has is refused
+    at the field."""
+    article = get_object_or_404(Article.objects.select_related("substance"),
+                                substance__key=key, article_number=None)
+    page = article_url(article)
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        stored = bookings.assign_article_number(
+            request.user, article, data["article_number"])
+        return saved(request, _("Article %(article)s saved.")
+                     % {"article": stored.heading}, page, stored)
+
+    in_use = Article.objects.exclude(article_number=None).values_list(
+        "article_number", flat=True)
+    form = ArticleNumberForm(request.POST or None,
+                             initial={"article_number": next_number(in_use)})
+    return form_page(request, form, book,
+                     {"title": _("Enter article number"), "cancel": page},
+                     dialog=True)

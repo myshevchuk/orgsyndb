@@ -104,6 +104,14 @@ leaves this file then.
   a way to dismiss an action, or snooze it until a date. Open: whether
   a dismissal lapses by itself when the figures change, and whether
   it is recorded in the article's history.
+- **A setting for the article number format.** Article numbers need
+  only be unique; the article number form suggests the next one by
+  counting up the highest number made of letters, a hyphen and digits,
+  assuming the lab's `LL-DDD`. The owner wants, later (2026-11-29), a
+  setting for the format, which the suggestion and possibly a check of
+  entered numbers would follow. Open: where the setting lives (planning
+  parameters, a settings page, the environment) and whether a number
+  outside the format is refused or only warned about.
 - **Planning a new item's first quarter.** The demand models read only
   complete quarters, so an item first delivered in the current quarter
   has no forecast until the quarter ends, though the item list projects

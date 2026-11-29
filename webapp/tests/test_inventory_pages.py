@@ -791,7 +791,7 @@ class OpenDeliveryItemPageTests(PageCase):
         links = self.links(item)
         self.assertNotIn("Ohne Lieferschein abgeben", links)
         self.assertNotIn("Abgabe buchen", links)
-        self.assertIn("Artikelnr. eintragen", links)
+        self.assertNotIn("Artikelnr. eintragen", links)
         self.assertNotIn(self.NEW_OPEN, [h.split("?")[0]
                                          for h in links.values()])
 

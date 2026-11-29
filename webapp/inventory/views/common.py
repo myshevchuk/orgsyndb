@@ -224,11 +224,13 @@ def saved(request: HttpRequest, text: str, target: str,
 
     When RECORD is given and REQUEST is for a dialog (see ``for_dialog``),
     the answer is instead ``204 No Content`` with an ``HX-Trigger``
-    header that fires the event ``lab-saved`` naming RECORD's ID.
+    header that fires the event ``lab-saved`` naming RECORD's ID under
+    ``article``, ``vessel`` or, for any other record, ``item``.
     """
     messages.success(request, text)
     if record is not None and for_dialog(request):
-        key = "vessel" if isinstance(record, Vessel) else "item"
+        key = ("article" if isinstance(record, Article)
+               else "vessel" if isinstance(record, Vessel) else "item")
         return trigger_client_event(
             HttpResponse(status=204), "lab-saved", {key: record.pk})
     return redirect(target)

@@ -640,7 +640,7 @@ class LinksTests(DialogCase):
         else:
             self.assertNotIn("Abgabe buchen", by_text)
             self.assertNotIn("Verbrauch nachtragen", by_text)
-            wanted["Artikelnr. eintragen"] = item_url(item, "edit")
+            self.assertNotIn("Artikelnr. eintragen", by_text)
         for text, href in wanted.items():
             with self.subTest(link=text):
                 self.assertEqual(len(by_text[text]), 1)

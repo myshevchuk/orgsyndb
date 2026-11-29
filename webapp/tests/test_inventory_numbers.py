@@ -29,6 +29,11 @@ def numberless(user: Any, name: str = "Neuverbindung 9", size: str = "10",
     return make_item(user, None, name, size, unit, quantity)
 
 
+def number_url(item: Item) -> str:
+    """The address of the article number form of ITEM's article."""
+    return f"/lab/inventory/articles/{item.article.substance.key}/number/"
+
+
 def edit_data(item: Item, **over: str) -> dict[str, str]:
     """The edit form's fields as the item stands: the article's
     category, the article number left out, and the item's own fields."""
@@ -106,44 +111,127 @@ class EditTests(FormCase):
     def test_a_number_is_entered_once(self) -> None:
         """Scenario: Article number entered once."""
         item = numberless(self.kl)
-        response = self.client.post(item_url(item, "edit"), edit_data(
-            item, article_number="CH-0021"))
-        self.assertRedirects(response, item_url(item),
-                             fetch_redirect_response=False)
+        response = self.client.post(number_url(item),
+                                    {"article_number": "CH-0021"})
+        self.assertEqual(response.status_code, 302)
         self.assertEqual(fresh(item).article.article_number, "CH-0021")
         article = fresh(item).article
         changed = [record.diff_against(record.prev_record).changed_fields
                    for record in article.history.all()
                    if record.prev_record is not None]
         self.assertIn(["article_number"], changed)
-        self.client.post(item_url(item, "edit"), edit_data(
-            item, article_number="CH-0022"))
+        again = self.client.post(number_url(item),
+                                 {"article_number": "CH-0022"})
+        self.assertEqual(again.status_code, 404)
         self.assertEqual(fresh(item).article.article_number, "CH-0021")
 
-    def test_the_field_shows_only_while_there_is_none(self) -> None:
+    def test_the_item_edit_form_holds_no_number(self) -> None:
         item = numberless(self.kl)
-        numbered = self.item("CH-0012")
-        self.assertEqual(field_value(page(self.client.get(
-            item_url(item, "edit"))), "article_number"), "")
         self.assertIsNone(field_value(page(self.client.get(
-            item_url(numbered, "edit"))), "article_number"))
+            item_url(item, "edit"))), "article_number"))
+        self.client.post(item_url(item, "edit"), edit_data(
+            item, article_number="CH-0021", note="geprüft"))
+        stored = fresh(item)
+        self.assertIsNone(stored.article.article_number)
+        self.assertEqual(stored.note, "geprüft")
 
     def test_a_number_taken_is_refused(self) -> None:
         """Scenario: Article number taken."""
         self.item("CH-0012", size="10", unit="umol")
         item = numberless(self.kl, size="10", unit="umol")
-        response = self.client.post(item_url(item, "edit"), edit_data(
-            item, article_number="CH-0012"))
+        response = self.client.post(number_url(item),
+                                    {"article_number": "CH-0012"})
         self.refused(response, "article_number")
         self.assertIsNone(fresh(item).article.article_number)
+
+    def test_an_empty_number_is_refused(self) -> None:
+        item = numberless(self.kl)
+        response = self.client.post(number_url(item),
+                                    {"article_number": ""})
+        self.refused(response, "article_number")
+        self.assertIsNone(fresh(item).article.article_number)
+
+    def test_the_next_number_is_suggested(self) -> None:
+        """Scenario: Entering the article number."""
+        self.item("CH-0029")
+        self.item("CH-0030")
+        self.item("NV-0007")
+        item = numberless(self.kl)
+        root = page(self.client.get(number_url(item)))
+        self.assertEqual(field_value(root, "article_number"), "CH-0031")
+
+    def test_no_suggestion_without_a_number_of_that_form(self) -> None:
+        self.item("Sonder")
+        item = numberless(self.kl)
+        self.assertEqual(field_value(page(self.client.get(
+            number_url(item))), "article_number"), "")
+
+    def test_a_numbered_or_unknown_article_has_no_form(self) -> None:
+        numbered = self.item("CH-0012")
+        self.assertEqual(self.client.get(number_url(numbered)).status_code,
+                         404)
+        self.assertEqual(self.client.get(
+            "/lab/inventory/articles/nope/number/").status_code, 404)
+
+    def test_a_visitor_has_no_form(self) -> None:
+        item = numberless(self.kl)
+        self.client.logout()
+        response = self.client.get(number_url(item))
+        self.assertNotEqual(response.status_code, 200)
+        self.assertIsNone(fresh(item).article.article_number)
+
+    def test_the_article_page_offers_the_form(self) -> None:
+        item = numberless(self.kl)
+        numbered = self.item("CH-0012")
+        key = item.article.substance.key
+        links = {a.text(): a for a in page(self.client.get(
+            f"/lab/inventory/articles/{key}/")).find_all("a")}
+        self.assertEqual(links["Artikelnr. eintragen"].get("href"),
+                         number_url(item))
+        self.assertIsNotNone(
+            links["Artikelnr. eintragen"].get("data-dialog"))
+        numbered_key = numbered.article.substance.key
+        self.assertNotIn("Artikelnr. eintragen", [a.text() for a in page(
+            self.client.get(f"/lab/inventory/articles/{numbered_key}/")
+        ).find_all("a")])
+        self.client.logout()
+        self.assertNotIn("Artikelnr. eintragen", [a.text() for a in page(
+            self.client.get(f"/lab/inventory/articles/{key}/")
+        ).find_all("a")])
+
+    def test_saved_in_the_dialog(self) -> None:
+        import json
+        item = numberless(self.kl)
+        done = self.client.post(number_url(item),
+                                {"article_number": "CH-0021"},
+                                HTTP_HX_REQUEST="true")
+        self.assertEqual(done.status_code, 204)
+        saved = json.loads(done["HX-Trigger"])["lab-saved"]
+        self.assertEqual(saved, {"article": item.article.pk})
+        self.assertEqual(fresh(item).article.article_number, "CH-0021")
+
+    def test_the_dialog_gets_the_form_alone(self) -> None:
+        item = numberless(self.kl)
+        root = page(self.client.get(number_url(item),
+                                    HTTP_HX_REQUEST="true"))
+        self.assertIsNotNone(root.find("form"))
+        self.assertIsNone(root.find("main"))
+
+    def test_the_article_page_refreshes_in_place(self) -> None:
+        item = numberless(self.kl)
+        root = page(self.client.get(
+            f"/lab/inventory/articles/{item.article.substance.key}/"))
+        part = root.find(id="article-refresh")
+        self.assertIsNotNone(part)
+        self.assertIsNotNone(part.get("data-refresh"))
+        self.assertIsNotNone(part.find("h1"))
 
     def test_one_number_for_every_size(self) -> None:
         """Scenario: One number for every size."""
         first = numberless(self.kl, size="10", unit="umol")
         second = make_item(self.kl, None, "Neuverbindung 9", "50", "umol",
                            substance=first.article.substance)
-        self.client.post(item_url(first, "edit"), edit_data(
-            first, article_number="CH-0021"))
+        self.client.post(number_url(first), {"article_number": "CH-0021"})
         for item in (first, second):
             with self.subTest(item=item.pk):
                 self.assertEqual(fresh(item).article.article_number,
@@ -151,14 +239,6 @@ class EditTests(FormCase):
         _, rows = table(page(self.client.get(LIST)))
         self.assertEqual([row["Artikelnr."].text() for row in rows],
                          ["CH-0021", "CH-0021"])
-
-    def test_left_empty_the_item_keeps_none(self) -> None:
-        item = numberless(self.kl)
-        self.client.post(item_url(item, "edit"), edit_data(
-            item, article_number="", note="geprüft"))
-        stored = fresh(item)
-        self.assertIsNone(stored.article.article_number)
-        self.assertEqual(stored.note, "geprüft")
 
     def test_a_new_item_without_a_number(self) -> None:
         """Scenario: New item without an article number."""
@@ -288,8 +368,7 @@ class PageTests(FormCase):
                       [a.get("href") for a in root.find_all("a")])
         links = {a.text(): a.get("href") for a in
                  root.find("div", "lab-actions").find_all("a")}
-        self.assertEqual(links.get("Artikelnr. eintragen"),
-                         item_url(item, "edit"))
+        self.assertNotIn("Artikelnr. eintragen", links)
         self.assertNotIn("Abgabe buchen", links)
         self.assertNotIn("Verbrauch nachtragen", links)
         self.assertIn("Abfüllen", links)
@@ -346,8 +425,7 @@ class AdminTests(InventoryCase):
             self.change(item)).status_code, 200)
         other = Client()
         other.force_login(self.kl)
-        other.post(item_url(item, "edit"), edit_data(
-            item, article_number="CH-0021"))
+        other.post(number_url(item), {"article_number": "CH-0021"})
         self.client.post(self.change(item), {
             "category": "Neu", "article_number": ""})
         stored = fresh(item).article
@@ -371,8 +449,7 @@ class AdminTests(InventoryCase):
         item = numberless(self.kl)
         other = Client()
         other.force_login(self.kl)
-        other.post(item_url(item, "edit"), edit_data(
-            item, article_number="CH-0021"))
+        other.post(number_url(item), {"article_number": "CH-0021"})
         self.client.post(self.change(item), {
             "category": "", "article_number": "CH-0022"})
         self.assertEqual(fresh(item).article.article_number, "CH-0021")

@@ -223,10 +223,7 @@ class MetadataForm(forms.ModelForm):
 
 
 class ItemEditForm(MetadataForm):
-    """The fields of an item that may change, its article's category,
-    and, while the article has no article number, the article number,
-    which the form does not save: ``article_number`` in its cleaned data
-    is the number entered or None.
+    """The fields of an item that may change and its article's category.
 
     Saving saves the category on the article, for every size of it,
     when it differs from the article's.
@@ -257,16 +254,7 @@ class ItemEditForm(MetadataForm):
         article = self.instance.article
         self.initial.setdefault("category", article.category)
         fields = dict(self.fields)
-        head = {"category": fields.pop("category")}
-        if article.article_number is None:
-            head = {"article_number": forms.CharField(
-                label=_("Article no."), max_length=30, required=False,
-                empty_value=None, widget=ARTICLE_NUMBER,
-                help_text=_("Entered once, when the article is first "
-                            "delivered; fixed from then on, and saved "
-                            "on the article for every size of it.")),
-                **head}
-        self.fields = {**head, **fields}
+        self.fields = {"category": fields.pop("category"), **fields}
 
     def save(self, commit: bool = True) -> Any:
         """Return the item with the form's values; with COMMIT, save the
@@ -277,6 +265,17 @@ class ItemEditForm(MetadataForm):
             set_category(getattr(item, "_history_user", None),
                          item.article, self.cleaned_data["category"])
         return item
+
+
+class ArticleNumberForm(forms.Form):
+    """The article number of an article that has none, required; the
+    form does not save it."""
+
+    article_number = forms.CharField(
+        label=_("Article no."), max_length=30, widget=ARTICLE_NUMBER,
+        help_text=_("Entered once, when the article is first delivered; "
+                    "fixed from then on, and saved on the article for "
+                    "every size of it."))
 
 
 class ItemChoiceField(forms.ModelChoiceField):

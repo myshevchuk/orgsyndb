@@ -54,7 +54,7 @@
 <c-pane-head :title="item.name" href="/lab/inventory/items/{{ item.pk }}/" :page_label="open_page">
 {% if item|new_on:today %}<c-slot name="title_extra"><sup class="mark-new">{% translate "new" context "item" %}</sup></c-slot>{% endif %}
 <c-slot name="meta">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}{% if item.category %} · {{ item.category }}{% endif %}{% if item.status != "active" %} · {{ item.get_status_display }}{% endif %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="primary">{% if item.article_number %}<a class="pane-head__btn" href="/lab/inventory/deliveries/new/?item={{ item.pk }}">{% translate "Book delivery" %}</a>{% else %}<a class="pane-head__btn" href="/lab/inventory/items/{{ item.pk }}/edit/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
+{% if user.is_authenticated %}{% if item.article_number %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/deliveries/new/?item={{ item.pk }}">{% translate "Book delivery" %}</a></c-slot>{% endif %}
 <c-slot name="menu"><a href="/lab/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>
 <a href="/lab/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>
 {% if item.article_number %}<a href="/lab/inventory/items/{{ item.pk }}/consumption/" data-dialog>{% translate "Enter consumption" %}</a>

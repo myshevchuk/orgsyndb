@@ -1261,3 +1261,6 @@ msgstr "Gefäßdaten"
 
 msgid "Delivery note data"
 msgstr "Lieferscheindaten"
+
+msgid "Article %(article)s saved."
+msgstr "Artikel %(article)s gespeichert."

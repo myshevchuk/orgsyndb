@@ -2840,11 +2840,15 @@ The item page shows both locations, with `–` for each empty field.
 The list shows both locations by default in its **Fach** and **Box**
 columns.
 
-Before the first delivery, choose **Enter article number** on the item
-page to open **Edit**. The article-number field appears only while the
-article has none. Enter the number once; it is fixed after you save it,
-including in the admin, and appears on every size of that article.
-You can still edit the category and the item's note. Clearing the category
+Before the first delivery, open the article's page and choose
+**Artikelnr. eintragen** (**Enter article number**); the button shows
+only while the article has none. The form suggests the next number:
+the highest number in use made of letters, a hyphen and digits, such
+as `CH-0030`, counted up by one to `CH-0031`. Change it if you need
+another; the number must not belong to another article. Enter it once;
+it is fixed after you save it, including in the admin, and appears on
+every size of that article. On an item's **Edit** you can still change
+the category and the item's note. Clearing the category
 on **Edit** clears it for every size. Change the name on the substance's
 page, which the item links to.
 
@@ -2874,8 +2878,8 @@ same substance keep their entered priority. You can fill containers
 from an open vessel of the same substance and correct their count.
 Booking deliveries or entering past consumption, even zero, requires
 an article number.
-Its page offers **Enter article number** in place of **Book delivery**,
-and has no **Enter consumption** or **New batch** link.
+Its page has no **Book delivery**, **Enter consumption** or **New
+batch** link; enter the number on the article's page.
 
 Enter items and past quarterly consumption by hand; there is no Excel
 import.
@@ -2941,10 +2945,9 @@ container size and category when set. It marks new items with **neu**
 quarterly mean and stock movements.
 
 When you sign in, the header offers **Book delivery** for a numbered
-item or **Enter article number** for an unnumbered item. **Book delivery**
-opens the delivery note form as a page. Under **Aktionen** (**Actions**),
-choose **Fill**, **Correct count**, **Edit** or, for numbered items,
-**Enter consumption**. These actions and **Enter article number** open
+item. **Book delivery** opens the delivery note form as a page. Under
+**Aktionen** (**Actions**), choose **Fill**, **Correct count**, **Edit**
+or, for numbered items, **Enter consumption**. These actions open
 dialogs from both the pane and the item page. **Reverse** on the item
 page also opens a dialog. Saving closes the dialog and updates the page
 in place with a confirmation, keeping your filters, chosen item and

@@ -2,8 +2,10 @@
 {% block title %}{{ article.heading }}{% endblock %}
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
+<div id="article-refresh" class="record-refresh" data-refresh>
 {% translate "End products" as back %}<c-record-band back_url="/lab/inventory/end-products/" :back_text="back" :back_key="first.pk" :heading="article.heading">
 {% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category }}</span></c-slot>{% endif %}
+{% if user.is_authenticated and not article.article_number %}<div class="lab-actions"><a class="lab-button lab-button--primary" href="/lab/inventory/articles/{{ article.substance.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a></div>{% endif %}
 </c-record-band>
 <div class="record-body">
 <div class="record-grid">
@@ -58,6 +60,7 @@
 {% else %}<p class="lab-empty">{% translate "None" %}</p>
 {% endif %}</c-widget>
 </aside>
+</div>
 </div>
 </div>
 {% endblock %}

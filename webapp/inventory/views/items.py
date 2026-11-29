@@ -597,16 +597,12 @@ def item_new(request: HttpRequest) -> HttpResponse:
 @item_form
 def item_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the state, stock entry, location and note of the item PK
-    and its article's category, and give its article the article number
-    entered while it has none."""
+    and its article's category."""
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
     title = _("Edit %(item)s") % {"item": item}
 
     def book(data: dict[str, Any]) -> HttpResponse:
         with transaction.atomic():
-            if data.get("article_number"):
-                bookings.assign_article_number(request.user, item.article,
-                                               data["article_number"])
             form.instance._history_user = request.user
             form.save()
         stored = Item.objects.with_substance().get(pk=item.pk)
