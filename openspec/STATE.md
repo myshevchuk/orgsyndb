@@ -112,6 +112,16 @@ leaves this file then.
   entered numbers would follow. Open: where the setting lives (planning
   parameters, a settings page, the environment) and whether a number
   outside the format is refused or only warned about.
+- **The rest of the form redesign.** `form-dialogs` made every form a
+  dialog; the owner chose (2026-11-29) three more changes after it,
+  each from the mockups in the owner's workspace (`dialog-forms`):
+  `form-pickers` (Tom Select, vendored, for the substance, item, batch
+  and chemical-class choices; units beside amounts; decimal input with
+  a comma), `delivery-note-rows` (rows added on demand instead of ten,
+  the stock each row leaves, "save and add another") and
+  `booking-previews` (a live preview of what a filling, withdrawal,
+  transfer or correction will book). Open: whether the task dialog
+  shows a computed priority read-only, as the mockup does.
 - **Planning a new item's first quarter.** The demand models read only
   complete quarters, so an item first delivered in the current quarter
   has no forecast until the quarter ends, though the item list projects
