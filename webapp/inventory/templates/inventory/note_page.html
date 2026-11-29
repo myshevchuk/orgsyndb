@@ -1,44 +1,52 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
 {% block title %}{% translate "Delivery note" %} {{ note }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-{% translate "End products" as back %}{% include "orgsyndb_web/back.html" with url="/lab/inventory/deliveries/" key=note.pk text=back %}
-<h1>{% translate "Delivery note" %} {{ note }}</h1>
-<p class="lab-state">{% include "inventory/note_marks.html" %}</p>
+{% translate "End products" as back %}<c-record-band back_url="/lab/inventory/deliveries/" :back_text="back" :back_key="note.pk">
+<c-slot name="title_slot">{% translate "Delivery note" %} {{ note }}</c-slot>
+<c-slot name="badges">{% include "inventory/note_marks.html" %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a href="/lab/inventory/deliveries/{{ note.pk }}/edit/">{% translate "Edit" %}</a>
-{% if note.historical and not note.reversed %}<a href="/lab/inventory/deliveries/{{ note.pk }}/reverse/">{% translate "Reverse" %}</a>
+<a class="lab-button" href="/lab/inventory/deliveries/{{ note.pk }}/edit/">{% translate "Edit" %}</a>
+{% if note.historical and not note.reversed %}<a class="lab-button lab-button--danger" href="/lab/inventory/deliveries/{{ note.pk }}/reverse/">{% translate "Reverse" %}</a>
 {% endif %}</div>
-{% endif %}<dl class="metadata">
-<dt>{% translate "Date" %}</dt>
-<dd>{{ note.date }}</dd>
-<dt>{% translate "Recipient" %}</dt>
-<dd>{{ note.recipient|default:"–" }}</dd>
-<dt>{% translate "Created" %}</dt>
-<dd>{% person note.created_by %} {{ note.created_at }}</dd>
-{% if note.reversed %}<dt>{% translate "Note of the reversal" %}</dt>
-<dd>{{ note.reversal_note }}</dd>
-{% endif %}</dl>
-{% if note.note %}<h2>{% translate "Note" context "inventory" %}</h2>
-<div class="lab-note">{{ note.note|linebreaks }}</div>
-{% endif %}<h2>{% translate "Lines" %}</h2>
+{% endif %}</c-record-band>
+<div class="record-body">
+<div class="record-grid">
+<div class="record-main">
+{% translate "Lines" as lines_title %}<c-widget :title="lines_title" count="{{ lines|length }}" flush>
 <div class="table-scroll">
-<table class="aux-table">
+<table id="note-lines" class="aux-table" data-sortable data-controller="sortable-table">
 <thead>
-<tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Container" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Compartment" %}</th><th scope="col">{% translate "Box" %}</th><th scope="col">{% translate "Count" %}</th>{% if not note.historical %}<th scope="col">{% translate "Movement" %}</th>{% endif %}</tr>
+<tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col" class="num">{% translate "Container" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Compartment" %}</th><th scope="col">{% translate "Box" %}</th><th scope="col" class="num">{% translate "Count" %}</th>{% if not note.historical %}<th scope="col">{% translate "Movement" %}</th>{% endif %}</tr>
 </thead>
 <tbody>
 {% for line, deliveries, line_state in lines %}<tr>
-<td><a href="/lab/inventory/items/{{ line.item.pk }}/">{{ line.item.article_number }}</a></td>
+<td class="nowrap"><a href="/lab/inventory/items/{{ line.item.pk }}/">{{ line.item.article_number }}</a></td>
 <td>{{ line.item.name }}</td>
 <td class="number">{{ line.item.container }}</td>
-<td>{% if line.batch %}<a href="/lab/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% else %}–{% endif %}</td>
-<td>{{ line.item.compartment }}</td>
-<td>{{ line.item.box }}</td>
+<td class="{% if line.batch %}nowrap{% else %}muted{% endif %}">{% if line.batch %}<a href="/lab/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% else %}–{% endif %}</td>
+<td class="nowrap">{{ line.item.compartment }}</td>
+<td class="nowrap">{{ line.item.box }}</td>
 <td class="number">{{ line.count }}{% include "inventory/note_marks.html#reversal" with state=line_state %}</td>
-{% if not note.historical %}<td>{% include "inventory/note_marks.html#deliveries" %}</td>{% endif %}
+{% if not note.historical %}<td class="nowrap">{% include "inventory/note_marks.html#deliveries" %}</td>{% endif %}
 </tr>
 {% endfor %}</tbody>
 </table>
 </div>
+</c-widget>
 {% include "inventory/history.html" %}
+</div>
+<aside class="record-aside">
+{% translate "Delivery note data" as note_data_title %}<c-widget :title="note_data_title" note="{{ note }}" note_class="compound-key" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Date" %}</th><td>{{ note.date }}</td></tr>
+<tr><th scope="row">{% translate "Recipient" %}</th><td{% if not note.recipient %} class="muted"{% endif %}>{{ note.recipient|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Created" %}</th><td>{% person note.created_by %} {{ note.created_at }}</td></tr>
+{% if note.reversed %}<tr><th scope="row">{% translate "Note of the reversal" %}</th><td>{{ note.reversal_note }}</td></tr>
+{% endif %}</tbody></table>
+{% if note.note %}<div class="item-note">{{ note.note|linebreaks }}</div>
+{% endif %}</c-widget>
+</aside>
+</div>
+</div>
 {% endblock %}

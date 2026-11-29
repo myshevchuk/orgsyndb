@@ -13,8 +13,8 @@ from urllib.parse import quote
 
 from . import Element, make_task, parse
 from .inventory_support import TODAY, InventoryCase, historical_line
-from .widget_support import (body_rows, cells_of, grid, kv, title_of,
-                             widgets)
+from .widget_support import (body_rows, cells_of, grid, kv, kv_rows,
+                             title_of, widgets)
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 PLAN = "/lab/planning/"
@@ -186,8 +186,9 @@ def section(root: Element, *names: str) -> Element:
 
 
 def metadata(root: Element) -> dict[str, Element]:
-    """The ``dd`` of every ``dt`` of the page, by the ``dt``'s text."""
-    found: dict[str, Element] = {}
+    """The ``dd`` of every ``dt`` of the page, and the value cell of
+    every row of its key-value tables, by the key's text."""
+    found: dict[str, Element] = dict(kv_rows(root))
     for term in root.find_all("dt"):
         siblings = term.parent.children
         after = siblings[siblings.index(term) + 1:]

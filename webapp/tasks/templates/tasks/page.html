@@ -1,40 +1,46 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
+{% extends "orgsyndb_web/base.html" %}{% load i18n lab planning %}
 {% block title %}{{ task.number }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-{% translate "Tasks" as back %}{% include "orgsyndb_web/back.html" with url="/lab/tasks/" key=task.number query=task.active|yesno:',state=all' text=back %}
-<h1>{{ task.number }} · {% substance task.substance %}</h1>
-<p class="lab-state">{% include "tasks/state.html" %}</p>
+{% translate "Tasks" as back %}{% with state_query=task.active|yesno:',state=all' %}<c-record-band back_url="/lab/tasks/" :back_text="back" :back_key="task.number" :back_query="state_query">
+<c-slot name="title_slot">{{ task.number }} · {{ task.substance.shown_name }}</c-slot>
+<c-slot name="badges">{% include "tasks/state.html" %}{% if shown.computed and shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a href="/lab/tasks/{{ task.number }}/edit/">{% translate "Edit" %}</a>
-{% for name, label in actions %}<form method="post" action="/lab/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit">{{ label }}</button></form>
+<a class="lab-button" href="/lab/tasks/{{ task.number }}/edit/">{% translate "Edit" %}</a>
+{% for name, label in actions %}<form method="post" action="/lab/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
 {% endfor %}</div>
-{% endif %}<dl class="metadata">
-<dt>{% translate "Priority" %}</dt>
-<dd>{% include "tasks/priority.html" %}</dd>
-<dt>{% translate "Assignee" %}</dt>
-<dd>{% if task.assignee %}{% person task.assignee %} {{ task.assignee.display_name }}{% else %}–{% endif %}</dd>
-<dt>{% translate "Started" %}</dt>
-<dd>{{ task.started|default_if_none:"–" }}</dd>
-<dt>{% translate "Ended" context "date" %}</dt>
-<dd>{{ task.ended|default_if_none:"–" }}</dd>
-<dt>{% translate "Progress" %}</dt>
-<dd>{% include "tasks/progress.html" %}{% if task.progress is not None %} {{ task.progress }} %{% else %}–{% endif %}</dd>
-<dt>{% translate "Batch" %}</dt>
-<dd>{% for batch in product_batches %}<a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</dd>
-<dt>{% translate "Report" %}</dt>
-<dd>{{ task.report|yes_no }}</dd>
-<dt>{% translate "QC list" %}</dt>
-<dd>{{ task.qc_list|yes_no }}</dd>
-<dt>{% translate "Created" %}</dt>
-<dd>{% person task.created_by %} {{ task.created_at }}</dd>
-</dl>
-{% if task.note %}<h2>{% translate "Note" %}</h2>
+{% endif %}</c-record-band>{% endwith %}
+<div class="record-body">
+<div class="record-grid">
+<div class="record-main">
+{% if task.note %}{% translate "Note" as note_title %}<c-widget :title="note_title">
 <div class="lab-note">{{ task.note|linebreaks }}</div>
-{% endif %}{% if task.sequence %}<h2>{% translate "Sequence" %} {% sequence task.sequence.key sequence_known %}{% if task.start_step > 1 %} {% blocktranslate with step=task.start_step %}from step {{ step }}{% endblocktranslate %}{% endif %}</h2>
-{% elif steps %}<h2>{% translate "Steps" %}</h2>
-{% endif %}{% if steps %}<ol class="sequence-steps">
+</c-widget>
+{% endif %}{% if task.sequence or steps %}{% if task.sequence %}{% translate "Sequence" as steps_title %}{% else %}{% translate "Steps" as steps_title %}{% endif %}<c-widget :title="steps_title" count="{% if steps %}{{ steps|length }}{% endif %}">
+{% if task.sequence %}<c-slot name="note_slot">{% sequence task.sequence.key sequence_known %}{% if task.start_step > 1 %} {% blocktranslate with step=task.start_step %}from step {{ step }}{% endblocktranslate %}{% endif %}</c-slot>{% endif %}
+{% if steps %}<ol class="sequence-steps">
 {% for step in steps %}<li>{% if step.signature %}{{ step.procedure }} {% marked step.signature %}{% elif step.procedure %}{% procedure step.procedure step.known %}{% if step.number %} {% blocktranslate with number=step.number %}Entry {{ number }}{% endblocktranslate %}{% endif %}{% else %}{% blocktranslate with position=step.position %}Step {{ position }}{% endblocktranslate %}{% endif %}{% if step.done_on %} <span class="badge badge--checked">{% blocktranslate with day=step.done_on|date %}done on {{ day }}{% endblocktranslate %}</span>{% endif %}{% include "tasks/step_batches.html" %}</li>
 {% endfor %}</ol>
+{% endif %}</c-widget>
 {% endif %}{% include "planning/task_forecast.html" %}
 {% include "inventory/history.html" %}
+</div>
+<aside class="record-aside">
+{% translate "Task data" as task_data_title %}<c-widget :title="task_data_title" note="{{ task.number }}" note_class="compound-key" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Substance" %}</th><td>{% substance task.substance %}</td></tr>
+<tr><th scope="row">{% translate "Priority" %}</th><td>{% include "tasks/priority.html" with badge=True %}</td></tr>
+<tr><th scope="row">{% translate "Assignee" %}</th><td{% if not task.assignee %} class="muted"{% endif %}>{% if task.assignee %}{% person task.assignee %} {{ task.assignee.display_name }}{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Started" %}</th><td{% if not task.started %} class="muted"{% endif %}>{{ task.started|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Ended" context "date" %}</th><td{% if not task.ended %} class="muted"{% endif %}>{{ task.ended|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Progress" %}</th><td{% if task.progress is None %} class="muted"{% endif %}>{% include "tasks/progress.html" %}{% if task.progress is not None %} {{ task.progress }} %{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Batch" %}</th><td{% if not product_batches %} class="muted"{% endif %}>{% for batch in product_batches %}<a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
+<tr><th scope="row">{% translate "Report" %}</th><td>{{ task.report|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "QC list" %}</th><td>{{ task.qc_list|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "Created" %}</th><td>{% person task.created_by %} {{ task.created_at }}</td></tr>
+</tbody></table>
+</c-widget>
+</aside>
+</div>
+</div>
 {% endblock %}

@@ -1,39 +1,16 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
 {% block title %}{{ substance.shown_name }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-{% translate "Substances" as back %}{% include "orgsyndb_web/back.html" with url="/lab/registry/" key=substance.key text=back %}
-<div class="substance-head">
-<div class="substance-head__title">
-<h1>{{ substance.shown_name }}</h1>
-<span class="substance-head__key">{{ substance.key }}</span>
-<span class="badge badge--planned">{{ substance.group.shown_label }}</span>{% for term in classes %}
-<span class="badge badge--class">{{ term.shown_label }}</span>{% endfor %}
-</div>
+{% translate "Substances" as back %}<c-record-band back_url="/lab/registry/" :back_text="back" :back_key="substance.key" :heading="substance.shown_name" :key="substance.key">
+<c-slot name="badges"><span class="badge badge--planned">{{ substance.group.shown_label }}</span>{% for term in classes %}<span class="badge badge--class">{{ term.shown_label }}</span>{% endfor %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a href="/lab/registry/substances/{{ substance.key }}/edit/">{% translate "Edit" %}</a>
+<a class="lab-button" href="/lab/registry/substances/{{ substance.key }}/edit/">{% translate "Edit" %}</a>
 </div>
-{% endif %}</div>
-<div class="substance-grid">
-<aside class="substance-aside">
-{% translate "Compound" as compound_title %}<c-widget :title="compound_title" :note="substance.key" note_class="compound-key" flush>
-{% if substance.molfile %}<c-slot name="before_body"><figure class="structure"><img src="/lab/registry/substances/{{ substance.key }}/structure.svg" alt="{% blocktranslate with name=substance.shown_name %}Structure of {{ name }}{% endblocktranslate %}"></figure></c-slot>{% endif %}
-<table class="aux-table kv-table"><tbody>
-<tr><th scope="row">{% translate "Article no." %}</th><td{% if not substance.article_number %} class="muted"{% endif %}>{% if substance.article_number %}<strong>{{ substance.article_number }}</strong>{% else %}–{% endif %}</td></tr>
-<tr><th scope="row">{% translate "Formula" %}</th><td{% if not substance.formula %} class="muted"{% endif %}>{{ substance.formula|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Molar mass" %}</th><td{% if substance.mw is None %} class="muted"{% endif %}>{% if substance.mw is not None %}{{ substance.mw|decimal }} g/mol{% else %}–{% endif %}</td></tr>
-<tr><th scope="row">{% translate "CAS number" %}</th><td{% if not substance.cas %} class="muted"{% endif %}>{{ substance.cas|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "SMILES" %}</th><td{% if not substance.smiles %} class="muted"{% endif %}>{% if substance.smiles %}<div class="smiles-row"><code data-smiles>{{ substance.smiles }}</code><button type="button" class="copy-button" data-copy-smiles data-copied="{% site_string "copied" %}" data-selected="{% site_string "selected" %}" hidden>{% site_string "copy" %}</button></div>{% else %}–{% endif %}</td></tr>
-<tr><th scope="row">{% translate "Inventory group" %}</th><td><a href="/lab/registry/groups/">{{ substance.group.shown_label }}</a></td></tr>
-<tr><th scope="row">{% translate "Chemical classes" %}</th><td{% if not classes %} class="muted"{% endif %}>{% for term in classes %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
-<tr><th scope="row">{% translate "Key" %}</th><td><span class="compound-key">{{ substance.key }}</span></td></tr>
-<tr><th scope="row">{% translate "Name" %}</th><td>{{ substance.name }}</td></tr>
-<tr><th scope="row">{% translate "German name" %}</th><td{% if not substance.name_de %} class="muted"{% endif %}>{{ substance.name_de|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Short name" %}</th><td{% if not substance.short_name %} class="muted"{% endif %}>{{ substance.short_name|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Note" %}</th><td{% if not substance.note %} class="muted"{% endif %}>{% if substance.note %}{{ substance.note|linebreaksbr }}{% else %}–{% endif %}</td></tr>
-</tbody></table>
-</c-widget>
-</aside>
-<div class="substance-main">
+{% endif %}</c-record-band>
+<div class="record-body">
+<div class="record-grid">
+<div class="record-main">
 <div class="substance-trio">
 {% translate "Containers" context "substance" as containers_title %}<c-widget :title="containers_title" count="{% if items %}{{ items|length }}{% endif %}" flush>
 {% if items %}<div class="table-scroll">
@@ -41,7 +18,7 @@
 <thead><tr><th scope="col">{% translate "Article / size" %}</th><th scope="col" class="num">{% translate "Stock" %}</th></tr></thead>
 <tbody>
 {% for item in items %}<tr>
-<td data-sort="{{ item|container_sort }}"><a href="/lab/inventory/items/{{ item.pk }}/">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}</a></td>
+<td class="nowrap" data-sort="{{ item|container_sort }}"><a href="/lab/inventory/items/{{ item.pk }}/">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}</a></td>
 <td class="num" data-sort="{{ item.quantity }}">{% blocktranslate count count=item.quantity %}{{ count }} container{% plural %}{{ count }} containers{% endblocktranslate %}</td>
 </tr>
 {% endfor %}</tbody>
@@ -56,7 +33,7 @@
 <thead><tr><th scope="col">{% translate "Batch" %}</th><th scope="col" class="num">{% translate "Stock" %}</th></tr></thead>
 <tbody>
 {% for batch, stock in batches %}<tr>
-<td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
+<td class="nowrap"><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td class="num{% if not stock %} muted{% endif %}"{% if stock %} data-sort="{{ stock|amounts_sort }}"{% endif %}>{% if stock %}{% for amount, unit in stock %}{% if not forloop.first %}, {% endif %}{{ amount|decimal }} {{ unit }}{% endfor %}{% else %}–{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
@@ -124,5 +101,25 @@
 {% include "registry/route_steps.html" with steps=route %}</ul>
 </c-widget>
 {% endif %}</div>
+<aside class="record-aside">
+{% translate "Compound" as compound_title %}<c-widget :title="compound_title" :note="substance.key" note_class="compound-key" flush>
+{% if substance.molfile %}<c-slot name="before_body"><figure class="structure"><img src="/lab/registry/substances/{{ substance.key }}/structure.svg" alt="{% blocktranslate with name=substance.shown_name %}Structure of {{ name }}{% endblocktranslate %}"></figure></c-slot>{% endif %}
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Article no." %}</th><td{% if not substance.article_number %} class="muted"{% endif %}>{% if substance.article_number %}<strong>{{ substance.article_number }}</strong>{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Formula" %}</th><td{% if not substance.formula %} class="muted"{% endif %}>{{ substance.formula|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Molar mass" %}</th><td{% if substance.mw is None %} class="muted"{% endif %}>{% if substance.mw is not None %}{{ substance.mw|decimal }} g/mol{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "CAS number" %}</th><td{% if not substance.cas %} class="muted"{% endif %}>{{ substance.cas|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "SMILES" %}</th><td{% if not substance.smiles %} class="muted"{% endif %}>{% if substance.smiles %}<div class="smiles-row"><code data-smiles>{{ substance.smiles }}</code><button type="button" class="copy-button" data-copy-smiles data-copied="{% site_string "copied" %}" data-selected="{% site_string "selected" %}" hidden>{% site_string "copy" %}</button></div>{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Inventory group" %}</th><td><a href="/lab/registry/groups/">{{ substance.group.shown_label }}</a></td></tr>
+<tr><th scope="row">{% translate "Chemical classes" %}</th><td{% if not classes %} class="muted"{% endif %}>{% for term in classes %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
+<tr><th scope="row">{% translate "Key" %}</th><td><span class="compound-key">{{ substance.key }}</span></td></tr>
+<tr><th scope="row">{% translate "Name" %}</th><td>{{ substance.name }}</td></tr>
+<tr><th scope="row">{% translate "German name" %}</th><td{% if not substance.name_de %} class="muted"{% endif %}>{{ substance.name_de|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Short name" %}</th><td{% if not substance.short_name %} class="muted"{% endif %}>{{ substance.short_name|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Note" %}</th><td{% if not substance.note %} class="muted"{% endif %}>{% if substance.note %}{{ substance.note|linebreaksbr }}{% else %}–{% endif %}</td></tr>
+</tbody></table>
+</c-widget>
+</aside>
+</div>
 </div>
 {% endblock %}

@@ -2714,10 +2714,13 @@ where they sit side by side. **Lieferungen** starts with more space for
 the details, the other lists with more space for the table. Your
 browser remembers the choice separately for each list.
 
-On a record's own page, the link back to its list above the heading
-returns to the list as you left it, with its filters and selection,
-like the browser's back button. Opened from elsewhere, the link opens
-the list with that record selected.
+A record's own page opens with the same two header rows as the lists,
+so its data starts where a list's table does. The first row holds the
+record's name and, at its right end, the back button; the second its
+actions, such as **Bearbeiten** (**Edit**). The back button returns to
+the list as you left it, with its filters and selection, like the
+browser's back button. Opened from elsewhere, it opens the list with
+that record selected.
 
 The details pane groups the record's data in titled sections called
 widgets. Its header shows the record's title and a link to its full
@@ -3258,11 +3261,11 @@ by that day count; the yearly mean is four times the quarterly mean.
 From the next year, the means use complete calendar years again.
 
 The item page charts quarterly consumption for the last two complete
-years and the current year. Its table adds entered consumption and
-deliveries in the **Summe** (**Total**) column. Read the containers used
-in the lab in the **Eigener Bedarf** (**Own use**) column for each
-quarter. Own use is excluded from the consumption totals, chart and
-means.
+years and the current year. Its table, beside the chart and newest
+quarter first, adds entered consumption and deliveries in the **Summe**
+(**Total**) column. Read the containers used in the lab in the **Eigener
+Bedarf** (**Own use**) column for each quarter. Own use is excluded from
+the consumption totals, chart and means.
 
 **Coverage** is stock divided by mean quarterly use, expressed in
 quarters. Use combines consumption and own use. The application

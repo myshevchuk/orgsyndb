@@ -105,33 +105,23 @@ class PrintRuleTests(SimpleTestCase):
                             for d in found), found)
 
 
-class ScreenOnlyLayoutTests(SimpleTestCase):
-    """A layout grid for the screen leaves the print layout alone."""
+class RecordLayoutTests(SimpleTestCase):
+    """The record pages' grid is for the screen, so a record prints in
+    one column."""
 
-    def test_the_item_grid_is_a_grid_on_the_screen_only(self) -> None:
+    def test_the_record_grid_is_a_grid_on_the_screen_only(self) -> None:
         text = CSS.read_text(encoding="utf-8")
         for names, declarations in rules(text):
-            if ".item-grid" in names:
-                with self.subTest(selectors=names):
-                    self.assertNotEqual(declarations.get("display"), "grid")
-
-
-class SubstanceLayoutTests(SimpleTestCase):
-    """The substance page's grid is for the screen, and the page's
-    structure figure has no rule of its own outside its widget."""
-
-    def test_the_substance_grid_is_a_grid_on_the_screen_only(self) -> None:
-        text = CSS.read_text(encoding="utf-8")
-        for names, declarations in rules(text):
-            if ".substance-grid" in names:
+            if ".record-grid" in names:
                 with self.subTest(selectors=names):
                     self.assertNotEqual(declarations.get("display"), "grid")
         shown = [declarations for block in screen_blocks(text)
                  for names, declarations in rules(block)
-                 if ".substance-grid" in names]
+                 if ".record-grid" in names]
         self.assertTrue(any(d.get("display") == "grid" for d in shown),
-                        f"no @media screen rule sets .substance-grid "
+                        f"no @media screen rule sets .record-grid "
                         f"to display: grid: {shown}")
+
 
 class OverviewLayoutTests(SimpleTestCase):
     """The overview's grid is for the screen, and the rules of the

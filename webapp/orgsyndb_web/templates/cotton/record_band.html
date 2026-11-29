@@ -1,0 +1,11 @@
+<c-vars back_url="" back_text="" back_key="" back_query="" heading="" key="" /><div class="menu-band record-band">
+<div class="menu-band__top">
+{% include "orgsyndb_web/back.html" with url=back_url text=back_text key=back_key query=back_query %}
+<div class="record-head__title">
+<h1>{% if title_slot %}{{ title_slot }}{% else %}{{ heading }}{% endif %}</h1>{% if key %}<span class="record-head__key">{{ key }}</span>{% endif %}{{ badges }}
+</div>
+</div>
+<div class="menu-band__tools record-band__tools">
+{{ slot }}
+</div>
+</div>

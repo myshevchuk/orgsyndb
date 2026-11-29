@@ -1249,3 +1249,15 @@ msgid "%(count)s delivery for own use booked."
 msgid_plural "%(count)s deliveries for own use booked."
 msgstr[0] "%(count)s Abgabe für den eigenen Bedarf gebucht."
 msgstr[1] "%(count)s Abgaben für den eigenen Bedarf gebucht."
+
+msgid "Article data"
+msgstr "Artikeldaten"
+
+msgid "Batch data"
+msgstr "Chargendaten"
+
+msgid "Vessel data"
+msgstr "Gefäßdaten"
+
+msgid "Delivery note data"
+msgstr "Lieferscheindaten"

@@ -79,3 +79,6 @@ msgstr "Keine Einträge."
 
 msgid "Batches"
 msgstr "Chargen"
+
+msgid "Notebook data"
+msgstr "Journaldaten"

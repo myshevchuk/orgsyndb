@@ -363,3 +363,6 @@ msgstr "Nr., Substanz, Charge oder Notiz"
 
 msgid "Task details"
 msgstr "Aufgabendaten"
+
+msgid "Task data"
+msgstr "Aufgabendaten"

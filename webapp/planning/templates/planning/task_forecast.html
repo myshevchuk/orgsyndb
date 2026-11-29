@@ -1,7 +1,20 @@
-{% load i18n planning %}{% if articles %}<h2>{% translate "Forecast" %}</h2>
-<dl class="metadata">
-{% for line in articles %}<dt><a href="/lab/planning/">{{ line.article_number }}</a></dt>
-<dd>{% if line.forecast %}{% with found=line.forecast %}{% translate "Runway" %} {{ found.runway|days }}{{ found.rough|rough }} · {% translate "Synthesis time" %} {{ found.synthesis_days|days }} · {% translate "Slack" %} {{ found.slack|days }} · {% translate "Latest start" %} {{ found.latest_start|default_if_none:"–" }}{% endwith %}{% else %}{% translate "No consumption, no forecast." %}{% endif %}</dd>
-{% endfor %}</dl>
-{% if shown.computed %}<p>{% blocktranslate with slack=shown.slack|days %}Slack of this task: {{ slack }}{% endblocktranslate %}{% if shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</p>
-{% endif %}{% endif %}
+{% load i18n planning %}{% if articles %}{% translate "Forecast" as forecast_title %}<c-widget :title="forecast_title" flush>
+<div class="table-scroll">
+<table id="task-forecast" class="aux-table" data-sortable data-controller="sortable-table">
+<thead>
+<tr><th scope="col">{% translate "Article no." %}</th><th scope="col" class="num">{% translate "Runway" %}</th><th scope="col" class="num">{% translate "Synthesis time" %}</th><th scope="col" class="num">{% translate "Slack" %}</th><th scope="col" class="num">{% translate "Latest start" %}</th></tr>
+</thead>
+<tbody>
+{% for line in articles %}<tr>
+<td class="nowrap"><a href="/lab/planning/">{{ line.article_number }}</a></td>
+{% if line.forecast %}{% with found=line.forecast %}<td class="num">{{ found.runway|days }}{{ found.rough|rough }}</td>
+<td class="num">{{ found.synthesis_days|days }}</td>
+<td class="num"><strong>{{ found.slack|days }}</strong></td>
+<td class="num{% if not found.latest_start %} muted{% endif %}"{% if found.latest_start %} data-sort="{{ found.latest_start|date:'Y-m-d' }}"{% endif %}>{{ found.latest_start|default_if_none:"–" }}</td>{% endwith %}{% else %}<td colspan="4" class="muted">{% translate "No consumption, no forecast." %}</td>{% endif %}
+</tr>
+{% endfor %}</tbody>
+</table>
+</div>
+{% if shown.computed %}<p class="widget__foot task-slack">{% blocktranslate with slack=shown.slack|days %}Slack of this task: {{ slack }}{% endblocktranslate %}{% if shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</p>
+{% endif %}</c-widget>
+{% endif %}

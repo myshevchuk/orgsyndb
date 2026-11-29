@@ -1,21 +1,25 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n l10n lab inventory planning %}
 {% block title %}{% if item.article_number %}{{ item.article_number }} {% endif %}{{ item.name }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-<div id="item-refresh" data-refresh>
-{% include "orgsyndb_web/back.html" with url=article_url text=item.article.heading %}
-<h1>{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.name }}{% if item|new_on:today %}<sup class="mark-new">{% translate "new" context "item" %}</sup>{% endif %}</h1>
+<div id="item-refresh" class="record-refresh" data-refresh>
+<c-record-band :back_url="article_url" :back_text="item.article.heading">
+<c-slot name="title_slot">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.name }}{% if item|new_on:today %}<sup class="mark-new">{% translate "new" context "item" %}</sup>{% endif %}</c-slot>
+<c-slot name="badges"><span class="badge badge--class">{{ item.container }}</span></c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
 {% include "inventory/item_actions.html" %}</div>
-{% endif %}<div class="figures-strip">
+{% endif %}</c-record-band>
+<div class="record-body">
+<div class="figures-strip">
 <div class="figure-tile"><span class="figure-tile__label">{% translate "Stock" %}</span><span class="figure-tile__value"><span class="stock level-{{ figures.level }}">{{ item.quantity }} <span class="level-label">{{ figures.level|level_label }}</span></span></span></div>
 <div class="figure-tile"><span class="figure-tile__label">{% translate "Coverage" %}</span><span class="figure-tile__value">{% if figures.coverage is not None %}{% blocktranslate with coverage=figures.coverage|floatformat:1 %}{{ coverage }} quarters{% endblocktranslate %}{% else %}–{% endif %}</span></div>
 <div class="figure-tile"><span class="figure-tile__label">{% translate "Mean per quarter" %}</span><span class="figure-tile__value">{% if figures.mean_quarter is not None %}{{ figures.mean_quarter|floatformat:1 }}{% else %}–{% endif %}</span></div>
 <div class="figure-tile"><span class="figure-tile__label">{% translate "Mean per year" %}</span><span class="figure-tile__value">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% else %}–{% endif %}</span></div>
 <div class="figure-tile"><span class="figure-tile__label">{% translate "This year" %}</span><span class="figure-tile__value">{{ figures.this_year }}</span></div>
 </div>
-<div class="item-grid">
-<div class="item-col">
-{% translate "Consumption" as consumption_title %}<c-widget :title="consumption_title">
+<div class="record-grid">
+<div class="record-main">
+{% translate "Consumption" as consumption_title %}<c-widget :title="consumption_title" count="{{ quarters|length }}" extra_class="widget--consumption">
 {% include "inventory/consumption.html" with link_mode="dialog" %}
 </c-widget>
 {% translate "Movements" as movements_title %}<c-widget :title="movements_title" count="{{ ledger|length }}" flush>
@@ -27,15 +31,15 @@
 <tbody>
 {% for row in ledger %}{% with movement=row.movement %}<tr>
 <td class="nowrap" data-sort="{{ movement.date|date:'Y-m-d' }}">{{ movement.date }}</td>
-<td data-sort="{{ movement.booked_at|date:'Y-m-d\TH:i' }}">{{ movement.booked_at }}</td>
-<td data-sort="{{ movement.get_kind_display }}">{{ movement.get_kind_display }}{% if row.reversed %} <span class="badge badge--reversed">{% translate "reversed" %}</span>{% endif %}</td>
+<td class="nowrap muted" data-sort="{{ movement.booked_at|date:'Y-m-d\TH:i' }}">{{ movement.booked_at }}</td>
+<td class="nowrap" data-sort="{{ movement.get_kind_display }}">{{ movement.get_kind_display }}{% if row.reversed %} <span class="badge badge--reversed">{% translate "reversed" %}</span>{% endif %}</td>
 <td class="num" data-sort="{{ movement.count|unlocalize }}">{{ movement.count }}</td>
 <td class="num" data-sort="{{ movement.quantity_after|unlocalize }}">{{ movement.quantity_after }}</td>
-<td>{% if movement.batch %}<a href="/lab/inventory/batches/{{ movement.batch.pk }}/">{{ movement.batch }}</a>{% else %}{% translate "unknown" %}{% endif %}</td>
-<td>{% person movement.user %}</td>
+<td class="{% if movement.batch %}nowrap{% else %}muted{% endif %}">{% if movement.batch %}<a href="/lab/inventory/batches/{{ movement.batch.pk }}/">{{ movement.batch }}</a>{% else %}{% translate "unknown" %}{% endif %}</td>
+<td class="nowrap">{% person movement.user %}</td>
 <td>{% if movement.delivery_note %}<a href="/lab/inventory/deliveries/{{ movement.delivery_note.pk }}/">{{ movement.delivery_note }}</a> {{ movement.delivery_recipient }}{% elif movement.own_use %}{% translate "Own use" %}{% elif movement.kind == "delivery" %}{% if not row.reversed %}{% translate "open" context "delivery" %} {% endif %}{{ movement.delivery_recipient }}{% endif %}</td>
 <td>{% if movement.delivery_note.note %}{{ movement.delivery_note.note }} {% endif %}{{ movement.note }}</td>
-{% if user.is_authenticated %}<td>{% if row.reversible %}<a href="/lab/inventory/items/{{ item.pk }}/movements/{{ movement.pk }}/reverse/" data-dialog>{% translate "Reverse" %}</a>{% endif %}</td>{% endif %}
+{% if user.is_authenticated %}<td class="nowrap">{% if row.reversible %}<a href="/lab/inventory/items/{{ item.pk }}/movements/{{ movement.pk }}/reverse/" data-dialog>{% translate "Reverse" %}</a>{% endif %}</td>{% endif %}
 </tr>
 {% endwith %}{% endfor %}</tbody>
 </table>
@@ -50,8 +54,8 @@
 </thead>
 <tbody>
 {% for vessel, containers in vessels %}<tr>
-<td><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
-<td><a href="/lab/inventory/batches/{{ vessel.batch.pk }}/">{{ vessel.batch }}</a></td>
+<td class="nowrap"><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
+<td class="nowrap"><a href="/lab/inventory/batches/{{ vessel.batch.pk }}/">{{ vessel.batch }}</a></td>
 <td>{{ vessel.kind_label }}</td>
 <td class="num" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>
 <td>{{ vessel.location }}</td>
@@ -64,17 +68,18 @@
 {% else %}<p class="lab-empty">{% translate "No open vessel." %}</p>
 {% endif %}{% if user.is_authenticated and item.article_number %}<p class="widget__foot"><a href="/lab/inventory/batches/new/?substance={{ item.substance.key|urlencode }}">{% translate "New batch" %}</a></p>
 {% endif %}</c-widget>
+{% include "inventory/history.html" %}
 </div>
-<div class="item-col">
-{% translate "Item data" as item_data_title %}<c-widget :title="item_data_title" note="{{ item.article_number|default:'' }}" flush>
+<aside class="record-aside">
+{% translate "Item data" as item_data_title %}<c-widget :title="item_data_title" note="{{ item.article_number|default:'' }}" note_class="compound-key" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Substance" %}</th><td>{% substance item.substance %}</td></tr>
-<tr><th scope="row">{% translate "Category" %}</th><td>{{ item.category|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Category" %}</th><td{% if not item.category %} class="muted"{% endif %}>{{ item.category|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Container" %}</th><td>{{ item.container }}</td></tr>
 {% if item.status != "active" %}<tr><th scope="row">{% translate "Status" %}</th><td>{{ item.get_status_display }}</td></tr>
-{% endif %}<tr><th scope="row">{% translate "In stock since" %}</th><td>{{ item.stocked_on|default_if_none:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Compartment" %}</th><td>{{ item.compartment|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Box" %}</th><td>{{ item.box|default:"–" }}</td></tr>
+{% endif %}<tr><th scope="row">{% translate "In stock since" %}</th><td{% if not item.stocked_on %} class="muted"{% endif %}>{{ item.stocked_on|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Compartment" %}</th><td{% if not item.compartment %} class="muted"{% endif %}>{{ item.compartment|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Box" %}</th><td{% if not item.box %} class="muted"{% endif %}>{{ item.box|default:"–" }}</td></tr>
 </tbody></table>
 {% if item.note %}<div class="item-note">{{ item.note|linebreaks }}</div>
 {% endif %}</c-widget>
@@ -82,14 +87,14 @@
 {% if stocks or unknown %}<table id="item-containers" class="aux-table" data-sortable data-controller="sortable-table">
 <thead><tr><th scope="col">{% translate "Batch" %}</th> <th scope="col" class="num">{% translate "Containers" %}</th></tr></thead>
 <tbody>
-{% for stock in stocks %}<tr><td><a href="/lab/inventory/batches/{{ stock.batch.pk }}/">{{ stock.batch }}</a></td> <td class="num"><strong>{{ stock.quantity }}</strong></td></tr>
+{% for stock in stocks %}<tr><td class="nowrap"><a href="/lab/inventory/batches/{{ stock.batch.pk }}/">{{ stock.batch }}</a></td> <td class="num"><strong>{{ stock.quantity }}</strong></td></tr>
 {% endfor %}{% if unknown %}<tr><td class="muted">{% translate "unknown" %}</td> <td class="num"><strong>{{ unknown }}</strong></td></tr>
 {% endif %}</tbody>
 </table>
 {% else %}<p class="lab-empty">{% translate "No containers." %}</p>
 {% endif %}</c-widget>
 {% include "planning/item_forecast.html" %}
-{% include "inventory/history.html" %}
+</aside>
 </div>
 </div>
 </div>

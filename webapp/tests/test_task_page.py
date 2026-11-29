@@ -13,6 +13,7 @@ from .collection_support import (accept, changed_collection,
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
 from .task_support import TaskCase, history_text, make_product_batch, steps_of
+from .widget_support import kv_rows
 
 
 class PageCase(TaskCase):
@@ -57,7 +58,9 @@ class DetailTests(PageCase):
                 self.assertIn(expected, text)
         self.assertTrue("Anna Eisele" in text or "AE" in text)
         self.assertTrue("Klara Lehmann" in text or "KL" in text)
-        self.assertLessEqual({"ja", "nein"}, set(text.split()))
+        data = {key: cell.text() for key, cell in kv_rows(root)}
+        self.assertEqual((data["Bericht"], data["QC-Liste"]),
+                         ("ja", "nein"))
         self.assertIsNotNone(root.find("progress"))
         self.assertNotIn("Nacharbeit", text)
 

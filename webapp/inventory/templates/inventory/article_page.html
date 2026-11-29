@@ -1,16 +1,13 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory planning %}
 {% block title %}{{ article.heading }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-{% translate "End products" as back %}{% include "orgsyndb_web/back.html" with url="/lab/inventory/end-products/" key=first.pk text=back %}
-<h1>{{ article.heading }}</h1>
-<dl class="metadata">
-<dt>{% translate "Substance" %}</dt>
-<dd>{% substance article.substance %}</dd>
-<dt>{% translate "Category" %}</dt>
-<dd>{{ article.category|default:"–" }}</dd>
-</dl>
-<div class="item-grid">
-<div class="item-col">
+{% translate "End products" as back %}<c-record-band back_url="/lab/inventory/end-products/" :back_text="back" :back_key="first.pk" :heading="article.heading">
+{% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category }}</span></c-slot>{% endif %}
+</c-record-band>
+<div class="record-body">
+<div class="record-grid">
+<div class="record-main">
 {% translate "Containers" as containers_title %}<c-widget :title="containers_title" count="{% if sizes %}{{ sizes|length }}{% endif %}" flush>
 <div class="table-scroll">
 <table id="article-sizes" class="aux-table" data-sortable data-controller="sortable-table">
@@ -46,7 +43,13 @@
 {% endif %}</c-widget>
 {% include "inventory/history.html" %}
 </div>
-<div class="item-col">
+<aside class="record-aside">
+{% translate "Article data" as article_data_title %}<c-widget :title="article_data_title" note="{{ article.article_number|default:'' }}" note_class="compound-key" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Substance" %}</th><td>{% substance article.substance %}</td></tr>
+<tr><th scope="row">{% translate "Category" %}</th><td{% if not article.category %} class="muted"{% endif %}>{{ article.category|default:"–" }}</td></tr>
+</tbody></table>
+</c-widget>
 {% include "planning/article_forecast.html" %}
 {% translate "Bulk" as bulk_title %}<c-widget :title="bulk_title" count="{% if vessels %}{{ vessels|length }}{% endif %}" flush>
 {% if vessels %}<ul class="pane-list">
@@ -54,6 +57,7 @@
 {% endfor %}</ul>
 {% else %}<p class="lab-empty">{% translate "None" %}</p>
 {% endif %}</c-widget>
+</aside>
 </div>
 </div>
 {% endblock %}
