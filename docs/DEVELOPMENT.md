@@ -103,3 +103,23 @@ application's Python code, since a new record anywhere can break
 | Lab, local full run | 10 min 45 s | 3 min 45 s |
 | Program, local full run | about 10 min | 4 min 16 s |
 | CI, all jobs of a push | — | about 6.5 min (PostgreSQL is the longest) |
+
+### The root suite, measured 2026-11-29
+
+Serially the root suite took 15 min 38 s (938 s, 1654 tests); `Program`
+on CI, with four workers, about 4 min, less than `Lab application`, so
+it does not decide when a branch can merge. By group:
+
+| Group | Serial time | Where it goes |
+|---|---|---|
+| Site and PDF builds (`test_build_integration`, `test_print_integration`, `test_localization_integration`, `test_theme_integration`, `test_search_integration`) | about 210 s | each `BuildTestCase` test copies the collection and runs a full Hugo build; six render every PDF with WeasyPrint, about 22 s each |
+| Deploy, gate and forge (`test_deploy_gate`, `test_deploy`, `test_forge_pause`, `test_forge_deploy`, `test_forge_push_log`) | about 250 s | real processes and timers: pause limits of 3 s, a `sleep(5)`, wake-up cycles of 4 to 8 s |
+| Emacs (`test_export_integration`, `test_elisp`) | about 90 s | Org exports and the ERT package suite (36 s in one test) |
+| The other tests | about 390 s | mostly under 1 s each |
+
+None duplicates another. If the suite needs to be faster, the build
+tests that only read the output could share one build per class and the
+PDF tests could use a one-procedure collection; shorter limits and
+sleeps in the timer tests would save 30 to 60 s, at the risk of flaky
+timing. Together that is about 3 min of the serial total, under 1 min
+on CI.

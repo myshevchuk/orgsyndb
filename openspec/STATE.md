@@ -154,8 +154,9 @@ leaves this file then.
     about 16 s; one regenerated migration per app would save about
     5 s of it, `--nomigrations` about 16 s (measured 2026-11-29).
     Not worth it for speed alone.
-  - The root suite's slowest tests have not been measured; run it
-    with `--durations=30` to find them.
+  - The root suite was measured on 2026-11-29 (`docs/DEVELOPMENT.md`,
+    "The root suite, measured"); about 4 min on CI, not worth more
+    work while the lab suite takes longer.
 
 - **Procedure history from Git.** The collection's history is in Git,
   so the lab could show how a procedure changed between versions.
