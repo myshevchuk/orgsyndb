@@ -83,6 +83,17 @@ leaves this file then.
   articles a category. Open: where (the article page, the item and
   article lists, the category's page), and whether several articles
   at once.
+- **A tutorial for the application.** The help section (`Hilfe`) is
+  an empty page, and nothing shows a new user how the lab's work is
+  done in the application. Wanted by the owner (2026-12-02), once the
+  interface and the architecture have stabilized: first written
+  walkthroughs of the common tasks, such as booking a delivery,
+  recording a batch and filling items, with screenshots generated
+  from the demo data so they can be retaken; then, if still wanted, a
+  guided tour in the application over the two or three most common
+  tasks. Open: who it is for (new lab members or occasional users),
+  which tasks it covers, whether it needs German, and how a tour is
+  kept working as the pages change.
 - **Heat by category and size.** The item list colours `Ø Jahr` and
   `lfd. Jahr` by the fifth of all consuming items a value falls in, so
   a 5 g size and a 100 mg one, or a reagent and an end product, share
