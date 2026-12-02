@@ -75,6 +75,14 @@ leaves this file then.
   fillings and syntheses for it are booked as for any other. Open:
   which of these to refuse or warn about, and whether an item may be
   closed once its stock is gone.
+- **Assigning categories to existing items.** Since the article
+  categories became records (2026-12-02), an existing item's article
+  gets its category only through the item's edit dialog
+  (`Bearbeiten`), one article at a time and easy to miss; the owner
+  found no way to assign them. Wanted: a visible way to give existing
+  articles a category. Open: where (the article page, the item and
+  article lists, the category's page), and whether several articles
+  at once.
 - **Heat by category and size.** The item list colours `Ø Jahr` and
   `lfd. Jahr` by the fifth of all consuming items a value falls in, so
   a 5 g size and a 100 mg one, or a reagent and an end product, share
