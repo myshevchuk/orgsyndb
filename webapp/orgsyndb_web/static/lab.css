@@ -138,6 +138,71 @@
   outline-offset: 2px;
 }
 .lab-field--error :is(input, select, textarea) { border-color: var(--focus); }
+/* Native single choices take the searchable list's look where the
+   browser supports customizable selects; others keep the system list. */
+@supports (appearance: base-select) {
+  .lab-field select:not([multiple]),
+  .lab-field select:not([multiple])::picker(select) {
+    appearance: base-select;
+  }
+  .lab-field select:not([multiple]) {
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+  }
+  .lab-field select:not([multiple]):open {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .lab-field select:not([multiple]):disabled {
+    background: var(--surface);
+    color: var(--muted);
+    cursor: default;
+  }
+  .lab-field select:not([multiple])::picker-icon {
+    content: "";
+    display: inline-block;
+    flex: none;
+    width: 0.65rem;
+    height: 0.4rem;
+    margin-inline-start: auto;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+  }
+  .lab-field select:not([multiple]):open::picker-icon {
+    transform: rotate(180deg);
+  }
+  .lab-field select:not([multiple])::picker(select) {
+    box-sizing: border-box;
+    padding: 0;
+    margin-block: 0.25rem;
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  }
+  .lab-field select:not([multiple]) option {
+    padding: 0.3rem 0.5rem;
+    color: var(--fg);
+    background: transparent;
+    cursor: pointer;
+  }
+  .lab-field select:not([multiple]) option::checkmark {
+    display: none;
+  }
+  .lab-field select:not([multiple]) option:checked { color: var(--link); }
+  .lab-field select:not([multiple]) option:hover,
+  .lab-field select:not([multiple]) option:focus {
+    background: var(--surface);
+    outline: none;
+  }
+  .lab-field select:not([multiple]) option:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+}
 .lab-field-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(6rem, auto);
@@ -215,7 +280,23 @@
   border: 0;
 }
 .ts-wrapper .ts-control > input::placeholder { color: var(--muted); }
+.ts-wrapper.single { --ts-pr-caret: 1.75rem; }
 .ts-wrapper.single .ts-control { flex-wrap: nowrap; }
+.ts-wrapper.single .ts-control::after {
+  content: "";
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  width: 0.65rem;
+  height: 0.4rem;
+  transform: translateY(-50%);
+  pointer-events: none;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+.ts-wrapper.single.dropdown-active .ts-control::after {
+  transform: translateY(-50%) rotate(180deg);
+}
 .ts-wrapper.single .ts-control > .item {
   min-width: 0;
   overflow: hidden;

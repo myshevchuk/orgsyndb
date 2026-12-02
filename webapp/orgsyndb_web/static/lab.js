@@ -1340,6 +1340,13 @@
         location.assign(href);
       };
 
+      this._pickerOpen = () => {
+        try {
+          return Boolean(this.element.querySelector("select:open"));
+        } catch (error) {
+          return false;
+        }
+      };
       this._onClose = () => {
         this._body.replaceChildren();
         this._resetInput();
@@ -1357,8 +1364,9 @@
       };
       // Escape is handled on its keydown, which a browser may otherwise
       // turn into a close request that cannot be cancelled twice running.
+      // An open native list takes the Escape first and closes alone.
       this._onDialogKeydown = (event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || this._pickerOpen()) return;
         if (this._saving || this._posting || this._prompt || this._changed) {
           this._onCancel(event);
         }
