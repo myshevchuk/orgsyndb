@@ -14,18 +14,16 @@ INDENT = " "
 PATH_SEPARATOR = " › "
 
 
-class TreeIterator(ModelChoiceIterator):
-    """The choices of a term field: the empty choice, when the field has
-    one, then the terms of its queryset in tree order, each label
-    indented by the term's depth."""
-
-    def __iter__(self) -> Any:
-        if self.field.empty_label is not None:
-            yield ("", self.field.empty_label)
-        for term, depth in tree_order(self.queryset):
-            yield (ModelChoiceIteratorValue(self.field.prepare_value(term),
-                                            term),
-                   INDENT * depth + self.field.label_from_instance(term))
+def searchable(widget: forms.Widget | None = None) -> forms.Widget:
+    """Return WIDGET (a new ``Select`` when None) with
+    ``searchable-choice`` appended to its ``data-controller``
+    attribute."""
+    target = forms.Select() if widget is None else widget
+    controllers = (target.attrs.get("data-controller") or "").split()
+    if "searchable-choice" not in controllers:
+        controllers.append("searchable-choice")
+        target.attrs["data-controller"] = " ".join(controllers)
+    return target
 
 
 class PathTreeIterator(ModelChoiceIterator):
@@ -53,12 +51,14 @@ class PathTreeIterator(ModelChoiceIterator):
 
 class TermChoiceField(forms.ModelChoiceField):
     """A choice of one term by its key, offered in tree order by its
-    label in the active language."""
+    path of labels in the active language, marked as a searchable
+    choice."""
 
-    iterator = TreeIterator
+    iterator = PathTreeIterator
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(to_field_name="key", **kwargs)
+        searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
         return obj.shown_label

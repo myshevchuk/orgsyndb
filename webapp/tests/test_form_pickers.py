@@ -14,17 +14,18 @@ from inventory.models import Batch, DeliveryNote, Item, Vessel
 from registry.models import Substance
 from vocabulary.models import ChemicalClass
 
-from . import (Element, context_form, field_value, make_batch, make_class,
-               make_item, make_substance, make_task, make_vessel, page,
-               task_url)
+from . import (Element, context_form, edit_data, field_value, make_batch,
+               make_class, make_item, make_substance, make_task, make_vessel,
+               page, task_form_data, task_url)
 from .collection_support import accept
 from .inventory_support import (LIST, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN,
                                 OPEN_DELIVERIES, TODAY, FormCase, batch_data,
                                 batch_url, fresh, item_data, item_url,
-                                note_data, snapshot, vessel_url)
+                                note_data, shares, snapshot, vessel_url)
+from .journal_support import NEW_NOTEBOOK, make_notebook, notebook_url
 from .planning_support import NEW_TASK
 from .registry_support import (NEW_SUBSTANCE, REGISTRY, build_registry,
-                               substance_url)
+                               substance_url, term_url)
 from .task_support import StepCase, steps_of
 from .test_inventory_dialogs import CONTROLS, HTMX
 from .test_registry_forms import substance_data
@@ -93,6 +94,8 @@ class SearchableChoiceMarkupTests(FormCase):
         self.stocked_item = self.item("CH-0012", size="10")
         self.made = self.batch("CH-0012", number="KL0412")
         self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
+        self.notebook = make_notebook("KL-1", self.kl)
+        self.source_vessel = self.vessel("CH-0012", "g", "2")
 
     def test_pages_with_searchable_choice_forms_load_tom_select(self) -> None:
         """Scenario: Tom Select kept with its licence (pages with forms)."""
@@ -152,9 +155,9 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_BATCH, ("substance",), ("source", "unit")),
             (NEW_TASK, ("substance",), ("priority",)),
             (task_url(self.task, "edit"), ("substance",), ("priority",)),
-            (NEW_SUBSTANCE, ("chemical_classes",), ("group",)),
+            (NEW_SUBSTANCE, ("chemical_classes", "group"), ()),
             (substance_url(self.cinnamic.key, "edit"),
-             ("chemical_classes",), ("group",)),
+             ("chemical_classes", "group"), ()),
             (item_url(self.stocked_item, "edit"), (), ("status",)),
             (batch_url(self.made, "edit"), (), ("yield_unit",)),
             (batch_url(self.made, "vessels/new"), (), ("unit",)),
@@ -195,6 +198,81 @@ class SearchableChoiceMarkupTests(FormCase):
         self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
                              fetch_redirect_response=False)
         self.assertEqual(note.lines.get().item_id, item.pk)
+
+    def assert_empty_option(self, root: Element, name: str,
+                            label: str) -> None:
+        """Assert that select NAME exists and starts with value '' and
+        LABEL."""
+        select = root.find("select", name=name)
+        self.assertIsNotNone(select, f"missing select {name}")
+        options = select.find_all("option")
+        self.assertTrue(options, f"{name} has no options")
+        self.assertEqual(options[0].get("value"), "", f"{name} first value")
+        self.assertEqual(options[0].text(), label, f"{name} empty label")
+
+    def test_every_choice_among_records_searchable(self) -> None:
+        """Scenario: Every choice among records searchable."""
+        cases = (
+            (NEW_TASK, ("substance", "assignee", "sequence"), ("priority",)),
+            (task_url(self.task, "edit"),
+             ("substance", "assignee", "sequence"), ("priority",)),
+            (NEW_NOTEBOOK, ("user",), ()),
+            (notebook_url(self.notebook.code, "edit"), ("user",), ()),
+            (NEW_SUBSTANCE, ("chemical_classes", "group"), ()),
+            (substance_url(self.cinnamic.key, "edit"),
+             ("chemical_classes", "group"), ()),
+            (term_url("chemical-classes", "new"), ("parent",), ()),
+            (term_url("chemical-classes", "carboxylic-acids", "edit"),
+             ("parent",), ()),
+            (term_url("groups", "new"), ("parent",), ()),
+            (term_url("projects", "new"), ("parent",), ()),
+            (NEW_BATCH, ("substance",), ("source", "unit")),
+            (item_url(self.stocked_item, "fill"), ("vessel",), ()),
+            (item_url(self.stocked_item, "correct"), ("batch",), ()),
+            (item_url(self.stocked_item, "edit"), (), ("status",)),
+            (item_url(self.stocked_item, "consumption"), (), ("quarter",)),
+            (vessel_url(self.source_vessel, "withdraw"), ("step",), ()),
+            (vessel_url(self.source_vessel, "transfer"), ("target",), ()),
+        )
+        for url, searchable, native in cases:
+            for headers in ({}, HTMX):
+                with self.subTest(url=url, dialog=bool(headers)):
+                    root = page(self.client.get(url, **headers))
+                    for name in searchable:
+                        self.assert_marked(root, name, True)
+                    for name in native:
+                        self.assert_marked(root, name, False)
+
+    def test_labelled_empty_options_on_record_choices(self) -> None:
+        """Requirement: Searchable choices (labelled empty options stay
+        first with value '')."""
+        cases = (
+            (NEW_TASK, "assignee", "–"),
+            (NEW_TASK, "sequence", "–"),
+            (task_url(self.task, "edit"), "assignee", "–"),
+            (task_url(self.task, "edit"), "sequence", "–"),
+            (NEW_NOTEBOOK, "user", "–"),
+            (notebook_url(self.notebook.code, "edit"), "user", "–"),
+            (NEW_SUBSTANCE, "group", "–"),
+            (substance_url(self.cinnamic.key, "edit"), "group", "–"),
+            (term_url("chemical-classes", "new"), "parent", "–"),
+            (term_url("chemical-classes", "carboxylic-acids", "edit"),
+             "parent", "–"),
+            (item_url(self.stocked_item, "fill"), "vessel", "–"),
+            (item_url(self.stocked_item, "correct"), "batch", "unbekannt · 5"),
+            (vessel_url(self.source_vessel, "withdraw"), "step", "–"),
+            (vessel_url(self.source_vessel, "transfer"), "target", "–"),
+        )
+        for url, name, label in cases:
+            with self.subTest(url=url, field=name):
+                root = page(self.client.get(url))
+                self.assert_empty_option(root, name, label)
+
+        accept(language="en")
+        with self.subTest(language="en", field="batch"):
+            root = page(self.client.get(
+                item_url(self.stocked_item, "correct")))
+            self.assert_empty_option(root, "batch", "unknown · 5")
 
 
 class SubstanceChoiceTests(FormCase):
@@ -480,3 +558,84 @@ class AmountFieldsTests(FormCase):
                     after = nodes[nodes.index(amount_ctrl) + 1:]
                     texts = [n.text() for n in after]
                     self.assertIn(label, texts)
+
+
+class OptionalRecordChoicePostTests(StepCase):
+    """Posting forms with an empty value for an optional record choice
+    still saves as before."""
+
+    def test_new_task_with_empty_optional_choices_saves(self) -> None:
+        done = self.create(substance="cinnamic-acid", assignee="",
+                           sequence="")
+        task = self.only_task()
+        self.assertRedirects(done, task_url(task),
+                             fetch_redirect_response=False)
+        self.assertIsNone(task.assignee)
+        self.assertIsNone(task.sequence)
+
+    def test_edit_task_with_empty_optional_choices_clears_them(self) -> None:
+        task = self.follow(assignee=str(self.ae.pk))
+        self.assertEqual(task.assignee, self.ae)
+        self.assertIsNotNone(task.sequence)
+        done = self.change(task, assignee="", sequence="")
+        self.assertRedirects(done, task_url(task),
+                             fetch_redirect_response=False)
+        saved = fresh(task)
+        self.assertIsNone(saved.assignee)
+        self.assertIsNone(saved.sequence)
+
+    def test_new_term_with_empty_parent_saves(self) -> None:
+        done = self.client.post(term_url("chemical-classes", "new"), {
+            "key": "fresh-class", "label": "Fresh", "label_de": "Frisch",
+            "parent": "",
+        })
+        self.assertRedirects(done, term_url("chemical-classes"),
+                             fetch_redirect_response=False)
+        self.assertIsNone(
+            ChemicalClass.objects.get(key="fresh-class").parent)
+
+    def test_edit_term_with_empty_parent_clears_parent(self) -> None:
+        self.assertIsNotNone(
+            ChemicalClass.objects.get(key="carboxylic-acids").parent)
+        done = self.client.post(
+            term_url("chemical-classes", "carboxylic-acids", "edit"), {
+                "label": "Carboxylic acids", "label_de": "Carbonsäuren",
+                "parent": "",
+            })
+        self.assertRedirects(done, term_url("chemical-classes"),
+                             fetch_redirect_response=False)
+        self.assertIsNone(
+            ChemicalClass.objects.get(key="carboxylic-acids").parent)
+
+    def test_new_item_with_empty_batch_saves_unknown_share(self) -> None:
+        done = self.client.post(NEW_ITEM, item_data(size="25", batch=""))
+        item = Item.objects.order_by("-pk").first()
+        self.assertRedirects(done, item_url(item),
+                             fetch_redirect_response=False)
+        self.assertEqual(shares(item), {None: 12})
+
+    def test_item_correction_with_empty_batch_corrects_unknown_share(
+            self) -> None:
+        item = make_item(self.kl, "CH-0012", size="10", quantity=5)
+        done = self.client.post(item_url(item, "correct"), {
+            "count": "2", "batch": "", "date": TODAY.isoformat(),
+            "note": "gezählt",
+        })
+        self.assertRedirects(done, item_url(item),
+                             fetch_redirect_response=False)
+        self.assertEqual(shares(item), {None: 2})
+
+    def test_vessel_transfer_with_empty_target_creates_new_vessel(
+            self) -> None:
+        vessel = make_vessel(self.kl, article="CH-0012", unit="g",
+                             amount="2", flask=True)
+        done = self.client.post(vessel_url(vessel, "transfer"), {
+            "amount": "0.5", "target": "", "location": "Regal 2",
+            "date": TODAY.isoformat(), "note": "",
+        })
+        self.assertRedirects(done, vessel_url(vessel),
+                             fetch_redirect_response=False)
+        self.assertEqual(fresh(vessel).amount, Decimal("1500"))
+        created = vessel.batch.vessels.get(flask=False)
+        self.assertEqual((created.location, created.amount),
+                         ("Regal 2", Decimal("500")))

@@ -780,6 +780,15 @@
       };
       this._ts.wrapper.addEventListener(
         "keydown", this._onWrapperKeydown, true);
+      this._syncValidity();
+      this._onInvalid = () => this._syncValidity();
+      this._onNativeChange = () => this._syncValidity();
+      // Browser validation focuses the hidden native select; hand that
+      // focus to the visible combobox.
+      this._onNativeFocus = () => this._ts && this._ts.focus();
+      this.element.addEventListener("invalid", this._onInvalid);
+      this.element.addEventListener("change", this._onNativeChange);
+      this.element.addEventListener("focus", this._onNativeFocus);
       this._onOptionsChanged = () => this._syncOptions();
       this.element.addEventListener(
         "lab:options-changed", this._onOptionsChanged);
@@ -799,6 +808,14 @@
           "lab:options-changed", this._onOptionsChanged);
         this._onOptionsChanged = null;
       }
+      if (this._onInvalid) {
+        this.element.removeEventListener("invalid", this._onInvalid);
+        this.element.removeEventListener("change", this._onNativeChange);
+        this.element.removeEventListener("focus", this._onNativeFocus);
+        this._onInvalid = null;
+        this._onNativeChange = null;
+        this._onNativeFocus = null;
+      }
       if (this._ts) {
         if (this._onWrapperKeydown && this._ts.wrapper) {
           this._ts.wrapper.removeEventListener(
@@ -809,6 +826,24 @@
       }
       this._onWrapperKeydown = null;
       this._onReposition = null;
+    }
+
+    // Carry the native field's error description and invalid state to
+    // the visible combobox, which is what keyboard and screen-reader
+    // users focus.
+    _syncValidity() {
+      const input = this._ts && this._ts.control_input;
+      if (!input) return;
+      for (const name of ["aria-describedby", "aria-invalid"]) {
+        const value = this.element.getAttribute(name);
+        if (value === null) input.removeAttribute(name);
+        else input.setAttribute(name, value);
+      }
+      if (this.element.validity && !this.element.validity.valid) {
+        input.setAttribute("aria-invalid", "true");
+      } else if (this.element.getAttribute("aria-invalid") === null) {
+        input.removeAttribute("aria-invalid");
+      }
     }
 
     _openDropdown() {

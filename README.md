@@ -1971,7 +1971,13 @@ access-token and admin forms use full pages.
 Fields that are always required carry `*`, with `* Pflichtfeld`
 (`* Required field`) in the footer. If the lab refuses a save, the form
 stays open. A summary above the fields lists the errors and links each
-field error to its field. To close without saving, choose **Abbrechen**
+field error to its field. With JavaScript, every drop-down choice among
+records, such as substances, items, batches, vessels, task steps,
+accounts, synthesis sequences and vocabulary terms, is a searchable
+list: type any part of an entry to filter it. Choices among a few fixed
+values, such as a unit or a priority, stay plain drop-downs. An optional
+choice's empty entry, such as `–` or `unbekannt`, can be chosen again.
+To close without saving, choose **Abbrechen**
 (**Cancel**) or the close button, or press Escape. If focus is in an
 open searchable list, the first Escape closes the list and keeps the
 dialog open. If you have changed the form, the dialog asks you to choose

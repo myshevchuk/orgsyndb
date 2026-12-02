@@ -130,6 +130,13 @@
   padding: 0.3rem 0.5rem;
   width: 100%;
 }
+.lab-field :is(input:not([type="checkbox"], [type="file"]), select:not([multiple])) {
+  min-height: calc(1.55em + 0.6rem + 2px);
+}
+.lab-field select:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
 .lab-field--error :is(input, select, textarea) { border-color: var(--focus); }
 .lab-field-group {
   display: grid;
@@ -162,42 +169,68 @@
 }
 .lab-field--error .lab-input-unit__unit { border-color: var(--focus); }
 
-/* Searchable choices (Tom Select), styled with the site's tokens. */
+/* Searchable choices (Tom Select), styled with the site's tokens to
+   match .lab-field text inputs in height, type, border and focus ring. */
 .ts-wrapper {
+  --ts-pr-min: 0.5rem;
   font: inherit;
   color: var(--fg);
 }
-.ts-control,
-.ts-wrapper.full .ts-control,
-.ts-wrapper.single.input-active .ts-control {
+.ts-wrapper .ts-control {
+  align-items: center;
+  min-height: calc(1.55em + 0.6rem + 2px);
   padding: 0.3rem 0.5rem;
+  font: inherit;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--muted);
   border-radius: 0.25rem;
   box-shadow: none;
-  min-height: 2rem;
 }
-.ts-wrapper.focus .ts-control {
-  border-color: var(--focus);
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+.ts-wrapper.full .ts-control,
+.ts-wrapper.single.input-active .ts-control {
+  background: var(--bg);
+}
+.ts-wrapper.multi.has-items .ts-control {
+  padding: 0.3rem 0.5rem;
+}
+.ts-wrapper.focus .ts-control,
+.ts-wrapper.dropdown-active .ts-control {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
   box-shadow: none;
 }
-.lab-field--error .ts-control { border-color: var(--focus); }
+.lab-field--error .ts-wrapper .ts-control { border-color: var(--focus); }
 .ts-wrapper.disabled .ts-control {
   background: var(--surface);
   color: var(--muted);
 }
-.ts-control > input { color: var(--fg); font: inherit; }
-.ts-control > input::placeholder { color: var(--muted); }
+.ts-wrapper .ts-control > input {
+  flex: 1 1 4rem;
+  width: auto;
+  min-width: 4rem;
+  padding: 0;
+  color: var(--fg);
+  font: inherit;
+  border: 0;
+}
+.ts-wrapper .ts-control > input::placeholder { color: var(--muted); }
+.ts-wrapper.single .ts-control { flex-wrap: nowrap; }
+.ts-wrapper.single .ts-control > .item {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ts-wrapper.multi .ts-control { gap: var(--space-1); }
 .ts-wrapper.multi .ts-control > .item {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   margin: 0;
-  padding: 0.1rem 0.4rem;
+  padding: 0.05rem 0 0.05rem 0.4rem;
+  font-size: 0.875em;
+  line-height: 1.3;
   color: var(--fg);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -208,15 +241,28 @@
   background: var(--surface);
   border-color: var(--link);
 }
+.ts-wrapper.multi.disabled .ts-control > .item,
+.ts-wrapper.multi.disabled .ts-control > .item.active {
+  color: var(--muted);
+  background: var(--surface);
+  border-color: var(--border);
+}
 .ts-wrapper.multi .ts-control > .item .remove {
-  padding: 0 0.2rem;
+  padding: 0 0.25rem;
   margin-left: var(--space-1);
   color: var(--muted);
   border-left: 1px solid var(--border);
   cursor: pointer;
 }
-.ts-wrapper.multi .ts-control > .item .remove:hover { color: var(--fg); }
+.ts-wrapper.multi .ts-control > .item.active .remove {
+  border-left-color: var(--border);
+}
+.ts-wrapper.multi .ts-control > .item .remove:hover {
+  color: var(--fg);
+  background: transparent;
+}
 .ts-dropdown {
+  font: inherit;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--border);

@@ -16,6 +16,7 @@ from registry.forms import SubstanceKeyField
 from tasks.closing import CLOSED
 from tasks.models import Task
 from tasks.steps import StepChange
+from vocabulary.forms import searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
@@ -23,7 +24,11 @@ NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 
 class AssigneeField(forms.ModelChoiceField):
     """A choice among every account, each shown as its initials and
-    display name."""
+    display name, marked as a searchable choice."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
         return f"{obj.initials} – {obj.display_name}"
@@ -31,7 +36,11 @@ class AssigneeField(forms.ModelChoiceField):
 
 class SequenceField(forms.ModelChoiceField):
     """A choice of a sequence by its key, each shown as its ID and its
-    title in the active language."""
+    title in the active language, marked as a searchable choice."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
         title = obj.title_de if get_language() == "de" and obj.title_de \

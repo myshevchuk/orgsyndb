@@ -25,6 +25,7 @@ from inventory.models import (FACTOR, Batch, BatchStock, DeliveryNote, Item,
 from journal.entries import entry_for, named
 from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
+from vocabulary.forms import searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
@@ -500,7 +501,8 @@ class FillForm(forms.Form):
     date = forms.DateField(label=_("Date"), widget=DATE,
                            validators=[not_in_future])
     vessel = forms.ModelChoiceField(queryset=Vessel.objects.none(),
-                                    label=_("Vessel"), empty_label="–")
+                                    label=_("Vessel"), empty_label="–",
+                                    widget=searchable())
     amount = decimal_field(_("Amount taken"), required=False,
                            help_text=_("In the unit of the vessel; left "
                                        "empty, the proposed amount is "
@@ -541,7 +543,8 @@ class CorrectionForm(forms.Form):
 
     count = forms.IntegerField(label=_("Count"), min_value=0, widget=NUMERIC)
     batch = forms.ModelChoiceField(
-        queryset=Batch.objects.none(), required=False, label=_("Batch"))
+        queryset=Batch.objects.none(), required=False, label=_("Batch"),
+        widget=searchable())
     date = forms.DateField(label=_("Date"), widget=DATE,
                            validators=[not_in_future])
     note = forms.CharField(label=pgettext_lazy("inventory", "Note"),
@@ -831,7 +834,7 @@ class NewVesselForm(forms.Form):
 class StepField(forms.ModelChoiceField):
     """A choice among the steps of the tasks that are planned or
     running, each shown as its task's number and product and the step's
-    label (``TaskStep.label``)."""
+    label (``TaskStep.label``), marked as a searchable choice."""
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(
@@ -841,6 +844,7 @@ class StepField(forms.ModelChoiceField):
                     "task__substance", "entry__procedure").order_by(
                         "task_id", "position"),
             **kwargs)
+        searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
         task = obj.task
@@ -869,7 +873,7 @@ class TransferForm(forms.Form):
     amount = decimal_field(_("Amount"))
     target = forms.ModelChoiceField(
         queryset=Vessel.objects.none(), required=False,
-        label=_("Target vessel"), empty_label="–")
+        label=_("Target vessel"), empty_label="–", widget=searchable())
     location = forms.CharField(
         label=_("Location of a new vessel"), max_length=100,
         required=False, widget=LOCATION)
