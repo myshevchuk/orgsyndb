@@ -26,8 +26,8 @@ from simple_history.admin import SimpleHistoryAdmin
 from inventory import bookings
 from inventory.forms import number_holder
 from inventory.models import (Article, ArticleCategory, Batch, DeliveryLine,
-                              DeliveryNote, Item, Movement, Vessel,
-                              VesselMovement)
+                              DeliveryNote, Item, Movement, Recipient,
+                              Supplier, Vessel, VesselMovement)
 
 
 def deletable(record: Item | Vessel | Batch) -> bool:
@@ -122,10 +122,10 @@ class OpeningOnlyAdmin(RecordAdmin):
                     pk__in=[record.pk for record in records]))
 
 
-@admin.register(ArticleCategory)
-class ArticleCategoryAdmin(SimpleHistoryAdmin):
-    """The article categories, whose key is read-only once the category
-    exists. A category named by an article cannot be deleted."""
+@admin.register(ArticleCategory, Recipient, Supplier)
+class FlatTermAdmin(SimpleHistoryAdmin):
+    """Flat inventory vocabularies, whose key is read-only once the term
+    exists. A term named by a record cannot be deleted."""
 
     list_display = ("key", "label", "label_de")
     search_fields = ("key", "label", "label_de")
@@ -136,6 +136,16 @@ class ArticleCategoryAdmin(SimpleHistoryAdmin):
         """Show the key read-only on the change page of OBJ."""
         fixed = tuple(super().get_readonly_fields(request, obj))
         return fixed if obj is None else ("key", *fixed)
+
+    def get_deleted_objects(self, objs: Any, request: HttpRequest
+                            ) -> tuple[Any, ...]:
+        """Return what deleting OBJS deletes, showing protected records
+        even when their own admins forbid deletion."""
+        deleted, counts, needed, protected = super().get_deleted_objects(
+            objs, request)
+        if protected:
+            needed = needed & {self.model._meta.verbose_name}
+        return deleted, counts, needed, protected
 
 
 @admin.register(Article)
@@ -254,9 +264,9 @@ class BatchAdmin(OpeningOnlyAdmin):
     list_display = ("__str__", "substance", "source", "number", "supplier",
                     "supplier_batch", "date")
     list_filter = ("source",)
-    list_select_related = ("substance",)
-    search_fields = ("number", "supplier", "supplier_batch",
-                     "substance__key", "substance__name",
+    list_select_related = ("substance", "supplier")
+    search_fields = ("number", "supplier__label", "supplier__label_de",
+                     "supplier_batch", "substance__key", "substance__name",
                      "substance__name_de",
                      "substance__article__article_number")
     readonly_fields = ("substance", "source", "task_step", "yield_amount",
@@ -276,10 +286,11 @@ class BatchAdmin(OpeningOnlyAdmin):
 class VesselAdmin(OpeningOnlyAdmin):
     list_display = ("__str__", "batch", "unit", "amount", "flask",
                     "location")
-    list_select_related = ("batch__substance",)
+    list_select_related = ("batch__substance", "batch__supplier")
     search_fields = ("batch__number", "batch__supplier_batch",
-                     "batch__supplier", "batch__substance__key",
-                     "batch__substance__name", "batch__substance__name_de",
+                     "batch__supplier__label", "batch__supplier__label_de",
+                     "batch__substance__key", "batch__substance__name",
+                     "batch__substance__name_de",
                      "batch__substance__article__article_number")
     readonly_fields = ("batch", "unit", "amount", "flask")
 
@@ -305,7 +316,8 @@ class DeliveryNoteAdmin(RecordAdmin):
     list_display = ("__str__", "date", "recipient", "historical",
                     "reversed", "created_by")
     list_filter = ("historical", "reversed")
-    search_fields = ("number", "recipient",
+    list_select_related = ("recipient", "created_by")
+    search_fields = ("number", "recipient__label", "recipient__label_de",
                      "lines__item__article__article_number",
                      "lines__item__article__substance__name")
     readonly_fields = ("date", "historical", "reversed", "reversal_note",

@@ -209,3 +209,9 @@ msgstr "angezeigt"
 
 msgid "Article categories"
 msgstr "Artikelkategorien"
+
+msgid "Recipients"
+msgstr "Empfänger"
+
+msgid "Suppliers"
+msgstr "Lieferanten"

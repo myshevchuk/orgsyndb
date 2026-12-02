@@ -4,7 +4,7 @@
 from datetime import date
 from typing import Any
 
-from . import Element, berlin, make_task, ticking
+from . import Element, berlin, make_recipient, make_task, ticking
 from .planning_support import PlanningCase
 from .widget_support import tile_value, tiles, widget
 
@@ -72,13 +72,14 @@ class OverviewCase(PlanningCase):
         from inventory.models import Movement
         zimt = self.item("CH-0012", "(E)-Zimtsäure", quantity=40)
         aspirin = self.item("CH-0010", "Aspirin", quantity=40)
-        self.deliver(zimt, 3, date(2026, 3, 2), recipient="AK Weber",
+        weber = make_recipient("weber", "AK Weber")
+        self.deliver(zimt, 3, date(2026, 3, 2), recipient=weber,
                      number="LS-1")
         self.deliver(aspirin, 2, date(2026, 10, 1), number="LS-2")
         self.deliver(zimt, 4, date(2025, 6, 1), number="LS-0")
         self.deliver(zimt, 5, date(2025, 12, 1), number="LS-00")
         note = self.deliver(aspirin, 6, date(2026, 10, 2), number="LS-3",
-                            recipient="AK Weber")
+                            recipient=weber)
         reverse(self.kl, Movement.objects.get(delivery_note=note,
                                               kind="delivery"),
                 note="Falsch gebucht")

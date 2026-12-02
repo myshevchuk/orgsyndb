@@ -481,7 +481,7 @@ class VesselEditFormTests(VesselFormCase):
     def test_opening_date_entered_and_cleared(self) -> None:
         """Scenario: Opening date entered and cleared."""
         bought = make_vessel(
-            self.kl, article="CH-0012", source="bought", supplier="Sigma",
+            self.kl, article="CH-0012", source="bought", supplier="sigma",
             location="Alt", note="alt")
         url = vessel_url(bought, "edit")
         with ticking(berlin(2026, 11, 24, 8)):
@@ -615,10 +615,10 @@ class VesselOpenedDisplayTests(FormCase):
         super().setUp()
         self.made = make_vessel(self.kl, article="CH-0012", number="B-MADE")
         self.sealed = make_vessel(
-            self.kl, article="CH-0012", source="bought", supplier="Sigma",
+            self.kl, article="CH-0012", source="bought", supplier="sigma",
             supplier_batch="B-SEALED")
         self.opened = make_vessel(
-            self.kl, article="CH-0012", source="bought", supplier="Sigma",
+            self.kl, article="CH-0012", source="bought", supplier="sigma",
             supplier_batch="B-OPEN")
         item = make_item(self.kl, "CH-0012", size="10", unit="umol",
                          quantity=0)

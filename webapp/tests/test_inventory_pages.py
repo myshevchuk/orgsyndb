@@ -8,7 +8,8 @@ from decimal import Decimal
 from inventory.bookings import (book_note, correct, correct_vessel, reverse,
                                 reverse_historical, transfer, withdraw)
 
-from . import make_batch, make_category, make_task, make_vessel, page, past
+from . import (make_batch, make_category, make_recipient, make_task,
+               make_vessel, page, past)
 from .collection_support import accept
 from .inventory_support import (MICRO, InventoryCase, batch_url,
                                 delivery_line, has_amount, has_number,
@@ -178,7 +179,7 @@ class LedgerTests(PageCase):
     def test_a_row_shows_the_booking(self) -> None:
         item = self.item("CH-0012", quantity=10)
         self.deliver(item, 2, date(2026, 10, 15), number="LS-9",
-                     recipient="Produktion", note="Eilig", user=self.ae)
+                     recipient="production", note="Eilig", user=self.ae)
         _, row = ledger(self.show(item_url(item)))[0]
         text = row.text()
         for expected in ("15.10.2026", "AE", "LS-9", "Produktion", "Eilig"):
@@ -302,7 +303,7 @@ class VesselPageTests(PageCase):
     def test_the_substance_the_source_and_the_kind(self) -> None:
         self.item("CH-0012")
         commercial = self.vessel("acetophenone", "mg", "5", source="bought",
-                                 supplier="Sigma")
+                                 supplier="sigma")
         root = self.show(vessel_url(commercial))
         self.assertIn("/lab/registry/substances/acetophenone/",
                       [a.get("href") for a in root.find_all("a")])
@@ -452,7 +453,7 @@ class BatchPageTests(PageCase):
 
     def test_a_bought_batch(self) -> None:
         batch = make_batch(
-            self.kl, "acetophenone", source="bought", supplier="Sigma",
+            self.kl, "acetophenone", source="bought", supplier="sigma",
             supplier_article_number="C80857", supplier_batch="MKCK1234",
             date=date(2026, 11, 2))
         root = self.show(batch_url(batch))
@@ -621,7 +622,8 @@ class NotePageTests(PageCase):
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=9)
         note = book_note(self.kl, date=date(2026, 10, 15), number="LS-9",
-                         recipient="Produktion", note="Eilig",
+                         recipient=make_recipient("production", "Produktion"),
+                         note="Eilig",
                          lines=[delivery_line(first, 2),
                                 delivery_line(second, 3)])
         root = self.show(note_url(note))
@@ -694,7 +696,8 @@ class OpenDeliveryItemPageTests(PageCase):
         own use)."""
         item = self.item("CH-0012", quantity=10)
         open_ = self.open_delivery(item, 2, date(2026, 10, 28),
-                                   recipient="AK Weber")
+                                   recipient=make_recipient("weber",
+                                                            "AK Weber"))
         own = self.own_use(item, 1, date(2026, 10, 29))
         self.client.force_login(self.kl)
         root = self.show(item_url(item))
@@ -717,7 +720,8 @@ class OpenDeliveryItemPageTests(PageCase):
         accept(language="en")
         item = self.item("CH-0012", quantity=10)
         open_ = self.open_delivery(item, 2, date(2026, 10, 28),
-                                   recipient="AK Weber")
+                                   recipient=make_recipient("weber",
+                                                            "AK Weber"))
         own = self.own_use(item, 1, date(2026, 10, 29))
         self.client.force_login(self.kl)
         root = self.show(item_url(item))
@@ -741,12 +745,14 @@ class OpenDeliveryItemPageTests(PageCase):
     def test_a_note_s_recipient_edit_shows_on_its_deliveries(self) -> None:
         """Scenario: A delivery takes its note's recipient (the ledger)."""
         item = self.item("CH-0012", quantity=10)
+        weber = make_recipient("weber", "AK Weber")
+        make_recipient("weber-schulz", "AK Weber-Schulz")
         movement = self.open_delivery(item, 2, date(2026, 10, 28),
-                                      recipient="AK Weber")
+                                      recipient=weber)
         note = self.collect([movement], date(2026, 10, 30), number="LS-W")
         self.client.force_login(self.kl)
         self.client.post(note_url(note, "edit"), {
-            "number": "LS-W", "recipient": "AK Weber-Schulz", "note": ""})
+            "number": "LS-W", "recipient": "weber-schulz", "note": ""})
         (row,) = [row for kind, row in ledger(self.show(item_url(item)))
                   if kind == "delivery"]
         self.assertIn("AK Weber-Schulz", row.text())
@@ -755,7 +761,7 @@ class OpenDeliveryItemPageTests(PageCase):
         item = self.item("CH-0012", quantity=10)
         movement = self.open_delivery(item, 2, date(2026, 10, 28))
         self.collect([movement], date(2026, 10, 30), number="LS-W",
-                     recipient="Produktion")
+                     recipient="production")
         (row,) = [row for kind, row in ledger(self.show(item_url(item)))
                   if kind == "delivery"]
         self.assertIn("LS-W", row.text())

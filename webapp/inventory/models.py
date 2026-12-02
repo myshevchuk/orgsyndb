@@ -81,6 +81,27 @@ class ArticleCategory(BaseTerm):
         verbose_name_plural = _("article categories")
 
 
+class Recipient(BaseTerm):
+    """A recipient of delivered end products, such as a research group
+    or production."""
+
+    history = RecordedHistory()
+
+    class Meta(BaseTerm.Meta):
+        verbose_name = _("recipient")
+        verbose_name_plural = _("recipients")
+
+
+class Supplier(BaseTerm):
+    """A supplier of bought batches, such as a chemical vendor."""
+
+    history = RecordedHistory()
+
+    class Meta(BaseTerm.Meta):
+        verbose_name = _("supplier")
+        verbose_name_plural = _("suppliers")
+
+
 class Article(LockedWrites, models.Model):
     """An article: one substance of the registry as the lab delivers it,
     in one or more container sizes, its items.
@@ -262,8 +283,9 @@ class DeliveryNote(models.Model):
     number = models.CharField(_("Number"), max_length=30, unique=True,
                               null=True, blank=True)
     date = models.DateField(_("Date"))
-    recipient = models.CharField(_("Recipient"), max_length=100,
-                                 blank=True)
+    recipient = models.ForeignKey(
+        Recipient, verbose_name=_("Recipient"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="delivery_notes")
     note = models.TextField(pgettext_lazy("inventory", "Note"), blank=True)
     historical = models.BooleanField(_("Entered later"), default=False)
     reversed = models.BooleanField(_("Reversed"), default=False)
@@ -365,7 +387,9 @@ class Batch(models.Model):
         _("Yield"), max_digits=18, decimal_places=6, null=True, blank=True)
     yield_unit = models.CharField(_("Unit"), max_length=4,
                                   choices=Unit.choices, blank=True)
-    supplier = models.CharField(_("Supplier"), max_length=100, blank=True)
+    supplier = models.ForeignKey(
+        Supplier, verbose_name=_("Supplier"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="batches")
     supplier_article_number = models.CharField(
         _("Supplier's article no."), max_length=50, blank=True)
     supplier_batch = models.CharField(_("Supplier's batch"), max_length=50,
@@ -436,8 +460,8 @@ class Batch(models.Model):
         """The source as the active language names it, followed by the
         supplier when there is one, as ``gekauft · Sigma``."""
         shown_source = str(Source(self.source).label)
-        return f"{shown_source} · {self.supplier}" if self.supplier \
-            else shown_source
+        return f"{shown_source} · {self.supplier.shown_label}" \
+            if self.supplier else shown_source
 
     @property
     def shown_yield(self) -> Decimal | None:
@@ -707,7 +731,9 @@ class Movement(models.Model):
         DeliveryNote, verbose_name=_("delivery note"),
         on_delete=models.PROTECT, null=True, blank=True,
         related_name="movements")
-    recipient = models.CharField(_("Recipient"), max_length=100, blank=True)
+    recipient = models.ForeignKey(
+        Recipient, verbose_name=_("Recipient"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="deliveries")
     own_use = models.BooleanField(_("Own use"), default=False)
     vessel_movement = models.OneToOneField(
         VesselMovement, verbose_name=_("vessel movement"),
@@ -725,7 +751,7 @@ class Movement(models.Model):
             models.CheckConstraint(
                 condition=Q(own_use=False) | Q(
                     kind="delivery", delivery_note__isnull=True,
-                    recipient=""),
+                    recipient__isnull=True),
                 name="inventory_movement_own_use_delivery"),
         ]
 
@@ -738,10 +764,10 @@ class Movement(models.Model):
         return self.kind in (self.Kind.DELIVERY, self.Kind.FILLING)
 
     @property
-    def delivery_recipient(self) -> str:
-        """Return the named note's recipient or the stored text.
+    def delivery_recipient(self) -> Recipient | None:
+        """Return the named note's recipient or the movement's own.
 
-        A delivery for own use has empty recipient text.
+        A delivery for own use has no recipient.
         """
         if self.delivery_note_id is not None:
             return self.delivery_note.recipient

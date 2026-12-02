@@ -10,7 +10,8 @@ from django.test.utils import CaptureQueriesContext
 from inventory.bookings import book_note, enter_consumption, transfer, withdraw
 from tasks.models import TaskStep
 
-from . import make_batch, make_task, make_user, make_vessel, task_url
+from . import (make_batch, make_recipient, make_task, make_user, make_vessel,
+               task_url)
 from .inventory_support import (DELIVERIES, LIST, InventoryCase, delivery_line,
                                 item_url, vessel_url)
 
@@ -23,7 +24,7 @@ class ReadPathQueryCountTests(InventoryCase):
         item = self.item(number, quantity=4, compartment="F1", box="B1")
         enter_consumption(self.kl, item, year=2025, quarter=1, count=4)
         book_note(self.kl, number=f"LS-{number}", date=day,
-                  recipient="AK Meyer",
+                  recipient=make_recipient("meyer", "AK Meyer"),
                   lines=[delivery_line(item, 2)])
         make_vessel(self.kl, article=number)
         make_task(self.kl, substance=number)
@@ -61,12 +62,14 @@ class ReadPathQueryCountTests(InventoryCase):
     def test_note_list_constant_query_count(self) -> None:
         items = [self.item(number, quantity=10) for number in ARTICLES]
         book_note(self.kl, number="LS-1", date=date(2026, 2, 1),
-                  recipient="AK A", lines=[delivery_line(items[0], 1)])
+                  recipient=make_recipient("ak-a", "AK A"),
+                  lines=[delivery_line(items[0], 1)])
         one = self._query_count(DELIVERIES)
 
         for index, item in enumerate(items[1:], start=2):
             book_note(self.kl, number=f"LS-{index}",
-                      date=date(2026, 2, index), recipient=f"AK {index}",
+                      date=date(2026, 2, index),
+                      recipient=make_recipient(f"ak-{index}", f"AK {index}"),
                       lines=[delivery_line(item, 1)])
         four = self._query_count(DELIVERIES)
         self.assertEqual(four, one)

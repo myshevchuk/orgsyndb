@@ -109,7 +109,7 @@ class DetailsOfABatchTests(BatchDetailsCase):
 
     def test_a_bought_batch_names_no_journal_entry(self) -> None:
         batch = make_batch(self.kl, "CH-0012", source="bought",
-                           supplier="Sigma", date=date(2026, 5, 1))
+                           supplier="sigma", date=date(2026, 5, 1))
         found = self.details(batch)
         self.assertIn("Sigma", found.text())
         self.assertEqual(

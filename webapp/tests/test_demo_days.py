@@ -205,7 +205,7 @@ class DayChecks:
         self.assertTrue(opened.exists())
         for movement in opened:
             self.assertGreater(movement.booked_at, newest, movement.pk)
-            self.assertTrue(movement.recipient.strip(), movement.pk)
+            self.assertIsNotNone(movement.recipient, movement.pk)
 
     def test_recipients_and_own_use(self: Any) -> None:
         """Requirement: Demo inventory (every delivery booked to a
@@ -213,17 +213,18 @@ class DayChecks:
         on every seeding day."""
         from inventory.models import Movement
         deliveries = Movement.objects.filter(
-            kind="delivery").select_related("delivery_note")
+            kind="delivery").select_related("delivery_note", "recipient",
+                                            "delivery_note__recipient")
         self.assertTrue(deliveries.exists())
         for movement in deliveries:
             note = movement.delivery_note
             if movement.own_use:
                 self.assertIsNone(note, movement.pk)
-                self.assertEqual(movement.recipient, "", movement.pk)
+                self.assertIsNone(movement.recipient, movement.pk)
             else:
                 shown = (movement.recipient if note is None
                          else note.recipient)
-                self.assertTrue(shown.strip(), movement.pk)
+                self.assertIsNotNone(shown, movement.pk)
         own = deliveries.filter(own_use=True)
         self.assertGreaterEqual(len({m.item_id for m in own}), 2)
 
@@ -233,14 +234,14 @@ class DayChecks:
         recipients), on every seeding day."""
         from inventory.models import DeliveryNote
         seen = set()
-        recipients: dict[Any, set[str]] = {}
+        recipients: dict[Any, set[int]] = {}
         for note in DeliveryNote.objects.filter(reversed=False):
-            key = (note.recipient.strip(), *note.date.isocalendar()[:2])
+            key = (note.recipient_id, *note.date.isocalendar()[:2])
             self.assertNotIn(key, seen)
             seen.add(key)
             if not note.historical:
                 recipients.setdefault(note.date, set()).add(
-                    note.recipient.strip())
+                    note.recipient_id)
         self.assertTrue(any(len(found) >= 2
                             for found in recipients.values()), recipients)
 

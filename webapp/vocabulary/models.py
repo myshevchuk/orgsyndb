@@ -17,6 +17,7 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from orgsyndb_web.history import RecordedHistory
+from orgsyndb_web.lists import sort_value
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
 
 KEY_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -165,6 +166,12 @@ def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
 
     visit(None, 0)
     return found
+
+
+def label_order(term: BaseTerm) -> tuple[Any, str]:
+    """Return the sort key of TERM: its shown label as the main lists
+    order text, digit runs by value, then its key."""
+    return sort_value(term.shown_label) or (), term.key
 
 
 def descendants(term: TreeTerm) -> list[TreeTerm]:

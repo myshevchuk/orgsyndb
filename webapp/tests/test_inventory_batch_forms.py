@@ -8,8 +8,8 @@ from inventory.models import Batch, Vessel, VesselMovement
 from tasks.models import TaskStep
 
 from . import (context_form, datalist, field_value, make_batch, make_item,
-               make_task, make_vessel, make_substance, page, past,
-               substance_for)
+               make_substance, make_supplier, make_task, make_vessel, page,
+               past, substance_for)
 from .inventory_support import (NEW_BATCH, batch_data, batch_url,
                                 fresh, snapshot, vessel_url)
 from .journal_support import entries_named, entry_of
@@ -115,8 +115,9 @@ class NewBatchFormTests(BatchFormCase):
 
     def test_a_bought_batch(self) -> None:
         """Scenario: Made and bought batches (the form)."""
+        sigma = make_supplier("sigma", "Sigma")
         done = self.client.post(NEW_BATCH, batch_data(
-            source="bought", number="", supplier="Sigma",
+            source="bought", number="", supplier="sigma",
             supplier_article_number="C80857", supplier_batch="MKCK1234",
             date="2026-11-02"))
         batch = Batch.objects.get()
@@ -125,7 +126,7 @@ class NewBatchFormTests(BatchFormCase):
         self.assertEqual(
             (batch.source, batch.supplier, batch.supplier_article_number,
              batch.supplier_batch, batch.number, batch.date),
-            ("bought", "Sigma", "C80857", "MKCK1234", "",
+            ("bought", sigma, "C80857", "MKCK1234", "",
              date(2026, 11, 2)))
         self.assertMessageNames(done, "MKCK1234")
 
@@ -177,7 +178,7 @@ class NewBatchFormTests(BatchFormCase):
         cases = {"substance": ["", "no-such-substance", "CH-0012"],
                  "unit": ["kg"], "amount": ["-1", "x"],
                  "number": ["n" * 31, ""], "location": ["l" * 101],
-                 "supplier": ["s" * 101], "source": ["stolen"],
+                 "supplier": ["no-such-supplier"], "source": ["stolen"],
                  "date": ["x", "2026-13-01", "2026-11-05"]}
         for field, values in cases.items():
             for value in values:
@@ -199,8 +200,9 @@ class NewBatchFormTests(BatchFormCase):
         self.assertEqual(Batch.objects.count(), 0)
 
     def test_a_bought_batch_with_a_number_is_refused(self) -> None:
+        make_supplier("sigma", "Sigma")
         self.refused(self.client.post(NEW_BATCH, batch_data(
-            source="bought", number="KL1", supplier="Sigma")), "number")
+            source="bought", number="KL1", supplier="sigma")), "number")
         self.assertEqual(Batch.objects.count(), 0)
 
     def test_numbers_unique_regardless_of_case(self) -> None:
@@ -385,7 +387,7 @@ class BatchEditFormTests(BatchFormCase):
             note="alt", journal_entry=self.entry, yield_amount="2",
             yield_unit="g")
         self.bought = make_batch(
-            self.kl, "CH-0012", source="bought", supplier="Sigma",
+            self.kl, "CH-0012", source="bought", supplier="sigma",
             supplier_article_number="C1", supplier_batch="M1",
             date=date(2026, 10, 2), note="gekauft")
 
@@ -434,7 +436,7 @@ class BatchEditFormTests(BatchFormCase):
                               "supplier_batch", "date", "note"}, names)
         for fixed in ("substance", "source", "number", "journal_entry"):
             self.assertNotIn(fixed, names)
-        self.assertEqual(field_value(root, "supplier"), "Sigma")
+        self.assertEqual(field_value(root, "supplier"), "sigma")
         self.assertEqual(field_value(root, "supplier_batch"), "M1")
 
     def test_changing_a_made_batch(self) -> None:
@@ -460,8 +462,9 @@ class BatchEditFormTests(BatchFormCase):
         self.assertIsNone(fresh(self.made).journal_entry)
 
     def test_changing_a_bought_batch(self) -> None:
+        merck = make_supplier("merck", "Merck")
         done = self.client.post(batch_url(self.bought, "edit"), {
-            "supplier": "Merck", "supplier_article_number": "C2",
+            "supplier": "merck", "supplier_article_number": "C2",
             "supplier_batch": "M2", "date": "2026-09-01", "note": "neu"})
         self.assertRedirects(done, batch_url(self.bought),
                              fetch_redirect_response=False)
@@ -469,7 +472,7 @@ class BatchEditFormTests(BatchFormCase):
         self.assertEqual(
             (batch.supplier, batch.supplier_article_number,
              batch.supplier_batch, batch.date, batch.note),
-            ("Merck", "C2", "M2", date(2026, 9, 1), "neu"))
+            (merck, "C2", "M2", date(2026, 9, 1), "neu"))
 
     def test_substance_source_and_step_are_fixed(self) -> None:
         make_substance("other")

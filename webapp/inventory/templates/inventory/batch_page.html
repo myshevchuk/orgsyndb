@@ -59,7 +59,7 @@
 {% for line, line_state in lines %}<tr>
 <td class="nowrap" data-sort="{{ line.delivery_note.date|date:'Y-m-d' }}">{{ line.delivery_note.date }}</td>
 <td class="nowrap"><a href="/lab/inventory/deliveries/{{ line.delivery_note.pk }}/">{{ line.delivery_note }}</a>{% include "inventory/note_marks.html" with note=line.delivery_note state=line_state %}</td>
-<td>{{ line.delivery_note.recipient }}</td>
+<td>{% if line.delivery_note.recipient %}{{ line.delivery_note.recipient.shown_label }}{% endif %}</td>
 <td class="nowrap"><a href="/lab/inventory/items/{{ line.item.pk }}/">{% if line.item.article_number %}{{ line.item.article_number }} · {% endif %}{{ line.item.container }}</a></td>
 <td class="number">{{ line.count }}</td>
 </tr>
@@ -78,7 +78,7 @@
 {% if batch.source == "made" %}<tr><th scope="row">{% translate "Lab notebook" %}</th><td{% if not batch.journal_entry %} class="muted"{% endif %}>{% if batch.journal_entry %}<a href="/lab/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Made by step" %}</th><td{% if not batch.task_step %} class="muted"{% endif %}>{% if batch.task_step %}<a href="/lab/tasks/{{ batch.task_step.task.number }}/">{{ batch.task_step.task.number }}</a> · {{ batch.task_step.label }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Yield" %}</th><td{% if not batch|in_yield_unit %} class="muted"{% endif %}>{{ batch|in_yield_unit|default:"–" }}</td></tr>
-{% else %}<tr><th scope="row">{% translate "Supplier" %}</th><td{% if not batch.supplier %} class="muted"{% endif %}>{{ batch.supplier|default:"–" }}</td></tr>
+{% else %}<tr><th scope="row">{% translate "Supplier" %}</th><td{% if not batch.supplier %} class="muted"{% endif %}>{% if batch.supplier %}{{ batch.supplier.shown_label }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Supplier's article no." %}</th><td{% if not batch.supplier_article_number %} class="muted"{% endif %}>{{ batch.supplier_article_number|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Supplier's batch" %}</th><td{% if not batch.supplier_batch %} class="muted"{% endif %}>{{ batch.supplier_batch|default:"–" }}</td></tr>
 {% endif %}<tr><th scope="row">{% translate "Date" %}</th><td{% if not batch.date %} class="muted"{% endif %}>{{ batch.date|default_if_none:"–" }}</td></tr>

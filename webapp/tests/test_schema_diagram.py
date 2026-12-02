@@ -19,6 +19,7 @@ APP_TABLES = {
     "accounts_user", "registry_substance", "registry_substanceclass",
     "vocabulary_chemicalclass", "vocabulary_group", "vocabulary_project",
     "vocabulary_reactiontype", "inventory_articlecategory",
+    "inventory_recipient", "inventory_supplier",
     "inventory_article", "inventory_item",
     "inventory_movement", "inventory_deliverynote", "inventory_deliveryline",
     "inventory_batchstock", "inventory_batch", "inventory_vessel",
@@ -280,12 +281,11 @@ class CollectionTests(unittest.TestCase):
         self.assertLessEqual(
             {"id", "substance_id", "source", "number", "number_key",
              "journal_entry_id", "task_step_id", "date", "yield_amount",
-             "yield_unit", "supplier", "supplier_article_number",
+             "yield_unit", "supplier_id", "supplier_article_number",
              "supplier_batch", "note"}, set(found))
         self.assertEqual(found["id"].key, "PK")
         self.assertEqual(found["number"].type, "varchar(30)")
         self.assertEqual(found["number_key"].type, "varchar(100)")
-        self.assertEqual(found["supplier"].type, "varchar(100)")
         self.assertEqual(found["supplier_article_number"].type,
                          "varchar(50)")
         self.assertEqual(found["supplier_batch"].type, "varchar(50)")
@@ -295,7 +295,8 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual((found["date"].type, found["date"].nullable),
                          ("date", True))
         for column, ref in (("journal_entry_id", "journal_entry"),
-                            ("task_step_id", "tasks_taskstep")):
+                            ("task_step_id", "tasks_taskstep"),
+                            ("supplier_id", "inventory_supplier")):
             with self.subTest(column=column):
                 self.assertEqual(
                     (found[column].key, found[column].ref,
@@ -358,6 +359,8 @@ class CollectionTests(unittest.TestCase):
             ("inventory_historicalitem", "inventory_item", ("quantity",)),
             ("inventory_historicalarticlecategory",
              "inventory_articlecategory", ()),
+            ("inventory_historicalrecipient", "inventory_recipient", ()),
+            ("inventory_historicalsupplier", "inventory_supplier", ()),
             ("inventory_historicalarticle", "inventory_article", ()),
             ("inventory_historicaldeliverynote", "inventory_deliverynote",
              ()),

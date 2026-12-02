@@ -14,8 +14,8 @@ from inventory.figures import convert
 from inventory.models import Batch, Movement, Vessel, VesselMovement
 from tasks.models import Task, TaskStep
 
-from . import (berlin, make_batch, make_item, make_task, make_vessel,
-               make_withdrawal, past, substance_for, ticking)
+from . import (berlin, make_batch, make_item, make_supplier, make_task,
+               make_vessel, make_withdrawal, past, substance_for, ticking)
 from .inventory_support import TODAY, InventoryCase, fresh, newest_movement
 from .task_support import StepCase, make_product_batch, steps_of
 
@@ -160,7 +160,7 @@ class VesselKindTests(InventoryCase):
         stored = make_vessel(self.kl, made, location="Regal")
         intermediate = make_vessel(self.kl, article="acetophenone")
         reagent = make_vessel(self.kl, article="acetophenone",
-                              source="bought", supplier="Sigma")
+                              source="bought", supplier="sigma")
         return [vessel.kind for vessel in
                 (flask, stored, intermediate, reagent)]
 
@@ -682,7 +682,7 @@ class WithdrawalTests(WithdrawalCase):
         with ticking(berlin(2026, 11, 24, 8)):
             batch = record_batch(
                 self.kl, substance=substance_for("acetophenone"),
-                source="bought", supplier="Sigma",
+                source="bought", supplier=make_supplier("sigma", "Sigma"),
                 amount=Decimal("100"), unit="g",
                 location="Chemikalienschrank 1")
             vessel = batch.vessels.get()
@@ -698,7 +698,7 @@ class WithdrawalTests(WithdrawalCase):
         """Requirement: Vessels ("a correction, and the reversal of the
         movement, leave it as it is.")."""
         sealed = make_vessel(self.kl, article="CH-0012", source="bought",
-                             supplier="Sigma", unit="g", amount="2")
+                             supplier="sigma", unit="g", amount="2")
         correct_vessel(self.kl, sealed, amount=Decimal("1.9"),
                        note="nachgewogen", date=date(2026, 11, 1))
         self.assertIsNone(fresh(sealed).opened_on)
@@ -713,7 +713,7 @@ class WithdrawalTests(WithdrawalCase):
         item = make_item(self.kl, "CH-0012", size="10", unit="umol",
                          quantity=0)
         bottle = make_vessel(self.kl, article="CH-0012", source="bought",
-                             supplier="Sigma", unit="mg", amount="50")
+                             supplier="sigma", unit="mg", amount="50")
         filling = fill(self.kl, item, count=1, vessel=bottle,
                        date=date(2026, 11, 2))
         self.assertEqual(fresh(bottle).opened_on, date(2026, 11, 2))
@@ -1000,7 +1000,7 @@ class TransferTests(TransferCase):
         transfer out of a sealed vessel sets its `opened_on` to that
         movement's date in the transaction that books it")."""
         bought = make_batch(self.kl, "CH-0012", source="bought",
-                            supplier="Sigma")
+                            supplier="sigma")
         bottle = make_vessel(self.kl, bought, unit="g", amount="2",
                              location="Schrank")
         self.assertIsNone(bottle.opened_on)
@@ -1017,7 +1017,7 @@ class TransferTests(TransferCase):
         sealed, unless a transfer makes it: a vessel a transfer makes is
         opened on the transfer's date.")."""
         bought = make_batch(self.kl, "CH-0012", source="bought",
-                            supplier="Sigma")
+                            supplier="sigma")
         bottle = make_vessel(self.kl, bought, unit="g", amount="2",
                              location="Schrank")
         _out, into = transfer(self.kl, bottle, amount=Decimal("0.5"),
@@ -1210,7 +1210,7 @@ class FillingFromVesselTests(InventoryCase):
         movement's date in the transaction that books it")."""
         item = self.item("CH-0012", size="10", unit="umol", quantity=0)
         vessel = self.vessel("CH-0012", "mg", "50", source="bought",
-                             supplier="Sigma")
+                             supplier="sigma")
         self.assertIsNone(vessel.opened_on)
         fill(self.kl, item, count=1, vessel=vessel, date=date(2026, 11, 1))
         self.assertEqual(fresh(vessel).opened_on, date(2026, 11, 1))

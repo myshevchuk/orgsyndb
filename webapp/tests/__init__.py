@@ -152,6 +152,24 @@ def make_category(key: str = "esters", label: str | None = None,
         "label": label or key.replace("-", " ").title(), **fields})[0]
 
 
+def make_recipient(key: str = "production", label: str | None = None,
+                   **fields: Any) -> Any:
+    """The recipient ``key``, created when there is none; ``fields``,
+    such as ``label_de``, are for a recipient that has to be created."""
+    from inventory.models import Recipient
+    return Recipient.objects.get_or_create(key=key, defaults={
+        "label": label or key.replace("-", " ").title(), **fields})[0]
+
+
+def make_supplier(key: str = "sigma", label: str | None = None,
+                  **fields: Any) -> Any:
+    """The supplier ``key``, created when there is none; ``fields``,
+    such as ``label_de``, are for a supplier that has to be created."""
+    from inventory.models import Supplier
+    return Supplier.objects.get_or_create(key=key, defaults={
+        "label": label or key.replace("-", " ").title(), **fields})[0]
+
+
 def make_substance(key: str, name: str | None = None, group: Any = None,
                    classes: Any = (), **fields: Any) -> Any:
     """The substance ``key``, created when there is none, in ``group``
@@ -372,7 +390,7 @@ def _made_number() -> str:
 def make_batch(user: Any, article: str = "CH-0001", number: str = "",
                source: str = "made", substance: Any = None, mw: Any = None,
                task_step: Any = None, journal_entry: Any = None,
-               date: date | None = None, supplier: str = "",
+               date: date | None = None, supplier: Any = None,
                supplier_article_number: str = "", supplier_batch: str = "",
                note: str = "", yield_amount: str | None = None,
                yield_unit: str = "") -> Any:
@@ -381,11 +399,14 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
     It is of ``substance``, or of the substance
     ``substance_for(article)``, which ``make_item`` gives to the item of
     that article number. A made batch with no ``number`` gets a number
-    of its own; a bought batch has none. ``yield_amount`` is given in
+    of its own; a bought batch has none. ``supplier`` is a ``Supplier``,
+    a supplier's key, or None. ``yield_amount`` is given in
     ``yield_unit`` and kept in its base unit; ``task_step`` is the step
     that made the batch."""
     from decimal import Decimal
     from inventory.models import Batch
+    if isinstance(supplier, str):
+        supplier = make_supplier(supplier) if supplier else None
     if substance is None:
         substance = substance_for(
             article, **({"mw": mw} if mw is not None else {}))

@@ -6,7 +6,8 @@ from typing import Any
 
 from inventory.models import Vessel
 
-from . import Element, make_task, make_vessel, make_withdrawal, page
+from . import (Element, make_supplier, make_task, make_vessel,
+               make_withdrawal, page)
 from .inventory_support import (VESSELS, InventoryCase, batch_url,
                                 vessel_url)
 from .main_lists_support import (body_of, cells, has_ancestor_class,
@@ -44,7 +45,8 @@ class VesselDetailsCase(InventoryCase):
         withdrawals booked into one step."""
         vessel = make_vessel(
             self.kl, unit="g", amount="50", article="benzaldehyde",
-            source="bought", supplier="Sigma-Aldrich",
+            source="bought",
+            supplier=make_supplier("sigma-aldrich", "Sigma-Aldrich"),
             location="Kühlschrank 1", date=date(2026, 2, 1))
         step = make_task(self.kl, "benzaldehyde", steps=1).steps.get()
         self.first = make_withdrawal(self.kl, vessel, step, "4",
@@ -166,11 +168,11 @@ class DetailsOfAVesselTests(VesselDetailsCase):
         details, not in the table's columns."""
         self.item("CH-0012")
         opened = make_vessel(self.kl, article="CH-0012", source="bought",
-                             supplier="Sigma", supplier_batch="B-OPEN")
+                             supplier="sigma", supplier_batch="B-OPEN")
         Vessel.objects.filter(pk=opened.pk).update(
             opened_on=date(2026, 3, 5))
         sealed = make_vessel(self.kl, article="CH-0012", source="bought",
-                             supplier="Sigma", supplier_batch="B-SEALED")
+                             supplier="sigma", supplier_batch="B-SEALED")
         root = self.listed(opened)
         headers = [th.text() for th in head_cells(root)]
         for gone in ("Artikelnr.", "Angebrochen"):
@@ -186,8 +188,9 @@ class DetailsOfAVesselTests(VesselDetailsCase):
 
     def test_the_opening_of_a_bought_vessel(self) -> None:
         opened = self.bought()
-        sealed = make_vessel(self.kl, article="benzaldehyde",
-                             source="bought", supplier="Sigma-Aldrich")
+        sealed = make_vessel(
+            self.kl, article="benzaldehyde", source="bought",
+            supplier=make_supplier("sigma-aldrich", "Sigma-Aldrich"))
         made = make_vessel(self.kl, article="CH-0012")
         self.assertIn("Angebrochen am 05.03.2026",
                       self.details(opened).text())

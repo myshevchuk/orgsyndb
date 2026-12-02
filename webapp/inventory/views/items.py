@@ -545,7 +545,8 @@ def item_page(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
     today = timezone.localdate()
     movements = item.movements.select_related(
-        "user", "delivery_note", "reversal", "batch").order_by("-id")
+        "user", "delivery_note__recipient", "recipient", "reversal",
+        "batch").order_by("-id")
     ledger = []
     for movement in movements:
         done = hasattr(movement, "reversal")

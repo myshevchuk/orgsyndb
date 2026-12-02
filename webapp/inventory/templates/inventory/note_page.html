@@ -41,7 +41,7 @@
 {% translate "Delivery note data" as note_data_title %}<c-widget :title="note_data_title" note="{{ note }}" note_class="compound-key" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Date" %}</th><td>{{ note.date }}</td></tr>
-<tr><th scope="row">{% translate "Recipient" %}</th><td{% if not note.recipient %} class="muted"{% endif %}>{{ note.recipient|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Recipient" %}</th><td{% if not note.recipient %} class="muted"{% endif %}>{% if note.recipient %}{{ note.recipient.shown_label }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Created" %}</th><td>{% person note.created_by %} {{ note.created_at }}</td></tr>
 {% if note.reversed %}<tr><th scope="row">{% translate "Note of the reversal" %}</th><td>{{ note.reversal_note }}</td></tr>
 {% endif %}</tbody></table>

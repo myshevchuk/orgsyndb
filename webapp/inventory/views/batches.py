@@ -96,11 +96,14 @@ def batch_list(request: HttpRequest) -> HttpResponse:
     found = []
     for batch in Batch.objects.select_related(
             "substance__article", "task_step__task",
-            "journal_entry__notebook"):
+            "journal_entry__notebook", "supplier"):
         substance = batch.substance
-        text = "\n".join([batch.number, batch.supplier_batch,
-                          batch.supplier, substance.key, substance.name,
-                          substance.name_de]).casefold()
+        text = "\n".join([
+            batch.number, batch.supplier_batch,
+            batch.supplier.label if batch.supplier else "",
+            batch.supplier.label_de if batch.supplier else "",
+            substance.key, substance.name, substance.name_de,
+        ]).casefold()
         if not words or words in text:
             found.append(batch)
     found = newest_first(found)
@@ -138,7 +141,7 @@ def batch_detail(request: HttpRequest, pk: int) -> HttpResponse:
     naming the batch. Answer 404 for an unknown ID."""
     batch = get_object_or_404(Batch.objects.select_related(
         "substance__article", "journal_entry__notebook",
-        "task_step__task"), pk=pk)
+        "task_step__task", "supplier"), pk=pk)
     return htmx_detail_or_redirect(
         request, BATCHES, batch.pk, "inventory/batch_list.html#detail",
         lambda: _batch_detail_context(batch))
@@ -149,7 +152,7 @@ def batch_page(request: HttpRequest, pk: int) -> HttpResponse:
     deliveries and history; answer 404 for an unknown ID."""
     batch = get_object_or_404(Batch.objects.select_related(
         "substance__article", "journal_entry__notebook",
-        "task_step__task", "task_step__entry__procedure"), pk=pk)
+        "task_step__task", "task_step__entry__procedure", "supplier"), pk=pk)
     vessels = sorted(batch.vessels.with_substance(),
                      key=lambda vessel: (not vessel.amount > 0, vessel.pk))
     fillings = VesselMovement.objects.filter(
@@ -159,7 +162,7 @@ def batch_page(request: HttpRequest, pk: int) -> HttpResponse:
     states = delivery_reversals(Movement.objects.filter(batch=batch),
                                 "delivery_note_id", "item_id")
     lines = batch.delivery_lines.select_related(
-        "delivery_note", "item__article__substance").order_by(
+        "delivery_note__recipient", "item__article__substance").order_by(
             "-delivery_note__date", "-delivery_note__created_at",
             "-delivery_note_id", "-id")
     return render(request, "inventory/batch_page.html", {
@@ -254,7 +257,7 @@ def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
     made, its supplier's fields when bought, and its date and note;
     answer 404 for an unknown batch."""
     batch = get_object_or_404(Batch.objects.select_related(
-        "journal_entry__notebook"), pk=pk)
+        "journal_entry__notebook", "supplier"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         try:

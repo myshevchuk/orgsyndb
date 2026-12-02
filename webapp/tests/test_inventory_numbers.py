@@ -630,7 +630,7 @@ class BulkOfAnItemTests(InventoryCase):
         item = self.item("CH-0012", size="10", unit="umol")
         self.vessel("CH-0012", "mg", "50", source="made", number="M-1")
         self.vessel("CH-0012", "mg", "20", source="bought",
-                    supplier="Sigma", supplier_batch="S-1")
+                    supplier="sigma", supplier_batch="S-1")
         text = page(self.client.get(item_url(item))).text()
         self.assertTrue(has_amount(text, "50", "mg"), text)
         self.assertTrue(has_amount(text, "20", "mg"), text)

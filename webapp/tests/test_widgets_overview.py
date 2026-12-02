@@ -9,7 +9,7 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
-from . import Element, page
+from . import Element, make_recipient, page, slug
 from .collection_support import accept
 from .main_lists_support import (lists_records, key_number, unsorted_reasons)
 from .overview_support import (FIGURES, FIGURES_EN, SUMMARY,
@@ -403,7 +403,8 @@ class YearListTests(OverviewCase):
                                           ("A-2", 2, "Zwei"),
                                           ("A-3", 1, "Drei")):
             item = self.item(article, quantity=20)
-            self.deliver(item, count, date(2026, 5, 1), recipient=recipient)
+            self.deliver(item, count, date(2026, 5, 1),
+                         recipient=make_recipient(slug(recipient), recipient))
 
     def test_the_columns_in_german(self) -> None:
         self.scenario()
@@ -439,7 +440,8 @@ class YearListTests(OverviewCase):
         for number in range(7):
             item = self.item(f"A-{number}", quantity=20)
             self.deliver(item, number + 1, date(2026, 5, 1),
-                         recipient=f"Empfänger {number}")
+                         recipient=make_recipient(f"recipient-{number}",
+                                                  f"Empfänger {number}"))
         root = self.get()
         for title in YEAR_LISTS:
             with self.subTest(title=title):

@@ -11,7 +11,7 @@ from django.db.models import Count, QuerySet
 
 from inventory.models import (BASE_UNIT, FACTOR, Batch, DeliveryLine,
                               EnteredConsumption, Item, Level, Movement,
-                              Status, Unit, Vessel, shown)
+                              Recipient, Status, Unit, Vessel, shown)
 
 MASS = (Unit.MG, Unit.G)
 BASE_PLACES = Decimal("0.000001")
@@ -174,14 +174,14 @@ class CountedDelivery:
 
     DAY is the movement or historical note date. NOTE_ID belongs to a
     historical note and is None for movements. RECIPIENT comes from the
-    note when present, and is empty for own use.
+    note when present, and is None for own use or an unnamed recipient.
     """
 
     item_id: int
     item: Item
     day: date
     count: int
-    recipient: str
+    recipient: Recipient | None
     own_use: bool
     note_id: int | None
 
@@ -207,18 +207,18 @@ def counted_deliveries(item: Item | None = None,
             return []
         movements = movements.filter(item_id__in=ids)
         lines = lines.filter(item_id__in=ids)
-    related = ("delivery_note", "item__article__substance")
+    note_related = ("delivery_note__recipient", "item__article__substance")
     counted = [
         CountedDelivery(movement.item_id, movement.item, movement.date,
                         movement.count, movement.delivery_recipient,
                         movement.own_use, None)
-        for movement in movements.select_related(*related)
+        for movement in movements.select_related("recipient", *note_related)
     ]
     counted.extend(
         CountedDelivery(line.item_id, line.item, line.delivery_note.date,
                         line.count, line.delivery_note.recipient, False,
                         line.delivery_note_id)
-        for line in lines.select_related(*related)
+        for line in lines.select_related(*note_related)
     )
     return counted
 

@@ -153,17 +153,31 @@ weight = 30
 params.paths = ["/lab/registry/article-categories/"]
 
 [[menus.main]]
+identifier = "nav_recipients"
+parent = "nav_master_data"
+url = "/lab/registry/recipients/"
+weight = 31
+params.paths = ["/lab/registry/recipients/"]
+
+[[menus.main]]
+identifier = "nav_suppliers"
+parent = "nav_master_data"
+url = "/lab/registry/suppliers/"
+weight = 32
+params.paths = ["/lab/registry/suppliers/"]
+
+[[menus.main]]
 identifier = "nav_notebooks"
 parent = "nav_master_data"
 url = "/lab/journal/"
-weight = 31
+weight = 33
 params.paths = ["/lab/journal/"]
 
 [[menus.main]]
 identifier = "nav_imports"
 parent = "nav_master_data"
 url = "/lab/collection/"
-weight = 32
+weight = 34
 params.paths = ["/lab/collection/"]
 
 [[menus.main]]

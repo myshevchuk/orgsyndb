@@ -7,7 +7,8 @@ from datetime import date
 
 from inventory.figures import (ConsumptionBatch, CountedDelivery,
                                counted_deliveries)
-from inventory.models import DeliveryNote, Item, Level
+from inventory.models import DeliveryNote, Item, Level, Recipient
+from vocabulary.models import label_order
 from planning.plan import ArticleForecast, Plan, TaskLine
 from tasks.models import Priority, State
 
@@ -86,14 +87,17 @@ def most_requested(deliveries: list[CountedDelivery], year: int,
 def recipients(deliveries: list[CountedDelivery], year: int
                ) -> list[tuple[str, int]]:
     """Return the recipients of the most containers delivered in YEAR,
-    most first, then by recipient regardless of case, at most ``SHOWN``;
-    deliveries without a recipient are left out."""
-    counts: Counter[str] = Counter()
+    most first, then by shown label, at most ``SHOWN``; deliveries
+    without a recipient are left out."""
+    counts: Counter[Recipient] = Counter()
     for each in deliveries:
-        if each.day.year == year and each.recipient:
+        if each.day.year == year and each.recipient is not None:
             counts[each.recipient] += each.count
-    return sorted(counts.items(),
-                  key=lambda pair: (-pair[1], pair[0].casefold()))[:SHOWN]
+    ranked = sorted(
+        counts.items(),
+        key=lambda pair: (-pair[1], *label_order(pair[0])))
+    return [(recipient.shown_label, count)
+            for recipient, count in ranked[:SHOWN]]
 
 
 @dataclass(frozen=True)
@@ -107,8 +111,9 @@ class LatestNote:
 def latest_notes() -> list[LatestNote]:
     """Return the first ``SHOWN`` notes of the delivery list, each with
     the containers of its lines."""
-    notes = DeliveryNote.objects.prefetch_related("lines").order_by(
-        *DeliveryNote._meta.ordering)[:SHOWN]
+    notes = DeliveryNote.objects.select_related("recipient") \
+        .prefetch_related("lines").order_by(
+            *DeliveryNote._meta.ordering)[:SHOWN]
     return [LatestNote(note, sum(line.count for line in note.lines.all()))
             for note in notes]
 

@@ -21,12 +21,12 @@ from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED,
                                 open_deliveries)
 from inventory.figures import to_base
 from inventory.models import (FACTOR, ArticleCategory, Batch, BatchStock,
-                              DeliveryNote, Item, Movement, Source, Unit,
-                              Vessel)
+                              DeliveryNote, Item, Movement, Recipient, Source,
+                              Supplier, Unit, Vessel)
 from journal.entries import entry_for, named
 from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
-from vocabulary.forms import searchable
+from vocabulary.forms import TermRecordField, searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
@@ -129,39 +129,6 @@ class ItemSelect(forms.Select):
         return option
 
 
-class CategoryChoices(forms.models.ModelChoiceIterator):
-    """The choices of a ``CategoryField``, ordered by shown label
-    regardless of case and then by key."""
-
-    def __iter__(self) -> Iterator[Any]:
-        if self.field.empty_label is not None:
-            yield "", self.field.empty_label
-        ordered = sorted(
-            self.queryset,
-            key=lambda cat: (cat.shown_label.casefold(), cat.key))
-        for cat in ordered:
-            yield self.choice(cat)
-
-
-class CategoryField(forms.ModelChoiceField):
-    """A choice among article categories by key, offered by shown label
-    in the active language, marked as a searchable choice."""
-
-    iterator = CategoryChoices
-
-    def __init__(self, **kwargs: Any) -> None:
-        kwargs.setdefault("queryset", ArticleCategory.objects.all())
-        kwargs.setdefault("label", _("Category"))
-        kwargs.setdefault("required", False)
-        kwargs.setdefault("empty_label", "–")
-        kwargs.setdefault("help_text", CATEGORY_HELP)
-        super().__init__(to_field_name="key", **kwargs)
-        searchable(self.widget)
-
-    def label_from_instance(self, obj: Any) -> str:
-        return obj.shown_label
-
-
 class ItemForm(forms.ModelForm):
     """A new item with its opening count, of the substance named by its
     key. The article number and the category are the article's: they
@@ -175,7 +142,8 @@ class ItemForm(forms.ModelForm):
     article_number = forms.CharField(
         label=_("Article no."), max_length=30, required=False,
         widget=ARTICLE_NUMBER, help_text=ARTICLE_NUMBER_HELP)
-    category = CategoryField()
+    category = TermRecordField(ArticleCategory, label=_("Category"),
+                               help_text=CATEGORY_HELP)
     size = decimal_field(_("Size"), max_digits=10, decimal_places=3)
     quantity = forms.IntegerField(label=_("Opening count"), min_value=0,
                                   widget=NUMERIC)
@@ -245,7 +213,8 @@ class ItemEditForm(MetadataForm):
     when it differs from the article's.
     """
 
-    category = CategoryField()
+    category = TermRecordField(ArticleCategory, label=_("Category"),
+                               help_text=CATEGORY_HELP)
 
     class Meta:
         model = Item
@@ -327,8 +296,7 @@ class NoteFields(DeliveryForm):
 
     number = forms.CharField(label=_("Number"), max_length=30,
                              required=False)
-    recipient = forms.CharField(label=_("Recipient"), max_length=100,
-                                required=False)
+    recipient = TermRecordField(Recipient, label=_("Recipient"))
     field_order = ("number", "date", "recipient", "note")
 
     def clean_number(self) -> str:
@@ -433,19 +401,9 @@ class NoteForm(DeliveryRows, NoteFields):
 class OpenForm(DeliveryRows):
     """A booking of deliveries to a recipient or for own use."""
 
-    recipient = forms.CharField(label=_("Recipient"), max_length=100,
-                                required=False, widget=forms.TextInput(
-                                    attrs={"list": "delivery-recipients"}))
+    recipient = TermRecordField(Recipient, label=_("Recipient"))
     own_use = forms.BooleanField(label=_("Own use"), required=False)
     field_order = ("date", "recipient", "own_use", "note")
-
-    def recipients(self) -> list[str]:
-        """Return distinct nonempty recipients, in case-insensitive order."""
-        noted = DeliveryNote.objects.exclude(recipient="").order_by()
-        opened = open_deliveries().exclude(recipient="").order_by()
-        recipients = noted.values_list("recipient", flat=True).union(
-            opened.values_list("recipient", flat=True))
-        return sorted(recipients, key=lambda name: (name.casefold(), name))
 
     def clean(self) -> dict[str, Any]:
         """Require exactly one of a recipient or own use."""
@@ -480,11 +438,11 @@ class CollectForm(NoteFields):
                 "Some selected deliveries are no longer open."),
         })
 
-    def __init__(self, *args: Any, recipient: str, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, recipient: Recipient | None,
+                 **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        queryset = open_deliveries().filter(recipient=recipient)
-        if not recipient:
-            queryset = queryset.none()
+        queryset = open_deliveries().filter(recipient=recipient) \
+            if recipient is not None else open_deliveries().none()
         self.fields["delivery"].queryset = queryset.select_related(
             "item__article__substance", "batch"
         ).order_by("date", "booked_at", "pk")
@@ -505,10 +463,17 @@ class NoteEditForm(MetadataForm):
     """The fields of a delivery note that may change: its number,
     recipient and note. An empty number is none."""
 
+    recipient = TermRecordField(Recipient, label=_("Recipient"))
+
     class Meta:
         model = DeliveryNote
         fields = ["number", "recipient", "note"]
         widgets = {"note": NOTE}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance.recipient_id is not None:
+            self.initial["recipient"] = self.instance.recipient.key
 
     def clean_number(self) -> str | None:
         """Return the number stripped, or None for an empty one."""
@@ -690,8 +655,7 @@ class BatchForm(forms.Form):
     journal_entry = EntryField()
     date = forms.DateField(label=_("Date"), widget=DATE, required=False,
                            validators=[not_in_future])
-    supplier = forms.CharField(label=_("Supplier"), max_length=100,
-                               required=False)
+    supplier = TermRecordField(Supplier, label=_("Supplier"))
     supplier_article_number = forms.CharField(
         label=_("Supplier's article no."), max_length=50, required=False)
     supplier_batch = forms.CharField(label=_("Supplier's batch"),
@@ -760,6 +724,7 @@ class BatchEditForm(forms.ModelForm):
     """
 
     journal_entry = EntryField()
+    supplier = TermRecordField(Supplier, label=_("Supplier"))
     yield_amount = decimal_field(_("Yield"), required=False, min_value=0)
     yield_unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices,
                                    required=False)
@@ -788,6 +753,8 @@ class BatchEditForm(forms.ModelForm):
             for name in ("number", "journal_entry", "yield_amount",
                          "yield_unit"):
                 del self.fields[name]
+            if batch.supplier_id is not None:
+                self.initial["supplier"] = batch.supplier.key
 
     def clean_number(self) -> str:
         """Return the number stripped; refuse one another made batch has

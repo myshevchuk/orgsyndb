@@ -13,6 +13,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
 from inventory.models import Unit, Vessel, shown
+from vocabulary.models import label_order
 
 # Units in the order the substance rows display summed amounts.
 UNIT_ORDER = (Unit.MG, Unit.G, Unit.UMOL, Unit.MMOL)
@@ -176,10 +177,13 @@ class SupplierSummary:
 def supplier_summary(vessels: Iterable[Vessel]) -> SupplierSummary:
     """Return the supplier summary of VESSELS."""
     listed = list(vessels)
-    named = sorted({vessel.batch.supplier for vessel in listed
-                    if vessel.batch.supplier}, key=str.casefold)
-    unknown = any(not vessel.batch.supplier for vessel in listed)
-    all_suppliers = [*named, *([str(_("unknown"))] if unknown else [])]
+    named = sorted(
+        {vessel.batch.supplier for vessel in listed
+         if vessel.batch.supplier is not None},
+        key=label_order)
+    unknown = any(vessel.batch.supplier is None for vessel in listed)
+    all_suppliers = [*(sup.shown_label for sup in named),
+                     *([str(_("unknown"))] if unknown else [])]
     return SupplierSummary(
         first=all_suppliers[0] if all_suppliers else "",
         more=max(0, len(all_suppliers) - 1))

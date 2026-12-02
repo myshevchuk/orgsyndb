@@ -503,14 +503,17 @@ class Plan:
         the molar mass of its substance; a dormant or never-delivered
         item has no demand model."""
         entered = self.consumption_batch.entered.get(item.pk, {})
-        totals: dict[tuple[date, int | str | None], int] = defaultdict(int)
+        totals: dict[tuple[date, tuple[str, int | None]], int] = defaultdict(
+            int)
         for delivery in self.consumption_batch.deliveries.get(item.pk, ()):
             if delivery.note_id is not None:
-                order_key = delivery.note_id
+                order_key: tuple[str, int | None] = ("note", delivery.note_id)
             elif delivery.own_use:
-                order_key = None
+                order_key = ("own_use", None)
             else:
-                order_key = delivery.recipient
+                order_key = ("delivery",
+                             delivery.recipient.pk
+                             if delivery.recipient is not None else None)
             totals[delivery.day, order_key] += delivery.count
         orders = [(day, count) for (day, _), count in totals.items()]
         model = None if figures.level in UNPLANNED else forecast.demand(

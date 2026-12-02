@@ -1319,10 +1319,10 @@ class SortingScenarioTests(InventoryCase):
         one; the key of the first and of the second by their names."""
         from inventory.models import Vessel
         first = make_vessel(self.kl, unit="mg", amount="5", article=opened,
-                            source="bought", supplier="Sigma")
+                            source="bought", supplier="sigma")
         second = make_vessel(self.kl, unit="mg", amount="5",
                              article=sealed, source="bought",
-                             supplier="Sigma")
+                             supplier="sigma")
         Vessel.objects.filter(pk=first.pk).update(
             opened_on=date(2026, 5, 1))
         return {"opened": first.batch.substance.key,

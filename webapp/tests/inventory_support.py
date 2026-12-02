@@ -10,8 +10,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.test import TestCase
 
-from . import (berlin, context_form, make_batch, make_item, make_user,
-               make_vessel, sent_messages, substance_for, ticking)
+from . import (berlin, context_form, make_batch, make_item, make_recipient,
+               make_user, make_vessel, sent_messages, substance_for, ticking)
 
 NOW = berlin(2026, 11, 4, 8)
 TODAY = date(2026, 11, 4)
@@ -26,9 +26,9 @@ NEW_NOTE = "/lab/inventory/deliveries/new/"
 OPEN_DELIVERIES = "/lab/inventory/deliveries/open/"
 NEW_OPEN = "/lab/inventory/deliveries/open/new/"
 COLLECT = "/lab/inventory/deliveries/collect/"
-# The recipient of the open deliveries that the helpers book when a test
-# names none.
-RECIPIENT = "Produktion"
+# The key of the recipient of the open deliveries that the helpers book
+# when a test names none.
+RECIPIENT = "production"
 NEW_BATCH = "/lab/inventory/batches/new/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
 SUBSTANCE_PAGE = re.compile(r"/lab/registry/substances/[^/]+/\Z")
@@ -196,7 +196,7 @@ def snapshot() -> dict[str, Any]:
             "pk", "quantity", "note")),
         "movements": sorted(Movement.objects.values_list("pk", "count")),
         "notes": sorted(DeliveryNote.objects.values_list(
-            "pk", "number", "recipient", "note", "reversed")),
+            "pk", "number", "recipient_id", "note", "reversed")),
         "lines": sorted(DeliveryLine.objects.values_list("pk", "count")),
         "entered": sorted(EnteredConsumption.objects.values_list(
             "item_id", "year", "quarter", "count")),
@@ -468,6 +468,8 @@ class InventoryCase(Refusals, TestCase):
         ``batch``, the first batch of the item's substance by default
         (see ``delivery_line``); return the note."""
         from inventory.bookings import book_note
+        if "recipient" in extra:
+            extra["recipient"] = recipient_record(extra["recipient"])
         return book_note(user or self.kl, date=day or TODAY,
                          lines=[delivery_line(item, count, batch)], **extra)
 
@@ -480,7 +482,10 @@ class InventoryCase(Refusals, TestCase):
         names a ``recipient`` or ``own_use``; return its movement."""
         from inventory import bookings
         if not extra.get("own_use"):
-            extra.setdefault("recipient", RECIPIENT)
+            extra["recipient"] = recipient_record(
+                extra.get("recipient", RECIPIENT))
+        elif "recipient" in extra:
+            extra["recipient"] = recipient_record(extra["recipient"])
         (movement,) = bookings.book_open(
             user or self.kl, date=day or TODAY,
             lines=[(item, batch or batch_for(item), count)], **extra)
@@ -502,7 +507,10 @@ class InventoryCase(Refusals, TestCase):
         from inventory import bookings
         chosen = list(deliveries)
         if "recipient" not in extra:
-            extra["recipient"] = chosen[0].recipient if chosen else RECIPIENT
+            extra["recipient"] = (chosen[0].recipient if chosen
+                                  else recipient_record(RECIPIENT))
+        else:
+            extra["recipient"] = recipient_record(extra["recipient"])
         return bookings.collect_note(
             user or self.kl, deliveries=chosen, date=day or TODAY, **extra)
 
@@ -589,6 +597,18 @@ def note_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
     return data
 
 
+def recipient_record(recipient: Any = None) -> Any:
+    """The ``Recipient`` record for ``recipient`` (a ``Recipient``, a
+    key, or None / empty string for none)."""
+    if recipient is None or recipient == "":
+        return None
+    if isinstance(recipient, str):
+        if recipient == RECIPIENT:
+            return make_recipient(RECIPIENT, "Produktion")
+        return make_recipient(recipient)
+    return recipient
+
+
 def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
     """The open-delivery form with the rows ``(item, count)`` or
     ``(item, count, batch)`` in its first rows and the other rows empty.
@@ -597,6 +617,8 @@ def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
     booking assigns what the share lacks. The recipient is
     ``RECIPIENT`` and the check box ``own_use`` is unchecked, unless
     OVER says otherwise."""
+    if "recipient" not in over:
+        make_recipient(RECIPIENT, "Produktion")
     data = {"date": TODAY.isoformat(), "recipient": RECIPIENT, "note": ""}
     for index in range(10):
         data[f"item_{index}"] = ""
@@ -621,10 +643,11 @@ def collect_data(deliveries: Any, **over: Any) -> dict[str, Any]:
     return data
 
 
-def collect_url(recipient: str = RECIPIENT) -> str:
-    """The address of the collection form of ``recipient``, the text
+def collect_url(recipient: Any = RECIPIENT) -> str:
+    """The address of the collection form of ``recipient``, the key
     encoded in the query."""
-    return f"{COLLECT}?{urlencode({'recipient': recipient})}"
+    key = recipient.key if hasattr(recipient, "key") else recipient
+    return f"{COLLECT}?{urlencode({'recipient': key})}"
 
 
 def collect_links(root: Any) -> list[Any]:

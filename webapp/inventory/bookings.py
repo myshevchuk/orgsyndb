@@ -43,8 +43,9 @@ from inventory.figures import (BASE_PLACES, convert, proposed_amount,
                                quarter_of, to_base)
 from inventory.models import (BASE_UNIT, Article, ArticleCategory, Batch,
                               BatchStock, DeliveryLine, DeliveryNote,
-                              EnteredConsumption, Item, Movement, Source,
-                              Unit, Vessel, VesselMovement, shown)
+                              EnteredConsumption, Item, Movement, Recipient,
+                              Source, Supplier, Unit, Vessel, VesselMovement,
+                              shown)
 from orgsyndb_web import lock
 from registry.models import Substance
 from tasks.models import State, Task, TaskStep
@@ -423,8 +424,8 @@ def create_item(user: Any, *, substance: Substance,
 
 def book_note(user: Any, *, date: Date,
               lines: Sequence[tuple[Item, Batch | None, int]],
-              number: str | None = "", recipient: str = "", note: str = "",
-              historical: bool = False) -> DeliveryNote:
+              number: str | None = "", recipient: Recipient | None = None,
+              note: str = "", historical: bool = False) -> DeliveryNote:
     """Create a delivery note of LINES, triples of an item, a batch of
     the item's substance and a count, made by USER, and return it.
 
@@ -469,29 +470,22 @@ def book_note(user: Any, *, date: Date,
 
 def book_open(user: Any, *, date: Date,
               lines: Sequence[tuple[Item, Batch | None, int]],
-              recipient: str = "", own_use: bool = False,
+              recipient: Recipient | None = None, own_use: bool = False,
               note: str = "") -> list[Movement]:
     """Book deliveries dated DATE for USER and return them in row order.
 
     LINES contains one or more triples of item, batch and positive count.
-    Supply exactly one of RECIPIENT text or OWN_USE. Recipient text is
-    stripped and may contain at most 100 characters.
-    NOTE is recorded on each delivery. A batch short of containers takes
-    the difference from the share of unknown batch by an assignment.
-    Refuse a future date, empty booking, item without an article number,
-    missing or mismatched batch, duplicate item and batch, and a count
-    the two shares cannot cover after the preceding rows. A refusal
-    identifies the row where applicable and leaves stock unchanged.
+    Supply exactly one of RECIPIENT or OWN_USE. NOTE is recorded on each
+    delivery. A batch short of containers takes the difference from the
+    share of unknown batch by an assignment. Refuse a future date, empty
+    booking, item without an article number, missing or mismatched batch,
+    duplicate item and batch, and a count the two shares cannot cover
+    after the preceding rows. A refusal identifies the row where
+    applicable and leaves stock unchanged.
     """
     day = _day(date)
-    recipient = recipient.strip()
-    if bool(recipient) == own_use:
+    if (recipient is not None) == own_use:
         raise Refused({"recipient": str(RECIPIENT_REQUIRED)})
-    field = Movement._meta.get_field("recipient")
-    try:
-        field.clean(recipient, None)
-    except ValidationError as error:
-        raise Refused({"recipient": " ".join(error.messages)}) from error
     if not lines:
         raise Refused(_("Enter at least one delivery."))
     rows = _delivery_rows(lines, _("The item and batch are already in "
@@ -513,7 +507,7 @@ def open_deliveries() -> QuerySet[Movement]:
         reversal__isnull=True, own_use=False)
 
 
-def collect_note(user: Any, *, recipient: str,
+def collect_note(user: Any, *, recipient: Recipient | None,
                  deliveries: Sequence[Movement], date: Date,
                  number: str | None = "",
                  note: str = "") -> DeliveryNote:
@@ -593,8 +587,9 @@ def _delivery_rows(
     return checked
 
 
-def _checked_note(user: Any, day: Date, number: str | None, recipient: str,
-                  note: str, historical: bool) -> DeliveryNote:
+def _checked_note(user: Any, day: Date, number: str | None,
+                  recipient: Recipient | None, note: str,
+                  historical: bool) -> DeliveryNote:
     """Return an unsaved delivery note with validated fields.
 
     Refuse metadata that does not fit the note or a number in use.
@@ -619,7 +614,7 @@ def _note_collision(record: DeliveryNote) -> Refused:
 
 def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
              position: int, *, delivery_note: DeliveryNote | None = None,
-             recipient: str = "", own_use: bool = False,
+             recipient: Recipient | None = None, own_use: bool = False,
              note: str = "") -> Movement:
     """Book and return a delivery from the locked ITEM's share of BATCH.
 
@@ -933,7 +928,7 @@ def _batch_amount(amount: Decimal | None, unit: str, required: bool
 def record_batch(user: Any, *, substance: Substance,
                  source: str = Source.MADE, number: str = "",
                  journal_entry: Any = None, task_step: TaskStep | None = None,
-                 date: Date | None = None, supplier: str = "",
+                 date: Date | None = None, supplier: Supplier | None = None,
                  supplier_article_number: str = "", supplier_batch: str = "",
                  note: str = "", amount: Decimal | None = None,
                  unit: str = "", location: str = "") -> Batch:

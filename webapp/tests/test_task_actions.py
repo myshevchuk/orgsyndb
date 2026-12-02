@@ -304,7 +304,7 @@ class ProductBatchTests(ActionCase):
                    task_step=task.steps.get(position=1))
         make_batch(self.kl, substance=task.substance)
         make_batch(self.kl, substance=task.substance, source="bought",
-                   supplier="Sigma")
+                   supplier="sigma")
         make_batch(self.kl, substance=task.substance,
                    task_step=other.steps.get(position=1))
         done = self.act(task, "end")

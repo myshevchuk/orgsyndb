@@ -137,13 +137,14 @@ class Schema:
 
 
 GRID = (
-    (("inventory_deliverynote",), ("inventory_movement",),
+    (("inventory_deliverynote", "inventory_recipient"),
+     ("inventory_movement",),
      ("inventory_vesselmovement",), (HUB, "accounts_accesstoken"),
      ("collection_import", "collection_procedureauthor"),
      ("journal_notebook",)),
     (("inventory_deliveryline",), ("inventory_item",),
      ("inventory_enteredconsumption", "inventory_batchstock"),
-     ("inventory_vessel", "inventory_batch"),
+     ("inventory_vessel", "inventory_batch", "inventory_supplier"),
      ("collection_procedure", "collection_scopeentry"),
      ("journal_entry",)),
     (("inventory_article", "inventory_articlecategory"),

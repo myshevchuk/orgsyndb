@@ -11,10 +11,17 @@ from django.db import models
 from django.utils import formats
 from django.utils.translation import gettext as _
 
-from inventory.models import (ArticleCategory, EnteredConsumption, Item, Unit,
-                              plain)
+from inventory.models import (ArticleCategory, EnteredConsumption, Item,
+                              Recipient, Supplier, Unit, plain)
 from inventory.models import shown as in_unit
 from journal.models import Entry as JournalEntry
+from vocabulary.models import BaseTerm
+
+TERM_FIELDS: dict[str, type[BaseTerm]] = {
+    "category": ArticleCategory,
+    "recipient": Recipient,
+    "supplier": Supplier,
+}
 
 FIELDS = {
     "article": ["article_number", "category"],
@@ -80,15 +87,15 @@ def _raw(row: Any, field: models.Field) -> Any:
 
 
 def _text(field: models.Field, value: Any, entries: dict[int, str],
-          categories: dict[int, str]) -> str:
+          terms: dict[str, dict[int, str]]) -> str:
     """Return VALUE, as ``_raw`` gives it, of FIELD as the history shows
-    it: a journal entry as ``<code>/<number>``, an article category by
+    it: a journal entry as ``<code>/<number>``, a term foreign key by
     its current shown label (``–`` when deleted), a yield in its unit,
     any other value as ``shown_field`` writes it."""
     if field.name == "journal_entry":
         return entries.get(value, "–") if value else "–"
-    if field.name == "category":
-        return categories.get(value, "–") if value else "–"
+    if field.name in TERM_FIELDS:
+        return terms.get(field.name, {}).get(value, "–") if value else "–"
     if field.name == "yield_amount":
         amount, unit = value
         if amount is None:
@@ -112,11 +119,15 @@ def _own(record: models.Model) -> list[tuple[Any, Entry]]:
            if hasattr(row, "journal_entry_id")} - {None}
     entries = {entry.pk: str(entry) for entry in
                JournalEntry.objects.select_related("notebook").filter(
-                   pk__in=ids)}
-    cat_ids = {row.category_id for row in records
-               if hasattr(row, "category_id")} - {None}
-    categories = {cat.pk: cat.shown_label for cat in
-                  ArticleCategory.objects.filter(pk__in=cat_ids)}
+                   pk__in=ids)} if ids else {}
+    terms: dict[str, dict[int, str]] = {}
+    for name, model in TERM_FIELDS.items():
+        attname = f"{name}_id"
+        term_ids = {getattr(row, attname) for row in records
+                    if hasattr(row, attname)} - {None}
+        if term_ids:
+            terms[name] = {term.pk: term.shown_label
+                           for term in model.objects.filter(pk__in=term_ids)}
     found = []
     for position, current in enumerate(records):
         before = records[position + 1] if position + 1 < len(records) \
@@ -129,8 +140,8 @@ def _own(record: models.Model) -> list[tuple[Any, Entry]]:
                 if old != new:
                     changes.append(Change(
                         label=str(field.verbose_name),
-                        old=_text(field, old, entries, categories),
-                        new=_text(field, new, entries, categories)))
+                        old=_text(field, old, entries, terms),
+                        new=_text(field, new, entries, terms)))
         found.append((current, Entry(
             time=current.history_date, user=current.history_user,
             heading="", created=current.history_type == "+",

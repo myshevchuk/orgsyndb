@@ -11,8 +11,8 @@ from inventory.bookings import record_batch
 from inventory.models import Batch, Vessel, VesselMovement
 from tasks.models import TaskStep
 
-from . import (make_batch, make_item, make_task, make_vessel, past,
-               substance_for)
+from . import (make_batch, make_item, make_supplier, make_task, make_vessel,
+               past, substance_for)
 from .inventory_support import TODAY, InventoryCase, fresh
 from .journal_support import entry_of, make_notebook
 from .task_support import StepCase, steps_of
@@ -40,18 +40,19 @@ class BatchModelTests(InventoryCase):
         self.assertEqual(batch.yield_amount, Decimal("2000"))
         self.assertEqual(
             (batch.supplier, batch.supplier_article_number,
-             batch.supplier_batch), ("", "", ""))
+             batch.supplier_batch), (None, "", ""))
 
     def test_a_bought_batch_keeps_its_fields(self) -> None:
+        sigma = make_supplier("sigma", "Sigma")
         made = make_batch(
-            self.kl, "CH-0012", source="bought", supplier="Sigma",
+            self.kl, "CH-0012", source="bought", supplier=sigma,
             supplier_article_number="C80857", supplier_batch="MKCK1234",
             date=date(2026, 11, 2))
         batch = Batch.objects.get(pk=made.pk)
         self.assertEqual(
             (batch.source, batch.supplier, batch.supplier_article_number,
              batch.supplier_batch, batch.date),
-            ("bought", "Sigma", "C80857", "MKCK1234", date(2026, 11, 2)))
+            ("bought", sigma, "C80857", "MKCK1234", date(2026, 11, 2)))
         self.assertEqual((batch.number, batch.number_key), ("", ""))
         self.assertIsNone(batch.journal_entry)
         self.assertIsNone(batch.task_step)
@@ -64,7 +65,7 @@ class BatchModelTests(InventoryCase):
             {"made", "bought"})
 
     def test_the_lengths_of_the_texts(self) -> None:
-        lengths = {"number": 30, "number_key": 100, "supplier": 100,
+        lengths = {"number": 30, "number_key": 100,
                    "supplier_article_number": 50, "supplier_batch": 50}
         for name, length in lengths.items():
             with self.subTest(field=name):
@@ -112,7 +113,7 @@ class BatchModelTests(InventoryCase):
             self) -> None:
         made = make_batch(self.kl, "CH-0012", number="KL1")
         bought = make_batch(self.kl, "CH-0012", source="bought",
-                            supplier="Sigma")
+                            supplier="sigma")
         self.assertEqual(made.substance, bought.substance)
         self.assertEqual(
             sorted(made.substance.batches.values_list("source", flat=True)),
@@ -140,12 +141,12 @@ class BatchDisplayTests(InventoryCase):
                          "KL0412FA")
 
     def test_a_bought_batch_shows_as_its_suppliers_batch(self) -> None:
-        batch = make_batch(self.kl, source="bought", supplier="Sigma",
+        batch = make_batch(self.kl, source="bought", supplier="sigma",
                            supplier_batch="MKCK1234")
         self.assertEqual(str(batch), "MKCK1234")
 
     def test_a_bought_batch_without_one_shows_as_its_id(self) -> None:
-        batch = make_batch(self.kl, source="bought", supplier="Sigma")
+        batch = make_batch(self.kl, source="bought", supplier="sigma")
         self.assertEqual(str(batch), f"#{batch.pk}")
 
     def test_the_yield_shows_in_its_unit_to_three_places_half_up(
@@ -275,13 +276,14 @@ class RecordWithoutStepTests(InventoryCase):
         cinnamic = substance_for("CH-0012")
         made = record_batch(self.kl, substance=cinnamic,
                             number="KL0412FA")
+        sigma = make_supplier("sigma", "Sigma")
         bought = record_batch(
-            self.kl, substance=cinnamic, source="bought", supplier="Sigma",
+            self.kl, substance=cinnamic, source="bought", supplier=sigma,
             supplier_article_number="C80857", supplier_batch="MKCK1234")
         self.assertEqual((str(made), made.source), ("KL0412FA", "made"))
         self.assertEqual((str(bought), bought.source, bought.supplier,
                           bought.supplier_article_number),
-                         ("MKCK1234", "bought", "Sigma", "C80857"))
+                         ("MKCK1234", "bought", sigma, "C80857"))
         self.assertEqual(Batch.objects.count(), 2)
         self.assertEqual(fresh(made).number_key, "kl0412fa")
 
@@ -332,7 +334,8 @@ class RecordWithoutStepTests(InventoryCase):
     def test_a_bought_batch_with_an_amount_opens_a_vessel_too(self) -> None:
         batch = record_batch(
             self.kl, substance=substance_for("CH-0012"), source="bought",
-            supplier="Sigma", amount=Decimal("5"), unit="mmol")
+            supplier=make_supplier("sigma", "Sigma"),
+            amount=Decimal("5"), unit="mmol")
         vessel = batch.vessels.get()
         self.assertEqual((vessel.unit, vessel.amount, vessel.flask),
                          ("mmol", Decimal("5000"), False))
@@ -355,7 +358,8 @@ class RecordWithoutStepTests(InventoryCase):
     def test_a_bought_batch_with_a_number_is_refused(self) -> None:
         with self.refusing("number"):
             record_batch(self.kl, substance=substance_for("CH-0012"),
-                         source="bought", number="KL1", supplier="Sigma")
+                         source="bought", number="KL1",
+                         supplier=make_supplier("sigma", "Sigma"))
 
     def test_a_number_of_more_than_30_characters_is_refused(self) -> None:
         with self.refusing("number"):
@@ -365,8 +369,7 @@ class RecordWithoutStepTests(InventoryCase):
                      number="n" * 30)
 
     def test_the_supplier_fields_have_their_lengths(self) -> None:
-        for field, length in (("supplier", 100),
-                              ("supplier_article_number", 50),
+        for field, length in (("supplier_article_number", 50),
                               ("supplier_batch", 50)):
             with self.subTest(field=field):
                 with self.refusing(field):
@@ -544,7 +547,8 @@ class RecordFromStepTests(StepCase):
 
     def test_a_bought_batch_is_not_made_by_a_step(self) -> None:
         with self.refusing():
-            self.record(source="bought", number="", supplier="Sigma")
+            self.record(source="bought", number="",
+                        supplier=make_supplier("sigma", "Sigma"))
 
     def test_a_planned_or_running_task_takes_a_batch(self) -> None:
         planned = make_task(self.kl, "Aspirin", steps=1)

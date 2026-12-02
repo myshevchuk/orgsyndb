@@ -24,7 +24,7 @@
 {% for note, state in notes %}<tr data-item="{{ note.pk }}" hx-get="/lab/inventory/deliveries/{{ note.pk }}/detail/" hx-trigger="item-select"{% if note == selected_note %} aria-current="true"{% endif %}>
 <td class="col-strong"><a href="/lab/inventory/deliveries/{{ note.pk }}/">{{ note }}</a>{% include "inventory/note_marks.html" %}</td>
 <td>{{ note.date }}</td>
-<td class="col-strong">{{ note.recipient }}</td>
+<td class="col-strong">{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td>
 <td class="number">{{ note.line_count }}</td>
 </tr>
 {% endfor %}</tbody>
@@ -33,13 +33,13 @@
 <c-slot name="second">{% partialdef detail inline %}{% if note %}{% translate "Open delivery note" as open_page %}{% translate "Delivery note" as note_title %}{% translate "Lines" as lines_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ note.pk }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="note" href="/lab/inventory/deliveries/{{ note.pk }}/" :page_label="open_page">
 <c-slot name="title_extra">{% include "inventory/note_marks.html" %}</c-slot>
-<c-slot name="meta">{{ note.date }} · {{ note.recipient }}</c-slot>
+<c-slot name="meta">{{ note.date }}{% if note.recipient %} · {{ note.recipient.shown_label }}{% endif %}</c-slot>
 </c-pane-head>
 <c-widget-grid columns="1">
 <c-widget :title="note_title" heading="h3" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Date" %}</th><td>{{ note.date }}</td></tr>
-<tr><th scope="row">{% translate "Recipient" %}</th><td>{{ note.recipient }}</td></tr>
+<tr><th scope="row">{% translate "Recipient" %}</th><td>{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td></tr>
 </tbody></table>
 {% if note.note %}<div class="item-note">{{ note.note|linebreaks }}</div>
 {% endif %}</c-widget>

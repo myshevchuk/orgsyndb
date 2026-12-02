@@ -10,7 +10,7 @@ from typing import Any
 from inventory.bookings import (book_note, correct, fill, reverse,
                                 reverse_historical)
 
-from . import Element, make_batch, page
+from . import Element, make_batch, make_recipient, page
 from .inventory_support import (InventoryCase, batch_url, count_after,
                                 count_beside, has_number, item_url, ledger,
                                 movement_url, note_url, set_shares)
@@ -136,7 +136,8 @@ class ItemPageStockTests(StockPageCase):
         item = self.item("CH-0012", quantity=5)
         self.filled(item, 1, self.a)
         book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                  recipient="Produktion", lines=[(item, self.a, 3)])
+                  recipient=make_recipient("production", "Produktion"),
+                  lines=[(item, self.a, 3)])
         rows = ledger(self.show(item_url(item)))
         self.assertEqual([kind for kind, _ in rows],
                          ["delivery", "assignment", "filling", "opening"])
@@ -222,7 +223,7 @@ class NotePageStockTests(StockPageCase):
 
     def test_a_bought_batch_is_shown_by_its_supplier_batch(self) -> None:
         bought = make_batch(self.kl, "CH-0012", source="bought",
-                            supplier="Sigma", supplier_batch="MK99")
+                            supplier="sigma", supplier_batch="MK99")
         item = self.item("CH-0012", quantity=5)
         note = book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
                          lines=[(item, bought, 2)])
@@ -467,10 +468,12 @@ class BatchPageStockTests(StockPageCase):
         vessel = self.vessel("CH-0012", "g", "2", batch=self.a)
         fill(self.kl, item, count=5, vessel=vessel, amount=Decimal("1"))
         note = book_note(self.kl, date=date(2026, 10, 15),
-                         number="LS-2026-117", recipient="Produktion",
+                         number="LS-2026-117",
+                         recipient=make_recipient("production", "Produktion"),
                          lines=[(item, self.a, 2)])
         old = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                        number="ALT-1", recipient="Labor",
+                        number="ALT-1",
+                        recipient=make_recipient("labor", "Labor"),
                         lines=[(item, self.a, 1)])
         root = self.show(batch_url(self.a))
         delivered = next(a for a in root.find_all("a")

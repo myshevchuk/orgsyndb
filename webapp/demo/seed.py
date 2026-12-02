@@ -43,7 +43,8 @@ from demo.models import DemoMark
 from inventory import bookings
 from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
                               DeliveryLine, DeliveryNote, EnteredConsumption,
-                              Item, Movement, Vessel, VesselMovement)
+                              Item, Movement, Recipient, Supplier, Vessel,
+                              VesselMovement)
 from journal.entries import entry_for
 from journal.models import Entry, Notebook
 from orgsyndb_web import lock
@@ -95,7 +96,8 @@ def holds_records() -> bool:
     mark."""
     return any(model.objects.exists() for model in (
         get_user_model(), AccessToken, Notebook, Entry, Substance, *TERMS,
-        ArticleCategory, Article, Task, Item, DeliveryNote, Batch,
+        ArticleCategory, Recipient, Supplier, Article, Task, Item,
+        DeliveryNote, Batch,
         EnteredConsumption, Parameters, Import, Procedure, Sequence,
         IssuedId, DemoMark, *histories()))
 
@@ -159,6 +161,8 @@ def clear() -> None:
     Item.objects.all().delete()
     Article.objects.all().delete()
     ArticleCategory.objects.all().delete()
+    Recipient.objects.all().delete()
+    Supplier.objects.all().delete()
     SubstanceClass.objects.all().delete()
     Substance.objects.all().delete()
     for model in TERMS:
@@ -220,6 +224,8 @@ class _Writer:
     def __init__(self) -> None:
         self.users: dict[str, Any] = {}
         self.categories: dict[str, ArticleCategory] = {}
+        self.recipients: dict[str, Recipient] = {}
+        self.suppliers: dict[str, Supplier] = {}
         self.items: dict[str, Item] = {}
         self.batches: dict[str, Batch] = {}
         self.vessels: dict[str, Vessel] = {}
@@ -245,6 +251,22 @@ class _Writer:
                 category._history_user = user
                 category.save()
                 self.categories[change.key] = category
+            case data.CreateRecipient():
+                recipient = Recipient(
+                    key=change.key, label=change.label,
+                    label_de=change.label_de)
+                recipient.full_clean()
+                recipient._history_user = user
+                recipient.save()
+                self.recipients[change.key] = recipient
+            case data.CreateSupplier():
+                supplier = Supplier(
+                    key=change.key, label=change.label,
+                    label_de=change.label_de)
+                supplier.full_clean()
+                supplier._history_user = user
+                supplier.save()
+                self.suppliers[change.key] = supplier
             case data.RegisterNotebook():
                 notebook = Notebook(code=change.code,
                                     user=self.users[change.owner])
@@ -280,20 +302,25 @@ class _Writer:
                     user, date=change.day,
                     lines=[(self.items[key], self.batches[batch], count)
                            for key, batch, count in change.lines],
-                    number=change.number, recipient=change.recipient,
+                    number=change.number,
+                    recipient=(self.recipients[change.recipient]
+                               if change.recipient else None),
                     historical=True)
             case data.BookDelivery():
                 bookings.book_open(
-                    user, date=day, recipient=change.recipient,
+                    user, date=day,
+                    recipient=(self.recipients[change.recipient]
+                               if change.recipient else None),
                     own_use=change.own_use, lines=[
                         (self.items[change.item], self.batches[change.batch],
                          change.count)])
             case data.CollectNote():
+                recipient = self.recipients[change.recipient]
                 self.notes[change.number] = bookings.collect_note(
                     user, date=day, number=change.number,
-                    recipient=change.recipient,
+                    recipient=recipient,
                     deliveries=list(bookings.open_deliveries().filter(
-                        date__lt=day, recipient=change.recipient)))
+                        date__lt=day, recipient=recipient)))
             case data.ReverseNote():
                 self.notes[change.number] = bookings.reverse_historical(
                     user, self.notes[change.number], note=change.note)
@@ -309,7 +336,9 @@ class _Writer:
                         key=change.substance),
                     source=change.source, number=change.number,
                     task_step=self.step(*change.step) if change.step
-                    else None, date=change.date, supplier=change.supplier,
+                    else None, date=change.date,
+                    supplier=(self.suppliers[change.supplier]
+                              if change.supplier else None),
                     supplier_article_number=change.supplier_article_number,
                     supplier_batch=change.supplier_batch,
                     amount=change.amount, unit=change.unit,

@@ -92,7 +92,7 @@
 {% for entry in latest %}<tr>
 <td class="nowrap"><a href="/lab/inventory/deliveries/{{ entry.note.pk }}/">{{ entry.note }}</a></td>
 <td class="nowrap" data-sort="{{ entry.note.date|date:'Y-m-d' }}">{{ entry.note.date }}</td>
-<td{% if not entry.note.recipient %} class="muted"{% endif %}>{{ entry.note.recipient|default:"–" }}</td>
+<td{% if not entry.note.recipient %} class="muted"{% endif %}>{% if entry.note.recipient %}{{ entry.note.recipient.shown_label }}{% else %}–{% endif %}</td>
 <td class="num">{{ entry.count }}</td>
 </tr>
 {% endfor %}</tbody>

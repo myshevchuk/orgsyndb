@@ -25,7 +25,7 @@
 <c-filter-check name="old" :label="old_label" :checked="filters.old" />
 {% else %}<c-filter-select id="filter-supplier" name="supplier" :label="supplier_label" data-refresh>
 <option value=""{% if not filters.supplier %} selected{% endif %}>{% translate "All" %}</option>
-{% for value in suppliers %}<option value="{{ value }}"{% if value == filters.supplier %} selected{% endif %}>{{ value }}</option>
+{% for key, label in suppliers %}<option value="{{ key }}"{% if key == filters.supplier %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-check name="sealed" :label="sealed_label" :checked="filters.sealed" />
 {% endif %}<c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
@@ -69,7 +69,7 @@
 <td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td class="number cat-amount" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>
 <td>{% if vessel.flask %}<span class="badge badge--flask">{% translate "Flask" %}</span>{% elif vessel.location %}{{ vessel.location }}{% else %}<span class="cat-meta">{% translate "not recorded" %}</span>{% endif %}</td>
-<td>{% if is_intermediate %}{% if batch.task_step %}<a href="/lab/tasks/{{ batch.task_step.task.number }}/">{{ batch.task_step.task.number }}</a> · {{ batch.task_step.label }}{% else %}<span class="cat-meta">{% translate "no task" %}</span>{% endif %}{% if batch.journal_entry %} · <a href="/lab/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% endif %}{% else %}{% if batch.supplier %}{{ batch.supplier }}{% if batch.supplier_article_number %} <span class="cat-meta">{{ batch.supplier_article_number }}</span>{% endif %}{% elif batch.supplier_article_number %}{{ batch.supplier_article_number }}{% else %}<span class="cat-meta">{% translate "unknown" %}</span>{% endif %}{% endif %}</td>
+<td>{% if is_intermediate %}{% if batch.task_step %}<a href="/lab/tasks/{{ batch.task_step.task.number }}/">{{ batch.task_step.task.number }}</a> · {{ batch.task_step.label }}{% else %}<span class="cat-meta">{% translate "no task" %}</span>{% endif %}{% if batch.journal_entry %} · <a href="/lab/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% endif %}{% else %}{% if batch.supplier %}{{ batch.supplier.shown_label }}{% if batch.supplier_article_number %} <span class="cat-meta">{{ batch.supplier_article_number }}</span>{% endif %}{% elif batch.supplier_article_number %}{{ batch.supplier_article_number }}{% else %}<span class="cat-meta">{% translate "unknown" %}</span>{% endif %}{% endif %}</td>
 <td{% if batch.date %} data-sort="{{ batch.date|date:'Y-m-d' }}"{% endif %}>{{ batch.date|default_if_none:"" }}</td>
 {% if not is_intermediate %}<td{% if vessel.opened_on %} data-sort="{{ vessel.opened_on|date:'Y-m-d' }}"{% endif %}>{% if vessel.opened_on %}{{ vessel.opened_on }}{% else %}<span class="badge badge--sealed">{% translate "sealed" %}</span>{% endif %}</td>
 {% endif %}</tr>{% endwith %}

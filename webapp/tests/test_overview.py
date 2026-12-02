@@ -6,7 +6,7 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
-from . import make_task, page, shell_scripts
+from . import make_recipient, make_task, page, shell_scripts
 from .collection_support import accept
 from . import navigation_support as ns
 from .inventory_support import historical_line
@@ -155,10 +155,12 @@ class FigureTests(OverviewCase):
         """The books of scenario Deliveries counted on their day."""
         item = self.item("CH-0012", quantity=40)
         first = self.open_delivery(item, 2, date(2026, 9, 30),
-                                   recipient="AK Weber")
+                                   recipient=make_recipient("weber",
+                                                            "AK Weber"))
         self.collect([first], date(2026, 10, 2))
         self.open_delivery(item, 1, date(2026, 11, 2),
-                           recipient="Produktion")
+                           recipient=make_recipient("production",
+                                                    "Produktion"))
         self.own_use(item, 4, date(2026, 11, 3))
 
     def test_deliveries_counted_on_their_day(self) -> None:
@@ -204,13 +206,15 @@ class FigureTests(OverviewCase):
         from inventory.models import DeliveryNote
         item = self.item("CH-0012", quantity=40)
         delivery = self.open_delivery(item, 2, date(2026, 10, 1),
-                                      recipient="AK Weber")
+                                      recipient=make_recipient("weber",
+                                                               "AK Weber"))
+        weber_schulz = make_recipient("weber-schulz", "AK Weber-Schulz")
         note = self.collect([delivery], date(2026, 10, 2))
         self.client.force_login(self.kl)
         self.client.post(f"/lab/inventory/deliveries/{note.pk}/edit/", {
-            "number": "", "recipient": "AK Weber-Schulz", "note": ""})
+            "number": "", "recipient": "weber-schulz", "note": ""})
         self.assertEqual(DeliveryNote.objects.get().recipient,
-                         "AK Weber-Schulz")
+                         weber_schulz)
         self.client.logout()
         self.assertEqual(
             [(r["Empfänger"].text(), r["Gebinde"].text())
@@ -223,7 +227,7 @@ class FigureTests(OverviewCase):
         self.item("CH-0012", quantity=5)
         self.vessel("CH-0012", "mg", "50")
         self.vessel("acetophenone", "mg", "5", source="made")
-        self.vessel("CH-0012", "mg", "20", source="bought", supplier="Sigma")
+        self.vessel("CH-0012", "mg", "20", source="bought", supplier="sigma")
         self.vessel("acetophenone", "mg", "0")
         self.vessel("CH-0012", "g", "2", flask=True)
         self.assertEqual(figure_values(self.get())["Offene Gefäße"], "4")
@@ -276,7 +280,8 @@ class FigureTests(OverviewCase):
         for number in range(7):
             item = self.item(f"A-{number}", quantity=20)
             self.deliver(item, number + 1, date(2026, 5, 1),
-                         recipient=f"Empfänger {number}")
+                         recipient=make_recipient(f"recipient-{number}",
+                                                  f"Empfänger {number}"))
         root = self.get()
         for title in ("Meistgefragt 2026", "Empfänger 2026",
                       "Letzte Lieferscheine"):

@@ -106,7 +106,7 @@ class StartStepTests(StockCase):
     def test_a_bought_vessel_counts(self) -> None:
         """Requirement: Starting from stock (whatever its source)."""
         self.asa()
-        self.stock("salicylic-acid", source="bought", supplier="ChemPur")
+        self.stock("salicylic-acid", source="bought", supplier="chempur")
         self.assertEqual(self.starts(), [("SEQ-0001", 2, "salicylic-acid")])
 
     def test_any_one_open_vessel_is_enough(self) -> None:

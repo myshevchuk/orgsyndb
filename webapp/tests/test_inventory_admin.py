@@ -132,7 +132,7 @@ class ListTests(AdminCase):
 
     def test_search_batches_by_number_and_supplier_batch(self) -> None:
         made = self.batch("CH-0012", number="KL0412")
-        bought = self.batch("CH-0012", source="bought", supplier="Sigma",
+        bought = self.batch("CH-0012", source="bought", supplier="sigma",
                             supplier_batch="MKCK1234")
         for query, want, other in (("kl04", made, bought),
                                    ("mkck", bought, made)):

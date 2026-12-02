@@ -40,7 +40,7 @@ def _vessel_source_text(batch: Batch) -> str:
     if batch.source == "made" and batch.task_step_id is not None:
         return batch.task_step.task.number
     if batch.source == "bought" and batch.supplier:
-        return batch.supplier
+        return batch.supplier.shown_label
     return ""
 
 
@@ -89,7 +89,7 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
     kind = clean_choice(request.GET.get("kind", ""), VesselKind.values)
     order = Order.from_query(request.GET, VESSEL_COLUMNS, "name")
     vessels = Vessel.objects.with_substance().select_related(
-        "batch__task_step__task")
+        "batch__task_step__task", "batch__supplier")
     if not empty:
         vessels = vessels.open()
     found = sorted((vessel for vessel in vessels
@@ -136,7 +136,7 @@ def vessel_detail(request: HttpRequest, pk: int) -> HttpResponse:
     naming the vessel. Answer 404 for an unknown ID."""
     vessel = get_object_or_404(
         Vessel.objects.with_substance().select_related(
-            "batch__task_step__task"), pk=pk)
+            "batch__task_step__task", "batch__supplier"), pk=pk)
     return htmx_detail_or_redirect(
         request, VESSELS, vessel.pk, "inventory/vessel_list.html#detail",
         lambda: {"detail_vessel": vessel, "ledger": vessel_ledger(vessel, 5)})
@@ -145,7 +145,9 @@ def vessel_detail(request: HttpRequest, pk: int) -> HttpResponse:
 def vessel_page(request: HttpRequest, pk: int) -> HttpResponse:
     """Show the vessel PK with its batch, its movements and its history;
     answer 404 for an unknown ID."""
-    vessel = get_object_or_404(Vessel.objects.with_substance(), pk=pk)
+    vessel = get_object_or_404(
+        Vessel.objects.with_substance().select_related("batch__supplier"),
+        pk=pk)
     return render(request, "inventory/vessel_page.html", {
         "vessel": vessel,
         "ledger": vessel_ledger(vessel),

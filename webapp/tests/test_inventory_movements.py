@@ -8,6 +8,7 @@ from inventory.bookings import (Refused, book_note, correct, fill, reverse,
                                 reverse_historical)
 from inventory.models import DeliveryNote, Item, Movement
 
+from . import make_recipient
 from .inventory_support import (InventoryCase, TODAY, delivery_line, fresh,
                                 historical_line, newest_movement, share,
                                 snapshot)
@@ -27,7 +28,7 @@ class DeliveryTests(InventoryCase):
         item = self.item(quantity=5)
         batch = self.batch("CH-0001", number="KL0412")
         note = book_note(self.kl, date=TODAY, number="LS-2026-117",
-                         recipient="Produktion",
+                         recipient=make_recipient("production", "Produktion"),
                          lines=[delivery_line(item, 2, batch)])
         self.assertEqual(fresh(item).quantity, 3)
         movement = newest_movement(item)
@@ -43,13 +44,14 @@ class DeliveryTests(InventoryCase):
 
     def test_the_note_is_stored_with_its_fields(self) -> None:
         item = self.item()
+        prod = make_recipient("production", "Produktion")
         made = book_note(self.kl, date=date(2026, 10, 15), number="LS-1",
-                         recipient="Produktion", note="Eilig",
+                         recipient=prod, note="Eilig",
                          lines=[delivery_line(item, 2)])
         note = DeliveryNote.objects.get(pk=made.pk)
         self.assertEqual(
             (note.number, note.date, note.recipient, note.note),
-            ("LS-1", date(2026, 10, 15), "Produktion", "Eilig"))
+            ("LS-1", date(2026, 10, 15), prod, "Eilig"))
         self.assertFalse(note.historical)
         self.assertFalse(note.reversed)
         self.assertEqual(note.created_by, self.kl)

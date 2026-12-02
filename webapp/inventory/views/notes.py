@@ -18,7 +18,8 @@ from inventory.figures import delivery_reversals
 from inventory.forms import (ROWS, CollectForm, DeliveryRows, NoteEditForm,
                              NoteForm, OpenForm, ReversalForm)
 from inventory.history import history_entries
-from inventory.models import DeliveryLine, DeliveryNote, Item, Movement
+from inventory.models import (DeliveryLine, DeliveryNote, Item, Movement,
+                              Recipient)
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
                                     end_products, note_url)
@@ -26,6 +27,7 @@ from orgsyndb_web.dialogs import finish, form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
+from vocabulary.models import label_order
 
 NOTE_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("number", gettext_lazy("Number"),
@@ -33,7 +35,8 @@ NOTE_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("date", gettext_lazy("Date"),
                lambda note: sort_value(note.date)),
     SortColumn("recipient", gettext_lazy("Recipient"),
-               lambda note: sort_value(note.recipient)),
+               lambda note: sort_value(
+                   note.recipient.shown_label if note.recipient else "")),
     SortColumn("lines", gettext_lazy("Lines"),
                lambda note: sort_value(note.line_count)),
 )
@@ -98,8 +101,8 @@ def note_list(request: HttpRequest) -> HttpResponse:
     chosen = request.GET.get("item", "").strip()
     order = Order.from_query(request.GET, NOTE_COLUMNS, "date",
                              default_descending=True)
-    notes = DeliveryNote.objects.annotate(line_count=Count("lines")) \
-        .order_by(*DeliveryNote._meta.ordering)
+    notes = DeliveryNote.objects.select_related("recipient").annotate(
+        line_count=Count("lines")).order_by(*DeliveryNote._meta.ordering)
     if chosen.isdigit():
         notes = notes.filter(pk__in=DeliveryNote.objects.filter(
             lines__item_id=int(chosen)).values("pk"))
@@ -107,8 +110,11 @@ def note_list(request: HttpRequest) -> HttpResponse:
         chosen = ""
     words = q.casefold()
     shown = [note for note in notes
-             if not words or words in "\n".join(
-                 [note.number or "", note.recipient]).casefold()]
+             if not words or words in "\n".join([
+                 note.number or "",
+                 note.recipient.label if note.recipient else "",
+                 note.recipient.label_de if note.recipient else "",
+             ]).casefold()]
     shown = order.ordered(shown)
     states = note_states(shown)
     selected_note, selected = pick_selected(
@@ -150,7 +156,8 @@ def note_page(request: HttpRequest, pk: int) -> HttpResponse:
     """Show the delivery note PK with its lines, their movements and its
     history; answer 404 for an unknown ID."""
     note = get_object_or_404(
-        DeliveryNote.objects.annotate(line_count=Count("lines")), pk=pk)
+        DeliveryNote.objects.select_related("recipient").annotate(
+            line_count=Count("lines")), pk=pk)
     return render(request, "inventory/note_page.html", {
         **note_context(note), "history": history_entries(note)})
 
@@ -162,7 +169,8 @@ def note_detail(request: HttpRequest, pk: int) -> HttpResponse:
     the list with ``selected`` naming the note. Answer 404 for an
     unknown ID."""
     note = get_object_or_404(
-        DeliveryNote.objects.annotate(line_count=Count("lines")), pk=pk)
+        DeliveryNote.objects.select_related("recipient").annotate(
+            line_count=Count("lines")), pk=pk)
     return htmx_detail_or_redirect(
         request, DELIVERIES, note.pk, "inventory/note_list.html#detail",
         lambda: note_context(note))
@@ -209,14 +217,18 @@ def _prefill_rows(request: HttpRequest, form: DeliveryRows) -> None:
 def open_list(request: HttpRequest) -> HttpResponse:
     """List open deliveries by recipient, then by date and booking."""
     deliveries = bookings.open_deliveries().select_related(
-        "item__article__substance", "batch", "user"
+        "item__article__substance", "batch", "user", "recipient"
     ).order_by("date", "booked_at", "pk")
-    groups: dict[str, list[Movement]] = defaultdict(list)
+    by_id: dict[int, Recipient] = {}
+    groups: dict[int, list[Movement]] = defaultdict(list)
     for delivery in deliveries:
-        groups[delivery.recipient].append(delivery)
+        if delivery.recipient is None:
+            continue
+        by_id[delivery.recipient_id] = delivery.recipient
+        groups[delivery.recipient_id].append(delivery)
+    ordered = sorted(by_id.values(), key=label_order)
     return render(request, "inventory/open_list.html", {
-        "groups": [(recipient, groups[recipient]) for recipient in
-                   sorted(groups, key=lambda name: (name.casefold(), name))],
+        "groups": [(recipient, groups[recipient.pk]) for recipient in ordered],
     })
 
 
@@ -254,7 +266,8 @@ def open_new(request: HttpRequest) -> HttpResponse:
 @form_view
 def note_collect(request: HttpRequest) -> HttpResponse:
     """Collect open deliveries for the recipient named in the query."""
-    recipient = request.GET.get("recipient", "")
+    key = request.GET.get("recipient", "")
+    recipient = Recipient.objects.filter(key=key).first() if key else None
     posted = request.method == "POST"
     form = CollectForm(request.POST if posted else None, recipient=recipient)
     if not posted and not form.initial["delivery"]:
@@ -269,12 +282,13 @@ def note_collect(request: HttpRequest) -> HttpResponse:
         return saved(request, _("Delivery note %(note)s booked.")
                      % {"note": note}, note_url(note), note, created=True)
 
+    shown = recipient.shown_label if recipient is not None else key
     return form_page(request, form, book,
                      {"title": _("Delivery note from open deliveries"),
-                      "context_line": f"{_('Recipient')}: {recipient}",
+                      "context_line": f"{_('Recipient')}: {shown}",
                       "width": "sheet",
                       "action": reverse("note_collect",
-                                        query={"recipient": recipient}),
+                                        query={"recipient": key}),
                       "cancel": OPEN_DELIVERIES},
                      "inventory/collect_form.html")
 
@@ -282,7 +296,8 @@ def note_collect(request: HttpRequest) -> HttpResponse:
 @form_view
 def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the number, recipient and note of the delivery note PK."""
-    note = get_object_or_404(DeliveryNote, pk=pk)
+    note = get_object_or_404(
+        DeliveryNote.objects.select_related("recipient"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         form.save()
@@ -298,7 +313,8 @@ def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
 @form_view
 def note_reverse(request: HttpRequest, pk: int) -> HttpResponse:
     """Mark the historical delivery note PK reversed."""
-    note = get_object_or_404(DeliveryNote, pk=pk)
+    note = get_object_or_404(
+        DeliveryNote.objects.select_related("recipient"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.reverse_historical(request.user, note, note=data["note"])

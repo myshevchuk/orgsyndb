@@ -189,7 +189,7 @@ def lab_records() -> dict[str, int]:
     from django.contrib.auth import get_user_model
     from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
                                   DeliveryNote, EnteredConsumption, Item,
-                                  Movement, Vessel)
+                                  Movement, Recipient, Supplier, Vessel)
     from planning.models import Parameters
     from registry.models import Substance
     from tasks.models import Task
@@ -199,7 +199,8 @@ def lab_records() -> dict[str, int]:
         "accounts": get_user_model().objects.count(),
         "substances": Substance.objects.count(),
         "terms": sum(model.objects.count() for model in (
-            ChemicalClass, Group, Project, ReactionType, ArticleCategory)),
+            ChemicalClass, Group, Project, ReactionType, ArticleCategory,
+            Recipient, Supplier)),
         "articles": Article.objects.count(),
         "tasks": Task.objects.count(),
         "items": Item.objects.count(),

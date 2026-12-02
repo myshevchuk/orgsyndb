@@ -1261,3 +1261,15 @@ msgstr "Artikelkategorie"
 
 msgid "article categories"
 msgstr "Artikelkategorien"
+
+msgid "recipient"
+msgstr "Empfänger"
+
+msgid "recipients"
+msgstr "Empfänger"
+
+msgid "supplier"
+msgstr "Lieferant"
+
+msgid "suppliers"
+msgstr "Lieferanten"

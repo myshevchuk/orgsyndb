@@ -117,6 +117,24 @@ class CreateCategory(Change):
 
 
 @dataclass(frozen=True, kw_only=True)
+class CreateRecipient(Change):
+    """Create the recipient KEY with English LABEL and German LABEL_DE."""
+
+    key: str
+    label: str
+    label_de: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class CreateSupplier(Change):
+    """Create the supplier KEY with LABEL and optional German LABEL_DE."""
+
+    key: str
+    label: str
+    label_de: str = ""
+
+
+@dataclass(frozen=True, kw_only=True)
 class RecordImport(Change):
     """Record the data set's own accepted import of the demo collection,
     ``manifest.json`` of this package, with its LANGUAGE."""
@@ -946,12 +964,24 @@ SECOND_PLACES: dict[str, Text] = {
     "vanillin": ("Chemikalienschrank 3", "Chemicals cabinet 3"),
 }
 
-RECIPIENTS: tuple[Text, ...] = (
-    ("AG Weber (Biochemie)", "Weber group (biochemistry)"),
-    ("Analytiklabor", "Analytical laboratory"),
-    ("Pharmakologie", "Pharmacology"),
-    ("Formulierung", "Formulation"),
+RECIPIENTS: tuple[tuple[str, str, str], ...] = (
+    ("weber-group", "Weber group (biochemistry)", "AG Weber (Biochemie)"),
+    ("analytical-lab", "Analytical laboratory", "Analytiklabor"),
+    ("pharmacology", "Pharmacology", "Pharmakologie"),
+    ("formulation", "Formulation", "Formulierung"),
 )
+SUPPLIERS: tuple[tuple[str, str], ...] = (
+    ("abcr", "abcr"),
+    ("alfa-aesar", "Alfa Aesar"),
+    ("carl-roth", "Carl Roth"),
+    ("chempur", "ChemPur GmbH"),
+    ("fluorochem", "Fluorochem"),
+    ("merck", "Merck"),
+    ("sigma-aldrich", "Sigma-Aldrich"),
+    ("tci", "TCI"),
+    ("vwr", "VWR"),
+)
+SUPPLIER_KEYS = {label: key for key, label in SUPPLIERS}
 # The staff who book the daily work, and those who did in the first
 # weeks.
 STAFF = ("tbauer", "aschmidt", "jkoch")
@@ -1099,6 +1129,12 @@ def changes(today: date, language: str) -> list[Change]:
     for key, label, label_de in CATEGORIES:
         line.add(line.opening, REGISTRY, CreateCategory, user="klehmann",
                  key=key, label=label, label_de=label_de)
+    for key, label, label_de in RECIPIENTS:
+        line.add(line.opening, REGISTRY, CreateRecipient, user="klehmann",
+                 key=key, label=label, label_de=label_de)
+    for key, label in SUPPLIERS:
+        line.add(line.opening, REGISTRY, CreateSupplier, user="klehmann",
+                 key=key, label=label)
     for code, owner in NOTEBOOKS:
         line.add(line.opening, REGISTRY, RegisterNotebook, user="klehmann",
                  code=code, owner=owner)
@@ -1122,7 +1158,7 @@ def changes(today: date, language: str) -> list[Change]:
             ("sodium-hydroxide", "6078.0500", "CP260103")):
         line.add(line.day(1), BATCH, RecordBatch, user="mwolf",
                  key=f"purchased/{key}", substance=key, source="bought",
-                 number="", supplier="ChemPur GmbH",
+                 number="", supplier=SUPPLIER_KEYS["ChemPur GmbH"],
                  supplier_article_number=article, supplier_batch=batch,
                  unit="g", amount=Decimal("500"),
                  location=line.text(
@@ -1135,7 +1171,8 @@ def changes(today: date, language: str) -> list[Change]:
         vessel = f"commercial/{key}"
         line.add(line.day(2), BATCH, RecordBatch, user="mwolf",
                  key=vessel, substance=key, source="bought", number="",
-                 supplier=supplier, supplier_article_number=article,
+                 supplier=SUPPLIER_KEYS[supplier],
+                 supplier_article_number=article,
                  supplier_batch=batch, unit="g", amount=Decimal(amount) * (
                      Decimal("0.7") if index % 5 == 0 else Decimal("1")),
                  location=line.text(location), date=line.day(2))
@@ -1146,7 +1183,8 @@ def changes(today: date, language: str) -> list[Change]:
                                  "vanillin")):
         line.add(line.day(10), BATCH, RecordBatch, user="tbauer",
                  key=f"commercial/{key}/second", substance=key,
-                 source="bought", number="", supplier="Carl Roth",
+                 source="bought", number="",
+                 supplier=SUPPLIER_KEYS["Carl Roth"],
                  supplier_article_number=("4184.1", "4627.1", "9372.1",
                                           "3823.1")[index],
                  supplier_batch=f"R{260200 + index}", unit="g",
@@ -1316,7 +1354,7 @@ def _recipient(line: _Timeline, day: date) -> str:
         if friday <= line.today and offset % 11 == 0:
             return ""
     index = friday.toordinal() // 7 + (day.weekday() in (0, 2))
-    return line.text(RECIPIENTS[index % len(RECIPIENTS)])
+    return RECIPIENTS[index % len(RECIPIENTS)][0]
 
 
 def _reversed_order(line: _Timeline, orders: dict[str, list[tuple[date, int]]],
@@ -1585,7 +1623,8 @@ def _intermediate(line: _Timeline, intermediate: _Intermediate,
         made = line.day(synthesis.ended)
         line.add(made, BATCH, RecordBatch, user=synthesis.by,
                  key=f"{key}/bought", substance=intermediate.key,
-                 source="bought", number="", supplier=intermediate.supplier,
+                 source="bought", number="",
+                 supplier=SUPPLIER_KEYS[intermediate.supplier],
                  supplier_article_number=intermediate.article,
                  supplier_batch=intermediate.batch, unit=intermediate.unit,
                  amount=Decimal(intermediate.amount),
@@ -1702,8 +1741,14 @@ def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
             if recipient and friday <= line.today:
                 current.add((friday, recipient))
 
-    keys = sorted(historical.keys() | current,
-                  key=lambda key: (key[0], key[1].casefold(), key[1]))
+    recipient_label = {
+        key: line.text((label_de, label))
+        for key, label, label_de in RECIPIENTS
+    }
+    keys = sorted(
+        historical.keys() | current,
+        key=lambda key: (key[0], recipient_label[key[1]].casefold(),
+                         recipient_label[key[1]]))
     historical_keys = [key for key in keys if key in historical]
     duplicate = (historical_keys[DUPLICATED]
                  if len(historical_keys) > DUPLICATED else None)

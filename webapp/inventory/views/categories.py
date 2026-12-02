@@ -1,5 +1,7 @@
 """Intermediate and commercial chemical list and detail views."""
 
+import re
+
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -12,7 +14,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
-from inventory.models import Source, StockCategory, Vessel
+from inventory.models import Source, StockCategory, Supplier, Vessel
 from inventory.summaries import (AgeSummary, LocationSummary, SourceSummary,
                                  SupplierSummary, age_summary,
                                  amounts_by_unit, earliest_opened, is_old,
@@ -27,7 +29,8 @@ from orgsyndb_web.lists import (Order, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
                                 pick_selected, sort_value, split_major)
-from vocabulary.models import ChemicalClass, Group, Term, descendants, tree_order
+from vocabulary.models import (KEY_PATTERN, ChemicalClass, Group, Term,
+                               descendants, tree_order)
 
 
 @dataclass(frozen=True)
@@ -93,7 +96,7 @@ def category_vessels(category: str) -> Any:
             "batch__task_step__entry__procedure",
             "batch__journal_entry__notebook",
         ).prefetch_related("batch__substance__chemical_classes")
-    return vessels.select_related("batch__substance__group")
+    return vessels.select_related("batch__substance__group", "batch__supplier")
 
 
 @dataclass(frozen=True)
@@ -178,8 +181,10 @@ def vessel_searched(vessel: Vessel, include_task: bool) -> str:
     parts = [
         substance.key, substance.name, substance.name_de,
         substance.short_name, substance.cas,
-        batch.number, batch.supplier_batch, batch.supplier,
+        batch.number, batch.supplier_batch,
     ]
+    if batch.supplier_id is not None:
+        parts.extend([batch.supplier.label, batch.supplier.label_de])
     if include_task and batch.task_step_id is not None:
         parts.append(batch.task_step.task.number)
     return "\n".join(parts).casefold()
@@ -206,7 +211,8 @@ def _admits_commercial(vessel: Vessel, filters: CategoryFilters,
     if admitted_groups is not None \
             and batch.substance.group_id not in admitted_groups:
         return False
-    if filters.supplier and batch.supplier != filters.supplier:
+    if filters.supplier and (batch.supplier is None
+                             or batch.supplier.key != filters.supplier):
         return False
     if filters.sealed and vessel.opened_on is not None:
         return False
@@ -314,18 +320,25 @@ def stale_key(key: str, terms: list[tuple[Any, int]]) -> str:
 
 
 def _offered_options(all_vessels: list[Vessel], filters: CategoryFilters,
-                     is_int: bool) -> tuple[list[str], list[str]]:
+                     is_int: bool) -> tuple[list[str], list[tuple[str, str]]]:
     locations = {vessel.location for vessel in all_vessels
                  if not vessel.flask and vessel.location}
     if filters.location:
         locations.add(filters.location)
-    suppliers: list[str] = []
+    suppliers: list[tuple[str, str]] = []
     if not is_int:
-        found = {vessel.batch.supplier for vessel in all_vessels
-                 if vessel.batch.supplier}
-        if filters.supplier:
-            found.add(filters.supplier)
-        suppliers = sorted(found, key=str.casefold)
+        by_key = {vessel.batch.supplier.key: vessel.batch.supplier.shown_label
+                  for vessel in all_vessels
+                  if vessel.batch.supplier is not None}
+        if filters.supplier and filters.supplier not in by_key:
+            active = (Supplier.objects.filter(key=filters.supplier).first()
+                      if re.fullmatch(KEY_PATTERN, filters.supplier)
+                      else None)
+            by_key[filters.supplier] = (active.shown_label if active
+                                        else filters.supplier)
+        suppliers = sorted(by_key.items(),
+                           key=lambda pair: (sort_value(pair[1]) or (),
+                                             pair[0]))
     return sorted(locations, key=natural), suppliers
 
 

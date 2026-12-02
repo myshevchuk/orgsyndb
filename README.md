@@ -2631,16 +2631,19 @@ at the origin. It reads without strict valence checks and draws in black
 on white. Formula, molar mass and SMILES are not computed from the
 molfile. In the admin, staff edit the molfile as text.
 
-The **Master data** (**Stammdaten**) group of the menu opens five
+The **Master data** (**Stammdaten**) group of the menu opens seven
 **vocabularies**, lists of terms you can reuse: **Chemical classes**,
-**Inventory groups**, **Projects**, **Reaction types** and **Article
-categories** (**Stoffklassen**, **Bestandsgruppen**, **Projekte**,
-**Reaktionstypen** and **Artikelkategorien**). The first three allow a
-term to sit under a parent; the other two are flat lists. Each page shows
-keys, labels in both languages, parents where applicable and how many
-records use each term: substances for chemical classes and inventory
-groups, the collection's procedures, withdrawn ones included, for
-projects and reaction types, and articles for article categories. Parents appear before their
+**Inventory groups**, **Projects**, **Reaction types**, **Article
+categories**, **Recipients** and **Suppliers** (**Stoffklassen**,
+**Bestandsgruppen**, **Projekte**, **Reaktionstypen**,
+**Artikelkategorien**, **Empfänger** and **Lieferanten**). The first
+three allow a term to sit under a parent; the others are flat lists.
+Each page shows keys, labels in both languages, parents where
+applicable and how many records use each term: substances for chemical
+classes and inventory groups, the collection's procedures, withdrawn
+ones included, for projects and reaction types, articles for article
+categories, delivery notes and deliveries for recipients, and batches
+for suppliers. Parents appear before their
 children, with siblings ordered by key.
 
 To add a missing inventory group or class before creating a substance,
@@ -3187,9 +3190,10 @@ date, which defaults to today, and add a note if needed. These fields
 apply to every row in the booking.
 
 Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
-(**Own use**). This choice applies to every row. The recipient field
-suggests names from earlier delivery notes and open deliveries. If you
-choose both or neither, the form shows an error at the recipient field.
+(**Own use**). This choice applies to every row. You pick the recipient
+from the recipients kept under **Stammdaten**; add a missing one there
+first. If you choose both or neither, the form shows an error at the
+recipient field.
 Saving lowers stock immediately. The dialog closes and updates the page
 where you started. Saving the full form page opens **Offene Abgaben**.
 Deliveries to a recipient stay open until you collect them on a note or
@@ -3197,10 +3201,9 @@ reverse them. Deliveries for own use are complete when you book them and
 are excluded from the open list and delivery notes.
 
 In **Offene Abgaben**, find the recipient by name. The list sorts the
-names without regard to case and shows each recipient's delivery count.
-Names with different spelling or capitalization appear in separate
-groups. If a typo created a separate group, reverse the delivery and
-book it again with the correct recipient.
+recipients by name and shows each one's delivery count. Each recipient
+record is its own group, even when two share a name. If a delivery went
+to the wrong recipient, reverse it and book it again with the right one.
 
 Choose **Lieferschein erstellen** (**Make delivery note**) in the
 recipient's group. The dialog fixes the recipient and checks all that
@@ -3436,8 +3439,9 @@ substance, as the **New batch** link on a numbered item's page does.
   most 30 characters. Made batch numbers are unique across substances
   and regardless of case. You can also enter a journal reference as
   `<code>/<number>`.
-- For **gekauft** (**bought**), you can enter the supplier, the
-  supplier's article number and the supplier's batch number.
+- For **gekauft** (**bought**), you can pick the supplier from the
+  suppliers kept under **Stammdaten** and enter the supplier's article
+  number and the supplier's batch number.
 
 The date defaults to today. You can add a note. To open the first stored
 vessel, enter an amount and choose its unit beside it. Enter the location

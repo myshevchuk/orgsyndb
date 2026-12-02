@@ -10,9 +10,9 @@
 {% endif %}
 {% for recipient, deliveries in groups %}
 <section>
-<h2>{{ recipient }} ({{ deliveries|length }})</h2>
+<h2>{{ recipient.shown_label }} ({{ deliveries|length }})</h2>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a href="{% url 'note_collect' %}?recipient={{ recipient|urlencode:'' }}" data-dialog>{% translate "Make delivery note" %}</a>
+<a href="{% url 'note_collect' %}?recipient={{ recipient.key|urlencode:'' }}" data-dialog>{% translate "Make delivery note" %}</a>
 </div>{% endif %}
 <div class="table-scroll">
 <table class="aux-table">

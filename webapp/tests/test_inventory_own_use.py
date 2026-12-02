@@ -6,7 +6,7 @@ deliveries)."""
 from datetime import date
 from typing import Any
 
-from . import Element, page, table
+from . import Element, make_recipient, page, table
 from .collection_support import accept
 from .inventory_support import (LEVELS, LIST, OPEN_DELIVERIES, FormCase,
                                 fresh, has_number, item_url, movement_url)
@@ -27,7 +27,8 @@ class OwnUseCase(FormCase):
         fourth quarter of 2026."""
         item = self.item("CH-0012", quantity=30)
         self.enter(item, 2025, 2, 5)
-        self.open_delivery(item, 3, date(2025, 5, 10), recipient="AK Weber")
+        self.open_delivery(item, 3, date(2025, 5, 10),
+                           recipient=make_recipient("weber", "AK Weber"))
         self.own_use(item, 2, date(2025, 5, 20))
         self.own_use(item, 1, date(2026, 10, 15))
         return item

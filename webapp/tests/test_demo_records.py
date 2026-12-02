@@ -51,11 +51,11 @@ def history_models() -> list:
             if model.__name__.startswith("Historical")]
 
 
-def shown_recipient(movement) -> str:
+def shown_recipient(movement):
     """The recipient of a delivery as it shows: its note's when a note
-    names it, else the one entered; empty for own use."""
+    names it, else the one entered; None for own use."""
     note = movement.delivery_note
-    return (movement.recipient if note is None else note.recipient).strip()
+    return movement.recipient if note is None else note.recipient
 
 
 def compound_names() -> dict[str, str]:
@@ -541,26 +541,27 @@ class InventoryTests(SeededCase):
 
     def test_current_notes(self) -> None:
         from inventory.models import DeliveryNote
-        notes = DeliveryNote.objects.filter(historical=False)
+        notes = DeliveryNote.objects.filter(historical=False).select_related(
+            "recipient")
         self.assertTrue(notes.exists())
         self.assertTrue(any(note.lines.count() > 1 for note in notes))
         for note in notes:
             with self.subTest(note=str(note)):
                 self.assertGreaterEqual(note.date, O)
                 self.assertLessEqual(note.date, DAY)
-                self.assertTrue(note.recipient.strip())
+                self.assertIsNotNone(note.recipient)
 
     def test_note_numbers(self) -> None:
         from inventory.models import DeliveryNote
         by_year = defaultdict(list)
-        for note in DeliveryNote.objects.all():
+        for note in DeliveryNote.objects.select_related("recipient"):
             match = NOTE_NUMBER.match(note.number or "")
             with self.subTest(note=note.pk):
                 self.assertIsNotNone(match, note.number)
                 self.assertEqual(int(match.group(1)), note.date.year)
             by_year[note.date.year].append(
                 (int(match.group(2)), note.date,
-                 note.recipient.strip().casefold()))
+                 note.recipient.shown_label.casefold()))
         for year, numbered in by_year.items():
             numbered.sort()
             with self.subTest(year=year):
@@ -834,7 +835,7 @@ class InventoryTests(SeededCase):
         self.assertTrue(bought.exists())
         for batch in bought:
             with self.subTest(batch=str(batch)):
-                self.assertTrue(batch.supplier.strip())
+                self.assertIsNotNone(batch.supplier)
                 self.assertEqual(batch.number, "")
                 self.assertIsNone(batch.task_step)
         self.assertTrue(bought.exclude(supplier_article_number="")
@@ -885,8 +886,8 @@ class InventoryTests(SeededCase):
         for note in notes:
             with self.subTest(note=str(note)):
                 self.assertEqual(note.date.weekday(), 4, note.date)
-                week = (note.recipient.strip(), *note.date.isocalendar()[:2])
-                self.assertTrue(note.recipient.strip())
+                week = (note.recipient_id, *note.date.isocalendar()[:2])
+                self.assertIsNotNone(note.recipient)
                 self.assertNotIn(week, weeks)
                 weeks.add(week)
         copy = DeliveryNote.objects.get(reversed=True)
@@ -897,12 +898,12 @@ class InventoryTests(SeededCase):
             self.assertGreaterEqual(note.date, O)
         recipients = defaultdict(set)
         for note in notes:
-            recipients[note.date].add(note.recipient.strip())
+            recipients[note.date].add(note.recipient_id)
         self.assertTrue(any(len(found) >= 2 for found in recipients.values()),
                         recipients)
         friday = defaultdict(set)
         for note in current:
-            friday[note.date].add(note.recipient.strip())
+            friday[note.date].add(note.recipient_id)
         self.assertTrue(any(len(found) >= 2 for found in friday.values()),
                         friday)
         for movement in Movement.objects.filter(
@@ -925,12 +926,14 @@ class InventoryTests(SeededCase):
             (movement, shown_recipient(movement))
             for movement in Movement.objects.filter(
                 kind=Movement.Kind.DELIVERY, own_use=False, reversal=None
-            ).select_related("delivery_note")]
+            ).select_related("delivery_note", "recipient",
+                             "delivery_note__recipient")]
         self.assertTrue(deliveries)
-        for note in DeliveryNote.objects.filter(historical=False):
+        for note in DeliveryNote.objects.filter(historical=False).select_related(
+                "recipient"):
             with self.subTest(note=str(note)):
                 for movement, recipient in deliveries:
-                    if recipient != note.recipient.strip() \
+                    if recipient != note.recipient \
                             or movement.date >= note.date:
                         continue
                     self.assertIsNotNone(movement.delivery_note,
@@ -944,18 +947,16 @@ class InventoryTests(SeededCase):
         use)."""
         from inventory.models import Movement
         deliveries = Movement.objects.filter(
-            kind=Movement.Kind.DELIVERY).select_related("delivery_note")
+            kind=Movement.Kind.DELIVERY).select_related(
+                "delivery_note", "recipient", "delivery_note__recipient")
         self.assertTrue(deliveries.filter(own_use=False).exists())
         for movement in deliveries:
             with self.subTest(delivery=movement.pk):
                 if movement.own_use:
-                    self.assertEqual(movement.recipient, "")
+                    self.assertIsNone(movement.recipient)
                     self.assertIsNone(movement.delivery_note)
                 else:
-                    self.assertTrue(shown_recipient(movement))
-                    self.assertEqual(movement.recipient,
-                                     movement.recipient.strip())
-                    self.assertLessEqual(len(movement.recipient), 100)
+                    self.assertIsNotNone(shown_recipient(movement))
 
     def test_deliveries_for_own_use(self) -> None:
         """Scenario: Weekly notes (deliveries for own use of two items,
@@ -978,13 +979,13 @@ class InventoryTests(SeededCase):
         newest = max(current, key=lambda note: note.created_at)
         opened = Movement.objects.filter(
             kind=Movement.Kind.DELIVERY, delivery_note=None,
-            own_use=False, reversal=None)
+            own_use=False, reversal=None).select_related("recipient")
         self.assertTrue(opened.exists())
         for movement in opened:
             with self.subTest(delivery=movement.pk):
                 self.assertGreater(movement.booked_at, newest.created_at)
                 self.assertGreaterEqual(movement.date, newest.date)
-                self.assertTrue(movement.recipient.strip())
+                self.assertIsNotNone(movement.recipient)
         self.client.force_login(self.account("klehmann"))
         root = self.get(OPEN_DELIVERIES)
         hrefs = {a.get("href") for a in root.find_all("a")}
@@ -995,7 +996,7 @@ class InventoryTests(SeededCase):
                 self.assertIn(
                     f"/lab/inventory/batches/{movement.batch_id}/", hrefs)
         self.assertEqual({recipient_of(a) for a in collect_links(root)},
-                         {movement.recipient for movement in opened})
+                         {movement.recipient.key for movement in opened})
         link = self.get(DELIVERIES).find("a", href=OPEN_DELIVERIES)
         self.assertIsNotNone(link)
         self.assertTrue(has_number(link.text(), str(opened.count())),
@@ -1041,7 +1042,7 @@ class SampleVesselTests(SeededCase):
                           - used["made"]):
             bought = [v for v in self.open_vessels(key).filter(
                 batch__source="bought").select_related("batch")
-                if v.batch.supplier.strip()
+                if v.batch.supplier is not None
                 and v.batch.supplier_article_number.strip()
                 and v.batch.supplier_batch.strip()]
             with self.subTest(substance=key):
@@ -1670,11 +1671,15 @@ def snapshot() -> dict:
     """The records that must not depend on the language, without their
     IDs."""
     from inventory.models import (ArticleCategory, Batch, Item, Movement,
-                                  Vessel)
+                                  Recipient, Supplier, Vessel)
     from registry.models import Substance
     from tasks.models import Task
     return {
         "categories": sorted(ArticleCategory.objects.values_list(
+            "key", "label", "label_de")),
+        "recipients": sorted(Recipient.objects.values_list(
+            "key", "label", "label_de")),
+        "suppliers": sorted(Supplier.objects.values_list(
             "key", "label", "label_de")),
         "substances": sorted(Substance.objects.values_list("key", "name")),
         "items": sorted(Item.objects.values_list(

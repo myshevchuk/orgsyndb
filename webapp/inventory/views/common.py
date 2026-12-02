@@ -48,17 +48,18 @@ def batch_source_text(batch: Batch) -> str:
     if batch.source == "made" and batch.task_step_id is not None:
         return f"{text} · {batch.task_step.task.number}"
     if batch.supplier:
-        return f"{text} · {batch.supplier}"
+        return f"{text} · {batch.supplier.shown_label}"
     return text
 
 
 def bulk_vessels() -> Any:
     """Return the open vessels of the substances that have an article,
-    with their batch, its step's task, the substance and its article
-    read."""
+    with their batch, its step's task, its supplier, the substance and
+    its article read."""
     return Vessel.objects.open().filter(
         batch__substance__article__isnull=False
-    ).with_substance().select_related("batch__task_step__task")
+    ).with_substance().select_related(
+        "batch__task_step__task", "batch__supplier")
 
 
 def end_products(current: str) -> Section:

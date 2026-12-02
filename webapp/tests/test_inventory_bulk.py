@@ -189,7 +189,7 @@ class BulkListTests(BulkCase):
                              location="Regal 1")
         flask = make_vessel(self.kl, made, unit="g", amount="4", flask=True)
         bought_batch = make_batch(
-            self.kl, "CH-0012", source="bought", supplier="Sigma",
+            self.kl, "CH-0012", source="bought", supplier="sigma",
             supplier_batch="MKCK1234")
         bought = make_vessel(self.kl, bought_batch, unit="g", amount="50",
                              location="Regal 2")

@@ -7,8 +7,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from inventory.bookings import book_note, reverse, reverse_historical
 
-from . import (field_value, frozen, make_category, make_substance, page,
-               table)
+from . import (field_value, frozen, make_category, make_recipient,
+               make_substance, make_supplier, page, table)
 from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
@@ -516,7 +516,7 @@ class BatchListTests(InventoryCase):
             yield_amount="2", yield_unit="g")
         make_vessel(self.kl, made, unit="g", amount="2")
         bought = make_batch(
-            self.kl, "acetophenone", source="bought", supplier="Sigma",
+            self.kl, "acetophenone", source="bought", supplier="sigma",
             supplier_batch="MKCK1234", date=date(2026, 11, 2))
         header, rows = table(self.listing())
         self.assertEqual([r["Charge"].text() for r in rows],
@@ -547,7 +547,7 @@ class BatchListTests(InventoryCase):
     def test_the_source_and_the_supplier(self) -> None:
         self.batch("X-1", number="B-M", source="made")
         self.batch("X-1", source="bought", supplier_batch="B-B")
-        self.batch("X-1", source="bought", supplier="Sigma",
+        self.batch("X-1", source="bought", supplier="sigma",
                    supplier_batch="B-S")
         rows = self.rows()
         self.assertEqual(rows["B-M"]["Herkunft"].text(), "hergestellt")
@@ -557,7 +557,7 @@ class BatchListTests(InventoryCase):
     def test_the_source_in_english(self) -> None:
         accept(language="en")
         self.batch("X-1", number="B-M", source="made")
-        self.batch("X-1", source="bought", supplier="Sigma",
+        self.batch("X-1", source="bought", supplier="sigma",
                    supplier_batch="B-S")
         rows = {r["Batch"].text(): r for r in table(self.listing())[1]}
         self.assertEqual(rows["B-M"]["Source"].text(), "made")
@@ -571,13 +571,13 @@ class BatchListTests(InventoryCase):
 
     def test_a_bought_batch_without_a_supplier_batch_shows_its_id(
             self) -> None:
-        batch = self.batch("X-1", source="bought", supplier="Sigma")
+        batch = self.batch("X-1", source="bought", supplier="sigma")
         self.assertIn(f"#{batch.pk}", self.rows())
 
     def test_batches_of_an_intermediate_have_no_article_number(self) -> None:
         self.item("CH-0012", name="Zimtsäure")
         self.batch("acetophenone", number="B-I")
-        self.batch("CH-0012", source="bought", supplier="Sigma",
+        self.batch("CH-0012", source="bought", supplier="sigma",
                    supplier_batch="B-C")
         rows = self.rows()
         self.assertEqual(rows["B-I"]["Artikelnr."].text(), "")
@@ -631,7 +631,7 @@ class BatchListTests(InventoryCase):
     def test_searching_batches(self) -> None:
         """Scenario: Searching batches."""
         self.batch("CH-0012", number="KL0412", date=date(2026, 10, 30))
-        self.batch("acetophenone", source="bought", supplier="Sigma",
+        self.batch("acetophenone", source="bought", supplier="sigma",
                    supplier_batch="MKCK1234", date=date(2026, 11, 2))
         self.assertEqual(self.numbers("?q=kl04"), ["KL0412"])
         self.assertEqual(self.numbers("?q=sigma"), ["MKCK1234"])
@@ -639,7 +639,7 @@ class BatchListTests(InventoryCase):
     def test_the_search_covers_number_supplier_batch_supplier_and_substance(
             self) -> None:
         self.batch("CH-0012", number="KL0412")
-        self.batch("acetophenone", source="bought", supplier="Merck",
+        self.batch("acetophenone", source="bought", supplier="merck",
                    supplier_batch="ZZ99")
         cases = {"kl0412": ["KL0412"], "KL04": ["KL0412"],
                  "zz9": ["ZZ99"], "merck": ["ZZ99"], "MERCK": ["ZZ99"],
@@ -749,7 +749,7 @@ class VesselListTests(InventoryCase):
         make_vessel(self.kl, made, unit="g", amount="2")
         self.vessel("X-1", number="B-M", source="made")
         self.vessel("X-1", source="bought", supplier_batch="B-B")
-        self.vessel("X-1", source="bought", supplier="Sigma",
+        self.vessel("X-1", source="bought", supplier="sigma",
                     supplier_batch="B-S")
         rows = self.rows()
         self.assertEqual(rows["B-T"]["Herkunft"].text(), task.number)
@@ -763,7 +763,7 @@ class VesselListTests(InventoryCase):
     def test_the_english_source_has_no_word_either(self) -> None:
         accept(language="en")
         self.vessel("X-1", number="B-M", source="made")
-        self.vessel("X-1", source="bought", supplier="Sigma",
+        self.vessel("X-1", source="bought", supplier="sigma",
                     supplier_batch="B-S")
         rows = {r["Batch"].text(): r for r in table(self.listing())[1]}
         self.assertEqual(rows["B-M"]["Source"].text(), "")
@@ -779,7 +779,7 @@ class VesselListTests(InventoryCase):
         made = make_batch(self.kl, "CH-0012", number="B-T",
                           task_step=task.steps.get())
         make_vessel(self.kl, made, unit="g", amount="2")
-        self.vessel("X-1", source="bought", supplier="Zeta",
+        self.vessel("X-1", source="bought", supplier="zeta",
                     supplier_batch="B-S")
         self.vessel("X-1", number="B-M", source="made")
         self.assertEqual(self.batches("?sort=source"),
@@ -837,7 +837,7 @@ class VesselListTests(InventoryCase):
         made = make_batch(self.kl, "CH-0012", number="KL0412")
         make_vessel(self.kl, made, unit="g", amount="2", flask=True)
         self.vessel("acetophenone", number="B-I")
-        self.vessel("acetophenone", source="bought", supplier="Sigma",
+        self.vessel("acetophenone", source="bought", supplier="sigma",
                     supplier_batch="B-R")
         rows = self.rows()
         self.assertEqual({k: v["Art"].text() for k, v in rows.items()},
@@ -946,7 +946,7 @@ class DeliveryListTests(InventoryCase):
         batch = self.batch("CH-0012", number="KL12")
         note = book_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
-            recipient="Produktion",
+            recipient=make_recipient("production", "Produktion"),
             lines=[delivery_line(first, 2, batch), delivery_line(second, 7)])
         header, rows = table(self.listing())
         self.assertEqual(header, ["Nummer", "Datum", "Empfänger", "Zeilen"])
@@ -969,7 +969,7 @@ class DeliveryListTests(InventoryCase):
                            quantity=20)
         batch = self.batch("CH-0012", number="KL12")
         book_note(self.kl, date=date(2026, 10, 15), number="LS-9",
-                  recipient="Produktion",
+                  recipient=make_recipient("production", "Produktion"),
                   lines=[delivery_line(first, 2, batch),
                          delivery_line(second, 7)])
         root = self.listing()
@@ -996,11 +996,11 @@ class DeliveryListTests(InventoryCase):
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=20)
         made = self.batch("CH-0012", number="KL12")
-        bought = self.batch("X-1", source="bought", supplier="Sigma",
+        bought = self.batch("X-1", source="bought", supplier="sigma",
                             supplier_batch="S-77")
         note = book_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
-            recipient="Produktion",
+            recipient=make_recipient("production", "Produktion"),
             lines=[delivery_line(first, 2, made),
                    delivery_line(second, 7, bought)])
         text = must_pane(self.listing(f"?selected={note.pk}")).text()
@@ -1018,7 +1018,7 @@ class DeliveryListTests(InventoryCase):
         page, and its data and lines are in widgets."""
         item = self.item("CH-0012", name="Zimtsäure", quantity=20)
         note = book_note(self.kl, date=date(2026, 10, 15), number="LS-9",
-                         recipient="Produktion",
+                         recipient=make_recipient("production", "Produktion"),
                          lines=[delivery_line(item, 2, self.batch("CH-0012"))])
         pane = must_pane(self.listing(f"?selected={note.pk}"))
         head = pane_head(pane)
@@ -1110,9 +1110,12 @@ class DeliveryListTests(InventoryCase):
 
     def test_text_filter(self) -> None:
         item = self.item(quantity=20)
-        self.deliver(item, 1, number="LS-2026-117", recipient="Produktion")
-        self.deliver(item, 1, number="AB-1", recipient="Labor Nord")
-        self.deliver(item, 1, number="CD-2", recipient="Anderes",
+        self.deliver(item, 1, number="LS-2026-117",
+                     recipient=make_recipient("production", "Produktion"))
+        self.deliver(item, 1, number="AB-1",
+                     recipient=make_recipient("labor-nord", "Labor Nord"))
+        self.deliver(item, 1, number="CD-2",
+                     recipient=make_recipient("other", "Anderes"),
                      note="Produktion eilig")
         cases = {"ls-2026": ["LS-2026-117"], "LS-": ["LS-2026-117"],
                  "produktion": ["LS-2026-117"], "NORD": ["AB-1"],
@@ -1169,7 +1172,7 @@ class DeliveryListTests(InventoryCase):
             self.open_delivery(item, 2, date(2026, 10, 27), batch=batch),
             self.open_delivery(other, 1, date(2026, 10, 27))]
         note = self.collect(deliveries, date(2026, 10, 30), number="LS-W",
-                            recipient="Produktion")
+                            recipient="production")
         row = row_for(self.listing(), str(note.pk)).text()
         self.assertIn("Produktion", row)
         self.assertIn("30.10.2026", row)
@@ -1256,7 +1259,7 @@ class DeliveryListTests(InventoryCase):
         self.deliver(first, 1, date(2026, 10, 20), number="LS-2026-200")
         note = book_note(
             self.kl, date=date(2026, 10, 15), number="LS-2026-156",
-            recipient="Produktion",
+            recipient=make_recipient("production", "Produktion"),
             lines=[delivery_line(first, 2, batch1),
                    delivery_line(second, 3, batch2)])
         self.client.cookies[DELIVERY_COOKIE] = "details"

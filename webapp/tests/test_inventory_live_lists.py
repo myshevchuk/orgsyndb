@@ -264,7 +264,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
         self.int_vessel = self.vessel("acetophenone", number="INT-1",
                                       location="Regal 1")
         self.chem_vessel = self.vessel("benzaldehyde", source="bought",
-                                       supplier="Sigma",
+                                       supplier="sigma",
                                        supplier_batch="SUP-1")
 
     def list_specs(self) -> list[dict[str, Any]]:
@@ -658,7 +658,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
         v_int = self.vessel(substance=sub_int, location="Regal 1")
         sub_chem = make_substance("benzaldehyde", "Benzaldehyde")
         v_chem = self.vessel(substance=sub_chem, source="bought",
-                             supplier="Sigma")
+                             supplier="sigma")
 
         res_int = self.client.get(
             f"{INTERMEDIATES}?location=Regal+1&sealed=1&selected=missing",
@@ -728,7 +728,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
             location="Regal 1").pk
         chem = self.vessel(
             substance=make_substance("benzaldehyde", "Benzaldehyde"),
-            source="bought", supplier="Sigma").pk
+            source="bought", supplier="sigma").pk
         key = "acetophenone"
         for query, pushed in (
                 ("?sort=substance",
@@ -797,11 +797,11 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
                               date=date(2020, 1, 1))
         sub_chem = make_substance("acetone", "Acetone", group=solvents)
         v_acetone = self.vessel(substance=sub_chem, source="bought",
-                                supplier="Merck", location="Kühlraum")
+                                supplier="merck", location="Kühlraum")
 
         res_int = self.client.get(
             f"{INTERMEDIATES}?q=+acet+&class=ketones&flask=1&old=1"
-            "&group=solvents&supplier=Merck&sealed=1",
+            "&group=solvents&supplier=merck&sealed=1",
             **HTMX,
         )
         self.assert_push_url(
@@ -819,7 +819,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
 
         res_chem = self.client.get(
             f"{CHEMICALS}?q=+acet+&location=+K%C3%BChlraum+&group=solvents"
-            "&supplier=+Merck+&sealed=1&class=ketones&flask=1&old=1",
+            "&supplier=+merck+&sealed=1&class=ketones&flask=1&old=1",
             **HTMX,
         )
         self.assert_push_url(
@@ -829,7 +829,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
                 "q": "acet",
                 "location": "Kühlraum",
                 "group": "solvents",
-                "supplier": "Merck",
+                "supplier": "merck",
                 "sealed": "1",
                 "selected": "acetone",
                 "lot": str(v_acetone.pk),
@@ -1104,7 +1104,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         lots = {
             INTERMEDIATES: self.vessel("acetophenone", location="Regal 1"),
             CHEMICALS: self.vessel("benzaldehyde", source="bought",
-                                   supplier="Sigma"),
+                                   supplier="sigma"),
         }
         batch_v = self.vessel("CH-0012", number="KL-2")
 
@@ -1114,7 +1114,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
             (f"{INTERMEDIATES}acetophenone/", INTERMEDIATES,
              "location=Regal+1", "acetophenone", True),
             (f"{CHEMICALS}benzaldehyde/", CHEMICALS,
-             "supplier=Sigma", "benzaldehyde", True),
+             "supplier=sigma", "benzaldehyde", True),
             (f"{BULK}{bulk_v.pk}/", BULK,
              "flask=1", str(bulk_v.pk), False),
             (f"{ARTICLES}{item.article.substance.key}/", ARTICLES,
@@ -1170,7 +1170,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
                     fallback = self.client.get(
                         f"{detail_url}?{flt}",
                         **current(
-                            f"{base_url}?supplier=Evil&selected=stale",
+                            f"{base_url}?supplier=evil&selected=stale",
                             host="foreign.example",
                         ),
                     )
@@ -1187,9 +1187,9 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
             INTERMEDIATES: ("acetophenone", "location=Regal+1",
                             self.vessel("acetophenone",
                                         location="Regal 1")),
-            CHEMICALS: ("benzaldehyde", "supplier=Sigma",
+            CHEMICALS: ("benzaldehyde", "supplier=sigma",
                         self.vessel("benzaldehyde", source="bought",
-                                    supplier="Sigma")),
+                                    supplier="sigma")),
         }
         for base_url, (key, flt, vessel) in lots.items():
             detail_url = f"{base_url}{key}/lots/{vessel.pk}/"

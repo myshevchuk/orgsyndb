@@ -58,7 +58,7 @@ The registry's pages SHALL need no sign-in:
 
   For a signed-in user the page has a link `Bearbeiten` (`Edit`) to the substance's edit form.
   A procedure's shown title is `title_de` on a German site when it has one, else `title`, and so is a sequence's. These links assume the site serves the latest accepted import's release: the builder publishes it on acceptance, and until it does, after a lost answer or for the demo data set's own import, a link may lead to a page the site does not serve yet. A yield is written as a number in the language's form, without a fractional part when it is whole. The status badge reads `Entwurf`, `Geprüft` or `Zurückgezogen` (`draft`, `checked`, `retired`), and a procedure without a status has none. An unknown key answers 404.
-- `/lab/registry/<vocabulary>/`, `<vocabulary>` one of `chemical-classes`, `groups`, `projects`, `reaction-types` and `article-categories`, lists the vocabulary's terms under its name as heading, each term after its parent and its parent's earlier children, in key order among siblings, indented by its depth, with the columns `Schlüssel` (`Key`), `Bezeichnung` (`Label`), `Bezeichnung deutsch` (`German label`), `Oberbegriff` (`Parent`), but no parent column for the reaction types and the article categories, and `Verwendet` (`In use`), the number of records that name the term: substances for the chemical classes and the inventory groups, procedures of the collection, withdrawn ones included, for the projects and the reaction types, articles for the article categories; for a signed-in user, a link `Neuer Begriff` (`New term`) and each term's key linking to its edit form. Any other vocabulary answers 404.
+- `/lab/registry/<vocabulary>/`, `<vocabulary>` one of `chemical-classes`, `groups`, `projects`, `reaction-types`, `article-categories`, `recipients` and `suppliers`, lists the vocabulary's terms under its name as heading, each term after its parent and its parent's earlier children, in key order among siblings, indented by its depth, with the columns `Schlüssel` (`Key`), `Bezeichnung` (`Label`), `Bezeichnung deutsch` (`German label`), `Oberbegriff` (`Parent`), but no parent column for the reaction types, the article categories, the recipients and the suppliers, and `Verwendet` (`In use`), the number of records that name the term: substances for the chemical classes and the inventory groups, procedures of the collection, withdrawn ones included, for the projects and the reaction types, articles for the article categories, delivery notes and deliveries that name the term themselves for the recipients, a collected delivery counting for the recipient it was booked to even after its note's recipient changes, batches for the suppliers; for a signed-in user, a link `Neuer Begriff` (`New term`) and each term's key linking to its edit form. Any other vocabulary answers 404.
 
 #### Scenario: Substance list and search
 - **WHEN** the demo data set is written and a test client requests `/lab/registry/?q=zimt`
@@ -93,6 +93,10 @@ The registry's pages SHALL need no sign-in:
 #### Scenario: The article categories' page
 - **WHEN** the article categories `esters` and `acids` exist, two articles name `esters`, and a test client requests `/lab/registry/article-categories/`
 - **THEN** the page lists `acids` and `esters` in key order with their labels and German labels, no parent column, `esters` reading `2` under `Verwendet`, and a signed-in user sees `Neuer Begriff`
+
+#### Scenario: The recipients' page
+- **WHEN** the recipient `weber` is named by a delivery note and by an open delivery, and a test client requests `/lab/registry/recipients/`
+- **THEN** the page lists `weber` with its labels, no parent column, and `2` under `Verwendet`
 
 ### Requirement: Registry forms
 A signed-in user SHALL create and edit substances and terms through these forms, each saved with its change history:
