@@ -120,8 +120,11 @@ leaves this file then.
   a comma), `delivery-note-rows` (rows added on demand instead of ten,
   the stock each row leaves, "save and add another") and
   `booking-previews` (a live preview of what a filling, withdrawal,
-  transfer or correction will book). Open: whether the task dialog
-  shows a computed priority read-only, as the mockup does.
+  transfer or correction will book). The mockup's read-only computed
+  priority in the task dialog is not wanted: the owner decided
+  (2026-12-02) that the priority stays editable by hand on the new and
+  the edit form; showing the computed priority beside it is deferred,
+  low priority.
 - **Planning a new item's first quarter.** The demand models read only
   complete quarters, so an item first delivered in the current quarter
   has no forecast until the quarter ends, though the item list projects
