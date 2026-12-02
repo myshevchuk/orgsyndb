@@ -113,18 +113,16 @@ leaves this file then.
   parameters, a settings page, the environment) and whether a number
   outside the format is refused or only warned about.
 - **The rest of the form redesign.** `form-dialogs` made every form a
-  dialog; the owner chose (2026-11-29) three more changes after it,
-  each from the mockups in the owner's workspace (`dialog-forms`):
-  `form-pickers` (Tom Select, vendored, for the substance, item, batch
-  and chemical-class choices; units beside amounts; decimal input with
-  a comma), `delivery-note-rows` (rows added on demand instead of ten,
-  the stock each row leaves, "save and add another") and
-  `booking-previews` (a live preview of what a filling, withdrawal,
-  transfer or correction will book). The mockup's read-only computed
-  priority in the task dialog is not wanted: the owner decided
-  (2026-12-02) that the priority stays editable by hand on the new and
-  the edit form; showing the computed priority beside it is deferred,
-  low priority.
+  dialog and `form-pickers` made long choices searchable; the owner
+  chose (2026-11-29) two more changes, each from the mockups in the
+  owner's workspace (`dialog-forms`): `delivery-note-rows` (rows added
+  on demand instead of ten, the stock each row leaves, "save and add
+  another") and `booking-previews` (a live preview of what a filling,
+  withdrawal, transfer or correction will book). The mockup's
+  read-only computed priority in the task dialog is not wanted: the
+  owner decided (2026-12-02) that the priority stays editable by hand
+  on the new and the edit form; showing the computed priority beside
+  it is deferred, low priority.
 - **Planning a new item's first quarter.** The demand models read only
   complete quarters, so an item first delivered in the current quarter
   has no forecast until the quarter ends, though the item list projects
