@@ -108,8 +108,8 @@ msgstr "Substanzen"
 msgid "No substance has the key %(key)s."
 msgstr "Keine Substanz hat den Schlüssel %(key)s."
 
-msgid "Check at least one class."
-msgstr "Mindestens eine Stoffklasse ankreuzen."
+msgid "Choose at least one class."
+msgstr "Mindestens eine Stoffklasse auswählen."
 
 msgid "%(record)s saved."
 msgstr "%(record)s gespeichert."

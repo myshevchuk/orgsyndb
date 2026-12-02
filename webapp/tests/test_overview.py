@@ -473,7 +473,7 @@ class SummaryTests(OverviewCase):
                     if e.get("rel") == "stylesheet"]
 
         self.assertEqual(sheets(root), sheets(shell))
-        self.assertEqual(len(sheets(root)), 5)
+        self.assertEqual(len(sheets(root)), 6)
         self.assertEqual(root.find("base").get("target"), "_top")
         self.assertIsNone(root.find("header"))
         self.assertIsNone(root.find("nav"))

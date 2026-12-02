@@ -182,9 +182,15 @@ class NewItemTests(FormCase):
 
     def test_the_substance_offers_every_substance(self) -> None:
         make_substance("no-article", "No article")
-        options = datalist(page(self.client.get(NEW_ITEM)), "substance")
-        self.assertEqual(options, {"cinnamic-acid": "(E)-Zimtsäure",
-                                   "no-article": "No article"})
+        root = page(self.client.get(NEW_ITEM))
+        self.assertIsNone(root.find("datalist", id="substances"))
+        select = root.find("select", name="substance")
+        self.assertIsNotNone(select)
+        options = {o.get("value"): o.text() for o in select.find_all("option")
+                   if o.get("value")}
+        self.assertEqual(options, {
+            "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
+            "no-article": "No article · no-article"})
 
     def test_the_category_offers_the_categories_in_use(self) -> None:
         self.item("A-1", category="Endprodukt")

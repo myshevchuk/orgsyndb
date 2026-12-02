@@ -1,17 +1,18 @@
 // The lab application's script, loaded with defer on every page of the
-// shell after htmx, idiomorph, and Stimulus.
+// shell after htmx, idiomorph, Stimulus, and Tom Select.
 //
 // Exports five pure helpers on globalThis.OrgSynLab (place, paramSearch,
 // narrowBatches, sortOrder, planStep) so tests can run them without a
 // DOM. In a browser document, installs the no-eval htmx morph extension,
 // print-time collapsible widget fallback, live-list document guards, and
-// the opening of a filter's select from its name, then starts Stimulus with actionAttribute "data-lab-action" and
-// registers six controllers:
+// the opening of a filter's select from its name, then starts Stimulus
+// with actionAttribute "data-lab-action" and registers six controllers:
 //   - popover-anchor: CSS Anchor Positioning with OrgSynLab.place fallback
 //   - batch-narrow: substance-scoped optgroup narrowing on [data-batch-for]
+//   - searchable-choice: Tom Select wrapper with substring search, Escape
+//     coordination and resync on lab:options-changed
 //   - sortable-table: client-side sorting on table[data-sortable]
 //   - master-detail: nestable row selection, stepping, and view switching
-//   - split: golden-ratio major-side toggle persisted per list
 //   - dialog: shell modal lifecycle, the prompt before input is
 //     discarded, and in-place [data-refresh] morphing
 (() => {
@@ -420,7 +421,43 @@
     return control.value.trim();
   };
 
+  const optionHomes = new WeakMap();
+
+  const rememberOptionHomes = (select) => {
+    if (optionHomes.has(select)) return;
+    const groups = [...select.querySelectorAll("optgroup")];
+    if (!groups.length) return;
+    optionHomes.set(
+      select,
+      groups.map((group) => ({ group, options: [...group.children] })));
+  };
+
+  const restoreOptionHomes = (select) => {
+    const homes = optionHomes.get(select);
+    if (!homes) return;
+    for (const { group, options } of homes) {
+      if (group.parentElement !== select) continue;
+      let moved = false;
+      for (const opt of options) {
+        if (opt.parentElement === select) {
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) continue;
+      const selected = new Set(options.filter((opt) => opt.selected));
+      for (const opt of options) {
+        if (opt.parentElement === group || opt.parentElement === select) {
+          group.appendChild(opt);
+        }
+      }
+      for (const opt of selected) opt.selected = true;
+    }
+  };
+
   const narrow = (select) => {
+    rememberOptionHomes(select);
+    restoreOptionHomes(select);
     const driver = select.form
       && select.form.elements.namedItem(select.dataset.batchFor);
     if (!driver) return;
@@ -436,6 +473,7 @@
       each.hidden = each.disabled = hidden.includes(each.dataset.substance);
     }
     if (clear) select.value = "";
+    select.dispatchEvent(new CustomEvent("lab:options-changed"));
   };
 
   const makeFocusable = (rows) => {
@@ -674,6 +712,209 @@
       }
       this._form = null;
       this._onDriverEvent = null;
+    }
+  }
+
+  // Enhances a select with Tom Select: literal case-insensitive
+  // substring search in native order and groups, no free text, Escape
+  // closing an open list before any enclosing dialog sees it, and
+  // resyncing enabled, visible options on lab:options-changed.
+  class SearchableChoiceController extends Stimulus.Controller {
+    connect() {
+      if (typeof TomSelect === "undefined" || this.element.tomselect) return;
+      rememberOptionHomes(this.element);
+      const wasFocused = document.activeElement === this.element;
+      const emptyOpt = !this.element.multiple
+        && [...this.element.children].find(
+          (child) => child.tagName === "OPTION" && child.value === "");
+      this._allowEmpty = Boolean(
+        emptyOpt && emptyOpt.textContent.trim() !== "");
+      this._dropdownOpen = false;
+      this._onReposition = () => this._positionDropdown();
+      const config = {
+        create: false,
+        maxOptions: null,
+        sortField: [{ field: "$order" }],
+        lockOptgroupOrder: true,
+        score: (search) => {
+          const raw = this._ts && this._ts.control_input
+            && this._ts.control_input.value;
+          const query = typeof raw === "string"
+            && raw.trim() === String(search || "")
+            ? raw : String(search || "");
+          const needle = query.toLowerCase();
+          return (item) => (
+            String(item.text || "").toLowerCase().includes(needle) ? 1 : 0
+          );
+        },
+        onDropdownOpen: () => this._openDropdown(),
+        onDropdownClose: () => this._closeDropdown(),
+      };
+      if (this._allowEmpty) {
+        config.allowEmptyOption = true;
+      }
+      if (this.element.multiple) {
+        config.plugins = ["remove_button"];
+      }
+      this._ts = new TomSelect(this.element, config);
+      if (this._ts.control_input) {
+        this._ts.inputValue = () => this._ts.control_input.value;
+      }
+      if (this._ts.sifter
+          && typeof this._ts.sifter.prepareSearch === "function") {
+        const basePrepare = this._ts.sifter.prepareSearch.bind(
+          this._ts.sifter);
+        this._ts.sifter.prepareSearch = (query, opts) => {
+          const prepared = basePrepare(query, opts);
+          prepared.query = String(query || "").toLowerCase();
+          return prepared;
+        };
+      }
+      this._onWrapperKeydown = (event) => {
+        if (event.key === "Escape" && this._ts && this._ts.isOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          this._ts.close();
+          if (this._ts.control_input) this._ts.control_input.focus();
+        }
+      };
+      this._ts.wrapper.addEventListener(
+        "keydown", this._onWrapperKeydown, true);
+      this._onOptionsChanged = () => this._syncOptions();
+      this.element.addEventListener(
+        "lab:options-changed", this._onOptionsChanged);
+      if (this.element.querySelector(
+        "optgroup[data-substance], optgroup[hidden], optgroup[disabled],"
+        + " option[hidden], option[disabled]"
+      )) {
+        this._syncOptions();
+      }
+      if (wasFocused) this._ts.focus();
+    }
+
+    disconnect() {
+      this._closeDropdown();
+      if (this._onOptionsChanged) {
+        this.element.removeEventListener(
+          "lab:options-changed", this._onOptionsChanged);
+        this._onOptionsChanged = null;
+      }
+      if (this._ts) {
+        if (this._onWrapperKeydown && this._ts.wrapper) {
+          this._ts.wrapper.removeEventListener(
+            "keydown", this._onWrapperKeydown, true);
+        }
+        this._ts.destroy();
+        this._ts = null;
+      }
+      this._onWrapperKeydown = null;
+      this._onReposition = null;
+    }
+
+    _openDropdown() {
+      this._positionDropdown();
+      if (this._dropdownOpen) return;
+      this._dropdownOpen = true;
+      document.addEventListener("scroll", this._onReposition, true);
+      window.addEventListener("resize", this._onReposition);
+    }
+
+    _closeDropdown() {
+      if (this._dropdownOpen) {
+        this._dropdownOpen = false;
+        document.removeEventListener("scroll", this._onReposition, true);
+        window.removeEventListener("resize", this._onReposition);
+      }
+      if (this._ts && this._ts.dropdown) {
+        this._ts.dropdown.classList.remove("ts-dropdown--up");
+      }
+      if (this._ts && this._ts.dropdown_content) {
+        this._ts.dropdown_content.style.maxHeight = "";
+      }
+    }
+
+    _positionDropdown() {
+      const ts = this._ts;
+      if (!ts || !ts.dropdown || !ts.control) return;
+      const scroller = this.element.closest(".lab-dialog .lab-form");
+      let visibleTop = 0;
+      let visibleBottom = window.innerHeight;
+      if (scroller) {
+        const bounds = scroller.getBoundingClientRect();
+        visibleTop = bounds.top;
+        const foot = scroller.querySelector(".lab-dialog-foot");
+        visibleBottom = foot
+          ? Math.min(bounds.bottom, foot.getBoundingClientRect().top)
+          : bounds.bottom;
+      }
+      const ctrlRect = ts.control.getBoundingClientRect();
+      // A picker scrolled out of the visible room, behind the footer
+      // for instance, closes its list rather than cover the buttons.
+      if (ctrlRect.top < visibleTop || ctrlRect.bottom > visibleBottom) {
+        ts.close();
+        return;
+      }
+      const spaceAbove = Math.max(0, ctrlRect.top - visibleTop - GAP);
+      const spaceBelow = Math.max(0, visibleBottom - ctrlRect.bottom - GAP);
+      const defaultMax = 200;
+      const openUp = spaceBelow < defaultMax && spaceAbove > spaceBelow;
+      ts.dropdown.classList.toggle("ts-dropdown--up", openUp);
+      if (ts.dropdown_content) {
+        const room = Math.floor(openUp ? spaceAbove : spaceBelow);
+        ts.dropdown_content.style.maxHeight = room < defaultMax
+          ? `${room}px` : "";
+      }
+    }
+
+    _syncOptions() {
+      const ts = this._ts;
+      if (!ts) return;
+      restoreOptionHomes(this.element);
+      const selected = this.element.multiple
+        ? [...this.element.selectedOptions]
+          .map((opt) => opt.value).filter(Boolean)
+        : (this.element.value || "");
+      ts.clear(true);
+      restoreOptionHomes(this.element);
+      ts.clearOptions(() => false);
+      ts.clearOptionGroups();
+      for (const child of this.element.children) {
+        if (child.tagName === "OPTGROUP") {
+          if (child.hidden || child.disabled) continue;
+          const label = child.getAttribute("label") || "";
+          const key = child.dataset.substance || label;
+          ts.addOptionGroup(key, { label });
+          for (const opt of child.children) {
+            if (opt.tagName !== "OPTION" || opt.hidden || opt.disabled) {
+              continue;
+            }
+            if (opt.value === "") continue;
+            ts.addOption({
+              value: opt.value,
+              text: opt.textContent,
+              optgroup: key,
+              $option: opt,
+            });
+          }
+        } else if (child.tagName === "OPTION") {
+          if (child.hidden || child.disabled) continue;
+          if (child.value === "" && !this._allowEmpty) continue;
+          ts.addOption({
+            value: child.value,
+            text: child.textContent,
+            $option: child,
+          });
+        }
+      }
+      if (this.element.multiple) {
+        const kept = selected.filter((val) => Boolean(ts.options[val]));
+        if (kept.length) ts.setValue(kept, true);
+      } else if (selected && ts.options[selected]) {
+        ts.setValue(selected, true);
+      } else if (this._allowEmpty && ts.options[""]) {
+        ts.setValue("", true);
+      }
+      ts.refreshOptions(false);
     }
   }
 
@@ -1029,7 +1270,11 @@
         this._open(event.submitter || form, address.href);
       };
 
-      this._onInput = () => {
+      this._onInput = (event) => {
+        if (event && event.target instanceof Element
+            && event.target.matches(".ts-control input")) {
+          return;
+        }
         if (!this._saving) this._changed = true;
       };
 
@@ -1284,7 +1529,10 @@
       if (!target) return;
       const field = target.matches("input, select, textarea")
         ? target : target.querySelector("input, select, textarea");
-      if (field) field.focus();
+      if (field) {
+        if (field.tomselect) field.tomselect.focus();
+        else field.focus();
+      }
     }
 
     _guardBody() {
@@ -1302,7 +1550,10 @@
     _focusError() {
       const wrong = this._body.querySelector(
         ".lab-field--error :is(input, select, textarea)");
-      if (wrong) wrong.focus();
+      if (wrong) {
+        if (wrong.tomselect) wrong.tomselect.focus();
+        else wrong.focus();
+      }
     }
 
     _focusAfterSave() {
@@ -1497,6 +1748,7 @@
     document.documentElement, schema);
   application.register("popover-anchor", PopoverAnchorController);
   application.register("batch-narrow", BatchNarrowController);
+  application.register("searchable-choice", SearchableChoiceController);
   application.register("sortable-table", SortableTableController);
   application.register("master-detail", MasterDetailController);
   application.register("dialog", DialogController);

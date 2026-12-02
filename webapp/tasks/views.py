@@ -486,7 +486,7 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
     and the latest accepted import are read as one import left them.
     """
     created = task.pk is None
-    context = {"title": title, "substances": True,
+    context = {"title": title,
                "context_line": "" if created else task.number,
                "cancel": TASKS_URL if created
                else reverse("task", kwargs={"number": task.number})}

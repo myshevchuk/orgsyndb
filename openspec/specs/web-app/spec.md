@@ -115,11 +115,11 @@ Every text the application shows SHALL come from its translations, German and En
 - **THEN** the page has `<html lang="de">`
 
 ### Requirement: Page shell
-Every page but the admin's, the authorization endpoint's error page and the summary's SHALL link, from `/lab/static/site/`, the site's own `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `site/assets/css/` of the same checkout, and then `/lab/static/lab.css`, and load htmx, idiomorph, Stimulus, and then `/lab/static/lab.js`, all with `defer` (Scripts). Its `header.site-header` holds the site's shell, read from `site/hugo.toml` and `site/i18n/` of the same checkout: the site title linking to `/`; the site's search form as the site's pages other than the catalogues have it (site-theme "Page shell"); and the navigation, with every entry of the menu, those under `/lab/` included (site-theme "Navigation"). The header also shows the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts, and the authorization endpoint (OpenID provider) answers a request it refuses with the OAuth toolkit's own error page. The summary, `/lab/summary/`, links the same five stylesheets, but no header, navigation or message; its `base` element sends its links to the top window, and it answers with `X-Frame-Options: SAMEORIGIN`, so that a page of the same host may frame it.
+Every page but the admin's, the authorization endpoint's error page and the summary's SHALL link, from `/lab/static/site/`, the site's own `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `site/assets/css/` of the same checkout, then `/lab/static/tom-select/tom-select.css`, and then `/lab/static/lab.css`, and load htmx, idiomorph, Stimulus, Tom Select, and then `/lab/static/lab.js`, all with `defer` (Scripts). Its `header.site-header` holds the site's shell, read from `site/hugo.toml` and `site/i18n/` of the same checkout: the site title linking to `/`; the site's search form as the site's pages other than the catalogues have it (site-theme "Page shell"); and the navigation, with every entry of the menu, those under `/lab/` included (site-theme "Navigation"). The header also shows the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts, and the authorization endpoint (OpenID provider) answers a request it refuses with the OAuth toolkit's own error page. The summary, `/lab/summary/`, links the same six stylesheets, but no header, navigation or message; its `base` element sends its links to the top window, and it answers with `X-Frame-Options: SAMEORIGIN`, so that a page of the same host may frame it.
 
 #### Scenario: Shell
 - **WHEN** a test client requests `/lab/tasks/` signed in as `KL` and once not signed in
-- **THEN** both pages link the five stylesheets in that order, hold the site title, the site's search form and the navigation as site-theme "Navigation" states them for a build with the lab application's views, the first shows `KL` and a sign-out form and the second a link to the sign-in page
+- **THEN** both pages link the six stylesheets in that order, hold the site title, the site's search form and the navigation as site-theme "Navigation" states them for a build with the lab application's views, the first shows `KL` and a sign-out form and the second a link to the sign-in page
 
 #### Scenario: Current link on the application's pages
 - **WHEN** a test client requests every page of the application that the menu links, and a page inside the section of each
@@ -127,14 +127,14 @@ Every page but the admin's, the authorization endpoint's error page and the summ
 
 #### Scenario: A summary to frame
 - **WHEN** a test client requests `/lab/summary/` and `/lab/tasks/`
-- **THEN** the first links the five stylesheets, has a `base` with `target="_top"` and no `header` element, and answers with `X-Frame-Options: SAMEORIGIN`; the second answers with `X-Frame-Options: DENY`
+- **THEN** the first links the six stylesheets, has a `base` with `target="_top"` and no `header` element, and answers with `X-Frame-Options: SAMEORIGIN`; the second answers with `X-Frame-Options: DENY`
 
 #### Scenario: Scripts on every page
 - **WHEN** a test client requests the item list, an item's page and `/lab/planning/`
 - **THEN** each loads `/lab/static/htmx/htmx.min.js`, `/lab/static/idiomorph/idiomorph-ext.min.js`, `/lab/static/stimulus/stimulus.umd.js`, and then `/lab/static/lab.js`, all with `defer`
 
 ### Requirement: Substance links
-Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/lab/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list, the planning list and the bulk list do, linking an article's name to its article's page (end-product-inventory "Article page"). A form field for a substance takes its key and offers, through a `datalist`, every substance's key labelled with its name; an unknown key is an error at the field.
+Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/lab/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list, the planning list and the bulk list do, linking an article's name to its article's page (end-product-inventory "Article page"). A form field for a substance is a choice among every substance, chosen as end-product-inventory "Inventory forms" states, that submits the substance's key; an unknown key is an error at the field.
 
 #### Scenario: A task's substance
 - **WHEN** the demo data set is written and a test client requests `/lab/tasks/?state=all`
@@ -230,7 +230,7 @@ When `ORGSYNDB_FORGE_URL` names Forgejo's API and `ORGSYNDB_FORGE_PASSWORD` the 
 - **THEN** no request is made and no warning shows
 
 ### Requirement: Scripts
-Every page of the application but the admin's SHALL take its scripts from the application's own static files, served under `/lab/static/`. A library is kept in the repository at a fixed version, beside its licence; the application includes htmx, idiomorph, and Stimulus so. No `script` element holds code, and no element carries an attribute that holds code: no attribute name begins with `on`, `hx-on` or `data-hx-on`, a page that loads htmx configures it, through the `meta` element `htmx-config`, with `allowEval` false, so that it evaluates no code it finds in the page, and any `hx-swap` or `data-hx-swap` attribute whose swap style begins with `morph` uses only `morph`, `morph:outerHTML` or `morph:innerHTML`. A page may load parts of other pages into itself; whatever it loads, the server also shows in a complete page at a URL of its own, so that a link or a reload shows it.
+Every page of the application but the admin's SHALL take its scripts from the application's own static files, served under `/lab/static/`. A library is kept in the repository at a fixed version, beside its licence; the application includes htmx, idiomorph, Stimulus and Tom Select so, Tom Select with its stylesheet. No `script` element holds code, and no element carries an attribute that holds code: no attribute name begins with `on`, `hx-on` or `data-hx-on`, a page that loads htmx configures it, through the `meta` element `htmx-config`, with `allowEval` false, so that it evaluates no code it finds in the page, and any `hx-swap` or `data-hx-swap` attribute whose swap style begins with `morph` uses only `morph`, `morph:outerHTML` or `morph:innerHTML`. A page may load parts of other pages into itself; whatever it loads, the server also shows in a complete page at a URL of its own, so that a link or a reload shows it.
 
 #### Scenario: Scripts from the application's files
 - **WHEN** a test client requests every page of the application that the menu links, a task's page and its edit form, signed in as `KL`, and the sign-in page, not signed in
@@ -247,6 +247,10 @@ Every page of the application but the admin's SHALL take its scripts from the ap
 #### Scenario: Stimulus kept with its licence
 - **WHEN** a test looks up Stimulus among the application's static files
 - **THEN** it finds `stimulus/stimulus.umd.js` and the licence beside it
+
+#### Scenario: Tom Select kept with its licence
+- **WHEN** a test looks up Tom Select among the application's static files
+- **THEN** it finds `tom-select/tom-select.complete.min.js`, its stylesheet `tom-select/tom-select.css` and the licence beside them, and every page with a form that has a searchable choice loads both from `/lab/static/`
 
 ### Requirement: Form dialogs
 With the page's script, every link, and every button of a form that only requests a form, on a lab page that leads a signed-in user to a form for entering, changing, booking or reversing data SHALL open that form in a modal dialog over the page, wherever it is offered: in a list, its details, a record page, the planning list, a task's steps or the open-delivery list. The forms of the accounts (sign-in, access tokens) and the admin are pages; a button that acts at once, without fields, such as a task's `Beginnen`, stays a button, and a form that is part of a page, such as a step's journal entry on the task page, stays in its page. A link inside a form shown in the dialog that leads to another state of the same form, such as a quarter of the consumption form, shows it in the same dialog. The page stays as it is behind the dialog, and the address does not change. The dialog is headed by the form's title and holds the form's fields and buttons. Each field the form always requires is marked `*`, a group of check boxes of which at least one must be checked at its legend; a field required only in some cases, such as a recipient that own use makes unnecessary or a row of a delivery note, is not marked; a form with a marked field notes `* Pflichtfeld` (`* Required field`). Marks change nothing that a form accepts or refuses. `Abbrechen` (`Cancel`), the Escape key and the dialog's close button close it and save nothing. Once a field of the form has been changed, or the form has come back with the user's input, after errors or a button that only fills it in, each of them, and a link that would show another state of the form, first asks in the dialog whether to discard the input, offering `Weiter bearbeiten` (`Keep editing`), which has the focus and which the Escape key chooses, and `Änderungen verwerfen` (`Discard changes`), which goes on; a form left unchanged closes at once. Invalid input, and a booking the application refuses, show the form again in the dialog with the errors beside their fields, listed in a summary above the fields that links each field error to its field, and save nothing; a button that only fills in the form, such as `Menge vorschlagen` (`Propose amount`), fills it in the dialog. Once the form is saved, the page shows what a reload would show, without being loaded anew, and then the dialog closes: the message naming the record shows as it does above a page, and every part of the page that the save changed, such as the record's heading, its state and actions, the rows and their order, colours and counts of a list, and the choices of its filters, shows its new state. Its scroll position and the selections and view controls a user set in it stay as they were. A main list (Main lists) selects, after the save: the record the form created, when the form creates a record of the kind the list lists and the list shows it; otherwise the record selected before, while the list still shows it; otherwise the record a reload would select; and the address names the record selected. A record made along with another, such as the article of a new item, is not a record the form created. A form requested for a dialog that has nothing left to offer, such as the collection of a recipient whose open deliveries are gone, answers as a save does, with its message, and the dialog closes. Where a spec says where a saved form leads, it leads there as a page; saved in a dialog, it leaves the page it was opened from in place. A user who is no longer signed in when the form is requested or saved is led to the sign-in page, which leads back to the page with its address unchanged, and nothing is saved (Permissions). A form opened so keeps its URL: requested as a page, by a reload, a link opened in a new tab or without the script, it shows as a complete page that posts as a page and leads where it led before (Scripts).
@@ -273,7 +277,7 @@ With the page's script, every link, and every button of a form that only request
 
 #### Scenario: Required fields marked
 - **WHEN** a signed-in user's page requests for a dialog the filling form of an item, the new-substance form and the open-delivery form
-- **THEN** the labels of the filling's count, date and vessel carry `*` and its note's does not; the substance form marks its name, its inventory group and the legend of its chemical classes, whose check boxes carry no `required`; the open-delivery form marks none of its rows' fields and not the recipient; and each form with a mark notes `* Pflichtfeld`
+- **THEN** the labels of the filling's count, date and vessel carry `*` and its note's does not; the substance form marks its name, its inventory group and its chemical classes; the open-delivery form marks none of its rows' fields and not the recipient; and each form with a mark notes `* Pflichtfeld`
 
 #### Scenario: Closing a changed form asks first
 - **WHEN** the page's script shows a form in the dialog, the user changes a field and presses `Abbrechen`, then `Weiter bearbeiten`, then presses Escape, then Escape again, then the close button and `Änderungen verwerfen`
@@ -513,4 +517,38 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 #### Scenario: Descending puts text first
 - **WHEN** the commercial chemical list of the scenario "Amounts across units and text after values" is requested with `sort=opened&dir=desc`
 - **THEN** it lists the sealed chemical before the opened one
+
+### Requirement: Searchable choices
+With the page's script, a form's choice SHALL be searchable where its spec says it is chosen so, and wherever a form offers a choice among the items or the batches of a delivery note's or an open delivery's rows: a user types into the choice, and it offers only the options whose label contains the typed text as typed, spaces included, regardless of case, in their native order and groups; the arrow keys move among them, and Enter or a click chooses one. Escape while the list is open closes the list alone and leaves the focus in the choice; only a further Escape acts on a dialog (Form dialogs). Typing a search changes nothing in the form; choosing or removing an option is a change of the form. A searchable choice offers only its options: text that is no option is not submitted. A multiple choice shows each chosen option as a removable entry. The form submits what the native control submits, so that every answer of the server, its errors included, is the same with or without the script, and without the script the native control shows. Choices among a few fixed options, such as a unit or a status, stay native controls. A script that changes a choice's options, such as narrowing a row's batches to its item or the new-item form's batches to its substance, changes what the searchable choice offers too: it never offers an option the native control hides or disables, and a chosen option no longer offered is cleared in both. The scripts that searchable choices need are loaded on every lab page, so that a form opened in a dialog over any page has them.
+
+#### Scenario: Searchable choices marked
+- **WHEN** a signed-in user requests the new-item, new-batch, new-task, new-substance, new delivery note and open-delivery forms
+- **THEN** the substance choices, the chemical classes, and every row's item and batch choices are marked as searchable choices, and the unit and status choices are not
+
+#### Scenario: Native control without the script
+- **WHEN** a test client requests the new delivery note form
+- **THEN** each row's item choice is a `select` holding every offered item, labelled as before, and the form posts the item's id
+
+#### Scenario: Typing narrows a choice
+- **WHEN** the page's script shows a delivery note row in the dialog, the user types `zimt` into its item choice, and later `100 mg zimt`, then chooses the first option with the arrow key and Enter
+- **THEN** after `zimt` the list offers the items whose label contains `zimt`, in their native order, after `100 mg zimt` none whose label does not contain that text, the row's native item choice holds the chosen item's id, and the row's batches narrow to that item's substance while the other rows' stay as they were
+
+#### Scenario: Escape in a changed dialog
+- **WHEN** the page's script shows a changed form in the dialog, the user opens a searchable choice and presses Escape, then Escape again
+- **THEN** the first Escape closes the list and the dialog stays open without asking, and the second asks whether to discard the input
+
+#### Scenario: Escape in an unchanged dialog
+- **WHEN** the page's script shows an unchanged form in the dialog, the user opens a searchable choice, types a search, and presses Escape twice
+- **THEN** the first Escape closes the list, and the second closes the dialog without asking
+
+### Requirement: Amount fields
+Every field of a lab form that takes a decimal amount SHALL carry `inputmode="decimal"` and accept the decimal separator of the interface language, and every field that takes a whole count `inputmode="numeric"`. An amount and the unit choice that belongs to it show as one group, the unit after the amount, each control once with its own label and errors: the size and unit of a new item, the amount and unit of a new batch and of a new vessel, and the yield and its unit of a made batch's edit. An amount whose unit the record fixes shows that unit beside the field: the amount of a withdrawal and of a transfer in the source vessel's unit, and the amount of a vessel's correction in the vessel's unit.
+
+#### Scenario: Input modes
+- **WHEN** a signed-in user requests the filling form, the correction form and the consumption form of an item, the new delivery note form and the withdrawal form of a vessel
+- **THEN** the filling's amount and the withdrawal's amount carry `inputmode="decimal"`, and the filling's count, the correction's count, the consumption's count and every row's count carry `inputmode="numeric"`
+
+#### Scenario: Unit beside the amount
+- **WHEN** a signed-in user requests the withdrawal form and the transfer form of a vessel in `g`, the new-batch form and the new-item form
+- **THEN** the withdrawal's and the transfer's amounts show `g` beside them, and the new batch's amount and unit and the new item's size and unit each show as one group in which each control appears once with its label
 

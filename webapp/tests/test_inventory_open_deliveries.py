@@ -1184,7 +1184,8 @@ class OpenFormTests(FormCase):
         for row in (0, 9):
             select = root.find("select", name=f"batch_{row}")
             self.assertEqual(select.get("data-batch-for"), f"item_{row}")
-            self.assertEqual(select.get("data-controller"), "batch-narrow")
+            self.assertIn("batch-narrow",
+                          select.get("data-controller", "").split())
 
     def test_items_in_the_url_fill_the_rows(self) -> None:
         a = self.stocked("CH-0012", (self.a, 3))

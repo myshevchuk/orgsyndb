@@ -18,6 +18,7 @@ from tasks.models import Task
 from tasks.steps import StepChange
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 
 
 class AssigneeField(forms.ModelChoiceField):
@@ -67,13 +68,15 @@ class TaskForm(forms.ModelForm):
                     "become the task's steps."))
     start_step = forms.IntegerField(
         label=_("Start at step"), required=False, min_value=1,
+        widget=NUMERIC,
         help_text=_("The step of the sequence the task starts at; the "
                     "steps before it are taken from stock."))
     steps_total = forms.IntegerField(
         label=_("Steps total"), required=False, min_value=1,
+        widget=NUMERIC,
         help_text=_("The number of steps of a task without a sequence."))
     steps_done = forms.IntegerField(label=_("Steps done"), required=False,
-                                    min_value=0)
+                                    min_value=0, widget=NUMERIC)
 
     class Meta:
         model = Task

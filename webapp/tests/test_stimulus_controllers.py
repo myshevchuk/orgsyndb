@@ -35,6 +35,7 @@ EXPECTED_CONTROLLERS = [
     "dialog",
     "popover-anchor",
     "batch-narrow",
+    "searchable-choice",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and Idiomorph harness
@@ -572,11 +573,18 @@ function createHarness(options = {}) {
     set name(v) { this.setAttribute("name", String(v)); }
     get type() {
       if (this.hasAttribute("type")) return this.getAttribute("type");
-      if (this.tagName === "SELECT") return "select-one";
+      if (this.tagName === "SELECT") {
+        return this.hasAttribute("multiple") ? "select-multiple" : "select-one";
+      }
       if (this.tagName === "TEXTAREA") return "textarea";
       return "text";
     }
     set type(v) { this.setAttribute("type", String(v)); }
+    get multiple() { return this.hasAttribute("multiple"); }
+    set multiple(v) {
+      if (v) this.setAttribute("multiple", "");
+      else this.removeAttribute("multiple");
+    }
     get hidden() { return this.hasAttribute("hidden"); }
     set hidden(v) {
       if (v) this.setAttribute("hidden", "");
@@ -600,7 +608,7 @@ function createHarness(options = {}) {
       const opts = this.options;
       const chosen = opts.filter((o) => o.selected);
       if (chosen.length) return chosen;
-      return opts[0] ? [opts[0]] : [];
+      return !this.multiple && opts[0] ? [opts[0]] : [];
     }
     get value() {
       if (this.tagName === "SELECT") {
@@ -694,6 +702,7 @@ function createHarness(options = {}) {
       const next = String(value);
       this._attrs.set(name, next);
       if (name === "checked") this._checked = true;
+      if (name === "disabled") this.disabled = true;
       if (this.isConnected && oldValue !== next) {
         recordMutation(this, {
           type: "attributes", target: this,
@@ -706,6 +715,7 @@ function createHarness(options = {}) {
       const oldValue = this._attrs.get(name);
       this._attrs.delete(name);
       if (name === "checked") this._checked = false;
+      if (name === "disabled") this.disabled = false;
       if (this.isConnected) {
         recordMutation(this, {
           type: "attributes", target: this,
@@ -1069,6 +1079,9 @@ function createHarness(options = {}) {
   vm.runInContext(
     fs.readFileSync(process.argv[1], "utf8"), context,
     { filename: process.argv[1] });
+  if (typeof options.beforeLabJs === "function") {
+    options.beforeLabJs(context, win, doc);
+  }
   const startedApps = [];
   const origStart = context.Stimulus.Application.start;
   context.Stimulus.Application.start = function (...args) {
@@ -3128,3 +3141,644 @@ class CreatedRecordSelectionTests(SimpleTestCase):
     def test_a_record_of_another_kind_keeps_the_prior_selection(self) -> None:
         result = self.refresh(["T-001", "T-003"], kind="item")
         self.assert_selection(result, "T-001", None, ["T-001"])
+
+
+TOM_SELECT_STUB_SCRIPT = r"""
+const installTomSelectStub = (context, win, doc) => {
+  const created = [];
+  class StubTomSelect {
+    constructor(element, settings = {}) {
+      this.element = element;
+      this.input = element;
+      this.settings = settings;
+      this.options = {};
+      this.optgroups = {};
+      this.items = [];
+      this.isOpen = false;
+      this.destroyed = false;
+      this.closeCalls = 0;
+      this.destroyCalls = 0;
+      this.clearCalls = 0;
+      this.syncCalls = 0;
+      this.wrapper = doc.createElement("div");
+      this.wrapper.className = "ts-wrapper";
+      this.control = doc.createElement("div");
+      this.control.className = "ts-control";
+      this.control_input = doc.createElement("input");
+      this.control_input.type = "text";
+      this.control.appendChild(this.control_input);
+      this.wrapper.appendChild(this.control);
+      if (element.parentNode) element.after(this.wrapper);
+      this._loadFromSelect();
+      element.tomselect = this;
+      created.push({ element, settings, instance: this });
+    }
+    _loadFromSelect() {
+      this.options = {};
+      this.optgroups = {};
+      for (const child of this.element.children) {
+        if (child.tagName === "OPTGROUP") {
+          const label = child.getAttribute("label") || "";
+          this.optgroups[label] = { label };
+          for (const opt of child.children) {
+            if (opt.tagName === "OPTION" && opt.value !== "") {
+              this.options[opt.value] = {
+                value: opt.value,
+                text: opt.textContent,
+                optgroup: label,
+                $option: opt,
+              };
+            }
+          }
+        } else if (child.tagName === "OPTION" && child.value !== "") {
+          this.options[child.value] = {
+            value: child.value,
+            text: child.textContent,
+            $option: child,
+          };
+        }
+      }
+      this.items = [...this.element.selectedOptions]
+        .map((opt) => opt.value)
+        .filter((val) => val !== ""
+          && Object.prototype.hasOwnProperty.call(this.options, val));
+    }
+    open() { this.isOpen = true; }
+    close() {
+      this.closeCalls += 1;
+      this.isOpen = false;
+    }
+    focus() { this.control_input.focus(); }
+    sync() {
+      this.syncCalls += 1;
+      this._loadFromSelect();
+    }
+    clear(silent = false) {
+      this.clearCalls += 1;
+      this.items = [];
+      for (const opt of this.element.options) opt.selected = false;
+      if (!silent) {
+        this.element.dispatchEvent(new win.Event("change", { bubbles: true }));
+      }
+    }
+    clearOptions(keep) {
+      if (typeof keep === "function") {
+        for (const [val, opt] of Object.entries(this.options)) {
+          if (!keep(opt)) delete this.options[val];
+        }
+      } else {
+        this.options = {};
+      }
+    }
+    clearOptionGroups() { this.optgroups = {}; }
+    addOptionGroup(id, data) { this.optgroups[id] = data; }
+    addOption(data) { this.options[data.value] = data; }
+    setValue(value, silent = false) {
+      const wanted = (Array.isArray(value) ? value : [value])
+        .map((v) => String(v))
+        .filter((v) => v !== ""
+          && Object.prototype.hasOwnProperty.call(this.options, v));
+      this.items = this.element.multiple ? wanted : wanted.slice(0, 1);
+      for (const opt of this.element.options) {
+        opt.selected = this.items.includes(opt.value);
+      }
+      if (!silent) {
+        this.element.dispatchEvent(new win.Event("change", { bubbles: true }));
+      }
+    }
+    getValue() {
+      return this.element.multiple ? [...this.items] : (this.items[0] || "");
+    }
+    refreshOptions() {}
+    destroy() {
+      this.destroyCalls += 1;
+      this.destroyed = true;
+      this.wrapper.remove();
+      delete this.element.tomselect;
+    }
+  }
+  StubTomSelect.created = created;
+  win.TomSelect = StubTomSelect;
+  context.TomSelect = StubTomSelect;
+};
+"""
+
+PICKER_DIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + r"""
+const h = createHarness({
+  pathname: "/lab/inventory/items/1/",
+  bodyHtml: shell,
+  beforeLabJs: installTomSelectStub,
+});
+await h.flush();
+const dialog = h.doc.getElementById("lab-dialog");
+const body = h.doc.getElementById("lab-dialog-body");
+const opener = h.doc.createElement("a");
+opener.setAttribute("href", "/lab/inventory/end-products/new/");
+opener.setAttribute("data-dialog", "");
+h.doc.body.appendChild(opener);
+h.fire(opener, "click", {button: 0});
+const openForm = async (formHtml) => {
+  const parsed = new h.context.DOMParser().parseFromString(
+    formHtml, "text/html");
+  body.replaceChildren(
+    ...[...parsed.body.childNodes].map((node) => h.doc.adoptNode(node)));
+  h.fireCustom(body, "htmx:afterSwap", {target: body});
+  await h.flush();
+};
+const button = (label) => [...dialog.querySelectorAll("button")]
+  .find((element) => element.textContent.trim() === label
+    && !element.closest("[hidden]"));
+const promptOpen = () => Boolean(
+  button("Weiter bearbeiten") && button("Änderungen verwerfen"));
+const escapeFrom = (target) => {
+  let seenByDialog = false;
+  const watch = (event) => {
+    if (event.key === "Escape") seenByDialog = true;
+  };
+  dialog.addEventListener("keydown", watch);
+  const ev = h.fire(target, "keydown", {key: "Escape"});
+  dialog.removeEventListener("keydown", watch);
+  if (seenByDialog && !ev.defaultPrevented && dialog.open) {
+    const cancel = h.fire(dialog, "cancel", {bubbles: false, cancelable: true});
+    if (!cancel.defaultPrevented) dialog.close();
+  }
+  return { seenByDialog, prevented: ev.defaultPrevented };
+};
+"""
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class SearchableChoiceControllerTests(SimpleTestCase):
+    """Lifecycle, settings, score, native events, Escape and batch-narrow
+    resync for the ``searchable-choice`` Stimulus controller (web-app:
+    Searchable choices)."""
+
+    def picker_flow(self, script: str) -> dict:
+        with override("de"):
+            shell = render_to_string("orgsyndb_web/base.html")
+        return run_node_test(
+            f"const shell = {json.dumps(shell)};\n"
+            + PICKER_DIALOG_SCRIPT + script)
+
+    def test_lifecycle_connect_disconnect_and_multiple_removable_items(
+            self) -> None:
+        result = run_node_test(TOM_SELECT_STUB_SCRIPT + r"""
+const h = createHarness({
+  beforeLabJs: installTomSelectStub,
+  bodyHtml: `
+    <form id="sub-form">
+      <select id="single" name="substance" data-controller="searchable-choice">
+        <option value=""></option>
+        <option value="cinnamic-acid">Zimtsäure</option>
+      </select>
+      <select id="multi" name="chemical_classes" multiple
+              data-controller="searchable-choice">
+        <option value="carbonyl">Carbonylverbindungen</option>
+        <option value="ketones" selected>Carbonylverbindungen › Ketone</option>
+      </select>
+    </form>
+  `,
+});
+await h.flush();
+const form = h.doc.getElementById("sub-form");
+const single = h.doc.getElementById("single");
+const multi = h.doc.getElementById("multi");
+const createdIds = h.win.TomSelect.created.map((call) => call.element.id);
+const settingsOf = (inst) => ({
+  create: inst.settings.create,
+  maxOptions: inst.settings.maxOptions,
+  sortField: inst.settings.sortField,
+  lockOptgroupOrder: inst.settings.lockOptgroupOrder,
+  plugins: inst.settings.plugins || null,
+});
+const singleInst = single.tomselect;
+const multiInst = multi.tomselect;
+const singleSettings = settingsOf(singleInst);
+const multiSettings = settingsOf(multiInst);
+single.remove();
+await h.flush();
+const afterSingleDisconnect = {
+  singleDestroyed: singleInst.destroyCalls === 1 && singleInst.destroyed,
+  singleCleared: !single.tomselect
+    && !singleInst.wrapper.isConnected
+    && form.querySelectorAll(".ts-wrapper").length === 1,
+  multiStillAlive: Boolean(multi.tomselect) && multiInst.destroyCalls === 0,
+};
+multi.remove();
+await h.flush();
+process.stdout.write(JSON.stringify({
+  createdIds,
+  singleSettings,
+  multiSettings,
+  afterSingleDisconnect,
+  multiDestroyed: multiInst.destroyCalls === 1 && !multi.tomselect,
+}));
+""")
+        self.assertEqual(result, {
+            "createdIds": ["single", "multi"],
+            "singleSettings": {
+                "create": False,
+                "maxOptions": None,
+                "sortField": [{"field": "$order"}],
+                "lockOptgroupOrder": True,
+                "plugins": None,
+            },
+            "multiSettings": {
+                "create": False,
+                "maxOptions": None,
+                "sortField": [{"field": "$order"}],
+                "lockOptgroupOrder": True,
+                "plugins": ["remove_button"],
+            },
+            "afterSingleDisconnect": {
+                "singleDestroyed": True,
+                "singleCleared": True,
+                "multiStillAlive": True,
+            },
+            "multiDestroyed": True,
+        })
+
+    def test_native_events_no_free_text_and_dialog_dirty_state(self) -> None:
+        result = self.picker_flow(r"""
+await openForm(`
+  <form>
+    <select id="sub" name="substance" data-controller="searchable-choice">
+      <option value=""></option>
+      <option value="cinnamic-acid">(E)-Zimtsäure · CH-0012 · cinnamic-acid</option>
+      <option value="acetophenone">Acetophenone · acetophenone</option>
+    </select>
+    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+  </form>
+`);
+const sub = h.doc.getElementById("sub");
+const ts = sub.tomselect;
+let changes = 0;
+sub.addEventListener("change", () => { changes += 1; });
+ts.control_input.value = "no-such-substance";
+h.fire(ts.control_input, "input");
+const afterSearchInput = {
+  create: ts.settings.create,
+  value: sub.value,
+  changes,
+};
+h.fire(dialog.querySelector(".lab-buttons a"), "click", {button: 0});
+const promptAfterSearch = promptOpen();
+const openAfterSearchCancel = dialog.open;
+h.fire(opener, "click", {button: 0});
+await openForm(`
+  <form>
+    <select id="sub" name="substance" data-controller="searchable-choice">
+      <option value=""></option>
+      <option value="cinnamic-acid">(E)-Zimtsäure · CH-0012 · cinnamic-acid</option>
+      <option value="acetophenone">Acetophenone · acetophenone</option>
+    </select>
+    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+  </form>
+`);
+const sub2 = h.doc.getElementById("sub");
+sub2.value = "cinnamic-acid";
+h.fire(sub2, "change");
+h.fire(dialog.querySelector(".lab-buttons a"), "click", {button: 0});
+process.stdout.write(JSON.stringify({
+  afterSearchInput,
+  promptAfterSearch,
+  openAfterSearchCancel,
+  promptAfterNativeChange: promptOpen(),
+  openAfterNativeChangeCancel: dialog.open,
+}));
+""")
+        self.assertEqual(result, {
+            "afterSearchInput": {
+                "create": False,
+                "value": "",
+                "changes": 0,
+            },
+            "promptAfterSearch": False,
+            "openAfterSearchCancel": False,
+            "promptAfterNativeChange": True,
+            "openAfterNativeChangeCancel": True,
+        })
+
+    def test_search_preserves_native_order_groups_and_literal_substring(
+            self) -> None:
+        result = run_node_test(TOM_SELECT_STUB_SCRIPT + r"""
+const h = createHarness({
+  beforeLabJs: installTomSelectStub,
+  bodyHtml: `
+    <form>
+      <select id="item-0" name="item_0" data-controller="searchable-choice">
+        <option value=""></option>
+        <option value="10">CH-0020 · 100 mg · (E)-Zimtsäure</option>
+        <option value="20">CH-0012 · 100 mg Zimt</option>
+        <option value="30">CH-0001 · Acetophenon · Zimt</option>
+      </select>
+    </form>
+  `,
+});
+await h.flush();
+const ts = h.doc.getElementById("item-0").tomselect;
+const options = [
+  { value: "10", text: "CH-0020 · 100 mg · (E)-Zimtsäure" },
+  { value: "20", text: "CH-0012 · 100 mg Zimt" },
+  { value: "30", text: "CH-0001 · Acetophenon · Zimt" },
+  { value: "40", text: "CH-0002 · Acetophenon" },
+];
+const matched = (query) => {
+  const scorer = ts.settings.score(query);
+  return options.filter((opt) => scorer(opt) > 0).map((opt) => opt.value);
+};
+process.stdout.write(JSON.stringify({
+  sortField: ts.settings.sortField,
+  lockOptgroupOrder: ts.settings.lockOptgroupOrder,
+  maxOptions: ts.settings.maxOptions,
+  empty: matched(""),
+  zimt: matched("zimt"),
+  upper: matched("ZIMTSÄURE"),
+  phraseWithSpaces: matched("100 mg zimt"),
+  spacedMiss: matched("mg zimt aceto"),
+}));
+""")
+        self.assertEqual(result, {
+            "sortField": [{"field": "$order"}],
+            "lockOptgroupOrder": True,
+            "maxOptions": None,
+            "empty": ["10", "20", "30", "40"],
+            "zimt": ["10", "20", "30"],
+            "upper": ["10"],
+            "phraseWithSpaces": ["20"],
+            "spacedMiss": [],
+        })
+
+    def test_escape_in_a_changed_dialog(self) -> None:
+        """Scenario: Escape in a changed dialog."""
+        result = self.picker_flow(r"""
+await openForm(`
+  <form>
+    <input id="note" name="note" type="text">
+    <select id="sub" name="substance" data-controller="searchable-choice">
+      <option value=""></option>
+      <option value="cinnamic-acid">Zimtsäure</option>
+    </select>
+    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+  </form>
+`);
+const note = h.doc.getElementById("note");
+note.value = "changed";
+h.fire(note, "input");
+const sub = h.doc.getElementById("sub");
+const ts = sub.tomselect;
+ts.open();
+ts.control_input.focus();
+const first = escapeFrom(ts.control_input);
+const afterFirst = {
+  ...first,
+  dropdownOpen: ts.isOpen,
+  closeCalls: ts.closeCalls,
+  dialogOpen: dialog.open,
+  prompt: promptOpen(),
+  focusInChoice: ts.wrapper.contains(h.doc.activeElement),
+};
+const second = escapeFrom(ts.control_input);
+const afterSecond = {
+  ...second,
+  dialogOpen: dialog.open,
+  prompt: promptOpen(),
+};
+process.stdout.write(JSON.stringify({ afterFirst, afterSecond }));
+""")
+        self.assertEqual(result, {
+            "afterFirst": {
+                "seenByDialog": False,
+                "prevented": True,
+                "dropdownOpen": False,
+                "closeCalls": 1,
+                "dialogOpen": True,
+                "prompt": False,
+                "focusInChoice": True,
+            },
+            "afterSecond": {
+                "seenByDialog": True,
+                "prevented": True,
+                "dialogOpen": True,
+                "prompt": True,
+            },
+        })
+
+    def test_escape_in_an_unchanged_dialog(self) -> None:
+        """Scenario: Escape in an unchanged dialog."""
+        result = self.picker_flow(r"""
+await openForm(`
+  <form>
+    <select id="sub" name="substance" data-controller="searchable-choice">
+      <option value=""></option>
+      <option value="cinnamic-acid">Zimtsäure</option>
+    </select>
+    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+  </form>
+`);
+const sub = h.doc.getElementById("sub");
+const ts = sub.tomselect;
+ts.open();
+ts.control_input.focus();
+ts.control_input.value = "zimt";
+h.fire(ts.control_input, "input");
+const first = escapeFrom(ts.control_input);
+const afterFirst = {
+  ...first,
+  dropdownOpen: ts.isOpen,
+  closeCalls: ts.closeCalls,
+  dialogOpen: dialog.open,
+  prompt: promptOpen(),
+};
+const second = escapeFrom(ts.control_input);
+const afterSecond = {
+  ...second,
+  dialogOpen: dialog.open,
+  prompt: promptOpen(),
+};
+process.stdout.write(JSON.stringify({ afterFirst, afterSecond }));
+""")
+        self.assertEqual(result, {
+            "afterFirst": {
+                "seenByDialog": False,
+                "prevented": True,
+                "dropdownOpen": False,
+                "closeCalls": 1,
+                "dialogOpen": True,
+                "prompt": False,
+            },
+            "afterSecond": {
+                "seenByDialog": True,
+                "prevented": False,
+                "dialogOpen": False,
+                "prompt": False,
+            },
+        })
+
+    def test_resync_after_batch_narrow_on_delivery_rows(self) -> None:
+        """Scenario: Batches narrowed to the item & Typing narrows a choice."""
+        result = run_node_test(TOM_SELECT_STUB_SCRIPT + r"""
+const h = createHarness({
+  beforeLabJs: installTomSelectStub,
+  bodyHtml: `
+    <form id="note-form">
+      <select id="item-0" name="item_0" data-controller="searchable-choice">
+        <option value=""></option>
+        <option value="i-ca" data-substance="cinnamic-acid" selected>CA</option>
+        <option value="i-ap" data-substance="acetophenone">AP</option>
+      </select>
+      <select id="batch-0" name="batch_0"
+              data-controller="batch-narrow searchable-choice"
+              data-batch-for="item_0">
+        <option value=""></option>
+        <optgroup label="Acetophenone" data-substance="acetophenone">
+          <option value="b0-ap">AP1</option>
+          <option value="b0-ap-dis" disabled>AP-disabled</option>
+        </optgroup>
+        <optgroup label="Cinnamic" data-substance="cinnamic-acid">
+          <option value="b0-ca" selected>CA1</option>
+        </optgroup>
+      </select>
+      <select id="item-1" name="item_1" data-controller="searchable-choice">
+        <option value=""></option>
+        <option value="i1-ca" data-substance="cinnamic-acid">CA</option>
+        <option value="i1-ap" data-substance="acetophenone" selected>AP</option>
+      </select>
+      <select id="batch-1" name="batch_1"
+              data-controller="batch-narrow searchable-choice"
+              data-batch-for="item_1">
+        <option value=""></option>
+        <optgroup label="Acetophenone" data-substance="acetophenone">
+          <option value="b1-ap" selected>AP1</option>
+        </optgroup>
+        <optgroup label="Cinnamic" data-substance="cinnamic-acid">
+          <option value="b1-ca">CA1</option>
+        </optgroup>
+      </select>
+    </form>
+  `,
+});
+await h.flush();
+const item0 = h.doc.getElementById("item-0");
+const batch0 = h.doc.getElementById("batch-0");
+const batch1 = h.doc.getElementById("batch-1");
+const ts0 = batch0.tomselect;
+const ts1 = batch1.tomselect;
+const offered = (inst) => Object.keys(inst.options).filter(Boolean).sort();
+const before = {
+  native0: batch0.value,
+  ts0: ts0.getValue(),
+  offered0: offered(ts0),
+  native1: batch1.value,
+  ts1: ts1.getValue(),
+};
+item0.tomselect.setValue("i-ap");
+const after = {
+  native0: batch0.value,
+  ts0: ts0.getValue(),
+  offered0: offered(ts0),
+  native1: batch1.value,
+  ts1: ts1.getValue(),
+};
+ts0.setValue("b0-ap");
+const apOpt = batch0.querySelector('option[value="b0-ap"]');
+apOpt.hidden = true;
+h.fireCustom(batch0, "lab:options-changed");
+const afterHidden = {
+  native0: batch0.value,
+  ts0: ts0.getValue(),
+  offered0: offered(ts0),
+};
+process.stdout.write(JSON.stringify({ before, after, afterHidden }));
+""")
+        self.assertEqual(result, {
+            "before": {
+                "native0": "b0-ca",
+                "ts0": "b0-ca",
+                "offered0": ["b0-ca"],
+                "native1": "b1-ap",
+                "ts1": "b1-ap",
+            },
+            "after": {
+                "native0": "",
+                "ts0": "",
+                "offered0": ["b0-ap"],
+                "native1": "b1-ap",
+                "ts1": "b1-ap",
+            },
+            "afterHidden": {
+                "native0": "",
+                "ts0": "",
+                "offered0": [],
+            },
+        })
+
+    def test_resync_after_batch_narrow_on_new_item_form(self) -> None:
+        result = run_node_test(TOM_SELECT_STUB_SCRIPT + r"""
+const h = createHarness({
+  beforeLabJs: installTomSelectStub,
+  bodyHtml: `
+    <form id="new-item-form">
+      <select id="sub" name="substance" data-controller="searchable-choice">
+        <option value=""></option>
+        <option value="cinnamic-acid" data-substance="cinnamic-acid"
+                selected>Zimtsäure</option>
+        <option value="acetophenone" data-substance="acetophenone">AP</option>
+      </select>
+      <select id="batch-new" name="batch"
+              data-controller="batch-narrow searchable-choice"
+              data-batch-for="substance">
+        <option value="">unbekannt</option>
+        <optgroup label="Acetophenone" data-substance="acetophenone">
+          <option value="b-ap">AP1</option>
+        </optgroup>
+        <optgroup label="Cinnamic" data-substance="cinnamic-acid">
+          <option value="b-ca" selected>CA1</option>
+        </optgroup>
+      </select>
+    </form>
+  `,
+});
+await h.flush();
+const sub = h.doc.getElementById("sub");
+const batch = h.doc.getElementById("batch-new");
+const tsSub = sub.tomselect;
+const tsBatch = batch.tomselect;
+const offered = (inst) => Object.keys(inst.options).filter(Boolean).sort();
+const initial = {
+  native: batch.value,
+  ts: tsBatch.getValue(),
+  offered: offered(tsBatch),
+};
+tsSub.setValue("acetophenone");
+const afterSwitch = {
+  native: batch.value,
+  ts: tsBatch.getValue(),
+  offered: offered(tsBatch),
+};
+tsBatch.setValue("b-ap");
+tsSub.setValue("");
+const afterClear = {
+  native: batch.value,
+  ts: tsBatch.getValue(),
+  offered: offered(tsBatch),
+};
+process.stdout.write(JSON.stringify({ initial, afterSwitch, afterClear }));
+""")
+        self.assertEqual(result, {
+            "initial": {
+                "native": "b-ca",
+                "ts": "b-ca",
+                "offered": ["b-ca"],
+            },
+            "afterSwitch": {
+                "native": "",
+                "ts": "",
+                "offered": ["b-ap"],
+            },
+            "afterClear": {
+                "native": "b-ap",
+                "ts": "b-ap",
+                "offered": ["b-ap", "b-ca"],
+            },
+        })

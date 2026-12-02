@@ -193,25 +193,16 @@ class FormDialogTests(FormCase):
                 self.assert_field_mark(form, name, marked=name != "note")
         self.assertIn("* Pflichtfeld", page(response).text())
 
-    def test_required_chemical_classes_are_marked_on_the_legend(self) -> None:
+    def test_required_marks_on_the_substance_labels(self) -> None:
         response = self.client.get(NEW_SUBSTANCE, **HTMX)
         form = self.assert_dialog_form(response, NEW_SUBSTANCE)
-        for name in ("name", "group"):
+        self.assertEqual(form.find_all("input", name="chemical_classes"), [])
+        classes = form.find("select", name="chemical_classes")
+        self.assertIsNotNone(classes)
+        self.assertIn("multiple", classes.attrs)
+        for name in ("name", "group", "chemical_classes"):
             with self.subTest(field=name):
                 self.assert_field_mark(form, name)
-        boxes = form.find_all("input", name="chemical_classes",
-                              type="checkbox")
-        self.assertTrue(boxes)
-        fieldset = boxes[0].closest("fieldset")
-        self.assertIsNotNone(fieldset)
-        legend = fieldset.find("legend")
-        self.assertIsNotNone(legend)
-        self.assertIn("*", legend.text())
-        self.assertTrue(any(part.text() == "*" for part in legend.find_all(
-            attrs={"aria-hidden": "true"})))
-        for box in boxes:
-            self.assertIs(box.closest("fieldset"), fieldset)
-            self.assertNotIn("required", box.attrs)
         self.assertIn("* Pflichtfeld", page(response).text())
 
     def test_open_delivery_recipient_and_rows_have_no_required_mark(

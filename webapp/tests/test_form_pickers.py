@@ -1,0 +1,482 @@
+"""Tests of the searchable choices, Tom Select static assets, chemical
+class paths and amount fields (web-app: Scripts, Searchable choices,
+Amount fields; end-product-inventory: Inventory forms; task-tracker: Task
+forms; lab-registry: Registry forms).
+"""
+
+from decimal import Decimal
+from pathlib import Path
+
+from django.contrib.staticfiles import finders
+from django.test import SimpleTestCase
+
+from inventory.models import Batch, DeliveryNote, Item, Vessel
+from registry.models import Substance
+from vocabulary.models import ChemicalClass
+
+from . import (Element, context_form, field_value, make_batch, make_class,
+               make_item, make_substance, make_task, make_vessel, page,
+               task_url)
+from .collection_support import accept
+from .inventory_support import (LIST, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN,
+                                OPEN_DELIVERIES, TODAY, FormCase, batch_data,
+                                batch_url, fresh, item_data, item_url,
+                                note_data, snapshot, vessel_url)
+from .planning_support import NEW_TASK
+from .registry_support import (NEW_SUBSTANCE, REGISTRY, build_registry,
+                               substance_url)
+from .task_support import StepCase, steps_of
+from .test_inventory_dialogs import CONTROLS, HTMX
+from .test_registry_forms import substance_data
+
+TOM_SELECT_JS = "/lab/static/tom-select/tom-select.complete.min.js"
+TOM_SELECT_CSS = "/lab/static/tom-select/tom-select.css"
+LAB_JS = "/lab/static/lab.js"
+LAB_CSS = "/lab/static/lab.css"
+MICRO = "µ"
+
+
+def _controllers(element: Element) -> set[str]:
+    return set((element.get("data-controller") or "").split())
+
+
+def _visible_controls(root: Element) -> list[Element]:
+    return [c for c in root.find_all(CONTROLS)
+            if c.get("type") != "hidden"]
+
+
+def _smallest_shared_ancestor(first: Element, second: Element) -> Element:
+    node = first.parent
+    while node is not None:
+        if any(desc is second for desc in node.walk()):
+            return node
+        node = node.parent
+    raise AssertionError("controls have no common ancestor")
+
+
+def _field_box(root: Element, name: str) -> Element:
+    control = root.find(CONTROLS, name=name)
+    assert control is not None, f"missing control {name}"
+    box = control
+    while box.parent is not None and box.parent.tag not in ("form", "#root"):
+        if _visible_controls(box.parent) != [control]:
+            break
+        box = box.parent
+    return box
+
+
+def _non_empty_options(root: Element, name: str) -> list[Element]:
+    select = root.find("select", name=name)
+    assert select is not None, f"missing select {name}"
+    return [o for o in select.find_all("option") if o.get("value")]
+
+
+class TomSelectStaticTests(SimpleTestCase):
+    """Tom Select is vendored with its stylesheet and licence."""
+
+    def test_tom_select_kept_with_its_licence(self) -> None:
+        """Scenario: Tom Select kept with its licence."""
+        js = finders.find(TOM_SELECT_JS.removeprefix("/lab/static/"))
+        css = finders.find(TOM_SELECT_CSS.removeprefix("/lab/static/"))
+        self.assertTrue(js, f"{TOM_SELECT_JS} is not found")
+        self.assertTrue(css, f"{TOM_SELECT_CSS} is not found")
+        self.assertEqual(Path(js).parent, Path(css).parent)
+        self.assertTrue((Path(js).parent / "LICENSE").is_file())
+
+
+class SearchableChoiceMarkupTests(FormCase):
+    """Pages load Tom Select and mark only the searchable choices."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        build_registry()
+        self.stocked_item = self.item("CH-0012", size="10")
+        self.made = self.batch("CH-0012", number="KL0412")
+        self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
+
+    def test_pages_with_searchable_choice_forms_load_tom_select(self) -> None:
+        """Scenario: Tom Select kept with its licence (pages with forms)."""
+        urls = [
+            NEW_ITEM,
+            NEW_BATCH,
+            NEW_TASK,
+            task_url(self.task, "edit"),
+            NEW_SUBSTANCE,
+            substance_url(self.cinnamic.key, "edit"),
+            NEW_NOTE,
+            NEW_OPEN,
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                root = page(self.client.get(url))
+                scripts = root.find_all("script")
+                sources = [s.get("src") for s in scripts]
+                self.assertIn(TOM_SELECT_JS, sources)
+                self.assertIn(LAB_JS, sources)
+                ts_script = scripts[sources.index(TOM_SELECT_JS)]
+                self.assertIn("defer", ts_script.attrs)
+                self.assertLess(sources.index(TOM_SELECT_JS),
+                                sources.index(LAB_JS))
+                hrefs = [link.get("href") for link in root.find_all("link")
+                         if link.get("rel") == "stylesheet"]
+                self.assertIn(TOM_SELECT_CSS, hrefs)
+                self.assertIn(LAB_CSS, hrefs)
+                self.assertLess(hrefs.index(TOM_SELECT_CSS),
+                                hrefs.index(LAB_CSS))
+
+    def test_lab_list_pages_load_tom_select_script(self) -> None:
+        """Requirement: Searchable choices (scripts loaded on every lab
+        page)."""
+        for url in ("/lab/tasks/", LIST, OPEN_DELIVERIES, REGISTRY):
+            with self.subTest(url=url):
+                root = page(self.client.get(url))
+                scripts = root.find_all("script")
+                sources = [s.get("src") for s in scripts]
+                self.assertIn(TOM_SELECT_JS, sources)
+                self.assertIn("defer",
+                              scripts[sources.index(TOM_SELECT_JS)].attrs)
+                self.assertLess(sources.index(TOM_SELECT_JS),
+                                sources.index(LAB_JS))
+
+    def assert_marked(self, root: Element, name: str,
+                      expected: bool = True) -> None:
+        control = root.find(CONTROLS, name=name)
+        self.assertIsNotNone(control, f"missing control {name}")
+        has_marker = "searchable-choice" in _controllers(control)
+        self.assertEqual(has_marker, expected, f"{name} searchable-choice")
+
+    def test_searchable_choices_marked_and_fixed_choices_native(self) -> None:
+        """Scenario: Searchable choices marked."""
+        cases = (
+            (NEW_ITEM, ("substance",), ("unit",)),
+            (NEW_BATCH, ("substance",), ("source", "unit")),
+            (NEW_TASK, ("substance",), ("priority",)),
+            (task_url(self.task, "edit"), ("substance",), ("priority",)),
+            (NEW_SUBSTANCE, ("chemical_classes",), ("group",)),
+            (substance_url(self.cinnamic.key, "edit"),
+             ("chemical_classes",), ("group",)),
+            (item_url(self.stocked_item, "edit"), (), ("status",)),
+            (batch_url(self.made, "edit"), (), ("yield_unit",)),
+            (batch_url(self.made, "vessels/new"), (), ("unit",)),
+        )
+        for url, searchable, native in cases:
+            for headers in ({}, HTMX):
+                with self.subTest(url=url, dialog=bool(headers)):
+                    root = page(self.client.get(url, **headers))
+                    for name in searchable:
+                        self.assert_marked(root, name, True)
+                    for name in native:
+                        self.assert_marked(root, name, False)
+        for url in (NEW_NOTE, NEW_OPEN):
+            for headers in ({}, HTMX):
+                with self.subTest(url=url, dialog=bool(headers)):
+                    root = page(self.client.get(url, **headers))
+                    for row in range(10):
+                        self.assert_marked(root, f"item_{row}", True)
+                        self.assert_marked(root, f"batch_{row}", True)
+                        batch = root.find("select", name=f"batch_{row}")
+                        self.assertIn("batch-narrow", _controllers(batch))
+
+    def test_native_control_without_script_on_delivery_rows(self) -> None:
+        """Scenario: Native control without the script."""
+        item = self.item("CH-0012", size="100", unit="mg", quantity=5,
+                         compartment="2", box="7")
+        root = page(self.client.get(NEW_NOTE))
+        for row in range(10):
+            select = root.find("select", name=f"item_{row}")
+            self.assertIsNotNone(select)
+            options = {o.get("value"): o.text()
+                       for o in select.find_all("option") if o.get("value")}
+            self.assertEqual(
+                options.get(str(item.pk)),
+                "CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7")
+        done = self.client.post(NEW_NOTE, note_data((item, 2), number="LS-9"))
+        note = DeliveryNote.objects.get(number="LS-9")
+        self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
+                             fetch_redirect_response=False)
+        self.assertEqual(note.lines.get().item_id, item.pk)
+
+
+class SubstanceChoiceTests(FormCase):
+    """Options, ordering, prefills and validation of SubstanceKeyField."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.alpha = make_substance("z-sub", "beta", name_de="gamma")
+        self.beta = make_substance("a-sub", "Gamma", name_de="Alpha")
+        self.gamma = make_substance("m-sub", "alpha", name_de="beta")
+
+    def test_substances_ordered_by_shown_name_regardless_of_case(self) -> None:
+        ours = {"a-sub", "m-sub", "z-sub"}
+        for language, expected in (
+                ("de", ["a-sub", "m-sub", "z-sub"]),
+                ("en", ["m-sub", "z-sub", "a-sub"])):
+            accept(language=language)
+            for url in (NEW_ITEM, NEW_BATCH, NEW_TASK):
+                with self.subTest(language=language, url=url):
+                    root = page(self.client.get(url))
+                    keys = [o.get("value")
+                            for o in _non_empty_options(root, "substance")
+                            if o.get("value") in ours]
+                    self.assertEqual(keys, expected)
+
+    def test_options_carry_data_substance_and_start_blank(self) -> None:
+        for url in (NEW_ITEM, NEW_BATCH, NEW_TASK):
+            with self.subTest(url=url):
+                root = page(self.client.get(url))
+                self.assertIsNone(root.find("datalist", id="substances"))
+                select = root.find("select", name="substance")
+                self.assertIsNotNone(select)
+                options = select.find_all("option")
+                self.assertEqual(options[0].get("value"), "")
+                self.assertEqual(field_value(root, "substance"), "")
+                for option in options[1:]:
+                    self.assertEqual(option.get("data-substance"),
+                                     option.get("value"))
+
+        for url, payload in (
+                (NEW_ITEM, item_data(substance="")),
+                (NEW_BATCH, batch_data(substance="")),
+                (NEW_TASK, {"substance": "", "priority": "medium"})):
+            with self.subTest(blank_post=url):
+                response = self.client.post(url, payload)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("substance", context_form(response).errors)
+
+    def test_prefills_and_unknown_query_parameter(self) -> None:
+        task = make_task(self.kl, substance=self.beta, steps=1)
+        for url, wanted in (
+                (f"{NEW_BATCH}?substance=z-sub", "z-sub"),
+                (f"{NEW_BATCH}?substance=no-such-substance", ""),
+                (f"{NEW_TASK}?substance=m-sub", "m-sub"),
+                (f"{NEW_TASK}?substance=no-such-substance", ""),
+                (task_url(task, "edit"), self.beta.key)):
+            with self.subTest(url=url):
+                root = page(self.client.get(url))
+                self.assertEqual(field_value(root, "substance"), wanted)
+
+    def test_forged_unknown_substance_refused_everywhere(self) -> None:
+        task = make_task(self.kl, substance=self.beta, steps=1)
+        before = snapshot()
+        for url, payload in (
+                (NEW_ITEM, item_data(substance="no-such-substance")),
+                (NEW_BATCH, batch_data(substance="no-such-substance")),
+                (NEW_TASK, {"substance": "no-such-substance",
+                            "priority": "medium"}),
+                (task_url(task, "edit"), {
+                    "substance": "no-such-substance", "priority": "medium"})):
+            with self.subTest(url=url):
+                response = self.client.post(url, payload)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("substance", context_form(response).errors)
+        self.assertEqual(snapshot(), before)
+        task.refresh_from_db()
+        self.assertEqual(task.substance_id, self.beta.pk)
+
+
+class SubstanceStepPrefillTests(StepCase):
+    """Substance prefill from a task step on the new-batch form."""
+
+    def test_step_prefill_on_new_batch_form(self) -> None:
+        seq_task = self.follow()
+        first = steps_of(seq_task)[0]
+        root = page(self.client.get(f"{NEW_BATCH}?step={first.pk}"))
+        self.assertEqual(field_value(root, "substance"),
+                         first.products()[0].key)
+
+
+class ChemicalClassPickerTests(FormCase):
+    """Chemical classes as a multiple choice with parent paths."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        build_registry()
+        carbonyl = ChemicalClass.objects.get(key="carbonyl-compounds")
+        derivatives = make_class(
+            "carboxylic-acid-derivatives", "Carboxylic acid derivatives",
+            carbonyl, label_de="Carbonsäurederivate")
+        self.esters = make_class(
+            "esters", "Esters", derivatives, label_de="Ester")
+        self.existing = make_substance(
+            "ethyl-formate", "Ethyl formate",
+            classes=["esters", "carbonyl-compounds"])
+
+    def test_classes_show_parent_paths_in_tree_order(self) -> None:
+        """Scenario: Chemical classes with their parents."""
+        root = page(self.client.get(NEW_SUBSTANCE))
+        self.assertEqual(root.find_all("input", name="chemical_classes"), [])
+        select = root.find("select", name="chemical_classes")
+        self.assertIsNotNone(select)
+        self.assertIn("multiple", select.attrs)
+        options = [(o.get("value"), o.text()) for o in select.find_all("option")
+                   if o.get("value")]
+        self.assertEqual(options, [
+            ("carbonyl-compounds", "Carbonylverbindungen"),
+            ("carboxylic-acid-derivatives",
+             "Carbonylverbindungen › Carbonsäurederivate"),
+            ("esters",
+             "Carbonylverbindungen › Carbonsäurederivate › Ester"),
+            ("carboxylic-acids", "Carbonylverbindungen › Carbonsäuren"),
+            ("ketones", "Carbonylverbindungen › Ketone"),
+            ("aryl-ketones", "Carbonylverbindungen › Ketone › Arylketone"),
+        ])
+        self.assertEqual([o for o in select.find_all("option")
+                          if "selected" in o.attrs], [])
+
+        accept(language="en")
+        en_root = page(self.client.get(NEW_SUBSTANCE))
+        en_options = {o.get("value"): o.text()
+                      for o in _non_empty_options(en_root, "chemical_classes")}
+        self.assertEqual(
+            en_options["esters"],
+            "Carbonyl compounds › Carboxylic acid derivatives › Esters")
+
+    def test_empty_or_forged_classes_refused(self) -> None:
+        before = Substance.objects.count()
+        root = page(self.client.get(NEW_SUBSTANCE))
+        for classes in ([], ["no-such-class"]):
+            with self.subTest(classes=classes):
+                response = self.client.post(
+                    NEW_SUBSTANCE,
+                    substance_data(root, chemical_classes=classes))
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("chemical_classes",
+                              context_form(response).errors)
+        self.assertEqual(Substance.objects.count(), before)
+
+    def test_edit_form_preselects_substances_classes(self) -> None:
+        root = page(self.client.get(
+            substance_url(self.existing.key, "edit")))
+        select = root.find("select", name="chemical_classes")
+        self.assertIsNotNone(select)
+        chosen = {o.get("value") for o in select.find_all("option")
+                  if "selected" in o.attrs}
+        self.assertEqual(chosen, {"carbonyl-compounds", "esters"})
+
+
+class AmountFieldsTests(FormCase):
+    """Input modes, decimal separators, amount+unit groups and fixed units."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        build_registry()
+        self.stocked_item = self.item("CH-0012", size="10")
+        self.made = self.batch("CH-0012", number="KL0412")
+        self.source_vessel = self.vessel("CH-0012", "g", "2")
+        self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
+
+    def test_input_modes_on_decimal_and_count_fields(self) -> None:
+        """Scenario: Input modes."""
+        decimal_forms = (
+            (NEW_ITEM, ("size",)),
+            (item_url(self.stocked_item, "fill"), ("amount",)),
+            (NEW_BATCH, ("amount",)),
+            (batch_url(self.made, "edit"), ("yield_amount",)),
+            (batch_url(self.made, "vessels/new"), ("amount",)),
+            (vessel_url(self.source_vessel, "withdraw"), ("amount",)),
+            (vessel_url(self.source_vessel, "transfer"), ("amount",)),
+            (vessel_url(self.source_vessel, "correct"), ("amount",)),
+            (NEW_SUBSTANCE, ("mw",)),
+            (substance_url(self.cinnamic.key, "edit"), ("mw",)),
+        )
+        for url, fields in decimal_forms:
+            root = page(self.client.get(url))
+            for name in fields:
+                with self.subTest(url=url, field=name, mode="decimal"):
+                    control = root.find("input", name=name)
+                    self.assertIsNotNone(control)
+                    self.assertEqual(control.get("inputmode"), "decimal")
+
+        numeric_forms = (
+            (NEW_ITEM, ("quantity",)),
+            (item_url(self.stocked_item, "fill"), ("count",)),
+            (item_url(self.stocked_item, "correct"), ("count",)),
+            (item_url(self.stocked_item, "consumption"), ("count",)),
+            (NEW_NOTE, tuple(f"count_{i}" for i in range(10))),
+            (NEW_OPEN, tuple(f"count_{i}" for i in range(10))),
+        )
+        for url, fields in numeric_forms:
+            root = page(self.client.get(url))
+            for name in fields:
+                with self.subTest(url=url, field=name, mode="numeric"):
+                    control = root.find("input", name=name)
+                    self.assertIsNotNone(control)
+                    self.assertEqual(control.get("inputmode"), "numeric")
+
+    def test_decimal_separator_follows_interface_language(self) -> None:
+        for language, size, expected in (
+                ("de", "2,5", Decimal("2.5")),
+                ("de", "3.5", Decimal("3.5")),
+                ("en", "4.5", Decimal("4.5"))):
+            accept(language=language)
+            with self.subTest(language=language, size=size):
+                done = self.client.post(NEW_ITEM, item_data(size=size))
+                self.assertEqual(done.status_code, 302)
+                created = Item.objects.order_by("-pk").first()
+                self.assertEqual(created.size, expected)
+
+    def assert_unit_group(self, url: str, amount_name: str,
+                          unit_name: str) -> None:
+        root = page(self.client.get(url))
+        form = root.find("main").find("form")
+        amounts = form.find_all(CONTROLS, name=amount_name)
+        units = form.find_all(CONTROLS, name=unit_name)
+        self.assertEqual(len(amounts), 1)
+        self.assertEqual(len(units), 1)
+        amount_ctrl, unit_ctrl = amounts[0], units[0]
+        group = _smallest_shared_ancestor(amount_ctrl, unit_ctrl)
+        self.assertIsNot(group, form, "amount and unit are not in one group")
+        self.assertEqual(_visible_controls(group), [amount_ctrl, unit_ctrl])
+        nodes = list(group.walk())
+        self.assertLess(nodes.index(amount_ctrl), nodes.index(unit_ctrl))
+        self.assertIsNotNone(
+            group.find("label", attrs={"for": amount_ctrl.get("id")}))
+        self.assertIsNotNone(
+            group.find("label", attrs={"for": unit_ctrl.get("id")}))
+
+    def test_amount_and_unit_show_as_one_group(self) -> None:
+        """Scenario: Unit beside the amount (amount+unit pairs)."""
+        pairs = (
+            (NEW_ITEM, "size", "unit"),
+            (NEW_BATCH, "amount", "unit"),
+            (batch_url(self.made, "vessels/new"), "amount", "unit"),
+            (batch_url(self.made, "edit"), "yield_amount", "yield_unit"),
+        )
+        for url, amount_name, unit_name in pairs:
+            with self.subTest(url=url):
+                self.assert_unit_group(url, amount_name, unit_name)
+
+    def test_unit_group_shows_field_errors_inside_the_group(self) -> None:
+        for payload, bad in (
+                (batch_data(amount="5", unit=""), "unit"),
+                (batch_data(amount="-1", unit="mg"), "amount")):
+            with self.subTest(bad=bad):
+                response = self.client.post(NEW_BATCH, payload)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                form = root.find("main").find("form")
+                amount_ctrl = form.find(CONTROLS, name="amount")
+                unit_ctrl = form.find(CONTROLS, name="unit")
+                group = _smallest_shared_ancestor(amount_ctrl, unit_ctrl)
+                self.assertIsNot(group, form)
+                errors = group.find_all("ul", cls="errorlist")
+                self.assertTrue(errors)
+                target = form.find(CONTROLS, name=bad)
+                summary = form.find("div", cls="lab-error-summary")
+                self.assertIsNotNone(
+                    summary.find("a", href="#" + target.get("id")))
+
+    def test_fixed_unit_shown_beside_amount_field(self) -> None:
+        """Scenario: Unit beside the amount (fixed units)."""
+        for unit, label in (("g", "g"), ("umol", f"{MICRO}mol")):
+            vessel = self.source_vessel if unit == "g" else make_vessel(
+                self.kl, substance=self.cinnamic, unit=unit, amount="5")
+            for action in ("withdraw", "transfer", "correct"):
+                with self.subTest(unit=unit, action=action):
+                    root = page(self.client.get(vessel_url(vessel, action)))
+                    box = _field_box(root, "amount")
+                    amount_ctrl = box.find("input", name="amount")
+                    nodes = list(box.walk())
+                    after = nodes[nodes.index(amount_ctrl) + 1:]
+                    texts = [n.text() for n in after]
+                    self.assertIn(label, texts)

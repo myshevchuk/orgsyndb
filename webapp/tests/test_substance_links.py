@@ -1,4 +1,4 @@
-"""Tests of the substance links and the substance datalist (web-app:
+"""Tests of the substance links and the substance choice (web-app:
 Substance links)."""
 
 import re
@@ -8,8 +8,9 @@ from django.test import TestCase
 from inventory.models import Item
 from tasks.models import Task
 
-from . import (context_form, datalist, make_item, make_substance, make_vessel,
-               make_task, make_user, page, substance_for, table, task_url)
+from . import (context_form, field_value, make_article, make_item,
+               make_substance, make_task, make_user, make_vessel, page,
+               substance_for, table, task_url)
 from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import item_data
@@ -106,39 +107,48 @@ class InventoryLinkTests(TestCase):
                                   if COMPOUND_PAGE.match(h)])
 
 
-class DatalistTests(TestCase):
+class SubstanceChoiceTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL")
-        substance_for("CH-0012")
+        make_article(substance_for("CH-0012"), "CH-0012")
         make_substance("acetophenone", "Acetophenone")
 
     def setUp(self) -> None:
         self.client.force_login(self.kl)
 
     def options(self, path: str) -> dict[str, str]:
-        return datalist(page(self.client.get(path)), "substance")
+        root = page(self.client.get(path))
+        self.assertIsNone(root.find("datalist", id="substances"))
+        select = root.find("select", name="substance")
+        self.assertIsNotNone(select)
+        options = select.find_all("option")
+        self.assertEqual(options[0].get("value"), "")
+        return {o.get("value"): o.text() for o in options if o.get("value")}
 
     def test_every_substance_is_offered_by_key_with_its_name(self) -> None:
         for path in ("/lab/tasks/new/", "/lab/inventory/end-products/new/",
                      "/lab/inventory/batches/new/"):
             with self.subTest(path=path):
                 self.assertEqual(self.options(path), {
-                    "cinnamic-acid": "(E)-Zimtsäure",
-                    "acetophenone": "Acetophenone"})
+                    "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
+                    "acetophenone": "Acetophenone · acetophenone"})
 
     def test_the_edit_form_of_a_task_offers_them_too(self) -> None:
         task = make_task(self.kl, substance="CH-0012")
-        self.assertEqual(self.options(task_url(task, "edit")), {
-            "cinnamic-acid": "(E)-Zimtsäure",
-            "acetophenone": "Acetophenone"})
+        path = task_url(task, "edit")
+        self.assertEqual(self.options(path), {
+            "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
+            "acetophenone": "Acetophenone · acetophenone"})
+        self.assertEqual(field_value(page(self.client.get(path)), "substance"),
+                         "cinnamic-acid")
 
     def test_labels_are_in_the_language_of_the_site(self) -> None:
         accept(language="en")
         self.assertEqual(self.options("/lab/tasks/new/"), {
-            "cinnamic-acid": "(E)-Cinnamic acid",
-            "acetophenone": "Acetophenone"})
+            "cinnamic-acid": "(E)-Cinnamic acid · CH-0012 · cinnamic-acid",
+            "acetophenone": "Acetophenone · acetophenone"})
 
     def test_a_new_substance_is_offered_at_once(self) -> None:
         make_substance("added", "Added")

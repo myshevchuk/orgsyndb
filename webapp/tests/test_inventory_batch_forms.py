@@ -80,9 +80,15 @@ class NewBatchFormTests(BatchFormCase):
 
     def test_the_substance_offers_every_substance(self) -> None:
         make_substance("no-article", "No article")
-        options = datalist(page(self.client.get(NEW_BATCH)), "substance")
-        self.assertEqual(options["cinnamic-acid"], "(E)-Zimtsäure")
-        self.assertEqual(options["no-article"], "No article")
+        root = page(self.client.get(NEW_BATCH))
+        self.assertIsNone(root.find("datalist", id="substances"))
+        select = root.find("select", name="substance")
+        self.assertIsNotNone(select)
+        options = {o.get("value"): o.text() for o in select.find_all("option")
+                   if o.get("value")}
+        self.assertEqual(options["cinnamic-acid"],
+                         "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
+        self.assertEqual(options["no-article"], "No article · no-article")
 
     def test_the_location_offers_the_locations_in_use(self) -> None:
         make_vessel(self.kl, article="A-1", location="Kühlraum")

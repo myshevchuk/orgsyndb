@@ -131,6 +131,120 @@
   width: 100%;
 }
 .lab-field--error :is(input, select, textarea) { border-color: var(--focus); }
+.lab-field-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, auto);
+  gap: var(--space-2);
+  align-items: start;
+  margin: 0 0 var(--space-3);
+}
+.lab-field-group > .lab-field { margin: 0; }
+.lab-input-unit {
+  display: flex;
+  align-items: stretch;
+}
+.lab-input-unit > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.lab-input-unit__unit {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.6rem;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-left: 0;
+  border-radius: 0 0.25rem 0.25rem 0;
+  white-space: nowrap;
+}
+.lab-field--error .lab-input-unit__unit { border-color: var(--focus); }
+
+/* Searchable choices (Tom Select), styled with the site's tokens. */
+.ts-wrapper {
+  font: inherit;
+  color: var(--fg);
+}
+.ts-control,
+.ts-wrapper.full .ts-control,
+.ts-wrapper.single.input-active .ts-control {
+  padding: 0.3rem 0.5rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+  box-shadow: none;
+  min-height: 2rem;
+}
+.ts-wrapper.focus .ts-control {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.lab-field--error .ts-control { border-color: var(--focus); }
+.ts-wrapper.disabled .ts-control {
+  background: var(--surface);
+  color: var(--muted);
+}
+.ts-control > input { color: var(--fg); font: inherit; }
+.ts-control > input::placeholder { color: var(--muted); }
+.ts-wrapper.multi .ts-control { gap: var(--space-1); }
+.ts-wrapper.multi .ts-control > .item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0.1rem 0.4rem;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.2rem;
+}
+.ts-wrapper.multi .ts-control > .item.active {
+  color: var(--fg);
+  background: var(--surface);
+  border-color: var(--link);
+}
+.ts-wrapper.multi .ts-control > .item .remove {
+  padding: 0 0.2rem;
+  margin-left: var(--space-1);
+  color: var(--muted);
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+}
+.ts-wrapper.multi .ts-control > .item .remove:hover { color: var(--fg); }
+.ts-dropdown {
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+.ts-dropdown.ts-dropdown--up {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 2px;
+}
+.ts-dropdown .optgroup-header {
+  color: var(--muted);
+  background: var(--surface);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  border-top: 1px solid var(--border);
+}
+.ts-dropdown .option { color: var(--fg); }
+.ts-dropdown .active {
+  background: var(--surface);
+  color: var(--link);
+}
+.ts-dropdown [data-selectable] .highlight {
+  background: color-mix(in srgb, var(--link) 18%, transparent);
+  color: inherit;
+}
+.ts-dropdown .no-results { color: var(--muted); }
 .lab-help { color: var(--muted); font-size: 0.875rem; margin: var(--space-1) 0 0; }
 .errorlist {
   list-style: none;

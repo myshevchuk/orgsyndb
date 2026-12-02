@@ -27,6 +27,7 @@ from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 ARTICLE_NUMBER = forms.TextInput(attrs={"autocomplete": "off"})
 CATEGORY = forms.TextInput(attrs={"list": "categories",
                                   "autocomplete": "off"})
@@ -99,7 +100,10 @@ class BatchField(forms.ModelChoiceField):
     def __init__(self, *, queryset: Any, follows: str, label: Any,
                  required: bool = False, empty_label: Any = "",
                  aria_label: Any = None, **kwargs: Any) -> None:
-        attrs = {"data-batch-for": follows, "data-controller": "batch-narrow"}
+        attrs = {
+            "data-batch-for": follows,
+            "data-controller": "batch-narrow searchable-choice",
+        }
         if aria_label:
             attrs["aria-label"] = aria_label
         super().__init__(queryset=queryset, required=required, label=label,
@@ -142,7 +146,8 @@ class ItemForm(forms.ModelForm):
                                required=False, widget=CATEGORY,
                                help_text=CATEGORY_HELP)
     size = decimal_field(_("Size"), max_digits=10, decimal_places=3)
-    quantity = forms.IntegerField(label=_("Opening count"), min_value=0)
+    quantity = forms.IntegerField(label=_("Opening count"), min_value=0,
+                                  widget=NUMERIC)
     batch = BatchField(
         queryset=Batch.objects.all(), follows="substance", label=_("Batch"),
         empty_label=UNKNOWN,
@@ -164,6 +169,7 @@ class ItemForm(forms.ModelForm):
     field_order = ["substance", "article_number", "category", "size",
                    "unit", "quantity", "batch", "stocked_on", "compartment",
                    "box", "note"]
+    unit_pairs = {"size": "unit"}
 
     def clean_size(self) -> Decimal:
         """Return the size; refuse one of zero or less."""
@@ -319,14 +325,16 @@ class DeliveryRows(DeliveryForm):
             self.fields[f"item_{row}"] = ItemChoiceField(
                 queryset=items, required=False, label=_("Item"),
                 empty_label="", widget=ItemSelect(attrs={
-                    "aria-label": _("Item %(row)s") % {"row": row + 1}}))
+                    "aria-label": _("Item %(row)s") % {"row": row + 1},
+                    "data-controller": "searchable-choice"}))
             self.fields[f"batch_{row}"] = BatchField(
                 queryset=batches, follows=f"item_{row}", label=_("Batch"),
                 aria_label=_("Batch %(row)s") % {"row": row + 1})
             self.fields[f"count_{row}"] = forms.IntegerField(
                 label=_("Count"), required=False, min_value=1,
                 widget=forms.NumberInput(attrs={
-                    "aria-label": _("Count %(row)s") % {"row": row + 1}}))
+                    "aria-label": _("Count %(row)s") % {"row": row + 1},
+                    "inputmode": "numeric"}))
 
     def rows(self) -> list[tuple[forms.BoundField, forms.BoundField,
                                  forms.BoundField]]:
@@ -488,7 +496,7 @@ class FillForm(forms.Form):
     substance. The amount, in the vessel's unit, may be left empty to
     take the proposal."""
 
-    count = forms.IntegerField(label=_("Count"), min_value=1)
+    count = forms.IntegerField(label=_("Count"), min_value=1, widget=NUMERIC)
     date = forms.DateField(label=_("Date"), widget=DATE,
                            validators=[not_in_future])
     vessel = forms.ModelChoiceField(queryset=Vessel.objects.none(),
@@ -531,7 +539,7 @@ class CorrectionForm(forms.Form):
     batch.
     """
 
-    count = forms.IntegerField(label=_("Count"), min_value=0)
+    count = forms.IntegerField(label=_("Count"), min_value=0, widget=NUMERIC)
     batch = forms.ModelChoiceField(
         queryset=Batch.objects.none(), required=False, label=_("Batch"))
     date = forms.DateField(label=_("Date"), widget=DATE,
@@ -563,12 +571,13 @@ class ConsumptionForm(forms.Form):
     stored count, which the count starts at, or None.
     """
 
-    year = forms.IntegerField(label=_("Year"), min_value=1, max_value=9999)
+    year = forms.IntegerField(label=_("Year"), min_value=1, max_value=9999,
+                              widget=NUMERIC)
     quarter = forms.TypedChoiceField(
         label=_("Quarter"), coerce=int,
         choices=[("", "")] + [(q, f"Q{q}") for q in range(1, 5)])
     count = forms.IntegerField(
-        label=_("Count"), min_value=0, required=False,
+        label=_("Count"), min_value=0, required=False, widget=NUMERIC,
         help_text=_("Left empty, the quarter's value is removed."))
 
     def __init__(self, *args: Any, fixed: tuple[int, int] | None = None,
@@ -661,6 +670,7 @@ class BatchForm(forms.Form):
         help_text=_("Opens the batch's first vessel."))
     unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices,
                              required=False)
+    unit_pairs = {"amount": "unit"}
     location = forms.CharField(
         label=_("Location"), max_length=100, required=False,
         widget=LOCATION,
@@ -720,6 +730,7 @@ class BatchEditForm(forms.ModelForm):
     yield_amount = decimal_field(_("Yield"), required=False, min_value=0)
     yield_unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices,
                                    required=False)
+    unit_pairs = {"yield_amount": "yield_unit"}
 
     class Meta:
         model = Batch
@@ -806,6 +817,7 @@ class NewVesselForm(forms.Form):
 
     amount = decimal_field(_("Amount"), min_value=0)
     unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices)
+    unit_pairs = {"amount": "unit"}
     location = forms.CharField(label=_("Location"), max_length=100,
                                required=False, widget=LOCATION)
     note = forms.CharField(label=pgettext_lazy("inventory", "Note"),

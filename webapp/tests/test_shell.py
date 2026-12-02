@@ -64,7 +64,8 @@ class ShellTests(TestCase):
                 self.assertEqual(
                     [e.get("href") for e in links],
                     [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/lab.css"])
+                    + ["/lab/static/tom-select/tom-select.css",
+                       "/lab/static/lab.css"])
                 media = {e.get("href").rsplit("/", 1)[1]: e.get("media")
                          for e in links}
                 self.assertEqual(media["screen.css"], "screen")
@@ -256,7 +257,7 @@ class ShellTests(TestCase):
         hrefs = [e.get("href") for e in root.find_all("link")
                  if e.get("rel") == "stylesheet"]
         self.assertEqual(hrefs[-1], "/lab/static/lab.css")
-        self.assertEqual(len(hrefs), 5)
+        self.assertEqual(len(hrefs), 6)
 
 
 class InventoryShellTests(TestCase):
@@ -342,7 +343,8 @@ class InventoryShellTests(TestCase):
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
                     hrefs, [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/lab.css"])
+                    + ["/lab/static/tom-select/tom-select.css",
+                       "/lab/static/lab.css"])
 
     def test_scripts_on_every_page(self) -> None:
         """Scenario: Scripts on every page."""
@@ -395,7 +397,8 @@ class PlanningShellTests(TestCase):
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
                     hrefs, [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/lab.css"])
+                    + ["/lab/static/tom-select/tom-select.css",
+                       "/lab/static/lab.css"])
 
 
 class RegistryShellTests(TestCase):
@@ -447,7 +450,8 @@ class RegistryShellTests(TestCase):
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
                     hrefs, [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/lab.css"])
+                    + ["/lab/static/tom-select/tom-select.css",
+                       "/lab/static/lab.css"])
 
 
 class StaticFilesTests(SimpleTestCase):

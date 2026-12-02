@@ -10,6 +10,8 @@ from vocabulary.models import Term, descendants, is_tree, tree_order
 
 # The indent of a term's label per level of depth in a choice.
 INDENT = " "
+# The separator between ancestor labels in a term's path label.
+PATH_SEPARATOR = " › "
 
 
 class TreeIterator(ModelChoiceIterator):
@@ -26,6 +28,29 @@ class TreeIterator(ModelChoiceIterator):
                    INDENT * depth + self.field.label_from_instance(term))
 
 
+class PathTreeIterator(ModelChoiceIterator):
+    """The choices of a term field in tree order, each label prefixed
+    with the labels of its ancestors, outermost first, joined by
+    ``PATH_SEPARATOR``."""
+
+    def __iter__(self) -> Any:
+        if self.field.empty_label is not None:
+            yield ("", self.field.empty_label)
+        terms = list(self.queryset)
+        by_id = {term.pk: term for term in terms}
+        for term, _depth in tree_order(terms):
+            parts: list[str] = []
+            seen: set[int] = set()
+            current: Any = term
+            while current is not None and current.pk not in seen:
+                seen.add(current.pk)
+                parts.append(self.field.label_from_instance(current))
+                current = by_id.get(getattr(current, "parent_id", None))
+            yield (ModelChoiceIteratorValue(self.field.prepare_value(term),
+                                            term),
+                   PATH_SEPARATOR.join(reversed(parts)))
+
+
 class TermChoiceField(forms.ModelChoiceField):
     """A choice of one term by its key, offered in tree order by its
     label in the active language."""
@@ -40,10 +65,10 @@ class TermChoiceField(forms.ModelChoiceField):
 
 
 class TermsChoiceField(forms.ModelMultipleChoiceField):
-    """A choice of several terms by their keys, offered in tree order by
-    their labels in the active language."""
+    """A choice of several terms by their keys, offered in tree order,
+    each labelled with its ancestors' labels in the active language."""
 
-    iterator = TreeIterator
+    iterator = PathTreeIterator
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(to_field_name="key", **kwargs)

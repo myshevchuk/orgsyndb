@@ -245,7 +245,7 @@ def batch_new(request: HttpRequest) -> HttpResponse:
         request, BatchForm(request.POST or None, initial=initial,
                            step=step), book,
         {"title": title, "cancel": BATCHES, "width": "wide",
-         "substances": True, "locations": locations()})
+         "locations": locations()})
 
 
 @form_view

@@ -50,14 +50,6 @@ def substance(found: Any) -> SafeString:
                        found.key, found.shown_name)
 
 
-@register.inclusion_tag("registry/substance_datalist.html")
-def substance_datalist() -> dict[str, Any]:
-    """Return the context of the datalist that offers every substance's
-    key labelled with its name in the active language."""
-    from registry.models import Substance
-    return {"substances": Substance.objects.order_by("key")}
-
-
 @register.simple_tag
 def procedure(ident: str, known: bool) -> SafeString:
     """Return the procedure IDENT as HTML: a link to its page when KNOWN,
@@ -120,3 +112,23 @@ def has_required(form: BaseForm) -> bool:
     """Tell whether FORM shows a required field, which carries the
     mark ``*``."""
     return any(field.field.required for field in form.visible_fields())
+
+
+@register.simple_tag
+def unit_partner(form: BaseForm, field_name: str) -> BoundField | None:
+    """Return the bound unit field paired with FIELD_NAME on FORM, or
+    None when FIELD_NAME has no active pair."""
+    pairs = getattr(form, "unit_pairs", {})
+    partner = pairs.get(field_name)
+    if partner and partner in form.fields:
+        return form[partner]
+    return None
+
+
+@register.filter
+def is_paired_unit(form: BaseForm, field_name: str) -> bool:
+    """Tell whether FIELD_NAME is the unit half of an active
+    amount+unit pair on FORM."""
+    pairs = getattr(form, "unit_pairs", {})
+    return any(amount in form.fields and unit == field_name
+               for amount, unit in pairs.items())

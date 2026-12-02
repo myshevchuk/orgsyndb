@@ -11,27 +11,66 @@ from inventory.models import plain
 from registry import structures
 from registry.models import Substance, SubstanceClass
 from vocabulary.forms import TermChoiceField, TermsChoiceField
-from vocabulary.models import ChemicalClass, Group
+from vocabulary.models import ChemicalClass, Group, german
 
-# The id of the datalist that offers every substance's key.
-DATALIST = "substances"
 # The largest structure file the substance form takes, in bytes: 1 MB.
 MOLFILE_LIMIT = 1_000_000
 
 
-class SubstanceKeyField(forms.CharField):
-    """A substance named by its key, offered through the datalist of
-    every substance's key labelled with its name.
+def _substance_choices() -> list[tuple[str, str]]:
+    """Return ``(key, label)`` pairs for every substance in the database,
+    preceded by an empty choice and ordered by shown name regardless of
+    case."""
+    use_de = german()
+    rows = [
+        (key, name_de if use_de and name_de else name, article_number)
+        for key, name, name_de, article_number in
+        Substance.objects.values_list(
+            "key", "name", "name_de", "article__article_number")
+    ]
+    rows.sort(key=lambda row: (row[1].casefold(), row[0]))
+    return [("", ""), *(
+        (key, " · ".join(part for part in (shown, number, key) if part))
+        for key, shown, number in rows)]
 
-    The cleaned value is the substance, or None for an empty optional
-    field; a key no substance has is an error at the field.
+
+class SubstanceSelect(forms.Select):
+    """A drop-down list of substances whose non-empty options carry
+    their substance's key as ``data-substance``."""
+
+    def use_required_attribute(self, initial: Any) -> bool:
+        """Return whether ``required`` applies without evaluating the
+        choices; the list always starts with an empty option."""
+        return super(forms.Select, self).use_required_attribute(initial)
+
+    def create_option(self, name: str, value: Any, label: Any,
+                      selected: bool, index: int, subindex: int | None = None,
+                      attrs: dict[str, Any] | None = None
+                      ) -> dict[str, Any]:
+        """Return the option as the base class does, with the key of a
+        non-empty option as ``data-substance``."""
+        option = super().create_option(name, value, label, selected, index,
+                                       subindex, attrs)
+        if value:
+            option["attrs"]["data-substance"] = str(value)
+        return option
+
+
+class SubstanceKeyField(forms.CharField):
+    """A substance chosen among every substance by its key.
+
+    Offers every substance ordered by shown name regardless of case,
+    preceded by an empty choice, and marked as a searchable choice. The
+    cleaned value is the substance, or None for an empty optional field;
+    a key no substance has is an error at the field.
     """
 
     def __init__(self, **kwargs: Any) -> None:
         kwargs.setdefault("label", _("Substance"))
         kwargs.setdefault("max_length", 100)
-        kwargs.setdefault("widget", forms.TextInput(attrs={
-            "list": DATALIST, "autocomplete": "off"}))
+        kwargs.setdefault("widget", SubstanceSelect(
+            attrs={"data-controller": "searchable-choice"},
+            choices=_substance_choices))
         super().__init__(**kwargs)
 
     def prepare_value(self, value: Any) -> Any:
@@ -74,7 +113,7 @@ class SubstanceForm(forms.ModelForm):
     afterwards: the form of an existing substance has no key. The
     inventory group and the classes are offered in the order of their
     vocabularies' pages. Saving replaces the substance's classes by
-    those checked.
+    those chosen.
 
     The structure is a molfile chosen as a file, which replaces the
     substance's molfile with its line endings made LF; on the form of a
@@ -89,8 +128,9 @@ class SubstanceForm(forms.ModelForm):
                             label=_("Inventory group"), empty_label="–")
     chemical_classes = TermsChoiceField(
         queryset=ChemicalClass.objects.all(), label=_("Chemical classes"),
-        widget=forms.CheckboxSelectMultiple,
-        error_messages={"required": _("Check at least one class.")})
+        widget=forms.SelectMultiple(
+            attrs={"data-controller": "searchable-choice"}),
+        error_messages={"required": _("Choose at least one class.")})
     mw = decimal_field(_("Molar mass"), required=False, max_digits=10,
                        decimal_places=3, help_text=_("In g/mol."))
     molfile = forms.FileField(label=_("Structure (molfile)"),

@@ -1972,9 +1972,11 @@ Fields that are always required carry `*`, with `* Pflichtfeld`
 (`* Required field`) in the footer. If the lab refuses a save, the form
 stays open. A summary above the fields lists the errors and links each
 field error to its field. To close without saving, choose **Abbrechen**
-(**Cancel**) or the close button, or press Escape. If you have changed
-the form, the dialog asks you to choose **Weiter bearbeiten** (**Keep
-editing**) or **Änderungen verwerfen** (**Discard changes**).
+(**Cancel**) or the close button, or press Escape. If focus is in an
+open searchable list, the first Escape closes the list and keeps the
+dialog open. If you have changed the form, the dialog asks you to choose
+**Weiter bearbeiten** (**Keep editing**) or **Änderungen verwerfen**
+(**Discard changes**) before it closes.
 
 A successful save closes the dialog and updates the page in place with a
 confirmation, keeping your filters, view and scroll position. When you
@@ -1999,12 +2001,16 @@ shows the product batch numbers, and the task page links to their
 records.
 
 To enter a task, sign in and choose **Neue Aufgabe** (**New task**) on the
-task list to open the dialog. In **Substance**, enter a key from the
-[substance registry](#substance-registry). The suggestions pair each key
-with its name. Add a missing substance in the registry first.
-`/lab/tasks/new/?substance=cinnamic-acid`, for example, fills in that
-key. Search the task list by substance key, either language's name or the
-number of a batch its steps recorded.
+task list to open the dialog. In **Substance**, choose a substance from
+the [substance registry](#substance-registry). The list shows each entry
+as `name · article number · key` and leaves out the article number when
+there is none. With JavaScript, type any part of the label to filter the
+list, then choose a match. The search ignores case and keeps matches in
+the order of the displayed names. Add a missing substance in the
+registry first. For example,
+`/lab/tasks/new/?substance=cinnamic-acid` selects that substance. Search
+the task list by substance key, either language's name or the number of
+a batch its steps recorded.
 
 In **Sequence**, choose an imported synthesis sequence by ID and title,
 or leave it empty to plan steps yourself. The sequence must make the
@@ -2583,7 +2589,11 @@ account and time; an adopted ID has no account.
 
 To add a substance, choose **Neue Substanz** (**New substance**) on the
 substance list. In the dialog, enter a key, such as `cinnamic-acid`, and
-an English name. Choose a group and check at least one chemical class.
+an English name. Choose an inventory group. In **Chemical classes**
+(**Stoffklassen**), choose one or more classes from the searchable list.
+Each choice shows the class with its parents, for example
+`Carbonylverbindungen › Carbonsäurederivate › Ester`. Each selected class
+appears as a removable entry.
 A key uses lowercase letters and digits joined by single hyphens. It
 must be unique and cannot change after creation. Choose **Bearbeiten**
 (**Edit**) in the substance's details pane or on its page to edit its
@@ -2592,8 +2602,9 @@ other fields in a dialog.
 You can also enter a German name, short name, formula, molar mass in
 g/mol, SMILES structure notation, CAS number and note. Formula, molar mass
 and structure may stay empty, including for mixtures and solutions.
-A molar mass must be above zero; you can enter a decimal comma. A CAS
-number must have the correct form and check digit and must be unused.
+A molar mass must be above zero. Use a decimal point in English, or a
+decimal comma or point in German. A CAS number must have the correct
+form and check digit and must be unused.
 A German interface shows the German name when present, otherwise the
 English name.
 
@@ -2842,17 +2853,19 @@ its **shares**, the counts for each batch that has held its containers
 and the count for containers of unknown batch.
 
 On **Gebinde**, choose **Neues Gebinde** (**New item**) at the top right.
-In **Substance**, enter a key from the [substance registry](#substance-registry).
-Suggestions show every key with its name. Create a missing substance in
-the registry first.
-Enter the container size and unit (`mg`, `µmol`, `g` or `mmol`), opening
-count and note. You can choose one batch of the substance for the entire
-opening count. Leave **Charge** (**Batch**) at **unbekannt** (**unknown**)
-to record the count under unknown batch. The form groups batches by
-substance. With JavaScript, typing a substance key narrows the choice to
-that substance and clears a selected batch if it disappears from the
-list. Without JavaScript, all groups stay visible. The form accepts only
-a batch of the item's substance.
+In **Substance**, search by name, article number or key and choose a
+match. Add missing substances to the [registry](#substance-registry)
+first.
+Enter the container size and choose a unit (`mg`, `µmol`, `g` or `mmol`)
+from the plain drop-down beside it. For decimal amounts, use a point in
+English or a comma or point in German. Enter the opening count and note.
+You can choose one batch of the substance for the entire opening count.
+Leave **Charge** (**Batch**) at **unbekannt** (**unknown**) to record the
+count under unknown batch. The form groups batches by substance. With
+JavaScript, choosing a substance narrows the batch list to that substance
+and clears a selected batch if it disappears from the list. Without
+JavaScript, all groups stay visible. The form accepts only a batch of the
+item's substance.
 
 No two items of one article may share size and unit, even without an
 article number. The article, size and unit cannot change after creation.
@@ -3140,9 +3153,11 @@ location, for example
 An empty compartment or box is left out of the label; an item with neither
 shows no location.
 
-With JavaScript, choosing an item narrows that row's batch choices to
-the item's substance and clears a selected batch if it disappears from
-the list. Without JavaScript, all the form's batch choices stay visible.
+With JavaScript, the item and batch lists in each row are searchable on
+both delivery forms. Type any part of a label to filter its list.
+Choosing an item narrows that row's batch choices to the item's
+substance and clears a selected batch if it disappears from the list.
+Without JavaScript, all the form's batch choices stay visible.
 
 Use the delivery form without a note when you hand out stock before
 writing the note or take stock for use in the lab. Sign in and choose
@@ -3158,9 +3173,10 @@ second round.
 To start with empty rows, go to **Lieferungen** and follow **Offene
 Abgaben** (**Open deliveries**), which shows the number of open
 deliveries. Choose **Abgabe ohne Lieferschein** (**Delivery without
-note**). In the dialog, use one row per delivery to enter the item, batch
-and container count. Set the delivery date, which defaults to today, and
-add a note if needed. These fields apply to every row in the booking.
+note**). In the dialog, use one row per delivery. Search for and choose
+the item and batch, then enter the container count. Set the delivery
+date, which defaults to today, and add a note if needed. These fields
+apply to every row in the booking.
 
 Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
 (**Own use**). This choice applies to every row. The recipient field
@@ -3390,22 +3406,23 @@ Record a batch to trace material to the step that made it or to its
 supplier. For a synthesis, choose **Charge erfassen** (**Record batch**)
 under the step while the task is planned or running. The form fills in
 the first product of the step, or the task's substance for a plain step,
-and today's date. Choose a substance the step makes and enter the batch
-number and yield. If the step already names a journal entry, the batch
-uses that entry and the field is read-only. You can record several
-batches from one entry, for example for separate fractions.
+and today's date. If you change **Substance**, choose another substance
+the step makes. Enter the batch number and yield. If the step already
+names a journal entry, the batch uses that entry and the field is
+read-only. You can record several batches from one entry, for example
+for separate fractions.
 
-Enter the yield in `mg`, `g`, `µmol` or `mmol`. Leave the location
-empty to put the yield in a flask. Enter a location to record it directly
-in a stored vessel. The yield stays on the batch record as material
-moves out of its vessels.
+Enter the yield and choose its unit (`mg`, `g`, `µmol` or `mmol`) beside
+it. Leave the location empty to put the yield in a flask. Enter a
+location to record it directly in a stored vessel. The yield stays on
+the batch record as material moves out of its vessels.
 
 For a purchase or material made without a recorded step, choose
 **Neue Charge** (**New batch**) at the top right of the batch or vessel
-list. Select any substance by key. A substance can have made and bought
-batches. The form at `/lab/inventory/batches/new/` accepts
-`?substance=<key>` to fill in the key, as the **New batch** link on a
-numbered item's page does.
+list. In **Substance**, search by name, article number or key and choose a
+match. A substance can have made and bought batches. The form at
+`/lab/inventory/batches/new/` accepts `?substance=<key>` to select the
+substance, as the **New batch** link on a numbered item's page does.
 
 - For **hergestellt** (**made**), the default, enter a batch number of at
   most 30 characters. Made batch numbers are unique across substances
@@ -3414,18 +3431,20 @@ numbered item's page does.
 - For **gekauft** (**bought**), you can enter the supplier, the
   supplier's article number and the supplier's batch number.
 
-The date defaults to today. You can add a note. Enter an amount and a
-unit to open the first stored vessel, and enter its location if known.
-The batch's substance, source and making step are fixed once saved.
+The date defaults to today. You can add a note. To open the first stored
+vessel, enter an amount and choose its unit beside it. Enter the location
+if known. The batch's substance, source and making step are fixed once
+saved.
 
 Search **Chargen** (**Batches**) by the substance's key or name, the
 batch number, the supplier's batch number or the supplier. The list
 shows source, journal entry, date, yield and stock by unit, newest
 dated batches first. Open a batch to see its task step and journal
 entry or its supplier details, its vessels, fillings and change
-history. **Bearbeiten** (**Edit**) updates the batch details.
-**Neues Gefäß** (**New vessel**) records a stored vessel with its own
-opening amount, unit, location and note.
+history. **Bearbeiten** (**Edit**) updates the batch details. For a made
+batch, it shows the yield and its unit side by side. **Neues Gefäß**
+(**New vessel**) records a stored vessel with its own opening amount,
+unit, location and note. Choose the unit beside the opening amount.
 
 #### Find and move material in vessels
 
@@ -3457,7 +3476,8 @@ withdrawals to their task steps and transfers to the other vessel.
 Reversals identify the movement they reverse. Use **Bearbeiten**
 (**Edit**) to change the location or note. After weighing, use
 **Korrigieren** (**Correct**) to record the amount and give a note.
-Each vessel keeps its batch and unit and stays a flask or a stored vessel.
+The vessel's unit appears beside the amount. Each vessel keeps its batch
+and unit and stays a flask or a stored vessel.
 
 For a vessel of a bought batch, choose **Details** in **Alle Gefäße**
 and select its row. Read the opening date or **versiegelt** (**sealed**)
@@ -3478,18 +3498,19 @@ batches have no opening date.
 
 To take material into a synthesis, choose **Entnahme** (**Withdraw**)
 on an open vessel at `/lab/inventory/vessels/<id>/withdraw/`. Select
-a step of a planned or running task, then enter the amount in the
-vessel's unit and the date. The amount must be above zero and within
-the available stock. The **Stornieren** (**Reverse**) button beside a
-withdrawal returns the amount to the vessel as soon as you choose it.
-Each withdrawal can be reversed once.
+a step of a planned or running task, then enter the amount and the date.
+The vessel's unit appears beside the amount. The amount must be above
+zero and within the available stock. The **Stornieren** (**Reverse**)
+button beside a withdrawal returns the amount to the vessel as soon as
+you choose it. Each withdrawal can be reversed once.
 A closed task's flask stays empty. You can correct its amount or
 reverse a withdrawal only while the task is planned or running.
 
 To move material into storage or divide a batch between vessels, choose
-**Umfüllen** (**Transfer**) on the source vessel. Enter the amount in
-the source vessel's unit and choose another stored vessel of the same
-batch or enter a location for a new one. Enter the date and any note.
+**Umfüllen** (**Transfer**) on the source vessel. Enter the amount in the
+source vessel's unit, shown beside the field. Choose another stored vessel
+of the same batch or enter a location for a new one. Enter the date and
+any note.
 A new vessel uses the source's unit. A transfer between mass and amount
 of substance requires the substance's molar mass. Both ledgers record
 the transfer. If it was wrong, use a transfer back where allowed or

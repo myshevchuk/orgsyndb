@@ -8,7 +8,7 @@ from typing import Any
 from inventory.bookings import Refused, book_note
 from inventory.models import Article, EnteredConsumption, Item
 
-from . import (datalist, field_value, make_article, make_item, make_substance,
+from . import (field_value, make_article, make_item, make_substance,
                make_user, make_vessel, page, table)
 from .collection_support import accept
 from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
@@ -296,30 +296,44 @@ class NoteFormTests(FormCase):
             item=item).exists())
 
 
-class DatalistTests(FormCase):
+class SubstanceChoiceTests(FormCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        make_article(self.cinnamic, "CH-0012")
+
+    def options(self, path: str) -> dict[str, str]:
+        root = page(self.client.get(path))
+        self.assertIsNone(root.find("datalist", id="substances"))
+        select = root.find("select", name="substance")
+        self.assertIsNotNone(select)
+        return {o.get("value"): o.text() for o in select.find_all("option")
+                if o.get("value")}
 
     def test_keys_labelled_with_names(self) -> None:
         """Scenario: Substances offered."""
         make_substance("no-article", "No article")
         for path in (NEW_ITEM, NEW_BATCH):
             with self.subTest(path=path):
-                options = datalist(page(self.client.get(path)),
-                                   "substance")
-                self.assertEqual(options.get("cinnamic-acid"),
-                                 "(E)-Zimtsäure")
-                self.assertEqual(options.get("no-article"), "No article")
+                options = self.options(path)
+                self.assertEqual(
+                    options.get("cinnamic-acid"),
+                    "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
+                self.assertEqual(options.get("no-article"),
+                                 "No article · no-article")
                 self.assertNotIn("CH-0012", options)
 
     def test_the_task_form_offers_the_substances_too(self) -> None:
-        root = page(self.client.get("/lab/tasks/new/"))
-        options = datalist(root, "substance")
-        self.assertEqual(options.get("cinnamic-acid"), "(E)-Zimtsäure")
+        options = self.options("/lab/tasks/new/")
+        self.assertEqual(
+            options.get("cinnamic-acid"),
+            "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
         self.assertNotIn("CH-0012", options)
 
     def test_the_edit_form_names_no_substance(self) -> None:
         item = numberless(self.kl)
         root = page(self.client.get(item_url(item, "edit")))
-        self.assertIsNone(root.find("input", name="substance"))
+        self.assertIsNone(root.find(("input", "select"), name="substance"))
 
 
 class ListTests(InventoryCase):

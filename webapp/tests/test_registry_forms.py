@@ -138,11 +138,13 @@ class NewSubstanceTests(FormCase):
         root = self.get(NEW_SUBSTANCE)
         self.assertEqual(self.keys_of(root, "group"), GROUP_ORDER)
 
-    def test_the_classes_are_check_boxes_in_the_order_of_their_page(
+    def test_the_classes_are_a_multiple_choice_in_the_order_of_their_page(
             self) -> None:
         root = self.get(NEW_SUBSTANCE)
-        boxes = root.find_all("input", name="chemical_classes")
-        self.assertTrue(all(box.get("type") == "checkbox" for box in boxes))
+        self.assertEqual(root.find_all("input", name="chemical_classes"), [])
+        select = root.find("select", name="chemical_classes")
+        self.assertIsNotNone(select)
+        self.assertIn("multiple", select.attrs)
         self.assertEqual(self.keys_of(root, "chemical_classes"),
                          CLASS_ORDER)
 
@@ -287,10 +289,11 @@ class EditSubstanceTests(FormCase):
         self.assertEqual(field_value(root, "formula"), "C9H8O2")
         self.assertEqual(field_value(root, "cas"), "140-10-3")
         self.assertRegex(field_value(root, "mw"), r"^148[,.]16$")
-        checked = [b for b in root.find_all("input",
-                                            name="chemical_classes")
-                   if "checked" in b.attrs]
-        self.assertEqual(len(checked), 1)
+        select = root.find("select", name="chemical_classes")
+        self.assertIsNotNone(select)
+        chosen = [o.get("value") for o in select.find_all("option")
+                  if "selected" in o.attrs]
+        self.assertEqual(chosen, ["carboxylic-acids"])
 
     def test_the_form_has_no_key(self) -> None:
         root = self.get(self.url())
@@ -627,9 +630,10 @@ def filled(root: Any) -> dict[str, Any]:
     data = {name: field_value(root, name) for name in (
         "name", "name_de", "short_name", "group", "formula", "mw",
         "smiles", "cas", "note")}
+    select = root.find("select", name="chemical_classes")
     data["chemical_classes"] = [
-        box.get("value") for box in root.find_all(
-            "input", name="chemical_classes") if "checked" in box.attrs]
+        o.get("value") for o in select.find_all("option")
+        if "selected" in o.attrs] if select is not None else []
     return data
 
 

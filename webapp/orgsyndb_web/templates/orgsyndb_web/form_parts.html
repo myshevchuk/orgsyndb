@@ -17,13 +17,27 @@ an amount.
 {% endfor %}{% for field in form %}{% for error in field.errors %}<li>{% if field.is_hidden %}{{ error }}{% else %}<a href="#{{ field.auto_id }}">{% error_name field %}</a>: {{ error }}{% endif %}</li>
 {% endfor %}{% endfor %}</ul>
 </div>
-{% endif %}{% endpartialdef %}{% partialdef field %}{% if field.widget_type == "checkboxselectmultiple" %}<fieldset class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+{% endif %}{% endpartialdef %}{% partialdef field %}{% unit_partner form field.name as partner %}{% if partner %}<div class="lab-field-group">
+<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+{% field_label field %}
+{{ field }}
+{% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+{{ field.errors }}
+</div>
+<div class="lab-field{% if partner.errors %} lab-field--error{% endif %}">
+{% field_label partner %}
+{{ partner }}
+{% if partner.help_text %}<p class="lab-help" id="{{ partner.auto_id }}_helptext">{{ partner.help_text }}</p>{% endif %}
+{{ partner.errors }}
+</div>
+</div>{% elif field.widget_type == "checkboxselectmultiple" %}<fieldset class="lab-field{% if field.errors %} lab-field--error{% endif %}">
 <legend>{{ field.label }}{% if field.field.required %} <span aria-hidden="true" class="lab-required">*</span>{% endif %}</legend>
 {{ field }}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
 </fieldset>{% else %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
-{% if field.widget_type == "checkbox" %}{{ field }} {% field_label field %}{% else %}{% field_label field %}
+{% if field.widget_type == "checkbox" %}{{ field }} {% field_label field %}{% elif unit and field.name == "amount" %}{% field_label field %}
+<div class="lab-input-unit">{{ field }}<span class="lab-input-unit__unit">{{ unit }}</span></div>{% else %}{% field_label field %}
 {{ field }}{% endif %}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}

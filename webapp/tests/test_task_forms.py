@@ -110,7 +110,9 @@ class CreateTests(FormCase):
         """Requirement: Task forms (the fields, among them the start
         step)."""
         root = page(self.client.get(NEW))
-        form = root.find("input", name="substance").closest("form")
+        substance = root.find("select", name="substance")
+        self.assertIsNotNone(substance)
+        form = substance.closest("form")
         names = {e.get("name") for e in
                  form.find_all(("input", "select", "textarea"))}
         names.discard("csrfmiddlewaretoken")
@@ -121,7 +123,9 @@ class CreateTests(FormCase):
         form only)."""
         task = make_task(self.kl)
         root = page(self.client.get(task_url(task, "edit")))
-        form = root.find("input", name="substance").closest("form")
+        substance = root.find("select", name="substance")
+        self.assertIsNotNone(substance)
+        form = substance.closest("form")
         names = {e.get("name") for e in
                  form.find_all(("input", "select", "textarea"))}
         names.discard("csrfmiddlewaretoken")

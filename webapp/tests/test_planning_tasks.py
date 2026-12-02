@@ -4,8 +4,8 @@ production-planning: Computed priority on tasks)."""
 
 from datetime import date, timedelta
 
-from . import (field_value, make_task, numbers, substance_for, table,
-               task_form_data, task_url)
+from . import (field_value, make_task, numbers, page, substance_for,
+               table, task_form_data, task_url)
 from .collection_support import accept
 from .inventory_support import TODAY
 from .planning_support import (PLAN, PlanningCase, article_links, count_days,
@@ -349,15 +349,19 @@ class FormTests(TasksCase):
 
     def test_substance_from_the_query(self) -> None:
         """Scenario: Substance from the query."""
+        substance_for("cinnamic-acid")
         root = self.get(NEW + "?substance=cinnamic-acid")
         self.assertEqual(field_value(root, "substance"), "cinnamic-acid")
 
     def test_without_a_query_the_substance_is_empty(self) -> None:
         self.assertIn(field_value(self.get(NEW), "substance"), (None, ""))
 
-    def test_a_substance_with_special_characters(self) -> None:
-        root = self.get(NEW + "?substance=A%26B+%22x%22")
-        self.assertEqual(field_value(root, "substance"), 'A&B "x"')
+    def test_an_unknown_substance_with_special_characters(self) -> None:
+        # A key no substance has fills in nothing (end-product-inventory
+        # "Inventory forms"), and the text is not echoed unescaped.
+        response = self.client.get(NEW + "?substance=A%26B+%22x%22")
+        self.assertNotIn('A&B "x"', response.content.decode())
+        self.assertIn(field_value(page(response), "substance"), (None, ""))
 
     def test_the_form_saves_the_substance_from_its_field(self) -> None:
         from tasks.models import Task

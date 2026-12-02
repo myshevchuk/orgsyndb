@@ -589,7 +589,7 @@ def item_new(request: HttpRequest) -> HttpResponse:
     return form_page(
         request, ItemForm(request.POST or None), book,
         {"title": _("New item"), "cancel": LIST, "width": "wide",
-         "substances": True, "categories": categories(),
+         "categories": categories(),
          "compartments": in_use("compartment"), "boxes": in_use("box")})
 
 
