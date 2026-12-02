@@ -9,7 +9,8 @@ from datetime import date
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
-from . import Element, make_class, make_group, make_substance, page
+from . import (Element, make_category, make_class, make_group, make_substance,
+               page)
 from .main_lists_support import BY_PATH, band_part, row_keys
 from .inventory_support import (
     ARTICLES,
@@ -256,7 +257,8 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.item_rec = self.item("CH-0012", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item_rec = self.item("CH-0012", category=esters)
         self.bulk_vessel = self.vessel("CH-0012", number="KL-1")
         self.note_rec = self.deliver(self.item_rec, 1, number="LS-1")
         self.int_vessel = self.vessel("acetophenone", number="INT-1",
@@ -269,7 +271,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
         return [
             {
                 "url": LIST,
-                "active_query": "?category=Ester",
+                "active_query": "?category=esters",
                 "has_search": True,
                 "has_select": True,
                 "has_checkbox": False,
@@ -468,24 +470,26 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
     def test_live_filtering_sorting_stock_status_and_reset(self) -> None:
         """Scenario: Live filtering, sorting, stock status, and reset on the
         item list."""
-        ester = self.item("CH-0012", category="Ester", compartment="2",
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        ester = self.item("CH-0012", category=esters, compartment="2",
                           box="7")
-        self.item("CH-0001", category="Säuren")
+        self.item("CH-0001", category=acids)
         res = self.client.get(
-            f"{LIST}?category=Ester&stock=bogus&sort=stock&dir=desc&q=",
+            f"{LIST}?category=esters&stock=bogus&sort=stock&dir=desc&q=",
             **HTMX,
         )
         self.assert_push_url(
             res,
             LIST,
             {
-                "category": "Ester",
+                "category": "esters",
                 "sort": "stock",
                 "dir": "desc",
                 "selected": str(ester.pk),
             },
             exact_url=(
-                f"{LIST}?category=Ester&sort=stock&dir=desc"
+                f"{LIST}?category=esters&sort=stock&dir=desc"
                 f"&selected={ester.pk}"
             ),
         )
@@ -565,7 +569,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
         self.assertEqual(reset.get("hx-ext"), "morph")
 
     def test_canonical_push_url_cleaning_and_empty_selection(self) -> None:
-        item = self.item("CH-0012", category="Säuren", size="100", unit="mg",
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        item = self.item("CH-0012", category=acids, size="100", unit="mg",
                          compartment="2", box="7")
         res_default = self.client.get(
             f"{LIST}?sort=bogus&dir=up&q=+&selected=999999", **HTMX)
@@ -577,7 +582,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
         )
 
         res_filtered = self.client.get(
-            f"{LIST}?q=+Zimt+&category=S%C3%A4uren&stock=undelivered"
+            f"{LIST}?q=+S%C3%A4uren+&category=acids&stock=undelivered"
             "&container=100+mg&compartment=2&box=7&sort=name",
             **HTMX,
         )
@@ -585,8 +590,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
             res_filtered,
             LIST,
             {
-                "q": "Zimt",
-                "category": "Säuren",
+                "q": "Säuren",
+                "category": "acids",
                 "stock": "undelivered",
                 "container": "100 mg",
                 "compartment": "2",
@@ -594,16 +599,16 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                 "selected": str(item.pk),
             },
         )
-        self.assertIn("category=Säuren",
+        self.assertIn("q=Säuren",
                       unquote_plus(res_filtered["HX-Push-Url"]))
 
         res_empty = self.client.get(
-            f"{LIST}?category=Basen&selected={item.pk}", **HTMX)
+            f"{LIST}?category=bases&selected={item.pk}", **HTMX)
         self.assert_push_url(
             res_empty,
             LIST,
-            {"category": "Basen"},
-            exact_url=f"{LIST}?category=Basen",
+            {"category": "bases"},
+            exact_url=f"{LIST}?category=bases",
         )
         selected_wrap = page(res_empty).find(id="filter-selected")
         self.assertIsNotNone(selected_wrap)
@@ -612,7 +617,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
 
     def test_the_default_order_is_not_pushed(self) -> None:
         """Scenario: The canonical address omits the default order."""
-        item = self.item("CH-0012", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        item = self.item("CH-0012", category=esters)
         for query, pushed in (
                 ("", f"{LIST}?selected={item.pk}"),
                 ("?sort=category", f"{LIST}?selected={item.pk}"),
@@ -627,7 +633,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
 
     def test_the_filter_form_holds_the_order_unless_it_is_the_default(
             self) -> None:
-        self.item("CH-0012", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item("CH-0012", category=esters)
         for query, held in (
                 ("", {}), ("?sort=category", {}),
                 ("?sort=name", {"sort": "name"}),
@@ -1027,17 +1034,18 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
 
     def test_inventory_detail_endpoints_replace_the_list_url(self) -> None:
         """Scenario: Inventory detail endpoints replace the list URL."""
-        item = self.item("CH-0012", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        item = self.item("CH-0012", category=esters)
         lot = self.vessel("acetophenone", location="Regal 1")
 
         res_same = self.client.get(
             f"/lab/inventory/items/{item.pk}/detail/",
-            **current(f"{LIST}?category=Ester&selected=999"),
+            **current(f"{LIST}?category=esters&selected=999"),
         )
         self.assert_single_detail_fragment(res_same, str(item.pk))
         self.assertEqual(
             res_same["HX-Replace-Url"],
-            f"{LIST}?category=Ester&selected={item.pk}",
+            f"{LIST}?category=esters&selected={item.pk}",
         )
 
         res_keep = self.client.get(
@@ -1077,7 +1085,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         res_foreign = self.client.get(
             f"/lab/inventory/items/{item.pk}/detail/",
             **current(
-                f"{LIST}?category=Ester&selected=999",
+                f"{LIST}?category=esters&selected=999",
                 host="evil.example",
             ),
         )
@@ -1089,7 +1097,8 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
 
     def test_all_eight_detail_endpoints_vary_and_replace_url(self) -> None:
         """Scenario: Split-view detail response sets HX-Replace-Url."""
-        item = self.item("CH-0012", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        item = self.item("CH-0012", category=esters)
         bulk_v = self.vessel("CH-0012", flask=True)
         note = self.deliver(item, 1, number="LS-1")
         lots = {
@@ -1101,7 +1110,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
 
         endpoints = [
             (f"/lab/inventory/items/{item.pk}/detail/", LIST,
-             "category=Ester", str(item.pk), False),
+             "category=esters", str(item.pk), False),
             (f"{INTERMEDIATES}acetophenone/", INTERMEDIATES,
              "location=Regal+1", "acetophenone", True),
             (f"{CHEMICALS}benzaldehyde/", CHEMICALS,
@@ -1109,7 +1118,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
             (f"{BULK}{bulk_v.pk}/", BULK,
              "flask=1", str(bulk_v.pk), False),
             (f"{ARTICLES}{item.article.substance.key}/", ARTICLES,
-             "category=Ester", item.article.substance.key, False),
+             "category=esters", item.article.substance.key, False),
             (f"{DELIVERIES}{note.pk}/detail/", DELIVERIES,
              "q=LS", str(note.pk), False),
             (f"{BATCHES}{batch_v.batch_id}/detail/", BATCHES,

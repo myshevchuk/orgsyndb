@@ -20,8 +20,9 @@ from django.utils.translation import pgettext_lazy
 from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED,
                                 open_deliveries)
 from inventory.figures import to_base
-from inventory.models import (FACTOR, Batch, BatchStock, DeliveryNote, Item,
-                              Movement, Source, Unit, Vessel)
+from inventory.models import (FACTOR, ArticleCategory, Batch, BatchStock,
+                              DeliveryNote, Item, Movement, Source, Unit,
+                              Vessel)
 from journal.entries import entry_for, named
 from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
@@ -30,8 +31,6 @@ from vocabulary.forms import searchable
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 ARTICLE_NUMBER = forms.TextInput(attrs={"autocomplete": "off"})
-CATEGORY = forms.TextInput(attrs={"list": "categories",
-                                  "autocomplete": "off"})
 COMPARTMENT = forms.TextInput(attrs={"list": "compartments",
                                      "autocomplete": "off"})
 BOX = forms.TextInput(attrs={"list": "boxes", "autocomplete": "off"})
@@ -130,6 +129,39 @@ class ItemSelect(forms.Select):
         return option
 
 
+class CategoryChoices(forms.models.ModelChoiceIterator):
+    """The choices of a ``CategoryField``, ordered by shown label
+    regardless of case and then by key."""
+
+    def __iter__(self) -> Iterator[Any]:
+        if self.field.empty_label is not None:
+            yield "", self.field.empty_label
+        ordered = sorted(
+            self.queryset,
+            key=lambda cat: (cat.shown_label.casefold(), cat.key))
+        for cat in ordered:
+            yield self.choice(cat)
+
+
+class CategoryField(forms.ModelChoiceField):
+    """A choice among article categories by key, offered by shown label
+    in the active language, marked as a searchable choice."""
+
+    iterator = CategoryChoices
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("queryset", ArticleCategory.objects.all())
+        kwargs.setdefault("label", _("Category"))
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("empty_label", "–")
+        kwargs.setdefault("help_text", CATEGORY_HELP)
+        super().__init__(to_field_name="key", **kwargs)
+        searchable(self.widget)
+
+    def label_from_instance(self, obj: Any) -> str:
+        return obj.shown_label
+
+
 class ItemForm(forms.ModelForm):
     """A new item with its opening count, of the substance named by its
     key. The article number and the category are the article's: they
@@ -143,9 +175,7 @@ class ItemForm(forms.ModelForm):
     article_number = forms.CharField(
         label=_("Article no."), max_length=30, required=False,
         widget=ARTICLE_NUMBER, help_text=ARTICLE_NUMBER_HELP)
-    category = forms.CharField(label=_("Category"), max_length=100,
-                               required=False, widget=CATEGORY,
-                               help_text=CATEGORY_HELP)
+    category = CategoryField()
     size = decimal_field(_("Size"), max_digits=10, decimal_places=3)
     quantity = forms.IntegerField(label=_("Opening count"), min_value=0,
                                   widget=NUMERIC)
@@ -215,9 +245,7 @@ class ItemEditForm(MetadataForm):
     when it differs from the article's.
     """
 
-    category = forms.CharField(label=_("Category"), max_length=100,
-                               required=False, widget=CATEGORY,
-                               help_text=CATEGORY_HELP)
+    category = CategoryField()
 
     class Meta:
         model = Item
@@ -238,7 +266,9 @@ class ItemEditForm(MetadataForm):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         article = self.instance.article
-        self.initial.setdefault("category", article.category)
+        self.initial.setdefault(
+            "category",
+            article.category.key if article.category_id else None)
         fields = dict(self.fields)
         self.fields = {"category": fields.pop("category"), **fields}
 

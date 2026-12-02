@@ -26,14 +26,13 @@ from inventory.figures import (Bulk, Consumption, ConsumptionBatch, bulk,
 from inventory.forms import (ConsumptionForm, CorrectionForm, FillForm,
                              ItemEditForm, ItemForm, ReversalForm)
 from inventory.history import history_entries
-from inventory.models import (FACTOR, LEVEL_ORDER, Item, Level, Movement,
-                              Vessel, plain)
+from inventory.models import (FACTOR, LEVEL_ORDER, ArticleCategory, Item,
+                              Level, Movement, Vessel, plain)
 from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
-                                    article_url, categories, consumption_url,
-                                    end_products, in_use, item_url,
-                                    open_vessels)
+                                    article_url, consumption_url, end_products,
+                                    in_use, item_url, open_vessels)
 from orgsyndb_web.dialogs import form_page, form_view, render_form, saved
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
@@ -65,11 +64,14 @@ class Row:
 
     def searched(self) -> str:
         """The text the list's search looks in, folded for a comparison
-        regardless of case: the article number, category and note, and
-        the substance's key, names and short name."""
+        regardless of case: the article number, category labels and note,
+        and the substance's key, names and short name."""
         item = self.item
         substance = item.substance
-        return "\n".join([item.article_number or "", item.category,
+        cat = item.category
+        return "\n".join([item.article_number or "",
+                          cat.label if cat else "",
+                          cat.label_de if cat else "",
                           item.note, substance.key, substance.name,
                           substance.name_de,
                           substance.short_name]).casefold()
@@ -80,11 +82,6 @@ def container_code(item: Item) -> str:
     the size without trailing zeros and the unit's code, as ``2.5 mg``
     or ``10 umol``."""
     return f"{plain(item.size)} {item.unit}"
-
-
-def folded(text: str) -> str | None:
-    """TEXT regardless of case, or None when it is empty."""
-    return text.casefold() or None
 
 
 def located(text: str) -> tuple[Any, ...] | None:
@@ -117,7 +114,9 @@ COLUMN_MODEL: tuple[ColumnSpec, ...] = (
     ColumnSpec("name", gettext_lazy("Name"), "", False,
                lambda row: sort_value(row.item.name), strong=True),
     ColumnSpec("category", gettext_lazy("Category"), "", False,
-               lambda row: sort_value(row.item.category)),
+               lambda row: sort_value(
+                   row.item.category.shown_label if row.item.category
+                   else "")),
     ColumnSpec("container", gettext_lazy("Container"), "", True,
                lambda row: row.item.container_order(), strong=True),
     ColumnSpec("stock", gettext_lazy("Stock"), gettext_lazy("containers"),
@@ -199,7 +198,9 @@ class ItemFilters:
     def admits(self, row: Row) -> bool:
         """Whether ROW passes every filter."""
         item = row.item
-        return ((not self.category or item.category == self.category)
+        return ((not self.category
+                 or (item.category is not None
+                     and item.category.key == self.category))
                 and (not self.container
                      or container_code(item) == self.container)
                 and (not self.compartment
@@ -313,21 +314,21 @@ def by_category(rows: list[Row]) -> list[Row]:
     """ROWS, each whose category differs from that of the row before
     marked as starting a category."""
     return [replace(row, category_start=bool(
-        index and folded(row.item.category)
-        != folded(rows[index - 1].item.category)))
+        index and row.item.article.category_id
+        != rows[index - 1].item.article.category_id))
         for index, row in enumerate(rows)]
 
 
 CATEGORY_TINTS = 6
 
 
-def grouped(rows: list[Row], categories: list[str]) -> list[Row]:
+def grouped(rows: list[Row], categories: list[ArticleCategory]) -> list[Row]:
     """ROWS, each with the tint of its category, the category's place
     in CATEGORIES counted from 1 and taken modulo CATEGORY_TINTS, and
     marked when the row before it is of the same article."""
-    tints = {folded(category): index % CATEGORY_TINTS + 1
+    tints = {category.pk: index % CATEGORY_TINTS + 1
              for index, category in enumerate(categories)}
-    return [replace(row, tint=tints.get(folded(row.item.category), 0),
+    return [replace(row, tint=tints.get(row.item.article.category_id, 0),
                     same_article=bool(
                         index and row.item.article_id
                         == rows[index - 1].item.article_id))
@@ -416,9 +417,10 @@ def item_list(request: HttpRequest) -> HttpResponse:
     shown = filters.ordered([row for row in rows if filters.admits(row)])
     if filters.sort == "category":
         shown = by_category(shown)
-    categories = sorted({item.category for item in items
-                         if item.category})
-    shown = grouped(shown, categories)
+    in_use_categories = sorted(
+        {item.category for item in items if item.category is not None},
+        key=lambda cat: (natural(cat.shown_label), cat.key))
+    shown = grouped(shown, in_use_categories)
     containers = {container_code(item): item.container for item in
                   sorted(items, key=Item.container_order)}
     chosen, selected = pick_selected(
@@ -437,7 +439,7 @@ def item_list(request: HttpRequest) -> HttpResponse:
         "sort_order": filters.order,
         "reset": LIST + filters.canonical_query(filtered=False,
                                                 selected=selected),
-        "categories": categories,
+        "categories": in_use_categories,
         "containers": list(containers.items()),
         "compartments": sorted({item.compartment for item in items
                                 if item.compartment}, key=natural),
@@ -589,7 +591,6 @@ def item_new(request: HttpRequest) -> HttpResponse:
     return form_page(
         request, ItemForm(request.POST or None), book,
         {"title": _("New item"), "cancel": LIST, "width": "wide",
-         "categories": categories(),
          "compartments": in_use("compartment"), "boxes": in_use("box")})
 
 
@@ -611,7 +612,7 @@ def item_edit(request: HttpRequest, pk: int) -> HttpResponse:
     return form_page(
         request, form, book,
         {"title": _("Edit"), "context_line": str(item),
-         "cancel": item_url(item), "categories": categories(),
+         "cancel": item_url(item),
          "compartments": in_use("compartment"), "boxes": in_use("box")})
 
 

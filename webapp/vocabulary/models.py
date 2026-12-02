@@ -30,12 +30,9 @@ def german() -> bool:
     return (get_language() or "").startswith("de")
 
 
-class Term(LockedWrites, models.Model):
+class BaseTerm(models.Model):
     """A term of a vocabulary: its KEY, its LABEL on an English site and
-    LABEL_DE on a German one. Its saves and deletions take the lock
-    (``orgsyndb_web.lock``)."""
-
-    objects = LockedQuerySet.as_manager()
+    LABEL_DE on a German one."""
 
     key = models.CharField(_("Key"), max_length=50, unique=True,
                            validators=[key_rule])
@@ -55,6 +52,16 @@ class Term(LockedWrites, models.Model):
         """The label in the active language: ``label_de`` on a German
         site when the term has one, else ``label``."""
         return self.label_de if german() and self.label_de else self.label
+
+
+class Term(LockedWrites, BaseTerm):
+    """A term of a registry vocabulary whose saves and deletions take the
+    snapshot lock (``orgsyndb_web.lock``)."""
+
+    objects = LockedQuerySet.as_manager()
+
+    class Meta(BaseTerm.Meta):
+        abstract = True
 
 
 class TreeTerm(Term):
@@ -129,12 +136,12 @@ class ReactionType(Term):
         verbose_name_plural = _("reaction types")
 
 
-def is_tree(model: type[Term]) -> bool:
+def is_tree(model: type[BaseTerm]) -> bool:
     """Whether the terms of MODEL may have a parent."""
     return issubclass(model, TreeTerm)
 
 
-def tree_order[T: Term](terms: Iterable[T]) -> list[tuple[T, int]]:
+def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
     """Return TERMS each with its depth, a parent before the terms filed
     under it and those before its next sibling, siblings in key order.
 

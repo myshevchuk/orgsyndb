@@ -158,13 +158,6 @@ def note_url(note: DeliveryNote, action: str = "") -> str:
         f"{action}/" if action else "")
 
 
-def categories() -> Any:
-    """The categories of the articles, for the category's
-    ``datalist``."""
-    return Article.objects.exclude(category="").order_by("category") \
-        .values_list("category", flat=True).distinct()
-
-
 def in_use(field: str) -> list[str]:
     """The values of the items' FIELD, ``compartment`` or ``box``, each
     once, in natural order."""

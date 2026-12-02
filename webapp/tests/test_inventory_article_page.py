@@ -6,7 +6,8 @@ from typing import Any
 
 from django.utils import translation
 
-from . import Element, make_article, make_substance, make_task, parse
+from . import (Element, make_article, make_category, make_substance, make_task,
+               parse)
 from .collection_support import accept
 from .inventory_support import (LEVELS, has_amount, has_number, item_url,
                                 vessel_url)
@@ -99,7 +100,8 @@ class HeadingTests(ArticleCase):
         return found
 
     def test_the_category_is_shown(self) -> None:
-        self.item("CH-0012", category="Säuren")
+        self.item("CH-0012", category=make_category("acids", "Acids",
+                                                    label_de="Säuren"))
         shown = self.values(self.show("cinnamic-acid"))
         self.assertEqual(shown.get("Kategorie"), "Säuren")
 
@@ -425,7 +427,7 @@ class HistoryTests(ArticleCase):
     def test_the_history_of_the_article(self) -> None:
         item = self.item("CH-0012")
         article = item.article
-        article.category = "Säuren"
+        article.category = make_category("acids", "Acids", label_de="Säuren")
         article._history_user = self.ae
         article.save()
         entries = history_entries(self.show("cinnamic-acid"))

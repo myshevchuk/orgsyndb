@@ -16,7 +16,7 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 from collection import routes
 from collection.models import EntrySubstance, Procedure, Role, Sequence
 from inventory.figures import newest_first, open_amounts
-from inventory.models import Article, Batch, Item
+from inventory.models import Article, ArticleCategory, Batch, Item
 from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
@@ -26,8 +26,9 @@ from registry.forms import SubstanceForm
 from registry.models import Substance, SubstanceClass
 from tasks.models import Task
 from vocabulary.forms import term_form
-from vocabulary.models import (ChemicalClass, Group, Project, ReactionType,
-                               Term, descendants, is_tree, tree_order)
+from vocabulary.models import (BaseTerm, ChemicalClass, Group, Project,
+                               ReactionType, Term, descendants, is_tree,
+                               tree_order)
 
 REGISTRY = "/lab/registry/"
 SUBSTANCE_COOKIE = "substance-list-view"
@@ -54,11 +55,13 @@ SUBSTANCE_CLASSES = {
 }
 # The vocabularies by the names of their pages, each with its model and
 # its heading.
-VOCABULARIES: dict[str, tuple[type[Term], Any]] = {
+VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
     "chemical-classes": (ChemicalClass, gettext_lazy("Chemical classes")),
     "groups": (Group, gettext_lazy("Inventory groups")),
     "projects": (Project, gettext_lazy("Projects")),
     "reaction-types": (ReactionType, gettext_lazy("Reaction types")),
+    "article-categories": (ArticleCategory,
+                           gettext_lazy("Article categories")),
 }
 
 
@@ -351,7 +354,7 @@ def substance_edit(request: HttpRequest, key: str) -> HttpResponse:
         context_line=substance.shown_name, width="wide")
 
 
-def vocabulary_of(name: str) -> tuple[type[Term], Any]:
+def vocabulary_of(name: str) -> tuple[type[BaseTerm], Any]:
     """Return the model and the heading of the vocabulary whose page is
     NAME; raise Http404 for any other name."""
     if name not in VOCABULARIES:
@@ -361,19 +364,21 @@ def vocabulary_of(name: str) -> tuple[type[Term], Any]:
 
 # The rows that name a term of each vocabulary, by model: a manager and
 # the field that names the term.
-NAMED_BY: dict[type[Term], tuple[Any, str]] = {
+NAMED_BY: dict[type[BaseTerm], tuple[Any, str]] = {
     ChemicalClass: (SubstanceClass.objects, "chemical_class"),
     Group: (Substance.objects, "group"),
     Project: (Procedure.objects, "project"),
     ReactionType: (Procedure.objects, "reaction_type"),
+    ArticleCategory: (Article.objects, "category"),
 }
 
 
-def uses(model: type[Term]) -> Counter[int]:
+def uses(model: type[BaseTerm]) -> Counter[int]:
     """Return how many records name each term of MODEL, by the term's
     ID: substances for the chemical classes and the inventory groups,
     procedures of the collection, withdrawn ones included, for the
-    projects and the reaction types."""
+    projects and the reaction types, and articles for the article
+    categories."""
     rows, field = NAMED_BY[model]
     return Counter(dict(rows.filter(**{f"{field}__isnull": False})
                         .values(field).annotate(count=Count("pk"))

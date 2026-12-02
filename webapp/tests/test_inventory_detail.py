@@ -13,7 +13,7 @@ from datetime import date
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import Element, berlin, page, table, ticking
+from . import Element, berlin, make_category, page, table, ticking
 from .inventory_support import (
     LIST,
     SUBSTANCE_PAGE,
@@ -379,28 +379,33 @@ class ChosenItemTests(DetailCase):
 
     def test_the_first_item_selected(self) -> None:
         """Scenario: The first item selected."""
-        first = self.item("A-1", category="Säuren")
-        second = self.item("A-2", category="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        first = self.item("A-1", category=acids)
+        second = self.item("A-2", category=esters)
         for view in VIEWS:
             for query, wanted in (
                     ("", second),
                     (f"?selected={second.pk + 999}", second),
-                    (f"?category={quote('Säuren')}&selected={second.pk}",
+                    (f"?category=acids&selected={second.pk}",
                      first)):
                 with self.subTest(query=query, view=view):
                     self.assertEqual(self.shown(query, view),
                                      str(wanted.pk))
             with self.subTest(view=view):
                 root = self.listing(
-                    f"?category=Basen&selected={second.pk}", view)
+                    f"?category=bases&selected={second.pk}", view)
                 self.assertEqual(root.find_all(attrs={"data-item": True}),
                                  [])
                 self.assertEqual(chosen_rows(root), [])
 
     def test_a_listed_item_is_selected_wherever_it_stands(self) -> None:
-        self.item("A-1", category="Säuren")
-        second = self.item("A-2", category="Ester")
-        third = self.item("A-3", category="Basen")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        bases = make_category("bases", "Bases", label_de="Basen")
+        self.item("A-1", category=acids)
+        second = self.item("A-2", category=esters)
+        third = self.item("A-3", category=bases)
         for view in VIEWS:
             for chosen in (second, third):
                 with self.subTest(item=chosen.pk, view=view):
@@ -417,10 +422,12 @@ class ChosenItemTests(DetailCase):
                                      str(first.pk))
 
     def test_an_item_the_filters_leave_out_is_not_selected(self) -> None:
-        listed = self.item("A-1", category="Ester")
-        left_out = self.item("A-2", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        listed = self.item("A-1", category=esters)
+        left_out = self.item("A-2", category=acids)
         for view in VIEWS:
-            for query in (f"?category=Ester&selected={left_out.pk}",
+            for query in (f"?category=esters&selected={left_out.pk}",
                           f"?q=A-1&selected={left_out.pk}"):
                 with self.subTest(query=query, view=view):
                     root = self.listing(query, view)
@@ -431,8 +438,10 @@ class ChosenItemTests(DetailCase):
                                      [str(listed.pk)])
 
     def test_the_selected_row_is_marked_in_both_views(self) -> None:
-        self.item("A-1", category="Ester")
-        second = self.item("A-2", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("A-1", category=esters)
+        second = self.item("A-2", category=acids)
         for view in VIEWS:
             for query, wanted in (("", "A-1"),
                                   (f"?selected={second.pk}", "A-2")):
@@ -448,8 +457,10 @@ class ChosenItemTests(DetailCase):
                          if row[header[0]].parent is marked[0]], [wanted])
 
     def test_the_pane_is_in_the_page_in_both_views(self) -> None:
-        self.item("A-1", category="Ester")
-        second = self.item("A-2", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("A-1", category=esters)
+        second = self.item("A-2", category=acids)
         for view in VIEWS:
             with self.subTest(view=view):
                 root = self.listing(f"?selected={second.pk}", view)
@@ -460,8 +471,10 @@ class ChosenItemTests(DetailCase):
                 self.assertIn("A-2", pane_of(root).text())
 
     def test_detail_is_no_longer_read(self) -> None:
-        first = self.item("A-1", category="Ester")
-        second = self.item("A-2", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        first = self.item("A-1", category=esters)
+        second = self.item("A-2", category=acids)
         for view in VIEWS:
             for query in (f"?detail={second.pk}",
                           f"?detail={second.pk}&sort=name"):
@@ -474,9 +487,12 @@ class ChosenItemTests(DetailCase):
                                      [str(first.pk)])
 
     def test_selected_wins_over_detail(self) -> None:
-        self.item("A-1", category="Ester")
-        second = self.item("A-2", category="Säuren")
-        third = self.item("A-3", category="Basen")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        bases = make_category("bases", "Bases", label_de="Basen")
+        self.item("A-1", category=esters)
+        second = self.item("A-2", category=acids)
+        third = self.item("A-3", category=bases)
         self.assertEqual(
             self.shown(f"?detail={second.pk}&selected={third.pk}"),
             str(third.pk))
@@ -520,10 +536,11 @@ class RowTests(DetailCase):
     def test_rows_ask_for_their_details_and_the_body_takes_them(
             self) -> None:
         """Scenario: Another item in place (the list's attributes)."""
-        items = [self.item("A-1", category="Ester"),
-                 self.item("A-2", category="Ester"),
+        esters = make_category("esters", "Esters", label_de="Ester")
+        items = [self.item("A-1", category=esters),
+                 self.item("A-2", category=esters),
                  self.item(None, "Neuverbindung 9")]
-        root = self.listing("?category=Ester")
+        root = self.listing("?category=esters")
         grid = root.find("table")
         body = grid.find("tbody")
         self.assertEqual(
@@ -622,12 +639,14 @@ class DetailViewTests(DetailCase):
 
     def test_another_item_in_place(self) -> None:
         """Scenario: Another item in place."""
-        self.item("A-1", category="Säuren")
-        self.item("A-2", category="Ester")
-        third = self.item("A-3", category="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item("A-1", category=acids)
+        self.item("A-2", category=esters)
+        third = self.item("A-3", category=esters)
         self.enter(third, 2026, 1, 3)
         self.vessel("A-3", "mg", "50", number="B-3", location="Regal 1")
-        root = self.listing("?category=Ester")
+        root = self.listing("?category=esters")
         row = next((r for r in body_rows(root)
                     if r.get("data-item") == str(third.pk)), None)
         self.assertIsNotNone(row, "no row names the item")
@@ -637,7 +656,7 @@ class DetailViewTests(DetailCase):
         alone = [c for c in pane.children if isinstance(c, Element)]
         self.assertEqual(len(alone), 1)
         self.assertEqual(alone[0].get("data-item"), str(third.pk))
-        listed = self.pane(f"?category=Ester&selected={third.pk}")
+        listed = self.pane(f"?category=esters&selected={third.pk}")
         self.assertEqual(outline(alone[0]), outline(listed))
         plain = self.client.get(row.get("hx-get"))
         self.assertIn(plain.status_code, (302, 303))

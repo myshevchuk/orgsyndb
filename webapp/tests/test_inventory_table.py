@@ -13,7 +13,7 @@ from django.test import SimpleTestCase
 
 from inventory.models import Item
 
-from . import field_value, make_substance, page, table
+from . import field_value, make_category, make_substance, page, table
 from .collection_support import accept
 from .inventory_support import LIST, InventoryCase, fresh
 from .main_lists_support import (band_controls, band_part, band_tabs,
@@ -190,9 +190,9 @@ class ColumnTests(TableCase):
     def test_the_band_counts_the_inventory(self) -> None:
         """Requirement: Item list (the heading `Endprodukte` stays, the
         count after it is the band's)."""
-        self.item("T-1", category="A")
-        self.item("T-2", category="B")
-        root = self.listing("?category=A")
+        self.item("T-1", category=make_category("a", "A"))
+        self.item("T-2", category=make_category("b", "B"))
+        root = self.listing("?category=a")
         heading = root.find("main").find("h1")
         self.assertEqual(heading.text(), "Endprodukte")
         self.assertIn("visually-hidden", heading.classes)
@@ -208,16 +208,27 @@ class SortTests(TableCase):
 
     def test_by_category_first(self) -> None:
         """Scenario: By category first."""
-        self.item("A-2", category="Ester")
-        self.item("A-1", category="Säuren")
-        self.item("A-3", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        charge_10 = make_category("charge-10", "Charge 10")
+        charge_2 = make_category("charge-2", "Charge 2")
+        self.item("A-2", category=esters)
+        self.item("A-1", category=acids)
+        self.item("A-3", category=esters)
+        self.item("A-5", category=charge_10)
+        self.item("A-6", category=charge_2)
         self.item("A-4")
-        self.assertEqual(self.articles(), ["A-2", "A-3", "A-1", "A-4"])
+        self.assertEqual(self.articles(),
+                         ["A-6", "A-5", "A-2", "A-3", "A-1", "A-4"])
+        self.assertEqual(self.articles("?sort=category&dir=desc"),
+                         ["A-1", "A-2", "A-3", "A-5", "A-6", "A-4"])
 
     def test_the_category_order_marks_its_starts(self) -> None:
-        self.item("A-2", category="Ester")
-        self.item("A-1", category="Säuren")
-        self.item("A-3", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("A-2", category=esters)
+        self.item("A-1", category=acids)
+        self.item("A-3", category=esters)
         self.item("A-4")
         root = self.listing()
         body = body_rows(root)
@@ -229,16 +240,20 @@ class SortTests(TableCase):
                          "Kategorie, Artikelnr., Gebinde aufsteigend")
 
     def test_categories_start_in_descending_order_too(self) -> None:
-        self.item("A-1", category="Ester")
-        self.item("A-2", category="Säuren")
-        self.item("A-3", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("A-1", category=esters)
+        self.item("A-2", category=acids)
+        self.item("A-3", category=acids)
         body = body_rows(self.listing("?sort=category&dir=desc"))
         self.assertEqual(["category-start" in tr.classes for tr in body],
                          [False, False, True])
 
     def test_only_the_category_order_marks_categories(self) -> None:
-        self.item("A-1", category="Ester")
-        self.item("A-2", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("A-1", category=esters)
+        self.item("A-2", category=acids)
         body = body_rows(self.listing("?sort=number"))
         self.assertFalse(any("category-start" in tr.classes
                              for tr in body))
@@ -253,9 +268,11 @@ class SortTests(TableCase):
         self.assertEqual(self.keys("?sort=number"), self.keys())
 
     def test_sorting_by_a_column(self) -> None:
-        self.item("A-1", category="Säuren")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item("A-1", category=acids)
         self.item("A-2")
-        first = self.item("A-3", category="Ester")
+        first = self.item("A-3", category=esters)
         root = self.listing("?sort=category")
         header, rows = table(root)
         self.assertEqual([row[header[0]].text() for row in rows],
@@ -353,8 +370,10 @@ class SortTests(TableCase):
             "Zeta 10 µmol"])
 
     def test_text_regardless_of_case(self) -> None:
-        self.item("T-1", name="beta", category="Zwei")
-        self.item("T-2", name="Alpha", category="eins")
+        two = make_category("two", "Zwei")
+        one = make_category("one", "eins")
+        self.item("T-1", name="beta", category=two)
+        self.item("T-2", name="Alpha", category=one)
         self.item("T-3", name="Gamma")
         self.assertEqual(self.articles("?sort=name"), ["T-2", "T-1", "T-3"])
         self.assertEqual(self.articles("?sort=category"),
@@ -429,31 +448,33 @@ class SortTests(TableCase):
                           "CH-0005"])
 
     def test_ties_keep_the_default_order(self) -> None:
+        same = make_category("same", "Gleich")
         for article in ("E-2", "E-3", "E-1"):
-            self.item(article, category="Gleich")
+            self.item(article, category=same)
         for query in ("?sort=category", "?sort=category&dir=desc"):
             with self.subTest(query=query):
                 self.assertEqual(self.articles(query), ["E-1", "E-2", "E-3"])
 
     def test_the_header_links_keep_the_filters(self) -> None:
         """The list the filters leave empty names no selection."""
-        self.item("K-1", category="Grün")
-        root = self.listing(f"?category={quote('Grün')}&q=k&stock=watch"
+        green = make_category("green", "Green", label_de="Grün")
+        self.item("K-1", category=green)
+        root = self.listing("?category=green&q=k&stock=watch"
                             "&sort=name&dir=desc")
-        self.assertEqual(self.articles(f"?category={quote('Grün')}"
-                                       "&stock=watch"), [])
+        self.assertEqual(self.articles("?category=green&stock=watch"), [])
         self.assertEqual(self.header_link(root, "Name"), {
-            "category": ["Grün"], "q": ["k"], "stock": ["watch"],
+            "category": ["green"], "q": ["k"], "stock": ["watch"],
             "sort": ["name"]})
         self.assertEqual(self.header_link(root, "Bulk"), {
-            "category": ["Grün"], "q": ["k"], "stock": ["watch"],
+            "category": ["green"], "q": ["k"], "stock": ["watch"],
             "sort": ["bulk"]})
 
     def test_the_header_links_keep_the_filters_and_the_selection(
             self) -> None:
-        self.item("K-1", category="Grün")
-        second = self.item("K-2", category="Grün")
-        root = self.listing(f"?category={quote('Grün')}&q=k"
+        green = make_category("green", "Green", label_de="Grün")
+        self.item("K-1", category=green)
+        second = self.item("K-2", category=green)
+        root = self.listing("?category=green&q=k"
                             f"&sort=name&dir=desc&selected={second.pk}")
         for column in ("Name", "Bulk"):
             with self.subTest(column=column):
@@ -466,15 +487,19 @@ class FilterTests(TableCase):
 
     def test_filters(self) -> None:
         """Scenario: Filters."""
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
         self.item("CH-0012", "(E)-Zimtsäure", "100", "mg",
-                  category="Säuren", note="Kühlschrank")
-        self.item("CH-0010", "Aspirin", "1", "g", category="Säuren")
+                  category=acids, note="Kühlschrank")
+        self.item("CH-0010", "Aspirin", "1", "g", category=acids)
         self.item("CH-0016", "Isopentylacetat", "100", "mg",
-                  category="Ester")
+                  category=esters)
         for query, wanted, name, value in (
                 ("?q=ZIMT", ["CH-0012"], "q", "ZIMT"),
                 (f"?q={quote('kühl')}", ["CH-0012"], "q", "kühl"),
-                ("?category=Ester", ["CH-0016"], "category", "Ester"),
+                ("?category=esters", ["CH-0016"], "category", "esters"),
+                (f"?q={quote('säure')}", ["CH-0010", "CH-0012"],
+                 "q", "säure"),
                 (f"?container={quote('100 mg')}", ["CH-0016", "CH-0012"],
                  "container", "100 mg")):
             with self.subTest(query=query):
@@ -483,6 +508,10 @@ class FilterTests(TableCase):
                 self.assertEqual([row[header[0]].text() for row in rows],
                                  wanted)
                 self.assertEqual(field_value(root, name), value)
+        chosen = [o.text() for o in self.listing("?category=esters")
+                  .find("select", name="category").find_all("option")
+                  if "selected" in o.attrs]
+        self.assertEqual(chosen, ["Ester"])
 
     def test_the_filters_keep_the_order_and_reset_to_it(self) -> None:
         self.item("CH-0012", "(E)-Zimtsäure", "100", "mg")
@@ -503,7 +532,8 @@ class FilterTests(TableCase):
         self.assertIsNone(self.reset_link(self.listing()))
 
     def test_the_form_above_the_table(self) -> None:
-        self.item("F-1", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item("F-1", category=esters)
         root = self.listing()
         self.assertEqual(len(root.find("thead").find_all("tr")), 1)
         form = root.find("form", id="filters")
@@ -521,7 +551,7 @@ class FilterTests(TableCase):
         self.assertIn("change target:select", triggers)
         self.assertEqual([(o.get("value"), o.text())
                           for o in category.find_all("option")],
-                         [("", "Alle Kategorien"), ("Ester", "Ester")])
+                         [("", "Alle Kategorien"), ("esters", "Ester")])
         self.assertEqual(form.find("button", type="submit").text(),
                          "Filtern")
         for name in ("number", "name", "note"):
@@ -634,10 +664,12 @@ class FilterTests(TableCase):
         self.assertEqual(self.articles("?q=zs"), ["S-1"])
 
     def test_the_search_finds_the_article_number_and_category(self) -> None:
-        self.item("S-1", category="Säuren")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("S-1", category=acids)
         self.item("S-2")
         self.assertEqual(self.articles("?q=s-1"), ["S-1"])
         self.assertEqual(self.articles(f"?q={quote('säur')}"), ["S-1"])
+        self.assertEqual(self.articles("?q=acid"), ["S-1"])
 
     def test_the_filters_keep_the_order_and_the_level(self) -> None:
         self.item("O-1")
@@ -705,15 +737,17 @@ class StockMenuTests(TableCase):
 
     def test_levels_with_their_counts(self) -> None:
         """Scenario: Levels with their counts."""
+        a = make_category("a", "A")
+        b = make_category("b", "B")
         self.with_mean_quarter(self.item("O-1", quantity=20,
-                                         category="A"), 1)
+                                         category=a), 1)
         self.with_mean_quarter(self.item("O-2", quantity=20,
-                                         category="A"), 1)
+                                         category=a), 1)
         self.with_mean_quarter(self.item("L-1", quantity=3,
-                                         category="A"), 4)
-        dormant = self.with_mean_quarter(self.item("D-1", category="B"), 1)
+                                         category=a), 4)
+        dormant = self.with_mean_quarter(self.item("D-1", category=b), 1)
         Item.objects.filter(pk=dormant.pk).update(status="discontinued")
-        _, popup = self.menu(self.listing("?category=A"))
+        _, popup = self.menu(self.listing("?category=a"))
         found = self.counts(popup)
         self.assertEqual(sorted(found), sorted(LEVEL_VALUES))
         self.assertEqual({level: count for level, (count, _)
@@ -723,21 +757,23 @@ class StockMenuTests(TableCase):
                           "dormant": "0"})
         link = query_of(found["low"][1])
         self.assertEqual((link["category"], link["stock"]),
-                         (["A"], ["low"]))
+                         (["a"], ["low"]))
 
     def test_the_menu_counts_all_items_the_filters_admit(self) -> None:
+        a = make_category("a", "A")
+        b = make_category("b", "B")
         self.with_mean_quarter(self.item("O-1", quantity=20,
-                                         category="A"), 1)
+                                         category=a), 1)
         self.with_mean_quarter(self.item("L-1", quantity=3,
-                                         category="A"), 4)
-        self.item("D-1", category="B")
-        root = self.listing("?category=A")
+                                         category=a), 4)
+        self.item("D-1", category=b)
+        root = self.listing("?category=a")
         button, popup = self.menu(root)
         self.assertTrue(button.text().endswith("Alle (2)"),
                         button.text())
         entries = self.entries(popup)
         self.assertEqual(entries[0][1], "2")
-        self.assertEqual(query_of(entries[0][2])["category"], ["A"])
+        self.assertEqual(query_of(entries[0][2])["category"], ["a"])
         self.assertNotIn("stock", query_of(entries[0][2]))
 
     def test_one_level_exactly(self) -> None:
@@ -938,12 +974,14 @@ class ViewTests(TableCase):
     def test_no_link_or_form_names_a_view(self) -> None:
         """Scenario: The view from the cookie (the links)."""
         self.client.force_login(self.kl)
-        self.item("V-1", category="Ester")
-        self.item("V-2", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.item("V-1", category=esters)
+        self.item("V-2", category=acids)
         for cookie in (None, "details", "table", "other"):
             with self.subTest(cookie=cookie):
                 self.remember(cookie)
-                root = self.listing("?category=Ester&stock=ok&sort=name")
+                root = self.listing("?category=esters&stock=ok&sort=name")
                 for link in root.find_all("a"):
                     href = link.get("href", "")
                     self.assertNotIn("view", parse_qs(urlsplit(href).query),
@@ -986,9 +1024,11 @@ class SelectionKeptTests(TableCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.second = self.item("A-2", category="Ester")
-        self.third = self.item("A-3", category="Ester")
-        self.other = self.item("A-1", category="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        self.second = self.item("A-2", category=esters)
+        self.third = self.item("A-3", category=esters)
+        self.other = self.item("A-1", category=acids)
 
     def carriers(self, root) -> dict[str, list[str | None]]:
         """The ``selected`` that the form's field, the stock levels'
@@ -1021,10 +1061,10 @@ class SelectionKeptTests(TableCase):
         for view in (None, "details"):
             self.remember(view)
             for query, wanted in (
-                    (f"?category=Ester&selected={self.third.pk}",
+                    (f"?category=esters&selected={self.third.pk}",
                      self.third),
-                    ("?category=Ester", self.second),
-                    (f"?category=Ester&selected={self.other.pk}",
+                    ("?category=esters", self.second),
+                    (f"?category=esters&selected={self.other.pk}",
                      self.second)):
                 with self.subTest(query=query, view=view):
                     self.assert_names(self.listing(query), wanted)
@@ -1032,8 +1072,8 @@ class SelectionKeptTests(TableCase):
     def test_an_empty_list_names_no_selection(self) -> None:
         for view in (None, "details"):
             self.remember(view)
-            for query in ("?category=Basen",
-                          f"?category=Basen&selected={self.third.pk}"):
+            for query in ("?category=bases",
+                          f"?category=bases&selected={self.third.pk}"):
                 with self.subTest(query=query, view=view):
                     root = self.listing(query)
                     carried = self.carriers(root)
@@ -1063,13 +1103,13 @@ class SelectionKeptTests(TableCase):
                     self.assertEqual(set(values), {str(self.third.pk)})
 
     def test_the_links_keep_their_filters(self) -> None:
-        root = self.listing(f"?category=Ester&sort=name"
+        root = self.listing(f"?category=esters&sort=name"
                             f"&selected={self.third.pk}")
         stock = [query_of(a.get("href")) for a in
                  root.find(id="stock-menu").find_all("a")]
         self.assertTrue(stock)
         for query in stock:
-            self.assertEqual(query.get("category"), ["Ester"])
+            self.assertEqual(query.get("category"), ["esters"])
             self.assertEqual(query.get("selected"), [str(self.third.pk)])
         reset = [a for a in root.find_all("a")
                  if a.text() == "Zurücksetzen"][0]

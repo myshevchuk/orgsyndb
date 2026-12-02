@@ -19,7 +19,8 @@ from .widget_support import history_widget, item_widget, kv
 
 
 def edit_data(item: Item, **over: str) -> dict[str, str]:
-    data = {"category": item.article.category,
+    data = {"category": (item.article.category.key
+                         if item.article.category else ""),
             "note": item.note, "status": item.status,
             "stocked_on": item.stocked_on.isoformat()
             if item.stocked_on else ""}

@@ -7,7 +7,7 @@ from django.db import IntegrityError, transaction
 
 from inventory.models import Article, Item, Movement, Unit
 
-from . import make_substance, page, table
+from . import make_category, make_substance, page, table
 from .inventory_support import (COMPOUND_PAGE, LIST, MICRO, NEW_ITEM,
                                 FormCase, InventoryCase, fresh, item_data,
                                 item_url, snapshot)
@@ -19,14 +19,16 @@ ARTICLE = "/lab/inventory/articles/cinnamic-acid/"
 class FieldTests(InventoryCase):
 
     def test_an_item_keeps_its_fields(self) -> None:
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
         made = self.item("CH-0012", "Zimtsäure", size="2.5", unit="mg",
-                         quantity=7, category="Endprodukt", note="Notiz")
+                         quantity=7, category=end, note="Notiz")
         item = Item.objects.get(pk=made.pk)
         self.assertEqual(
             (item.article.article_number, item.article.category,
              item.article.substance.name, item.unit, item.quantity,
              item.note),
-            ("CH-0012", "Endprodukt", "Zimtsäure", "mg", 7, "Notiz"))
+            ("CH-0012", end, "Zimtsäure", "mg", 7, "Notiz"))
         self.assertEqual(item.size, Decimal("2.5"))
 
     def test_an_item_is_a_size_of_an_article(self) -> None:
@@ -47,7 +49,7 @@ class FieldTests(InventoryCase):
 
     def test_category_and_note_are_optional(self) -> None:
         item = self.item("CH-0012", size="1", unit="g", quantity=1)
-        self.assertEqual((item.article.category, item.note), ("", ""))
+        self.assertEqual((item.article.category, item.note), (None, ""))
 
     def test_the_four_units(self) -> None:
         self.assertEqual({u.value: str(u.label) for u in Unit},

@@ -9,7 +9,8 @@ from django.test import TestCase
 
 from inventory.models import Article
 
-from . import make_article, make_item, make_substance, make_user
+from . import (make_article, make_category, make_item, make_substance,
+               make_user)
 
 
 def errors(**fields: Any) -> dict[str, list[str]]:
@@ -54,10 +55,11 @@ class FieldTests(TestCase):
         self.assertFalse(Article.objects.exists())
 
     def test_an_article_keeps_its_fields(self) -> None:
-        article = make_article(make_substance("a"), "CH-0012", "Säuren")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        article = make_article(make_substance("a"), "CH-0012", acids)
         found = Article.objects.get(pk=article.pk)
         self.assertEqual((found.article_number, found.category),
-                         ("CH-0012", "Säuren"))
+                         ("CH-0012", acids))
 
     def test_the_number_has_at_most_30_characters(self) -> None:
         self.assertNotIn("article_number",
@@ -66,11 +68,7 @@ class FieldTests(TestCase):
 
     def test_the_number_and_the_category_are_optional(self) -> None:
         self.assertEqual(errors(), {})
-        self.assertEqual(errors(article_number=None, category=""), {})
-
-    def test_the_category_has_at_most_100_characters(self) -> None:
-        self.assertNotIn("category", errors(category="c" * 100))
-        self.assertIn("category", errors(category="c" * 101))
+        self.assertEqual(errors(article_number=None, category=None), {})
 
 
 class NumberTests(TestCase):
@@ -119,8 +117,9 @@ class HistoryTests(TestCase):
         article = Article(substance=make_substance("a"))
         article._history_user = kl
         article.save()
+        acids = make_category("acids", "Acids", label_de="Säuren")
         article.article_number = "CH-0021"
-        article.category = "Säuren"
+        article.category = acids
         article._history_user = kl
         article.save()
         records = list(article.history.order_by("history_id"))
@@ -128,4 +127,4 @@ class HistoryTests(TestCase):
         self.assertEqual(records[0].history_user, kl)
         self.assertIsNone(records[0].article_number)
         self.assertEqual(records[1].article_number, "CH-0021")
-        self.assertEqual(records[1].category, "Säuren")
+        self.assertEqual(records[1].category, acids)

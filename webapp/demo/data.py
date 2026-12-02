@@ -107,6 +107,16 @@ class RegisterNotebook(Change):
 
 
 @dataclass(frozen=True, kw_only=True)
+class CreateCategory(Change):
+    """Create the article category KEY with English LABEL and German
+    LABEL_DE."""
+
+    key: str
+    label: str
+    label_de: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class RecordImport(Change):
     """Record the data set's own accepted import of the demo collection,
     ``manifest.json`` of this package, with its LANGUAGE."""
@@ -432,7 +442,7 @@ class _Article:
     # the key of its substance in the demo registry.
     number: str
     substance: str
-    category: Text
+    category: str
     vessel_unit: str
     sizes: tuple[_Size, ...]
     syntheses: tuple[_Synthesis, ...] = ()
@@ -452,10 +462,23 @@ SEQ_2 = ("OSDB-0004", "OSDB-0009")
 FRIDGE = ("Kühlschrank 2, Fach 1", "Fridge 2, shelf 1")
 DESICCATOR = ("Exsikkator 1", "Desiccator 1")
 
+CATEGORIES: tuple[tuple[str, str, str], ...] = (
+    ("alcohols", "Alcohols", "Alkohole"),
+    ("amides", "Amides", "Amide"),
+    ("anhydrides", "Anhydrides", "Anhydride"),
+    ("carboxylic-acids", "Carboxylic acids", "Carbonsäuren"),
+    ("esters", "Esters", "Ester"),
+    ("ethers", "Ethers", "Ether"),
+    ("heterocycles", "Heterocycles", "Heterocyclen"),
+    ("hydrocarbons", "Hydrocarbons", "Kohlenwasserstoffe"),
+    ("ketones", "Ketones", "Ketone"),
+    ("new-compounds", "New compounds", "Neuverbindungen"),
+)
+
 ARTICLES = (
     _Article(
         "CH-0012", "cinnamic-acid",
-        ("Carbonsäuren", "Carboxylic acids"), "mg",
+        "carboxylic-acids", "mg",
         (_Size("100", "mg", final=4, gap=21, sizes=(2, 3, 2, 4), phase=3),
          _Size("500", "mg", final=3, gap=30, sizes=(1, 2, 1), phase=11),
          _Size("1", "g", final=2, filled=False, status="discontinued",
@@ -475,7 +498,7 @@ ARTICLES = (
                     priority="high"))),
     _Article(
         "CH-0010", "acetylsalicylic-acid",
-        ("Carbonsäuren", "Carboxylic acids"), "g",
+        "carboxylic-acids", "g",
         (_Size("1", "g", final=18, gap=14, sizes=(1, 1, 2), phase=5),
          _Size("5", "g", final=8, gap=33, sizes=(1, 2, 1, 1), phase=17),
          _Size("25", "g", final=1, filled=False, status="not_needed",
@@ -496,7 +519,7 @@ ARTICLES = (
                           "Check the oil bath first.")))),
     _Article(
         "CH-0013", "dibenzylideneacetone",
-        ("Ketone", "Ketones"), "mg",
+        "ketones", "mg",
         (_Size("250", "mg", final=0, gap=25, sizes=(1, 2, 1, 1),
                phase=8),
          _Size("1", "g", final=4, gap=15, sizes=(1,), opened=340,
@@ -511,7 +534,7 @@ ARTICLES = (
          )),
     _Article(
         "CH-0016", "isopentyl-acetate",
-        ("Ester", "Esters"), "g",
+        "esters", "g",
         (_Size("1", "g", final=3, gap=10, sizes=(1, 2, 1), phase=2),
          _Size("5", "g", final=5, gap=30, sizes=(1, 1, 2), phase=9),
          _Size("10", "g", final=3, gap=35, sizes=(1, 1), phase=20)),
@@ -526,7 +549,7 @@ ARTICLES = (
                     location=FRIDGE))),
     _Article(
         "CH-0001", "1-4-bromophenyl-ethanol",
-        ("Alkohole", "Alcohols"), "mg",
+        "alcohols", "mg",
         (_Size("50", "mg", final=6, gap=200, sizes=(3,), phase=60),
          _Size("250", "mg", final=3, rate=2, entered=(8, 7, 6, 5),
                filled=False)),
@@ -534,7 +557,7 @@ ARTICLES = (
                     priority="low"),)),
     _Article(
         "CH-0002", "1-biphenyl-4-yl-ethanol",
-        ("Alkohole", "Alcohols"), "mg",
+        "alcohols", "mg",
         (_Size("10", "umol", final=10, gap=30, sizes=(2, 3), phase=4),
          _Size("50", "umol", final=5, gap=35, sizes=(1, 1, 2), phase=15)),
         (_Synthesis("klehmann", 75, "jkoch", started=80,
@@ -553,7 +576,7 @@ ARTICLES = (
         mass="198.26"),
     _Article(
         "1-phenylethanol", "1-phenylethanol",
-        ("Alkohole", "Alcohols"), "mg",
+        "alcohols", "mg",
         (_Size("100", "mg", final=8, opened=310),),
         (_Synthesis("aschmidt", 280, "aschmidt",
                     started=285, ended=312, report=314, qc=315,
@@ -562,7 +585,7 @@ ARTICLES = (
         numbered=False),
     _Article(
         "NV-0007", "new-compound-7",
-        ("Neuverbindungen", "New compounds"), "umol",
+        "new-compounds", "umol",
         (_Size("10", "mg", final=4, gap=20, sizes=(1, 2), phase=6),),
         (_Synthesis("tbauer", 95, "aschmidt", started=100,
                     ended=140, report=146, qc=150, fills=(141, 250, 330),
@@ -576,7 +599,7 @@ ARTICLES = (
 ARTICLES += (
     _Article(
         "CH-0021", "benzilic-acid",
-        ('Carbonsäuren', 'Carboxylic acids'), "g",
+        "carboxylic-acids", "g",
         (_Size("250", "mg", final=3, rate=1, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
         (_Synthesis("jkoch", 230, "jkoch", started=235,
@@ -585,7 +608,7 @@ ARTICLES += (
     ),
     _Article(
         "CH-0022", "hexaphenylbenzene",
-        ('Kohlenwasserstoffe', 'Hydrocarbons'), "g",
+        "hydrocarbons", "g",
         (_Size("250", "mg", final=4, rate=2, filled=False),
          _Size("1", "g", final=2, rate=1, filled=False)),
         (_Synthesis("jkoch", 370, "jkoch", started=375,
@@ -603,7 +626,7 @@ ARTICLES += (
     ),
     _Article(
         "CH-0023", "biphenyl-4-ylmethanol",
-        ('Alkohole', 'Alcohols'), "g",
+        "alcohols", "g",
         (_Size("250", "mg", final=5, rate=3, filled=False),
          _Size("1", "g", final=3, rate=1, filled=False)),
         (_Synthesis("jkoch", 232, "jkoch", started=237,
@@ -612,13 +635,13 @@ ARTICLES += (
     ),
     _Article(
         "CH-0024", "n-benzylbiphenyl-4-carboxamide",
-        ('Amide', 'Amides'), "g",
+        "amides", "g",
         (_Size("250", "mg", final=6, rate=1, filled=False),
          _Size("1", "g", final=4, rate=1, filled=False)),
     ),
     _Article(
         "CH-0025", "4-methoxycinnamic-acid",
-        ('Carbonsäuren', 'Carboxylic acids'), "g",
+        "carboxylic-acids", "g",
         (_Size("250", "mg", final=7, rate=2, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
         (_Synthesis("jkoch", 234, "jkoch", started=239,
@@ -627,25 +650,25 @@ ARTICLES += (
     ),
     _Article(
         "CH-0026", "ethanoanthracene-dicarboxylic-anhydride",
-        ('Anhydride', 'Anhydrides'), "g",
+        "anhydrides", "g",
         (_Size("250", "mg", final=3, rate=3, filled=False),
          _Size("1", "g", final=2, rate=1, filled=False)),
     ),
     _Article(
         "CH-0027", "2-butoxynaphthalene",
-        ('Ether', 'Ethers'), "g",
+        "ethers", "g",
         (_Size("250", "mg", final=4, rate=1, filled=False),
          _Size("1", "g", final=3, rate=1, filled=False)),
     ),
     _Article(
         "CH-0028", "isoborneol",
-        ('Alkohole', 'Alcohols'), "g",
+        "alcohols", "g",
         (_Size("250", "mg", final=5, rate=2, filled=False),
          _Size("1", "g", final=4, rate=1, filled=False)),
     ),
     _Article(
         "CH-0029", "triphenylmethanol",
-        ('Alkohole', 'Alcohols'), "g",
+        "alcohols", "g",
         (_Size("250", "mg", final=6, rate=3, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
         (_Synthesis("jkoch", 238, "jkoch", started=243,
@@ -654,25 +677,25 @@ ARTICLES += (
     ),
     _Article(
         "CH-0030", "4-bromoacetanilide",
-        ('Amide', 'Amides'), "g",
+        "amides", "g",
         (_Size("250", "mg", final=7, rate=1, filled=False),
          _Size("1", "g", final=2, rate=1, filled=False)),
     ),
     _Article(
         "CH-0031", "chalcone",
-        ('Ketone', 'Ketones'), "g",
+        "ketones", "g",
         (_Size("250", "mg", final=3, rate=2, filled=False),
          _Size("1", "g", final=3, rate=1, filled=False)),
     ),
     _Article(
         "CH-0032", "2-5-dimethyl-1-phenylpyrrole",
-        ('Heterocyclen', 'Heterocycles'), "g",
+        "heterocycles", "g",
         (_Size("250", "mg", final=4, rate=3, filled=False),
          _Size("1", "g", final=4, rate=1, filled=False)),
     ),
     _Article(
         "CH-0033", "ethyl-tetrahydropyrimidinone-carboxylate",
-        ('Heterocyclen', 'Heterocycles'), "g",
+        "heterocycles", "g",
         (_Size("250", "mg", final=5, rate=1, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
     ),
@@ -1073,6 +1096,9 @@ def changes(today: date, language: str) -> list[Change]:
         line.add(line.opening, ACCOUNT, CreateAccount,
                  user=account.username, account=account)
     line.add(line.opening, REGISTRY, LoadRegistry, user="klehmann")
+    for key, label, label_de in CATEGORIES:
+        line.add(line.opening, REGISTRY, CreateCategory, user="klehmann",
+                 key=key, label=label, label_de=label_de)
     for code, owner in NOTEBOOKS:
         line.add(line.opening, REGISTRY, RegisterNotebook, user="klehmann",
                  code=code, owner=owner)
@@ -1401,7 +1427,7 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
              key=key, substance=article.substance,
              article_number=article.article_number,
              compartment=compartment, box=box,
-             category=line.text(article.category),
+             category=article.category,
              size=Decimal(size.size), unit=size.unit, quantity=opening)
     for day, position, count in booked:
         amount = amount_of(article, size, count)

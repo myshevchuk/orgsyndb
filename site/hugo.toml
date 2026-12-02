@@ -146,17 +146,24 @@ weight = 29
 params.paths = ["/lab/registry/reaction-types/"]
 
 [[menus.main]]
+identifier = "nav_article_categories"
+parent = "nav_master_data"
+url = "/lab/registry/article-categories/"
+weight = 30
+params.paths = ["/lab/registry/article-categories/"]
+
+[[menus.main]]
 identifier = "nav_notebooks"
 parent = "nav_master_data"
 url = "/lab/journal/"
-weight = 30
+weight = 31
 params.paths = ["/lab/journal/"]
 
 [[menus.main]]
 identifier = "nav_imports"
 parent = "nav_master_data"
 url = "/lab/collection/"
-weight = 31
+weight = 32
 params.paths = ["/lab/collection/"]
 
 [[menus.main]]

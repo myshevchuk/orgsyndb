@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 import pytest
 from django.test import TestCase
 
-from . import BERLIN, DEMO_NOTEBOOKS, frozen, page, table
+from . import BERLIN, DEMO_NOTEBOOKS, frozen, make_category, page, table
 from .collection_support import accept, demo_collection
 from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
@@ -1642,13 +1642,40 @@ class LanguageTests(TestCase):
                 self.assertEqual((found.name, found.name_de),
                                  (english, german))
 
+    def test_categories_in_both_languages(self) -> None:
+        """Scenario: Categories in both languages."""
+        from inventory.models import Article, ArticleCategory
+        seed_once(DAY)
+        de_categories = list(ArticleCategory.objects.order_by("key")
+                             .values_list("key", "label", "label_de"))
+        self.assertTrue(de_categories)
+        for key, label, label_de in de_categories:
+            with self.subTest(key=key):
+                self.assertTrue(label)
+                self.assertTrue(label_de)
+        self.assertTrue(Article.objects.filter(
+            category__isnull=False).exists())
+        accept(language="en")
+        make_category("obsolete", "Obsolete", label_de="Veraltet")
+        with frozen(noon(DAY)):
+            run("--replace")
+        self.assertFalse(
+            ArticleCategory.objects.filter(key="obsolete").exists())
+        en_categories = list(ArticleCategory.objects.order_by("key")
+                             .values_list("key", "label", "label_de"))
+        self.assertEqual(en_categories, de_categories)
+
+
 def snapshot() -> dict:
     """The records that must not depend on the language, without their
     IDs."""
-    from inventory.models import Batch, Item, Movement, Vessel
+    from inventory.models import (ArticleCategory, Batch, Item, Movement,
+                                  Vessel)
     from registry.models import Substance
     from tasks.models import Task
     return {
+        "categories": sorted(ArticleCategory.objects.values_list(
+            "key", "label", "label_de")),
         "substances": sorted(Substance.objects.values_list("key", "name")),
         "items": sorted(Item.objects.values_list(
             "article__article_number", "size", "unit", "quantity"),

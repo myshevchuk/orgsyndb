@@ -107,8 +107,9 @@ def article_page(request: HttpRequest, key: str) -> HttpResponse:
     none for an article without an article number. The back link leads
     to the article list with the article selected.
     """
-    article = get_object_or_404(Article.objects.select_related("substance"),
-                                substance__key=key)
+    article = get_object_or_404(
+        Article.objects.select_related("substance", "category"),
+        substance__key=key)
     return render(request, "inventory/article_page.html", {
         **article_parts(article, timezone.localdate()),
         "history": history_entries(article),

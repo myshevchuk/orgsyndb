@@ -7,8 +7,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 from inventory.bookings import book_note, reverse, reverse_historical
 from inventory.models import Item
 
-from . import (Element, field_value, make_substance, make_task, page, past,
-               table)
+from . import (Element, field_value, make_category, make_substance, make_task,
+               page, past, table)
 from .collection_support import accept
 from .inventory_support import (ARTICLES, NEW_ITEM, InventoryCase,
                                 historical_line, item_url, newest_movement,
@@ -79,9 +79,11 @@ class ArticleListCase(InventoryCase):
                          substance=make_substance(key, name))
 
     def zimt(self) -> tuple[Item, Item]:
-        """The article ``CH-0012`` of the category ``Ester`` with the
-        items A and B of the scenario "Articles and their dates"."""
-        first = self.item("CH-0012", category="Ester",
+        """The article ``CH-0012`` of the category ``esters`` labelled
+        ``Esters`` and ``Ester``, with the items A and B of the scenario
+        "Articles and their dates"."""
+        esters = make_category("esters", "Esters", label_de="Ester")
+        first = self.item("CH-0012", category=esters,
                           stocked_on=date(2021, 1, 10))
         self.deliver(first, 1, date(2021, 2, 3))
         second = self.item("CH-0012", size="1", unit="g",
@@ -131,6 +133,7 @@ class ArticleListTests(ArticleListCase):
         self.assertEqual(
             [a.get("href") for a in second["Name"].find_all("a")],
             [page_url("new-compound-9")])
+        self.assertEqual(self.keys("?q=esters"), ["cinnamic-acid"])
 
     def test_an_article_lists_once_whatever_its_items(self) -> None:
         self.zimt()
@@ -208,9 +211,11 @@ class ArticleListTests(ArticleListCase):
 
     def test_every_column_sorts(self) -> None:
         """Requirement: Article list (every column sorts)."""
-        older = self.item("NV-1", "Beta", category="Säure",
+        acids = make_category("acids", "Acids", label_de="Säure")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        older = self.item("NV-1", "Beta", category=acids,
                           stocked_on=date(2025, 3, 1))
-        newer = self.item("NV-2", "Gamma", category="Ester",
+        newer = self.item("NV-2", "Gamma", category=esters,
                           stocked_on=date(2024, 1, 1))
         plain = self.item(None, "Alpha", stocked_on=date(2026, 2, 2))
         bare = self.item(None, "zeta")
@@ -266,34 +271,37 @@ class ArticleListTests(ArticleListCase):
                 self.assertEqual(self.keys(f"?q={quote(query)}"), wanted)
 
     def test_category_filter_and_offered_categories(self) -> None:
-        """Requirement: Article list (`category` those of that category,
-        the page offering each category in use)."""
-        self.item("NV-1", "Beta", category="Säure")
-        self.item("NV-2", "Gamma", category="Ester")
-        self.item("NV-3", "Delta", category="Ester")
+        """Requirement: Article list (`category` those of the article
+        category with that key, the page offering each category in use)."""
+        acids = make_category("acids", "Acids", label_de="Säure")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item("NV-1", "Beta", category=acids)
+        self.item("NV-2", "Gamma", category=esters)
+        self.item("NV-3", "Delta", category=esters)
         self.item("NV-4", "Eta")
-        self.assertEqual(self.keys("?category=Säure"), ["nv-1"])
-        self.assertEqual(self.keys(f"?category={quote('Ester')}"),
-                         ["nv-2", "nv-3"])
-        self.assertEqual(self.keys("?category=Nirgends"), [])
-        offered = {o.get("value") for o in
+        self.assertEqual(self.keys("?category=acids"), ["nv-1"])
+        self.assertEqual(self.keys("?category=esters"), ["nv-2", "nv-3"])
+        self.assertEqual(self.keys("?category=nirgends"), [])
+        offered = {o.get("value"): o.text() for o in
                    self.listing().find("select", name="category"
                                        ).find_all("option")
                    if o.get("value")}
-        self.assertEqual(offered, {"Säure", "Ester"})
+        self.assertEqual(offered, {"acids": "Säure", "esters": "Ester"})
 
     def test_filters_combine_and_keep_their_values(self) -> None:
         """Requirement: Article list (GET parameters select the articles
         listed and keep their values)."""
-        self.item("NV-1", "Beta", category="Ester")
-        self.item(None, "Gamma", category="Ester")
-        self.item(None, "Delta", category="Säure")
+        acids = make_category("acids", "Acids", label_de="Säure")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        self.item("NV-1", "Beta", category=esters)
+        self.item(None, "Gamma", category=esters)
+        self.item(None, "Delta", category=acids)
         self.assertEqual(
-            self.keys(f"?category={quote('Ester')}&unnumbered=1"),
+            self.keys("?category=esters&unnumbered=1"),
             ["gamma"])
-        root = self.listing("?q=ga&category=Ester&unnumbered=1")
+        root = self.listing("?q=ga&category=esters&unnumbered=1")
         self.assertEqual(field_value(root, "q"), "ga")
-        self.assertEqual(field_value(root, "category"), "Ester")
+        self.assertEqual(field_value(root, "category"), "esters")
         self.assertEqual(field_value(root, "unnumbered"), "on")
 
     def test_the_list_needs_no_sign_in(self) -> None:
@@ -390,7 +398,8 @@ class ArticleDetailTests(ArticleListCase):
         """Requirement: Article list (the parts `Artikeldaten`, `Gebinde`,
         `Prognose`, `Bulk` and `Aufgaben` as the article's page shows
         them, its change history left to the page)."""
-        item = self.item("CH-0012", category="Ester")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        item = self.item("CH-0012", category=esters)
         vessel = self.vessel("CH-0012", "mg", "50", number="B-1")
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         pane = self.pane("cinnamic-acid")

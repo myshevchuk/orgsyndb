@@ -41,9 +41,9 @@ from collection.models import (EntrySubstance, Import, IssuedId, Outcome,
 from demo import data
 from demo.models import DemoMark
 from inventory import bookings
-from inventory.models import (Article, Batch, BatchStock, DeliveryLine,
-                              DeliveryNote, EnteredConsumption, Item,
-                              Movement, Vessel, VesselMovement)
+from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
+                              DeliveryLine, DeliveryNote, EnteredConsumption,
+                              Item, Movement, Vessel, VesselMovement)
 from journal.entries import entry_for
 from journal.models import Entry, Notebook
 from orgsyndb_web import lock
@@ -95,9 +95,9 @@ def holds_records() -> bool:
     mark."""
     return any(model.objects.exists() for model in (
         get_user_model(), AccessToken, Notebook, Entry, Substance, *TERMS,
-        Article, Task, Item, DeliveryNote, Batch, EnteredConsumption,
-        Parameters, Import, Procedure, Sequence, IssuedId, DemoMark,
-        *histories()))
+        ArticleCategory, Article, Task, Item, DeliveryNote, Batch,
+        EnteredConsumption, Parameters, Import, Procedure, Sequence,
+        IssuedId, DemoMark, *histories()))
 
 
 def language() -> str:
@@ -158,6 +158,7 @@ def clear() -> None:
     EnteredConsumption.objects.all().delete()
     Item.objects.all().delete()
     Article.objects.all().delete()
+    ArticleCategory.objects.all().delete()
     SubstanceClass.objects.all().delete()
     Substance.objects.all().delete()
     for model in TERMS:
@@ -218,6 +219,7 @@ class _Writer:
 
     def __init__(self) -> None:
         self.users: dict[str, Any] = {}
+        self.categories: dict[str, ArticleCategory] = {}
         self.items: dict[str, Item] = {}
         self.batches: dict[str, Batch] = {}
         self.vessels: dict[str, Vessel] = {}
@@ -235,6 +237,14 @@ class _Writer:
             case data.LoadRegistry():
                 snapshot.load(json.loads(REGISTRY.read_text(
                     encoding="utf-8")), user)
+            case data.CreateCategory():
+                category = ArticleCategory(
+                    key=change.key, label=change.label,
+                    label_de=change.label_de)
+                category.full_clean()
+                category._history_user = user
+                category.save()
+                self.categories[change.key] = category
             case data.RegisterNotebook():
                 notebook = Notebook(code=change.code,
                                     user=self.users[change.owner])
@@ -256,7 +266,9 @@ class _Writer:
                         key=change.substance),
                     article_number=change.article_number,
                     size=change.size, unit=change.unit,
-                    quantity=change.quantity, category=change.category,
+                    quantity=change.quantity,
+                    category=(self.categories[change.category]
+                              if change.category else None),
                     compartment=change.compartment, box=change.box,
                     date=day)
             case data.EnterConsumption():

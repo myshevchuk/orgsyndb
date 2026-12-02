@@ -34,7 +34,7 @@
 {% partialdef data %}{% translate "Article data" as article_data_title %}<c-widget :title="article_data_title" :heading="widget_heading" note="{{ article.article_number|default:'' }}" note_class="compound-key" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Substance" %}</th><td>{% substance article.substance %}</td></tr>
-<tr><th scope="row">{% translate "Category" %}</th><td{% if not article.category %} class="muted"{% endif %}>{{ article.category|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Category" %}</th><td{% if not article.category %} class="muted"{% endif %}>{% if article.category %}{{ article.category.shown_label }}{% else %}–{% endif %}</td></tr>
 </tbody></table>
 </c-widget>{% endpartialdef %}
 {% partialdef forecast %}{% include "planning/article_forecast.html" %}{% endpartialdef %}

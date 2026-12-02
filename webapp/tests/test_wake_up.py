@@ -24,7 +24,7 @@ from django.core.management import call_command
 from django.db import transaction
 from django.test import TransactionTestCase, override_settings
 
-from . import (PASSWORD, load_demo_registry, make_article,
+from . import (PASSWORD, load_demo_registry, make_article, make_category,
                make_demo_accounts, make_demo_notebooks, make_class,
                make_group, make_substance, make_user, page, substance_for,
                task_form_data)
@@ -324,10 +324,11 @@ class WriteTests(WakeCase):
     def test_an_article_changed_in_a_field_the_digest_lacks(self) -> None:
         """Requirement: Wake-up after a registry write (whatever fields
         it changed)."""
+        solvents = make_category("solvents", "Solvents")
         with self.silent():
             article = make_article(make_substance("stocked", "Stocked"),
                                    "CH-0031")
-        article.category = "solvents"
+        article.category = solvents
         article.save()
         self.assertReceived(1)
 

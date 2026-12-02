@@ -206,3 +206,6 @@ msgstr "Name, Kurzname, Schlüssel oder CAS"
 msgctxt "count"
 msgid "shown"
 msgstr "angezeigt"
+
+msgid "Article categories"
+msgstr "Artikelkategorien"

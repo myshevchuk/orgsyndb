@@ -25,8 +25,9 @@ from simple_history.admin import SimpleHistoryAdmin
 
 from inventory import bookings
 from inventory.forms import number_holder
-from inventory.models import (Article, Batch, DeliveryLine, DeliveryNote,
-                              Item, Movement, Vessel, VesselMovement)
+from inventory.models import (Article, ArticleCategory, Batch, DeliveryLine,
+                              DeliveryNote, Item, Movement, Vessel,
+                              VesselMovement)
 
 
 def deletable(record: Item | Vessel | Batch) -> bool:
@@ -121,6 +122,22 @@ class OpeningOnlyAdmin(RecordAdmin):
                     pk__in=[record.pk for record in records]))
 
 
+@admin.register(ArticleCategory)
+class ArticleCategoryAdmin(SimpleHistoryAdmin):
+    """The article categories, whose key is read-only once the category
+    exists. A category named by an article cannot be deleted."""
+
+    list_display = ("key", "label", "label_de")
+    search_fields = ("key", "label", "label_de")
+    ordering = ("key",)
+
+    def get_readonly_fields(self, request: HttpRequest,
+                            obj: Any = None) -> tuple[str, ...]:
+        """Show the key read-only on the change page of OBJ."""
+        fixed = tuple(super().get_readonly_fields(request, obj))
+        return fixed if obj is None else ("key", *fixed)
+
+
 @admin.register(Article)
 class ArticleAdmin(RecordAdmin):
     """The articles, whose article number is editable only while an
@@ -130,7 +147,7 @@ class ArticleAdmin(RecordAdmin):
 
     list_display = ("__str__", "article_number", "substance", "category")
     list_filter = ("category",)
-    list_select_related = ("substance",)
+    list_select_related = ("substance", "category")
     search_fields = ("article_number", "substance__key", "substance__name",
                      "substance__name_de")
     readonly_fields = ("substance",)

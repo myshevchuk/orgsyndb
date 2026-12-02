@@ -7,7 +7,7 @@ from decimal import Decimal
 from inventory.bookings import book_note
 from inventory.models import DeliveryNote, EnteredConsumption, Item, Movement
 
-from . import (context_form, datalist, field_value, make_article,
+from . import (context_form, field_value, make_article, make_category,
                make_substance, page, sent_messages)
 from .collection_support import accept
 from .inventory_support import (BATCHES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
@@ -150,13 +150,15 @@ class NewItemTests(FormCase):
         self.assertIn(text, page(shown).text())
 
     def test_all_fields_are_saved(self) -> None:
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
         self.client.post(NEW_ITEM, item_data(
-            category="Endprodukt", size="2,5", unit="mg", quantity="0",
+            category="end-products", size="2,5", unit="mg", quantity="0",
             note="Zeile eins\nZeile zwei", compartment="2", box="7",
             stocked_on="2021-06-01"))
         item = Item.objects.get()
         self.assertEqual((item.article.category, item.unit, item.quantity),
-                         ("Endprodukt", "mg", 0))
+                         (end, "mg", 0))
         self.assertEqual(item.size, Decimal("2.5"))
         self.assertIn("Zeile zwei", item.note)
         self.assertEqual((item.compartment, item.box), ("2", "7"))
@@ -192,13 +194,18 @@ class NewItemTests(FormCase):
             "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
             "no-article": "No article · no-article"})
 
-    def test_the_category_offers_the_categories_in_use(self) -> None:
-        self.item("A-1", category="Endprodukt")
-        self.item("A-2", category="Zwischenstufe")
-        self.item("A-3", category="Endprodukt")
-        self.item("A-4")
-        options = datalist(page(self.client.get(NEW_ITEM)), "category")
-        self.assertEqual(set(options) - {""}, {"Endprodukt", "Zwischenstufe"})
+    def test_the_category_offers_all_categories(self) -> None:
+        make_category("end-products", "End products", label_de="Endprodukt")
+        make_category("intermediates", "Intermediates",
+                      label_de="Zwischenstufe")
+        root = page(self.client.get(NEW_ITEM))
+        self.assertIsNone(root.find("datalist", id="categories"))
+        select = root.find("select", name="category")
+        self.assertIsNotNone(select)
+        self.assertEqual(
+            [(o.get("value"), o.text()) for o in select.find_all("option")],
+            [("", "–"), ("end-products", "Endprodukt"),
+             ("intermediates", "Zwischenstufe")])
 
     def test_one_article_in_two_sizes(self) -> None:
         """Scenario: One article in two sizes (the form)."""
@@ -219,7 +226,7 @@ class NewItemTests(FormCase):
         make_substance("fresh", "Fresh")
         self.client.post(NEW_ITEM, item_data(
             substance="fresh", article_number="a" * 30,
-            category="c" * 100, size="0,001", quantity="0"))
+            category="", size="0,001", quantity="0"))
         self.assertEqual(Item.objects.count(), 1)
 
     def test_refused_fields(self) -> None:
@@ -227,7 +234,7 @@ class NewItemTests(FormCase):
         cases = {
             "substance": ["", "no-such-substance", "CH-0012"],
             "article_number": ["a" * 31],
-            "category": ["c" * 101],
+            "category": ["no-such-category"],
             "size": ["", "0", "-1", "abc", "1,2345"],
             "unit": ["", "kg"],
             "quantity": ["", "-1", "x", "1,5"]}
@@ -272,14 +279,15 @@ class NewItemArticleTests(FormCase):
 
     def test_a_new_substance_gets_its_article(self) -> None:
         from inventory.models import Article
+        acids = make_category("acids", "Acids", label_de="Säuren")
         make_substance("fresh", "Fresh")
         self.client.post(NEW_ITEM, item_data(
             substance="fresh", article_number="CH-0099",
-            category="Säuren"))
+            category="acids"))
         article = Article.objects.get()
         self.assertEqual(
             (article.substance.key, article.article_number,
-             article.category), ("fresh", "CH-0099", "Säuren"))
+             article.category), ("fresh", "CH-0099", acids))
         self.assertEqual(article.history.get().history_type, "+")
         self.assertEqual(Item.objects.get().article, article)
 
@@ -293,13 +301,14 @@ class NewItemArticleTests(FormCase):
     def test_another_size_of_a_numbered_article(self) -> None:
         """Scenario: Another size of a numbered article."""
         from inventory.models import Article
-        make_article(self.cinnamic, "CH-0012", "Säuren")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        make_article(self.cinnamic, "CH-0012", acids)
         done = self.client.post(NEW_ITEM, item_data(
             size="50", article_number="", category=""))
         self.assertEqual(done.status_code, 302)
         article = Article.objects.get()
         self.assertEqual((article.article_number, article.category),
-                         ("CH-0012", "Säuren"))
+                         ("CH-0012", acids))
         before = snapshot()
         self.refused(self.client.post(NEW_ITEM, item_data(
             size="100", article_number="CH-0099", category="")),
@@ -315,10 +324,12 @@ class NewItemArticleTests(FormCase):
 
     def test_a_category_entered_replaces_the_articles(self) -> None:
         from inventory.models import Article
-        make_article(self.cinnamic, "CH-0012", "Säuren")
+        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("esters", "Esters", label_de="Ester")
+        make_article(self.cinnamic, "CH-0012", acids)
         self.client.post(NEW_ITEM, item_data(
-            size="50", article_number="", category="Ester"))
-        self.assertEqual(Article.objects.get().category, "Ester")
+            size="50", article_number="", category="esters"))
+        self.assertEqual(Article.objects.get().category, esters)
 
     def test_a_number_entered_for_an_article_without_one(self) -> None:
         from inventory.models import Article
@@ -339,12 +350,14 @@ class ItemEditTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
+        self.cat_k = make_category("k", "K")
+        self.cat_z = make_category("z", "Z")
         self.target = self.item("CH-0012", size="10", unit="umol",
-                                quantity=7, category="K", note="alt")
+                                quantity=7, category=self.cat_k, note="alt")
 
     def test_the_form_shows_the_item(self) -> None:
         root = page(self.client.get(item_url(self.target, "edit")))
-        self.assertEqual(field_value(root, "category"), "K")
+        self.assertEqual(field_value(root, "category"), "k")
         self.assertEqual(field_value(root, "note"), "alt")
 
     def test_the_form_holds_the_fields_that_may_change(self) -> None:
@@ -356,31 +369,32 @@ class ItemEditTests(FormCase):
     def test_changing_an_item(self) -> None:
         self.client.force_login(self.ae)
         done = self.client.post(item_url(self.target, "edit"), {
-            "category": "Z", "note": "neu", "status": "active",
+            "category": "z", "note": "neu", "status": "active",
             "stocked_on": "2019-01-02"})
         self.assertRedirects(done, item_url(self.target),
                              fetch_redirect_response=False)
         item = fresh(self.target)
-        self.assertEqual((item.article.category, item.note), ("Z", "neu"))
+        self.assertEqual((item.article.category, item.note),
+                         (self.cat_z, "neu"))
         self.assertEqual(item.history.count(), 2)
         self.assertEqual(item.history.first().history_user, self.ae)
         self.assertMessageNames(done, "CH-0012", "Zimtsäure")
 
     def test_the_category_is_the_articles_for_every_size(self) -> None:
         other = self.item("CH-0012", size="50", unit="umol")
-        self.assertEqual(other.article.category, "K")
+        self.assertEqual(other.article.category, self.cat_k)
         self.client.post(item_url(self.target, "edit"), {
-            "category": "Z", "note": "alt", "status": "active",
+            "category": "z", "note": "alt", "status": "active",
             "stocked_on": "2019-01-02"})
-        self.assertEqual(fresh(other).article.category, "Z")
+        self.assertEqual(fresh(other).article.category, self.cat_z)
         root = page(self.client.get(item_url(other, "edit")))
-        self.assertEqual(field_value(root, "category"), "Z")
+        self.assertEqual(field_value(root, "category"), "z")
 
     def test_an_empty_category_is_saved(self) -> None:
         self.client.post(item_url(self.target, "edit"), {
             "category": "", "note": "alt", "status": "active",
             "stocked_on": "2019-01-02"})
-        self.assertEqual(fresh(self.target).article.category, "")
+        self.assertIsNone(fresh(self.target).article.category)
 
     def test_fixed_identity(self) -> None:
         """Scenario: Fixed identity."""
@@ -399,7 +413,7 @@ class ItemEditTests(FormCase):
     def test_a_refused_edit_changes_nothing(self) -> None:
         before = snapshot()
         done = self.client.post(item_url(self.target, "edit"), {
-            "category": "c" * 101, "note": "x", "status": "active"})
+            "category": "no-such-category", "note": "x", "status": "active"})
         self.refused(done, "category")
         self.assertEqual(snapshot(), before)
         done = self.client.post(item_url(self.target, "edit"), {

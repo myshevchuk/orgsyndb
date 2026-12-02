@@ -74,7 +74,7 @@
 {% translate "Item data" as item_data_title %}<c-widget :title="item_data_title" note="{{ item.article_number|default:'' }}" note_class="compound-key" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Substance" %}</th><td>{% substance item.substance %}</td></tr>
-<tr><th scope="row">{% translate "Category" %}</th><td{% if not item.category %} class="muted"{% endif %}>{{ item.category|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Category" %}</th><td{% if not item.category %} class="muted"{% endif %}>{% if item.category %}{{ item.category.shown_label }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Container" %}</th><td>{{ item.container }}</td></tr>
 {% if item.status != "active" %}<tr><th scope="row">{% translate "Status" %}</th><td>{{ item.get_status_display }}</td></tr>
 {% endif %}<tr><th scope="row">{% translate "In stock since" %}</th><td{% if not item.stocked_on %} class="muted"{% endif %}>{{ item.stocked_on|default_if_none:"–" }}</td></tr>

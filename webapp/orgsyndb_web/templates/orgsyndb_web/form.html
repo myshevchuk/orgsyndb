@@ -2,8 +2,8 @@
 The form of the lab's views that show one form: the context holds
 ``form``, ``title``, ``cancel``, optionally ``context_line``, ``width``
 (``narrow``, ``wide`` or ``sheet``), ``unit`` and ``propose``, and the
-lists of the ``datalist``s the form's fields name: ``categories``,
-``compartments``, ``boxes`` and ``locations``. The partial ``form`` is
+lists of the ``datalist``s the form's fields name: ``compartments``,
+``boxes`` and ``locations``. The partial ``form`` is
 the form alone, for the lab's dialog.
 {% endcomment %}
 {% block title %}{{ title }}{% endblock %}
@@ -12,10 +12,7 @@ the form alone, for the lab's dialog.
 {% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"narrow" }}{% endif %}">
 {% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}
 {% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% elif not form|is_paired_unit:field.name %}{% include "orgsyndb_web/form_parts.html#field" %}
-{% endif %}{% endfor %}{% if categories %}<datalist id="categories">
-{% for category in categories %}<option value="{{ category }}"></option>
-{% endfor %}</datalist>
-{% endif %}{% if compartments %}<datalist id="compartments">
+{% endif %}{% endfor %}{% if compartments %}<datalist id="compartments">
 {% for value in compartments %}<option value="{{ value }}"></option>
 {% endfor %}</datalist>
 {% endif %}{% if boxes %}<datalist id="boxes">

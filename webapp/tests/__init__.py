@@ -142,6 +142,16 @@ def make_class(key: str = "alcohols", label: str | None = None,
         "parent": parent, **fields})[0]
 
 
+def make_category(key: str = "esters", label: str | None = None,
+                  **fields: Any) -> Any:
+    """The article category ``key``, created when there is none;
+    ``fields``, such as ``label_de``, are for a category that has to be
+    created."""
+    from inventory.models import ArticleCategory
+    return ArticleCategory.objects.get_or_create(key=key, defaults={
+        "label": label or key.replace("-", " ").title(), **fields})[0]
+
+
 def make_substance(key: str, name: str | None = None, group: Any = None,
                    classes: Any = (), **fields: Any) -> Any:
     """The substance ``key``, created when there is none, in ``group``
@@ -220,12 +230,15 @@ def substance_for(text: str, name: str | None = None,
 
 
 def make_article(substance: Any, number: str | None = None,
-                 category: str = "", user: Any = None) -> Any:
+                 category: Any = None, user: Any = None) -> Any:
     """The article of ``substance``, created when there is none. A
-    number or a category given for an existing article is set when the
-    article lacks it. ``user``, when given, is the history's user of
-    what this call saves."""
+    number or a category (an ``ArticleCategory`` or its key) given for
+    an existing article is set when the article lacks it (number) or
+    when given (category). ``user``, when given, is the history's user
+    of what this call saves."""
     from inventory.models import Article
+    if isinstance(category, str):
+        category = make_category(category) if category else None
     article = Article.objects.filter(substance=substance).first()
     if article is None:
         article = Article(substance=substance,
@@ -233,7 +246,7 @@ def make_article(substance: Any, number: str | None = None,
     else:
         if number and not article.article_number:
             article.article_number = number
-        if category:
+        if category is not None:
             article.category = category
     if user is not None:
         article._history_user = user
@@ -295,7 +308,7 @@ STOCKED_LONG_AGO = date(2019, 1, 2)
 
 def make_item(user: Any, article: str | None = "CH-0001",
               name: str | None = None, size: str = "10", unit: str = "umol",
-              quantity: int = 5, category: str = "", note: str = "",
+              quantity: int = 5, category: Any = None, note: str = "",
               day: date | None = None,
               stocked_on: date | None = STOCKED_LONG_AGO,
               substance: Any = None, mw: Any = None, name_de: str = "",

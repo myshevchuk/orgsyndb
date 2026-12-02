@@ -8,8 +8,8 @@ from typing import Any
 from inventory.bookings import Refused, book_note
 from inventory.models import Article, EnteredConsumption, Item
 
-from . import (field_value, make_article, make_item, make_substance,
-               make_user, make_vessel, page, table)
+from . import (field_value, make_article, make_category, make_item,
+               make_substance, make_user, make_vessel, page, table)
 from .collection_support import accept
 from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
                                 NEW_NOTE, FormCase,
@@ -37,7 +37,9 @@ def number_url(item: Item) -> str:
 def edit_data(item: Item, **over: str) -> dict[str, str]:
     """The edit form's fields as the item stands: the article's
     category, the article number left out, and the item's own fields."""
-    data = {"category": item.article.category, "note": item.note,
+    data = {"category": (item.article.category.key
+                         if item.article.category else ""),
+            "note": item.note,
             "status": item.status, "compartment": item.compartment,
             "box": item.box,
             "stocked_on": item.stocked_on.isoformat()
@@ -437,26 +439,28 @@ class AdminTests(InventoryCase):
         item = numberless(self.kl)
         self.assertEqual(self.client.get(
             self.change(item)).status_code, 200)
+        neu = make_category("neu", "Neu")
         other = Client()
         other.force_login(self.kl)
         other.post(number_url(item), {"article_number": "CH-0021"})
         self.client.post(self.change(item), {
-            "category": "Neu", "article_number": ""})
+            "category": str(neu.pk), "article_number": ""})
         stored = fresh(item).article
         self.assertEqual((stored.article_number, stored.category),
-                         ("CH-0021", "Neu"))
+                         ("CH-0021", neu))
 
     def test_a_number_taken_refuses_the_whole_change(self) -> None:
         self.item("CH-0012", size="10", unit="umol")
         item = numberless(self.kl, size="10", unit="umol")
+        neu = make_category("neu", "Neu")
         response = self.client.post(self.change(item), {
-            "category": "Neu", "article_number": "CH-0012"})
+            "category": str(neu.pk), "article_number": "CH-0012"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("article_number",
                       response.context["adminform"].form.errors)
         stored = fresh(item).article
         self.assertEqual((stored.article_number, stored.category),
-                         (None, ""))
+                         (None, None))
 
     def test_a_number_entered_twice_keeps_the_first(self) -> None:
         from django.test import Client

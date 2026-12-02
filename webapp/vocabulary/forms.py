@@ -6,7 +6,7 @@ from typing import Any
 from django import forms
 from django.forms.models import ModelChoiceIterator, ModelChoiceIteratorValue
 
-from vocabulary.models import Term, descendants, is_tree, tree_order
+from vocabulary.models import BaseTerm, descendants, is_tree, tree_order
 
 # The indent of a term's label per level of depth in a choice.
 INDENT = " "
@@ -77,7 +77,7 @@ class TermsChoiceField(forms.ModelMultipleChoiceField):
         return obj.shown_label
 
 
-def term_form(model: type[Term], instance: Term | None = None,
+def term_form(model: type[BaseTerm], instance: BaseTerm | None = None,
               data: Any = None) -> forms.ModelForm:
     """Return the form of a new term of MODEL, or of INSTANCE, bound to
     DATA when given.

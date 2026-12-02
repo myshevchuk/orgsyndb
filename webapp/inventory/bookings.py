@@ -41,10 +41,10 @@ from django.utils.translation import gettext_lazy
 
 from inventory.figures import (BASE_PLACES, convert, proposed_amount,
                                quarter_of, to_base)
-from inventory.models import (BASE_UNIT, Article, Batch, BatchStock,
-                              DeliveryLine, DeliveryNote, EnteredConsumption,
-                              Item, Movement, Source, Unit, Vessel,
-                              VesselMovement, shown)
+from inventory.models import (BASE_UNIT, Article, ArticleCategory, Batch,
+                              BatchStock, DeliveryLine, DeliveryNote,
+                              EnteredConsumption, Item, Movement, Source,
+                              Unit, Vessel, VesselMovement, shown)
 from orgsyndb_web import lock
 from registry.models import Substance
 from tasks.models import State, Task, TaskStep
@@ -305,14 +305,14 @@ def assign_article_number(user: Any, article: Article,
     return Article.objects.get(pk=article.pk)
 
 
-def set_category(user: Any, article: Article, category: str) -> None:
+def set_category(user: Any, article: Article,
+                 category: ArticleCategory | None) -> None:
     """Set the category of ARTICLE, and so of every size of it, to
     CATEGORY, recorded in its history as a change by USER, or by the
     signed-in user of the request when USER is None; leave the article
-    as it is when it has that category already. Refuse a category too
-    long for its field."""
+    as it is when it has that category already."""
     stored = Article.objects.get(pk=article.pk)
-    if stored.category == category:
+    if stored.category_id == (None if category is None else category.pk):
         return
     stored.category = category
     _checked(stored)
@@ -322,12 +322,12 @@ def set_category(user: Any, article: Article, category: str) -> None:
 
 
 def _article_for(user: Any, substance: Substance, number: str | None,
-                 category: str) -> Article:
+                 category: ArticleCategory | None) -> Article:
     """Return the article of SUBSTANCE for a new item, made by USER.
 
     A substance without an article gets one with NUMBER, which may be
     None, and CATEGORY. An existing article takes CATEGORY when it is
-    not empty, and NUMBER when it has none; a NUMBER other than the one
+    not None, and NUMBER when it has none; a NUMBER other than the one
     it has is refused, as is a number another article has. The
     substance's row is locked first, so that two requests cannot both
     make its article, after the lock (``orgsyndb_web.lock``) that every
@@ -350,7 +350,7 @@ def _article_for(user: Any, substance: Substance, number: str | None,
         raise Refused({"article_number": _(
             "The article has the number %(number)s.")
             % {"number": article.article_number}})
-    if category:
+    if category is not None:
         set_category(user, article, category)
     return Article.objects.get(pk=article.pk)
 
@@ -358,7 +358,7 @@ def _article_for(user: Any, substance: Substance, number: str | None,
 def create_item(user: Any, *, substance: Substance,
                 article_number: str | None, size: Decimal, unit: str,
                 quantity: int, batch: Batch | None = None,
-                category: str = "", note: str = "",
+                category: ArticleCategory | None = None, note: str = "",
                 date: Date | None = None, stocked_on: Date | None = None,
                 compartment: str = "", box: str = "") -> Item:
     """Create an item of the article of SUBSTANCE with QUANTITY

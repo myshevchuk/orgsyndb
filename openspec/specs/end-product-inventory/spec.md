@@ -224,9 +224,9 @@ An item's bulk is the amount in the open vessels of its substance, flasks among 
 - the coverage;
 - the compartment, the box, and the item's bulk (Filling from bulk) by unit.
 
-By default the rows are ordered by category regardless of case, items without one last, then by article number, items without one after the others and by name regardless of case, then by container (Items).
+By default the rows are ordered by the category's shown label as web-app "Main lists" orders text, items without one last, then by article number, items without one after the others and by name regardless of case, then by container (Items).
 
-GET parameters select the items listed: `q` those in whose article number, category or note, or in whose substance's key, name, German name or short name, the text is found regardless of case; `category` and `compartment` those with that value; `container` those of that size and unit, given as the size without trailing zeros and the unit's code, such as `2.5 mg` or `10 umol`; and `stock` those at that level, a value that names no level selecting every item. The page shows the value of each filter in force, offers each category, container and compartment in use, and offers each level with the number of items at it that the other filters admit, linking to the list with those filters and that level.
+GET parameters select the items listed: `q` those in whose article number, category's label or German label, or note, or in whose substance's key, name, German name or short name, the text is found regardless of case; `category` those of the article category with that key, and `compartment` those with that value; `container` those of that size and unit, given as the size without trailing zeros and the unit's code, such as `2.5 mg` or `10 umol`; and `stock` those at that level, a value that names no level selecting every item. The page shows the value of each filter in force, offers each category, container and compartment in use, and offers each level with the number of items at it that the other filters admit, linking to the list with those filters and that level.
 
 A user switches between the views; the browser remembers the view last chosen in the cookie `item-list-view`, `table` or `details`, and the list opens in that view, in the table view without it or with another value. The address does not name the view.
 
@@ -241,8 +241,8 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 - **THEN** the rows show `CH-0001`, `CH-0012`, `Brücke 3` and `Neuverbindung 9`, and every name links to its article's page
 
 #### Scenario: By category first
-- **WHEN** the database holds `A-2` in the category `Ester`, `A-1` in `Säuren`, `A-3` in `Ester` and `A-4` without a category, and a test client requests the list
-- **THEN** the rows show `A-2`, `A-3`, `A-1` and `A-4`
+- **WHEN** the database holds `A-2` in the category `esters` labelled `Ester`, `A-1` in `acids` labelled `Säuren`, `A-3` in `esters`, `A-5` in `charge-10` labelled `Charge 10`, `A-6` in `charge-2` labelled `Charge 2` and `A-4` without a category, and a test client requests the list, then with the category column sorted descending
+- **THEN** the rows show `A-6`, `A-5`, `A-2`, `A-3`, `A-1` and `A-4`, then `A-1`, `A-2`, `A-3`, `A-5`, `A-6` and `A-4`
 
 #### Scenario: Sizes by amount
 - **WHEN** the database holds `CH-0012` in 1 g, 100 mg and 500 mg, and a test client requests the list
@@ -253,8 +253,8 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 - **THEN** its stock cell carries `level-low` and the title `niedrig`, holds `niedrig` in a `span.visually-hidden`, and shows `3` and no other text
 
 #### Scenario: Levels with their counts
-- **WHEN** the database holds two items at the level ok and one at low in the category `A`, and one dormant item in `B`, and a test client requests the list with `category=A`
-- **THEN** the list offers ok with 2 items, low with 1 and each other level with 0, and links low to the list with `category=A` and `stock=low`
+- **WHEN** the database holds two items at the level ok and one at low in the category `a`, and one dormant item in `b`, and a test client requests the list with `category=a`
+- **THEN** the list offers ok with 2 items, low with 1 and each other level with 0, and links low to the list with `category=a` and `stock=low`
 
 #### Scenario: One level exactly
 - **WHEN** the database holds items at the levels out, critical and low, and a test client requests the list with `stock=critical`
@@ -273,8 +273,8 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 - **THEN** the rows of `CH-0012` and `CH-0010` hold a check box `item` with their ids and the third none, and the form of the boxes requests `/lab/inventory/deliveries/open/new/` by GET
 
 #### Scenario: Filters
-- **WHEN** the database holds `CH-0012` `(E)-Zimtsäure` of 100 mg in `Säuren` with the note `Kühlschrank`, `CH-0010` `Aspirin` of 1 g in `Säuren` and `CH-0016` `Isopentylacetat` of 100 mg in `Ester`, and a test client requests the list with `q=ZIMT`, with `q=kühl`, with `category=Ester` and with `container=100 mg`
-- **THEN** the lists show `CH-0012`; `CH-0012`; `CH-0016`; and `CH-0016` and `CH-0012`, in the order of their categories; and each filter shows the value requested
+- **WHEN** the database holds `CH-0012` `(E)-Zimtsäure` of 100 mg in `acids` labelled `Säuren` with the note `Kühlschrank`, `CH-0010` `Aspirin` of 1 g in `acids` and `CH-0016` `Isopentylacetat` of 100 mg in `esters` labelled `Ester`, and a test client requests the list with `q=ZIMT`, with `q=kühl`, with `category=esters`, with `q=säure` and with `container=100 mg`
+- **THEN** the lists show `CH-0012`; `CH-0012`; `CH-0016`; `CH-0010` and `CH-0012`; and `CH-0016` and `CH-0012`, in the order of their categories; and each filter shows the value requested, the category by its shown label
 
 #### Scenario: The view from the cookie
 - **WHEN** a test client requests the list without a cookie, with the cookie `item-list-view` set to `details`, then to `table`, and then to `other`
@@ -285,11 +285,11 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 - **THEN** the details show `CH-0012`, `(E)-Zimtsäure`, `100 mg` and 3 containers with their level, `nicht hinterlegt` for the compartment and the box, `Kühlschrank 2` and `B-7`, linking to the vessel's page, the consumption 4, 4, 4, 4 and 16 for 2024, 0, 0, 0, 0 and 0 for 2025, and 6, 5, 7, 2 and 20 for 2026, name 2024 and 2026 as holding entered values, and link to the item's page
 
 #### Scenario: The first item selected
-- **WHEN** the database holds `A-1` in the category `Säuren` and `A-2` in `Ester`, and a test client requests the list, then with `selected` naming no item, then with `category=Säuren` and `selected` naming `A-2`, and then with `category=Basen` and `selected` naming `A-2`
+- **WHEN** the database holds `A-1` in the category `acids` labelled `Säuren` and `A-2` in `esters` labelled `Ester`, and a test client requests the list, then with `selected` naming no item, then with `category=acids` and `selected` naming `A-2`, and then with `category=bases` and `selected` naming `A-2`
 - **THEN** the first two lists mark the row of `A-2` and show its details, the third marks the row of `A-1` and show its details, and the fourth marks no row and shows none, in either view
 
 #### Scenario: The selection kept
-- **WHEN** the database holds `A-2` and `A-3` in `Ester` and `A-1` in `Säuren`, and a test client requests the list with `category=Ester` and `selected` naming `A-3`, then with `category=Ester` alone, then with `category=Ester` and `selected` naming `A-1`, and then with `category=Basen`
+- **WHEN** the database holds `A-2` and `A-3` in `esters` and `A-1` in `acids`, and a test client requests the list with `category=esters` and `selected` naming `A-3`, then with `category=esters` alone, then with `category=esters` and `selected` naming `A-1`, and then with `category=bases`
 - **THEN** the filter form holds `selected` and the list's links to its stock levels, to its other orders and to its reset name it in `selected`: `A-3` in the first answer, `A-2` in the second and third, and in the fourth neither the form nor those links hold `selected`
 
 #### Scenario: Links in the details
@@ -297,7 +297,7 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 - **THEN** the user's details link `Abfüllen`, `Bestand korrigieren` and `Bearbeiten`, and none of `Abgabe buchen`, `Verbrauch nachtragen` and `Artikelnr. eintragen`; the visitor's details hold none of these links
 
 #### Scenario: Another item in place
-- **WHEN** a test client requests the list with `category=Ester` holding `A-2` and `A-3`, then, as htmx does, the details the row of `A-3` loads in place, and then the same address without htmx
+- **WHEN** a test client requests the list with `category=esters` holding `A-2` and `A-3`, then, as htmx does, the details the row of `A-3` loads in place, and then the same address without htmx
 - **THEN** the second answer holds the details of `A-3` alone, as the list with `selected` naming `A-3` shows them; the third redirects to the list with `selected` naming `A-3`
 
 ### Requirement: Delivery list
@@ -365,8 +365,8 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 ### Requirement: Inventory forms
 For a signed-in user, the application SHALL offer:
 
-- `/lab/inventory/end-products/new/`: a new item with its opening count and the batch it is of, optional, chosen among the batches of every substance, grouped under their substance's name as on a delivery note's row, none standing for unknown batch; its substance by key; the article number, optional, and the category with a `datalist` of the categories in use, the `stocked_on`, optional, left empty for the opening count to set, and the compartment and the box, each with a `datalist` of the values in use;
-- `/lab/inventory/items/<id>/edit/`: the item's note, `status`, `stocked_on`, compartment and box, the last two each with a `datalist` of the values in use, and its article's category, saved on the article for every size of it, as the form says beside it;
+- `/lab/inventory/end-products/new/`: a new item with its opening count and the batch it is of, optional, chosen among the batches of every substance, grouped under their substance's name as on a delivery note's row, none standing for unknown batch; its substance by key; the article number, optional, and the category, a choice among the article categories (web-app "Searchable choices"), or none, the `stocked_on`, optional, left empty for the opening count to set, and the compartment and the box, each with a `datalist` of the values in use;
+- `/lab/inventory/items/<id>/edit/`: the item's note, `status`, `stocked_on`, compartment and box, the last two each with a `datalist` of the values in use, and its article's category, a choice among the article categories (web-app "Searchable choices"), or none, saved on the article for every size of it, as the form says beside it;
 - `/lab/inventory/articles/<key>/number/`, `<key>` the key of the article's substance: the article number of an article that has none, filled in with a suggestion the user may change: of the article numbers in use made of letters, a hyphen and digits, the one whose digits form the largest number, with that number increased by one and written in as many digits, at least, such as `CH-0031` after `CH-0030` and `NV-0007`, and nothing when no number in use has that form. An empty number and a number another article has are refused at the field, and for an article that has a number, or a key that names no article, the form answers 404;
 - `/lab/inventory/deliveries/new/`: a delivery note with ten rows for lines, each offering the items with an article number, each shown as its article number, container and name and, where they are set, `Fach <compartment>` and `Box <box>` (`Compartment <compartment>`, `Box <box>`), joined by ` · ` and the locations by ` / `, and the batches of the substances of the items it offers, grouped under their substance's name, each shown as the batch shows; a row with only some of item, batch and count is refused at the field missing, and rows left empty are ignored; and a check box `nachgetragen – Bestand bleibt unverändert` (`entered later – stock unchanged`) for a historical note; `?item=<id>`, given once or several times, puts those items in the first rows in the order given, up to ten, leaving out ids of items it does not offer and ids given twice;
 - `/lab/inventory/deliveries/<id>/reverse/`: marking a historical note reversed, with its note;
@@ -384,7 +384,7 @@ For a signed-in user, the application SHALL offer:
 
 Every form above but the reversal of a withdrawal, a button, opens in a dialog over the page that offers it (web-app "Form dialogs"): the vessel's forms in the lists (Lists by substance) and on the vessel's page, the new batch and new vessel forms on the lists, the batch's details and page, the item page and a task's steps, the delivery note forms on the delivery and item lists, their details, the delivery note's page and the open-delivery list (Open deliveries), and the new-item form on the item and article lists.
 
-A batch of another substance than the item's is refused at the batch, on the new-item form and in a delivery note's row. With the page's script, a delivery note's row offers only the batches of the substance of the item chosen in it, and the new-item form only those of the substance entered, and a batch chosen that is no longer offered is cleared; without the script, every batch stays offered. A substance is chosen among every substance (web-app "Searchable choices"), each offered as its shown name, its article number where it has one, and its key, joined by ` · `, in order of the shown name regardless of case, each option naming its substance's key for the scripts; the choice starts empty unless the form fills it in, so that an untouched required choice is an error at the field, a `?substance=` key no substance has fills in nothing, and the edit of a record shows its substance chosen; the form submits the substance's key, and a key no substance has is an error at the field. A batch recorded from a step starts with the step's first product chosen and may be changed to another product of the step. On the new-item form, the article number and the category make the substance's article when it has none, an empty number giving it none. When the substance has an article, a field left empty leaves the article's value as it is; a category entered replaces the article's; an article number entered gives the article that number when it has none, as the article number form does, and must otherwise be its number, or the form shows an error at it. On the edit form, the category field holds the article's category and saves what it holds, empty included. Invalid input shows the form again with the errors beside their fields and saves nothing. A saved form leads, with a message naming the record, to the page of the delivery note for the forms of notes, to the page of the batch for the new-batch form, and to the page of the item, batch or vessel for every other; a form saved in a dialog leaves the page it was opened from in place instead. On an item's page and in the item list's details, the links to the item's edit form, its filling, its count correction and its consumption, each link `Stornieren` beside a movement on its page, and `Abgabe buchen`, open those forms in a dialog over the page (web-app "Form dialogs"); so does the item list's `Auswahl abgeben` (Item list), which opens the open-delivery form for the ticked items.
+A batch of another substance than the item's is refused at the batch, on the new-item form and in a delivery note's row. With the page's script, a delivery note's row offers only the batches of the substance of the item chosen in it, and the new-item form only those of the substance entered, and a batch chosen that is no longer offered is cleared; without the script, every batch stays offered. A substance is chosen among every substance (web-app "Searchable choices"), each offered as its shown name, its article number where it has one, and its key, joined by ` · `, in order of the shown name regardless of case, each option naming its substance's key for the scripts; the choice starts empty unless the form fills it in, so that an untouched required choice is an error at the field, a `?substance=` key no substance has fills in nothing, and the edit of a record shows its substance chosen; the form submits the substance's key, and a key no substance has is an error at the field. A batch recorded from a step starts with the step's first product chosen and may be changed to another product of the step. On the new-item form, the article number and the category make the substance's article when it has none, an empty number giving it none. When the substance has an article, a field left empty leaves the article's value as it is; a category chosen replaces the article's; an article number entered gives the article that number when it has none, as the article number form does, and must otherwise be its number, or the form shows an error at it. On the edit form, the category field holds the article's category and saves what it holds, empty included. Invalid input shows the form again with the errors beside their fields and saves nothing. A saved form leads, with a message naming the record, to the page of the delivery note for the forms of notes, to the page of the batch for the new-batch form, and to the page of the item, batch or vessel for every other; a form saved in a dialog leaves the page it was opened from in place instead. On an item's page and in the item list's details, the links to the item's edit form, its filling, its count correction and its consumption, each link `Stornieren` beside a movement on its page, and `Abgabe buchen`, open those forms in a dialog over the page (web-app "Form dialogs"); so does the item list's `Auswahl abgeben` (Item list), which opens the open-delivery form for the ticked items.
 
 #### Scenario: New item
 - **WHEN** user `KL` posts an item of the substance `cinnamic-acid`, whose article is `CH-0012`, of 10 µmol with an opening count of 12
@@ -395,8 +395,8 @@ A batch of another substance than the item's is refused at the batch, on the new
 - **THEN** the item exists with 4 containers, and its new article has no article number
 
 #### Scenario: Another size of a numbered article
-- **WHEN** the article of `cinnamic-acid` is `CH-0012` in the category `Säuren`, and a signed-in user posts an item of `cinnamic-acid` of 50 µmol with the article number and the category left empty, then one of 100 µmol with the article number `CH-0099`
-- **THEN** the first item is saved and the article is still `CH-0012` in `Säuren`, and the second form shows an error at the article number and saves nothing
+- **WHEN** the article of `cinnamic-acid` is `CH-0012` in the category `acids`, and a signed-in user posts an item of `cinnamic-acid` of 50 µmol with the article number and the category left empty, then one of 100 µmol with the article number `CH-0099`
+- **THEN** the first item is saved and the article is still `CH-0012` in `acids`, and the second form shows an error at the article number and saves nothing
 
 #### Scenario: Unknown substance
 - **WHEN** a signed-in user posts the new-item form naming the substance `no-such-substance`
@@ -513,7 +513,7 @@ The heat of an item's mean per year, and that of its current year's consumption,
 - **THEN** each heat's text and background have a contrast of at least 4.5:1
 
 ### Requirement: Articles
-The `inventory` package SHALL keep articles, each with a change history: `substance`, a substance of the registry (lab-registry "Substances") and the article's primary key, so that an article is that one substance and a substance has at most one article; `article_number`, the number the article's delivery notes carry, at most 30 characters, unique among articles when given, or none: an article has none until it is first delivered; and `category`, optional, at most 100 characters. An article's name is its substance's name. An article without an article number may be given one once, which is refused when another article has it; from then on the number is fixed, in the views and the admin alike. An article that has items cannot be deleted.
+The `inventory` package SHALL keep articles, each with a change history: `substance`, a substance of the registry (lab-registry "Substances") and the article's primary key, so that an article is that one substance and a substance has at most one article; `article_number`, the number the article's delivery notes carry, at most 30 characters, unique among articles when given, or none: an article has none until it is first delivered; and `category`, optional, a term of the article categories (Article categories). An article's name is its substance's name. An article without an article number may be given one once, which is refused when another article has it; from then on the number is fixed, in the views and the admin alike. An article that has items cannot be deleted.
 
 #### Scenario: Article number entered once
 - **WHEN** a signed-in user gives an article without an article number the number `CH-0021` in its article number form, and then posts that form again with the number `CH-0022`
@@ -861,9 +861,9 @@ All eight inventory lists—`/lab/inventory/end-products/`, `/lab/inventory/inte
 - **AND** the first sets `HX-Push-Url` to `/lab/inventory/intermediates/?location=Regal+1&selected=<resolved>&lot=<resolved>`, dropping `sealed`; the second to `/lab/inventory/intermediates/?location=nowhere` with no `selected`; and the third to `/lab/inventory/chemicals/?sealed=1&selected=<resolved>&lot=<resolved>`, dropping `flask`
 
 #### Scenario: Live filtering, sorting, stock status, and reset on the item list
-- **WHEN** a test client requests `/lab/inventory/end-products/?category=Ester&stock=bogus&sort=stock&dir=desc&q=` with `HX-Request: true`
+- **WHEN** a test client requests `/lab/inventory/end-products/?category=esters&stock=bogus&sort=stock&dir=desc&q=` with `HX-Request: true`
 - **THEN** `#filters`, the `#item-head` sort links, the `#stock-entries` links, and the `#list-summary` reset link carry HTMX live attributes targeting `#item-rows` with `morph:outerHTML` and `hx-sync="#main:replace"`, and `#filters` triggers on a change of its `container` and `compartment` selects
-- **AND** the sort, stock, and Reset links' `hx-select-oob` morph `#filters:morph` without overlapping `#filter-selected` or `#filter-hidden`, and `HX-Push-Url` equals `/lab/inventory/end-products/?category=Ester&sort=stock&dir=desc&selected=<resolved>`
+- **AND** the sort, stock, and Reset links' `hx-select-oob` morph `#filters:morph` without overlapping `#filter-selected` or `#filter-hidden`, and `HX-Push-Url` equals `/lab/inventory/end-products/?category=esters&sort=stock&dir=desc&selected=<resolved>`
 
 #### Scenario: Live filtering on bulk, article, delivery, batch, and vessel lists
 - **WHEN** a test client requests `/lab/inventory/end-products/bulk/?flask=1&source=bogus&q=+CH+`, `/lab/inventory/deliveries/?q=+LS+&item=abc`, `/lab/inventory/batches/?q=+B-1+&sort=bogus`, `/lab/inventory/vessels/?kind=bogus&empty=1&sort=amount`, and `/lab/inventory/end-products/articles/?q=+zimt+&category=&unnumbered=1` with `HX-Request: true`
@@ -872,12 +872,12 @@ All eight inventory lists—`/lab/inventory/end-products/`, `/lab/inventory/inte
 
 #### Scenario: Inventory details endpoints replace the list URL
 - **WHEN** a test client requests these with `HX-Request: true`:
-  - `/lab/inventory/items/<id>/detail/` with `HX-Current-URL: http://testserver/lab/inventory/end-products/?category=Ester&selected=999`;
+  - `/lab/inventory/items/<id>/detail/` with `HX-Current-URL: http://testserver/lab/inventory/end-products/?category=esters&selected=999`;
   - `/lab/inventory/intermediates/<key>/?location=Regal+1`;
   - `/lab/inventory/items/<id>/detail/` with a foreign-host `HX-Current-URL`;
   - `/lab/inventory/batches/<id>/detail/` with `HX-Current-URL: http://testserver/lab/inventory/batches/?q=KL&sort=yield`;
   - `/lab/inventory/end-products/articles/<key>/` with `HX-Current-URL: http://testserver/lab/inventory/end-products/articles/?unnumbered=1&selected=nope`
-- **THEN** the first sets `HX-Replace-Url` to `/lab/inventory/end-products/?category=Ester&selected=<id>`, the second to `/lab/inventory/intermediates/?location=Regal+1&selected=<key>&lot=<first>`, the third to `/lab/inventory/end-products/?selected=<id>`, the fourth to `/lab/inventory/batches/?q=KL&sort=yield&selected=<id>`, and the fifth to `/lab/inventory/end-products/articles/?unnumbered=1&selected=<key>`
+- **THEN** the first sets `HX-Replace-Url` to `/lab/inventory/end-products/?category=esters&selected=<id>`, the second to `/lab/inventory/intermediates/?location=Regal+1&selected=<key>&lot=<first>`, the third to `/lab/inventory/end-products/?selected=<id>`, the fourth to `/lab/inventory/batches/?q=KL&sort=yield&selected=<id>`, and the fifth to `/lab/inventory/end-products/articles/?unnumbered=1&selected=<key>`
 - **AND** all five return only `#item-detail`
 
 ### Requirement: Batch details
@@ -1020,11 +1020,11 @@ The page's back link (web-app "Back links") leads to the article list with the a
 ### Requirement: Article list
 `/lab/inventory/end-products/articles/` SHALL list every article, with the columns `Artikelnr.`, `Name`, `Kategorie`, `Eingeführt` and `Erste Lieferung` (`Article no.`, `Name`, `Category`, `Introduced`, `First delivery`): the article number, empty for an article without one; the article's name, linking to the article's page (Article page); its category, `–` when it has none; the day it was introduced, `–` when it has none; and the day of its first delivery, `–` when it has none. The first delivery is the earliest of the deliveries and lines of historical notes of its items that count as consumption (Consumption): a delivery that is neither reversed nor for own use, dated the day it was made whether a delivery note names it or not, or a line of a historical note that is not reversed, dated by its note. The day it was introduced is the earliest of the `stocked_on` of its items (Items) and its first delivery. Its default order is by `Artikelnr.` ascending: by article number, articles without one last, then by name regardless of case; every column sorts (web-app "Main lists").
 
-GET parameters select the articles listed and keep their values: `q` those in whose article number, or in whose substance's key, name or German name, the text is found regardless of case; `category` those of that category, the page offering each category in use; and `unnumbered=1` (`Ohne Artikelnr.`, `Without article no.`) those without an article number. The list shows its articles in the views `Tabelle` and `Details`, remembered in the cookie `article-list-view`, with one article selected by `selected=<key>`, the key of its substance. The details view shows, with the table, the selected article under its heading (Article page), with a link to the article's page and its parts `Artikeldaten` (`Article data`), `Gebinde`, `Prognose`, `Bulk` and `Aufgaben` as the article's page shows them, its change history left to the page. Its details endpoint is `/lab/inventory/end-products/articles/<key>/`; a key that names no article answers 404. A signed-in user sees the link `Neues Gebinde` (`New item`) to the new-item form, and, in the details of an article without an article number, `Artikelnr. eintragen` (`Enter article number`), which opens the article number form (Inventory forms) in a dialog over the list (web-app "Form dialogs"). The list needs no sign-in.
+GET parameters select the articles listed and keep their values: `q` those in whose article number, category's label or German label, or in whose substance's key, name or German name, the text is found regardless of case; `category` those of the article category with that key, the page offering each category in use; and `unnumbered=1` (`Ohne Artikelnr.`, `Without article no.`) those without an article number. The list shows its articles in the views `Tabelle` and `Details`, remembered in the cookie `article-list-view`, with one article selected by `selected=<key>`, the key of its substance. The details view shows, with the table, the selected article under its heading (Article page), with a link to the article's page and its parts `Artikeldaten` (`Article data`), `Gebinde`, `Prognose`, `Bulk` and `Aufgaben` as the article's page shows them, its change history left to the page. Its details endpoint is `/lab/inventory/end-products/articles/<key>/`; a key that names no article answers 404. A signed-in user sees the link `Neues Gebinde` (`New item`) to the new-item form, and, in the details of an article without an article number, `Artikelnr. eintragen` (`Enter article number`), which opens the article number form (Inventory forms) in a dialog over the list (web-app "Form dialogs"). The list needs no sign-in.
 
 #### Scenario: Articles and their dates
-- **WHEN** the article `CH-0012` of `cinnamic-acid`, German name `(E)-Zimtsäure`, of the category `Ester`, has an item A with the `stocked_on` 2021-01-10, delivered on a note of 2021-02-03, and an item B with the `stocked_on` 2026-11-04, delivered on a historical note of 2019-06-01; the article of `new-compound-9` `Neuverbindung 9` has no number, no category, one item without `stocked_on` and no delivery; and a test client requests the article list
-- **THEN** it lists `CH-0012` first, with `(E)-Zimtsäure`, `Ester`, `01.06.2019` as introduced and `01.06.2019` as first delivery, and then `Neuverbindung 9` with an empty `Artikelnr.` and `–` for its category and both days, its name linking to `/lab/inventory/articles/new-compound-9/`
+- **WHEN** the article `CH-0012` of `cinnamic-acid`, German name `(E)-Zimtsäure`, of the category `esters` labelled `Esters` and `Ester`, has an item A with the `stocked_on` 2021-01-10, delivered on a note of 2021-02-03, and an item B with the `stocked_on` 2026-11-04, delivered on a historical note of 2019-06-01; the article of `new-compound-9` `Neuverbindung 9` has no number, no category, one item without `stocked_on` and no delivery; and a test client requests the article list on a German site, then with `q=esters`
+- **THEN** it lists `CH-0012` first, with `(E)-Zimtsäure`, `Ester`, `01.06.2019` as introduced and `01.06.2019` as first delivery, and then `Neuverbindung 9` with an empty `Artikelnr.` and `–` for its category and both days, its name linking to `/lab/inventory/articles/new-compound-9/`; the second list holds `CH-0012` alone
 
 #### Scenario: Deliveries that do not count
 - **WHEN** an article's item has a historical note of 2026-01-05 that is reversed, a delivery on a note of 2026-02-01 that is reversed, a delivery for own use of 2026-03-01, an open delivery of 2026-04-02 later collected on a note of 2026-04-10, and the `stocked_on` 2026-05-01
@@ -1037,4 +1037,23 @@ GET parameters select the articles listed and keep their values: `q` those in wh
 #### Scenario: Details of an article
 - **WHEN** a signed-in user requests the article list with `selected=new-compound-9`, the article of `Neuverbindung 9` having no number and one item of 10 mg
 - **THEN** the details are headed `Neuverbindung 9`, link to `/lab/inventory/articles/new-compound-9/`, list the item of 10 mg under `Gebinde`, and offer `Artikelnr. eintragen` opening `/lab/inventory/articles/new-compound-9/number/` in a dialog; a visitor's details offer no `Artikelnr. eintragen`
+
+### Requirement: Article categories
+The `inventory` package SHALL keep the article categories (`Artikelkategorien`, `Article categories`), a flat vocabulary whose terms follow the rules of a term of lab-registry "Vocabularies": `key`, `label` and `label_de`, shown as `label_de` on a German site when it has one, else `label`, each term with a change history. An article names at most one category; an article's change history shows a category by its shown label as the category now has it, and a category since deleted as `–`; a category that an article names cannot be deleted. The categories are not part of the registry's snapshot, and saving one takes no lock of the snapshot's (collection-import). The demo data set writes its categories as terms, each with an English and a German label.
+
+#### Scenario: A category named by an article
+- **WHEN** the article of `cinnamic-acid` names the category `esters`, labelled `Esters` and `Ester`, the article of `aspirin` names `acids`, and a staff user allowed to delete categories requests on a German page the item list and the article's page, then the item list with `?category=esters`, and then deletes `esters` in the admin
+- **THEN** both pages show the category as `Ester`, the filtered list holds the items of `cinnamic-acid` and none of `aspirin`, and the admin refuses the deletion naming the article of `cinnamic-acid` as protecting it
+
+#### Scenario: A category in the change history
+- **WHEN** the article of `cinnamic-acid` changes from the category `esters` to `acids`, then `esters` is relabelled `Ester (alt)` in German, and the article's page is requested on a German site, then `esters` is deleted and the page requested again
+- **THEN** the first page's history shows the change from `Ester (alt)` to `Säuren`, the second's from `–` to `Säuren`
+
+#### Scenario: Categories offered on the new-item form
+- **WHEN** the categories `esters` and `acids` exist and a signed-in user requests the new-item form
+- **THEN** its category is a searchable choice offering both by their shown labels, with an empty option, and a post naming `no-such-category` shows an error at the category
+
+#### Scenario: Category chosen and cleared on the edit form
+- **WHEN** the article of `cinnamic-acid` in `acids` has items of 50 µmol and 100 µmol, and a signed-in user requests the edit form of the 50 µmol item, posts it with the category `esters`, and then posts the 100 µmol item's edit form with the category empty
+- **THEN** the form offers the category as a searchable choice with `acids` chosen, after the first post both items show `Ester`, and after the second neither shows a category
 

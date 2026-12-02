@@ -18,7 +18,8 @@ from orgsyndb_web.schema_diagram import Column, LayoutError, Link, Table
 APP_TABLES = {
     "accounts_user", "registry_substance", "registry_substanceclass",
     "vocabulary_chemicalclass", "vocabulary_group", "vocabulary_project",
-    "vocabulary_reactiontype", "inventory_article", "inventory_item",
+    "vocabulary_reactiontype", "inventory_articlecategory",
+    "inventory_article", "inventory_item",
     "inventory_movement", "inventory_deliverynote", "inventory_deliveryline",
     "inventory_batchstock", "inventory_batch", "inventory_vessel",
     "inventory_vesselmovement",
@@ -355,6 +356,8 @@ class CollectionTests(unittest.TestCase):
                  for h in self.schema.history_tables}
         wanted = {
             ("inventory_historicalitem", "inventory_item", ("quantity",)),
+            ("inventory_historicalarticlecategory",
+             "inventory_articlecategory", ()),
             ("inventory_historicalarticle", "inventory_article", ()),
             ("inventory_historicaldeliverynote", "inventory_deliverynote",
              ()),

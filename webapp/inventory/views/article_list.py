@@ -33,11 +33,15 @@ class ArticleRow:
 
     def searched(self) -> str:
         """The text the list's search looks in, folded for a comparison
-        regardless of case: the article number and the substance's key,
-        name and German name."""
+        regardless of case: the article number, the category's labels,
+        and the substance's key, name and German name."""
         substance = self.article.substance
-        return "\n".join([self.article.article_number or "", substance.key,
-                          substance.name, substance.name_de]).casefold()
+        cat = self.article.category
+        return "\n".join([self.article.article_number or "",
+                          cat.label if cat else "",
+                          cat.label_de if cat else "",
+                          substance.key, substance.name,
+                          substance.name_de]).casefold()
 
 
 ARTICLE_COLUMNS: tuple[SortColumn, ...] = (
@@ -46,7 +50,9 @@ ARTICLE_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("name", gettext_lazy("Name"),
                lambda row: sort_value(row.article.substance.shown_name)),
     SortColumn("category", gettext_lazy("Category"),
-               lambda row: sort_value(row.article.category)),
+               lambda row: sort_value(
+                   row.article.category.shown_label if row.article.category
+                   else "")),
     SortColumn("introduced", gettext_lazy("Introduced"),
                lambda row: sort_value(row.introduced)),
     SortColumn("first_delivery", gettext_lazy("First delivery"),
@@ -75,7 +81,7 @@ def article_rows() -> list[ArticleRow]:
             first[article_id] = min(delivery.day,
                                     first.get(article_id, delivery.day))
     articles = sorted(
-        Article.objects.select_related("substance"),
+        Article.objects.select_related("substance", "category"),
         key=lambda article: (
             article.article_number is None, article.article_number or "",
             article.substance.shown_name.casefold()))
@@ -101,13 +107,16 @@ def article_list(request: HttpRequest) -> HttpResponse:
     unnumbered = request.GET.get("unnumbered") == "1"
     order = Order.from_query(request.GET, ARTICLE_COLUMNS, "number")
     everything = article_rows()
-    categories = sorted({row.article.category for row in everything
-                         if row.article.category}, key=natural)
+    categories = sorted(
+        {row.article.category for row in everything
+         if row.article.category is not None},
+        key=lambda cat: (natural(cat.shown_label), cat.key))
     words = q.casefold()
     rows = order.ordered([
         row for row in everything
         if (not words or words in row.searched())
-        and (not category or row.article.category == category)
+        and (not category or (row.article.category is not None
+                              and row.article.category.key == category))
         and (not unnumbered or row.article.article_number is None)])
     chosen, selected = pick_selected(
         rows, request.GET.get("selected", ""),
@@ -149,8 +158,9 @@ def article_detail(request: HttpRequest, key: str) -> HttpResponse:
     the article of the substance KEY alone, and any other request with a
     redirect to the list with ``selected`` naming the key. Answer 404
     for a key that names no article."""
-    article = get_object_or_404(Article.objects.select_related("substance"),
-                                substance__key=key)
+    article = get_object_or_404(
+        Article.objects.select_related("substance", "category"),
+        substance__key=key)
     return htmx_detail_or_redirect(
         request, ARTICLES, article.substance.key,
         "inventory/article_list.html#detail", lambda: {

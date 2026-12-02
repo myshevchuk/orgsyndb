@@ -4,7 +4,7 @@
 {% block main %}
 <div id="article-refresh" class="record-refresh" data-refresh>
 {% translate "End products" as back %}<c-record-band back_url="/lab/inventory/end-products/articles/" :back_text="back" :back_key="article.substance.key" :heading="article.heading">
-{% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category }}</span></c-slot>{% endif %}
+{% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category.shown_label }}</span></c-slot>{% endif %}
 {% if user.is_authenticated and not article.article_number %}<div class="lab-actions"><a class="lab-button lab-button--primary" href="/lab/inventory/articles/{{ article.substance.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a></div>{% endif %}
 </c-record-band>
 <div class="record-body">

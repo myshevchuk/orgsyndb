@@ -2631,15 +2631,16 @@ at the origin. It reads without strict valence checks and draws in black
 on white. Formula, molar mass and SMILES are not computed from the
 molfile. In the admin, staff edit the molfile as text.
 
-The **Master data** (**Stammdaten**) group of the menu opens four
+The **Master data** (**Stammdaten**) group of the menu opens five
 **vocabularies**, lists of terms you can reuse: **Chemical classes**,
-**Inventory groups**, **Projects** and **Reaction types** (**Stoffklassen**,
-**Bestandsgruppen**, **Projekte** and **Reaktionstypen**). The first three
-allow a term to sit under a parent; reaction types are a flat list. Each
-page shows keys, labels in both languages, parents where applicable and
-how many records use each term: substances for chemical classes and
-inventory groups, and the collection's procedures, withdrawn ones
-included, for projects and reaction types. Parents appear before their
+**Inventory groups**, **Projects**, **Reaction types** and **Article
+categories** (**Stoffklassen**, **Bestandsgruppen**, **Projekte**,
+**Reaktionstypen** and **Artikelkategorien**). The first three allow a
+term to sit under a parent; the other two are flat lists. Each page shows
+keys, labels in both languages, parents where applicable and how many
+records use each term: substances for chemical classes and inventory
+groups, the collection's procedures, withdrawn ones included, for
+projects and reaction types, and articles for article categories. Parents appear before their
 children, with siblings ordered by key.
 
 To add a missing inventory group or class before creating a substance,
@@ -2877,9 +2878,10 @@ No two items of one article may share size and unit, even without an
 article number. The article, size and unit cannot change after creation.
 
 If the substance has no article, the form creates it with the optional
-article number and category you enter. If it already has an article,
-leave those fields empty to keep its values. A category you enter
-replaces the category for every size. An article number you enter gives
+article number and category you enter; you pick the category from the
+article categories. If it already has an article, leave those fields
+empty to keep its values. A category you pick replaces the category for
+every size. An article number you enter gives
 the article one if it has none; otherwise it must match the existing
 number. The number is unique among articles and is printed on delivery
 notes.

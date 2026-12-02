@@ -18,7 +18,7 @@ from django.db import connection, transaction
 from django.db.models.signals import post_save
 from django.test import TestCase, TransactionTestCase, override_settings
 
-from . import (load_demo_registry, make_article, make_class,
+from . import (load_demo_registry, make_article, make_category, make_class,
                make_demo_accounts, make_demo_notebooks, make_group,
                make_substance, make_user, page)
 from .collection_support import (TOKEN, demo_collection, ids_of,
@@ -307,12 +307,13 @@ class ModelWritesTests(LockCase):
     def test_an_article(self) -> None:
         from inventory.models import Article
         substance = make_substance("stocked", "Stocked")
+        solvents = make_category("solvents", "Solvents")
         with self.recording() as calls:
             article = Article.objects.create(substance=substance,
                                              article_number="CH-0031")
         self.assertLocked(calls)
         with self.recording() as calls:
-            article.category = "solvents"
+            article.category = solvents
             article.save()
         self.assertLocked(calls)
         with self.recording() as calls:

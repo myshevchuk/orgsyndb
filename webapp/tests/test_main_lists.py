@@ -15,8 +15,8 @@ from urllib.parse import quote, urlsplit
 
 from django.contrib.auth import get_user_model
 
-from . import (Element, make_batch, make_task, make_vessel, page, past,
-               substance_for)
+from . import (Element, make_batch, make_category, make_task, make_vessel,
+               page, past, substance_for)
 from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase
@@ -1279,7 +1279,8 @@ class SortingScenarioTests(InventoryCase):
     def test_the_canonical_address_omits_the_default_order(self) -> None:
         """Scenario: The canonical address omits the default order."""
         self.make_batches()
-        self.item("CH-0012", category="Ester")
+        self.item("CH-0012", category=make_category("esters", "Esters",
+                                                    label_de="Ester"))
         found = {}
         for query in ("?sort=date&dir=desc", "?sort=yield"):
             response = self.client.get(self.BATCHES + query, **HTMX)

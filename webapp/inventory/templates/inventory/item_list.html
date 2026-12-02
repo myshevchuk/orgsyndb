@@ -11,7 +11,7 @@
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
 <option value=""{% if not filters.category %} selected{% endif %}>{% translate "All categories" %}</option>
-{% for category in categories %}<option value="{{ category }}"{% if category == filters.category %} selected{% endif %}>{{ category }}</option>
+{% for category in categories %}<option value="{{ category.key }}"{% if category.key == filters.category %} selected{% endif %}>{{ category.shown_label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-select id="filter-container" name="container" :label="container_label" data-refresh>
 <option value=""{% if not filters.container %} selected{% endif %}>{% translate "All" %}</option>
@@ -53,7 +53,7 @@
 <c-slot name="second">{% partialdef detail inline %}{% if chosen %}{% with item=chosen.item figures=chosen.figures statistics=chosen.statistics bulk=chosen.bulk %}{% translate "not recorded" as missing %}{% translate "Open item page" as open_page %}{% translate "Stock and location" as stock_title %}{% translate "Consumption" as consumption_title %}{% translate "Bulk" as bulk_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ item.pk }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="item.name" href="/lab/inventory/items/{{ item.pk }}/" :page_label="open_page">
 {% if item|new_on:today %}<c-slot name="title_extra"><sup class="mark-new">{% translate "new" context "item" %}</sup></c-slot>{% endif %}
-<c-slot name="meta">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}{% if item.category %} · {{ item.category }}{% endif %}{% if item.status != "active" %} · {{ item.get_status_display }}{% endif %}</c-slot>
+<c-slot name="meta">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}{% if item.category %} · {{ item.category.shown_label }}{% endif %}{% if item.status != "active" %} · {{ item.get_status_display }}{% endif %}</c-slot>
 {% if user.is_authenticated %}{% if item.article_number %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/deliveries/new/?item={{ item.pk }}" data-dialog>{% translate "Book delivery" %}</a></c-slot>{% endif %}
 <c-slot name="menu"><a href="/lab/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>
 <a href="/lab/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>
@@ -107,7 +107,7 @@
 <p class="lab-table-note">{% blocktranslate trimmed %}<strong>Stock:</strong> colours and meanings in the filter “Stock status”.{% endblocktranslate %} <strong>{% translate "Consumption" %}:</strong> <span class="heat-scale">{% translate "little" context "consumption" %}{% for name in heats %} <span class="heat-swatch {{ name }}" aria-hidden="true"></span>{% endfor %} {% translate "much" context "consumption" %}</span>. {% blocktranslate trimmed %}<strong>Details</strong> shows the chosen item's details with the table.{% endblocktranslate %}</p>
 {% partialdef cell %}{% with item=row.item figures=row.figures %}{% if column.key == "number" %}<td class="{{ column.classes }}">{% if item.article_number %}{% if user.is_authenticated %}<input type="checkbox" name="item" value="{{ item.pk }}" form="pick" aria-label="{% blocktranslate %}Select {{ item }}{% endblocktranslate %}"> {% endif %}<a href="/lab/inventory/items/{{ item.pk }}/">{{ item.article_number }}</a>{% endif %}</td>
 {% elif column.key == "name" %}<td class="{{ column.classes }}" title="{{ item.name }}">{% article item.substance %}{% if item|new_on:today %}<sup class="mark-new">{% translate "new" context "item" %}</sup>{% endif %}</td>
-{% elif column.key == "category" %}<td class="{{ column.classes }}">{{ item.category }}</td>
+{% elif column.key == "category" %}<td class="{{ column.classes }}">{% if item.category %}{{ item.category.shown_label }}{% endif %}</td>
 {% elif column.key == "container" %}<td class="{{ column.classes }}">{{ item.container }}</td>
 {% elif column.key == "stock" %}<td class="{{ column.classes }} stock level-{{ figures.level }}" title="{{ figures.level|level_label }}">{{ item.quantity }}<span class="visually-hidden"> {{ figures.level|level_label }}</span></td>
 {% elif column.key == "mean_year" %}<td class="{{ column.classes }}{% if row.heat_mean %} {{ row.heat_mean }}{% endif %}">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% endif %}</td>

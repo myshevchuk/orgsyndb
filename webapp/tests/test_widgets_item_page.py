@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from . import Element, page
+from . import Element, make_category, page
 from .collection_support import accept
 from .inventory_support import (LEVELS, TODAY, has_amount, has_number,
                                 item_url, set_shares, vessel_url)
@@ -83,7 +83,9 @@ class WidgetTests(ItemPageCase):
 
     def test_the_item_data_widget_holds_the_data_and_the_note(
             self) -> None:
-        item = self.item("CH-0012", category="Endprodukt",
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
+        item = self.item("CH-0012", category=end,
                          note="Zeile eins", compartment="2", box="7")
         found = item_widget(self.show(item))
         keys = kv(found)

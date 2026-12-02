@@ -201,7 +201,7 @@ The data set SHALL be written as a sequence of changes, each made at its own mom
 - **THEN** every `booked_at`, `created_at`, `entered_at` and change-history time lies from `O` to `D`, and every movement's date and task's start and end lies on or before `D`
 
 ### Requirement: Language of the demo texts
-The data set's free texts, categories, notes, recipients and locations, SHALL be written in the language of the latest accepted import the database holds before the command deletes anything, German when it holds none. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
+The data set's free texts, notes, recipients and locations, SHALL be written in the language of the latest accepted import the database holds before the command deletes anything, German when it holds none. Its article categories (end-product-inventory "Article categories") are records with the same keys and both labels whatever the language, and `--replace` removes every category before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
 
 #### Scenario: English collection
 - **WHEN** an import of language `en` was accepted and the data set is written with `--replace`
@@ -210,6 +210,10 @@ The data set's free texts, categories, notes, recipients and locations, SHALL be
 #### Scenario: Same records whatever the language
 - **WHEN** the data set is written as of one day, once over an accepted import of language `en` and once on an empty database
 - **THEN** both databases hold the same items by article number, size, unit and quantity, the same movements by kind, count and date, the same batches by number, the same vessels by batch and amount, and the same tasks by number, substance and dates
+
+#### Scenario: Categories in both languages
+- **WHEN** the data set is written as of one day, once with `--replace` over a demo database whose latest accepted import is of language `en` and which holds an extra unused category `obsolete`, and once on an empty database
+- **THEN** both databases hold the same categories, each with an English and a German label, and neither holds `obsolete`
 
 ### Requirement: Demo notebooks
 The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, and `webapp/demo/registry.json` SHALL list them as the snapshot does. The data set's import gives the procedures the entries their `notebook` names (collection-import "Applying an import"), and the done first step of the running task of `SEQ-0002` names the entry `CE-3/2`.

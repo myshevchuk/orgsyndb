@@ -8,7 +8,7 @@ from decimal import Decimal
 from inventory.bookings import (book_note, correct, correct_vessel, reverse,
                                 reverse_historical, transfer, withdraw)
 
-from . import make_batch, make_task, make_vessel, page, past
+from . import make_batch, make_category, make_task, make_vessel, page, past
 from .collection_support import accept
 from .inventory_support import (MICRO, InventoryCase, batch_url,
                                 delivery_line, has_amount, has_number,
@@ -33,8 +33,10 @@ class PageCase(InventoryCase):
 class ItemHeadTests(PageCase):
 
     def test_the_heading_and_the_record(self) -> None:
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
         item = self.item("CH-0012", name="Zimtsäure", size="2.5",
-                         unit="mg", quantity=7, category="Endprodukt",
+                         unit="mg", quantity=7, category=end,
                          note="Zeile eins")
         root = self.show(item_url(item))
         heading = root.find("h1").text()

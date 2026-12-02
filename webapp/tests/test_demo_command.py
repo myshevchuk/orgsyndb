@@ -6,8 +6,8 @@ import pytest
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
-from . import (BERLIN, frozen, make_group, make_substance, make_task,
-               make_user)
+from . import (BERLIN, frozen, make_category, make_group, make_substance,
+               make_task, make_user)
 from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
                                  TOKEN, copy_procedure,
                                  demo_collection, ids_of, import_collection,
@@ -92,6 +92,22 @@ class RecordsPresentTests(TestCase):
         with frozen(noon(DAY)), self.assertRaises(CommandError) as caught:
             run()
         self.assertIn("--replace", str(caught.exception))
+        self.assertEqual(lab_records(), before)
+        self.assertEqual(demo_marks(), 0)
+
+    def test_an_article_category_alone_is_a_lab_record(self) -> None:
+        make_category("existing", "Existing").history.all().delete()
+        before = lab_records()
+        self.assertEqual(before["terms"], 1)
+        for args in ((), ("--replace",)):
+            with self.subTest(args=args), frozen(noon(DAY)), \
+                    self.assertRaises(CommandError) as caught:
+                run(*args)
+            if not args:
+                self.assertIn("--replace", str(caught.exception))
+            self.assertEqual(lab_records(), before)
+        with frozen(noon(DAY)):
+            run("--if-empty")
         self.assertEqual(lab_records(), before)
         self.assertEqual(demo_marks(), 0)
 
@@ -242,6 +258,7 @@ class ReplaceTests(TestCase):
     def test_replace_a_demo_database(self) -> None:
         """Scenario: Replace a demo database."""
         from django.contrib.auth import get_user_model
+        from inventory.models import ArticleCategory
         from registry.models import Substance
         from tasks.models import Task
         from vocabulary.models import Group
@@ -250,11 +267,14 @@ class ReplaceTests(TestCase):
         make_task(kl, substance="CH-0012", note="added after seeding")
         make_substance("stray-substance")
         make_group("stray-group")
+        make_category("obsolete", "Obsolete")
         with frozen(noon(DAY)):
             run("--replace")
         self.assertFalse(Substance.objects.filter(
             key="stray-substance").exists())
         self.assertFalse(Group.objects.filter(key="stray-group").exists())
+        self.assertFalse(ArticleCategory.objects.filter(
+            key="obsolete").exists())
         self.assertEqual(Substance.objects.count(),
                          len(demo_registry()["substances"]))
         users = get_user_model().objects

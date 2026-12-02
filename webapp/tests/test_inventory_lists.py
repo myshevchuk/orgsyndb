@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from inventory.bookings import book_note, reverse, reverse_historical
 
-from . import field_value, frozen, make_substance, page, table
+from . import (field_value, frozen, make_category, make_substance, page,
+               table)
 from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
@@ -76,8 +77,10 @@ class ItemColumnTests(ListCase):
         self.assertEqual(table(self.listing())[0], COLUMNS_EN)
 
     def test_a_row(self) -> None:
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
         item = self.means_item("CH-0012", name="Zimtsäure",
-                               category="Endprodukt", note="Notiz")
+                               category=end, note="Notiz")
         row = self.rows()[0]
         link = row["Artikelnr."].find("a")
         self.assertEqual(link.text(), "CH-0012")
@@ -249,21 +252,26 @@ class ItemFilterTests(ListCase):
         self.assertEqual(len(self.articles()), 6)
 
     def test_category_filter(self) -> None:
-        self.item("K-1", category="Endprodukt")
-        self.item("K-2", category="Zwischenstufe")
-        self.item("K-3", category="Endprodukt")
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
+        inter = make_category("intermediates", "Intermediates",
+                              label_de="Zwischenstufe")
+        self.item("K-1", category=end)
+        self.item("K-2", category=inter)
+        self.item("K-3", category=end)
         self.item("K-4")
-        self.assertEqual(self.articles("?category=Endprodukt"),
+        self.assertEqual(self.articles("?category=end-products"),
                          ["K-1", "K-3"])
-        self.assertEqual(self.articles("?category=Zwischenstufe"), ["K-2"])
+        self.assertEqual(self.articles("?category=intermediates"), ["K-2"])
 
     def test_text_filter(self) -> None:
+        green = make_category("green", "Green", label_de="Grün")
         self.item("AB-1", name="Probe Eins")
-        self.item("AB-2", name="Beta", category="Grün")
+        self.item("AB-2", name="Beta", category=green)
         self.item("AB-3", name="Gamma", note="Hinweis Xyz")
         self.item("CH-0012")
         cases = {"ab-1": ["AB-1"], "BETA": ["AB-2"], "grün": ["AB-2"],
-                 "GRÜN": ["AB-2"], "xyz": ["AB-3"],
+                 "GRÜN": ["AB-2"], "green": ["AB-2"], "xyz": ["AB-3"],
                  "(e)-zimts": ["CH-0012"], "cinnamic-acid": ["CH-0012"],
                  "probe": ["AB-1"], "nichts": []}
         for text, want in cases.items():
@@ -271,19 +279,24 @@ class ItemFilterTests(ListCase):
                 self.assertEqual(self.articles(f"?q={quote(text)}"), want)
 
     def test_filters_combine(self) -> None:
+        end = make_category("end-products", "End products",
+                            label_de="Endprodukt")
+        inter = make_category("intermediates", "Intermediates",
+                              label_de="Zwischenstufe")
         self.with_mean_quarter(
-            self.item("F-1", quantity=0, category="Endprodukt"), 4)
+            self.item("F-1", quantity=0, category=end), 4)
         self.with_mean_quarter(
-            self.item("F-2", quantity=0, category="Zwischenstufe"), 4)
+            self.item("F-2", quantity=0, category=inter), 4)
         self.with_mean_quarter(
-            self.item("F-3", quantity=8, category="Endprodukt"), 4)
+            self.item("F-3", quantity=8, category=end), 4)
         self.assertEqual(
-            self.articles("?category=Endprodukt&stock=out&q=f-"), ["F-1"])
+            self.articles("?category=end-products&stock=out&q=f-"), ["F-1"])
 
     def test_filters_keep_their_values_in_the_form(self) -> None:
-        self.item("G-1", category="Grün")
-        root = self.listing(f"?category={quote("Grün")}&stock=low&q=g-")
-        self.assertEqual(field_value(root, "category"), "Grün")
+        green = make_category("green", "Green", label_de="Grün")
+        self.item("G-1", category=green)
+        root = self.listing("?category=green&stock=low&q=g-")
+        self.assertEqual(field_value(root, "category"), "green")
         self.assertEqual(field_value(root, "stock"), "low")
         self.assertEqual(field_value(root, "q"), "g-")
 
@@ -305,9 +318,10 @@ class ItemListFurnishingTests(ListCase):
         self.assertEqual(self.summary(self.listing()), "7 von 7 Gebinden")
 
     def test_the_count_follows_the_filter(self) -> None:
+        one = make_category("one", "One", label_de="Eins")
         for number in range(7):
-            self.item(f"C-{number}", category="Eins" if number < 3 else "")
-        self.assertEqual(self.summary(self.listing("?category=Eins")),
+            self.item(f"C-{number}", category=one if number < 3 else None)
+        self.assertEqual(self.summary(self.listing("?category=one")),
                          "3 von 7 Gebinden")
 
     def test_one_item(self) -> None:

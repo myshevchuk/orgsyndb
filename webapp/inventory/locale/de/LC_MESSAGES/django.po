@@ -1255,3 +1255,9 @@ msgstr "Lieferscheindaten"
 
 msgid "Article %(article)s saved."
 msgstr "Artikel %(article)s gespeichert."
+
+msgid "article category"
+msgstr "Artikelkategorie"
+
+msgid "article categories"
+msgstr "Artikelkategorien"

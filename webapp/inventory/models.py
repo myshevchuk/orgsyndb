@@ -21,6 +21,7 @@ from django.utils.translation import pgettext_lazy
 
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
+from vocabulary.models import BaseTerm
 
 class Unit(models.TextChoices):
     MG = "mg", "mg"
@@ -70,6 +71,16 @@ def not_in_future(day: date | None) -> None:
         raise ValidationError(_("The date may not lie in the future."))
 
 
+class ArticleCategory(BaseTerm):
+    """A category of articles, such as esters or carboxylic acids."""
+
+    history = RecordedHistory()
+
+    class Meta(BaseTerm.Meta):
+        verbose_name = _("article category")
+        verbose_name_plural = _("article categories")
+
+
 class Article(LockedWrites, models.Model):
     """An article: one substance of the registry as the lab delivers it,
     in one or more container sizes, its items.
@@ -89,7 +100,9 @@ class Article(LockedWrites, models.Model):
         primary_key=True, on_delete=models.PROTECT, related_name="article")
     article_number = models.CharField(_("Article no."), max_length=30,
                                       unique=True, null=True, blank=True)
-    category = models.CharField(_("Category"), max_length=100, blank=True)
+    category = models.ForeignKey(
+        ArticleCategory, verbose_name=_("Category"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="articles")
 
     history = RecordedHistory()
 
@@ -121,8 +134,8 @@ class ItemQuerySet(models.QuerySet["Item"]):
     """Reusable filters and joins for ``Item`` queries."""
 
     def with_substance(self) -> "ItemQuerySet":
-        """Join each item's article and substance."""
-        return self.select_related("article__substance")
+        """Join each item's article, category and substance."""
+        return self.select_related("article__substance", "article__category")
 
     def numbered(self) -> "ItemQuerySet":
         """Keep items whose article has an article number."""
@@ -194,8 +207,8 @@ class Item(models.Model):
         return self.article.substance.shown_name
 
     @property
-    def category(self) -> str:
-        """The category of the item's article."""
+    def category(self) -> ArticleCategory | None:
+        """The category of the item's article, or None."""
         return self.article.category
 
     @property
