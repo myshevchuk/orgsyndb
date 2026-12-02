@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import partial
 from typing import Any
 from urllib.parse import urlencode
 
@@ -20,11 +21,15 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.chart import chart, quarters_shown
-from inventory.figures import (Bulk, Consumption, ConsumptionBatch, bulk,
-                               consumption, containers_from, molar_mass,
-                               proposed_amount, vessels_by_substance)
+from inventory.figures import (Bulk, Consumption, ConsumptionBatch,
+                               PreviewLine, bulk, consumption,
+                               containers_from, fill_preview,
+                               item_correction_preview, item_stock_states,
+                               molar_mass, proposed_amount,
+                               vessels_by_substance)
 from inventory.forms import (ConsumptionForm, CorrectionForm, FillForm,
-                             ItemEditForm, ItemForm, ReversalForm)
+                             ItemEditForm, ItemForm, ReversalForm,
+                             preview_clean)
 from inventory.history import history_entries
 from inventory.models import (FACTOR, LEVEL_ORDER, ArticleCategory, Item,
                               Level, Movement, Vessel, plain)
@@ -644,10 +649,44 @@ def proposed(request: HttpRequest, form: FillForm, item: Item) -> FillForm:
     return again
 
 
-def fill_context(item: Item) -> dict[str, Any]:
-    """Return the context of the filling form of ITEM."""
+PREVIEW_TEMPLATE = "inventory/booking_preview.html"
+
+
+def _fill_preview_lines(item: Item, form: FillForm) -> list[PreviewLine]:
+    """Return the booking preview lines for FORM on ITEM."""
+    cleaned, errors = preview_clean(form, item=item)
+    stock = item_stock_states([item], timezone.localdate())[item.pk]
+    return fill_preview(
+        item,
+        stock,
+        count=cleaned.get("count") if "count" not in errors else None,
+        vessel=cleaned.get("vessel") if "vessel" not in errors else None,
+        amount=cleaned.get("amount") if "amount" not in errors else None,
+        amount_error="amount" in errors,
+    )
+
+
+def _item_correction_preview_lines(item: Item, form: CorrectionForm
+                                   ) -> list[PreviewLine]:
+    """Return the booking preview lines for FORM on ITEM."""
+    cleaned, errors = preview_clean(form, item=item)
+    stock = item_stock_states([item], timezone.localdate())[item.pk]
+    return item_correction_preview(
+        stock,
+        batch=cleaned.get("batch") if "batch" not in errors else None,
+        batch_valid="batch" not in errors,
+        count=cleaned.get("count") if "count" not in errors else None,
+    )
+
+
+def fill_context(item: Item, preview_lines: list[PreviewLine]
+                 | Callable[[], list[PreviewLine]]) -> dict[str, Any]:
+    """Return the context of the filling form of ITEM with its booking
+    PREVIEW_LINES, or a callable the template calls for them."""
     return {"title": _("Fill"), "context_line": str(item),
-            "cancel": item_url(item), "item": item, "propose": True}
+            "cancel": item_url(item), "item": item, "propose": True,
+            "preview_template": PREVIEW_TEMPLATE,
+            "preview_lines": preview_lines}
 
 
 @form_view
@@ -658,31 +697,52 @@ def item_fill(request: HttpRequest, pk: int) -> HttpResponse:
     The button ``propose`` books nothing: it shows the form again with
     the amount set to the proposal for the count and vessel entered, or
     an error at the amount when there is no molar mass to convert with.
+    Posting with ``preview`` answers the booking preview alone and books
+    nothing.
     """
-    item = get_object_or_404(Item, pk=pk)
+    item = get_object_or_404(Item.objects.with_substance(), pk=pk)
     form = FillForm(request.POST or None, item=item)
     wanted = request.GET.get("vessel", "")
     if not form.is_bound and wanted.isdigit() and form.fields[
             "vessel"].queryset.filter(pk=int(wanted)).exists():
         form.initial["vessel"] = int(wanted)
+    if request.method == "POST" and "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": _fill_preview_lines(item, form),
+            "oob": True,
+        })
     if request.method == "POST" and "propose" in request.POST:
         if form.is_valid():
             form = proposed(request, form, item)
-        return render_form(request, form, fill_context(item))
+        return render_form(
+            request, form,
+            fill_context(item, _fill_preview_lines(item, form)))
 
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.fill(request.user, item, **data)
         return saved(request, _("Filling of %(item)s booked.")
                      % {"item": item}, item_url(item), item)
 
-    return form_page(request, form, book, fill_context(item))
+    return form_page(
+        request, form, book,
+        fill_context(item, partial(_fill_preview_lines, item, form)))
 
 
 @form_view
 def item_correct(request: HttpRequest, pk: int) -> HttpResponse:
     """Set the count of one share of the item PK after counting: the
-    share of the batch chosen, or of unknown batch."""
-    item = get_object_or_404(Item, pk=pk)
+    share of the batch chosen, or of unknown batch.
+
+    Posting with ``preview`` answers the booking preview alone and books
+    nothing.
+    """
+    item = get_object_or_404(Item.objects.with_substance(), pk=pk)
+    form = CorrectionForm(request.POST or None, item=item)
+    if request.method == "POST" and "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": _item_correction_preview_lines(item, form),
+            "oob": True,
+        })
 
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.correct(request.user, item, **data)
@@ -690,9 +750,11 @@ def item_correct(request: HttpRequest, pk: int) -> HttpResponse:
                      % {"item": item}, item_url(item), item)
 
     return form_page(
-        request, CorrectionForm(request.POST or None, item=item), book,
+        request, form, book,
         {"title": _("Correct count"), "context_line": str(item),
-         "cancel": item_url(item)})
+         "cancel": item_url(item), "preview_template": PREVIEW_TEMPLATE,
+         "preview_lines": partial(
+             _item_correction_preview_lines, item, form)})
 
 
 @form_view

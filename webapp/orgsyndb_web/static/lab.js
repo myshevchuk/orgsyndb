@@ -7,12 +7,13 @@
 // morph extension, print-time collapsible widget fallback, live-list
 // document guards, and the opening of a filter's select from its name,
 // then starts Stimulus with actionAttribute "data-lab-action" and
-// registers seven controllers:
+// registers eight controllers:
 //   - popover-anchor: CSS Anchor Positioning with OrgSynLab.place fallback
 //   - batch-narrow: substance-scoped optgroup narrowing on [data-batch-for]
 //   - searchable-choice: Tom Select wrapper with substring search, Escape
 //     coordination and resync on lab:options-changed
 //   - delivery-rows: growing delivery rows, removal, and live stock preview
+//   - booking-preview: live server-rendered booking preview on stock forms
 //   - sortable-table: client-side sorting on table[data-sortable]
 //   - master-detail: nestable row selection, stepping, and view switching
 //   - dialog: shell modal lifecycle, the prompt before input is
@@ -976,6 +977,75 @@
   const ROW_FIELD_RE = /^(?:item|batch|count)_\d+$/;
   const COUNT_FIELD_RE = /^count_\d+$/;
   const PREVIEW_DEBOUNCE_MS = 250;
+  const PREVIEW_TEXT_TYPES = new Set([
+    "text", "number", "search", "tel", "url", "email",
+  ]);
+
+  // Posts FORM with preview=1 via fetch() (outside htmx so DialogController's
+  // save guards are not triggered), debounces scheduling, aborts stale
+  // requests so the latest answer wins, and swaps returned [id] elements in
+  // place inside FORM without disturbing focus, caret, or open pickers.
+  const createPreviewFetcher = (form) => {
+    let timer = null;
+    let abort = null;
+    let seq = 0;
+
+    const fetchNow = async () => {
+      if (!form.isConnected) return;
+      if (abort) abort.abort();
+      const controller = new AbortController();
+      abort = controller;
+      const mySeq = ++seq;
+      const url = form.getAttribute("action") || location.href;
+      const body = new FormData(form);
+      body.set("preview", "1");
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          body,
+          credentials: "same-origin",
+          headers: { Accept: "text/html" },
+          signal: controller.signal,
+        });
+        if (mySeq !== seq || !form.isConnected) return;
+        if (!response.ok || response.redirected) return;
+        const html = await response.text();
+        if (mySeq !== seq || !form.isConnected) return;
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        for (const next of parsed.body.querySelectorAll("[id]")) {
+          const current = form.querySelector(`#${CSS.escape(next.id)}`);
+          if (!current) continue;
+          next.removeAttribute("hx-swap-oob");
+          current.replaceWith(document.adoptNode(next));
+        }
+      } catch {
+        // Aborted or failed preview leaves the existing preview in place.
+      }
+    };
+
+    const schedule = (delay = 0) => {
+      if (timer !== null) clearTimeout(timer);
+      // An answer to earlier input loses from the edit on.
+      seq += 1;
+      timer = setTimeout(() => {
+        timer = null;
+        fetchNow();
+      }, delay);
+    };
+
+    const cancel = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (abort) {
+        abort.abort();
+        abort = null;
+      }
+    };
+
+    return { schedule, cancel };
+  };
 
   // Manages growing delivery rows on note and open-delivery forms: adds
   // rows from the template without a round trip, removes rows while more
@@ -991,15 +1061,13 @@
     };
 
     connect() {
-      this._previewTimer = null;
-      this._previewAbort = null;
-      this._previewSeq = 0;
+      this._preview = createPreviewFetcher(this.element);
       this._onChange = (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
         const name = target.getAttribute("name") || "";
         if (ROW_FIELD_RE.test(name) || name === "historical") {
-          this._schedulePreview(0);
+          this._preview.schedule(0);
         }
       };
       this._onInput = (event) => {
@@ -1007,7 +1075,7 @@
         if (!(target instanceof Element)) return;
         const name = target.getAttribute("name") || "";
         if (COUNT_FIELD_RE.test(name)) {
-          this._schedulePreview(PREVIEW_DEBOUNCE_MS);
+          this._preview.schedule(PREVIEW_DEBOUNCE_MS);
         }
       };
       this.element.addEventListener("change", this._onChange);
@@ -1018,13 +1086,9 @@
     disconnect() {
       this.element.removeEventListener("change", this._onChange);
       this.element.removeEventListener("input", this._onInput);
-      if (this._previewTimer !== null) {
-        clearTimeout(this._previewTimer);
-        this._previewTimer = null;
-      }
-      if (this._previewAbort) {
-        this._previewAbort.abort();
-        this._previewAbort = null;
+      if (this._preview) {
+        this._preview.cancel();
+        this._preview = null;
       }
     }
 
@@ -1052,7 +1116,7 @@
         if (itemSelect.tomselect) itemSelect.tomselect.focus();
         else itemSelect.focus();
       }
-      this._schedulePreview(0);
+      this._preview.schedule(0);
     }
 
     remove(event) {
@@ -1086,7 +1150,7 @@
           else focusTarget.focus();
         }
       }
-      this._schedulePreview(0);
+      this._preview.schedule(0);
     }
 
     _rows() {
@@ -1145,48 +1209,44 @@
         this.barTarget.appendChild(btn);
       }
     }
+  }
 
-    _schedulePreview(delay) {
-      if (this._previewTimer !== null) {
-        clearTimeout(this._previewTimer);
-      }
-      this._previewTimer = setTimeout(() => {
-        this._previewTimer = null;
-        this._fetchPreview();
-      }, delay);
+  // Fetches the server-rendered #booking-preview in place on any field
+  // change and debounced typing in text/number inputs of a stock form.
+  class BookingPreviewController extends Stimulus.Controller {
+    connect() {
+      this._preview = createPreviewFetcher(this.element);
+      this._onChange = (event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || !target.name
+            || target.matches(".ts-control input")) {
+          return;
+        }
+        if (target.matches("input, select, textarea")) {
+          this._preview.schedule(0);
+        }
+      };
+      this._onInput = (event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || !target.name
+            || target.matches(".ts-control input")) {
+          return;
+        }
+        if (target.tagName === "INPUT"
+            && PREVIEW_TEXT_TYPES.has(target.type)) {
+          this._preview.schedule(PREVIEW_DEBOUNCE_MS);
+        }
+      };
+      this.element.addEventListener("change", this._onChange);
+      this.element.addEventListener("input", this._onInput);
     }
 
-    async _fetchPreview() {
-      if (!this.element.isConnected) return;
-      if (this._previewAbort) this._previewAbort.abort();
-      const controller = new AbortController();
-      this._previewAbort = controller;
-      const seq = ++this._previewSeq;
-      const url = this.element.getAttribute("action") || location.href;
-      const body = new FormData(this.element);
-      body.set("preview", "1");
-      try {
-        const response = await fetch(url, {
-          method: "POST",
-          body,
-          credentials: "same-origin",
-          headers: { Accept: "text/html" },
-          signal: controller.signal,
-        });
-        if (seq !== this._previewSeq || !this.element.isConnected) return;
-        if (!response.ok || response.redirected) return;
-        const html = await response.text();
-        if (seq !== this._previewSeq || !this.element.isConnected) return;
-        const parsed = new DOMParser().parseFromString(html, "text/html");
-        for (const next of parsed.body.querySelectorAll("[id]")) {
-          const current = this.element.querySelector(
-            `#${CSS.escape(next.id)}`);
-          if (!current) continue;
-          next.removeAttribute("hx-swap-oob");
-          current.replaceWith(document.adoptNode(next));
-        }
-      } catch {
-        // Aborted or failed preview leaves the existing cells in place.
+    disconnect() {
+      this.element.removeEventListener("change", this._onChange);
+      this.element.removeEventListener("input", this._onInput);
+      if (this._preview) {
+        this._preview.cancel();
+        this._preview = null;
       }
     }
   }
@@ -2062,6 +2122,7 @@
   application.register("batch-narrow", BatchNarrowController);
   application.register("searchable-choice", SearchableChoiceController);
   application.register("delivery-rows", DeliveryRowsController);
+  application.register("booking-preview", BookingPreviewController);
   application.register("sortable-table", SortableTableController);
   application.register("master-detail", MasterDetailController);
   application.register("dialog", DialogController);

@@ -3327,6 +3327,15 @@ substance or keep the default, **unbekannt**. Each choice shows its
 recorded count. Enter the actual count for that share and a note
 explaining the correction. The item's total changes by the difference.
 
+The preview shows the share's count and the item's total before and
+after the correction, with the resulting stock level. On this form and
+the vessel correction, withdrawal, transfer and filling forms, the
+preview appears above the buttons, marked **Noch nicht gebucht** (**Not
+yet booked**). It says **Verfügbarkeit wird beim Speichern erneut geprüft**
+(**Availability is checked again on saving**). With JavaScript, the
+preview updates as you change the fields. Without JavaScript, it
+reflects the input each time the form appears.
+
 In the item ledger, **Stornieren** (**Reverse**) is available only for
 deliveries and fillings. Reverse each delivery separately, even if a
 note groups several on one line. You can also reverse an open delivery
@@ -3538,6 +3547,9 @@ to choose a new storage place. After weighing, use
 The vessel's unit appears beside the amount. Each vessel keeps its batch
 and unit and stays a flask or a stored vessel.
 
+The correction preview shows the vessel's amount before and after,
+with the difference and its sign.
+
 For a vessel of a bought batch, choose **Details** in **Alle Gefäße**
 and select its row. Read the opening date or **versiegelt** (**sealed**)
 under **Angebrochen** (**Opened**) in the **Gefäßdaten** (**Vessel
@@ -3565,6 +3577,10 @@ you choose it. Each withdrawal can be reversed once.
 A closed task's flask stays empty. You can correct its amount or
 reverse a withdrawal only while the task is planned or running.
 
+The withdrawal preview shows the vessel's amount before and after.
+If the amount entered exceeds what the vessel holds, **zu wenig**
+(**too few**) replaces the amount after withdrawal.
+
 To move material into storage or divide a batch between vessels, choose
 **Umfüllen** (**Transfer**) on the source vessel. Enter the amount in the
 source vessel's unit, shown beside the field. Choose another stored vessel
@@ -3575,6 +3591,14 @@ A new vessel uses the source's unit. A transfer between mass and amount
 of substance requires the substance's molar mass. Both ledgers record
 the transfer. If it was wrong, use a transfer back where allowed or
 record a correction.
+
+The transfer preview shows the source vessel's amount before and after,
+or **zu wenig** (**too few**) in place of the amount after if the source
+holds too little. For an existing target, it shows the current amount
+and, if the transfer can go ahead, the amount after, both in the
+target's unit. For a transfer to a new vessel, it shows **Neues Gefäß**
+(**New vessel**) with the storage path and amount if the source holds
+enough.
 
 #### Fill containers
 
@@ -3614,6 +3638,14 @@ Enter the amount yourself if the conversion needs a missing molar mass.
 The booking adds the containers to the item's share for the vessel's
 batch and deducts the amount from the vessel in the same operation.
 If there is too little material, neither changes.
+
+The filling preview shows the item's count before and after, with the
+resulting stock level. The amount taken is the amount you enter or,
+while the field is empty, the amount marked **Vorschlag** (**Proposal**).
+The preview shows the vessel's amount before and after, with **zu wenig**
+(**too few**) in place of the amount after if the vessel holds too little.
+If a missing molar mass prevents a proposal, the preview asks you to
+enter the amount.
 
 On the item page, **Bulk** shows the amounts by unit and the total
 number of whole containers the bulk can fill. It lists each open

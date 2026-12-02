@@ -14,7 +14,7 @@ from typing import Any
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from django.utils.formats import date_format, number_format
+from django.utils.formats import date_format, localize_input, number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
@@ -1038,3 +1038,27 @@ class VesselCorrectionForm(forms.Form):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["date"].initial = timezone.localdate()
+
+
+def _initial_data(form: forms.Form) -> dict[str, str]:
+    """Return FORM's initial values formatted as POST data strings."""
+    data: dict[str, str] = {}
+    for name, field in form.fields.items():
+        value = form.get_initial_for_field(field, name)
+        if value is None:
+            data[name] = ""
+        elif isinstance(value, Decimal):
+            data[name] = str(localize_input(value))
+        else:
+            data[name] = str(value)
+    return data
+
+
+def preview_clean(form: forms.Form, **init_kwargs: Any
+                  ) -> tuple[dict[str, Any], set[str]]:
+    """Clean a copy of FORM's data (or initial values when unbound) and
+    return ``(cleaned_data, error_fields)`` without mutating FORM."""
+    data = form.data if form.is_bound else _initial_data(form)
+    probe = type(form)(data, **init_kwargs)
+    probe.is_valid()
+    return dict(probe.cleaned_data), set(probe.errors)

@@ -1,0 +1,10 @@
+{% load i18n inventory %}<div id="booking-preview" class="booking-preview"{% if oob %} hx-swap-oob="outerHTML"{% endif %} aria-live="polite">{% with lines=preview_lines %}
+<p class="booking-preview-head"><span class="booking-preview-title">{% translate "Booking preview" %}</span> <span class="booking-preview-unbooked">{% translate "Not yet booked" %}</span></p>
+{% if lines %}<dl class="booking-preview-lines">{% for line in lines %}
+<div class="booking-preview-line">
+<dt>{{ line.label }}</dt>
+<dd>{% if line.too_few %}<span class="booking-preview-value">{{ line.before }}</span> <span class="stock stock--too-few">{{ line.mark }}</span>{% elif line.level %}<span class="booking-preview-value">{{ line.before }}{% if line.after %} <span class="booking-preview-arrow" aria-hidden="true">→</span> <strong>{{ line.after }}</strong>{% endif %}</span> <span class="stock level-{{ line.level }}">{{ line.level|level_label }}</span>{% else %}{% if line.before %}<span class="booking-preview-value">{{ line.before }}{% if line.after %} <span class="booking-preview-arrow" aria-hidden="true">→</span> <strong>{{ line.after }}</strong>{% endif %}</span>{% endif %}{% if line.mark %} <span class="booking-preview-mark">{{ line.mark }}</span>{% endif %}{% if line.message %}{% if line.before %} {% endif %}<span class="booking-preview-message">{{ line.message }}</span>{% endif %}{% endif %}</dd>
+</div>{% endfor %}
+</dl>
+{% endif %}<p class="booking-preview-note">{% translate "Availability is checked again on saving" %}</p>
+{% endwith %}</div>

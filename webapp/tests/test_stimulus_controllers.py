@@ -37,6 +37,7 @@ EXPECTED_CONTROLLERS = [
     "batch-narrow",
     "searchable-choice",
     "delivery-rows",
+    "booking-preview",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and Idiomorph harness

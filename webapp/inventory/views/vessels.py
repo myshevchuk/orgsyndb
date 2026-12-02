@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from typing import Any
 from urllib.parse import urlencode
 
@@ -16,9 +17,11 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
+from inventory.figures import (PreviewLine, transfer_preview,
+                               vessel_correction_preview, withdrawal_preview)
 from inventory.forms import (NewVesselForm, TransferForm,
                              VesselCorrectionForm, VesselEditForm,
-                             WithdrawalForm)
+                             WithdrawalForm, preview_clean)
 from inventory.history import history_entries
 from inventory.models import Batch, Item, Vessel, VesselKind, VesselMovement
 from inventory.views.common import (VESSEL_COOKIE, VESSEL_SPLIT_COOKIE,
@@ -201,13 +204,55 @@ def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
          "cancel": batch_url(batch)})
 
 
+PREVIEW_TEMPLATE = "inventory/booking_preview.html"
+
+
+def _withdraw_preview_lines(vessel: Vessel, form: WithdrawalForm
+                            ) -> list[PreviewLine]:
+    """Return the booking preview lines for withdrawing from VESSEL."""
+    cleaned, errors = preview_clean(form)
+    amount = cleaned.get("amount") if "amount" not in errors else None
+    return withdrawal_preview(vessel, amount=amount)
+
+
+def _transfer_preview_lines(vessel: Vessel, form: TransferForm
+                            ) -> list[PreviewLine]:
+    """Return the booking preview lines for transferring from VESSEL."""
+    cleaned, errors = preview_clean(form, source=vessel)
+    amount = cleaned.get("amount") if "amount" not in errors else None
+    if "target" in errors or "location" in errors:
+        target, location = None, None
+    else:
+        target = cleaned.get("target")
+        location = cleaned.get("location")
+    return transfer_preview(
+        vessel, amount=amount, target=target, location=location)
+
+
+def _vessel_correct_preview_lines(vessel: Vessel,
+                                  form: VesselCorrectionForm
+                                  ) -> list[PreviewLine]:
+    """Return the booking preview lines for correcting VESSEL's amount."""
+    cleaned, errors = preview_clean(form)
+    amount = cleaned.get("amount") if "amount" not in errors else None
+    return vessel_correction_preview(
+        vessel, amount=amount, closed_ok=bookings.takes_bookings(vessel))
+
+
 @form_view
 def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
     """Book a withdrawal from the vessel PK into a task step, chosen in
     the form or filled in from ``step`` in the query; answer 404 for an
-    unknown vessel."""
+    unknown vessel. Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.select_related("batch"),
                                pk=pk)
+    form = WithdrawalForm(request.POST or None, initial={
+        "step": request.GET.get("step", "")})
+    if request.method == "POST" and "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": _withdraw_preview_lines(vessel, form),
+            "oob": True,
+        })
 
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.withdraw(request.user, vessel, task_step=data["step"],
@@ -216,10 +261,11 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
                      % {"vessel": vessel}, vessel_url(vessel), vessel)
 
     return form_page(
-        request, WithdrawalForm(request.POST or None, initial={
-            "step": request.GET.get("step", "")}), book,
+        request, form, book,
         {"title": _("Withdraw"), "context_line": str(vessel),
-         "cancel": vessel_url(vessel), "unit": vessel.unit_label})
+         "cancel": vessel_url(vessel), "unit": vessel.unit_label,
+         "preview_template": PREVIEW_TEMPLATE,
+         "preview_lines": partial(_withdraw_preview_lines, vessel, form)})
 
 
 @login_required
@@ -244,9 +290,16 @@ def vessel_movement_reverse(request: HttpRequest, pk: int
 @form_view
 def vessel_transfer(request: HttpRequest, pk: int) -> HttpResponse:
     """Transfer an amount from the vessel PK into another stored vessel
-    of its batch or into a new one; answer 404 for an unknown vessel."""
+    of its batch or into a new one; answer 404 for an unknown vessel.
+    Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.select_related(
         "batch__substance"), pk=pk)
+    form = TransferForm(request.POST or None, source=vessel)
+    if request.method == "POST" and "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": _transfer_preview_lines(vessel, form),
+            "oob": True,
+        })
 
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.transfer(request.user, vessel, **data)
@@ -254,9 +307,11 @@ def vessel_transfer(request: HttpRequest, pk: int) -> HttpResponse:
                      % {"vessel": vessel}, vessel_url(vessel), vessel)
 
     return form_page(
-        request, TransferForm(request.POST or None, source=vessel), book,
+        request, form, book,
         {"title": _("Transfer"), "context_line": str(vessel),
-         "cancel": vessel_url(vessel), "unit": vessel.unit_label})
+         "cancel": vessel_url(vessel), "unit": vessel.unit_label,
+         "preview_template": PREVIEW_TEMPLATE,
+         "preview_lines": partial(_transfer_preview_lines, vessel, form)})
 
 
 @form_view
@@ -281,9 +336,16 @@ def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
 @form_view
 def vessel_correct(request: HttpRequest, pk: int) -> HttpResponse:
     """Set the amount of the vessel PK after weighing; answer 404 for an
-    unknown vessel."""
+    unknown vessel. Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.select_related("batch"),
                                pk=pk)
+    form = VesselCorrectionForm(request.POST or None, initial={
+        "amount": vessel.shown_amount})
+    if request.method == "POST" and "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": _vessel_correct_preview_lines(vessel, form),
+            "oob": True,
+        })
 
     def book(data: dict[str, Any]) -> HttpResponse:
         bookings.correct_vessel(request.user, vessel, **data)
@@ -291,7 +353,9 @@ def vessel_correct(request: HttpRequest, pk: int) -> HttpResponse:
                      % {"vessel": vessel}, vessel_url(vessel), vessel)
 
     return form_page(
-        request, VesselCorrectionForm(request.POST or None, initial={
-            "amount": vessel.shown_amount}), book,
+        request, form, book,
         {"title": _("Correct"), "context_line": str(vessel),
-         "cancel": vessel_url(vessel), "unit": vessel.unit_label})
+         "cancel": vessel_url(vessel), "unit": vessel.unit_label,
+         "preview_template": PREVIEW_TEMPLATE,
+         "preview_lines": partial(
+             _vessel_correct_preview_lines, vessel, form)})

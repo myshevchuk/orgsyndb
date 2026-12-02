@@ -3,16 +3,18 @@ levels, consumption per quarter with its means, and the containers bulk
 would still fill."""
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db.models import Count, QuerySet
+from django.utils.formats import number_format
+from django.utils.translation import gettext as _
 
 from inventory.models import (BASE_UNIT, FACTOR, Batch, BatchStock,
                               DeliveryLine, EnteredConsumption, Item, Level,
-                              Movement, Recipient, Status, Unit, Vessel,
-                              shown)
+                              Movement, Recipient, Status, StoragePlace, Unit,
+                              Vessel, plain, shown)
 
 MASS = (Unit.MG, Unit.G)
 BASE_PLACES = Decimal("0.000001")
@@ -580,3 +582,307 @@ def item_stock_states(items: Iterable[Item], today: date
             recent=any(year >= today.year - 1 for year, _ in used),
         )
     return states
+
+
+@dataclass(frozen=True)
+class PreviewLine:
+    """One line of a booking preview.
+
+    LABEL names the record or value. BEFORE is the current value (or the
+    single value for an amount taken or a new vessel). AFTER is the value
+    after booking, shown after an arrow when set. LEVEL is the item's
+    stock level code for a container-count line. MARK is an inline tag
+    such as ``Proposal`` or ``too few``. MESSAGE is a refusal explanation
+    shown in place of a value after. TOO_FEW flags a shortage.
+    """
+
+    label: str
+    before: str = ""
+    after: str = ""
+    level: str | None = None
+    mark: str = ""
+    message: str = ""
+    too_few: bool = False
+
+
+def _positive_base(amount: Decimal | None, unit: str) -> Decimal | None:
+    """Return AMOUNT of UNIT in its base unit when it is above zero and
+    does not round to zero in six places of UNIT or its base unit; else
+    None."""
+    if amount is None:
+        return None
+    try:
+        if amount.quantize(BASE_PLACES, ROUND_HALF_UP) <= 0:
+            return None
+        base = to_base(amount, unit)
+    except InvalidOperation:
+        return None
+    return base if base > 0 else None
+
+
+def _vessel_amount_text(base_amount: Decimal, unit: str) -> str:
+    """Return BASE_AMOUNT formatted in UNIT as a vessel page shows it."""
+    return f"{number_format(shown(base_amount, unit))} {Unit(unit).label}"
+
+
+def _entered_amount_text(amount: Decimal, unit: str) -> str:
+    """Return AMOUNT formatted in UNIT as entered, without trailing zeros."""
+    return f"{number_format(plain(amount))} {Unit(unit).label}"
+
+
+def _level_for(quantity: int, stock: ItemStockState) -> str:
+    """Return the stock level for QUANTITY using STOCK's parameters."""
+    return level(quantity, stock.mean_quarter, status=stock.status,
+                 consumed=stock.consumed, recent=stock.recent)
+
+
+def fill_preview(
+    item: Item,
+    stock: ItemStockState,
+    *,
+    count: int | None,
+    vessel: Vessel | None,
+    amount: Decimal | None,
+    amount_error: bool = False,
+) -> list[PreviewLine]:
+    """Return the booking preview lines for filling ITEM from VESSEL.
+
+    COUNT is the cleaned positive container count or None. AMOUNT is the
+    cleaned entered amount in VESSEL's unit or None; when AMOUNT is None
+    and AMOUNT_ERROR is false, the proposed amount is computed for a
+    valid COUNT and VESSEL.
+    """
+    lines: list[PreviewLine] = []
+    if count is not None and count > 0:
+        after_qty = stock.quantity + count
+        lines.append(PreviewLine(
+            label=_("Stock"),
+            before=str(stock.quantity),
+            after=str(after_qty),
+            level=_level_for(after_qty, stock),
+        ))
+    else:
+        lines.append(PreviewLine(
+            label=_("Stock"),
+            before=str(stock.quantity),
+            level=_level_for(stock.quantity, stock),
+        ))
+    if vessel is None:
+        return lines
+
+    vessel_before = _vessel_amount_text(vessel.amount, vessel.unit)
+    base: Decimal | None = None
+    if amount is not None:
+        base = _positive_base(amount, vessel.unit)
+        if base is not None:
+            lines.append(PreviewLine(
+                label=_("Amount taken"),
+                before=_entered_amount_text(amount, vessel.unit),
+            ))
+    elif not amount_error and count is not None and count > 0:
+        proposed = proposed_amount(item, count, vessel)
+        if proposed is None:
+            lines.append(PreviewLine(
+                label=_("Amount taken"),
+                message=_(
+                    "Without a molar mass of the substance, enter the "
+                    "amount taken."),
+            ))
+        elif proposed > 0:
+            base = proposed
+            lines.append(PreviewLine(
+                label=_("Amount taken"),
+                before=_entered_amount_text(
+                    proposed / FACTOR[vessel.unit], vessel.unit),
+                mark=_("Proposal"),
+            ))
+
+    if base is not None and base > vessel.amount:
+        lines.append(PreviewLine(
+            label=str(vessel),
+            before=vessel_before,
+            mark=_("too few"),
+            too_few=True,
+        ))
+    elif base is not None:
+        lines.append(PreviewLine(
+            label=str(vessel),
+            before=vessel_before,
+            after=_vessel_amount_text(vessel.amount - base, vessel.unit),
+        ))
+    else:
+        lines.append(PreviewLine(label=str(vessel), before=vessel_before))
+    return lines
+
+
+def item_correction_preview(
+    stock: ItemStockState,
+    *,
+    batch: Batch | None,
+    batch_valid: bool,
+    count: int | None,
+) -> list[PreviewLine]:
+    """Return the booking preview lines for correcting an item's share.
+
+    BATCH is the chosen batch or None for the share of unknown batch;
+    when BATCH_VALID is false the share line and quantity after are left
+    out. COUNT is the cleaned non-negative count or None.
+    """
+    lines: list[PreviewLine] = []
+    if not batch_valid:
+        lines.append(PreviewLine(
+            label=_("Stock"),
+            before=str(stock.quantity),
+            level=_level_for(stock.quantity, stock),
+        ))
+        return lines
+
+    batch_id = batch.pk if batch is not None else None
+    share_before = stock.shares.get(batch_id, 0)
+    share_label = str(batch) if batch is not None else _("unknown")
+    if count is not None and count >= 0:
+        qty_after = stock.quantity + (count - share_before)
+        lines.append(PreviewLine(
+            label=share_label,
+            before=str(share_before),
+            after=str(count),
+        ))
+        lines.append(PreviewLine(
+            label=_("Stock"),
+            before=str(stock.quantity),
+            after=str(qty_after),
+            level=_level_for(qty_after, stock),
+        ))
+    else:
+        lines.append(PreviewLine(
+            label=share_label,
+            before=str(share_before),
+        ))
+        lines.append(PreviewLine(
+            label=_("Stock"),
+            before=str(stock.quantity),
+            level=_level_for(stock.quantity, stock),
+        ))
+    return lines
+
+
+def withdrawal_preview(
+    vessel: Vessel,
+    *,
+    amount: Decimal | None,
+) -> list[PreviewLine]:
+    """Return the booking preview lines for withdrawing AMOUNT from VESSEL."""
+    before = _vessel_amount_text(vessel.amount, vessel.unit)
+    base = _positive_base(amount, vessel.unit)
+    if base is None:
+        return [PreviewLine(label=str(vessel), before=before)]
+    if base > vessel.amount:
+        return [PreviewLine(
+            label=str(vessel), before=before, mark=_("too few"), too_few=True)]
+    return [PreviewLine(
+        label=str(vessel),
+        before=before,
+        after=_vessel_amount_text(vessel.amount - base, vessel.unit),
+    )]
+
+
+def transfer_preview(
+    source: Vessel,
+    *,
+    amount: Decimal | None,
+    target: Vessel | None,
+    location: StoragePlace | None,
+) -> list[PreviewLine]:
+    """Return the booking preview lines for transferring AMOUNT from SOURCE
+    to TARGET or a new vessel at LOCATION."""
+    source_before = _vessel_amount_text(source.amount, source.unit)
+    base = _positive_base(amount, source.unit)
+    too_few = base is not None and base > source.amount
+    if too_few:
+        lines = [PreviewLine(
+            label=str(source), before=source_before,
+            mark=_("too few"), too_few=True)]
+    elif base is not None:
+        lines = [PreviewLine(
+            label=str(source),
+            before=source_before,
+            after=_vessel_amount_text(source.amount - base, source.unit),
+        )]
+    else:
+        lines = [PreviewLine(label=str(source), before=source_before)]
+
+    if target is not None and location is None:
+        target_before = _vessel_amount_text(target.amount, target.unit)
+        if base is None or too_few:
+            lines.append(PreviewLine(label=str(target), before=target_before))
+        else:
+            converted = convert(
+                base, BASE_UNIT[source.unit], BASE_UNIT[target.unit],
+                source.batch.substance.mw)
+            if converted is None:
+                lines.append(PreviewLine(
+                    label=str(target),
+                    before=target_before,
+                    message=_(
+                        "The substance has no molar mass to convert the "
+                        "amount into the unit of the target."),
+                ))
+            else:
+                converted = converted.quantize(BASE_PLACES, ROUND_HALF_UP)
+                if converted <= 0:
+                    lines.append(PreviewLine(
+                        label=str(target),
+                        before=target_before,
+                        message=_(
+                            "The amount rounds to zero in the target's unit."),
+                    ))
+                else:
+                    lines.append(PreviewLine(
+                        label=str(target),
+                        before=target_before,
+                        after=_vessel_amount_text(
+                            target.amount + converted, target.unit),
+                    ))
+    elif location is not None and target is None:
+        if base is not None and not too_few and amount is not None:
+            entered = _entered_amount_text(amount, source.unit)
+            lines.append(PreviewLine(
+                label=_("New vessel"),
+                before=f"{location.path} · {entered}",
+            ))
+        else:
+            lines.append(PreviewLine(
+                label=_("New vessel"),
+                before=location.path,
+            ))
+    return lines
+
+
+def vessel_correction_preview(
+    vessel: Vessel,
+    *,
+    amount: Decimal | None,
+    closed_ok: bool = True,
+) -> list[PreviewLine]:
+    """Return the booking preview lines for correcting VESSEL to AMOUNT,
+    with the difference as entered and signed; the amount before alone
+    when AMOUNT is None, negative or unrepresentable, or when CLOSED_OK
+    is false because VESSEL takes no booking."""
+    before = PreviewLine(label=str(vessel),
+                         before=_vessel_amount_text(vessel.amount,
+                                                    vessel.unit))
+    if amount is None or amount < 0 or not closed_ok:
+        return [before]
+    unit_label = str(Unit(vessel.unit).label)
+    try:
+        diff = amount - vessel.amount / FACTOR[vessel.unit]
+        if diff == 0:
+            delta = f"(0 {unit_label})"
+        else:
+            sign = "\u2212" if diff < 0 else "+"
+            delta = (f"({sign}{number_format(plain(abs(diff)))} "
+                     f"{unit_label})")
+        after = f"{_entered_amount_text(amount, vessel.unit)} {delta}"
+    except InvalidOperation:
+        return [before]
+    return [replace(before, after=after)]

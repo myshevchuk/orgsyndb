@@ -183,6 +183,13 @@ def _flask_task(vessel: Vessel) -> int | None:
         "batch__task_step__task_id", flat=True).first()
 
 
+def takes_bookings(vessel: Vessel) -> bool:
+    """Tell whether VESSEL takes bookings: it is no flask, or the flask
+    of a task that is planned or running."""
+    task_id = _flask_task(vessel)
+    return task_id is None or Task.objects.get(pk=task_id).state in OPEN
+
+
 def _closed(task: Task) -> Refused:
     """Return the refusal of a booking on the flask of the closed TASK."""
     return Refused({"vessel": _(
