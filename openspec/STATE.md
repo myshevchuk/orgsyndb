@@ -6,6 +6,33 @@ leaves this file then.
 
 ## Wanted features
 
+- **Procedures in the database, before 1.0.** The owner decided on
+  2026-12-02 to give up the static collection: procedures and
+  synthesis sequences move from Org and Markdown files in Git into
+  the lab application, which allocates their numbers and owns their
+  metadata. The Hugo site, the Org export, the Emacs package, the
+  collection's validation and the collection import go; rendering,
+  the catalogue, search, printing and PDFs move into the application.
+  Plain text and Git stay as an export: every save writes the
+  procedure as Markdown with front matter into a Git repository and
+  commits it. The file format is laid out for a later import back
+  into the application (each file carries the procedure's number and
+  the revision it was exported from; references in the body name
+  records by id, the link text filled in on export), though only the
+  export is wanted for now. Once no file refers to them, the keys of
+  the registry's vocabularies and substances lose their last outside
+  reader, so the question of human-typed keys (suggested from the
+  label, or plain ids) is settled with this change. Open: the body
+  format (Markdown with which extensions), the editor in the browser,
+  the review workflow behind `Entwurf`, `Geprüft` and
+  `Zurückgezogen`, the export repository and its credentials, a
+  one-time import of the current collection, and the order of the
+  changes. It overtakes, and when taken up rewords or drops, the
+  items below on sequences in Org, cross-references in procedure
+  bodies, the reagents-table helper in Emacs, preview in either
+  language, procedure history from Git, compounds back into a static
+  collection, the GitHub Pages demo, one PDF per sequence, and the
+  layout-fixing site-theme and site-catalogue requirements.
 - **One PDF per synthesis sequence.** The sequence page prints on its
   own; a single document joining the sequence page and its steps'
   procedures, in order, would need WeasyPrint to render and merge
