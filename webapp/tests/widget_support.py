@@ -92,9 +92,10 @@ def kv(scope: Element) -> dict[str, Element]:
 
 def item_widget(root: Element) -> Element:
     """The widget of an item page that holds the item's data: the one
-    whose key-value table has the key ``Fach`` or ``Compartment``."""
+    whose key-value table has the key ``Lagerort`` or
+    ``Storage place``."""
     for found in widgets(root):
-        if {"Fach", "Compartment"} & set(kv(found)):
+        if {"Lagerort", "Storage place"} & set(kv(found)):
             return found
     raise AssertionError("the page has no widget of the item's data")
 

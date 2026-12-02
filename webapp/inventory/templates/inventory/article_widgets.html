@@ -40,7 +40,7 @@
 {% partialdef forecast %}{% include "planning/article_forecast.html" %}{% endpartialdef %}
 {% partialdef bulk %}{% translate "Bulk" as bulk_title %}<c-widget :title="bulk_title" :heading="widget_heading" count="{% if vessels %}{{ vessels|length }}{% endif %}" flush>
 {% if vessels %}<ul class="pane-list">
-{% for vessel in vessels %}<li><strong>{% if vessel.location %}{{ vessel.location }}{% elif vessel.flask %}{% translate "Flask" %}{% else %}{% translate "not recorded" %}{% endif %}</strong> <a href="/lab/inventory/vessels/{{ vessel.pk }}/">{{ vessel }}</a> · {{ vessel.amount|in_vessel_unit:vessel }}</li>
+{% for vessel in vessels %}<li><strong>{% if vessel.location %}{{ vessel.location.path }}{% elif vessel.flask %}{% translate "Flask" %}{% else %}{% translate "not recorded" %}{% endif %}</strong> <a href="/lab/inventory/vessels/{{ vessel.pk }}/">{{ vessel }}</a> · {{ vessel.amount|in_vessel_unit:vessel }}</li>
 {% endfor %}</ul>
 {% else %}<p class="lab-empty">{% translate "None" %}</p>
 {% endif %}</c-widget>{% endpartialdef %}

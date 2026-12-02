@@ -10,8 +10,8 @@ from django.test.utils import CaptureQueriesContext
 from inventory.bookings import book_note, enter_consumption, transfer, withdraw
 from tasks.models import TaskStep
 
-from . import (make_batch, make_recipient, make_task, make_user, make_vessel,
-               task_url)
+from . import (make_batch, make_place, make_recipient, make_task, make_user,
+               make_vessel, task_url)
 from .inventory_support import (DELIVERIES, LIST, InventoryCase, delivery_line,
                                 item_url, vessel_url)
 
@@ -21,7 +21,7 @@ ARTICLES = ("CH-0101", "CH-0102", "CH-0103", "CH-0104")
 class ReadPathQueryCountTests(InventoryCase):
 
     def _add_article(self, number: str, day: date) -> object:
-        item = self.item(number, quantity=4, compartment="F1", box="B1")
+        item = self.item(number, quantity=4, place=f"place-{number.lower()}")
         enter_consumption(self.kl, item, year=2025, quarter=1, count=4)
         book_note(self.kl, number=f"LS-{number}", date=day,
                   recipient=make_recipient("meyer", "AK Meyer"),
@@ -76,12 +76,13 @@ class ReadPathQueryCountTests(InventoryCase):
 
     def test_vessel_page_constant_query_count(self) -> None:
         source = make_vessel(self.kl, article="CH-0101", amount="100")
-        transfer(self.kl, source, amount=Decimal("5"), location="S1")
+        transfer(self.kl, source, amount=Decimal("5"),
+                 location=make_place("s-1"))
         one = self._query_count(vessel_url(source))
 
         for index in range(2, 5):
             transfer(self.kl, source, amount=Decimal("5"),
-                     location=f"S{index}")
+                     location=make_place(f"s-{index}"))
         four = self._query_count(vessel_url(source))
         self.assertEqual(four, one)
 

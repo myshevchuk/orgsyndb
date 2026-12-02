@@ -2,7 +2,7 @@
 
 import re
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 from urllib.parse import urlencode
@@ -18,12 +18,13 @@ from inventory.models import Source, StockCategory, Supplier, Vessel
 from inventory.summaries import (AgeSummary, LocationSummary, SourceSummary,
                                  SupplierSummary, age_summary,
                                  amounts_by_unit, earliest_opened, is_old,
-                                 location_summary, natural, source_summary,
+                                 location_summary, source_summary,
                                  supplier_summary)
 from inventory.views.common import (CHEMICAL_COOKIE, CHEMICAL_SPLIT_COOKIE,
                                     CHEMICALS, INTERMEDIATE_COOKIE,
                                     INTERMEDIATE_SPLIT_COOKIE, INTERMEDIATES,
-                                    lab_stock, oldest_vessel_order)
+                                    lab_stock, offered_places,
+                                    oldest_vessel_order, place_subtree_ids)
 from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (Order, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
@@ -95,8 +96,11 @@ def category_vessels(category: str) -> Any:
             "batch__task_step__task",
             "batch__task_step__entry__procedure",
             "batch__journal_entry__notebook",
+            "location__parent__parent",
         ).prefetch_related("batch__substance__chemical_classes")
-    return vessels.select_related("batch__substance__group", "batch__supplier")
+    return vessels.select_related(
+        "batch__substance__group", "batch__supplier",
+        "location__parent__parent")
 
 
 @dataclass(frozen=True)
@@ -231,12 +235,14 @@ def filter_category_vessels(vessels: list[Vessel], filters: CategoryFilters,
         else filed_under(Group, filters.group)
         if not is_int and filters.group else None
     )
+    admitted_locations = (place_subtree_ids(filters.location)
+                          if filters.location else None)
     result: list[Vessel] = []
     for vessel in vessels:
         if words and words not in vessel_searched(vessel, is_int):
             continue
-        if filters.location and (vessel.flask
-                                 or vessel.location != filters.location):
+        if admitted_locations is not None and (
+                vessel.flask or vessel.location_id not in admitted_locations):
             continue
         admitted = (_admits_intermediate(vessel, filters, admitted_terms,
                                          today)
@@ -319,12 +325,15 @@ def stale_key(key: str, terms: list[tuple[Any, int]]) -> str:
         else ""
 
 
-def _offered_options(all_vessels: list[Vessel], filters: CategoryFilters,
-                     is_int: bool) -> tuple[list[str], list[tuple[str, str]]]:
-    locations = {vessel.location for vessel in all_vessels
-                 if not vessel.flask and vessel.location}
-    if filters.location:
-        locations.add(filters.location)
+def _offered_options(all_vessels: list[Vessel],
+                     without_location: list[Vessel],
+                     filters: CategoryFilters,
+                     is_int: bool
+                     ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    locations = offered_places(
+        (vessel.location for vessel in without_location
+         if not vessel.flask and vessel.location is not None),
+        filters.location)
     suppliers: list[tuple[str, str]] = []
     if not is_int:
         by_key = {vessel.batch.supplier.key: vessel.batch.supplier.shown_label
@@ -339,7 +348,7 @@ def _offered_options(all_vessels: list[Vessel], filters: CategoryFilters,
         suppliers = sorted(by_key.items(),
                            key=lambda pair: (sort_value(pair[1]) or (),
                                              pair[0]))
-    return sorted(locations, key=natural), suppliers
+    return locations, suppliers
 
 
 def _oldest_age_days(row: CategoryRow, today: date) -> Any:
@@ -413,7 +422,16 @@ def category_list_response(request: HttpRequest, category: str
         request.GET, _category_columns(config.is_intermediate, today),
         "substance")
     all_vessels = list(category_vessels(category))
-    admitted = filter_category_vessels(all_vessels, filters, category, today)
+    without_location = filter_category_vessels(
+        all_vessels, replace(filters, location=""), category, today)
+    if filters.location:
+        admitted_locations = place_subtree_ids(filters.location)
+        admitted = [
+            vessel for vessel in without_location
+            if not vessel.flask and vessel.location_id in admitted_locations
+        ]
+    else:
+        admitted = without_location
     other_substances = set(Vessel.objects.open().filter(
         batch__substance__article__isnull=True,
         batch__source=config.other_source,
@@ -422,7 +440,7 @@ def category_list_response(request: HttpRequest, category: str
         category_rows(admitted, category, today, other_substances))
 
     offered_locations, offered_suppliers = _offered_options(
-        all_vessels, filters, config.is_intermediate)
+        all_vessels, without_location, filters, config.is_intermediate)
     chosen, selected = pick_selected(
         rows, request.GET.get("selected", ""), lambda row: row.substance.key)
     detail_vessels = chosen.vessels if chosen else []

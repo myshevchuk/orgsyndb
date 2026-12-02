@@ -18,7 +18,7 @@
 <tr><th scope="row">{% translate "Batch" %}</th><td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td></tr>
 <tr><th scope="row">{% translate "Kind" %}</th><td>{{ vessel.kind_label }}</td></tr>
 <tr><th scope="row">{% translate "Amount" %}</th><td>{{ vessel.amount|in_vessel_unit:vessel }}{% if not vessel.amount %} <span class="lab-mark">{% translate "used up" %}</span>{% endif %}</td></tr>
-<tr><th scope="row">{% translate "Location" %}</th><td>{% if vessel.flask %}{% translate "Flask" %}{% else %}{{ vessel.location|default:"–" }}{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Location" %}</th><td>{% if vessel.flask %}{% translate "Flask" %}{% elif vessel.location %}{{ vessel.location.path }}{% else %}–{% endif %}</td></tr>
 {% if batch.source == "bought" %}<tr><th scope="row">{% translate "Opened" %}</th><td>{% if vessel.opened_on %}{% blocktranslate with date=vessel.opened_on %}Opened on {{ date }}{% endblocktranslate %}{% else %}{% translate "sealed" %}{% endif %}</td></tr>
 {% endif %}<tr><th scope="row">{% translate "Note" context "inventory" %}</th><td>{{ vessel.note|default:"–" }}</td></tr>
 </tbody></table>

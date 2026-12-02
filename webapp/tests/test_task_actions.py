@@ -8,9 +8,9 @@ from django.contrib import messages
 from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
 
-from . import (berlin, done_days, frozen, make_batch, make_task, make_vessel,
-               page, past, sent_messages, substance_for, task_steps,
-               task_url)
+from . import (berlin, done_days, frozen, make_batch, make_place, make_task,
+               make_vessel, page, past, sent_messages, substance_for,
+               task_steps, task_url)
 from .collection_support import accept
 from .inventory_support import has_amount
 from .task_support import TaskCase, history_text, make_product_batch
@@ -344,7 +344,8 @@ class WriteOffTests(ActionCase):
         task = self.running()
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.5"), location="Regal")
+        transfer(self.kl, flask, amount=Decimal("1.5"),
+                 location=make_place("shelf"))
         stored = batch.vessels.get(flask=False)
         self.act(task, "end")
         task.refresh_from_db()
@@ -382,7 +383,8 @@ class WriteOffTests(ActionCase):
         task = self.running()
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
-        transfer(self.kl, flask, amount=Decimal("2"), location="Regal")
+        transfer(self.kl, flask, amount=Decimal("2"),
+                 location=make_place("shelf"))
         count = flask.movements.count()
         self.act(task, "end")
         self.assertEqual(flask.movements.count(), count)

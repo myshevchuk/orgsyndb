@@ -19,7 +19,7 @@ APP_TABLES = {
     "accounts_user", "registry_substance", "registry_substanceclass",
     "vocabulary_chemicalclass", "vocabulary_group", "vocabulary_project",
     "vocabulary_reactiontype", "inventory_articlecategory",
-    "inventory_recipient", "inventory_supplier",
+    "inventory_recipient", "inventory_storageplace", "inventory_supplier",
     "inventory_article", "inventory_item",
     "inventory_movement", "inventory_deliverynote", "inventory_deliveryline",
     "inventory_batchstock", "inventory_batch", "inventory_vessel",
@@ -62,7 +62,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(
             [c.name for c in item.columns],
             ["id", "article_id", "size", "unit", "quantity", "note",
-             "status", "stocked_on", "compartment", "box"])
+             "status", "stocked_on", "place_id"])
         self.assertEqual((item.columns[0].key, item.columns[0].type),
                          ("PK", "bigint"))
         article = self.column("inventory_item", "article_id")
@@ -309,7 +309,7 @@ class CollectionTests(unittest.TestCase):
     def test_the_columns_of_a_vessel(self) -> None:
         found = {c.name: c for c in self.table("inventory_vessel").columns}
         self.assertLessEqual(
-            {"id", "batch_id", "unit", "amount", "flask", "location",
+            {"id", "batch_id", "unit", "amount", "flask", "location_id",
              "note"}, set(found))
         self.assertEqual(
             (found["batch_id"].key, found["batch_id"].ref,
@@ -317,7 +317,11 @@ class CollectionTests(unittest.TestCase):
             ("FK", "inventory_batch", False, "PROTECT"))
         self.assertEqual(found["amount"].type, "numeric(18,6)")
         self.assertEqual(found["flask"].type, "boolean")
-        self.assertEqual(found["location"].type, "varchar(100)")
+        self.assertEqual(
+            (found["location_id"].key, found["location_id"].type,
+             found["location_id"].nullable, found["location_id"].ref,
+             found["location_id"].on_delete),
+            ("FK", "bigint", True, "inventory_storageplace", "PROTECT"))
         self.assertNotIn("substance_id", found)
 
     def test_the_columns_of_a_vessel_movement(self) -> None:
@@ -360,6 +364,8 @@ class CollectionTests(unittest.TestCase):
             ("inventory_historicalarticlecategory",
              "inventory_articlecategory", ()),
             ("inventory_historicalrecipient", "inventory_recipient", ()),
+            ("inventory_historicalstorageplace",
+             "inventory_storageplace", ()),
             ("inventory_historicalsupplier", "inventory_supplier", ()),
             ("inventory_historicalarticle", "inventory_article", ()),
             ("inventory_historicaldeliverynote", "inventory_deliverynote",

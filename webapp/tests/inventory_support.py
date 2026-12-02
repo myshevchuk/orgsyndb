@@ -203,7 +203,7 @@ def snapshot() -> dict[str, Any]:
         "batches": sorted(Batch.objects.values_list(
             "pk", "number", "journal_entry_id", "yield_amount", "note")),
         "vessels": sorted(Vessel.objects.values_list(
-            "pk", "amount", "location", "note")),
+            "pk", "amount", "location_id", "note")),
         "vessel_movements": sorted(VesselMovement.objects.values_list(
             "pk", "kind", "amount")),
     }

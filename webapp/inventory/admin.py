@@ -27,7 +27,7 @@ from inventory import bookings
 from inventory.forms import number_holder
 from inventory.models import (Article, ArticleCategory, Batch, DeliveryLine,
                               DeliveryNote, Item, Movement, Recipient,
-                              Supplier, Vessel, VesselMovement)
+                              StoragePlace, Supplier, Vessel, VesselMovement)
 
 
 def deletable(record: Item | Vessel | Batch) -> bool:
@@ -148,6 +148,23 @@ class FlatTermAdmin(SimpleHistoryAdmin):
         return deleted, counts, needed, protected
 
 
+@admin.register(StoragePlace)
+class StoragePlaceAdmin(FlatTermAdmin):
+    """Storage places, whose key is read-only once the place exists. A
+    place named by an item, a vessel or a child place cannot be
+    deleted."""
+
+    list_display = ("key", "label", "label_de", "parent")
+    list_select_related = ("parent__parent",)
+
+    def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
+                                 **kwargs: Any) -> Any:
+        if db_field.name == "parent":
+            kwargs["queryset"] = StoragePlace.objects.select_related(
+                "parent__parent")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
 @admin.register(Article)
 class ArticleAdmin(RecordAdmin):
     """The articles, whose article number is editable only while an
@@ -220,7 +237,7 @@ class ItemAdmin(OpeningOnlyAdmin):
 
     list_display = ("__str__", "size", "unit", "quantity", "status")
     list_filter = ("status",)
-    list_select_related = ("article__substance",)
+    list_select_related = ("article__substance", "place__parent__parent")
     search_fields = ("article__article_number", "article__substance__key",
                      "article__substance__name",
                      "article__substance__name_de")
@@ -235,6 +252,13 @@ class ItemAdmin(OpeningOnlyAdmin):
             [(stock.batch or _("unknown"), stock.quantity)
              for stock in item.stocks.select_related("batch")]) \
             or format_html("{}", "–")
+
+    def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
+                                 **kwargs: Any) -> Any:
+        if db_field.name == "place":
+            kwargs["queryset"] = StoragePlace.objects.select_related(
+                "parent__parent")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 class BatchAdminForm(ModelForm):
@@ -286,13 +310,21 @@ class BatchAdmin(OpeningOnlyAdmin):
 class VesselAdmin(OpeningOnlyAdmin):
     list_display = ("__str__", "batch", "unit", "amount", "flask",
                     "location")
-    list_select_related = ("batch__substance", "batch__supplier")
+    list_select_related = ("batch__substance", "batch__supplier",
+                           "location__parent__parent")
     search_fields = ("batch__number", "batch__supplier_batch",
                      "batch__supplier__label", "batch__supplier__label_de",
                      "batch__substance__key", "batch__substance__name",
                      "batch__substance__name_de",
                      "batch__substance__article__article_number")
     readonly_fields = ("batch", "unit", "amount", "flask")
+
+    def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
+                                 **kwargs: Any) -> Any:
+        if db_field.name == "location":
+            kwargs["queryset"] = StoragePlace.objects.select_related(
+                "parent__parent")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 class DeliveryLineInline(admin.TabularInline):

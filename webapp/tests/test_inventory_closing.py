@@ -21,8 +21,8 @@ from inventory.bookings import (correct_vessel, fill, record_batch, reverse,
 from inventory.models import Batch, Item, Vessel, VesselMovement
 from tasks.models import Task, TaskStep
 
-from . import (make_item, make_task, make_user, past, substance_for,
-               task_url)
+from . import (make_item, make_place, make_task, make_user, past,
+               substance_for, task_url)
 from .inventory_support import NEW_BATCH, TODAY, InventoryCase, batch_data
 from .inventory_support import snapshot as inventory_snapshot
 from .task_support import make_product_batch
@@ -116,7 +116,7 @@ class PreparedWhileOpenTests(InventoryCase):
                     amount=Decimal("0.5")),
                 "transfer": lambda: transfer(
                     self.kl, flask, amount=Decimal("1"),
-                    location="Regal"),
+                    location=make_place("shelf")),
                 "correct": lambda: correct_vessel(
                     self.kl, flask, amount=Decimal("1"), note="x"),
             }
@@ -142,7 +142,7 @@ class PreparedWhileOpenTests(InventoryCase):
         batch = self.flask.batch
         from . import make_vessel
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
-                             location="Regal")
+                             location="shelf")
         close(self.task, "ended")
         fill(self.kl, self.stocked, count=1, vessel=stored)
         correct_vessel(self.kl, stored, amount=Decimal("0.5"), note="x")

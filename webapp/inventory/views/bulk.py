@@ -13,10 +13,10 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory.figures import containers_from, molar_mass
 from inventory.models import Item, Source, Vessel
-from inventory.summaries import natural
 from inventory.views.common import (BULK, BULK_COOKIE, BULK_SPLIT_COOKIE,
                                     batch_source_text, bulk_vessels,
-                                    end_products)
+                                    end_products, offered_places,
+                                    place_subtree_ids)
 from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
@@ -77,7 +77,9 @@ BULK_COLUMNS: tuple[SortColumn, ...] = (
                lambda row: _vessel_amount_sort(row.vessel)),
     SortColumn("location", gettext_lazy("Location"),
                lambda row: sort_value(
-                   _("Flask") if row.vessel.flask else row.vessel.location)),
+                   _("Flask") if row.vessel.flask
+                   else (row.vessel.location.path
+                         if row.vessel.location else ""))),
     SortColumn("date", gettext_lazy("Date"),
                lambda row: sort_value(row.vessel.batch.date)),
     SortColumn("fills", pgettext_lazy("bulk", "Fills"), sortable=False),
@@ -127,14 +129,25 @@ def bulk_list(request: HttpRequest) -> HttpResponse:
     flask = request.GET.get("flask") == "1"
     order = Order.from_query(request.GET, BULK_COLUMNS, "article")
     vessels = list(bulk_vessels())
-    locations = sorted({vessel.location for vessel in vessels
-                        if vessel.location}, key=natural)
     words = q.casefold()
-    rows = [row for row in bulk_rows(sorted(vessels, key=bulk_order))
-            if (not words or words in row.searched())
-            and (not location or row.vessel.location == location)
-            and (not source or row.vessel.batch.source == source)
-            and (not flask or row.vessel.flask)]
+    all_rows = bulk_rows(sorted(vessels, key=bulk_order))
+    without_location = [
+        row for row in all_rows
+        if (not words or words in row.searched())
+        and (not source or row.vessel.batch.source == source)
+        and (not flask or row.vessel.flask)
+    ]
+    locations = offered_places(
+        (row.vessel.location for row in without_location
+         if not row.vessel.flask and row.vessel.location is not None),
+        location)
+    admitted_locations = place_subtree_ids(location) if location else None
+    rows = [
+        row for row in without_location
+        if admitted_locations is None
+        or (not row.vessel.flask
+            and row.vessel.location_id in admitted_locations)
+    ]
     rows = order.ordered(rows)
     chosen, selected = pick_selected(
         rows, request.GET.get("selected", ""), lambda row: row.vessel.pk)

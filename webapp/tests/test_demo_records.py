@@ -420,14 +420,16 @@ class InventoryTests(SeededCase):
     def test_locations(self) -> None:
         from inventory.models import Item
         places: dict = defaultdict(set)
-        for item in Item.objects.all():
+        for item in Item.objects.select_related(
+                "place__parent__parent").all():
             with self.subTest(item=str(item)):
-                self.assertRegex(item.compartment, r"^[0-9]+$")
-                self.assertRegex(item.box, r"^[0-9]+$")
-            places[item.article_id].add(item.compartment)
+                self.assertIsNotNone(item.place)
+                self.assertIsNotNone(item.place.parent)
+                self.assertIsNotNone(item.place.parent.parent)
+            places[item.article_id].add(item.place.parent_id)
         self.assertTrue(Item.objects.filter(
-            article__article_number__isnull=True).exclude(
-                compartment="").exists())
+            article__article_number__isnull=True,
+            place__isnull=False).exists())
         for article, compartments in places.items():
             with self.subTest(article=article):
                 self.assertEqual(len(compartments), 1)
@@ -663,7 +665,7 @@ class InventoryTests(SeededCase):
                 self.assertTrue(batch.number)
                 self.assertIsNotNone(batch.date)
                 self.assertTrue(batch.vessels.filter(
-                    flask=False).exclude(location="").exists())
+                    flask=False).exclude(location=None).exists())
                 self.assertFalse(batch.vessels.filter(flask=True).exists())
 
     def test_batches_recorded_by_number_alone(self) -> None:
@@ -1067,7 +1069,7 @@ class SampleVesselTests(SeededCase):
         vessels in different locations)."""
         found = [key for key in self.commercial()
                  if len({vessel.location for vessel in
-                         self.open_vessels(key)} - {""}) >= 2]
+                         self.open_vessels(key)} - {None}) >= 2]
         self.assertGreaterEqual(len(found), 2)
 
     def test_several_substances_without_an_article_have_made_vessels(

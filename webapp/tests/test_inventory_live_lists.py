@@ -262,7 +262,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
         self.bulk_vessel = self.vessel("CH-0012", number="KL-1")
         self.note_rec = self.deliver(self.item_rec, 1, number="LS-1")
         self.int_vessel = self.vessel("acetophenone", number="INT-1",
-                                      location="Regal 1")
+                                      location="shelf-1")
         self.chem_vessel = self.vessel("benzaldehyde", source="bought",
                                        supplier="sigma",
                                        supplier_batch="SUP-1")
@@ -282,7 +282,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
             },
             {
                 "url": INTERMEDIATES,
-                "active_query": "?location=Regal+1",
+                "active_query": "?location=shelf-1",
                 "has_search": True,
                 "has_select": True,
                 "has_checkbox": True,
@@ -472,8 +472,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
         item list."""
         esters = make_category("esters", "Esters", label_de="Ester")
         acids = make_category("acids", "Acids", label_de="Säuren")
-        ester = self.item("CH-0012", category=esters, compartment="2",
-                          box="7")
+        ester = self.item("CH-0012", category=esters, place="shelf-2")
         self.item("CH-0001", category=acids)
         res = self.client.get(
             f"{LIST}?category=esters&stock=bogus&sort=stock&dir=desc&q=",
@@ -507,7 +506,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
         )
         self.assertNotRegex(form.get("hx-trigger") or "",
                             r"change from:#filter-")
-        for name in ("container", "compartment"):
+        for name in ("container", "place"):
             self.assertIsNotNone(form.find("select", name=name), name)
         self.assertEqual(root.find_all("select", name="box"), [])
         self.assertIsNotNone(form.find(id="filter-hidden"))
@@ -520,7 +519,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
         head = root.find(id="item-head")
         self.assertIsNotNone(head)
         sort_links = head.find_all("a")
-        self.assertEqual(len(sort_links), 11)
+        self.assertEqual(len(sort_links), 10)
         for link in sort_links:
             with self.subTest(sort_link=link.text()):
                 self.assertTrue(link.get("href"))
@@ -571,7 +570,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
     def test_canonical_push_url_cleaning_and_empty_selection(self) -> None:
         acids = make_category("acids", "Acids", label_de="Säuren")
         item = self.item("CH-0012", category=acids, size="100", unit="mg",
-                         compartment="2", box="7")
+                         place="shelf-2")
         res_default = self.client.get(
             f"{LIST}?sort=bogus&dir=up&q=+&selected=999999", **HTMX)
         self.assert_push_url(
@@ -583,7 +582,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
 
         res_filtered = self.client.get(
             f"{LIST}?q=+S%C3%A4uren+&category=acids&stock=undelivered"
-            "&container=100+mg&compartment=2&box=7&sort=name",
+            "&container=100+mg&place=shelf-2&box=7&sort=name",
             **HTMX,
         )
         self.assert_push_url(
@@ -594,7 +593,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                 "category": "acids",
                 "stock": "undelivered",
                 "container": "100 mg",
-                "compartment": "2",
+                "place": "shelf-2",
                 "sort": "name",
                 "selected": str(item.pk),
             },
@@ -655,13 +654,13 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
     def test_live_filtering_on_category_lists(self) -> None:
         """Scenario: Live filtering on category lists."""
         sub_int = make_substance("acetophenone", "Acetophenone")
-        v_int = self.vessel(substance=sub_int, location="Regal 1")
+        v_int = self.vessel(substance=sub_int, location="shelf-1")
         sub_chem = make_substance("benzaldehyde", "Benzaldehyde")
         v_chem = self.vessel(substance=sub_chem, source="bought",
                              supplier="sigma")
 
         res_int = self.client.get(
-            f"{INTERMEDIATES}?location=Regal+1&sealed=1&selected=missing",
+            f"{INTERMEDIATES}?location=shelf-1&sealed=1&selected=missing",
             **HTMX,
         )
         root_int = page(res_int)
@@ -675,10 +674,10 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
         self.assert_push_url(
             res_int,
             INTERMEDIATES,
-            {"location": "Regal 1", "selected": "acetophenone",
+            {"location": "shelf-1", "selected": "acetophenone",
              "lot": str(v_int.pk)},
             exact_url=(
-                f"{INTERMEDIATES}?location=Regal+1&selected=acetophenone"
+                f"{INTERMEDIATES}?location=shelf-1&selected=acetophenone"
                 f"&lot={v_int.pk}"
             ),
         )
@@ -725,7 +724,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
             self) -> None:
         lot = self.vessel(
             substance=make_substance("acetophenone", "Acetophenone"),
-            location="Regal 1").pk
+            location="shelf-1").pk
         chem = self.vessel(
             substance=make_substance("benzaldehyde", "Benzaldehyde"),
             source="bought", supplier="sigma").pk
@@ -755,14 +754,14 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
         """The address names the resolved ``lot``: the one the request
         names among the vessels the table lists, else the first."""
         sub = make_substance("acetophenone", "Acetophenone")
-        first = self.vessel(substance=sub, location="Regal 1")
-        second = self.vessel(substance=sub, location="Regal 1")
-        other = self.vessel(substance=sub, location="Regal 2")
+        first = self.vessel(substance=sub, location="shelf-1")
+        second = self.vessel(substance=sub, location="shelf-1")
+        other = self.vessel(substance=sub, location="shelf-2")
         for query, lot in (
                 (f"?selected=acetophenone&lot={second.pk}", second),
-                (f"?location=Regal+1&selected=acetophenone&lot={other.pk}",
+                (f"?location=shelf-1&selected=acetophenone&lot={other.pk}",
                  first),
-                (f"?location=Regal+2&selected=acetophenone&lot={other.pk}",
+                (f"?location=shelf-2&selected=acetophenone&lot={other.pk}",
                  other),
                 ("?selected=acetophenone&lot=nonsense", first),
                 ("?selected=acetophenone", first)):
@@ -797,7 +796,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
                               date=date(2020, 1, 1))
         sub_chem = make_substance("acetone", "Acetone", group=solvents)
         v_acetone = self.vessel(substance=sub_chem, source="bought",
-                                supplier="merck", location="Kühlraum")
+                                supplier="merck", location="cold-room")
 
         res_int = self.client.get(
             f"{INTERMEDIATES}?q=+acet+&class=ketones&flask=1&old=1"
@@ -818,7 +817,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
         )
 
         res_chem = self.client.get(
-            f"{CHEMICALS}?q=+acet+&location=+K%C3%BChlraum+&group=solvents"
+            f"{CHEMICALS}?q=+acet+&location=+cold-room+&group=solvents"
             "&supplier=+merck+&sealed=1&class=ketones&flask=1&old=1",
             **HTMX,
         )
@@ -827,7 +826,7 @@ class CategoryListLiveTests(LiveListAssertions, InventoryCase):
             CHEMICALS,
             {
                 "q": "acet",
-                "location": "Kühlraum",
+                "location": "cold-room",
                 "group": "solvents",
                 "supplier": "merck",
                 "sealed": "1",
@@ -972,15 +971,15 @@ class OtherInventoryListsLiveTests(LiveListAssertions, InventoryCase):
 
     def test_canonical_push_url_edge_cases_on_other_lists(self) -> None:
         item = self.item("CH-0012")
-        vessel = self.vessel("CH-0012", source="made", location="Regal 1")
+        vessel = self.vessel("CH-0012", source="made", location="shelf-1")
         note = self.deliver(item, 1, number="LS-1")
 
         self.assert_push_url(
             self.client.get(
-                f"{BULK}?location=+Regal+1+&source=made&flask=0", **HTMX),
+                f"{BULK}?location=+shelf-1+&source=made&flask=0", **HTMX),
             BULK,
             {
-                "location": "Regal 1",
+                "location": "shelf-1",
                 "source": "made",
                 "selected": str(vessel.pk),
             },
@@ -1036,7 +1035,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         """Scenario: Inventory detail endpoints replace the list URL."""
         esters = make_category("esters", "Esters", label_de="Ester")
         item = self.item("CH-0012", category=esters)
-        lot = self.vessel("acetophenone", location="Regal 1")
+        lot = self.vessel("acetophenone", location="shelf-1")
 
         res_same = self.client.get(
             f"/lab/inventory/items/{item.pk}/detail/",
@@ -1049,14 +1048,14 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         )
 
         res_keep = self.client.get(
-            f"{INTERMEDIATES}acetophenone/?location=Regal+1",
+            f"{INTERMEDIATES}acetophenone/?location=shelf-1",
             **HTMX,
         )
         self.assert_single_detail_fragment(res_keep, "acetophenone")
         self.assertEqual(
             res_keep["HX-Replace-Url"],
             f"{INTERMEDIATES}?"
-            f"location=Regal+1&selected=acetophenone&lot={lot.pk}",
+            f"location=shelf-1&selected=acetophenone&lot={lot.pk}",
         )
 
         batch = self.vessel("CH-0012", number="KL-9").batch
@@ -1102,7 +1101,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         bulk_v = self.vessel("CH-0012", flask=True)
         note = self.deliver(item, 1, number="LS-1")
         lots = {
-            INTERMEDIATES: self.vessel("acetophenone", location="Regal 1"),
+            INTERMEDIATES: self.vessel("acetophenone", location="shelf-1"),
             CHEMICALS: self.vessel("benzaldehyde", source="bought",
                                    supplier="sigma"),
         }
@@ -1112,7 +1111,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
             (f"/lab/inventory/items/{item.pk}/detail/", LIST,
              "category=esters", str(item.pk), False),
             (f"{INTERMEDIATES}acetophenone/", INTERMEDIATES,
-             "location=Regal+1", "acetophenone", True),
+             "location=shelf-1", "acetophenone", True),
             (f"{CHEMICALS}benzaldehyde/", CHEMICALS,
              "supplier=sigma", "benzaldehyde", True),
             (f"{BULK}{bulk_v.pk}/", BULK,
@@ -1184,9 +1183,9 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         """The lot endpoints answer with ``#lot-detail`` alone and name the
         substance and the lot ("Lists by substance")."""
         lots = {
-            INTERMEDIATES: ("acetophenone", "location=Regal+1",
+            INTERMEDIATES: ("acetophenone", "location=shelf-1",
                             self.vessel("acetophenone",
-                                        location="Regal 1")),
+                                        location="shelf-1")),
             CHEMICALS: ("benzaldehyde", "supplier=sigma",
                         self.vessel("benzaldehyde", source="bought",
                                     supplier="sigma")),

@@ -58,7 +58,7 @@
 <td class="nowrap"><a href="/lab/inventory/batches/{{ vessel.batch.pk }}/">{{ vessel.batch }}</a></td>
 <td>{{ vessel.kind_label }}</td>
 <td class="num" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>
-<td>{{ vessel.location }}</td>
+<td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td class="nowrap"{% if vessel.batch.date %} data-sort="{{ vessel.batch.date|date:'Y-m-d' }}"{% endif %}>{{ vessel.batch.date|default_if_none:"" }}</td>
 <td class="num">{% if containers is None %}<span class="lab-mark">{% translate "does not convert" %}</span>{% else %}{{ containers }}{% endif %}</td>
 </tr>
@@ -78,8 +78,7 @@
 <tr><th scope="row">{% translate "Container" %}</th><td>{{ item.container }}</td></tr>
 {% if item.status != "active" %}<tr><th scope="row">{% translate "Status" %}</th><td>{{ item.get_status_display }}</td></tr>
 {% endif %}<tr><th scope="row">{% translate "In stock since" %}</th><td{% if not item.stocked_on %} class="muted"{% endif %}>{{ item.stocked_on|default_if_none:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Compartment" %}</th><td{% if not item.compartment %} class="muted"{% endif %}>{{ item.compartment|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Box" %}</th><td{% if not item.box %} class="muted"{% endif %}>{{ item.box|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Storage place" %}</th><td{% if not item.place %} class="muted"{% endif %}>{% if item.place %}{{ item.place.path }}{% else %}–{% endif %}</td></tr>
 </tbody></table>
 {% if item.note %}<div class="item-note">{{ item.note|linebreaks }}</div>
 {% endif %}</c-widget>

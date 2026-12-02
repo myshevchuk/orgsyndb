@@ -13,7 +13,8 @@ from datetime import date
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import Element, berlin, make_category, page, table, ticking
+from . import (Element, berlin, make_category, make_place, page, table,
+               ticking)
 from .inventory_support import (
     LIST,
     SUBSTANCE_PAGE,
@@ -134,8 +135,10 @@ class DetailsOfAnItemTests(DetailCase):
         for quarter, count in ((1, 6), (2, 5), (3, 7)):
             self.enter(item, 2026, quarter, count)
         self.deliver(item, 2, date(2026, 10, 15))
-        vessel = self.vessel("CH-0012", "mg", "50", number="B-7",
-                             location="Kühlschrank 2")
+        vessel = self.vessel(
+            "CH-0012", "mg", "50", number="B-7",
+            location=make_place("fridge-2", "Fridge 2",
+                                label_de="Kühlschrank 2"))
         root = self.listing(f"?selected={item.pk}")
         pane = pane_of(root)
         self.assertEqual(pane.get("data-item"), str(item.pk))
@@ -153,7 +156,7 @@ class DetailsOfAnItemTests(DetailCase):
         stock = pane.find(cls=f"level-{level}")
         self.assertIsNotNone(stock, level)
         self.assertTrue(has_number(stock.text(), "3"), stock.text())
-        self.assertEqual(text.count(MISSING), 2)
+        self.assertEqual(text.count(MISSING), 1)
         self.assertIn("Kühlschrank 2", text)
         shown = [a for a in pane.find_all("a")
                  if a.get("href") == vessel_url(vessel)]
@@ -234,11 +237,13 @@ class DetailsOfAnItemTests(DetailCase):
 
     def test_the_locations_that_are_set(self) -> None:
         self.decoy()
-        item = self.item("CH-0012", quantity=1, compartment="2", box="7")
+        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        box = make_place("box-7", "Box 7", shelf)
+        item = self.item("CH-0012", quantity=1, place=box)
         self.vessel("CH-0012", "mg", "50")
         pane = self.listed(item)
-        self.assertEqual(definition(pane, "Fach").text(), "2")
-        self.assertEqual(definition(pane, "Box").text(), "7")
+        self.assertEqual(definition(pane, "Lagerort").text(),
+                         "Fach 2 \u203a Box 7")
         self.assertEqual(pane.text().count(MISSING), 1)
 
     def test_a_flask_without_a_location_shows_kolben(self) -> None:
@@ -246,7 +251,7 @@ class DetailsOfAnItemTests(DetailCase):
         location)."""
         self.decoy()
         item = self.item("CH-0012", "(E)-Zimtsäure", quantity=1,
-                         compartment="2", box="7")
+                         place="shelf-2")
         flask = self.vessel("CH-0012", "g", "2", number="KL0412",
                             flask=True)
         pane = self.listed(item)
@@ -260,7 +265,7 @@ class DetailsOfAnItemTests(DetailCase):
             self) -> None:
         self.decoy()
         item = self.item("CH-0012", "(E)-Zimtsäure", quantity=1,
-                         compartment="2", box="7")
+                         place="shelf-2")
         self.vessel("CH-0012", "mg", "50", number="KL0412")
         pane = self.listed(item)
         self.assertEqual(pane.text().count(MISSING), 1)
@@ -273,7 +278,7 @@ class DetailsOfAnItemTests(DetailCase):
         self.assertEqual([a for a in pane.find_all("a")
                           if VESSEL_PAGE.match(a.get("href", ""))], [])
         self.assertIn("10 µmol", pane.text())
-        self.assertEqual(pane.text().count(MISSING), 2)
+        self.assertEqual(pane.text().count(MISSING), 1)
 
     def test_the_vessels_of_the_substance_only(self) -> None:
         self.decoy()
@@ -322,7 +327,7 @@ class PaneHeadAndWidgetTests(DetailCase):
 
     def test_the_data_is_in_widgets_in_a_grid(self) -> None:
         self.decoy()
-        item = self.item("CH-0012", compartment="2", box="7", note="Kühl")
+        item = self.item("CH-0012", place="shelf-2", note="Kühl")
         self.vessel("CH-0012", "mg", "50")
         pane = self.listed(item)
         found = pane_widgets(pane)
@@ -334,8 +339,7 @@ class PaneHeadAndWidgetTests(DetailCase):
             self.assertIsNotNone(has_ancestor_class(each, "widget-grid"))
         for name in ("detail-figures", "detail-location", "detail-lots"):
             self.assertEqual(pane.find_all(cls=name), [], name)
-        for term in ("Fach", "Box"):
-            self.assertIn(term, kv(pane))
+        self.assertIn("Lagerort", kv(pane))
 
     def test_the_quarters_table_is_in_a_widget(self) -> None:
         self.decoy()
@@ -645,7 +649,7 @@ class DetailViewTests(DetailCase):
         self.item("A-2", category=esters)
         third = self.item("A-3", category=esters)
         self.enter(third, 2026, 1, 3)
-        self.vessel("A-3", "mg", "50", number="B-3", location="Regal 1")
+        self.vessel("A-3", "mg", "50", number="B-3", location="shelf-1")
         root = self.listing("?category=esters")
         row = next((r for r in body_rows(root)
                     if r.get("data-item") == str(third.pk)), None)
@@ -667,7 +671,7 @@ class DetailViewTests(DetailCase):
 
     def test_the_loaded_pane_matches_the_lists_for_each_item(self) -> None:
         items = [self.means_item("A-1"), self.item(None, "Neuverbindung 9"),
-                 self.item("A-3", status="discontinued", compartment="2")]
+                 self.item("A-3", status="discontinued", place="shelf-2")]
         self.vessel("A-1", "mg", "50", number="B-1")
         for item in items:
             with self.subTest(item=item.pk):

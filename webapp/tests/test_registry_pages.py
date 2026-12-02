@@ -389,8 +389,8 @@ class SectionTests(RegistryCase):
         cinnamic = self.records["cinnamic"]
         batch = make_batch(self.kl, substance=cinnamic, number="B-1")
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
-        make_vessel(self.kl, batch, unit="mg", amount="30", location="A")
-        make_vessel(self.kl, batch, unit="mg", amount="0", location="B")
+        make_vessel(self.kl, batch, unit="mg", amount="30", location="place-a")
+        make_vessel(self.kl, batch, unit="mg", amount="0", location="place-b")
         held = self.sections("cinnamic-acid")["Chargen"]
         (row,) = widget_grid(held)[1]
         text = row["Bestand"].text()

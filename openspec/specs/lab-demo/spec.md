@@ -95,7 +95,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - one item of the substance `1-phenylethanol`, whose article has no article number, opened after `O`, filled 89 days before `D` from the flask of the product batch of its task, which ends after that filling, and never delivered;
 - sizes that planning leaves out: `CH-0012` in 1 g, `discontinued`, and `CH-0010` in 25 g, `not_needed`, each set aside after its opening count and never delivered; and `CH-0001` in 250 mg, whose consumption is entered for the four quarters from the eighth to the fifth before the quarter of `O` and is none since;
 - `CH-0013` in 1 g, opened 60 days before `D`, with a delivery of one container every 15 days from then on;
-- each item's opening count, dated `O`, or later for a size added afterwards, of unknown batch, and a compartment and a box, numbers such as `3` and `12`, the sizes of an article in one compartment;
+- each item's opening count, dated `O`, or later for a size added afterwards, of unknown batch, and a place, a box of a compartment of a storage location, the sizes of an article in one compartment;
 - for the items that have them, entered consumption for each of the seven quarters from the eighth before the quarter of `O` to the second before it, and for `CH-0001` in 250 mg for the four from the eighth to the fifth, entered in the 30 days from `O`;
 - every delivery line naming a batch of its item's substance;
 - historical delivery notes, each to one recipient and dated a Friday from the first day of the quarter before that of `O` to the day before `O`, at most one to a recipient in a calendar week, none dated before a delivery it records, entered in the 30 days from `O`, and a copy of one of them, entered a second time and later reversed with a note;
@@ -201,7 +201,7 @@ The data set SHALL be written as a sequence of changes, each made at its own mom
 - **THEN** every `booked_at`, `created_at`, `entered_at` and change-history time lies from `O` to `D`, and every movement's date and task's start and end lies on or before `D`
 
 ### Requirement: Language of the demo texts
-The data set's free texts, notes and locations, SHALL be written in the language of the latest accepted import the database holds before the command deletes anything, German when it holds none. Its article categories, recipients and suppliers (end-product-inventory "Article categories", "Recipients and suppliers") are records with the same keys whatever the language, the categories and recipients with both labels, and `--replace` removes every one of them before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
+The data set's free texts and notes SHALL be written in the language of the latest accepted import the database holds before the command deletes anything, German when it holds none. Its article categories, recipients, suppliers and storage places (end-product-inventory "Article categories", "Recipients and suppliers", "Storage places") are records with the same keys whatever the language, the categories, recipients and storage places with both labels, and `--replace` removes every one of them before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
 
 #### Scenario: English collection
 - **WHEN** an import of language `en` was accepted and the data set is written with `--replace`
@@ -212,8 +212,8 @@ The data set's free texts, notes and locations, SHALL be written in the language
 - **THEN** both databases hold the same items by article number, size, unit and quantity, the same movements by kind, count and date, the same batches by number, the same vessels by batch and amount, and the same tasks by number, substance and dates
 
 #### Scenario: Categories in both languages
-- **WHEN** the data set is written as of one day, once with `--replace` over a demo database whose latest accepted import is of language `en` and which holds an extra unused category, recipient and supplier, each keyed `obsolete`, and once on an empty database
-- **THEN** both databases hold the same categories, recipients and suppliers, each category and recipient with an English and a German label, and neither holds `obsolete`
+- **WHEN** the data set is written as of one day, once with `--replace` over a demo database whose latest accepted import is of language `en` and which holds an extra unused category, recipient, supplier and storage place, each keyed `obsolete`, and once on an empty database
+- **THEN** both databases hold the same categories, recipients, suppliers and storage places, the places with the same parents, each category, recipient and place with an English and a German label, and neither holds `obsolete`
 
 ### Requirement: Demo notebooks
 The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, and `webapp/demo/registry.json` SHALL list them as the snapshot does. The data set's import gives the procedures the entries their `notebook` names (collection-import "Applying an import"), and the done first step of the running task of `SEQ-0002` names the entry `CE-3/2`.

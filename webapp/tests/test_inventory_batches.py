@@ -11,8 +11,8 @@ from inventory.bookings import record_batch
 from inventory.models import Batch, Vessel, VesselMovement
 from tasks.models import TaskStep
 
-from . import (make_batch, make_item, make_supplier, make_task, make_vessel,
-               past, substance_for)
+from . import (make_batch, make_item, make_place, make_supplier, make_task,
+               make_vessel, past, substance_for)
 from .inventory_support import TODAY, InventoryCase, fresh
 from .journal_support import entry_of, make_notebook
 from .task_support import StepCase, steps_of
@@ -317,13 +317,14 @@ class RecordWithoutStepTests(InventoryCase):
         self.assertIsNone(fresh(batch).yield_amount)
 
     def test_an_amount_opens_one_stored_vessel(self) -> None:
+        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
         batch = record_batch(
             self.kl, substance=substance_for("CH-0012"), number="KL1",
-            amount=Decimal("2"), unit="g", location="Kühlschrank 2")
+            amount=Decimal("2"), unit="g", location=fridge)
         vessel = batch.vessels.get()
         self.assertEqual(
             (vessel.flask, vessel.unit, vessel.amount, vessel.location),
-            (False, "g", Decimal("2000"), "Kühlschrank 2"))
+            (False, "g", Decimal("2000"), fridge))
         opening = vessel.movements.get()
         self.assertEqual(
             (opening.kind, opening.amount, opening.amount_after,
@@ -445,7 +446,7 @@ class RecordFromStepTests(StepCase):
         vessel = batch.vessels.get()
         self.assertEqual(
             (vessel.flask, vessel.unit, vessel.amount, vessel.location),
-            (True, "g", Decimal("2000"), ""))
+            (True, "g", Decimal("2000"), None))
         opening = vessel.movements.get()
         self.assertEqual(
             (opening.kind, opening.amount, opening.amount_after,
@@ -455,15 +456,16 @@ class RecordFromStepTests(StepCase):
     def test_the_yield_may_be_stored_at_once(self) -> None:
         """Scenario: Yield stored at once."""
         make_item(self.kl, "CH-0012")
+        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
         plain = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         batch = record_batch(
             self.kl, substance=plain.substance, number="KL0412",
             task_step=plain.steps.get(), amount=Decimal("2"), unit="g",
-            location="Kühlschrank 2")
+            location=fridge)
         vessel = batch.vessels.get()
         self.assertEqual(
             (vessel.flask, vessel.location, vessel.amount, vessel.kind),
-            (False, "Kühlschrank 2", Decimal("2000"), "end-product"))
+            (False, fridge, Decimal("2000"), "end-product"))
         self.assertEqual(fresh(batch).yield_amount, Decimal("2000"))
         self.assertFalse(batch.vessels.filter(flask=True).exists())
 

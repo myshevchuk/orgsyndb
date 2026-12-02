@@ -65,35 +65,72 @@ class Term(LockedWrites, BaseTerm):
         abstract = True
 
 
-class TreeTerm(Term):
-    """A term that may be filed under a PARENT of its own vocabulary."""
+PATH_SEPARATOR = " › "
 
-    class Meta(Term.Meta):
+
+class BaseTreeTerm(BaseTerm):
+    """A term that may be filed under a PARENT of its own vocabulary,
+    outside the registry snapshot lock.
+
+    Subclasses may set ``MAX_DEPTH`` to cap the number of levels from
+    top-level term (depth 1) to leaf.
+    """
+
+    MAX_DEPTH: int | None = None
+
+    parent = models.ForeignKey(
+        "self", verbose_name=_("Parent"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="children")
+
+    class Meta(BaseTerm.Meta):
         abstract = True
+
+    @property
+    def path(self) -> str:
+        """The shown labels of the term's ancestors and itself,
+        outermost first, joined by `` › ``."""
+        parts: list[str] = []
+        seen: set[Any] = set()
+        current: Any = self
+        while current is not None and current.pk not in seen:
+            if current.pk is not None:
+                seen.add(current.pk)
+            parts.append(current.shown_label)
+            current = current.parent
+        return PATH_SEPARATOR.join(reversed(parts))
 
     def clean(self) -> None:
         """Refuse a parent that is the term itself or a term filed under
-        it, with the error at ``parent``."""
-        if self.parent_id is not None and self.pk is not None \
-                and self.parent_id in {self.pk, *(
-                    term.pk for term in descendants(self))}:
+        it, or that would put the term or any term filed under it below
+        ``MAX_DEPTH``, with the error at ``parent``."""
+        super().clean()
+        if self.parent_id is None:
+            return
+        if self.pk is not None and self.parent_id in {
+                self.pk, *(term.pk for term in descendants(self))}:
             raise ValidationError({"parent": _(
                 "A term cannot be filed under itself or under a term "
                 "filed under it.")})
+        if self.MAX_DEPTH is not None:
+            parent_depth = term_depth(type(self), self.parent_id)
+            height = subtree_height(self)
+            if parent_depth + height > self.MAX_DEPTH:
+                raise ValidationError({"parent": _(
+                    "Storage places may be nested at most %(depth)s levels "
+                    "deep.") % {"depth": self.MAX_DEPTH}})
 
 
-def tree_parent(model: str) -> models.ForeignKey:
-    """Return the optional, protected parent of a term of MODEL."""
-    return models.ForeignKey(model, verbose_name=_("Parent"), null=True,
-                             blank=True, on_delete=models.PROTECT,
-                             related_name="children")
+class TreeTerm(Term, BaseTreeTerm):
+    """A term of a registry vocabulary that may be filed under a PARENT
+    of its own vocabulary, taking the snapshot lock."""
+
+    class Meta(Term.Meta):
+        abstract = True
 
 
 class ChemicalClass(TreeTerm):
     """A chemical class, such as the carboxylic acids, which a substance
     belongs to."""
-
-    parent = tree_parent("self")
 
     history = RecordedHistory()
 
@@ -106,8 +143,6 @@ class Group(TreeTerm):
     """A group of the inventory, such as the final products, which a
     substance is filed in."""
 
-    parent = tree_parent("self")
-
     history = RecordedHistory()
 
     class Meta(TreeTerm.Meta):
@@ -117,8 +152,6 @@ class Group(TreeTerm):
 
 class Project(TreeTerm):
     """A project of the lab, such as a course it teaches."""
-
-    parent = tree_parent("self")
 
     history = RecordedHistory()
 
@@ -139,7 +172,7 @@ class ReactionType(Term):
 
 def is_tree(model: type[BaseTerm]) -> bool:
     """Whether the terms of MODEL may have a parent."""
-    return issubclass(model, TreeTerm)
+    return issubclass(model, BaseTreeTerm)
 
 
 def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
@@ -174,7 +207,7 @@ def label_order(term: BaseTerm) -> tuple[Any, str]:
     return sort_value(term.shown_label) or (), term.key
 
 
-def descendants(term: TreeTerm) -> list[TreeTerm]:
+def descendants(term: BaseTreeTerm) -> list[Any]:
     """Return the terms filed under TERM, at any depth."""
     model = type(term)
     pairs = dict(model.objects.values_list("pk", "parent_id"))
@@ -186,3 +219,35 @@ def descendants(term: TreeTerm) -> list[TreeTerm]:
         found += sorted(below)
         frontier = below
     return list(model.objects.filter(pk__in=found))
+
+
+def term_depth(model: type[BaseTreeTerm], pk: Any) -> int:
+    """Return the depth of the term PK of MODEL, counting roots as 1."""
+    pairs = dict(model.objects.values_list("pk", "parent_id"))
+    depth = 0
+    seen: set[Any] = set()
+    current = pk
+    while current is not None and current not in seen:
+        seen.add(current)
+        depth += 1
+        current = pairs.get(current)
+    return depth
+
+
+def subtree_height(term: BaseTreeTerm) -> int:
+    """Return the height of TERM's subtree in levels: 1 for a leaf or
+    unsaved term, 2 when it has children with no children of their own,
+    and so on."""
+    if term.pk is None:
+        return 1
+    model = type(term)
+    pairs = dict(model.objects.values_list("pk", "parent_id"))
+    height = 0
+    seen: set[Any] = set()
+    frontier = {term.pk}
+    while frontier:
+        height += 1
+        seen.update(frontier)
+        frontier = {pk for pk, parent in pairs.items()
+                    if parent in frontier and pk not in seen}
+    return height

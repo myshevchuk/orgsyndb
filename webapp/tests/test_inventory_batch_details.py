@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from . import Element, make_batch, make_vessel, page
+from . import Element, make_batch, make_place, make_vessel, page
 from .inventory_support import BATCHES, InventoryCase, batch_url, vessel_url
 from .journal_support import entry_of, make_notebook
 from .main_lists_support import (body_of, cells, has_ancestor_class,
@@ -54,8 +54,10 @@ class BatchDetailsCase(InventoryCase):
             self.kl, "CH-0012", number="KL0412",
             journal_entry=entry_of("AE-1/9"), date=date(2026, 10, 30),
             yield_amount="2", yield_unit="g", **extra)
-        self.stored = make_vessel(self.kl, batch, unit="g", amount="2",
-                                  location="Kühlschrank 2")
+        self.stored = make_vessel(
+            self.kl, batch, unit="g", amount="2",
+            location=make_place("fridge-2", "Fridge 2",
+                                label_de="Kühlschrank 2"))
         self.flask = make_vessel(self.kl, batch, unit="mg", amount="0",
                                  flask=True)
         return batch

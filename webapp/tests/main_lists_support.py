@@ -72,7 +72,7 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
     MainList(
         "item", "/lab/inventory/end-products/",
         ("number", "name", "category", "container", "stock", "mean_year",
-         "this_year", "coverage", "compartment", "box", "bulk"),
+         "this_year", "coverage", "place", "bulk"),
         "category", "item-list-view",
         _under("/lab/inventory/items/", "detail/"), "item-count",
         strong=("name", "container"), capped="name"),

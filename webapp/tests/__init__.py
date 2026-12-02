@@ -170,6 +170,18 @@ def make_supplier(key: str = "sigma", label: str | None = None,
         "label": label or key.replace("-", " ").title(), **fields})[0]
 
 
+def make_place(key: str = "shelf-1", label: str | None = None,
+               parent: Any = None, **fields: Any) -> Any:
+    """The storage place ``key``, created when there is none; ``fields``,
+    such as ``label_de``, are for a place that has to be created."""
+    from inventory.models import StoragePlace
+    if isinstance(parent, str):
+        parent = make_place(parent)
+    return StoragePlace.objects.get_or_create(key=key, defaults={
+        "label": label or key.replace("-", " ").title(),
+        "parent": parent, **fields})[0]
+
+
 def make_substance(key: str, name: str | None = None, group: Any = None,
                    classes: Any = (), **fields: Any) -> Any:
     """The substance ``key``, created when there is none, in ``group``
@@ -330,8 +342,7 @@ def make_item(user: Any, article: str | None = "CH-0001",
               day: date | None = None,
               stocked_on: date | None = STOCKED_LONG_AGO,
               substance: Any = None, mw: Any = None, name_de: str = "",
-              compartment: str = "", box: str = "",
-              status: str | None = None) -> Any:
+              place: Any = None, status: str | None = None) -> Any:
     """An item of the inventory ``end-products``, booked by ``user``,
     that entered stock on ``stocked_on``, with ``quantity`` containers
     of unknown batch.
@@ -356,10 +367,12 @@ def make_item(user: Any, article: str | None = "CH-0001",
     elif mw is not None:
         substance = make_substance(substance.key, mw=mw)
     owned = make_article(substance, article or None, category, user)
+    if isinstance(place, str):
+        place = make_place(place) if place else None
     moved = day or timezone.localdate()
     item = Item(article=owned, size=Decimal(size), unit=unit,
-                quantity=quantity, note=note, compartment=compartment,
-                box=box, stocked_on=stocked_on or (
+                quantity=quantity, note=note, place=place,
+                stocked_on=stocked_on or (
                     moved if quantity > 0 else None),
                 **({"status": status} if status else {}))
     item._history_user = user
@@ -431,7 +444,7 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
 
 
 def make_vessel(user: Any, batch: Any = None, unit: str = "mg",
-                amount: str = "50", location: str = "", flask: bool = False,
+                amount: str = "50", location: Any = None, flask: bool = False,
                 note: str = "", **batch_fields: Any) -> Any:
     """A vessel of ``batch`` holding ``amount`` of ``unit``, kept in the
     base unit, with its opening movement. Without a ``batch`` one is
@@ -442,6 +455,8 @@ def make_vessel(user: Any, batch: Any = None, unit: str = "mg",
     from inventory.models import Vessel, VesselMovement
     if batch is None:
         batch = make_batch(user, **batch_fields)
+    if isinstance(location, str):
+        location = make_place(location) if location else None
     base = Decimal(amount) * BASE_FACTOR[unit]
     vessel = Vessel(batch=batch, unit=unit, amount=base, flask=flask,
                     location=location, note=note)

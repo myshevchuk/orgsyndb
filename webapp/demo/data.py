@@ -135,6 +135,17 @@ class CreateSupplier(Change):
 
 
 @dataclass(frozen=True, kw_only=True)
+class CreatePlace(Change):
+    """Create the storage place KEY with English LABEL, German LABEL_DE
+    and optional PARENT key."""
+
+    key: str
+    label: str
+    label_de: str
+    parent: str = ""
+
+
+@dataclass(frozen=True, kw_only=True)
 class RecordImport(Change):
     """Record the data set's own accepted import of the demo collection,
     ``manifest.json`` of this package, with its LANGUAGE."""
@@ -153,7 +164,7 @@ class SaveParameters(Change):
 class OpenItem(Change):
     """Create the item KEY of the substance SUBSTANCE, by its key, with
     its opening count, dated the change's day; ARTICLE_NUMBER and
-    CATEGORY are its article's."""
+    CATEGORY are its article's, PLACE its storage place's key."""
 
     key: str
     substance: str
@@ -162,8 +173,7 @@ class OpenItem(Change):
     size: Decimal
     unit: str
     quantity: int
-    compartment: str = ""
-    box: str = ""
+    place: str = ""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -448,7 +458,7 @@ class _Synthesis:
     recorded: int | None = None
     flask: bool = False
     moved: tuple[int, str] | None = None
-    location: Text = ("Chemikalienschrank 3", "Chemicals cabinet 3")
+    location: str = "chemicals-cabinet-3"
     priority: str = "medium"
     note: Text = ("", "")
 
@@ -477,8 +487,34 @@ class _Article:
 
 SEQ_1 = ("OSDB-0001", "OSDB-0002")
 SEQ_2 = ("OSDB-0004", "OSDB-0009")
-FRIDGE = ("Kühlschrank 2, Fach 1", "Fridge 2, shelf 1")
-DESICCATOR = ("Exsikkator 1", "Desiccator 1")
+FRIDGE = "fridge-2-shelf-1"
+DESICCATOR = "desiccator-1"
+
+PLACES: tuple[tuple[str, str, str, str], ...] = (
+    ("product-cabinet", "Product cabinet", "Produktschrank", ""),
+    ("product-cabinet-1", "Compartment 1", "Fach 1", "product-cabinet"),
+    ("product-cabinet-2", "Compartment 2", "Fach 2", "product-cabinet"),
+    ("product-cabinet-3", "Compartment 3", "Fach 3", "product-cabinet"),
+    ("product-cabinet-4", "Compartment 4", "Fach 4", "product-cabinet"),
+    ("product-cabinet-5", "Compartment 5", "Fach 5", "product-cabinet"),
+    ("acid-cabinet", "Acid cabinet", "Säureschrank", ""),
+    ("base-cabinet", "Base cabinet", "Laugenschrank", ""),
+    ("chemicals-cabinet-1", "Chemicals cabinet 1", "Chemikalienschrank 1", ""),
+    ("chemicals-cabinet-2", "Chemicals cabinet 2", "Chemikalienschrank 2", ""),
+    ("chemicals-cabinet-3", "Chemicals cabinet 3", "Chemikalienschrank 3", ""),
+    ("desiccator-1", "Desiccator 1", "Exsikkator 1", ""),
+    ("desiccator-2", "Desiccator 2", "Exsikkator 2", ""),
+    ("fridge-1", "Fridge 1", "Kühlschrank 1", ""),
+    ("fridge-2", "Fridge 2", "Kühlschrank 2", ""),
+    ("fridge-2-shelf-1", "Shelf 1", "Fach 1", "fridge-2"),
+    ("fridge-2-shelf-2", "Shelf 2", "Fach 2", "fridge-2"),
+    ("oxidiser-cabinet", "Oxidiser cabinet", "Oxidationsmittelschrank", ""),
+    ("safety-cabinet-toxic", "Safety cabinet (toxic)",
+     "Sicherheitsschrank (Gift)", ""),
+    ("solvent-cabinet", "Solvent cabinet", "Lösungsmittelschrank", ""),
+    ("solvent-cabinet-lab-2", "Solvent cabinet (lab 2)",
+     "Lösungsmittelschrank (Labor 2)", ""),
+)
 
 CATEGORIES: tuple[tuple[str, str, str], ...] = (
     ("alcohols", "Alcohols", "Alkohole"),
@@ -773,14 +809,14 @@ class _Loose:
     made: int
     entered: int
     by: str
-    location: Text
+    location: str
 
 
 LOOSE = (
     _Loose("ethyl-cinnamate", "g", "8", -150, 3, "mwolf",
-           ("Kühlschrank 2, Fach 2", "Fridge 2, shelf 2")),
+           "fridge-2-shelf-2"),
     _Loose("methyl-salicylate", "g", "12", -220, 5, "tbauer",
-           ("Exsikkator 1", "Desiccator 1")),
+           DESICCATOR),
     _Loose("tetraphenylcyclopentadienone", "g", "8", -100, 7, "jkoch",
            DESICCATOR),
     _Loose("biphenyl-4-carboxylic-acid", "g", "10", -109, 8, "jkoch",
@@ -796,172 +832,152 @@ LOOSE = (
 )
 
 # Bought stock: substance, supplier, catalogue number, supplier batch,
-# opening mass and storage location.
+# opening mass and storage place key.
 COMMERCIAL = (
-    ("ethanol", "Carl Roth", "9065", "L260301", "1970",
-     ("Lösungsmittelschrank", "Solvent cabinet")),
+    ("ethanol", "Carl Roth", "9065", "L260301", "1970", "solvent-cabinet"),
     ("ethyl-acetate", "Merck", "100868", "L260302", "2250",
-     ("Lösungsmittelschrank", "Solvent cabinet")),
+     "solvent-cabinet"),
     ("sodium-hydroxide", "Sigma-Aldrich", "71690", "L260303", "500",
-     ("Laugenschrank", "Base cabinet")),
-    ("1-3-diphenylacetone", "Sigma-Aldrich", "D204609", "L260100",
-     "100", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("1-bromobutane", "TCI", "B0597", "L260101",
-     "250", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("2-naphthol", "abcr", "AB117486", "L260102",
-     "500", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("2-propanol", "Merck", "101207", "L260103",
-     "1965", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("4-bromoacetophenone", "Carl Roth", "9141.5", "L260104",
-     "100", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("4-methylbenzaldehyde", "Fluorochem", "F003003", "L260105",
-     "250", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("4-methylbenzoic-acid", "VWR", "20923.336", "L260106",
-     "500", ('Säureschrank', 'Acid cabinet')),
-    ("acetic-acid", "Alfa Aesar", "A10854", "L260107",
-     "500", ('Säureschrank', 'Acid cabinet')),
-    ("acetic-anhydride", "Sigma-Aldrich", "D207145", "L260108",
-     "100", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("acetone", "TCI", "B0893", "L260109",
-     "1975", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("acetophenone", "abcr", "AB118870", "L260110",
-     "500", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("activated-carbon", "Merck", "102111", "L260111",
-     "1000", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("adipic-acid", "Carl Roth", "9293.5", "L260112",
-     "100", ('Säureschrank', 'Acid cabinet')),
-    ("ammonium-nitrate", "Fluorochem", "F004099", "L260113",
-     "250", ('Oxidationsmittelschrank', 'Oxidiser cabinet')),
-    ("aniline", "VWR", "21059.344", "L260114",
-     "250", ('Sicherheitsschrank (Gift)', 'Safety cabinet (toxic)')),
-    ("anisaldehyde", "Alfa Aesar", "A11278", "L260115",
-     "1000", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("anthracene", "Sigma-Aldrich", "D209681", "L260116",
-     "100", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("benzaldehyde", "TCI", "B1189", "L260117",
-     "100", ('Kühlschrank 1', 'Fridge 1')),
-    ("benzoic-acid", "abcr", "AB120254", "L260118",
-     "500", ('Säureschrank', 'Acid cabinet')),
-    ("benzophenone", "Merck", "103015", "L260119",
-     "1000", ('Sicherheitsschrank (Gift)', 'Safety cabinet (toxic)')),
-    ("benzylamine", "Carl Roth", "9445.5", "L260120",
-     "100", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("boric-acid", "Fluorochem", "F005195", "L260121",
-     "250", ('Säureschrank', 'Acid cabinet')),
-    ("borneol", "VWR", "21195.352", "L260122",
-     "500", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("bromobenzene", "Alfa Aesar", "A11702", "L260123",
-     "250", ('Sicherheitsschrank (Gift)', 'Safety cabinet (toxic)')),
-    ("celite", "Sigma-Aldrich", "D212217", "L260124",
-     "100", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("copper-ii-acetate", "TCI", "B1485", "L260125",
-     "250", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("cyclohexanone", "abcr", "AB121638", "L260126",
-     "500", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("diethyl-ether", "Merck", "103919", "L260127",
-     "1780", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("dimethyl-sulfoxide", "Carl Roth", "9597.5", "L260128",
-     "100", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("diphenyl-ether", "Fluorochem", "F006291", "L260129",
-     "250", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("diphenylacetylene", "VWR", "21331.360", "L260130",
-     "500", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("ethyl-acetoacetate", "Alfa Aesar", "A12126", "L260131",
-     "1000", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("ethyl-lactate", "Sigma-Aldrich", "D214753", "L260132",
-     "100", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
+     "base-cabinet"),
+    ("1-3-diphenylacetone", "Sigma-Aldrich", "D204609", "L260100", "100",
+     "chemicals-cabinet-1"),
+    ("1-bromobutane", "TCI", "B0597", "L260101", "250", "solvent-cabinet"),
+    ("2-naphthol", "abcr", "AB117486", "L260102", "500",
+     "chemicals-cabinet-3"),
+    ("2-propanol", "Merck", "101207", "L260103", "1965", "solvent-cabinet"),
+    ("4-bromoacetophenone", "Carl Roth", "9141.5", "L260104", "100",
+     "chemicals-cabinet-2"),
+    ("4-methylbenzaldehyde", "Fluorochem", "F003003", "L260105", "250",
+     "chemicals-cabinet-3"),
+    ("4-methylbenzoic-acid", "VWR", "20923.336", "L260106", "500",
+     "acid-cabinet"),
+    ("acetic-acid", "Alfa Aesar", "A10854", "L260107", "500", "acid-cabinet"),
+    ("acetic-anhydride", "Sigma-Aldrich", "D207145", "L260108", "100",
+     "solvent-cabinet"),
+    ("acetone", "TCI", "B0893", "L260109", "1975", "solvent-cabinet"),
+    ("acetophenone", "abcr", "AB118870", "L260110", "500",
+     "chemicals-cabinet-2"),
+    ("activated-carbon", "Merck", "102111", "L260111", "1000",
+     "chemicals-cabinet-3"),
+    ("adipic-acid", "Carl Roth", "9293.5", "L260112", "100", "acid-cabinet"),
+    ("ammonium-nitrate", "Fluorochem", "F004099", "L260113", "250",
+     "oxidiser-cabinet"),
+    ("aniline", "VWR", "21059.344", "L260114", "250", "safety-cabinet-toxic"),
+    ("anisaldehyde", "Alfa Aesar", "A11278", "L260115", "1000",
+     "chemicals-cabinet-1"),
+    ("anthracene", "Sigma-Aldrich", "D209681", "L260116", "100",
+     "chemicals-cabinet-2"),
+    ("benzaldehyde", "TCI", "B1189", "L260117", "100", "fridge-1"),
+    ("benzoic-acid", "abcr", "AB120254", "L260118", "500", "acid-cabinet"),
+    ("benzophenone", "Merck", "103015", "L260119", "1000",
+     "safety-cabinet-toxic"),
+    ("benzylamine", "Carl Roth", "9445.5", "L260120", "100",
+     "chemicals-cabinet-3"),
+    ("boric-acid", "Fluorochem", "F005195", "L260121", "250", "acid-cabinet"),
+    ("borneol", "VWR", "21195.352", "L260122", "500", "chemicals-cabinet-2"),
+    ("bromobenzene", "Alfa Aesar", "A11702", "L260123", "250",
+     "safety-cabinet-toxic"),
+    ("celite", "Sigma-Aldrich", "D212217", "L260124", "100",
+     "chemicals-cabinet-1"),
+    ("copper-ii-acetate", "TCI", "B1485", "L260125", "250",
+     "chemicals-cabinet-2"),
+    ("cyclohexanone", "abcr", "AB121638", "L260126", "500",
+     "solvent-cabinet"),
+    ("diethyl-ether", "Merck", "103919", "L260127", "1780",
+     "solvent-cabinet"),
+    ("dimethyl-sulfoxide", "Carl Roth", "9597.5", "L260128", "100",
+     "chemicals-cabinet-2"),
+    ("diphenyl-ether", "Fluorochem", "F006291", "L260129", "250",
+     "chemicals-cabinet-3"),
+    ("diphenylacetylene", "VWR", "21331.360", "L260130", "500",
+     "chemicals-cabinet-1"),
+    ("ethyl-acetoacetate", "Alfa Aesar", "A12126", "L260131", "1000",
+     "chemicals-cabinet-2"),
+    ("ethyl-lactate", "Sigma-Aldrich", "D214753", "L260132", "100",
+     "chemicals-cabinet-3"),
     ("ethyl-triphenylphosphoranylidene-acetate", "TCI", "B1781", "L260133",
-     "250", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("ethylbenzene", "abcr", "AB123022", "L260134",
-     "2165", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("heptane", "Merck", "104823", "L260135",
-     "1710", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("hexane", "Carl Roth", "9749.5", "L260136",
-     "1650", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("hexane-2-5-dione", "Fluorochem", "F007387", "L260137",
-     "250", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("hydrogen-chloride", "VWR", "21467.368", "L260138",
-     "500", ('Säureschrank', 'Acid cabinet')),
-    ("iodine", "Alfa Aesar", "A12550", "L260139",
-     "1000", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("iron-iii-chloride", "Sigma-Aldrich", "D217289", "L260140",
-     "100", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("isopentyl-alcohol", "TCI", "B2077", "L260141",
-     "250", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("lithium-chloride", "abcr", "AB124406", "L260142",
-     "250", ('Exsikkator 1', 'Desiccator 1')),
-    ("magnesium", "Merck", "105727", "L260143",
-     "250", ('Exsikkator 2', 'Desiccator 2')),
-    ("maleic-anhydride", "Carl Roth", "9901.5", "L260144",
-     "250", ('Exsikkator 2', 'Desiccator 2')),
-    ("malonic-acid", "Fluorochem", "F008483", "L260145",
-     "250", ('Säureschrank', 'Acid cabinet')),
-    ("methanol", "VWR", "21603.376", "L260146",
-     "1980", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("methyl-salicylate", "Alfa Aesar", "A12974", "L260147",
-     "1000", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("palladium-acetate", "Sigma-Aldrich", "D219825", "L260148",
-     "100", ('Kühlschrank 1', 'Fridge 1')),
-    ("petroleum-ether", "TCI", "B2373", "L260149",
-     "1600", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("phenethyl-alcohol", "abcr", "AB125790", "L260150",
-     "500", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("phenylboronic-acid", "Merck", "106631", "L260151",
-     "1000", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("phosphoric-acid", "Carl Roth", "10053.5", "L260152",
-     "500", ('Säureschrank', 'Acid cabinet')),
-    ("piperidine", "Fluorochem", "F009579", "L260153",
-     "250", ('Sicherheitsschrank (Gift)', 'Safety cabinet (toxic)')),
-    ("potassium-carbonate", "VWR", "21739.334", "L260154",
-     "500", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("potassium-hydroxide", "Alfa Aesar", "A13398", "L260155",
-     "500", ('Laugenschrank', 'Base cabinet')),
-    ("pyridine", "Sigma-Aldrich", "D222361", "L260156",
-     "250", ('Sicherheitsschrank (Gift)', 'Safety cabinet (toxic)')),
-    ("sodium-acetate", "TCI", "B2669", "L260157",
-     "250", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("sodium-borohydride", "abcr", "AB127174", "L260158",
-     "100", ('Exsikkator 1', 'Desiccator 1')),
-    ("sodium-bromide", "Merck", "107535", "L260159",
-     "1000", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("sodium-chloride", "Carl Roth", "10205.5", "L260160",
-     "100", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("sodium-hydrogen-carbonate", "Fluorochem", "F010675", "L260161",
-     "250", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("sodium-hydrogen-sulfite", "VWR", "21875.342", "L260162",
-     "500", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("sodium-hypochlorite", "Alfa Aesar", "A13822", "L260163",
-     "500", ('Laugenschrank', 'Base cabinet')),
-    ("sodium-sulfate", "Sigma-Aldrich", "D224897", "L260164",
-     "100", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("succinic-acid", "TCI", "B2965", "L260165",
-     "250", ('Säureschrank', 'Acid cabinet')),
-    ("sulfuric-acid", "abcr", "AB128558", "L260166",
-     "500", ('Säureschrank', 'Acid cabinet')),
-    ("tetrabutylammonium-bromide", "Merck", "108439", "L260167",
-     "1000", ('Chemikalienschrank 2', 'Chemicals cabinet 2')),
-    ("tetrahydrofuran", "Carl Roth", "10357.5", "L260168",
-     "2220", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("thiamine-hydrochloride", "Fluorochem", "F011771", "L260169",
-     "250", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("toluene", "VWR", "22011.350", "L260170",
-     "2170", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("urea", "Alfa Aesar", "A14246", "L260171",
-     "1000", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
-    ("vanillin", "Sigma-Aldrich", "D227433", "L260172",
-     "100", ('Chemikalienschrank 1', 'Chemicals cabinet 1')),
-    ("xylene", "TCI", "B3261", "L260173",
-     "2150", ('Lösungsmittelschrank', 'Solvent cabinet')),
-    ("silica", "Merck", "107734", "TA2214034",
-     "1000", ('Chemikalienschrank 3', 'Chemicals cabinet 3')),
+     "250", "chemicals-cabinet-1"),
+    ("ethylbenzene", "abcr", "AB123022", "L260134", "2165",
+     "solvent-cabinet"),
+    ("heptane", "Merck", "104823", "L260135", "1710", "solvent-cabinet"),
+    ("hexane", "Carl Roth", "9749.5", "L260136", "1650", "solvent-cabinet"),
+    ("hexane-2-5-dione", "Fluorochem", "F007387", "L260137", "250",
+     "chemicals-cabinet-2"),
+    ("hydrogen-chloride", "VWR", "21467.368", "L260138", "500",
+     "acid-cabinet"),
+    ("iodine", "Alfa Aesar", "A12550", "L260139", "1000",
+     "chemicals-cabinet-1"),
+    ("iron-iii-chloride", "Sigma-Aldrich", "D217289", "L260140", "100",
+     "chemicals-cabinet-2"),
+    ("isopentyl-alcohol", "TCI", "B2077", "L260141", "250",
+     "solvent-cabinet"),
+    ("lithium-chloride", "abcr", "AB124406", "L260142", "250",
+     "desiccator-1"),
+    ("magnesium", "Merck", "105727", "L260143", "250", "desiccator-2"),
+    ("maleic-anhydride", "Carl Roth", "9901.5", "L260144", "250",
+     "desiccator-2"),
+    ("malonic-acid", "Fluorochem", "F008483", "L260145", "250",
+     "acid-cabinet"),
+    ("methanol", "VWR", "21603.376", "L260146", "1980", "solvent-cabinet"),
+    ("methyl-salicylate", "Alfa Aesar", "A12974", "L260147", "1000",
+     "chemicals-cabinet-3"),
+    ("palladium-acetate", "Sigma-Aldrich", "D219825", "L260148", "100",
+     "fridge-1"),
+    ("petroleum-ether", "TCI", "B2373", "L260149", "1600", "solvent-cabinet"),
+    ("phenethyl-alcohol", "abcr", "AB125790", "L260150", "500",
+     "chemicals-cabinet-3"),
+    ("phenylboronic-acid", "Merck", "106631", "L260151", "1000",
+     "chemicals-cabinet-1"),
+    ("phosphoric-acid", "Carl Roth", "10053.5", "L260152", "500",
+     "acid-cabinet"),
+    ("piperidine", "Fluorochem", "F009579", "L260153", "250",
+     "safety-cabinet-toxic"),
+    ("potassium-carbonate", "VWR", "21739.334", "L260154", "500",
+     "chemicals-cabinet-1"),
+    ("potassium-hydroxide", "Alfa Aesar", "A13398", "L260155", "500",
+     "base-cabinet"),
+    ("pyridine", "Sigma-Aldrich", "D222361", "L260156", "250",
+     "safety-cabinet-toxic"),
+    ("sodium-acetate", "TCI", "B2669", "L260157", "250",
+     "chemicals-cabinet-1"),
+    ("sodium-borohydride", "abcr", "AB127174", "L260158", "100",
+     "desiccator-1"),
+    ("sodium-bromide", "Merck", "107535", "L260159", "1000",
+     "chemicals-cabinet-3"),
+    ("sodium-chloride", "Carl Roth", "10205.5", "L260160", "100",
+     "chemicals-cabinet-1"),
+    ("sodium-hydrogen-carbonate", "Fluorochem", "F010675", "L260161", "250",
+     "chemicals-cabinet-2"),
+    ("sodium-hydrogen-sulfite", "VWR", "21875.342", "L260162", "500",
+     "chemicals-cabinet-3"),
+    ("sodium-hypochlorite", "Alfa Aesar", "A13822", "L260163", "500",
+     "base-cabinet"),
+    ("sodium-sulfate", "Sigma-Aldrich", "D224897", "L260164", "100",
+     "chemicals-cabinet-2"),
+    ("succinic-acid", "TCI", "B2965", "L260165", "250", "acid-cabinet"),
+    ("sulfuric-acid", "abcr", "AB128558", "L260166", "500", "acid-cabinet"),
+    ("tetrabutylammonium-bromide", "Merck", "108439", "L260167", "1000",
+     "chemicals-cabinet-2"),
+    ("tetrahydrofuran", "Carl Roth", "10357.5", "L260168", "2220",
+     "solvent-cabinet"),
+    ("thiamine-hydrochloride", "Fluorochem", "F011771", "L260169", "250",
+     "chemicals-cabinet-1"),
+    ("toluene", "VWR", "22011.350", "L260170", "2170", "solvent-cabinet"),
+    ("urea", "Alfa Aesar", "A14246", "L260171", "1000",
+     "chemicals-cabinet-3"),
+    ("vanillin", "Sigma-Aldrich", "D227433", "L260172", "100",
+     "chemicals-cabinet-1"),
+    ("xylene", "TCI", "B3261", "L260173", "2150", "solvent-cabinet"),
+    ("silica", "Merck", "107734", "TA2214034", "1000",
+     "chemicals-cabinet-3"),
 )
 
 # Where the second bottle of a chemical stands, apart from the first.
-SECOND_PLACES: dict[str, Text] = {
-    "benzaldehyde": ("Kühlschrank 2", "Fridge 2"),
-    "methanol": ("Lösungsmittelschrank (Labor 2)", "Solvent cabinet (lab 2)"),
-    "acetone": ("Lösungsmittelschrank (Labor 2)", "Solvent cabinet (lab 2)"),
-    "vanillin": ("Chemikalienschrank 3", "Chemicals cabinet 3"),
+SECOND_PLACES: dict[str, str] = {
+    "benzaldehyde": "fridge-2",
+    "methanol": "solvent-cabinet-lab-2",
+    "acetone": "solvent-cabinet-lab-2",
+    "vanillin": "chemicals-cabinet-3",
 }
 
 RECIPIENTS: tuple[tuple[str, str, str], ...] = (
@@ -1135,6 +1151,16 @@ def changes(today: date, language: str) -> list[Change]:
     for key, label in SUPPLIERS:
         line.add(line.opening, REGISTRY, CreateSupplier, user="klehmann",
                  key=key, label=label)
+    for key, label, label_de, parent in PLACES:
+        line.add(line.opening, REGISTRY, CreatePlace, user="klehmann",
+                 key=key, label=label, label_de=label_de, parent=parent)
+    for position, article in enumerate(ARTICLES):
+        compartment = f"product-cabinet-{1 + position % 5}"
+        for turn in range(len(article.sizes)):
+            box_number = 3 * position + turn + 1
+            line.add(line.opening, REGISTRY, CreatePlace, user="klehmann",
+                     key=f"box-{box_number}", label=f"Box {box_number}",
+                     label_de=f"Box {box_number}", parent=compartment)
     for code, owner in NOTEBOOKS:
         line.add(line.opening, REGISTRY, RegisterNotebook, user="klehmann",
                  code=code, owner=owner)
@@ -1161,10 +1187,8 @@ def changes(today: date, language: str) -> list[Change]:
                  number="", supplier=SUPPLIER_KEYS["ChemPur GmbH"],
                  supplier_article_number=article, supplier_batch=batch,
                  unit="g", amount=Decimal("500"),
-                 location=line.text(
-                     ("Laugenschrank", "Base cabinet")
-                     if key == "sodium-hydroxide" else
-                     ("Lösungsmittelschrank", "Solvent cabinet")),
+                 location="base-cabinet" if key == "sodium-hydroxide"
+                 else "solvent-cabinet",
                  date=line.day(1))
     for index, (key, supplier, article, batch, amount, location) in enumerate(
             COMMERCIAL):
@@ -1175,7 +1199,7 @@ def changes(today: date, language: str) -> list[Change]:
                  supplier_article_number=article,
                  supplier_batch=batch, unit="g", amount=Decimal(amount) * (
                      Decimal("0.7") if index % 5 == 0 else Decimal("1")),
-                 location=line.text(location), date=line.day(2))
+                 location=location, date=line.day(2))
         if index % 5 == 0 or key in SECOND_PLACES:
             line.add(line.day(12 + index), BATCH, OpenVessel,
                      user="tbauer", vessel=vessel)
@@ -1189,7 +1213,7 @@ def changes(today: date, language: str) -> list[Change]:
                                           "3823.1")[index],
                  supplier_batch=f"R{260200 + index}", unit="g",
                  amount=Decimal("250"),
-                 location=line.text(SECOND_PLACES[key]),
+                 location=SECOND_PLACES[key],
                  date=line.day(10))
     _notes(line, deliveries)
     return line.changes()
@@ -1292,7 +1316,7 @@ def _article(line: _Timeline, article: _Article,
             offset, _amount = synthesis.moved
             line.add(line.day(offset), TRANSFER, Transfer,
                      user=staff(offset), vessel=key, amount=moved,
-                     location=line.text(synthesis.location))
+                     location=synthesis.location)
     if article.number == CORRECTED_VESSEL[0]:
         _, position, offset, less = CORRECTED_VESSEL
         rest = Decimal(article.syntheses[position].rest)
@@ -1315,8 +1339,7 @@ def _product(line: _Timeline, key: str, substance: str, unit: str,
              substance=substance, source="made", number=number,
              supplier="", supplier_article_number="", supplier_batch="",
              unit=unit, amount=amount,
-             location="" if synthesis.flask
-             else line.text(synthesis.location),
+             location="" if synthesis.flask else synthesis.location,
              date=recorded, step=(key, _last(synthesis)))
 
 
@@ -1460,11 +1483,10 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
             stock += count
         stock -= between(day, end)
     _check(key, opening, booked, demand)
-    compartment, box = place(article, turn)
     line.add(opened, ITEM, OpenItem, user=staff(size.opened, turn),
              key=key, substance=article.substance,
              article_number=article.article_number,
-             compartment=compartment, box=box,
+             place=place(article, turn),
              category=article.category,
              size=Decimal(size.size), unit=size.unit, quantity=opening)
     for day, position, count in booked:
@@ -1572,11 +1594,11 @@ def _share_out(opening: int, fills: list[tuple[date, str, int]],
     return lines, correction
 
 
-def place(article: _Article, turn: int) -> tuple[str, str]:
-    """The compartment and box of the size at TURN of ARTICLE: one of
-    five compartments per article, and a box of its own per size."""
+def place(article: _Article, turn: int) -> str:
+    """The storage place key of the size at TURN of ARTICLE: a box of
+    its own under the article's compartment."""
     position = ARTICLES.index(article)
-    return str(1 + position % 5), str(3 * position + turn + 1)
+    return f"box-{3 * position + turn + 1}"
 
 
 def _check(key: str, opening: int, booked: list[tuple[date, int, int]],
@@ -1628,7 +1650,7 @@ def _intermediate(line: _Timeline, intermediate: _Intermediate,
                  supplier_article_number=intermediate.article,
                  supplier_batch=intermediate.batch, unit=intermediate.unit,
                  amount=Decimal(intermediate.amount),
-                 location=line.text(synthesis.location), date=made)
+                 location=synthesis.location, date=made)
 
 
 def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
@@ -1640,7 +1662,7 @@ def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
                  source="made", number=numbers[("loose", index)],
                  supplier="", supplier_article_number="", supplier_batch="",
                  unit=found.unit, amount=Decimal(found.amount),
-                 location=line.text(found.location),
+                 location=found.location,
                  date=line.day(found.made))
 
 
@@ -1656,9 +1678,8 @@ def _step_batches(line: _Timeline, key: str, synthesis: _Synthesis,
                  number=numbers[(key, index)], supplier="",
                  supplier_article_number="", supplier_batch="",
                  unit=made.unit, amount=Decimal(made.amount),
-                 location=line.text(synthesis.location) if made.stored
-                 else "", date=line.day(made.made),
-                 step=(key, made.position))
+                 location=synthesis.location if made.stored else "",
+                 date=line.day(made.made), step=(key, made.position))
         for offset, position, amount in made.withdrawals:
             line.add(line.day(offset), WITHDRAWAL, Withdraw,
                      user=synthesis.assignee or synthesis.by,

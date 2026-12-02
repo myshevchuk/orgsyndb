@@ -12,20 +12,22 @@ from django.utils import formats
 from django.utils.translation import gettext as _
 
 from inventory.models import (ArticleCategory, EnteredConsumption, Item,
-                              Recipient, Supplier, Unit, plain)
+                              Recipient, StoragePlace, Supplier, Unit, plain)
 from inventory.models import shown as in_unit
 from journal.models import Entry as JournalEntry
-from vocabulary.models import BaseTerm
+from vocabulary.models import BaseTerm, is_tree
 
 TERM_FIELDS: dict[str, type[BaseTerm]] = {
     "category": ArticleCategory,
     "recipient": Recipient,
     "supplier": Supplier,
+    "place": StoragePlace,
+    "location": StoragePlace,
 }
 
 FIELDS = {
     "article": ["article_number", "category"],
-    "item": ["status", "stocked_on", "compartment", "box", "note"],
+    "item": ["status", "stocked_on", "place", "note"],
     "batch": ["number", "journal_entry", "yield_amount", "supplier",
               "supplier_article_number", "supplier_batch", "date", "note"],
     "vessel": ["location", "note"],
@@ -126,8 +128,14 @@ def _own(record: models.Model) -> list[tuple[Any, Entry]]:
         term_ids = {getattr(row, attname) for row in records
                     if hasattr(row, attname)} - {None}
         if term_ids:
-            terms[name] = {term.pk: term.shown_label
-                           for term in model.objects.filter(pk__in=term_ids)}
+            if is_tree(model):
+                rows = model.objects.select_related(
+                    "parent__parent").filter(pk__in=term_ids)
+                terms[name] = {term.pk: term.path for term in rows}
+            else:
+                terms[name] = {
+                    term.pk: term.shown_label
+                    for term in model.objects.filter(pk__in=term_ids)}
     found = []
     for position, current in enumerate(records):
         before = records[position + 1] if position + 1 < len(records) \

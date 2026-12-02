@@ -6,7 +6,7 @@ from typing import Any
 
 from inventory.models import Vessel
 
-from . import (Element, make_supplier, make_task, make_vessel,
+from . import (Element, make_place, make_supplier, make_task, make_vessel,
                make_withdrawal, page)
 from .inventory_support import (VESSELS, InventoryCase, batch_url,
                                 vessel_url)
@@ -47,7 +47,9 @@ class VesselDetailsCase(InventoryCase):
             self.kl, unit="g", amount="50", article="benzaldehyde",
             source="bought",
             supplier=make_supplier("sigma-aldrich", "Sigma-Aldrich"),
-            location="Kühlschrank 1", date=date(2026, 2, 1))
+            location=make_place("fridge-1", "Fridge 1",
+                                label_de="Kühlschrank 1"),
+            date=date(2026, 2, 1))
         step = make_task(self.kl, "benzaldehyde", steps=1).steps.get()
         self.first = make_withdrawal(self.kl, vessel, step, "4",
                                      date(2026, 3, 5))
@@ -144,9 +146,10 @@ class DetailsOfAVesselTests(VesselDetailsCase):
 
     def test_kind_amount_location_and_note(self) -> None:
         self.item("CH-0012")
-        vessel = make_vessel(self.kl, article="CH-0012", unit="mg",
-                             amount="250", location="Regal 3",
-                             note="Rest vom Ansatz")
+        vessel = make_vessel(
+            self.kl, article="CH-0012", unit="mg", amount="250",
+            location=make_place("shelf-3", "Shelf 3", label_de="Regal 3"),
+            note="Rest vom Ansatz")
         text = self.details(vessel).text()
         for shown in ("Endprodukt", "250 mg", "Regal 3", "Rest vom Ansatz"):
             self.assertIn(shown, text)

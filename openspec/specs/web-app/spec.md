@@ -341,8 +341,8 @@ A table marked `data-sortable` sorts in the browser when a user activates one of
 A collapsible widget's open or closed state and a sortable table's sorting are view controls (Form dialogs): when a part of the page is refreshed after a form saved in a dialog, each widget and table that the new part holds under the same `id` keeps them, its rows sorted anew, and its headers sort as before.
 
 #### Scenario: Change history as a collapsible widget
-- **WHEN** a test client requests the page of an item created with compartment `1` and box `A`, which a signed-in user `KL` then changed, in one save, to compartment `2` and box `B`
-- **THEN** the page holds one `details.widget` without `open`, titled `Änderungen` with the count 2, holding a table of three rows, newest first: two of the save naming `KL`, one the field `Fach` with `1` and `2`, the other `Box` with `A` and `B`, and the creation's reading `Angelegt`
+- **WHEN** a test client requests the page of an item created in the compartment `Fach 1` of the storage location `Schrank` with the note `a`, which a signed-in user `KL` then changed, in one save, to the compartment `Fach 2` of `Schrank` and the note `b`
+- **THEN** the page holds one `details.widget` without `open`, titled `Änderungen` with the count 2, holding a table of three rows, newest first: two of the save naming `KL`, one the field `Lagerort` with `Schrank › Fach 1` and `Schrank › Fach 2`, the other `Bemerkung` with `a` and `b`, and the creation's reading `Angelegt`
 
 #### Scenario: Removed step in a task's history
 - **WHEN** a test client requests the page of a task one of whose steps was removed
@@ -414,7 +414,7 @@ The lists of this table SHALL be the lab's main lists:
 
 | List | Path | Columns by key | Default order | Details of a record | View cookie |
 |---|---|---|---|---|---|
-| item list | `/lab/inventory/end-products/` | `number`, `name`, `category`, `container`, `stock`, `mean_year`, `this_year`, `coverage`, `compartment`, `box`, `bulk` | `category` ascending | `/lab/inventory/items/<id>/detail/` | `item-list-view` |
+| item list | `/lab/inventory/end-products/` | `number`, `name`, `category`, `container`, `stock`, `mean_year`, `this_year`, `coverage`, `place`, `bulk` | `category` ascending | `/lab/inventory/items/<id>/detail/` | `item-list-view` |
 | bulk list | `/lab/inventory/end-products/bulk/` | `article`, `vessel`, `batch`, `source`, `amount`, `location`, `date`, (`fills`) | `article` ascending | `/lab/inventory/end-products/bulk/<id>/` | `bulk-list-view` |
 | article list | `/lab/inventory/end-products/articles/` | `number`, `name`, `category`, `introduced`, `first_delivery` | `number` ascending | `/lab/inventory/end-products/articles/<key>/` | `article-list-view` |
 | delivery list | `/lab/inventory/deliveries/` | `number`, `date`, `recipient`, `lines` | `date` descending | `/lab/inventory/deliveries/<id>/detail/` | `delivery-list-view` |

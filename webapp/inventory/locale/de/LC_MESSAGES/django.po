@@ -1273,3 +1273,12 @@ msgstr "Lieferant"
 
 msgid "suppliers"
 msgstr "Lieferanten"
+
+msgid "storage place"
+msgstr "Lagerort"
+
+msgid "storage places"
+msgstr "Lagerorte"
+
+msgid "Storage place"
+msgstr "Lagerort"

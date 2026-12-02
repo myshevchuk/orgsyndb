@@ -7,7 +7,7 @@ from decimal import Decimal
 from inventory.models import Batch, Vessel, VesselMovement
 from tasks.models import TaskStep
 
-from . import (context_form, datalist, field_value, make_batch, make_item,
+from . import (context_form, field_value, make_batch, make_item, make_place,
                make_substance, make_supplier, make_task, make_vessel, page,
                past, substance_for)
 from .inventory_support import (NEW_BATCH, batch_data, batch_url,
@@ -90,13 +90,15 @@ class NewBatchFormTests(BatchFormCase):
                          "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
         self.assertEqual(options["no-article"], "No article · no-article")
 
-    def test_the_location_offers_the_locations_in_use(self) -> None:
-        make_vessel(self.kl, article="A-1", location="Kühlraum")
-        make_vessel(self.kl, article="A-2", location="Regal 3")
-        make_vessel(self.kl, article="A-3", location="Kühlraum")
-        make_vessel(self.kl, article="A-4")
-        options = datalist(page(self.client.get(NEW_BATCH)), "location")
-        self.assertEqual(set(options) - {""}, {"Kühlraum", "Regal 3"})
+    def test_the_location_offers_the_storage_places(self) -> None:
+        make_place("cold-room", "Cold room", label_de="Kühlraum")
+        make_place("shelf-3", "Shelf 3", label_de="Regal 3")
+        select = page(self.client.get(NEW_BATCH)).find(
+            "select", name="location")
+        self.assertIsNotNone(select)
+        self.assertEqual(
+            [(o.get("value"), o.text()) for o in select.find_all("option")],
+            [("", "–"), ("cold-room", "Kühlraum"), ("shelf-3", "Regal 3")])
 
     def test_a_made_batch(self) -> None:
         done = self.client.post(NEW_BATCH, batch_data(
@@ -137,12 +139,13 @@ class NewBatchFormTests(BatchFormCase):
         self.assertEqual(Batch.objects.get().source, "made")
 
     def test_an_amount_opens_a_stored_vessel(self) -> None:
+        cold_room = make_place("cold-room", "Cold room", label_de="Kühlraum")
         self.client.post(NEW_BATCH, batch_data(
-            amount="50", unit="mg", location="Kühlraum"))
+            amount="50", unit="mg", location="cold-room"))
         vessel = Batch.objects.get().vessels.get()
         self.assertEqual(
             (vessel.flask, vessel.unit, vessel.amount, vessel.location),
-            (False, "mg", Decimal("50"), "Kühlraum"))
+            (False, "mg", Decimal("50"), cold_room))
         opening = vessel.movements.get()
         self.assertEqual(
             (opening.kind, opening.amount, opening.amount_after,
@@ -177,7 +180,7 @@ class NewBatchFormTests(BatchFormCase):
     def test_refused_fields(self) -> None:
         cases = {"substance": ["", "no-such-substance", "CH-0012"],
                  "unit": ["kg"], "amount": ["-1", "x"],
-                 "number": ["n" * 31, ""], "location": ["l" * 101],
+                 "number": ["n" * 31, ""], "location": ["no-such-place"],
                  "supplier": ["no-such-supplier"], "source": ["stolen"],
                  "date": ["x", "2026-13-01", "2026-11-05"]}
         for field, values in cases.items():
@@ -310,16 +313,17 @@ class FromStepFormTests(BatchFormCase):
             (self.first, "made", Decimal("2000"), "g", "4-acetylbiphenyl"))
         vessel = batch.vessels.get()
         self.assertEqual((vessel.flask, vessel.amount, vessel.location),
-                         (True, Decimal("2000"), ""))
+                         (True, Decimal("2000"), None))
         self.assertEqual(vessel.movements.get().kind, "opening")
         self.assertMessageNames(done, "KL0412")
 
     def test_a_location_makes_a_stored_vessel(self) -> None:
-        self.post(self.first, location="Kühlschrank 2")
+        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
+        self.post(self.first, location="fridge-2")
         batch = Batch.objects.get()
         vessel = batch.vessels.get()
         self.assertEqual((vessel.flask, vessel.location, vessel.amount),
-                         (False, "Kühlschrank 2", Decimal("2000")))
+                         (False, fridge, Decimal("2000")))
         self.assertEqual(batch.yield_amount, Decimal("2000"))
 
     def test_the_steps_entry_is_the_batchs(self) -> None:
@@ -550,10 +554,11 @@ class NewVesselFormTests(BatchFormCase):
     def setUp(self) -> None:
         super().setUp()
         self.batch = make_batch(self.kl, "CH-0012", number="KL0412")
+        self.shelf3 = make_place("shelf-3", "Shelf 3", label_de="Regal 3")
         self.url = batch_url(self.batch, "vessels/new")
 
     def data(self, **over: str) -> dict[str, str]:
-        data = {"amount": "5", "unit": "g", "location": "Regal 3",
+        data = {"amount": "5", "unit": "g", "location": "shelf-3",
                 "note": "Reserve"}
         data.update(over)
         return data
@@ -562,11 +567,13 @@ class NewVesselFormTests(BatchFormCase):
         names = names_of(page(self.client.get(self.url)), "amount")
         self.assertEqual(names, {"amount", "unit", "location", "note"})
 
-    def test_the_location_offers_the_locations_in_use(self) -> None:
-        make_vessel(self.kl, self.batch, location="Kühlraum")
-        make_vessel(self.kl, self.batch, location="Regal 3")
-        options = datalist(page(self.client.get(self.url)), "location")
-        self.assertEqual(set(options) - {""}, {"Kühlraum", "Regal 3"})
+    def test_the_location_offers_the_storage_places(self) -> None:
+        make_place("cold-room", "Cold room", label_de="Kühlraum")
+        select = page(self.client.get(self.url)).find("select", name="location")
+        self.assertIsNotNone(select)
+        self.assertEqual(
+            [(o.get("value"), o.text()) for o in select.find_all("option")],
+            [("", "–"), ("cold-room", "Kühlraum"), ("shelf-3", "Regal 3")])
 
     def test_a_new_stored_vessel(self) -> None:
         done = self.client.post(self.url, self.data())
@@ -577,7 +584,7 @@ class NewVesselFormTests(BatchFormCase):
         self.assertEqual(
             (vessel.flask, vessel.unit, vessel.amount, vessel.location,
              vessel.note),
-            (False, "g", Decimal("5000"), "Regal 3", "Reserve"))
+            (False, "g", Decimal("5000"), self.shelf3, "Reserve"))
         opening = vessel.movements.get()
         self.assertEqual((opening.kind, opening.amount, opening.user),
                          ("opening", Decimal("5000"), self.kl))
@@ -594,7 +601,7 @@ class NewVesselFormTests(BatchFormCase):
 
     def test_refused_fields(self) -> None:
         cases = {"amount": ["", "-1", "x"], "unit": ["", "kg"],
-                 "location": ["l" * 101]}
+                 "location": ["no-such-place"]}
         for field, values in cases.items():
             for value in values:
                 with self.subTest(field=field, value=value):

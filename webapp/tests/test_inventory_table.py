@@ -13,7 +13,8 @@ from django.test import SimpleTestCase
 
 from inventory.models import Item
 
-from . import field_value, make_category, make_substance, page, table
+from . import (field_value, make_category, make_place, make_substance, page,
+               table)
 from .collection_support import accept
 from .inventory_support import LIST, InventoryCase, fresh
 from .main_lists_support import (band_controls, band_part, band_tabs,
@@ -22,10 +23,9 @@ from .test_inventory_colours import (CSS, MINIMUM, balanced, contrast,
                                      split_schemes)
 
 COLUMNS = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
-           "Ø Jahr", "Abgegeben", "Reichweite", "Fach", "Box",
-           "Bulk"]
+           "Ø Jahr", "Abgegeben", "Reichweite", "Lagerort", "Bulk"]
 KEYS = ["number", "name", "category", "container", "stock", "mean_year",
-        "this_year", "coverage", "compartment", "box", "bulk"]
+        "this_year", "coverage", "place", "bulk"]
 SORTED_COLUMNS = dict(zip(KEYS, COLUMNS))
 COOKIE = "item-list-view"
 LEVEL_VALUES = ["out", "critical", "low", "watch", "ok", "undelivered",
@@ -33,8 +33,10 @@ LEVEL_VALUES = ["out", "critical", "low", "watch", "ok", "undelivered",
 HEATS = [f"heat-{n}" for n in range(1, 6)]
 
 
-def kept(item: Item, compartment: str, box: str = "") -> Item:
-    Item.objects.filter(pk=item.pk).update(compartment=compartment, box=box)
+def kept(item: Item, place: Any) -> Item:
+    if isinstance(place, str):
+        place = make_place(place) if place else None
+    Item.objects.filter(pk=item.pk).update(place=place)
     return fresh(item)
 
 
@@ -128,7 +130,7 @@ class ColumnTests(TableCase):
         header, _ = table(root)
         self.assertEqual(header, [
             "Article no.", "Name", "Category", "Container", "Stock",
-            "Mean per year", "Delivered", "Coverage", "Compartment", "Box",
+            "Mean per year", "Delivered", "Coverage", "Storage place",
             "Bulk"])
         units = [th.find("small").text()
                  for th in self.headers(root).values() if th.find("small")]
@@ -320,11 +322,14 @@ class SortTests(TableCase):
                          "ascending")
 
     def test_containers_and_locations_in_their_order(self) -> None:
-        kept(self.item("C-1", size="1", unit="g"), "10")
-        kept(self.item("C-2", size="100", unit="mg"), "2")
-        kept(self.item("C-3", size="10", unit="umol"), "")
-        kept(self.item("C-4", size="250", unit="mg"), "3")
-        for query in ("?sort=container", "?sort=compartment"):
+        kept(self.item("C-1", size="1", unit="g"),
+             make_place("p-10", "10"))
+        kept(self.item("C-2", size="100", unit="mg"),
+             make_place("p-2", "2"))
+        kept(self.item("C-3", size="10", unit="umol"), None)
+        kept(self.item("C-4", size="250", unit="mg"),
+             make_place("p-3", "3"))
+        for query in ("?sort=container", "?sort=place"):
             with self.subTest(query=query):
                 self.assertEqual(self.articles(query),
                                  ["C-2", "C-4", "C-1", "C-3"])
@@ -382,14 +387,14 @@ class SortTests(TableCase):
                          ["T-1", "T-2", "T-3"])
 
     def test_locations_regardless_of_case_and_empty_last(self) -> None:
-        kept(self.item("L-1"), "", "b")
-        kept(self.item("L-2"), "", "A")
-        kept(self.item("L-3"), "", "")
-        kept(self.item("L-4"), "", "a10")
-        kept(self.item("L-5"), "", "a9")
-        self.assertEqual(self.articles("?sort=box"),
+        kept(self.item("L-1"), make_place("p-b", "b"))
+        kept(self.item("L-2"), make_place("p-a", "A"))
+        kept(self.item("L-3"), None)
+        kept(self.item("L-4"), make_place("p-a10", "a10"))
+        kept(self.item("L-5"), make_place("p-a9", "a9"))
+        self.assertEqual(self.articles("?sort=place"),
                          ["L-2", "L-5", "L-4", "L-1", "L-3"])
-        self.assertEqual(self.articles("?sort=box&dir=desc"),
+        self.assertEqual(self.articles("?sort=place&dir=desc"),
                          ["L-1", "L-4", "L-5", "L-2", "L-3"])
 
     def test_numbers_with_items_without_a_value_last(self) -> None:
@@ -557,33 +562,35 @@ class FilterTests(TableCase):
         for name in ("number", "name", "note"):
             self.assertIsNone(root.find(("input", "select"), name=name))
 
-    def test_the_container_and_compartment_filters_are_inline(self) -> None:
-        """Requirement: Item list (the container and the compartment are
-        filters of the form beside the category, no box and no popover of
-        more filters)."""
-        kept(self.item("G-1", size="2.5", unit="mg"), "2", "7")
-        kept(self.item("G-2", size="10", unit="umol"), "10", "7")
+    def test_the_container_and_place_filters_are_inline(self) -> None:
+        """Requirement: Item list (the container and the place are filters of
+        the form beside the category, no box and no popover of more
+        filters)."""
+        kept(self.item("G-1", size="2.5", unit="mg"),
+             make_place("shelf-a", "2", label_de="2"))
+        kept(self.item("G-2", size="10", unit="umol"),
+             make_place("shelf-b", "10", label_de="10"))
         root = self.listing()
         form = band_part(root, "tools").find("form", id="filters")
         names = [select.get("name") for select in form.find_all("select")]
-        self.assertEqual(names, ["category", "container", "compartment"])
+        self.assertEqual(names, ["category", "container", "place"])
         for name, label in (("category", "Kategorie"),
                             ("container", "Gebinde"),
-                            ("compartment", "Fach")):
+                            ("place", "Lagerort")):
             with self.subTest(name=name):
                 control = form.find("select", name=name)
                 self.assertEqual(filter_name(control), label)
                 self.assertNotIn("data-submit", control.attrs)
         self.assertEqual([(o.get("value"), o.text()) for o in form.find(
-            "select", name="compartment").find_all("option")],
-            [("", "Alle"), ("2", "2"), ("10", "10")])
+            "select", name="place").find_all("option")],
+            [("", "Alle"), ("shelf-a", "2"), ("shelf-b", "10")])
         self.assertEqual([(o.get("value"), o.text()) for o in form.find(
             "select", name="container").find_all("option")],
             [("", "Alle"), ("2.5 mg", "2,5 mg"), ("10 umol", "10 µmol")])
         self.assertEqual(
             [c.get("name") for c in band_controls(root)
              if c.get("type") != "radio"],
-            ["q", "category", "container", "compartment"])
+            ["q", "category", "container", "place"])
 
     def test_the_form_triggers_on_a_change_of_its_selects(self) -> None:
         self.item("G-1")
@@ -595,7 +602,7 @@ class FilterTests(TableCase):
                           and t.startswith("change")], [])
 
     def test_there_is_no_popover_of_more_filters(self) -> None:
-        kept(self.item("G-1"), "2", "7")
+        kept(self.item("G-1"), "shelf-2")
         root = self.listing()
         self.assertIsNone(root.find(id="more-filters"))
         self.assertIsNone(root.find(id="more-filters-button"))
@@ -606,29 +613,21 @@ class FilterTests(TableCase):
         accept(language="en")
         self.assertNotIn("More filters", self.listing().text())
 
-    def test_the_box_is_no_filter_any_more(self) -> None:
-        kept(self.item("B-1"), "2", "7")
-        kept(self.item("B-2"), "2", "8")
-        for query in ("?box=7", "?box=8", "?box=nowhere"):
-            with self.subTest(query=query):
-                self.assertEqual(self.articles(query), ["B-1", "B-2"])
-                self.assertEqual(
-                    self.listing(query).find_all("select", name="box"), [])
-                self.assertIsNone(self.listing(query).find(
-                    "input", name="box"))
-        header, rows = table(self.listing())
-        self.assertEqual([row["Box"].text() for row in rows], ["7", "8"])
-        self.assertEqual(self.articles("?sort=box"), ["B-1", "B-2"])
-
     def test_locations(self) -> None:
         """Scenario: Locations."""
-        kept(self.item("L-1"), "2", "7")
-        kept(self.item("L-2"), "10", "7")
+        room = make_place("room", "Room", label_de="Raum")
+        shelf2 = make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
+        shelf10 = make_place("shelf-10", "Shelf 10", room, label_de="Fach 10")
+        kept(self.item("L-1"), shelf2)
+        kept(self.item("L-2"), shelf10)
         header, rows = table(self.listing())
-        self.assertEqual([(row["Fach"].text(), row["Box"].text())
-                          for row in rows], [("2", "7"), ("10", "7")])
-        header, rows = table(self.listing("?compartment=2"))
+        self.assertEqual([row["Lagerort"].text() for row in rows],
+                         ["Raum \u203a Fach 2", "Raum \u203a Fach 10"])
+        header, rows = table(self.listing("?place=shelf-2"))
         self.assertEqual([row[header[0]].text() for row in rows], ["L-1"])
+        header, rows = table(self.listing("?place=room"))
+        self.assertEqual([row[header[0]].text() for row in rows],
+                         ["L-1", "L-2"])
 
     def test_the_container_choice(self) -> None:
         self.item("G-1", size="2.5", unit="mg")
@@ -821,7 +820,9 @@ class PopupTests(TableCase):
         popups."""
         self.item("C-1", quantity=3)
         self.enter(self.item("C-2"), 2026, 1, 3)
-        self.vessel("C-1", "mg", "50", location="Kühlschrank 2")
+        self.vessel("C-1", "mg", "50",
+                    location=make_place("fridge-2", "Fridge 2",
+                                        label_de="Kühlschrank 2"))
         root = self.listing()
         grid = root.find("table")
         self.assertEqual([e.tag for e in grid.walk()

@@ -44,8 +44,8 @@ from inventory.figures import (BASE_PLACES, convert, proposed_amount,
 from inventory.models import (BASE_UNIT, Article, ArticleCategory, Batch,
                               BatchStock, DeliveryLine, DeliveryNote,
                               EnteredConsumption, Item, Movement, Recipient,
-                              Source, Supplier, Unit, Vessel, VesselMovement,
-                              shown)
+                              Source, StoragePlace, Supplier, Unit, Vessel,
+                              VesselMovement, shown)
 from orgsyndb_web import lock
 from registry.models import Substance
 from tasks.models import State, Task, TaskStep
@@ -361,7 +361,7 @@ def create_item(user: Any, *, substance: Substance,
                 quantity: int, batch: Batch | None = None,
                 category: ArticleCategory | None = None, note: str = "",
                 date: Date | None = None, stocked_on: Date | None = None,
-                compartment: str = "", box: str = "") -> Item:
+                place: StoragePlace | None = None) -> Item:
     """Create an item of the article of SUBSTANCE with QUANTITY
     containers and its opening count, booked by USER and dated DATE,
     today by default.
@@ -397,8 +397,7 @@ def create_item(user: Any, *, substance: Substance,
         with transaction.atomic():
             article = _article_for(user, substance, number, category)
             item = Item(article=article, size=size, unit=unit,
-                        quantity=quantity, note=note,
-                        compartment=compartment, box=box,
+                        quantity=quantity, note=note, place=place,
                         stocked_on=stocked_on or (day if quantity > 0
                                                   else None))
             _checked(item)
@@ -931,7 +930,8 @@ def record_batch(user: Any, *, substance: Substance,
                  date: Date | None = None, supplier: Supplier | None = None,
                  supplier_article_number: str = "", supplier_batch: str = "",
                  note: str = "", amount: Decimal | None = None,
-                 unit: str = "", location: str = "") -> Batch:
+                 unit: str = "", location: StoragePlace | None = None
+                 ) -> Batch:
     """Record a batch of SUBSTANCE, made in the lab or bought as SOURCE
     says, booked by USER, and return it.
 
@@ -973,7 +973,6 @@ def record_batch(user: Any, *, substance: Substance,
                     "number": task_step.task.number,
                     "substance": substance.key}})
     base = _batch_amount(amount, unit, task_step is not None)
-    _field_checked(Vessel, location=location)
     if base is not None:
         _field_checked(Vessel, amount=base)
     batch = Batch(
@@ -1014,7 +1013,7 @@ def record_batch(user: Any, *, substance: Substance,
             _attributed(batch, user).save(force_insert=True)
             if base is not None:
                 _open(user, batch, unit, base, _day(None),
-                      flask=task_step is not None and not location,
+                      flask=task_step is not None and location is None,
                       location=location)
     except IntegrityError as error:
         raise Refused({"number": _taken_number(None)}) from error
@@ -1031,7 +1030,7 @@ def _taken_number(holder: Batch | None) -> str:
 
 
 def _open(user: Any, batch: Batch, unit: str, base: Decimal, day: Date, *,
-          flask: bool = False, location: str = "",
+          flask: bool = False, location: StoragePlace | None = None,
           kind: str = VesselMovement.Kind.OPENING, **fields: Any
           ) -> VesselMovement:
     """Store a vessel of BATCH in UNIT holding BASE, its base unit, at
@@ -1049,15 +1048,15 @@ def _open(user: Any, batch: Batch, unit: str, base: Decimal, day: Date, *,
 
 
 def open_vessel(user: Any, batch: Batch, *, unit: str, amount: Decimal,
-                location: str = "", note: str = "",
+                location: StoragePlace | None = None, note: str = "",
                 date: Date | None = None) -> Vessel:
-    """Open a stored vessel of BATCH holding AMOUNT of UNIT, booked by
-    USER with an opening movement dated DATE, today by default, and
-    return it.
+    """Open a stored vessel of BATCH holding AMOUNT of UNIT at optional
+    ``StoragePlace`` LOCATION, booked by USER with an opening movement
+    dated DATE, today by default, and return it.
 
     The amount is kept in the base unit of UNIT, rounded half up to six
-    places. Refuse an AMOUNT below zero, an unknown UNIT, a DATE after
-    today, and a LOCATION or NOTE too long for its field.
+    places. Refuse an AMOUNT below zero, an unknown UNIT, and a DATE
+    after today.
     """
     day = _day(date)
     base = _batch_amount(amount, unit, False)
@@ -1155,7 +1154,8 @@ def reverse_withdrawal(user: Any, movement: VesselMovement
 
 
 def transfer(user: Any, source: Vessel, *, amount: Decimal,
-             target: Vessel | None = None, location: str = "",
+             target: Vessel | None = None,
+             location: StoragePlace | None = None,
              date: Date | None = None, note: str = ""
              ) -> tuple[VesselMovement, VesselMovement]:
     """Pass AMOUNT, in the unit of the vessel SOURCE, from SOURCE to
@@ -1183,7 +1183,6 @@ def transfer(user: Any, source: Vessel, *, amount: Decimal,
     base = _passed(amount, source.unit,
                    _("The amount passed must be above zero."))
     if target is None:
-        _field_checked(Vessel, location=location)
         converted = base
     else:
         if target.batch_id != source.batch_id or target.flask \

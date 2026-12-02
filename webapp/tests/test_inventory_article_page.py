@@ -6,8 +6,8 @@ from typing import Any
 
 from django.utils import translation
 
-from . import (Element, make_article, make_category, make_substance, make_task,
-               parse)
+from . import (Element, make_article, make_category, make_place, make_substance,
+               make_task, parse)
 from .collection_support import accept
 from .inventory_support import (LEVELS, has_amount, has_number, item_url,
                                 vessel_url)
@@ -321,8 +321,9 @@ class BulkTests(ArticleCase):
 
     def test_each_open_vessel_is_listed(self) -> None:
         self.item("CH-0012")
-        stored = self.vessel("CH-0012", "mg", "50", number="B-1",
-                             location="Regal 1")
+        stored = self.vessel(
+            "CH-0012", "mg", "50", number="B-1",
+            location=make_place("shelf-1", "Shelf 1", label_de="Regal 1"))
         flask = self.vessel("CH-0012", "g", "4", number="B-2", flask=True)
         bare = self.vessel("CH-0012", "mg", "20", number="B-3")
         self.vessel("CH-0012", "mg", "0", number="USED")

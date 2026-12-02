@@ -10,7 +10,7 @@ from inventory.models import Vessel, VesselMovement
 from tasks.models import Task, TaskStep
 
 from . import (berlin, context_form, field_value, make_batch, make_item,
-               make_task, make_vessel, make_withdrawal, page, past,
+               make_place, make_task, make_vessel, make_withdrawal, page, past,
                sent_messages, substance_for, table, ticking)
 from .inventory_support import (TODAY, VESSELS, FormCase, fresh, snapshot,
                                 vessel_movement_url, vessel_url)
@@ -279,18 +279,22 @@ class VesselFormCase(FormCase):
                                  amount="1000", flask=True)
 
     def stored(self, unit: str = "mg", amount: str = "10",
-               location: str = "Regal", batch=None) -> Vessel:
+               location: str = "shelf", batch=None) -> Vessel:
         return make_vessel(self.kl, batch or self.batch, unit=unit,
                            amount=amount, location=location)
 
 
 class TransferFormTests(VesselFormCase):
 
+    def setUp(self) -> None:
+        super().setUp()
+        self.shelf3 = make_place("shelf-3", "Shelf 3", label_de="Regal 3")
+
     def url(self, vessel: Vessel | None = None) -> str:
         return vessel_url(vessel or self.flask, "transfer")
 
     def data(self, **over: str) -> dict[str, str]:
-        data = {"amount": "250", "target": "", "location": "Regal 3",
+        data = {"amount": "250", "target": "", "location": "shelf-3",
                 "date": TODAY_ISO, "note": "umgefüllt"}
         data.update(over)
         return data
@@ -302,7 +306,7 @@ class TransferFormTests(VesselFormCase):
 
     def test_the_targets_offered_are_the_stored_vessels_of_the_batch(
             self) -> None:
-        mine = self.stored(location="Regal")
+        mine = self.stored(location="shelf")
         other_batch = make_batch(self.kl, "CH-0012", number="KL5")
         foreign = self.stored(batch=other_batch)
         root = page(self.client.get(self.url()))
@@ -332,14 +336,15 @@ class TransferFormTests(VesselFormCase):
 
     def test_a_transfer_into_a_new_vessel(self) -> None:
         """Scenario: Transfer into a new vessel (the form)."""
+        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
         done = self.client.post(self.url(), self.data(
-            amount="750", location="Kühlschrank 2"))
+            amount="750", location="fridge-2"))
         self.assertEqual(done.status_code, 302)
         self.assertEqual(fresh(self.flask).amount, Decimal("250"))
         created = self.batch.vessels.get(flask=False)
         self.assertEqual(
             (created.unit, created.amount, created.location),
-            ("mg", Decimal("750"), "Kühlschrank 2"))
+            ("mg", Decimal("750"), fridge))
         self.assertEqual([m.kind for m in created.movements.all()],
                          ["transfer_in"])
 
@@ -368,7 +373,7 @@ class TransferFormTests(VesselFormCase):
         for field, value in (("amount", "0"), ("amount", "-1"),
                              ("amount", "x"), ("amount", ""),
                              ("date", "2026-11-05"),
-                             ("location", "l" * 101)):
+                             ("location", "no-such-place")):
             with self.subTest(field=field, value=value):
                 self.refused(self.client.post(
                     self.url(), self.data(**{field: value})), field)
@@ -422,8 +427,10 @@ class VesselEditFormTests(VesselFormCase):
 
     def setUp(self) -> None:
         super().setUp()
+        self.old = make_place("old", "Old", label_de="Alt")
+        self.new = make_place("new", "New", label_de="Neu")
         self.target = make_vessel(
-            self.kl, self.batch, unit="mg", amount="50", location="Alt",
+            self.kl, self.batch, unit="mg", amount="50", location=self.old,
             note="alt")
 
     def url(self) -> str:
@@ -432,17 +439,17 @@ class VesselEditFormTests(VesselFormCase):
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         root = page(self.client.get(self.url()))
         self.assertEqual(names_of(root, "location"), {"location", "note"})
-        self.assertEqual(field_value(root, "location"), "Alt")
+        self.assertEqual(field_value(root, "location"), "old")
         self.assertEqual(field_value(root, "note"), "alt")
 
     def test_changing_a_vessel(self) -> None:
         self.client.force_login(self.ae)
-        done = self.client.post(self.url(), {"location": "Neu",
+        done = self.client.post(self.url(), {"location": "new",
                                              "note": "neu"})
         self.assertRedirects(done, vessel_url(self.target),
                              fetch_redirect_response=False)
         vessel = fresh(self.target)
-        self.assertEqual((vessel.location, vessel.note), ("Neu", "neu"))
+        self.assertEqual((vessel.location, vessel.note), (self.new, "neu"))
         self.assertEqual(vessel.history.count(), 2)
         self.assertEqual(vessel.history.first().history_user, self.ae)
         self.assertEqual(len(sent_messages(done)), 1)
@@ -461,7 +468,7 @@ class VesselEditFormTests(VesselFormCase):
     def test_a_refused_edit_changes_nothing(self) -> None:
         before = snapshot()
         self.refused(self.client.post(self.url(), {
-            "location": "l" * 101, "note": ""}), "location")
+            "location": "no-such-place", "note": ""}), "location")
         self.assertEqual(snapshot(), before)
 
     def test_an_unknown_vessel_answers_404(self) -> None:
@@ -472,7 +479,7 @@ class VesselEditFormTests(VesselFormCase):
         """Scenario: A made vessel is never sealed."""
         with ticking(berlin(2026, 11, 24, 8)):
             done = self.client.post(self.url(), {
-                "location": "Alt", "note": "alt",
+                "location": "old", "note": "alt",
                 "opened_on": "2026-11-20"})
         self.assertRedirects(done, vessel_url(self.target),
                              fetch_redirect_response=False)
@@ -482,21 +489,21 @@ class VesselEditFormTests(VesselFormCase):
         """Scenario: Opening date entered and cleared."""
         bought = make_vessel(
             self.kl, article="CH-0012", source="bought", supplier="sigma",
-            location="Alt", note="alt")
+            location=self.old, note="alt")
         url = vessel_url(bought, "edit")
         with ticking(berlin(2026, 11, 24, 8)):
             done = self.client.post(url, {
-                "location": "Alt", "note": "alt",
+                "location": "old", "note": "alt",
                 "opened_on": "2026-11-10"})
             self.assertRedirects(done, vessel_url(bought),
                                  fetch_redirect_response=False)
             self.assertEqual(fresh(bought).opened_on, date(2026, 11, 10))
             self.refused(self.client.post(url, {
-                "location": "Alt", "note": "alt",
+                "location": "old", "note": "alt",
                 "opened_on": "2026-11-25"}), "opened_on")
             self.assertEqual(fresh(bought).opened_on, date(2026, 11, 10))
             done = self.client.post(url, {
-                "location": "Alt", "note": "alt", "opened_on": ""})
+                "location": "old", "note": "alt", "opened_on": ""})
             self.assertRedirects(done, vessel_url(bought),
                                  fetch_redirect_response=False)
             self.assertIsNone(fresh(bought).opened_on)
@@ -507,7 +514,7 @@ class VesselCorrectionFormTests(VesselFormCase):
     def setUp(self) -> None:
         super().setUp()
         self.target = make_vessel(self.kl, self.batch, unit="mg",
-                                  amount="50", location="Regal")
+                                  amount="50", location="shelf")
 
     def data(self, **over: str) -> dict[str, str]:
         data = {"amount": "47,5", "date": TODAY.isoformat(),
@@ -535,7 +542,7 @@ class VesselCorrectionFormTests(VesselFormCase):
 
     def test_the_amount_is_in_the_unit_of_the_vessel(self) -> None:
         vessel = make_vessel(self.kl, self.batch, unit="g", amount="1",
-                             location="Regal")
+                             location="shelf")
         self.client.post(self.url(vessel), self.data(amount="0,5"))
         self.assertEqual(fresh(vessel).amount, Decimal("500"))
 

@@ -25,7 +25,7 @@ A row's tooltip names the column, its type and nullability, the table and column
 
 #### Scenario: An item's columns
 - **WHEN** a test generates the diagram
-- **THEN** the box `inventory_item` lists `id`, `article_id`, `size`, `unit`, `quantity`, `note`, `status`, `stocked_on`, `compartment` and `box`, in this order, with `id` marked `PK` and typed `bigint`, `article_id` marked `FK` and typed `bigint`, `size` typed `numeric(10,3)`, the box marked `HISTORY`, the tooltip of `status` naming `active`, `not_needed` and `discontinued`, and the tooltip of `quantity` saying `not in history` and `CHECK >= 0` and naming no upper bound
+- **THEN** the box `inventory_item` lists `id`, `article_id`, `size`, `unit`, `quantity`, `note`, `status`, `stocked_on` and `place_id`, in this order, with `id` marked `PK` and typed `bigint`, `article_id` marked `FK` and typed `bigint`, `size` typed `numeric(10,3)`, the box marked `HISTORY`, the tooltip of `status` naming `active`, `not_needed` and `discontinued`, and the tooltip of `quantity` saying `not in history` and `CHECK >= 0` and naming no upper bound
 
 #### Scenario: Keys of a movement
 - **WHEN** a test generates the diagram
@@ -37,12 +37,16 @@ A row's tooltip names the column, its type and nullability, the table and column
 
 #### Scenario: Only the application's tables
 - **WHEN** a test generates the diagram
-- **THEN** its boxes are exactly `accounts_user`, `registry_substance`, `registry_substanceclass`, `vocabulary_chemicalclass`, `vocabulary_group`, `vocabulary_project`, `vocabulary_reactiontype`, `inventory_articlecategory`, `inventory_recipient`, `inventory_supplier`, `inventory_article`, `inventory_item`, `inventory_movement`, `inventory_deliverynote`, `inventory_deliveryline`, `inventory_batchstock`, `inventory_batch`, `inventory_vessel`, `inventory_vesselmovement`, `inventory_enteredconsumption`, `tasks_task`, `tasks_taskstep`, `tasks_counter`, `collection_import`, `collection_procedure`, `collection_procedureauthor`, `collection_scopeentry`, `collection_entrysubstance`, `collection_sequence`, `collection_step`, `collection_issuedid`, `accounts_accesstoken`, `journal_notebook`, `journal_entry`, `planning_parameters`, `demo_demomark` and the box of the history tables
+- **THEN** its boxes are exactly `accounts_user`, `registry_substance`, `registry_substanceclass`, `vocabulary_chemicalclass`, `vocabulary_group`, `vocabulary_project`, `vocabulary_reactiontype`, `inventory_articlecategory`, `inventory_recipient`, `inventory_supplier`, `inventory_storageplace`, `inventory_article`, `inventory_item`, `inventory_movement`, `inventory_deliverynote`, `inventory_deliveryline`, `inventory_batchstock`, `inventory_batch`, `inventory_vessel`, `inventory_vesselmovement`, `inventory_enteredconsumption`, `tasks_task`, `tasks_taskstep`, `tasks_counter`, `collection_import`, `collection_procedure`, `collection_procedureauthor`, `collection_scopeentry`, `collection_entrysubstance`, `collection_sequence`, `collection_step`, `collection_issuedid`, `accounts_accesstoken`, `journal_notebook`, `journal_entry`, `planning_parameters`, `demo_demomark` and the box of the history tables
 
 #### Scenario: An article's key
 - **WHEN** a test generates the diagram
 - **THEN** in the box `inventory_article`, `substance_id` is marked `PK` and typed `bigint`, and `article_number` is marked `UQ` and typed `varchar(30)?`
 - **AND** Django's tables list `accounts_user_groups`, `accounts_user_user_permissions`, `auth_group` and `django_session`, and no table that has a box or is a history table
+
+#### Scenario: Storage places in the diagram
+- **WHEN** a test generates the diagram
+- **THEN** the box `inventory_storageplace` exists, a line of kind `key` runs from its `parent_id` to itself, `inventory_item.place_id` and `inventory_vessel.location_id` are marked `FK` and typed `bigint?`, and their lines run to `inventory_storageplace`
 
 ### Requirement: Links between tables
 The diagram SHALL draw every foreign key between two boxes as a line from the referencing box to the referenced one, and every link the generator declares that the models do not hold as a dashed line without ends. Each line has one of three kinds:

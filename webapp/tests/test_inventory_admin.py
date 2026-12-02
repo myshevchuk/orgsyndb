@@ -238,7 +238,7 @@ class ReadOnlyTests(AdminCase):
                 self.assertNotIn(fixed, names)
 
     def test_the_vessel_page_shows_its_fixed_fields(self) -> None:
-        vessel = self.vessel("CH-0012", number="B-1", location="Regal")
+        vessel = self.vessel("CH-0012", number="B-1", location="shelf")
         text = self.client.get(
             f"{VESSELS}{vessel.pk}/change/").content.decode("utf-8")
         self.assertIn("B-1", text)

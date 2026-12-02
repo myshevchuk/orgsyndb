@@ -679,7 +679,7 @@ class MarkupTests(DialogCase):
     def setUp(self) -> None:
         super().setUp()
         self.other = self.item("CH-0011", size="10", unit="umol",
-                               quantity=9, compartment="2", box="7")
+                               quantity=9, place="shelf-2")
 
     def listing(self) -> Element:
         return page(self.client.get(f"{LIST}?selected={self.target.pk}"))
@@ -736,7 +736,7 @@ class MarkupTests(DialogCase):
             "summary": root.find(id="list-summary"),
             "table body": root.find("tbody"),
             "details": pane_of(root)}
-        for name in ("container", "compartment"):
+        for name in ("container", "place"):
             parts[f"{name} choices"] = root.find("select", name=name)
         menu = [a for a in root.find_all("a")
                 if a.find("span", cls="swatch")]

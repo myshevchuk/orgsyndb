@@ -73,7 +73,8 @@ def note_context(note: DeliveryNote, *, state: str | None = None,
             (movement, hasattr(movement, "reversal")))
     if lines is None:
         lines = list(note.lines.select_related(
-            "item__article__substance", "batch"))
+            "item__article__substance", "item__place__parent__parent",
+            "batch"))
     shown = []
     for line in lines:
         deliveries = movements.get((line.item_id, line.batch_id), [])
@@ -134,7 +135,8 @@ def note_list(request: HttpRequest) -> HttpResponse:
                                  NOTE_CLASSES),
         **(note_context(selected_note, state=states[selected_note.pk],
                         lines=list(selected_note.lines.select_related(
-                            "item__article__substance", "batch")))
+                            "item__article__substance",
+                            "item__place__parent__parent", "batch")))
            if selected_note else {}),
         "view": list_view(request, NOTE_COOKIE),
         "major": split_major(request, NOTE_SPLIT_COOKIE, "second"),

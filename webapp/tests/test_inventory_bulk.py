@@ -13,6 +13,7 @@ from . import (
     Element,
     field_value,
     make_batch,
+    make_place,
     make_substance,
     make_task,
     make_vessel,
@@ -136,7 +137,7 @@ class LayerTests(BulkCase):
         current.")."""
         item = self.item("CH-0012", quantity=5)
         self.vessel("CH-0012", "g", "2", flask=True)
-        self.vessel("CH-0012", "g", "1", location="Regal")
+        self.vessel("CH-0012", "g", "1", location="shelf")
         self.vessel("acetophenone", "g", "1")
         self.deliver(item, 1, number="LS-1")
         for path, active in ((LIST, 0), (BULK, 1), (BULK + "?flask=1", 1),
@@ -185,14 +186,16 @@ class BulkListTests(BulkCase):
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="KL0412",
                           task_step=task.steps.get())
-        stored = make_vessel(self.kl, made, unit="g", amount="2.5",
-                             location="Regal 1")
+        stored = make_vessel(
+            self.kl, made, unit="g", amount="2.5",
+            location=make_place("shelf-1", "Shelf 1", label_de="Regal 1"))
         flask = make_vessel(self.kl, made, unit="g", amount="4", flask=True)
         bought_batch = make_batch(
             self.kl, "CH-0012", source="bought", supplier="sigma",
             supplier_batch="MKCK1234")
-        bought = make_vessel(self.kl, bought_batch, unit="g", amount="50",
-                             location="Regal 2")
+        bought = make_vessel(
+            self.kl, bought_batch, unit="g", amount="50",
+            location=make_place("shelf-2", "Shelf 2", label_de="Regal 2"))
         other = self.vessel("acetophenone", "g", "10", number="AC-1")
         by_id = {row["Gefäß"].text(): row for row in self.rows()}
         self.assertEqual(set(by_id),
@@ -210,8 +213,9 @@ class BulkListTests(BulkCase):
         batch = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
             task_step=task.steps.get())
-        vessel = make_vessel(self.kl, batch, unit="g", amount="2.5",
-                             location="Regal 1")
+        vessel = make_vessel(
+            self.kl, batch, unit="g", amount="2.5",
+            location=make_place("shelf-1", "Shelf 1", label_de="Regal 1"))
         unnumbered = self.vessel("Neuverbindung 9", "mg", "50",
                                  number="NV-1")
         self.vessel("CH-0012", "mg", "0", number="USED")
@@ -310,7 +314,7 @@ class BulkListTests(BulkCase):
         """Scenario: Flasks alone."""
         self.item("CH-0012")
         flask = self.vessel("CH-0012", "g", "2", flask=True)
-        self.vessel("CH-0012", "g", "2", location="Regal")
+        self.vessel("CH-0012", "g", "2", location="shelf")
         self.assertEqual(self.vessel_ids("?flask=1"), [f"#{flask.pk}"])
 
     def test_text_filter_q(self) -> None:
@@ -341,18 +345,18 @@ class BulkListTests(BulkCase):
         """Requirement: Bulk list ("`location` those at that location" and
         "The page offers each location in use.")."""
         self.item("CH-0012")
-        v1 = self.vessel("CH-0012", location="Kühlraum")
-        self.vessel("CH-0012", location="Abzug 2")
-        self.vessel("CH-0012", location="Alt", amount="0")
-        self.vessel("acetophenone", location="Zwischenlager")
-        self.assertEqual(self.vessel_ids(f"?location={quote('Kühlraum')}"),
+        v1 = self.vessel("CH-0012", location="cold-room")
+        self.vessel("CH-0012", location="hood-2")
+        self.vessel("CH-0012", location="old", amount="0")
+        self.vessel("acetophenone", location="temp")
+        self.assertEqual(self.vessel_ids("?location=cold-room"),
                          [f"#{v1.pk}"])
         root = self.listing()
         offered = {o.get("value") for o in
                    root.find("select", name="location").find_all("option")
                    if o.get("value")}
-        self.assertLessEqual({"Kühlraum", "Abzug 2"}, offered)
-        self.assertNotIn("Alt", offered)
+        self.assertLessEqual({"cold-room", "hood-2"}, offered)
+        self.assertNotIn("old", offered)
 
     def test_source_filter(self) -> None:
         """Requirement: Bulk list ("`source`, `made` or `bought`, those of
@@ -370,10 +374,10 @@ class BulkListTests(BulkCase):
         """Requirement: Bulk list ("GET parameters select the vessels listed
         and keep their values")."""
         self.item("CH-0012")
-        self.vessel("CH-0012", location="Regal", flask=True)
-        root = self.listing("?q=ch&location=Regal&source=made&flask=1")
+        self.vessel("CH-0012", location="shelf", flask=True)
+        root = self.listing("?q=ch&location=shelf&source=made&flask=1")
         self.assertEqual(field_value(root, "q"), "ch")
-        self.assertEqual(field_value(root, "location"), "Regal")
+        self.assertEqual(field_value(root, "location"), "shelf")
         self.assertEqual(field_value(root, "source"), "made")
         self.assertEqual(field_value(root, "flask"), "on")
 
@@ -454,8 +458,10 @@ class BulkDetailTests(BulkCase):
         small = self.item("CH-0012", size="100", unit="mg")
         self.item("CH-0012", size="1", unit="g")
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
-        vessel = make_vessel(self.kl, batch, unit="g", amount="10",
-                             location="Kühlschrank 2")
+        vessel = make_vessel(
+            self.kl, batch, unit="g", amount="10",
+            location=make_place("fridge-2", "Fridge 2",
+                                label_de="Kühlschrank 2"))
         fill(self.kl, small, count=1, vessel=vessel, note="Bew-1")
         for n, left in ((2, "8"), (3, "7"), (4, "6"), (5, "2.5")):
             correct_vessel(self.kl, vessel, amount=Decimal(left),
@@ -486,7 +492,9 @@ class BulkDetailTests(BulkCase):
         """The vessel's details: its title in a head that links to the
         vessel's page, and its data and movements in widgets."""
         self.item("CH-0012")
-        vessel = self.vessel("CH-0012", number="KL0412", location="Regal 3")
+        vessel = self.vessel(
+            "CH-0012", number="KL0412",
+            location=make_place("shelf-3", "Shelf 3", label_de="Regal 3"))
         pane = must_pane(page(self.client.get(detail_url(vessel), **HTMX)))
         head = pane_head(pane)
         self.assertIsNotNone(head, "the pane has no head")

@@ -8,7 +8,7 @@ from inventory.bookings import book_note
 from inventory.models import DeliveryNote, EnteredConsumption, Item, Movement
 
 from . import (context_form, field_value, make_article, make_category,
-               make_recipient, make_substance, page, sent_messages)
+               make_place, make_recipient, make_substance, page, sent_messages)
 from .collection_support import accept
 from .inventory_support import (BATCHES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
                                 NEW_NOTE, TODAY, VESSELS, FormCase,
@@ -58,11 +58,11 @@ class PermissionTests(InventoryCase):
                 "number": "X", "journal_entry": "", "date": "", "note": ""},
             batch_url(vessel.batch, "vessels/new"): {
                 "amount": "1", "unit": "mg", "location": "", "note": ""},
-            vessel_url(vessel, "edit"): {"location": "X", "note": ""},
+            vessel_url(vessel, "edit"): {"location": "", "note": ""},
             vessel_url(vessel, "correct"): {"amount": "1", "date": today,
                                             "note": "x"},
             vessel_url(vessel, "transfer"): {
-                "amount": "1", "target": "", "location": "X",
+                "amount": "1", "target": "", "location": "",
                 "date": today, "note": ""},
         }
 
@@ -152,16 +152,17 @@ class NewItemTests(FormCase):
     def test_all_fields_are_saved(self) -> None:
         end = make_category("end-products", "End products",
                             label_de="Endprodukt")
+        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
         self.client.post(NEW_ITEM, item_data(
             category="end-products", size="2,5", unit="mg", quantity="0",
-            note="Zeile eins\nZeile zwei", compartment="2", box="7",
+            note="Zeile eins\nZeile zwei", place="shelf-2",
             stocked_on="2021-06-01"))
         item = Item.objects.get()
         self.assertEqual((item.article.category, item.unit, item.quantity),
                          (end, "mg", 0))
         self.assertEqual(item.size, Decimal("2.5"))
         self.assertIn("Zeile zwei", item.note)
-        self.assertEqual((item.compartment, item.box), ("2", "7"))
+        self.assertEqual(item.place, shelf)
         self.assertEqual(item.stocked_on, date(2021, 6, 1))
 
     def test_a_decimal_point_is_accepted_too(self) -> None:
@@ -172,8 +173,7 @@ class NewItemTests(FormCase):
         names = form_names(page(self.client.get(NEW_ITEM)), "substance")
         self.assertEqual(names, {"substance", "article_number", "category",
                                  "size", "unit", "quantity", "batch",
-                                 "stocked_on", "compartment", "box",
-                                 "note"})
+                                 "stocked_on", "place", "note"})
 
     def test_the_unit_choices(self) -> None:
         root = page(self.client.get(NEW_ITEM))
@@ -364,7 +364,7 @@ class ItemEditTests(FormCase):
         root = page(self.client.get(item_url(self.target, "edit")))
         self.assertEqual(form_names(root, "category"),
                          {"category", "status", "stocked_on",
-                          "compartment", "box", "note"})
+                          "place", "note"})
 
     def test_changing_an_item(self) -> None:
         self.client.force_login(self.ae)
@@ -776,8 +776,9 @@ class FillFormTests(FormCase):
     def test_a_stored_vessel_is_offered_with_its_kind_and_location(
             self) -> None:
         batch = self.batch("CH-0012", number="KL0412")
-        stored = self.vessel("CH-0012", "mg", "50", batch=batch,
-                             location="Regal 3")
+        stored = self.vessel(
+            "CH-0012", "mg", "50", batch=batch,
+            location=make_place("shelf-3", "Shelf 3", label_de="Regal 3"))
         root = page(self.client.get(self.url()))
         offered = {o.get("value"): o.text() for o in
                    root.find("select", name="vessel").find_all("option")

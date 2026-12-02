@@ -183,7 +183,9 @@ class ReplaceTests(TestCase):
         # A batch without vessels and one with a vessel.
         loose = make_batch(kl, "CH-0012", number="STRAY-1")
         stored = make_batch(kl, "CH-0012", number="STRAY-2")
-        vessel = make_vessel(kl, stored, location="Regal")
+        from . import make_place
+        shelf = make_place("shelf", "Shelf", label_de="Regal")
+        vessel = make_vessel(kl, stored, location=shelf)
         # A share of an item in a batch.
         shared = make_batch(kl, "CH-0012", number="STRAY-3")
         item = create_item(
@@ -195,7 +197,7 @@ class ReplaceTests(TestCase):
         task = make_task(kl, "CH-0012", steps=1, started=past(1))
         product = make_product_batch(task, "2", "g", flask=True)
         flask = product.vessels.get()
-        transfer(kl, flask, amount=Decimal("1.5"), location="Regal")
+        transfer(kl, flask, amount=Decimal("1.5"), location=shelf)
         write_off_flasks(kl, task)
         self.assertEqual(VesselMovement.objects.filter(
             vessel__batch=product).count(), 4)

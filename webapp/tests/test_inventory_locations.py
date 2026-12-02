@@ -4,7 +4,7 @@ and Inventory forms)."""
 
 from inventory.models import Item
 
-from . import field_value, make_user, page, table
+from . import field_value, make_place, make_user, page, table
 from .inventory_support import (DELIVERIES, LIST, NEW_ITEM, NEW_NOTE,
                                 NEW_OPEN, FormCase, InventoryCase, fresh,
                                 item_url, note_data, note_url)
@@ -13,15 +13,11 @@ from .widget_support import history_widget, item_widget, kv
 ADMIN_ITEMS = "/lab/admin/inventory/item/"
 
 
-def kept(item: Item, compartment: str, box: str) -> Item:
-    Item.objects.filter(pk=item.pk).update(compartment=compartment, box=box)
+def kept(item: Item, place: Any) -> Item:
+    if isinstance(place, str):
+        place = make_place(place) if place else None
+    Item.objects.filter(pk=item.pk).update(place=place)
     return fresh(item)
-
-
-def datalist(root, ident: str) -> list[str]:
-    found = root.find("datalist", id=ident)
-    return [] if found is None else [option.get("value") for option in
-                                     found.find_all("option")]
 
 
 def chosen_rows(root) -> list[str]:
@@ -32,75 +28,42 @@ def chosen_rows(root) -> list[str]:
 class ItemFormTests(FormCase):
 
     def test_a_new_item_with_its_location(self) -> None:
+        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
         self.client.post(NEW_ITEM, {
             "substance": "cinnamic-acid", "article_number": "CH-0012",
             "category": "", "size": "10", "unit": "umol", "quantity": "3",
-            "stocked_on": "", "compartment": "2", "box": "7", "note": ""})
+            "stocked_on": "", "place": "shelf-2", "note": ""})
         item = Item.objects.get()
-        self.assertEqual((item.compartment, item.box), ("2", "7"))
+        self.assertEqual(item.place, shelf)
 
     def test_the_locations_are_optional(self) -> None:
         self.client.post(NEW_ITEM, {
             "substance": "cinnamic-acid", "article_number": "CH-0012",
             "category": "", "size": "10", "unit": "umol", "quantity": "3",
-            "stocked_on": "", "compartment": "", "box": "", "note": ""})
-        self.assertEqual((Item.objects.get().compartment,
-                          Item.objects.get().box), ("", ""))
-
-    def test_at_most_thirty_characters(self) -> None:
-        item = self.item("CH-0012")
-        for field in ("compartment", "box"):
-            with self.subTest(field=field):
-                response = self.client.post(item_url(item, "edit"), {
-                    "category": "", "note": "",
-                    "status": "active", "stocked_on": "",
-                    "compartment": "", "box": "", field: "x" * 31})
-                self.refused(response, field)
+            "stocked_on": "", "place": "", "note": ""})
+        self.assertIsNone(Item.objects.get().place)
 
     def test_the_edit_form_changes_them(self) -> None:
+        shelf = make_place("shelf-3", "Shelf 3", label_de="Fach 3")
         item = self.item("CH-0012")
         self.client.post(item_url(item, "edit"), {
             "category": "", "note": "",
             "status": "active", "stocked_on": "2019-01-02",
-            "compartment": "3", "box": "12"})
-        stored = fresh(item)
-        self.assertEqual((stored.compartment, stored.box), ("3", "12"))
-
-    def test_the_datalists_offer_the_values_in_use(self) -> None:
-        kept(self.item("A-1"), "10", "7")
-        kept(self.item("A-2"), "2", "7")
-        kept(self.item("A-3"), "", "")
-        for path in (NEW_ITEM, item_url(self.item("A-4"), "edit")):
-            with self.subTest(path=path):
-                root = page(self.client.get(path))
-                self.assertEqual(root.find("input", name="compartment")
-                                 .get("list"), "compartments")
-                self.assertEqual(datalist(root, "compartments"),
-                                 ["2", "10"])
-                self.assertEqual(datalist(root, "boxes"), ["7"])
-
-    def test_digits_of_other_scripts_are_text(self) -> None:
-        kept(self.item("A-1"), "①", "²")
-        kept(self.item("A-2"), "10", "7")
-        kept(self.item("A-3"), "٣", "2")
-        for path in (LIST, NEW_ITEM, item_url(self.item("A-4"), "edit")):
-            with self.subTest(path=path):
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 200)
-        root = page(self.client.get(NEW_ITEM))
-        self.assertEqual(datalist(root, "compartments"), ["10", "٣", "①"])
+            "place": "shelf-3"})
+        self.assertEqual(fresh(item).place, shelf)
 
     def test_the_history_shows_them(self) -> None:
-        item = self.item("CH-0012")
-        item.compartment, item.box = "2", "7"
-        item.save()
+        room = make_place("room", "Room", label_de="Raum")
+        shelf2 = make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
+        make_place("shelf-3", "Shelf 3", room, label_de="Fach 3")
+        item = self.item("CH-0012", place=shelf2)
         self.client.post(item_url(item, "edit"), {
             "category": "", "note": "",
             "status": "active", "stocked_on": "2019-01-02",
-            "compartment": "3", "box": "12"})
+            "place": "shelf-3"})
         history = history_widget(page(self.client.get(
             item_url(item)))).text()
-        for shown in ("Fach", "Box", "2", "3", "7", "12"):
+        for shown in ("Lagerort", "Raum \u203a Fach 2", "Raum \u203a Fach 3"):
             with self.subTest(shown=shown):
                 self.assertIn(shown, history)
         self.assertNotIn("Kein Feld", history)
@@ -110,47 +73,42 @@ class ItemFormTests(FormCase):
                                           is_superuser=True))
         item = self.item("CH-0012")
         names = {e.get("name") for e in page(self.client.get(
-            f"{ADMIN_ITEMS}{item.pk}/change/")).find_all("input")}
-        self.assertLessEqual({"compartment", "box"}, names)
+            f"{ADMIN_ITEMS}{item.pk}/change/")).find_all(("input", "select"))}
+        self.assertIn("place", names)
 
 
 class ListTests(InventoryCase):
 
     def test_locations(self) -> None:
         """Scenario: Locations."""
-        kept(self.item("A-1"), "2", "7")
-        kept(self.item("A-2"), "10", "7")
+        room = make_place("room", "Room", label_de="Raum")
+        shelf2 = make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
+        shelf10 = make_place("shelf-10", "Shelf 10", room, label_de="Fach 10")
+        kept(self.item("A-1"), shelf2)
+        kept(self.item("A-2"), shelf10)
         header, rows = table(page(self.client.get(LIST)))
-        self.assertEqual(header[8:10], ["Fach", "Box"])
-        self.assertNotIn("Lagerort", header)
-        self.assertEqual([(row["Fach"].text(), row["Box"].text())
-                          for row in rows], [("2", "7"), ("10", "7")])
-        header, rows = table(page(self.client.get(LIST + "?compartment=2")))
+        self.assertEqual(header[8], "Lagerort")
+        self.assertNotIn("Fach", header)
+        self.assertNotIn("Box", header)
+        self.assertEqual([row["Lagerort"].text() for row in rows],
+                         ["Raum \u203a Fach 2", "Raum \u203a Fach 10"])
+        header, rows = table(page(self.client.get(LIST + "?place=shelf-2")))
         self.assertEqual([row[header[0]].text() for row in rows], ["A-1"])
-
-    def test_the_box_filters_no_list(self) -> None:
-        """Scenario: Locations (the box shows in its column, and no
-        parameter selects by it)."""
-        kept(self.item("A-1"), "2", "7")
-        kept(self.item("A-2"), "10", "8")
-        for query in ("?box=7", "?box=8", "?box=9"):
-            with self.subTest(query=query):
-                root = page(self.client.get(LIST + query))
-                header, rows = table(root)
-                self.assertEqual([row[header[0]].text() for row in rows],
-                                 ["A-1", "A-2"])
-                self.assertEqual([row["Box"].text() for row in rows],
-                                 ["7", "8"])
-                self.assertEqual(root.find_all("select", name="box"), [])
+        header, rows = table(page(self.client.get(LIST + "?place=room")))
+        self.assertEqual([row[header[0]].text() for row in rows],
+                         ["A-1", "A-2"])
 
     def test_the_filters_offer_the_values_in_use(self) -> None:
-        kept(self.item("A-1"), "10", "7")
-        kept(self.item("A-2"), "2", "7")
-        root = page(self.client.get(LIST + "?compartment=10"))
-        select = root.find("select", name="compartment")
+        make_place("shelf-10", "Shelf 10", label_de="Fach 10")
+        make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        kept(self.item("A-1"), "shelf-10")
+        kept(self.item("A-2"), "shelf-2")
+        root = page(self.client.get(LIST + "?place=shelf-10"))
+        select = root.find("select", name="place")
         self.assertEqual([option.get("value") for option in
-                          select.find_all("option")], ["", "2", "10"])
-        self.assertEqual(field_value(root, "compartment"), "10")
+                          select.find_all("option")],
+                         ["", "shelf-10", "shelf-2"])
+        self.assertEqual(field_value(root, "place"), "shelf-10")
 
     def test_no_check_boxes_for_visitors(self) -> None:
         self.item("CH-0012")
@@ -213,36 +171,43 @@ class TickingTests(FormCase):
 
     def test_rows_name_the_location(self) -> None:
         """Scenario: Rows name the location."""
-        kept(self.item("CH-0012", "(E)-Zimtsäure", "100", "mg"), "2", "7")
-        kept(self.item("CH-0010", "Aspirin", "1", "g"), "", "4")
+        shelf2 = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        box7 = make_place("box-7", "Box 7", shelf2)
+        box4 = make_place("box-4", "Box 4")
+        kept(self.item("CH-0012", "(E)-Zimtsäure", "100", "mg"), box7)
+        kept(self.item("CH-0010", "Aspirin", "1", "g"), box4)
         self.item("CH-0016", "Isopentylacetat", "5", "g")
         labels = [option.text() for option in page(self.client.get(
             NEW_NOTE)).find("select", name="item_0").find_all("option")
             if option.get("value")]
         self.assertEqual(sorted(labels), sorted([
-            "CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7",
-            "CH-0010 · 1 g · Aspirin · Box 4",
-            "CH-0016 · 5 g · Isopentylacetat"]))
+            "CH-0012 \u00b7 100 mg \u00b7 (E)-Zimts\u00e4ure \u00b7 Fach 2 \u203a Box 7",
+            "CH-0010 \u00b7 1 g \u00b7 Aspirin \u00b7 Box 4",
+            "CH-0016 \u00b7 5 g \u00b7 Isopentylacetat"]))
 
 
 class PageTests(FormCase):
 
     def test_the_item_page_shows_the_locations(self) -> None:
-        item = kept(self.item("CH-0012"), "2", "7")
+        shelf2 = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        box7 = make_place("box-7", "Box 7", shelf2)
+        item = kept(self.item("CH-0012"), box7)
         bare = self.item("CH-0010")
-        for record, wanted in ((item, ("2", "7")), (bare, ("–", "–"))):
+        for record, wanted in ((item, "Fach 2 \u203a Box 7"),
+                               (bare, "\u2013")):
             with self.subTest(item=record.article.article_number):
                 data = kv(item_widget(page(self.client.get(
                     item_url(record)))))
-                self.assertEqual((data["Fach"].text(), data["Box"].text()),
-                                 wanted)
+                self.assertEqual(data["Lagerort"].text(), wanted)
 
     def test_a_pick_list(self) -> None:
         """Scenario: A pick list."""
-        item = kept(self.item("CH-0012", quantity=5), "2", "7")
+        shelf2 = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        box7 = make_place("box-7", "Box 7", shelf2)
+        item = kept(self.item("CH-0012", quantity=5), box7)
         note = self.deliver(item, 2)
         header, rows = table(page(self.client.get(note_url(note))))
-        self.assertIn("Fach", header)
-        self.assertEqual((rows[0]["Fach"].text(), rows[0]["Box"].text()),
-                         ("2", "7"))
+        self.assertIn("Lagerort", header)
+        self.assertEqual(rows[0]["Lagerort"].text(),
+                         "Fach 2 \u203a Box 7")
         self.assertTrue(DELIVERIES)

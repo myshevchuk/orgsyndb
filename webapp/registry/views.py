@@ -17,7 +17,8 @@ from collection import routes
 from collection.models import EntrySubstance, Procedure, Role, Sequence
 from inventory.figures import newest_first, open_amounts
 from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
-                              Item, Movement, Recipient, Supplier)
+                              Item, Movement, Recipient, StoragePlace,
+                              Supplier, Vessel)
 from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
@@ -65,6 +66,7 @@ VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
                            gettext_lazy("Article categories")),
     "recipients": (Recipient, gettext_lazy("Recipients")),
     "suppliers": (Supplier, gettext_lazy("Suppliers")),
+    "storage-places": (StoragePlace, gettext_lazy("Storage places")),
 }
 
 
@@ -376,6 +378,7 @@ NAMED_BY: dict[type[BaseTerm], tuple[tuple[Any, str], ...]] = {
     Recipient: ((DeliveryNote.objects, "recipient"),
                 (Movement.objects, "recipient")),
     Supplier: ((Batch.objects, "supplier"),),
+    StoragePlace: ((Item.objects, "place"), (Vessel.objects, "location")),
 }
 
 
@@ -384,8 +387,9 @@ def uses(model: type[BaseTerm]) -> Counter[int]:
     ID: substances for the chemical classes and the inventory groups,
     procedures of the collection, withdrawn ones included, for the
     projects and the reaction types, articles for the article
-    categories, delivery notes and deliveries for the recipients, and
-    batches for the suppliers."""
+    categories, delivery notes and deliveries for the recipients,
+    batches for the suppliers, and items and vessels for the storage
+    places."""
     counts: Counter[int] = Counter()
     for rows, field in NAMED_BY[model]:
         counts.update(dict(rows.filter(**{f"{field}__isnull": False})

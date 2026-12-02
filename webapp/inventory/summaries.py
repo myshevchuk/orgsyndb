@@ -13,6 +13,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
 from inventory.models import Unit, Vessel, shown
+from orgsyndb_web.lists import sort_value
 from vocabulary.models import label_order
 
 # Units in the order the substance rows display summed amounts.
@@ -83,9 +84,10 @@ def amounts_by_unit(vessels: Iterable[Vessel]) -> list[tuple[Decimal, str]]:
 @dataclass(frozen=True)
 class LocationSummary:
     """Summary of the locations of a substance's vessels: FIRST is the
-    first stored location in natural order (``not recorded`` placed last),
-    MORE is the count of other stored locations, and IN_FLASK tells
-    whether flasks are among the vessels."""
+    first stored location in the main lists' text order (``not
+    recorded`` placed last), MORE is the count of other stored
+    locations, and IN_FLASK tells whether flasks are among the
+    vessels."""
 
     first: str
     more: int
@@ -96,17 +98,20 @@ def location_summary(vessels: Iterable[Vessel], *, show_flask: bool = False
                      ) -> LocationSummary:
     """Return the location summary of VESSELS.
 
-    Stored vessels' distinct locations are ordered naturally with
-    unrecorded locations last as ``not recorded``. Flasks' own locations
-    are ignored; IN_FLASK is set when SHOW_FLASK is true and any vessel
-    is a flask.
+    Stored vessels' distinct storage places are ordered by their paths
+    through ``orgsyndb_web.lists.sort_value`` (with keys breaking ties),
+    with unrecorded locations last as ``not recorded``. Flasks' own
+    locations are ignored; IN_FLASK is set when SHOW_FLASK is true and
+    any vessel is a flask.
     """
     listed = list(vessels)
     stored = [vessel for vessel in listed if not vessel.flask]
-    named = sorted({vessel.location for vessel in stored if vessel.location},
-                   key=natural)
-    unrecorded = any(not vessel.location for vessel in stored)
-    all_locations = [*named, *([str(_("not recorded"))] if unrecorded else [])]
+    named = sorted(
+        {vessel.location for vessel in stored if vessel.location is not None},
+        key=lambda place: (sort_value(place.path) or (), place.key))
+    unrecorded = any(vessel.location is None for vessel in stored)
+    all_locations = [*(place.path for place in named),
+                     *([str(_("not recorded"))] if unrecorded else [])]
     return LocationSummary(
         first=all_locations[0] if all_locations else "",
         more=max(0, len(all_locations) - 1),

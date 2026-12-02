@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from inventory.bookings import book_note, reverse, reverse_historical
 
-from . import (field_value, frozen, make_category, make_recipient,
+from . import (field_value, frozen, make_category, make_place, make_recipient,
                make_substance, make_supplier, page, table)
 from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
@@ -25,11 +25,10 @@ from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
                                  strong_columns, texts_of_links)
 
 COLUMNS_DE = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
-              "Ø Jahr", "Abgegeben", "Reichweite", "Fach", "Box",
-              "Bulk"]
+              "Ø Jahr", "Abgegeben", "Reichweite", "Lagerort", "Bulk"]
 COLUMNS_EN = ["Article no.", "Name", "Category", "Container", "Stock",
-              "Mean per year", "Delivered", "Coverage", "Compartment",
-              "Box", "Bulk"]
+              "Mean per year", "Delivered", "Coverage", "Storage place",
+              "Bulk"]
 BATCHES_DE = ["Charge", "Name", "Artikelnr.", "Herkunft", "Laborjournal",
               "Datum", "Ausbeute", "Bestand"]
 BATCHES_EN = ["Batch", "Name", "Article no.", "Source", "Lab notebook",
@@ -594,9 +593,9 @@ class BatchListTests(InventoryCase):
         from . import make_vessel
         batch = self.batch("X-1", number="B-S")
         make_vessel(self.kl, batch, unit="g", amount="1", flask=True)
-        make_vessel(self.kl, batch, unit="g", amount="0.5", location="A")
-        make_vessel(self.kl, batch, unit="mg", amount="30", location="B")
-        make_vessel(self.kl, batch, unit="mg", amount="0", location="C")
+        make_vessel(self.kl, batch, unit="g", amount="0.5", location="place-a")
+        make_vessel(self.kl, batch, unit="mg", amount="30", location="place-b")
+        make_vessel(self.kl, batch, unit="mg", amount="0", location="place-c")
         text = self.rows()["B-S"]["Bestand"].text()
         self.assertTrue(has_amount(text, "1,5", "g"), text)
         self.assertTrue(has_amount(text, "30", "mg"), text)
@@ -695,7 +694,9 @@ class VesselListTests(InventoryCase):
     def test_a_row(self) -> None:
         self.item("CH-0012", name="Zimtsäure")
         vessel = self.vessel(
-            "CH-0012", "mg", "50", number="B-1", location="Kühlraum",
+            "CH-0012", "mg", "50", number="B-1",
+            location=make_place("cold-room", "Cold room",
+                                label_de="Kühlraum"),
             date=date(2026, 10, 1), note="Rest")
         row = self.rows()["B-1"]
         self.assertEqual(row["Gefäß"].text(), f"#{vessel.pk}")
@@ -851,7 +852,7 @@ class VesselListTests(InventoryCase):
         from . import make_batch, make_vessel
         made = make_batch(self.kl, "CH-0012", number="KL0412")
         make_vessel(self.kl, made, unit="g", amount="2", flask=True)
-        make_vessel(self.kl, made, unit="g", amount="1", location="Regal")
+        make_vessel(self.kl, made, unit="g", amount="1", location="shelf")
         self.vessel("acetophenone", number="B-I")
         self.vessel("acetophenone", source="bought", supplier_batch="B-R")
         cases = {"flask": ["KL0412"], "end-product": ["KL0412"],

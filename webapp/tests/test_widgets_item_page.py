@@ -85,17 +85,18 @@ class WidgetTests(ItemPageCase):
             self) -> None:
         end = make_category("end-products", "End products",
                             label_de="Endprodukt")
+        from . import make_place
+        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        box = make_place("box-7", "Box 7", shelf)
         item = self.item("CH-0012", category=end,
-                         note="Zeile eins", compartment="2", box="7")
+                         note="Zeile eins", place=box)
         found = item_widget(self.show(item))
         keys = kv(found)
-        for key in ("Kategorie", "Gebinde", "Im Bestand seit", "Fach",
-                    "Box"):
+        for key in ("Kategorie", "Gebinde", "Im Bestand seit", "Lagerort"):
             with self.subTest(key=key):
                 self.assertIn(key, keys)
         self.assertEqual(keys["Kategorie"].text(), "Endprodukt")
-        self.assertEqual((keys["Fach"].text(), keys["Box"].text()),
-                         ("2", "7"))
+        self.assertEqual(keys["Lagerort"].text(), "Fach 2 \u203a Box 7")
         self.assertIn("Zeile eins", found.text())
 
     def test_the_figures_are_not_in_the_item_data(self) -> None:

@@ -32,7 +32,8 @@ from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
                                     article_url, consumption_url, end_products,
-                                    in_use, item_url, open_vessels)
+                                    item_url, offered_places, open_vessels,
+                                    place_subtree_ids)
 from orgsyndb_web.dialogs import form_page, form_view, render_form, saved
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
@@ -133,10 +134,9 @@ COLUMN_MODEL: tuple[ColumnSpec, ...] = (
     ColumnSpec("coverage", gettext_lazy("Coverage"),
                gettext_lazy("quarters"), True,
                lambda row: row.figures.coverage),
-    ColumnSpec("compartment", gettext_lazy("Compartment"), "", False,
-               lambda row: sort_value(row.item.compartment)),
-    ColumnSpec("box", gettext_lazy("Box"), "", False,
-               lambda row: sort_value(row.item.box)),
+    ColumnSpec("place", gettext_lazy("Storage place"), "", False,
+               lambda row: sort_value(
+                   row.item.place.path if row.item.place else "")),
     ColumnSpec("bulk", gettext_lazy("Bulk"), "", False,
                lambda row: pairs_sort_key(row.bulk.amounts)),
 )
@@ -145,7 +145,7 @@ SORT_COLUMNS: tuple[SortColumn, ...] = tuple(
 )
 SORTS = tuple(spec.key for spec in COLUMN_MODEL)
 DEFAULT_SORT = "category"
-FILTERS = ("q", "category", "stock", "container", "compartment")
+FILTERS = ("q", "category", "stock", "container", "place")
 TIES = ("number", "container")
 
 
@@ -153,15 +153,16 @@ TIES = ("number", "container")
 class ItemFilters:
     """The item list's filters and order as the query gives them, each
     unknown value replaced by its default: Q, the searched text;
-    CATEGORY, CONTAINER as ``container_code`` gives it, and COMPARTMENT,
-    admitting the items with that value; STOCK, any level or empty,
-    admitting that level alone; and ORDER, the resolved sort order."""
+    CATEGORY, CONTAINER as ``container_code`` gives it, and PLACE,
+    admitting the items at that storage place or under it; STOCK, any
+    level or empty, admitting that level alone; and ORDER, the resolved
+    sort order."""
 
     q: str = ""
     category: str = ""
     stock: str = ""
     container: str = ""
-    compartment: str = ""
+    place: str = ""
     order: Order = Order(SORT_COLUMNS, DEFAULT_SORT, False,
                          DEFAULT_SORT, False)
 
@@ -195,16 +196,20 @@ class ItemFilters:
         return [(name, getattr(self, name)) for name in FILTERS
                 if getattr(self, name)]
 
-    def admits(self, row: Row) -> bool:
+    def admits(self, row: Row,
+               admitted_places: set[int] | None = None) -> bool:
         """Whether ROW passes every filter."""
         item = row.item
+        if self.place:
+            ids = (place_subtree_ids(self.place)
+                   if admitted_places is None else admitted_places)
+            if item.place_id not in ids:
+                return False
         return ((not self.category
                  or (item.category is not None
                      and item.category.key == self.category))
                 and (not self.container
                      or container_code(item) == self.container)
-                and (not self.compartment
-                     or item.compartment == self.compartment)
                 and (not self.stock or row.figures.level == self.stock)
                 and (not self.q or self.q.casefold() in row.searched()))
 
@@ -361,8 +366,8 @@ MEANINGS = {
 }
 
 
-def stock_menu(rows: list[Row], filters: ItemFilters, selected: str = ""
-               ) -> list[StockEntry]:
+def stock_menu(rows: list[Row], filters: ItemFilters, selected: str = "",
+               admitted_places: set[int] | None = None) -> list[StockEntry]:
     """The stock menu's entries: every level, then each level in urgency
     order, each counting the items of ROWS that every filter of FILTERS
     but the level admits, and linking to the list with those filters,
@@ -370,7 +375,7 @@ def stock_menu(rows: list[Row], filters: ItemFilters, selected: str = ""
     that is empty."""
     others = replace(filters, stock="")
     counts = Counter(row.figures.level for row in rows
-                     if others.admits(row))
+                     if others.admits(row, admitted_places))
 
     def entry(level: str, label: str, meaning: str, count: int
               ) -> StockEntry:
@@ -414,7 +419,10 @@ def item_list(request: HttpRequest) -> HttpResponse:
         row_of(item, today, by_substance.get(item.article_id, []),
                batch.consumption(item, today))
         for item in items])
-    shown = filters.ordered([row for row in rows if filters.admits(row)])
+    admitted_places = (place_subtree_ids(filters.place)
+                       if filters.place else None)
+    shown = filters.ordered([row for row in rows
+                             if filters.admits(row, admitted_places)])
     if filters.sort == "category":
         shown = by_category(shown)
     in_use_categories = sorted(
@@ -423,9 +431,14 @@ def item_list(request: HttpRequest) -> HttpResponse:
     shown = grouped(shown, in_use_categories)
     containers = {container_code(item): item.container for item in
                   sorted(items, key=Item.container_order)}
+    without_place = replace(filters, place="")
+    places = offered_places(
+        (row.item.place for row in rows
+         if without_place.admits(row) and row.item.place is not None),
+        filters.place)
     chosen, selected = pick_selected(
         shown, request.GET.get("selected", ""), lambda row: row.item.pk)
-    menu = stock_menu(rows, filters, selected)
+    menu = stock_menu(rows, filters, selected, admitted_places)
     response = render(request, "inventory/item_list.html", {
         "rows": shown,
         "chosen": chosen,
@@ -441,8 +454,7 @@ def item_list(request: HttpRequest) -> HttpResponse:
                                                 selected=selected),
         "categories": in_use_categories,
         "containers": list(containers.items()),
-        "compartments": sorted({item.compartment for item in items
-                                if item.compartment}, key=natural),
+        "places": places,
         "stock_menu": menu,
         "stock_choice": next(entry for entry in menu if entry.current),
         "heats": [f"heat-{n}" for n in range(1, 6)],
@@ -591,8 +603,7 @@ def item_new(request: HttpRequest) -> HttpResponse:
 
     return form_page(
         request, ItemForm(request.POST or None), book,
-        {"title": _("New item"), "cancel": LIST, "width": "wide",
-         "compartments": in_use("compartment"), "boxes": in_use("box")})
+        {"title": _("New item"), "cancel": LIST, "width": "wide"})
 
 
 @form_view
@@ -613,8 +624,7 @@ def item_edit(request: HttpRequest, pk: int) -> HttpResponse:
     return form_page(
         request, form, book,
         {"title": _("Edit"), "context_line": str(item),
-         "cancel": item_url(item),
-         "compartments": in_use("compartment"), "boxes": in_use("box")})
+         "cancel": item_url(item)})
 
 
 def proposed(request: HttpRequest, form: FillForm, item: Item) -> FillForm:

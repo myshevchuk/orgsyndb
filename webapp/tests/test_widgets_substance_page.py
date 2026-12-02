@@ -268,7 +268,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         make_batch(self.kl, substance=self.records["acetophenone"],
                    number="B-OTHER")
         make_vessel(self.kl, newer, unit="g", amount="2", flask=True)
-        make_vessel(self.kl, newer, unit="mg", amount="30", location="A")
+        make_vessel(self.kl, newer, unit="mg", amount="30", location="place-a")
         found = self.widget_of("Chargen")
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Charge", "Bestand"])

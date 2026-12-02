@@ -1,5 +1,7 @@
 """Shared paths, navigation, and URL helpers for inventory views."""
 
+import re
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 from urllib.parse import urlencode
@@ -8,9 +10,9 @@ from django.utils.translation import gettext as _
 from django.utils.translation import pgettext_lazy
 
 from inventory.models import (Article, Batch, DeliveryNote, Item, Source,
-                              Vessel)
-from inventory.summaries import natural
+                              StoragePlace, Vessel)
 from orgsyndb_web.lists import Section, section
+from vocabulary.models import KEY_PATTERN, descendants, tree_order
 
 LIST = "/lab/inventory/end-products/"
 INTERMEDIATES = "/lab/inventory/intermediates/"
@@ -159,14 +161,50 @@ def note_url(note: DeliveryNote, action: str = "") -> str:
         f"{action}/" if action else "")
 
 
-def in_use(field: str) -> list[str]:
-    """The values of the items' FIELD, ``compartment`` or ``box``, each
-    once, in natural order."""
-    return sorted(set(Item.objects.exclude(**{field: ""}).values_list(
-        field, flat=True)), key=natural)
+def place_subtree_ids(key: str) -> set[int]:
+    """Return the IDs of the storage place keyed KEY and every place
+    under it; empty when KEY is not a valid term key or no place has
+    KEY."""
+    if not re.fullmatch(KEY_PATTERN, key):
+        return set()
+    place = StoragePlace.objects.filter(key=key).first()
+    return set() if place is None else {
+        place.pk, *(below.pk for below in descendants(place))}
 
 
-def locations() -> Any:
-    """The locations of the vessels, for the location's ``datalist``."""
-    return Vessel.objects.exclude(location="").order_by("location") \
-        .values_list("location", flat=True).distinct()
+def offered_places(places: Iterable[StoragePlace], active: str = ""
+                   ) -> list[tuple[str, str]]:
+    """Return ``(key, path)`` pairs for PLACES and all of their
+    ancestors, in the storage places' ``tree_order``.
+
+    If ACTIVE is non-empty and not already among them, include the
+    matching ``StoragePlace`` (by its path, at its position in the full
+    tree without offering unused ancestors) or, when ACTIVE is not a
+    valid key or no place has that key, append ``(ACTIVE, ACTIVE)``.
+    """
+    included: dict[int, StoragePlace] = {}
+    for place in places:
+        current: StoragePlace | None = place
+        while current is not None and current.pk not in included:
+            included[current.pk] = current
+            current = current.parent
+    tree_nodes = dict(included)
+    unknown = ""
+    if active and all(term.key != active for term in included.values()):
+        found = (StoragePlace.objects.select_related("parent__parent")
+                 .filter(key=active).first()
+                 if re.fullmatch(KEY_PATTERN, active) else None)
+        if found is not None:
+            included[found.pk] = found
+            current = found
+            while current is not None and current.pk not in tree_nodes:
+                tree_nodes[current.pk] = current
+                current = current.parent
+        else:
+            unknown = active
+    options = [(term.key, term.path)
+               for term, _depth in tree_order(tree_nodes.values())
+               if term.pk in included]
+    if unknown:
+        options.append((unknown, unknown))
+    return options

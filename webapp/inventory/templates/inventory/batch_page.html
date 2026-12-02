@@ -24,7 +24,7 @@
 {% for vessel in vessels %}<tr>
 <td class="nowrap"><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td>{{ vessel.kind_label }}</td>
-<td>{{ vessel.location }}</td>
+<td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td class="number" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}{% if not vessel.amount %} <span class="badge badge--reversed">{% translate "used up" %}</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>

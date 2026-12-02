@@ -11,8 +11,8 @@ from registry.models import Substance
 from tasks.models import Task
 
 from . import (
-    Element, edit_data, field_value, make_group, make_substance, make_task,
-    page, task_form_data, task_url,
+    Element, edit_data, field_value, make_group, make_place, make_substance,
+    make_task, page, task_form_data, task_url,
 )
 from .inventory_support import (
     ARTICLES, BATCHES, COLLECT, DELIVERIES, LIST, NEW_BATCH, NEW_ITEM,
@@ -553,12 +553,13 @@ class FormDialogTests(FormCase):
 
     def test_batch_from_a_step_batch_edit_and_new_vessel_answer_204(
             self) -> None:
+        shelf = make_place("shelf-3", "Shelf 3", label_de="Regal 3")
         posts = (
             (f"{NEW_BATCH}?step={self.step.pk}", batch_data(amount="5")),
             (batch_url(self.batch_record, "edit"),
              {"number": self.batch_record.number, "note": "Geändert"}),
             (batch_url(self.batch_record, "vessels/new"),
-             {"amount": "5", "unit": "g", "location": "Regal 3",
+             {"amount": "5", "unit": "g", "location": "shelf-3",
               "note": "Reserve"}),
         )
         for url, data in posts:
@@ -568,7 +569,7 @@ class FormDialogTests(FormCase):
             task_step=self.step, number="KL0412").exists())
         self.assertEqual(fresh(self.batch_record).note, "Geändert")
         self.assertTrue(self.batch_record.vessels.filter(
-            location="Regal 3").exists())
+            location=shelf).exists())
 
     def test_substance_edit_answers_204(self) -> None:
         url = substance_url(self.cinnamic.key, "edit")

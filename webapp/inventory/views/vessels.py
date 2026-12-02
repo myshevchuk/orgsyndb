@@ -22,8 +22,7 @@ from inventory.forms import (NewVesselForm, TransferForm,
 from inventory.history import history_entries
 from inventory.models import Batch, Item, Vessel, VesselKind, VesselMovement
 from inventory.views.common import (VESSEL_COOKIE, VESSEL_SPLIT_COOKIE,
-                                    VESSELS, batch_url, lab_stock, locations,
-                                    vessel_url)
+                                    VESSELS, batch_url, lab_stock, vessel_url)
 from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
@@ -57,7 +56,7 @@ VESSEL_COLUMNS: tuple[SortColumn, ...] = (
                lambda v: sort_value(_vessel_source_text(v.batch))),
     SortColumn("amount", gettext_lazy("Amount"), _vessel_amount_sort),
     SortColumn("location", gettext_lazy("Location"),
-               lambda v: sort_value(v.location)),
+               lambda v: sort_value(v.location.path if v.location else "")),
     SortColumn("date", gettext_lazy("Date"),
                lambda v: sort_value(v.batch.date)),
 )
@@ -199,7 +198,7 @@ def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
     return form_page(
         request, NewVesselForm(request.POST or None), book,
         {"title": _("New vessel"), "context_line": str(batch),
-         "cancel": batch_url(batch), "locations": locations()})
+         "cancel": batch_url(batch)})
 
 
 @form_view
@@ -257,16 +256,15 @@ def vessel_transfer(request: HttpRequest, pk: int) -> HttpResponse:
     return form_page(
         request, TransferForm(request.POST or None, source=vessel), book,
         {"title": _("Transfer"), "context_line": str(vessel),
-         "cancel": vessel_url(vessel), "unit": vessel.unit_label,
-         "locations": locations()})
+         "cancel": vessel_url(vessel), "unit": vessel.unit_label})
 
 
 @form_view
 def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the location and note of the vessel PK; answer 404 for an
     unknown vessel."""
-    vessel = get_object_or_404(Vessel.objects.select_related("batch"),
-                               pk=pk)
+    vessel = get_object_or_404(
+        Vessel.objects.select_related("batch", "location"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         form.instance._history_user = request.user
@@ -277,8 +275,7 @@ def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
     form = VesselEditForm(request.POST or None, instance=vessel)
     return form_page(request, form, book,
                      {"title": _("Edit"), "context_line": str(vessel),
-                      "cancel": vessel_url(vessel),
-                      "locations": locations()})
+                      "cancel": vessel_url(vessel)})
 
 
 @form_view

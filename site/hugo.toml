@@ -167,17 +167,24 @@ weight = 32
 params.paths = ["/lab/registry/suppliers/"]
 
 [[menus.main]]
+identifier = "nav_storage_places"
+parent = "nav_master_data"
+url = "/lab/registry/storage-places/"
+weight = 33
+params.paths = ["/lab/registry/storage-places/"]
+
+[[menus.main]]
 identifier = "nav_notebooks"
 parent = "nav_master_data"
 url = "/lab/journal/"
-weight = 33
+weight = 34
 params.paths = ["/lab/journal/"]
 
 [[menus.main]]
 identifier = "nav_imports"
 parent = "nav_master_data"
 url = "/lab/collection/"
-weight = 34
+weight = 35
 params.paths = ["/lab/collection/"]
 
 [[menus.main]]

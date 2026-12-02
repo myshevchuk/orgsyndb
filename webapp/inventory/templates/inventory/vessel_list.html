@@ -28,7 +28,7 @@
 <td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td>{% if batch.source == "made" and batch.task_step %}<a href="/lab/tasks/{{ batch.task_step.task.number }}/">{{ batch.task_step.task.number }}</a>{% elif batch.source == "bought" and batch.supplier %}{{ batch.supplier.shown_label }}{% endif %}</td>
 <td class="number col-strong">{{ vessel.amount|in_vessel_unit:vessel }}{% if not vessel.amount %} <span class="lab-mark">{% translate "used up" %}</span>{% endif %}</td>
-<td>{{ vessel.location }}</td>
+<td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td>{{ batch.date|default_if_none:"" }}</td>
 </tr>{% endwith %}
 {% endfor %}</tbody>

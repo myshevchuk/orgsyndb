@@ -15,8 +15,8 @@ from registry.models import Substance
 from vocabulary.models import ChemicalClass
 
 from . import (Element, context_form, edit_data, field_value, make_batch,
-               make_class, make_item, make_substance, make_task, make_vessel,
-               page, task_form_data, task_url)
+               make_class, make_item, make_place, make_substance, make_task,
+               make_vessel, page, task_form_data, task_url)
 from .collection_support import accept
 from .inventory_support import (LIST, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN,
                                 OPEN_DELIVERIES, TODAY, FormCase, batch_data,
@@ -182,8 +182,10 @@ class SearchableChoiceMarkupTests(FormCase):
 
     def test_native_control_without_script_on_delivery_rows(self) -> None:
         """Scenario: Native control without the script."""
+        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        box = make_place("box-7", "Box 7", shelf)
         item = self.item("CH-0012", size="100", unit="mg", quantity=5,
-                         compartment="2", box="7")
+                         place=box)
         root = page(self.client.get(NEW_NOTE))
         for row in range(10):
             select = root.find("select", name=f"item_{row}")
@@ -192,7 +194,7 @@ class SearchableChoiceMarkupTests(FormCase):
                        for o in select.find_all("option") if o.get("value")}
             self.assertEqual(
                 options.get(str(item.pk)),
-                "CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7")
+                "CH-0012 \u00b7 100 mg \u00b7 (E)-Zimts\u00e4ure \u00b7 Fach 2 \u203a Box 7")
         done = self.client.post(NEW_NOTE, note_data((item, 2), number="LS-9"))
         note = DeliveryNote.objects.get(number="LS-9")
         self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
@@ -627,10 +629,11 @@ class OptionalRecordChoicePostTests(StepCase):
 
     def test_vessel_transfer_with_empty_target_creates_new_vessel(
             self) -> None:
+        shelf = make_place("shelf-2", "Shelf 2", label_de="Regal 2")
         vessel = make_vessel(self.kl, article="CH-0012", unit="g",
                              amount="2", flask=True)
         done = self.client.post(vessel_url(vessel, "transfer"), {
-            "amount": "0.5", "target": "", "location": "Regal 2",
+            "amount": "0.5", "target": "", "location": "shelf-2",
             "date": TODAY.isoformat(), "note": "",
         })
         self.assertRedirects(done, vessel_url(vessel),
@@ -638,4 +641,4 @@ class OptionalRecordChoicePostTests(StepCase):
         self.assertEqual(fresh(vessel).amount, Decimal("1500"))
         created = vessel.batch.vessels.get(flask=False)
         self.assertEqual((created.location, created.amount),
-                         ("Regal 2", Decimal("500")))
+                         (shelf, Decimal("500")))

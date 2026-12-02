@@ -215,3 +215,6 @@ msgstr "Empfänger"
 
 msgid "Suppliers"
 msgstr "Lieferanten"
+
+msgid "Storage places"
+msgstr "Lagerorte"

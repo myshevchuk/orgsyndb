@@ -5,7 +5,7 @@ history)."""
 import re
 from typing import Any
 
-from . import Element, berlin, frozen, make_task, page
+from . import Element, berlin, frozen, make_place, make_task, page
 from .collection_support import accept
 from .inventory_support import (FormCase, batch_url, item_url, note_url,
                                 vessel_url)
@@ -74,7 +74,7 @@ class HistoryAssertions:
 class ItemHistoryTests(HistoryAssertions, FormCase):
 
     EDIT = {"category": "", "note": "", "status": "active",
-            "stocked_on": "2019-01-02", "compartment": "", "box": ""}
+            "stocked_on": "2019-01-02", "place": ""}
 
     def show(self, item: Any) -> Element:
         response = self.client.get(item_url(item))
@@ -87,10 +87,13 @@ class ItemHistoryTests(HistoryAssertions, FormCase):
         self.assertEqual(done.status_code, 302)
 
     def moved_item(self) -> Any:
-        """An item created with compartment ``1`` and box ``A``, which
-        ``KL`` changed to ``2`` and ``B`` in one save."""
-        item = self.item("CH-0012", compartment="1", box="A")
-        self.edit(item, compartment="2", box="B")
+        """An item created at ``Schrank › Fach 1`` with note ``alt``, which
+        ``KL`` changed to ``Schrank › Fach 2`` and ``neu`` in one save."""
+        cupboard = make_place("cupboard", "Cupboard", label_de="Schrank")
+        shelf1 = make_place("shelf-1", "Shelf 1", cupboard, label_de="Fach 1")
+        make_place("shelf-2", "Shelf 2", cupboard, label_de="Fach 2")
+        item = self.item("CH-0012", place=shelf1, note="alt")
+        self.edit(item, place="shelf-2", note="neu")
         return item
 
     def test_change_history_as_a_collapsible_widget(self) -> None:
@@ -101,20 +104,18 @@ class ItemHistoryTests(HistoryAssertions, FormCase):
         rows = history_rows(root)
         self.assertEqual(len(rows), 3, rows)
         self.assertEqual(rows[2].change, CREATED)
-        compartment = [r for r in rows[:2] if "Fach" in r.change]
-        box = [r for r in rows[:2] if "Box" in r.change]
-        self.assertEqual(len(compartment), 1, rows)
-        self.assertEqual(len(box), 1, rows)
+        place = [r for r in rows[:2] if "Lagerort" in r.change]
+        note = [r for r in rows[:2] if "Bemerkung" in r.change]
+        self.assertEqual(len(place), 1, rows)
+        self.assertEqual(len(note), 1, rows)
         for row in rows[:2]:
             self.assertIn("KL", row.user)
             self.assertEqual(row.subject, "")
         self.assertEqual(rows[0].time, rows[1].time)
-        self.assertTrue(has_token(compartment[0].change, "1"), compartment)
-        self.assertTrue(has_token(compartment[0].change, "2"), compartment)
-        self.assertNotIn("Box", compartment[0].change)
-        self.assertTrue(has_token(box[0].change, "A"), box)
-        self.assertTrue(has_token(box[0].change, "B"), box)
-        self.assertNotIn("Fach", box[0].change)
+        self.assertIn("Schrank \u203a Fach 1", place[0].change)
+        self.assertIn("Schrank \u203a Fach 2", place[0].change)
+        self.assertTrue(has_token(note[0].change, "alt"), note)
+        self.assertTrue(has_token(note[0].change, "neu"), note)
 
     def test_the_cells_of_a_save_span_its_rows(self) -> None:
         """One row per changed field, its time, user and subject cells
@@ -162,9 +163,12 @@ class ItemHistoryTests(HistoryAssertions, FormCase):
         self.assertEqual(rows[2].change, CREATED)
 
     def test_the_count_is_the_number_of_entries(self) -> None:
-        item = self.item("CH-0012", compartment="1", box="A")
-        self.edit(item, compartment="2", box="B")
-        self.edit(item, compartment="3", box="C", note="neu")
+        make_place("shelf-1", "Shelf 1", label_de="Fach 1")
+        make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        make_place("shelf-3", "Shelf 3", label_de="Fach 3")
+        item = self.item("CH-0012", place="shelf-1")
+        self.edit(item, place="shelf-2", stocked_on="2020-01-01")
+        self.edit(item, place="shelf-3", stocked_on="2021-01-01", note="neu")
         root = self.show(item)
         self.assertEqual(self.assertCountIsEntries(root), 3)
         self.assertEqual(len(history_rows(root)), 6)
@@ -251,8 +255,8 @@ class RecordHistoryTests(HistoryAssertions, FormCase):
         self.assertEqual(rows[1].change, CREATED)
 
     def test_a_changed_vessel_lists_its_change(self) -> None:
-        vessel = self.vessel("CH-0012", location="A1")
-        vessel.location = "B2"
+        vessel = self.vessel("CH-0012", location=make_place("a1", "A1"))
+        vessel.location = make_place("b2", "B2")
         vessel._history_user = self.ae
         vessel.save()
         root = self.show(vessel_url(vessel))

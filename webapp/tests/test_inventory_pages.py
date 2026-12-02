@@ -8,8 +8,8 @@ from decimal import Decimal
 from inventory.bookings import (book_note, correct, correct_vessel, reverse,
                                 reverse_historical, transfer, withdraw)
 
-from . import (make_batch, make_category, make_recipient, make_task,
-               make_vessel, page, past)
+from . import (make_batch, make_category, make_place, make_recipient,
+               make_task, make_vessel, page, past)
 from .collection_support import accept
 from .inventory_support import (MICRO, InventoryCase, batch_url,
                                 delivery_line, has_amount, has_number,
@@ -275,9 +275,11 @@ class VesselPageTests(PageCase):
 
     def filled(self):
         item = self.item("CH-0012", size="10", unit="umol", quantity=0)
-        vessel = self.vessel("CH-0012", "mg", "50", number="B-1",
-                             location="Kühlraum", date=date(2026, 10, 1),
-                             note="Rest")
+        vessel = self.vessel(
+            "CH-0012", "mg", "50", number="B-1",
+            location=make_place("cold-room", "Cold room",
+                                label_de="Kühlraum"),
+            date=date(2026, 10, 1), note="Rest")
         from inventory.bookings import fill
         fill(self.kl, item, count=5, vessel=vessel)
         return item, vessel
@@ -334,7 +336,7 @@ class VesselPageTests(PageCase):
         flask = self.vessel("CH-0012", "g", "2", number="KL0412",
                             flask=True)
         out, into = transfer(self.kl, flask, amount=Decimal("1.5"),
-                             location="Kühlschrank 2")
+                             location=make_place("fridge-2"))
         rows = vessel_ledger(self.show(vessel_url(flask)))
         self.assertEqual([kind for kind, _ in rows],
                          ["transfer_out", "opening"])
@@ -477,9 +479,9 @@ class BatchPageTests(PageCase):
     def test_the_vessels_open_ones_first_then_by_id(self) -> None:
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
         used = make_vessel(self.kl, batch, unit="mg", amount="0",
-                           location="A")
+                           location="place-a")
         first = make_vessel(self.kl, batch, unit="g", amount="1",
-                            location="B")
+                            location=make_place("place-b", "B"))
         second = make_vessel(self.kl, batch, unit="mg", amount="30",
                              flask=True)
         root = self.show(batch_url(batch))
@@ -507,7 +509,7 @@ class BatchPageTests(PageCase):
         from inventory.bookings import fill
         fill(self.kl, item, count=5, vessel=flask)
         _out, into = transfer(self.kl, flask, amount=Decimal("1992.592"),
-                              location="Kühlschrank 2")
+                              location=make_place("fridge-2"))
         root = self.show(batch_url(batch))
         order = [a.get("href") for a in root.find("main").find_all("a")
                  if a.get("href") in (vessel_url(flask),

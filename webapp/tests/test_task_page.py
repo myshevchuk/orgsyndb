@@ -528,7 +528,7 @@ class StepBatchesPageTests(PageCase):
                            journal_entry=entry)
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="300",
-                    location="Regal")
+                    location="shelf")
         text = step_items(self.show(self.task))[0].text()
         self.assertIn("AE-1/9", text)
         self.assertTrue(has_amount(text, "2", "g"), text)
@@ -540,7 +540,7 @@ class StepBatchesPageTests(PageCase):
                            number="KL0412", task_step=self.first)
         make_vessel(self.kl, batch, unit="g", amount="0", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="300",
-                    location="Regal")
+                    location="shelf")
         text = step_items(self.show(self.task))[0].text()
         self.assertTrue(has_amount(text, "300", "mg"), text)
         self.assertFalse(has_amount(text, "0", "g"), text)

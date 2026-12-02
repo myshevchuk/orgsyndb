@@ -546,9 +546,11 @@ the **Containers** (**Gebinde**) tab at `/lab/inventory/end-products/`.
 
 **Master data** (**Stammdaten**) comes after **Collection** and before
 **Help**, with **Chemical classes**, **Inventory groups**, **Projects**,
-**Reaction types**, **Lab notebooks** and **Imports** (**Stoffklassen**,
-**Bestandsgruppen**, **Projekte**, **Reaktionstypen**, **Laborjournale** and
-**Importe**). The four vocabularies are under `/lab/registry/`, the
+**Reaction types**, **Article categories**, **Recipients**, **Suppliers**,
+**Storage places**, **Lab notebooks** and **Imports** (**Stoffklassen**,
+**Bestandsgruppen**, **Projekte**, **Reaktionstypen**, **Artikelkategorien**,
+**Empfänger**, **Lieferanten**, **Lagerorte**, **Laborjournale** and
+**Importe**). The eight vocabularies are under `/lab/registry/`, the
 notebooks at `/lab/journal/` and the imports at `/lab/collection/`.
 Without the lab setting, these three groups and their links are absent.
 
@@ -2241,8 +2243,11 @@ records the movement on its source vessel. The vessel list and ledgers
 show used-up vessels, a correction with a note and the transfer from the
 **1-Phenylethanol** flask.
 
-Every demo item has a compartment and a box. The item list shows all
-seven stock levels on any seeding day.
+The demo creates a tree of storage places with English and German
+labels. Every demo item is assigned to a box, and the sizes of one
+article share a compartment. Stored vessels with a location use a
+top-level place or a compartment. The item list shows all seven stock
+levels on any seeding day.
 
 The demo records opening counts as **unbekannt** (**unknown**). Each
 article with orders has a batch for its old stock, recorded as
@@ -2631,20 +2636,30 @@ at the origin. It reads without strict valence checks and draws in black
 on white. Formula, molar mass and SMILES are not computed from the
 molfile. In the admin, staff edit the molfile as text.
 
-The **Master data** (**Stammdaten**) group of the menu opens seven
-**vocabularies**, lists of terms you can reuse: **Chemical classes**,
-**Inventory groups**, **Projects**, **Reaction types**, **Article
-categories**, **Recipients** and **Suppliers** (**Stoffklassen**,
-**Bestandsgruppen**, **Projekte**, **Reaktionstypen**,
-**Artikelkategorien**, **Empfänger** and **Lieferanten**). The first
-three allow a term to sit under a parent; the others are flat lists.
+The **Master data** (**Stammdaten**) group of the menu opens eight
+**vocabularies**, or lists of terms you can reuse. They are **Chemical
+classes**, **Inventory groups**, **Projects**, **Reaction types**,
+**Article categories**, **Recipients**, **Suppliers** and **Storage
+places** (**Stoffklassen**, **Bestandsgruppen**, **Projekte**,
+**Reaktionstypen**, **Artikelkategorien**, **Empfänger**,
+**Lieferanten** and **Lagerorte**).
+The first three vocabularies and storage places form trees, where a term
+can sit under a parent. The storage tree has at most three levels.
 Each page shows keys, labels in both languages, parents where
-applicable and how many records use each term: substances for chemical
-classes and inventory groups, the collection's procedures, withdrawn
-ones included, for projects and reaction types, articles for article
-categories, delivery notes and deliveries for recipients, and batches
-for suppliers. Parents appear before their
-children, with siblings ordered by key.
+applicable and how many records use each term. It counts substances
+for chemical classes and inventory groups, the collection's procedures
+(including withdrawn ones) for projects and reaction types, articles
+for article categories, delivery notes and deliveries for recipients,
+batches for suppliers, and items and vessels for storage places.
+Parents appear before their children, with siblings ordered by key.
+
+Open **Lagerorte** (**Storage places**) at `/lab/registry/storage-places/`
+to manage the places where you keep containers and vessels. A top-level
+place is a **Lagerort**, such as a cupboard or fridge. Under it you can
+add a **Fach** (compartment) and under that a **Box**. The inventory shows
+a place as its path, joining its labels from the top down with ` › `,
+as in `Schrank › Fach 2 › Box 7`. Each item or vessel can name one
+place at any level.
 
 To add a missing inventory group or class before creating a substance,
 open its vocabulary and choose **Neuer Begriff** (**New term**). In the
@@ -2653,8 +2668,8 @@ English label. You can add a German label and, in a tree, a parent. The
 parent cannot be the term itself or one filed under it. Choose a term's
 key to open its editing dialog and change its labels or parent. Its key
 stays fixed. Changes to substances and terms keep a history.
-Staff can delete them in `/lab/admin/` only while no record uses them;
-the registry pages offer no deletion.
+Staff can delete them in `/lab/admin/` only while no record uses them
+and no term is filed under them; the registry pages offer no deletion.
 
 #### Import a registry or copy its substance data
 
@@ -2795,14 +2810,16 @@ a substance is on hand, where to find it and which vessels to use.
 search to find a substance by name, CAS number, batch or supplier. On
 **Zwischenprodukte** you can also search by task number.
 Use **Ort** (**Location**) on either list to find stored vessels at a
-particular location.
+place and anywhere under it. The choices show the places in use on the
+list and the places above them in the tree. The address uses the place's
+key in the `location` parameter.
 
 The filters narrow both the vessels listed and the totals. **Menge**
 (**Amount**) adds the amounts separately for each unit (`mg`, `g`,
 `µmol` or `mmol`). **Gefäße** (**Vessels**) counts vessels and shows how
 many are flasks or how many are sealed, depending on the list. **Ort**
-shows the shared location or the first location with `+n` for the
-number of other locations. It uses **nicht hinterlegt** (**not
+shows the path of the shared location or the first location with `+n`
+for the number of other locations. It uses **nicht hinterlegt** (**not
 recorded**) for stored vessels without a location and **im Kolben**
 (**in flask**) for material in flasks.
 
@@ -2889,14 +2906,13 @@ the article one if it has none; otherwise it must match the existing
 number. The number is unique among articles and is printed on delivery
 notes.
 
-To record where to find the containers in the freezer, enter **Fach**
-(**Compartment**) and **Box** on **New item**. Both fields are optional
-free text, at most 30 characters each. They suggest values already in
-use, ordered with `2` before `10`, but you can enter another value.
-Change them on **Edit** or in the admin when you move the containers.
-The item page shows both locations, with `–` for each empty field.
-The list shows both locations by default in its **Fach** and **Box**
-columns.
+To record where to find the containers, search by any part of the path
+in **Lagerort** (**Storage place**) on **New item** and choose a place.
+Add a missing place under **Lagerorte** in **Stammdaten** first.
+You can leave the field empty. When you move the containers, change
+their place on **Edit** or in the admin. The item page shows the path
+or `–` if the item has no place. The list shows the path in its
+**Lagerort** column.
 
 Before the first delivery, open the article's page and choose
 **Artikelnr. eintragen** (**Enter article number**); the button shows
@@ -2948,12 +2964,11 @@ Use the layout picker to the right of the filters on **Gebinde**. Choose
 **Tabelle** (**Table**) to compare items or a **Details** layout to find
 where the selected item is stored and read its consumption figures.
 
-Both views always show all eleven columns in the same order.
+Both views always show all ten columns in the same order.
 From left to right, they are **Artikelnr.** (**Article no.**), **Name**,
 **Kategorie** (**Category**), **Gebinde** (**Container**), **Bestand**
 (**Stock**), **Ø Jahr** (**Mean per year**), **Abgegeben** (**Delivered**),
-**Reichweite** (**Coverage**), **Fach** (**Compartment**), **Box** and
-**Bulk**.
+**Reichweite** (**Coverage**), **Lagerort** (**Storage place**) and **Bulk**.
 
 Rows have one compact height. On screen, long names end in an ellipsis.
 Hover over the **Name** cell to read the full name in a tooltip.
@@ -3035,10 +3050,10 @@ dialog from the item list keeps your ticked rows.
 Under **Bestand & Lagerort** (**Stock and location**), read the stock
 count, stock level, coverage in quarters (of use, own use included), this year's consumption to
 date in containers and the means per year and per quarter. A dash (`–`)
-marks a missing mean or coverage. Read **Fach** and **Box** to find the
-finished containers. Each empty location field reads **nicht hinterlegt**
-(**not recorded**). The item's **Bemerkung** (**Note**) appears here when
-present.
+marks a missing mean or coverage. Read **Lagerort** (**Storage place**)
+for the path to the finished containers. If the item has no place, the
+row reads **nicht hinterlegt** (**not recorded**). The item's
+**Bemerkung** (**Note**) appears here when present.
 
 Under **Bulk**, read the amounts by unit and how many whole containers
 of the selected size the bulk can fill. The widget lists each open
@@ -3070,13 +3085,16 @@ suchen** (**Search items**) field shows **Name oder Artikelnummer**
 article number, category, note or the substance's key, English or German
 name and short name, regardless of case. Press Enter to search. The
 filters beside it are **Kategorie** (**Category**), **Bestandsstatus**
-(**Stock status**), **Gebinde** (**Container**) and **Fach**
-(**Compartment**). **Kategorie** offers **Alle Kategorien** (**All
-categories**) or one category in use. **Gebinde** and **Fach** each
-offer **Alle** (**All**) or one value in use. Choose a value to match it
-exactly. Container choices show size and unit. Compartments are ordered
-with `2` before `10`. With JavaScript, choices apply as soon as they
-change. Consumption, coverage and bulk have no filter.
+(**Stock status**), **Gebinde** (**Container**) and **Lagerort**
+(**Storage place**). **Kategorie** offers **Alle Kategorien** (**All
+categories**) or one category in use. **Gebinde** offers **Alle**
+(**All**) or an exact size and unit in use. **Lagerort** offers **Alle**
+as well as the places used by items that match the other filters and
+the places above them in the tree. Choose a place to include items
+there and anywhere under it.
+The address uses the place's key in the `place` parameter. With
+JavaScript, choices apply as soon as they change. Consumption, coverage
+and bulk have no filter.
 
 The summary at the top right shows how many items match out of the whole
 inventory and how the list is sorted. While any filter is in force,
@@ -3088,7 +3106,8 @@ Choose it again to reverse the order. ▲ or ▼ marks the sorted column.
 Sorting keeps your filters, and filtering keeps your order. Text sorts
 regardless of case. Containers sort from smallest to largest, with mass
 sizes before amount-of-substance sizes, so 100 mg, 250 mg and 1 g come
-before µmol sizes. **Fach** and **Box** sort with `2` before `10`.
+before µmol sizes. **Lagerort** sorts by the full path, comparing digits
+by their numeric value.
 Consumption and coverage sort by value, smallest first.
 When **Bulk** sorts in ascending
 order, items with bulk measured by mass come first, ordered by total
@@ -3158,11 +3177,9 @@ For one item, choose **Abgabe buchen** (**Book delivery**) in its details
 pane or on its page to open the note dialog with that item in the first
 row. To start an empty note, open **Lieferungen** under **Endprodukte**
 and choose **Neuer Lieferschein** (**New delivery note**) at the top right.
-Each item choice shows the article number, container size, name and
-location, for example
-`CH-0012 · 100 mg · (E)-Zimtsäure · Fach 2 / Box 7`.
-An empty compartment or box is left out of the label; an item with neither
-shows no location.
+Each item choice shows the article number, container size and name,
+followed by the storage path if recorded, for example
+`CH-0012 · 100 mg · (E)-Zimtsäure · Schrank › Fach 2 › Box 7`.
 
 With JavaScript, the item and batch lists in each row are searchable on
 both delivery forms. Type any part of a label to filter its list.
@@ -3252,10 +3269,11 @@ Choose **Lieferschein öffnen** (**Open delivery note**) to open the note's
 page.
 
 On the note page, each batch links to its own page. Each line also
-shows the item's current **Fach** and **Box**, including on historical
-notes and reprints. A line on a current note can include several
-deliveries. The note page lists each delivery with its date and who
-booked it. If you reverse some deliveries on a line, the line shows
+shows the item's current storage path under **Lagerort** (**Storage
+place**), including on historical notes and reprints. A line on a
+current note can include several deliveries. The note page lists each
+delivery with its date and who booked it. If you reverse some deliveries
+on a line, the line shows
 **teilweise storniert** (**partly reversed**). If you reverse them all,
 it shows **storniert** (**reversed**). Print the note as a pick list when
 fetching the containers. Use **Endprodukte** on the note page to return
@@ -3424,9 +3442,10 @@ read-only. You can record several batches from one entry, for example
 for separate fractions.
 
 Enter the yield and choose its unit (`mg`, `g`, `µmol` or `mmol`) beside
-it. Leave the location empty to put the yield in a flask. Enter a
-location to record it directly in a stored vessel. The yield stays on
-the batch record as material moves out of its vessels.
+it. To record the yield directly in a stored vessel, search by path in
+**Ort** (**Location**) and choose a storage place. Leave **Ort** empty
+to put the yield in a flask. The yield stays on the batch record as
+material moves out of its vessels.
 
 For a purchase or material made without a recorded step, choose
 **Neue Charge** (**New batch**) at the top right of the batch or vessel
@@ -3444,9 +3463,9 @@ substance, as the **New batch** link on a numbered item's page does.
   number and the supplier's batch number.
 
 The date defaults to today. You can add a note. To open the first stored
-vessel, enter an amount and choose its unit beside it. Enter the location
-if known. The batch's substance, source and making step are fixed once
-saved.
+vessel, enter an amount and choose its unit beside it. If you know where
+the vessel is stored, choose its storage place in **Ort**. The batch's
+substance, source and making step are fixed once saved.
 
 Search **Chargen** (**Batches**) by the substance's key or name, the
 batch number, the supplier's batch number or the supplier. The list
@@ -3456,7 +3475,8 @@ entry or its supplier details, its vessels, fillings and change
 history. **Bearbeiten** (**Edit**) updates the batch details. For a made
 batch, it shows the yield and its unit side by side. **Neues Gefäß**
 (**New vessel**) records a stored vessel with its own opening amount,
-unit, location and note. Choose the unit beside the opening amount.
+unit, location and note. Choose the unit beside the opening amount
+and search by path in **Ort** to choose a storage place.
 
 #### Find and move material in vessels
 
@@ -3465,9 +3485,10 @@ including substances without an article. From left to right, the columns
 are **Gefäß** (**Vessel**), **Name**, **Art** (**Kind**), **Charge**
 (**Batch**), **Herkunft** (**Source**), **Menge** (**Amount**), **Ort**
 (**Location**) and **Datum** (**Date**). **Name** shows the full substance
-name, and **Datum** shows the batch date. **Herkunft** shows the linked
-task number for a made batch or the supplier for a bought batch. The
-cell is empty if the batch has no task number or supplier to show.
+name, **Ort** shows the storage path and **Datum** shows the batch date.
+**Herkunft** shows the linked task number for a made batch or the
+supplier for a bought batch. The cell is empty if the batch has no task
+number or supplier to show.
 
 To narrow the list, choose an **Art**.
 
@@ -3486,7 +3507,8 @@ vessels too**) to include those vessels. Open a vessel to see its batch,
 amount, location and ledger. The ledger links fillings to items,
 withdrawals to their task steps and transfers to the other vessel.
 Reversals identify the movement they reverse. Use **Bearbeiten**
-(**Edit**) to change the location or note. After weighing, use
+(**Edit**) to change the location or note. Search by path in **Ort**
+to choose a new storage place. After weighing, use
 **Korrigieren** (**Correct**) to record the amount and give a note.
 The vessel's unit appears beside the amount. Each vessel keeps its batch
 and unit and stays a flask or a stored vessel.
@@ -3521,8 +3543,9 @@ reverse a withdrawal only while the task is planned or running.
 To move material into storage or divide a batch between vessels, choose
 **Umfüllen** (**Transfer**) on the source vessel. Enter the amount in the
 source vessel's unit, shown beside the field. Choose another stored vessel
-of the same batch or enter a location for a new one. Enter the date and
-any note.
+of the same batch or search by path in **Ort eines neuen Gefäßes**
+(**Location of a new vessel**) and choose a storage place for a new one.
+Enter the date and any note.
 A new vessel uses the source's unit. A transfer between mass and amount
 of substance requires the substance's molar mass. Both ledgers record
 the transfer. If it was wrong, use a transfer back where allowed or
@@ -3535,10 +3558,14 @@ The list includes every open vessel of a substance with an article,
 including flasks and bought stock. In **Tabelle** (**Table**), each
 row identifies the article, linking to its page, the vessel and batch
 and shows the source,
-amount, location and batch date. A flask shows **Kolben** (**Flask**)
+amount, storage path and batch date. A flask shows **Kolben** (**Flask**)
 under **Ort** (**Location**).
 Search by name, article number or batch, or filter by **Ort**,
 **Herkunft** (**Source**) or **Nur Kolben** (**Flasks only**).
+Use **Ort** to find stored vessels at a place or anywhere under it.
+The choices show the places in use on the list and the places above
+them in the tree. The address uses the place's key in the `location`
+parameter.
 
 **Reicht für** (**Fills**) shows how many whole containers the vessel
 can fill at each size, for example `25 × 100 mg oder 2 × 1 g`. Read
@@ -3553,7 +3580,7 @@ source, amount, location and filling options. **Letzte Buchungen**
 
 On an item page, choose **Abfüllen** (**Fill**) and select an open
 vessel of the same substance. The form shows the vessels' kind,
-location when recorded and amount. Enter the container count and,
+storage path when recorded and amount. Enter the container count and,
 optionally, the amount taken in the vessel's unit. **Menge vorschlagen**
 (**Propose amount**) calculates that amount without booking it. Leaving
 the amount empty when booking uses the proposal. Conversion between

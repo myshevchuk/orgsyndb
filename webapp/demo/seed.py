@@ -43,8 +43,8 @@ from demo.models import DemoMark
 from inventory import bookings
 from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
                               DeliveryLine, DeliveryNote, EnteredConsumption,
-                              Item, Movement, Recipient, Supplier, Vessel,
-                              VesselMovement)
+                              Item, Movement, Recipient, StoragePlace,
+                              Supplier, Vessel, VesselMovement)
 from journal.entries import entry_for
 from journal.models import Entry, Notebook
 from orgsyndb_web import lock
@@ -96,8 +96,8 @@ def holds_records() -> bool:
     mark."""
     return any(model.objects.exists() for model in (
         get_user_model(), AccessToken, Notebook, Entry, Substance, *TERMS,
-        ArticleCategory, Recipient, Supplier, Article, Task, Item,
-        DeliveryNote, Batch,
+        ArticleCategory, Recipient, Supplier, StoragePlace, Article, Task,
+        Item, DeliveryNote, Batch,
         EnteredConsumption, Parameters, Import, Procedure, Sequence,
         IssuedId, DemoMark, *histories()))
 
@@ -163,6 +163,8 @@ def clear() -> None:
     ArticleCategory.objects.all().delete()
     Recipient.objects.all().delete()
     Supplier.objects.all().delete()
+    StoragePlace.objects.update(parent=None)
+    StoragePlace.objects.all().delete()
     SubstanceClass.objects.all().delete()
     Substance.objects.all().delete()
     for model in TERMS:
@@ -226,6 +228,7 @@ class _Writer:
         self.categories: dict[str, ArticleCategory] = {}
         self.recipients: dict[str, Recipient] = {}
         self.suppliers: dict[str, Supplier] = {}
+        self.places: dict[str, StoragePlace] = {}
         self.items: dict[str, Item] = {}
         self.batches: dict[str, Batch] = {}
         self.vessels: dict[str, Vessel] = {}
@@ -267,6 +270,16 @@ class _Writer:
                 supplier._history_user = user
                 supplier.save()
                 self.suppliers[change.key] = supplier
+            case data.CreatePlace():
+                place = StoragePlace(
+                    key=change.key, label=change.label,
+                    label_de=change.label_de,
+                    parent=(self.places[change.parent]
+                            if change.parent else None))
+                place.full_clean()
+                place._history_user = user
+                place.save()
+                self.places[change.key] = place
             case data.RegisterNotebook():
                 notebook = Notebook(code=change.code,
                                     user=self.users[change.owner])
@@ -291,7 +304,8 @@ class _Writer:
                     quantity=change.quantity,
                     category=(self.categories[change.category]
                               if change.category else None),
-                    compartment=change.compartment, box=change.box,
+                    place=(self.places[change.place]
+                           if change.place else None),
                     date=day)
             case data.EnterConsumption():
                 bookings.enter_consumption(
@@ -342,7 +356,8 @@ class _Writer:
                     supplier_article_number=change.supplier_article_number,
                     supplier_batch=change.supplier_batch,
                     amount=change.amount, unit=change.unit,
-                    location=change.location)
+                    location=(self.places[change.location]
+                              if change.location else None))
                 self.batches[change.key] = batch
                 if change.amount is not None:
                     self.vessels[change.key] = batch.vessels.get()
@@ -357,9 +372,12 @@ class _Writer:
                               vessel=self.vessels[change.vessel],
                               amount=change.amount)
             case data.Transfer():
-                bookings.transfer(user, self.vessels[change.vessel],
-                                  amount=change.amount,
-                                  location=change.location, date=day)
+                bookings.transfer(
+                    user, self.vessels[change.vessel],
+                    amount=change.amount,
+                    location=(self.places[change.location]
+                              if change.location else None),
+                    date=day)
             case data.SetStatus():
                 item = Item.objects.get(pk=self.items[change.item].pk)
                 item.status = change.status

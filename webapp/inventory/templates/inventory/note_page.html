@@ -18,7 +18,7 @@
 <div class="table-scroll">
 <table id="note-lines" class="aux-table" data-sortable data-controller="sortable-table">
 <thead>
-<tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col" class="num">{% translate "Container" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Compartment" %}</th><th scope="col">{% translate "Box" %}</th><th scope="col" class="num">{% translate "Count" %}</th>{% if not note.historical %}<th scope="col">{% translate "Movement" %}</th>{% endif %}</tr>
+<tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col" class="num">{% translate "Container" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Storage place" %}</th><th scope="col" class="num">{% translate "Count" %}</th>{% if not note.historical %}<th scope="col">{% translate "Movement" %}</th>{% endif %}</tr>
 </thead>
 <tbody>
 {% for line, deliveries, line_state in lines %}<tr>
@@ -26,8 +26,7 @@
 <td>{{ line.item.name }}</td>
 <td class="number">{{ line.item.container }}</td>
 <td class="{% if line.batch %}nowrap{% else %}muted{% endif %}">{% if line.batch %}<a href="/lab/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% else %}–{% endif %}</td>
-<td class="nowrap">{{ line.item.compartment }}</td>
-<td class="nowrap">{{ line.item.box }}</td>
+<td class="nowrap">{% if line.item.place %}{{ line.item.place.path }}{% endif %}</td>
 <td class="number">{{ line.count }}{% include "inventory/note_marks.html#reversal" with state=line_state %}</td>
 {% if not note.historical %}<td class="nowrap">{% include "inventory/note_marks.html#deliveries" %}</td>{% endif %}
 </tr>

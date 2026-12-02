@@ -776,7 +776,7 @@ class WriteOffTests(FormCase):
         task = self.running()
         batch = make_product_batch(task, "2", "g", flask=True)
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
-                             location="Regal")
+                             location="shelf")
         self.change(task, ended="2025-03-04")
         stored.refresh_from_db()
         self.assertEqual(stored.amount, Decimal("1000"))

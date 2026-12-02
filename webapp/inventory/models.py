@@ -21,7 +21,7 @@ from django.utils.translation import pgettext_lazy
 
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
-from vocabulary.models import BaseTerm
+from vocabulary.models import BaseTerm, BaseTreeTerm
 
 class Unit(models.TextChoices):
     MG = "mg", "mg"
@@ -102,6 +102,22 @@ class Supplier(BaseTerm):
         verbose_name_plural = _("suppliers")
 
 
+class StoragePlace(BaseTreeTerm):
+    """A storage place in the inventory: a storage location, a
+    compartment under it, or a box under a compartment."""
+
+    MAX_DEPTH = 3
+
+    history = RecordedHistory()
+
+    class Meta(BaseTreeTerm.Meta):
+        verbose_name = _("storage place")
+        verbose_name_plural = _("storage places")
+
+    def __str__(self) -> str:
+        return self.path
+
+
 class Article(LockedWrites, models.Model):
     """An article: one substance of the registry as the lab delivers it,
     in one or more container sizes, its items.
@@ -155,8 +171,11 @@ class ItemQuerySet(models.QuerySet["Item"]):
     """Reusable filters and joins for ``Item`` queries."""
 
     def with_substance(self) -> "ItemQuerySet":
-        """Join each item's article, category and substance."""
-        return self.select_related("article__substance", "article__category")
+        """Join each item's article, category, substance and storage
+        place."""
+        return self.select_related(
+            "article__substance", "article__category",
+            "place__parent__parent")
 
     def numbered(self) -> "ItemQuerySet":
         """Keep items whose article has an article number."""
@@ -188,9 +207,9 @@ class Item(models.Model):
                               choices=Status.choices, default=Status.ACTIVE)
     stocked_on = models.DateField(_("In stock since"), null=True,
                                   blank=True, validators=[not_in_future])
-    compartment = models.CharField(_("Compartment"), max_length=30,
-                                   blank=True)
-    box = models.CharField(_("Box"), max_length=30, blank=True)
+    place = models.ForeignKey(
+        StoragePlace, verbose_name=_("Storage place"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="items")
 
     history = RecordedHistory(excluded_fields=["quantity"])
 
@@ -238,15 +257,6 @@ class Item(models.Model):
         number format of the active language, as ``2,5 mg`` in
         German."""
         return f"{number_format(plain(self.size))} {Unit(self.unit).label}"
-
-    @property
-    def place(self) -> str:
-        """Where the item's containers are kept, as ``Fach 2 / Box 7``
-        in German, or the empty string when neither is set."""
-        parts = [f"{_('Compartment')} {self.compartment}"
-                 if self.compartment else "",
-                 f"{_('Box')} {self.box}" if self.box else ""]
-        return " / ".join(part for part in parts if part)
 
     def is_new(self, today: date) -> bool:
         """Whether the item entered stock in the calendar year of
@@ -505,8 +515,10 @@ class VesselQuerySet(models.QuerySet["Vessel"]):
         return self.filter(amount__gt=0)
 
     def with_substance(self) -> "VesselQuerySet":
-        """Join each vessel's batch, substance, and article."""
-        return self.select_related("batch__substance__article")
+        """Join each vessel's batch, substance, article and storage
+        place."""
+        return self.select_related(
+            "batch__substance__article", "location__parent__parent")
 
 
 class Vessel(models.Model):
@@ -532,7 +544,9 @@ class Vessel(models.Model):
     amount = models.DecimalField(_("Amount"), max_digits=18,
                                  decimal_places=6, default=0)
     flask = models.BooleanField(_("Flask"), default=False)
-    location = models.CharField(_("Location"), max_length=100, blank=True)
+    location = models.ForeignKey(
+        StoragePlace, verbose_name=_("Location"), null=True, blank=True,
+        on_delete=models.PROTECT, related_name="vessels")
     opened_on = models.DateField(_("Opened on"), null=True, blank=True)
     note = models.TextField(pgettext_lazy("inventory", "Note"), blank=True)
 

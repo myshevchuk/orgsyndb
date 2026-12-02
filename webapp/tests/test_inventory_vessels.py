@@ -14,8 +14,9 @@ from inventory.figures import convert
 from inventory.models import Batch, Movement, Vessel, VesselMovement
 from tasks.models import Task, TaskStep
 
-from . import (berlin, make_batch, make_item, make_supplier, make_task,
-               make_vessel, make_withdrawal, past, substance_for, ticking)
+from . import (berlin, make_batch, make_item, make_place, make_supplier,
+               make_task, make_vessel, make_withdrawal, past, substance_for,
+               ticking)
 from .inventory_support import TODAY, InventoryCase, fresh, newest_movement
 from .task_support import StepCase, make_product_batch, steps_of
 
@@ -78,12 +79,13 @@ class VesselModelTests(InventoryCase):
     """Requirement: Vessels (the fields)."""
 
     def test_a_vessel_keeps_its_fields(self) -> None:
+        cold = make_place("cold-room", "Cold room", label_de="Kühlraum")
         made = make_vessel(self.kl, article="CH-0012", unit="g",
-                           amount="2", location="Kühlraum", note="Rest")
+                           amount="2", location=cold, note="Rest")
         vessel = Vessel.objects.get(pk=made.pk)
         self.assertEqual(
             (vessel.batch, vessel.unit, vessel.flask, vessel.location,
-             vessel.note), (made.batch, "g", False, "Kühlraum", "Rest"))
+             vessel.note), (made.batch, "g", False, cold, "Rest"))
         self.assertEqual(vessel.amount, Decimal("2000"))
 
     def test_the_four_units_and_six_places(self) -> None:
@@ -93,10 +95,12 @@ class VesselModelTests(InventoryCase):
         self.assertEqual(Vessel._meta.get_field("amount").decimal_places, 6)
 
     def test_location_and_note_are_optional(self) -> None:
+        from inventory.models import StoragePlace
         vessel = fresh(make_vessel(self.kl, article="CH-0012"))
         self.assertEqual((vessel.location, vessel.note, vessel.flask),
-                         ("", "", False))
-        self.assertEqual(Vessel._meta.get_field("location").max_length, 100)
+                         (None, "", False))
+        self.assertIs(Vessel._meta.get_field("location").related_model,
+                      StoragePlace)
 
     def test_a_vessel_names_its_batch_by_a_protected_key(self) -> None:
         field = Vessel._meta.get_field("batch")
@@ -157,7 +161,7 @@ class VesselKindTests(InventoryCase):
         make_item(self.kl, "CH-0012")
         made = make_batch(self.kl, "CH-0012", number="KL0412")
         flask = make_vessel(self.kl, made, flask=True)
-        stored = make_vessel(self.kl, made, location="Regal")
+        stored = make_vessel(self.kl, made, location="shelf")
         intermediate = make_vessel(self.kl, article="acetophenone")
         reagent = make_vessel(self.kl, article="acetophenone",
                               source="bought", supplier="sigma")
@@ -269,13 +273,14 @@ class OpeningTests(InventoryCase):
 
     def test_a_stored_vessel_opens_with_its_amount(self) -> None:
         batch = make_batch(self.kl, "CH-0012", number="KL1")
+        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
         vessel = open_vessel(self.kl, batch, unit="g", amount=Decimal("2"),
-                             location="Kühlschrank 2", note="Rest")
+                             location=fridge, note="Rest")
         stored = fresh(vessel)
         self.assertEqual(
             (stored.batch, stored.unit, stored.amount, stored.flask,
              stored.location, stored.note),
-            (batch, "g", Decimal("2000"), False, "Kühlschrank 2", "Rest"))
+            (batch, "g", Decimal("2000"), False, fridge, "Rest"))
         opening = stored.movements.get()
         self.assertEqual(
             (opening.kind, opening.amount, opening.amount_after,
@@ -313,8 +318,6 @@ class OpeningTests(InventoryCase):
         cases = [("amount", {"amount": Decimal("-1"), "unit": "mg"}),
                  ("unit", {"amount": Decimal("1"), "unit": "kg"}),
                  ("unit", {"amount": Decimal("1"), "unit": ""}),
-                 ("location", {"amount": Decimal("1"), "unit": "mg",
-                               "location": "l" * 101}),
                  ("date", {"amount": Decimal("1"), "unit": "mg",
                            "date": date(2026, 11, 5)})]
         for field, kwargs in cases:
@@ -331,7 +334,8 @@ class OpeningTests(InventoryCase):
             task_step=task.steps.get(), amount=Decimal("2"), unit="g")
         open_vessel(self.kl, batch, unit="g", amount=Decimal("1"))
         flask = batch.vessels.get(flask=True)
-        transfer(self.kl, flask, amount=Decimal("1"), location="Regal")
+        transfer(self.kl, flask, amount=Decimal("1"),
+                 location=make_place("shelf"))
         self.assertEqual(batch.vessels.filter(flask=True).count(), 1)
         self.assertEqual(batch.vessels.filter(flask=False).count(), 2)
 
@@ -466,7 +470,7 @@ class ClosedFlaskTests(ClosedFlaskCase):
     def test_a_stored_vessel_of_a_closed_task_takes_corrections(
             self) -> None:
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
-                             location="Regal")
+                             location="shelf")
         self.close()
         correct_vessel(self.kl, stored, amount=Decimal("2"), note="x")
         self.assertEqual(fresh(stored).amount, Decimal("2000"))
@@ -474,7 +478,7 @@ class ClosedFlaskTests(ClosedFlaskCase):
     def test_a_filling_from_a_stored_vessel_reverses_after_the_task_closed(
             self) -> None:
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
-                             location="Regal")
+                             location="shelf")
         filling = fill(self.kl, self.stocked, count=5, vessel=stored)
         self.close()
         reverse(self.kl, filling, note="doppelt")
@@ -498,7 +502,7 @@ class WriteOffTests(ClosedFlaskCase):
     def test_it_also_writes_off_what_is_left_after_a_transfer(self) -> None:
         """Scenario: Ending writes off the flask (the service)."""
         transfer(self.kl, self.flask, amount=Decimal("1.5"),
-                 location="Kühlschrank 2")
+                 location=make_place("fridge-2"))
         stored = self.batch.vessels.get(flask=False)
         write_off_flasks(self.kl, self.task)
         self.assertEqual(fresh(self.flask).amount, 0)
@@ -515,7 +519,7 @@ class WriteOffTests(ClosedFlaskCase):
 
     def test_stored_vessels_and_other_tasks_flasks_are_left(self) -> None:
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
-                             location="Regal")
+                             location="shelf")
         other = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         other_flask = make_product_batch(other, "3", "g",
                                          flask=True).vessels.get()
@@ -526,7 +530,7 @@ class WriteOffTests(ClosedFlaskCase):
     def test_a_batch_recorded_without_a_step_has_no_flask_to_write_off(
             self) -> None:
         plain = make_batch(self.kl, "CH-0012", number="OLD1")
-        vessel = make_vessel(self.kl, plain, location="Regal")
+        vessel = make_vessel(self.kl, plain, location="shelf")
         write_off_flasks(self.kl, self.task)
         self.assertEqual(fresh(vessel).amount, Decimal("50"))
 
@@ -684,7 +688,7 @@ class WithdrawalTests(WithdrawalCase):
                 self.kl, substance=substance_for("acetophenone"),
                 source="bought", supplier=make_supplier("sigma", "Sigma"),
                 amount=Decimal("100"), unit="g",
-                location="Chemikalienschrank 1")
+                location=make_place("chem-1"))
             vessel = batch.vessels.get()
             self.assertIsNone(vessel.opened_on)
             withdraw(self.kl, vessel, task_step=self.second,
@@ -770,7 +774,7 @@ class TransferCase(InventoryCase):
                                  amount="1000", flask=True)
 
     def stored(self, unit: str = "mg", amount: str = "10",
-               location: str = "Regal") -> Vessel:
+               location: str = "shelf") -> Vessel:
         return make_vessel(self.kl, self.batch, unit=unit, amount=amount,
                            location=location)
 
@@ -780,17 +784,18 @@ class TransferTests(TransferCase):
 
     def test_a_transfer_into_a_new_vessel(self) -> None:
         """Scenario: Transfer into a new vessel."""
+        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
         flask = make_vessel(self.kl, make_batch(self.kl, "CH-0012",
                                                 number="KL9"),
                             unit="g", amount="2", flask=True)
         out, into = transfer(self.kl, flask, amount=Decimal("1.5"),
-                             location="Kühlschrank 2")
+                             location=fridge)
         self.assertEqual(fresh(flask).amount, Decimal("500"))
         target = into.vessel
         self.assertEqual(
             (target.batch, target.unit, target.amount, target.location,
              target.flask), (flask.batch, "g", Decimal("1500"),
-                             "Kühlschrank 2", False))
+                             fridge, False))
         self.assertEqual(list(target.movements.all()), [into])
         self.assertEqual(into.kind, "transfer_in")
         self.assertEqual(into.transfer, out)
@@ -846,7 +851,7 @@ class TransferTests(TransferCase):
                                                 number="KL8"),
                             unit="g", amount="2", flask=True)
         target = make_vessel(self.kl, flask.batch, unit="mg", amount="1",
-                             location="Regal")
+                             location="shelf")
         out, into = transfer(self.kl, flask, amount=Decimal("0.5"),
                              target=target)
         self.assertEqual((out.amount, into.amount),
@@ -866,9 +871,9 @@ class TransferTests(TransferCase):
         heavy = make_batch(self.kl, substance=substance_for(
             "heavy-1", mw="100"), number="HV1")
         source = make_vessel(self.kl, heavy, unit="umol", amount="1",
-                             location="A")
+                             location="place-a")
         target = make_vessel(self.kl, heavy, unit="mg", amount="1",
-                             location="B")
+                             location="place-b")
         out, into = transfer(self.kl, source, amount=Decimal("0.000005"),
                              target=target)
         self.assertEqual(out.amount, Decimal("0.000005"))
@@ -879,19 +884,19 @@ class TransferTests(TransferCase):
                                                 number="KL7"),
                             unit="mmol", amount="2", flask=True)
         _out, into = transfer(self.kl, flask, amount=Decimal("0.5"),
-                              location="Regal")
+                              location=make_place("shelf"))
         self.assertEqual((into.vessel.unit, into.vessel.amount),
                          ("mmol", Decimal("500")))
 
     def test_the_whole_amount_may_be_transferred(self) -> None:
         out, _into = transfer(self.kl, self.flask, amount=Decimal("1000"),
-                              location="Regal")
+                              location=make_place("shelf"))
         self.assertEqual(fresh(self.flask).amount, 0)
         self.assertEqual(out.amount_after, Decimal("0"))
 
     def test_a_stored_vessel_passes_amounts_to_another(self) -> None:
-        source = self.stored(amount="300", location="A")
-        target = self.stored(amount="5", location="B")
+        source = self.stored(amount="300", location="place-a")
+        target = self.stored(amount="5", location="place-b")
         transfer(self.kl, source, amount=Decimal("100"), target=target)
         self.assertEqual((fresh(source).amount, fresh(target).amount),
                          (Decimal("200"), Decimal("105")))
@@ -899,26 +904,27 @@ class TransferTests(TransferCase):
     def test_an_amount_above_the_source_is_refused(self) -> None:
         with self.refusing("amount"):
             transfer(self.kl, self.flask, amount=Decimal("1000.000001"),
-                     location="Regal")
+                     location=make_place("shelf"))
 
     def test_an_amount_of_zero_or_less_is_refused(self) -> None:
         for amount in ("0", "-1"):
             with self.subTest(amount=amount), self.refusing("amount"):
                 transfer(self.kl, self.flask, amount=Decimal(amount),
-                         location="Regal")
+                         location=make_place("shelf"))
 
     def test_a_used_up_source_is_refused(self) -> None:
         empty = self.stored(amount="0")
         with self.refusing():
-            transfer(self.kl, empty, amount=Decimal("1"), location="Regal")
+            transfer(self.kl, empty, amount=Decimal("1"),
+                     location=make_place("shelf"))
 
     def test_an_amount_that_converts_to_zero_is_refused_whole(self) -> None:
         heavy = make_batch(self.kl, substance=substance_for(
             "heavy-2", mw="16000"), number="HV2")
         source = make_vessel(self.kl, heavy, unit="mg", amount="1",
-                             location="A")
+                             location="place-a")
         target = make_vessel(self.kl, heavy, unit="umol", amount="1",
-                             location="B")
+                             location="place-b")
         with self.refusing():
             transfer(self.kl, source, amount=Decimal("0.000001"),
                      target=target)
@@ -931,7 +937,7 @@ class TransferTests(TransferCase):
         source = make_vessel(self.kl, batch, unit="mg", amount="50",
                              flask=True)
         target = make_vessel(self.kl, batch, unit="umol", amount="5",
-                             location="Regal")
+                             location="shelf")
         with self.refusing("target"):
             transfer(self.kl, source, amount=Decimal("10"), target=target)
         self.assertEqual((fresh(source).amount, fresh(target).amount),
@@ -942,7 +948,7 @@ class TransferTests(TransferCase):
         source = make_vessel(self.kl, batch, unit="g", amount="1",
                              flask=True)
         target = make_vessel(self.kl, batch, unit="mg", amount="5",
-                             location="Regal")
+                             location="shelf")
         transfer(self.kl, source, amount=Decimal("0.25"), target=target)
         self.assertEqual((fresh(source).amount, fresh(target).amount),
                          (Decimal("750"), Decimal("255")))
@@ -950,7 +956,7 @@ class TransferTests(TransferCase):
     def test_a_target_of_another_batch_is_refused(self) -> None:
         other = make_vessel(self.kl, make_batch(self.kl, "CH-0012",
                                                 number="KL5"),
-                            location="Regal")
+                            location="shelf")
         with self.refusing("target"):
             transfer(self.kl, self.flask, amount=Decimal("1"), target=other)
 
@@ -986,12 +992,12 @@ class TransferTests(TransferCase):
 
     def test_a_new_vessel_has_a_history(self) -> None:
         _out, into = transfer(self.kl, self.flask, amount=Decimal("1"),
-                              location="Regal")
+                              location=make_place("shelf"))
         self.assertEqual(into.vessel.history.get().history_user, self.kl)
 
     def test_transfers_are_not_reversed(self) -> None:
         out, _into = transfer(self.kl, self.flask, amount=Decimal("1"),
-                              location="Regal")
+                              location=make_place("shelf"))
         with self.refusing():
             reverse_withdrawal(self.kl, out)
 
@@ -999,16 +1005,17 @@ class TransferTests(TransferCase):
         """Requirement: Vessels ("The first filling, withdrawal or
         transfer out of a sealed vessel sets its `opened_on` to that
         movement's date in the transaction that books it")."""
+        shelf = make_place("shelf")
         bought = make_batch(self.kl, "CH-0012", source="bought",
                             supplier="sigma")
         bottle = make_vessel(self.kl, bought, unit="g", amount="2",
-                             location="Schrank")
+                             location="cupboard")
         self.assertIsNone(bottle.opened_on)
         transfer(self.kl, bottle, amount=Decimal("0.5"),
-                 location="Regal", date=date(2026, 11, 1))
+                 location=shelf, date=date(2026, 11, 1))
         self.assertEqual(fresh(bottle).opened_on, date(2026, 11, 1))
         transfer(self.kl, fresh(bottle), amount=Decimal("0.5"),
-                 location="Regal 2", date=date(2026, 11, 3))
+                 location=make_place("shelf-2"), date=date(2026, 11, 3))
         self.assertEqual(fresh(bottle).opened_on, date(2026, 11, 1))
 
     def test_a_vessel_made_by_a_transfer_has_the_transfers_date(
@@ -1016,15 +1023,16 @@ class TransferTests(TransferCase):
         """Requirement: Vessels ("A vessel of a bought batch opens
         sealed, unless a transfer makes it: a vessel a transfer makes is
         opened on the transfer's date.")."""
+        shelf = make_place("shelf")
         bought = make_batch(self.kl, "CH-0012", source="bought",
                             supplier="sigma")
         bottle = make_vessel(self.kl, bought, unit="g", amount="2",
-                             location="Schrank")
+                             location="cupboard")
         _out, into = transfer(self.kl, bottle, amount=Decimal("0.5"),
-                              location="Regal", date=date(2026, 11, 2))
+                              location=shelf, date=date(2026, 11, 2))
         self.assertEqual(fresh(into.vessel).opened_on, date(2026, 11, 2))
         _out2, made_into = transfer(
-            self.kl, self.flask, amount=Decimal("100"), location="Regal",
+            self.kl, self.flask, amount=Decimal("100"), location=shelf,
             date=date(2026, 11, 2))
         self.assertIsNone(fresh(made_into.vessel).opened_on)
 

@@ -22,18 +22,15 @@ from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED,
 from inventory.figures import to_base
 from inventory.models import (FACTOR, ArticleCategory, Batch, BatchStock,
                               DeliveryNote, Item, Movement, Recipient, Source,
-                              Supplier, Unit, Vessel)
+                              StoragePlace, Supplier, Unit, Vessel)
 from journal.entries import entry_for, named
 from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
-from vocabulary.forms import TermRecordField, searchable
+from vocabulary.forms import TermChoiceField, TermRecordField, searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 ARTICLE_NUMBER = forms.TextInput(attrs={"autocomplete": "off"})
-COMPARTMENT = forms.TextInput(attrs={"list": "compartments",
-                                     "autocomplete": "off"})
-BOX = forms.TextInput(attrs={"list": "boxes", "autocomplete": "off"})
 STOCKED_ON_HELP = _("The day the item entered the end-product stock; "
                     "left empty, the opening count sets it when it is "
                     "above zero.")
@@ -44,6 +41,14 @@ CATEGORY_HELP = _("Saved on the article, for every size of it.")
 NOTE = forms.Textarea(attrs={"rows": 3})
 ROWS = 10
 UNKNOWN = _("unknown")
+
+
+def place_field(label: Any, *, help_text: Any = "") -> TermChoiceField:
+    """Return an optional searchable choice of storage places by key,
+    labelled by their path."""
+    return TermChoiceField(
+        queryset=StoragePlace.objects.all(), required=False, empty_label="–",
+        label=label, help_text=help_text)
 
 
 def not_in_future(day: Any) -> None:
@@ -152,22 +157,20 @@ class ItemForm(forms.ModelForm):
         empty_label=UNKNOWN,
         help_text=_("The batch the opening count is of; left empty, it is "
                     "of unknown batch."))
+    place = place_field(_("Storage place"))
 
     class Meta:
         model = Item
-        fields = ["size", "unit", "quantity", "stocked_on", "compartment",
-                  "box", "note"]
+        fields = ["size", "unit", "quantity", "stocked_on", "place", "note"]
         widgets = {
             "stocked_on": DATE,
-            "compartment": COMPARTMENT,
-            "box": BOX,
             "note": NOTE,
         }
         help_texts = {"stocked_on": STOCKED_ON_HELP}
 
     field_order = ["substance", "article_number", "category", "size",
-                   "unit", "quantity", "batch", "stocked_on", "compartment",
-                   "box", "note"]
+                   "unit", "quantity", "batch", "stocked_on", "place",
+                   "note"]
     unit_pairs = {"size": "unit"}
 
     def clean_size(self) -> Decimal:
@@ -215,14 +218,13 @@ class ItemEditForm(MetadataForm):
 
     category = TermRecordField(ArticleCategory, label=_("Category"),
                                help_text=CATEGORY_HELP)
+    place = place_field(_("Storage place"))
 
     class Meta:
         model = Item
-        fields = ["status", "stocked_on", "compartment", "box", "note"]
+        fields = ["status", "stocked_on", "place", "note"]
         widgets = {
             "stocked_on": DATE,
-            "compartment": COMPARTMENT,
-            "box": BOX,
             "note": NOTE,
         }
         help_texts = {
@@ -238,6 +240,8 @@ class ItemEditForm(MetadataForm):
         self.initial.setdefault(
             "category",
             article.category.key if article.category_id else None)
+        if self.instance.place_id is not None:
+            self.initial["place"] = self.instance.place.key
         fields = dict(self.fields)
         self.fields = {"category": fields.pop("category"), **fields}
 
@@ -273,7 +277,8 @@ class ItemChoiceField(forms.ModelChoiceField):
 
 def _item_label(item: Item) -> str:
     """Return the label of ITEM in a delivery form."""
-    parts = [item.article_number, item.container, item.name, item.place]
+    parts = [item.article_number, item.container, item.name,
+             item.place.path if item.place else ""]
     return " · ".join(part for part in parts if part)
 
 
@@ -317,7 +322,7 @@ class DeliveryRows(DeliveryForm):
         super().__init__(*args, **kwargs)
         items = Item.objects.filter(
             article__article_number__isnull=False).select_related(
-                "article__substance")
+                "article__substance", "place__parent__parent")
         batches = Batch.objects.filter(
             substance_id__in=items.values("article_id"))
         for row in range(ROWS):
@@ -444,7 +449,7 @@ class CollectForm(NoteFields):
         queryset = open_deliveries().filter(recipient=recipient) \
             if recipient is not None else open_deliveries().none()
         self.fields["delivery"].queryset = queryset.select_related(
-            "item__article__substance", "batch"
+            "item__article__substance", "item__place__parent__parent", "batch"
         ).order_by("date", "booked_at", "pk")
         if not self.is_bound:
             self.initial["delivery"] = [
@@ -510,8 +515,9 @@ class FillForm(forms.Form):
         vessel = self.fields["vessel"]
         vessel.queryset = Vessel.objects.filter(
             batch__substance_id=item.article_id, amount__gt=0
-            ).select_related("batch__substance__article").order_by(
-                "batch__date", "id")
+            ).select_related(
+                "batch__substance__article", "location__parent__parent"
+            ).order_by("batch__date", "id")
         vessel.label_from_instance = vessel_label
         self.fields["date"].initial = timezone.localdate()
 
@@ -520,7 +526,8 @@ def vessel_label(vessel: Vessel) -> str:
     """Return VESSEL as the filling form offers it: the vessel, its
     kind, its location where it has one, and the amount it holds,
     joined by `` · ``."""
-    parts = [str(vessel), str(vessel.kind_label), vessel.location,
+    parts = [str(vessel), str(vessel.kind_label),
+             vessel.location.path if vessel.location else "",
              f"{number_format(vessel.shown_amount)} {vessel.unit_label}"]
     return " · ".join(part for part in parts if part)
 
@@ -595,10 +602,6 @@ class ConsumptionForm(forms.Form):
                 self.data[name] = str(value)
 
 
-LOCATION = forms.TextInput(attrs={"list": "locations",
-                                  "autocomplete": "off"})
-
-
 class EntryField(forms.CharField):
     """A lab notebook entry written ``<code>/<number>``, such as
     ``AE-2/8``. The cleaned value is the text stripped, empty for none;
@@ -668,9 +671,8 @@ class BatchForm(forms.Form):
     unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices,
                              required=False)
     unit_pairs = {"amount": "unit"}
-    location = forms.CharField(
-        label=_("Location"), max_length=100, required=False,
-        widget=LOCATION,
+    location = place_field(
+        _("Location"),
         help_text=_("Where the first vessel is stored; left empty for a "
                     "batch made by a step, the amount stays in its "
                     "flask."))
@@ -818,8 +820,7 @@ class NewVesselForm(forms.Form):
     amount = decimal_field(_("Amount"), min_value=0)
     unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices)
     unit_pairs = {"amount": "unit"}
-    location = forms.CharField(label=_("Location"), max_length=100,
-                               required=False, widget=LOCATION)
+    location = place_field(_("Location"))
     note = forms.CharField(label=pgettext_lazy("inventory", "Note"),
                            required=False, widget=NOTE)
 
@@ -871,9 +872,7 @@ class TransferForm(forms.Form):
     target = forms.ModelChoiceField(
         queryset=Vessel.objects.none(), required=False,
         label=_("Target vessel"), empty_label="–", widget=searchable())
-    location = forms.CharField(
-        label=_("Location of a new vessel"), max_length=100,
-        required=False, widget=LOCATION)
+    location = place_field(_("Location of a new vessel"))
     date = forms.DateField(label=_("Date"), widget=DATE,
                            validators=[not_in_future])
     note = forms.CharField(label=pgettext_lazy("inventory", "Note"),
@@ -884,7 +883,8 @@ class TransferForm(forms.Form):
         target = self.fields["target"]
         target.queryset = Vessel.objects.filter(
             batch_id=source.batch_id, flask=False).exclude(
-                pk=source.pk).select_related("batch").order_by("id")
+                pk=source.pk).select_related(
+                    "batch", "location__parent__parent").order_by("id")
         target.label_from_instance = vessel_label
         self.fields["date"].initial = timezone.localdate()
 
@@ -908,13 +908,17 @@ class VesselEditForm(MetadataForm):
     and, for a vessel of a bought batch, the day it was opened, empty
     for a sealed one and never after today."""
 
+    location = place_field(_("Location"))
+
     class Meta:
         model = Vessel
         fields = ["location", "opened_on", "note"]
-        widgets = {"location": LOCATION, "opened_on": DATE, "note": NOTE}
+        widgets = {"opened_on": DATE, "note": NOTE}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        if self.instance.location_id is not None:
+            self.initial["location"] = self.instance.location.key
         if self.instance.batch.source != Source.BOUGHT:
             del self.fields["opened_on"]
         else:

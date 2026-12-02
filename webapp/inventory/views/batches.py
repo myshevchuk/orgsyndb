@@ -20,8 +20,7 @@ from inventory.history import history_entries
 from inventory.models import (Batch, Item, Movement, Source,
                               VesselMovement)
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
-                                    batch_source_text, batch_url, lab_stock,
-                                    locations)
+                                    batch_source_text, batch_url, lab_stock)
 from journal.entries import entry_for
 from orgsyndb_web.dialogs import form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
@@ -247,8 +246,7 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     return form_page(
         request, BatchForm(request.POST or None, initial=initial,
                            step=step), book,
-        {"title": title, "cancel": BATCHES, "width": "wide",
-         "locations": locations()})
+        {"title": title, "cancel": BATCHES, "width": "wide"})
 
 
 @form_view

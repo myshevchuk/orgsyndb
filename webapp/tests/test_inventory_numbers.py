@@ -40,8 +40,8 @@ def edit_data(item: Item, **over: str) -> dict[str, str]:
     data = {"category": (item.article.category.key
                          if item.article.category else ""),
             "note": item.note,
-            "status": item.status, "compartment": item.compartment,
-            "box": item.box,
+            "status": item.status,
+            "place": item.place.key if item.place else "",
             "stocked_on": item.stocked_on.isoformat()
             if item.stocked_on else ""}
     data.update(over)
@@ -549,7 +549,7 @@ class BulkOfAnItemTests(InventoryCase):
             self) -> None:
         item = self.item("X-1", size="10", unit="mg")
         self.vessel("X-1", "mg", "25", flask=True)
-        self.vessel("X-1", "mg", "25", location="Regal")
+        self.vessel("X-1", "mg", "25", location="shelf")
         cell = self.bulk_cells()["X-1 10mg"]
         self.assertTrue(has_amount(cell.text(), "50", "mg"), cell.text())
         self.assertFills(self.details(item), "4")
@@ -612,7 +612,10 @@ class BulkOfAnItemTests(InventoryCase):
     def test_the_item_page_names_a_flask_and_a_stored_vessel(self) -> None:
         item = self.item("CH-0012", size="10", unit="umol")
         self.vessel("CH-0012", "mg", "50", number="B-7", flask=True)
-        self.vessel("CH-0012", "mg", "20", number="B-8", location="Regal 3")
+        from . import make_place
+        self.vessel(
+            "CH-0012", "mg", "20", number="B-8",
+            location=make_place("shelf-3", "Shelf 3", label_de="Regal 3"))
         text = page(self.client.get(item_url(item))).text()
         for shown in ("B-7", "B-8", "Regal 3"):
             self.assertIn(shown, text)
