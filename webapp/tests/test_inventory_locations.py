@@ -2,6 +2,8 @@
 note (end-product-inventory: Items, Item list, Delivery list, Item page
 and Inventory forms)."""
 
+import re
+
 from inventory.models import Item
 
 from . import field_value, make_place, make_user, page, table
@@ -22,7 +24,16 @@ def kept(item: Item, place: Any) -> Item:
 
 def chosen_rows(root) -> list[str]:
     """The item chosen in each row of a note form, empty for none."""
-    return [field_value(root, f"item_{row}") or "" for row in range(10)]
+    rows = []
+    for select in root.find_all("select"):
+        if select.closest("template") is not None:
+            continue
+        if not re.fullmatch(r"item_\d+", select.get("name", "")):
+            continue
+        options = select.find_all("option")
+        chosen = [o for o in options if "selected" in o.attrs] or options[:1]
+        rows.append(chosen[0].get("value", "") if chosen else "")
+    return rows
 
 
 class ItemFormTests(FormCase):
@@ -148,20 +159,19 @@ class TickingTests(FormCase):
         root = page(self.client.get(
             f"{NEW_NOTE}?item={a.pk}&item={b.pk}&item={a.pk}&item={c.pk}"
             "&item=x&item=99999"))
-        self.assertEqual(chosen_rows(root),
-                         [str(a.pk), str(b.pk)] + [""] * 8)
+        self.assertEqual(chosen_rows(root), [str(a.pk), str(b.pk)])
 
     def test_one_item_still_fills_the_first_row(self) -> None:
         a = self.item("CH-0012")
         root = page(self.client.get(f"{NEW_NOTE}?item={a.pk}"))
-        self.assertEqual(chosen_rows(root)[:2], [str(a.pk), ""])
+        self.assertEqual(chosen_rows(root), [str(a.pk)])
 
-    def test_ten_rows_at_most(self) -> None:
-        items = [self.item(f"A-{n:02d}") for n in range(12)]
+    def test_fifty_rows_at_most(self) -> None:
+        items = [self.item(f"A-{n:02d}") for n in range(52)]
         query = "&".join(f"item={item.pk}" for item in items)
         root = page(self.client.get(f"{NEW_NOTE}?{query}"))
         self.assertEqual(chosen_rows(root),
-                         [str(item.pk) for item in items[:10]])
+                         [str(item.pk) for item in items[:50]])
 
     def test_the_selection_books_as_one_note(self) -> None:
         a = self.item("CH-0012", quantity=5)

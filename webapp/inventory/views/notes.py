@@ -1,29 +1,35 @@
 """Delivery note list, detail, page, and form views."""
 
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db.models import Count
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
-from inventory.figures import delivery_reversals
-from inventory.forms import (ROWS, CollectForm, DeliveryRows, NoteEditForm,
+from inventory.figures import (DeliveryPreview, DeliveryRowInput,
+                               delivery_preview, delivery_reversals,
+                               item_stock_states)
+from inventory.forms import (CollectForm, DeliveryRows, NoteEditForm,
                              NoteForm, OpenForm, ReversalForm)
 from inventory.history import history_entries
-from inventory.models import (DeliveryLine, DeliveryNote, Item, Movement,
-                              Recipient)
+from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
+                              Movement, Recipient)
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
                                     end_products, note_url)
-from orgsyndb_web.dialogs import finish, form_page, form_view, saved
+from orgsyndb_web.dialogs import (finish, form_page, form_view, render_form,
+                                  saved, saved_again, show_refusal)
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -178,42 +184,167 @@ def note_detail(request: HttpRequest, pk: int) -> HttpResponse:
         lambda: note_context(note))
 
 
+def _positive_int(raw: Any) -> int | None:
+    """Return RAW parsed as a positive integer, or None."""
+    if isinstance(raw, int):
+        return raw if raw > 0 else None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.isascii() and text.isdigit():
+            value = int(text)
+            return value if value > 0 else None
+    return None
+
+
+def _count(form: DeliveryRows, row: int) -> int | None:
+    """Return the count posted in ROW of FORM as its field reads it, or
+    None when it reads none above zero."""
+    try:
+        count = form.fields[f"count_{row}"].to_python(
+            form.data.get(f"count_{row}"))
+    except ValidationError:
+        return None
+    return count if count is not None and count > 0 else None
+
+
+def _row_preview(form: DeliveryRows) -> DeliveryPreview:
+    """Compute the stock-after preview and sum for FORM's current rows."""
+    raw_rows: list[tuple[int, int | None, int | None, int | None]] = []
+    if form.is_bound:
+        for row in form.row_indices:
+            raw_rows.append((
+                row,
+                _positive_int(form.data.get(f"item_{row}")),
+                _positive_int(form.data.get(f"batch_{row}")),
+                _count(form, row),
+            ))
+        historical = (
+            bool(form.fields["historical"].widget.value_from_datadict(
+                form.data, form.files, form.add_prefix("historical")))
+            if "historical" in form.fields else False
+        )
+    else:
+        for row in form.row_indices:
+            raw_rows.append((
+                row,
+                _positive_int(form.initial.get(f"item_{row}")),
+                _positive_int(form.initial.get(f"batch_{row}")),
+                _positive_int(form.initial.get(f"count_{row}")),
+            ))
+        historical = False
+    item_ids = {item_id for _, item_id, _, _ in raw_rows
+                if item_id is not None}
+    batch_ids = {batch_id for _, _, batch_id, _ in raw_rows
+                 if batch_id is not None}
+    if item_ids:
+        items = {item.pk: item for item in Item.objects.filter(
+            pk__in=item_ids, article__article_number__isnull=False)}
+        batches = (dict(Batch.objects.filter(
+            pk__in=batch_ids).values_list("pk", "substance_id"))
+            if batch_ids else {})
+        stocks = item_stock_states(items.values(), timezone.localdate())
+    else:
+        items, batches, stocks = {}, {}, {}
+    row_inputs = [
+        DeliveryRowInput(
+            index=row,
+            item_id=item_id if item_id in items else None,
+            batch_id=batch_id,
+            batch_matches=(
+                item_id in items and batch_id is not None
+                and batches.get(batch_id) == items[item_id].article_id
+            ),
+            count=count,
+        )
+        for row, item_id, batch_id, count in raw_rows
+    ]
+    return delivery_preview(row_inputs, stocks, historical=historical)
+
+
+def _preview_summary(preview: DeliveryPreview) -> str:
+    """Return the localized row and container sum text for PREVIEW."""
+    rows_text = ngettext(
+        "%(count)s row", "%(count)s rows", preview.row_count
+    ) % {"count": preview.row_count}
+    containers_text = ngettext(
+        "%(count)s container", "%(count)s containers", preview.container_sum
+    ) % {"count": preview.container_sum}
+    return f"{rows_text} · {containers_text}"
+
+
+def _note_form_context(form: DeliveryRows, context: dict[str, Any]
+                       ) -> dict[str, Any]:
+    """Return CONTEXT extended with FORM's stock-after preview and rows."""
+    preview = _row_preview(form)
+    return {
+        **context,
+        "preview": preview,
+        "row_sum": _preview_summary(preview),
+        "row_entries": list(zip(form.rows(), preview.rows)),
+    }
+
+
+def _delivery_form(
+    request: HttpRequest,
+    form_class: type[DeliveryRows],
+    book: Callable[[dict[str, Any], Callable[[], HttpResponse]], HttpResponse],
+    context: dict[str, Any],
+) -> HttpResponse:
+    """Handle GET, ``preview``, ``add_row``, and booking POSTs for a
+    delivery row form."""
+    def fresh_form() -> HttpResponse:
+        empty = form_class()
+        return render_form(
+            request, empty,
+            _note_form_context(empty, {**context, "action": request.path}),
+            "inventory/note_form.html")
+
+    if request.method == "POST":
+        if "preview" in request.POST:
+            form = form_class(request.POST)
+            preview = _row_preview(form)
+            return render(request, "inventory/note_form.html#preview", {
+                "preview": preview,
+                "row_sum": _preview_summary(preview),
+            })
+        if "add_row" in request.POST:
+            form = form_class(request.POST, add_row=True)
+            return render_form(
+                request, form, _note_form_context(form, context),
+                "inventory/note_form.html")
+        form = form_class(request.POST)
+        if form.is_valid():
+            try:
+                return book(form.cleaned_data, fresh_form)
+            except ValidationError as refused:
+                show_refusal(form, refused, form.cleaned_data.get("rows"))
+    else:
+        form = form_class(prefill=request.GET.getlist("item"))
+    return render_form(
+        request, form, _note_form_context(form, context),
+        "inventory/note_form.html")
+
+
 @form_view
 def note_new(request: HttpRequest) -> HttpResponse:
     """Book a delivery note made by the signed-in user; each ``item`` in
-    the query puts that item in the next row, in the order given, up to
-    the form's rows, leaving out items the form does not offer and
-    repeats."""
-    form = NoteForm(request.POST or None)
-    _prefill_rows(request, form)
-
-    def book(data: dict[str, Any]) -> HttpResponse:
+    the query puts that item in a row of its own, in the order given, up
+    to 50, leaving out items the form does not offer and repeats."""
+    def book(data: dict[str, Any], fresh: Callable[[], HttpResponse]
+             ) -> HttpResponse:
         note = bookings.book_note(
             request.user, date=data["date"], lines=data["lines"],
             number=data["number"], recipient=data["recipient"],
             note=data["note"], historical=data["historical"])
-        return saved(request, _("Delivery note %(note)s booked.")
-                     % {"note": note}, note_url(note), note, created=True)
+        text = _("Delivery note %(note)s booked.") % {"note": note}
+        if "again" in request.POST:
+            return saved_again(request, text, fresh, note, created=True)
+        return saved(request, text, note_url(note), note, created=True)
 
-    return form_page(request, form, book,
-                     {"title": _("New delivery note"), "cancel": DELIVERIES,
-                      "width": "sheet"},
-                     "inventory/note_form.html")
-
-
-def _prefill_rows(request: HttpRequest, form: DeliveryRows) -> None:
-    """Fill an unbound FORM with offered items from the query in order."""
-    if form.is_bound:
-        return
-    offered = set(form.fields["item_0"].queryset.values_list(
-        "pk", flat=True))
-    chosen: list[int] = []
-    for value in request.GET.getlist("item"):
-        if value.isdigit() and int(value) in offered \
-                and int(value) not in chosen:
-            chosen.append(int(value))
-    for row, pk in enumerate(chosen[:ROWS]):
-        form.initial[f"item_{row}"] = pk
+    return _delivery_form(
+        request, NoteForm, book,
+        {"title": _("New delivery note"), "cancel": DELIVERIES,
+         "width": "sheet"})
 
 
 def open_list(request: HttpRequest) -> HttpResponse:
@@ -238,31 +369,33 @@ def open_list(request: HttpRequest) -> HttpResponse:
 def open_new(request: HttpRequest) -> HttpResponse:
     """Book deliveries to a recipient or for own use.
 
-    Each ``item`` in the query puts that item into the next available row.
+    Each ``item`` in the query puts that item into a row of its own.
     """
-    form = OpenForm(request.POST if request.method == "POST" else None)
-    _prefill_rows(request, form)
-
-    def book(data: dict[str, Any]) -> HttpResponse:
+    def book(data: dict[str, Any], fresh: Callable[[], HttpResponse]
+             ) -> HttpResponse:
         deliveries = bookings.book_open(
             request.user, date=data["date"], lines=data["lines"],
             recipient=data["recipient"], own_use=data["own_use"],
             note=data["note"])
         count = len(deliveries)
         if data["own_use"]:
-            return saved(request, ngettext(
+            text = ngettext(
                 "%(count)s delivery for own use booked.",
-                "%(count)s deliveries for own use booked.", count)
-                % {"count": count}, OPEN_DELIVERIES)
-        return saved(request, ngettext(
-            "%(count)s open delivery booked.",
-            "%(count)s open deliveries booked.", count) % {"count": count},
-            OPEN_DELIVERIES)
+                "%(count)s deliveries for own use booked.", count
+            ) % {"count": count}
+        else:
+            text = ngettext(
+                "%(count)s open delivery booked.",
+                "%(count)s open deliveries booked.", count
+            ) % {"count": count}
+        if "again" in request.POST:
+            return saved_again(request, text, fresh)
+        return saved(request, text, OPEN_DELIVERIES)
 
-    return form_page(request, form, book,
-                     {"title": _("Delivery without note"),
-                      "cancel": OPEN_DELIVERIES, "width": "sheet"},
-                     "inventory/note_form.html")
+    return _delivery_form(
+        request, OpenForm, book,
+        {"title": _("Delivery without note"), "cancel": OPEN_DELIVERIES,
+         "width": "sheet"})
 
 
 @form_view

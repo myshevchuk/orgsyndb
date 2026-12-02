@@ -2164,3 +2164,163 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   gap: 0.4rem;
   margin: 0;
 }
+
+/* Delivery note and open-delivery forms: multi-column head fields,
+   row-sum bar with muted unbooked badge, growing rows table, stock-after
+   preview pills, and quiet row-removal icon button. */
+.lab-form.note-form {
+  max-width: 68rem;
+}
+.lab-dialog .lab-form.note-form {
+  max-width: none;
+}
+.note-head-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.note-head-fields > .lab-field {
+  margin: 0;
+  min-width: 0;
+}
+.note-head-fields > .lab-field:has(textarea),
+.note-head-fields > .lab-field:has(input[type="checkbox"]) {
+  grid-column: 1 / -1;
+}
+.note-head-fields textarea {
+  min-height: 2.5rem;
+}
+.note-lines-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+}
+.note-lines-sum {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.note-lines-unbooked {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.71875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}
+.note-lines-add {
+  margin-left: auto;
+}
+.note-lines-add[hidden] {
+  display: none;
+}
+.note-lines {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+}
+.note-lines thead th {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--muted);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.note-lines thead th:first-child { border-top-left-radius: 0.22rem; }
+.note-lines thead th:last-child { border-top-right-radius: 0.22rem; }
+.note-lines thead th.note-line-count { text-align: right; }
+.note-lines tbody td {
+  padding: 0.45rem 0.5rem;
+  vertical-align: top;
+  background: var(--bg);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+.note-lines tbody tr:last-child td { border-bottom: 0; }
+.note-lines tbody tr:last-child td:first-child { border-bottom-left-radius: 0.22rem; }
+.note-lines tbody tr:last-child td:last-child { border-bottom-right-radius: 0.22rem; }
+.note-lines td.lab-field { margin: 0; }
+.note-lines .note-line-item { width: 46%; min-width: 14rem; }
+.note-lines .note-line-batch { width: 22%; min-width: 9rem; }
+.note-lines .note-line-count { width: 5.75rem; }
+.note-lines .note-line-count input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.note-lines .note-line-preview {
+  width: 12.5rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.65rem;
+}
+.note-lines .note-line-actions {
+  width: 2.5rem;
+  text-align: center;
+  padding-top: 0.5rem;
+}
+.note-line-stock .stock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.note-line-stock .stock--too-few {
+  background: var(--level-out-bg);
+  color: var(--level-out-fg);
+}
+.note-line-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+.note-line-remove:hover {
+  color: var(--level-out-fg);
+  background: var(--level-out-bg);
+  border-color: color-mix(in srgb, var(--level-out-fg) 35%, transparent);
+}
+.note-line-remove:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.note-line-remove[hidden] {
+  display: none;
+}
+@media (max-width: 48rem) {
+  .note-head-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

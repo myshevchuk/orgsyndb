@@ -1155,7 +1155,7 @@ class OpenFormTests(FormCase):
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         names = form_names(page(self.client.get(NEW_OPEN)), "date")
         expected = {"date", "recipient", "own_use", "note"}
-        for index in range(10):
+        for index in range(1):
             expected |= {f"item_{index}", f"batch_{index}",
                          f"count_{index}"}
         self.assertEqual(names, expected)
@@ -1177,7 +1177,7 @@ class OpenFormTests(FormCase):
             return [(o.get("value"), o.text(), o.get("data-substance"))
                     for o in select.find_all("option")]
 
-        for name in ("item_0", "item_9", "batch_0", "batch_9"):
+        for name in ("item_0", "batch_0"):
             with self.subTest(name=name):
                 self.assertEqual(options(open_form, name),
                                  options(note_form, name))
@@ -1185,7 +1185,7 @@ class OpenFormTests(FormCase):
 
     def test_the_batches_narrow_to_the_chosen_item(self) -> None:
         root = page(self.client.get(NEW_OPEN))
-        for row in (0, 9):
+        for row in (0,):
             select = root.find("select", name=f"batch_{row}")
             self.assertEqual(select.get("data-batch-for"), f"item_{row}")
             self.assertIn("batch-narrow",
@@ -1199,8 +1199,9 @@ class OpenFormTests(FormCase):
             f"{NEW_OPEN}?item={a.pk}&item={b.pk}&item={a.pk}&item={bare.pk}"
             "&item=x&item=99999"))
         self.assertEqual(
-            [field_value(root, f"item_{row}") or "" for row in range(10)],
-            [str(a.pk), str(b.pk)] + [""] * 8)
+            [field_value(root, f"item_{row}") or "" for row in range(2)],
+            [str(a.pk), str(b.pk)])
+        self.assertIsNone(root.find("select", name="item_2"))
 
     def test_one_item_fills_the_first_row(self) -> None:
         item = self.stocked("CH-0012", (self.a, 3))

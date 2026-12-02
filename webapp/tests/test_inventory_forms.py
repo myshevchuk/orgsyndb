@@ -26,7 +26,8 @@ def form_names(root, anchor: str) -> set[str]:
     return {e.get("name") for e in
             form.find_all(("input", "select", "textarea"))
             if e.get("name") and e.get("type") not in ("submit", "button")
-            and e.get("name") != "csrfmiddlewaretoken"}
+            and e.get("name") != "csrfmiddlewaretoken"
+            and e.closest("template") is None}
 
 
 class PermissionTests(InventoryCase):
@@ -427,7 +428,7 @@ class NoteFormTests(FormCase):
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         names = form_names(page(self.client.get(NEW_NOTE)), "number")
         expected = {"number", "date", "recipient", "note", "historical"}
-        for index in range(10):
+        for index in range(1):
             expected |= {f"item_{index}", f"batch_{index}",
                          f"count_{index}"}
         self.assertEqual(names, expected)

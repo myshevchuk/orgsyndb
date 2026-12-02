@@ -1,16 +1,18 @@
 // The lab application's script, loaded with defer on every page of the
 // shell after htmx, idiomorph, Stimulus, and Tom Select.
 //
-// Exports five pure helpers on globalThis.OrgSynLab (place, paramSearch,
-// narrowBatches, sortOrder, planStep) so tests can run them without a
-// DOM. In a browser document, installs the no-eval htmx morph extension,
-// print-time collapsible widget fallback, live-list document guards, and
-// the opening of a filter's select from its name, then starts Stimulus
-// with actionAttribute "data-lab-action" and registers six controllers:
+// Exports six pure helpers on globalThis.OrgSynLab (place, paramSearch,
+// narrowBatches, sortOrder, planStep, renumberRowAttr) so tests can run
+// them without a DOM. In a browser document, installs the no-eval htmx
+// morph extension, print-time collapsible widget fallback, live-list
+// document guards, and the opening of a filter's select from its name,
+// then starts Stimulus with actionAttribute "data-lab-action" and
+// registers seven controllers:
 //   - popover-anchor: CSS Anchor Positioning with OrgSynLab.place fallback
 //   - batch-narrow: substance-scoped optgroup narrowing on [data-batch-for]
 //   - searchable-choice: Tom Select wrapper with substring search, Escape
 //     coordination and resync on lab:options-changed
+//   - delivery-rows: growing delivery rows, removal, and live stock preview
 //   - sortable-table: client-side sorting on table[data-sortable]
 //   - master-detail: nestable row selection, stepping, and view switching
 //   - dialog: shell modal lifecycle, the prompt before input is
@@ -165,8 +167,26 @@
     return current;
   };
 
+  const ROW_INDEX_ATTRS = new Set([
+    "name", "id", "for", "data-batch-for", "data-row-index",
+  ]);
+
+  // Replaces PLACEHOLDER with INDEX in row attribute values whose name
+  // identifies a row field or reference (name, id, for, data-batch-for,
+  // data-row-index, or any aria-* attribute); other attributes stay as
+  // they are.
+  const renumberRowAttr = (attrName, attrValue, placeholder, index) => {
+    if (!placeholder || typeof attrValue !== "string") return attrValue;
+    if (!ROW_INDEX_ATTRS.has(attrName) && !attrName.startsWith("aria-")) {
+      return attrValue;
+    }
+    // Names, ids and references keep the index; labels count from 1.
+    const shown = attrName.startsWith("aria-") ? index + 1 : index;
+    return attrValue.split(placeholder).join(String(shown));
+  };
+
   globalThis.OrgSynLab = {
-    place, paramSearch, narrowBatches, sortOrder, planStep,
+    place, paramSearch, narrowBatches, sortOrder, planStep, renumberRowAttr,
   };
   if (typeof document === "undefined") return;
 
@@ -953,6 +973,224 @@
     }
   }
 
+  const ROW_FIELD_RE = /^(?:item|batch|count)_\d+$/;
+  const COUNT_FIELD_RE = /^count_\d+$/;
+  const PREVIEW_DEBOUNCE_MS = 250;
+
+  // Manages growing delivery rows on note and open-delivery forms: adds
+  // rows from the template without a round trip, removes rows while more
+  // than one remains, and fetches live stock-after previews in place.
+  class DeliveryRowsController extends Stimulus.Controller {
+    static targets = ["body", "template", "add", "bar"];
+    static values = {
+      next: Number,
+      maxRows: Number,
+      maxIndex: Number,
+      placeholder: String,
+      addLabel: String,
+    };
+
+    connect() {
+      this._previewTimer = null;
+      this._previewAbort = null;
+      this._previewSeq = 0;
+      this._onChange = (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const name = target.getAttribute("name") || "";
+        if (ROW_FIELD_RE.test(name) || name === "historical") {
+          this._schedulePreview(0);
+        }
+      };
+      this._onInput = (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const name = target.getAttribute("name") || "";
+        if (COUNT_FIELD_RE.test(name)) {
+          this._schedulePreview(PREVIEW_DEBOUNCE_MS);
+        }
+      };
+      this.element.addEventListener("change", this._onChange);
+      this.element.addEventListener("input", this._onInput);
+      this._syncControls();
+    }
+
+    disconnect() {
+      this.element.removeEventListener("change", this._onChange);
+      this.element.removeEventListener("input", this._onInput);
+      if (this._previewTimer !== null) {
+        clearTimeout(this._previewTimer);
+        this._previewTimer = null;
+      }
+      if (this._previewAbort) {
+        this._previewAbort.abort();
+        this._previewAbort = null;
+      }
+    }
+
+    add(event) {
+      event.preventDefault();
+      if (!this.hasBodyTarget || !this.hasTemplateTarget) return;
+      const index = this._nextIndex();
+      if (!this._canAdd(index)) return;
+      const fragment = document.importNode(this.templateTarget.content, true);
+      const row = fragment.querySelector("tr");
+      if (!row) return;
+      const placeholder = this.placeholderValue || "__n__";
+      for (const el of [row, ...row.querySelectorAll("*")]) {
+        for (const attr of [...el.attributes]) {
+          const updated = renumberRowAttr(
+            attr.name, attr.value, placeholder, index);
+          if (updated !== attr.value) el.setAttribute(attr.name, updated);
+        }
+      }
+      this.bodyTarget.appendChild(row);
+      this.nextValue = index + 1;
+      this._syncControls();
+      const itemSelect = row.querySelector(`select[name="item_${index}"]`);
+      if (itemSelect) {
+        if (itemSelect.tomselect) itemSelect.tomselect.focus();
+        else itemSelect.focus();
+      }
+      this._schedulePreview(0);
+    }
+
+    remove(event) {
+      event.preventDefault();
+      if (!this.hasBodyTarget) return;
+      const rows = this._rows();
+      if (rows.length <= 1) return;
+      const row = event.currentTarget instanceof Element
+        ? event.currentTarget.closest("tr") : null;
+      if (!row || !this.bodyTarget.contains(row)) return;
+      const pos = rows.indexOf(row);
+      const remaining = rows.filter((each) => each !== row);
+      const neighbour = remaining[Math.min(pos, remaining.length - 1)];
+      for (const field of row.querySelectorAll("[id]")) {
+        const link = this.element.querySelector(
+          `.lab-error-summary a[href="#${CSS.escape(field.id)}"]`);
+        if (link && link.closest("li")) link.closest("li").remove();
+      }
+      const summary = this.element.querySelector(".lab-error-summary");
+      if (summary && !summary.querySelector("li")) summary.remove();
+      row.remove();
+      // The form's input changed, so closing it asks first.
+      this.element.dispatchEvent(new Event("input", { bubbles: true }));
+      this._syncControls();
+      if (neighbour) {
+        const focusTarget = remaining.length > 1
+          ? neighbour.querySelector(".note-line-remove")
+          : neighbour.querySelector('select[name^="item_"]');
+        if (focusTarget) {
+          if (focusTarget.tomselect) focusTarget.tomselect.focus();
+          else focusTarget.focus();
+        }
+      }
+      this._schedulePreview(0);
+    }
+
+    _rows() {
+      return this.hasBodyTarget
+        ? [...this.bodyTarget.querySelectorAll(":scope > tr")] : [];
+    }
+
+    _nextIndex() {
+      let highest = -1;
+      for (const row of this._rows()) {
+        const idx = Number(row.dataset.rowIndex);
+        if (Number.isInteger(idx) && idx > highest) highest = idx;
+      }
+      return highest + 1;
+    }
+
+    _canAdd(next = this._nextIndex()) {
+      const maxRows = this.maxRowsValue || 50;
+      const maxIndex = this.maxIndexValue || 999;
+      return this._rows().length < maxRows && next <= maxIndex;
+    }
+
+    _syncControls() {
+      const rows = this._rows();
+      const canRemove = rows.length > 1;
+      const tplRemove = this.hasTemplateTarget
+        ? this.templateTarget.content.querySelector(".note-line-remove")
+        : null;
+      for (const row of rows) {
+        const cell = row.querySelector(".note-line-actions");
+        if (!cell) continue;
+        let btn = cell.querySelector(".note-line-remove");
+        if (canRemove) {
+          if (!btn && tplRemove) {
+            btn = document.importNode(tplRemove, true);
+            cell.appendChild(btn);
+          }
+          if (btn) btn.hidden = false;
+        } else if (btn) {
+          btn.hidden = true;
+        }
+      }
+      const canAdd = this._canAdd();
+      if (this.hasAddTarget) {
+        this.addTarget.type = "button";
+        this.addTarget.hidden = !canAdd;
+      } else if (canAdd && this.hasBarTarget && this.addLabelValue) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.name = "add_row";
+        btn.value = "1";
+        btn.className = "lab-button note-lines-add";
+        btn.setAttribute("data-lab-action", "delivery-rows#add");
+        btn.setAttribute("data-delivery-rows-target", "add");
+        btn.textContent = this.addLabelValue;
+        this.barTarget.appendChild(btn);
+      }
+    }
+
+    _schedulePreview(delay) {
+      if (this._previewTimer !== null) {
+        clearTimeout(this._previewTimer);
+      }
+      this._previewTimer = setTimeout(() => {
+        this._previewTimer = null;
+        this._fetchPreview();
+      }, delay);
+    }
+
+    async _fetchPreview() {
+      if (!this.element.isConnected) return;
+      if (this._previewAbort) this._previewAbort.abort();
+      const controller = new AbortController();
+      this._previewAbort = controller;
+      const seq = ++this._previewSeq;
+      const url = this.element.getAttribute("action") || location.href;
+      const body = new FormData(this.element);
+      body.set("preview", "1");
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          body,
+          credentials: "same-origin",
+          headers: { Accept: "text/html" },
+          signal: controller.signal,
+        });
+        if (seq !== this._previewSeq || !this.element.isConnected) return;
+        if (!response.ok || response.redirected) return;
+        const html = await response.text();
+        if (seq !== this._previewSeq || !this.element.isConnected) return;
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        for (const next of parsed.body.querySelectorAll("[id]")) {
+          const current = this.element.querySelector(
+            `#${CSS.escape(next.id)}`);
+          if (!current) continue;
+          next.removeAttribute("hx-swap-oob");
+          current.replaceWith(document.adoptNode(next));
+        }
+      } catch {
+        // Aborted or failed preview leaves the existing cells in place.
+      }
+    }
+  }
+
   // Enhances a table[data-sortable] with sort buttons and sorts on click.
   class SortableTableController extends Stimulus.Controller {
     connect() {
@@ -1267,6 +1505,7 @@
       this._loading = null;
       this._saving = false;
       this._posting = false;
+      this._savedAgain = false;
       this._resetInput();
 
       this._onDocClick = (event) => {
@@ -1348,6 +1587,7 @@
         }
       };
       this._onClose = () => {
+        this._savedAgain = false;
         this._body.replaceChildren();
         this._resetInput();
       };
@@ -1376,11 +1616,13 @@
         const config = event.detail && event.detail.requestConfig;
         if (!config || String(config.verb).toLowerCase() !== "post") return;
         this._posting = true;
+        this._savedAgain = false;
         this._guardBody();
       };
 
       this._onDialogResponseError = () => {
         this._posting = false;
+        this._savedAgain = false;
         location.reload();
       };
 
@@ -1391,6 +1633,8 @@
         this._posting = false;
         if (this._saving) {
           this._lockDialog(true);
+        } else if (this._savedAgain) {
+          this._finishAgain();
         } else {
           this._guardBody();
           if (posted && this.element.open) this._changed = true;
@@ -1403,9 +1647,11 @@
             || !this.element.contains(event.target) || this._saving) {
           return;
         }
+        const again = Boolean(event.detail && event.detail.again);
         // A form with nothing left to offer answers its request for the
         // dialog as a save does, before the dialog has opened.
         this._loading = null;
+        if (again) this._savedAgain = true;
         this._lockDialog(true);
         try {
           await this._refreshPage(event.detail && event.detail.select);
@@ -1414,6 +1660,10 @@
           return;
         }
         this._lockDialog(false);
+        if (again) {
+          if (!this._posting) this._finishAgain();
+          return;
+        }
         this.element.close();
         this._focusAfterSave();
       };
@@ -1588,6 +1838,25 @@
         button.disabled = locked;
       }
       this._guardBody();
+    }
+
+    _finishAgain() {
+      this._savedAgain = false;
+      this._resetInput();
+      this._guardBody();
+      if (this.element.open) this._focusFirstField();
+    }
+
+    _focusFirstField() {
+      const form = this._body.querySelector("form");
+      if (!form) return;
+      for (const field of form.querySelectorAll("input, select, textarea")) {
+        if (field.closest("template")) continue;
+        if (field.type === "hidden" || field.disabled) continue;
+        if (field.tomselect) field.tomselect.focus();
+        else field.focus();
+        return;
+      }
     }
 
     _focusError() {
@@ -1792,6 +2061,7 @@
   application.register("popover-anchor", PopoverAnchorController);
   application.register("batch-narrow", BatchNarrowController);
   application.register("searchable-choice", SearchableChoiceController);
+  application.register("delivery-rows", DeliveryRowsController);
   application.register("sortable-table", SortableTableController);
   application.register("master-detail", MasterDetailController);
   application.register("dialog", DialogController);

@@ -174,7 +174,7 @@ class SearchableChoiceMarkupTests(FormCase):
             for headers in ({}, HTMX):
                 with self.subTest(url=url, dialog=bool(headers)):
                     root = page(self.client.get(url, **headers))
-                    for row in range(10):
+                    for row in range(1):
                         self.assert_marked(root, f"item_{row}", True)
                         self.assert_marked(root, f"batch_{row}", True)
                         batch = root.find("select", name=f"batch_{row}")
@@ -187,7 +187,7 @@ class SearchableChoiceMarkupTests(FormCase):
         item = self.item("CH-0012", size="100", unit="mg", quantity=5,
                          place=box)
         root = page(self.client.get(NEW_NOTE))
-        for row in range(10):
+        for row in range(1):
             select = root.find("select", name=f"item_{row}")
             self.assertIsNotNone(select)
             options = {o.get("value"): o.text()
@@ -472,8 +472,8 @@ class AmountFieldsTests(FormCase):
             (item_url(self.stocked_item, "fill"), ("count",)),
             (item_url(self.stocked_item, "correct"), ("count",)),
             (item_url(self.stocked_item, "consumption"), ("count",)),
-            (NEW_NOTE, tuple(f"count_{i}" for i in range(10))),
-            (NEW_OPEN, tuple(f"count_{i}" for i in range(10))),
+            (NEW_NOTE, ("count_0",)),
+            (NEW_OPEN, ("count_0",)),
         )
         for url, fields in numeric_forms:
             root = page(self.client.get(url))

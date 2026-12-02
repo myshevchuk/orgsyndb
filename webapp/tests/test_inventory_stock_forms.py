@@ -168,7 +168,7 @@ class NoteBatchTests(BatchFormCase):
         bare = numberless(self.kl)
         make_batch(self.kl, substance=bare.article.substance, number="NV9")
         root = page(self.client.get(NEW_NOTE))
-        for row in range(10):
+        for row in range(1):
             select = root.find("select", name=f"batch_{row}")
             with self.subTest(row=row):
                 self.assertIsNotNone(select)

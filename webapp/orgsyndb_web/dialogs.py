@@ -144,6 +144,22 @@ def form_page(request: HttpRequest, form: BaseForm,
     return render_form(request, form, context, template)
 
 
+def _saved_detail(record: Model | None = None, created: bool = False,
+                  *, again: bool = False) -> dict[str, Any]:
+    """Return the detail dictionary for the ``lab-saved`` event."""
+    detail: dict[str, Any] = {}
+    if record is not None:
+        name = record._meta.model_name
+        detail[name] = record.pk
+        if created and name in SELECTION:
+            kind, attribute = SELECTION[name]
+            detail["select"] = {"kind": kind,
+                                "value": getattr(record, attribute)}
+    if again:
+        detail["again"] = True
+    return detail
+
+
 def finish(request: HttpRequest, target: str, record: Model | None = None,
            created: bool = False) -> HttpResponse:
     """Answer a form that was saved, without leaving a message.
@@ -158,16 +174,9 @@ def finish(request: HttpRequest, target: str, record: Model | None = None,
     """
     if not for_dialog(request):
         return redirect(target)
-    detail: dict[str, Any] = {}
-    if record is not None:
-        name = record._meta.model_name
-        detail[name] = record.pk
-        if created and name in SELECTION:
-            kind, attribute = SELECTION[name]
-            detail["select"] = {"kind": kind,
-                                "value": getattr(record, attribute)}
-    return trigger_client_event(HttpResponse(status=204), "lab-saved",
-                                detail)
+    return trigger_client_event(
+        HttpResponse(status=204), "lab-saved",
+        _saved_detail(record, created))
 
 
 def saved(request: HttpRequest, text: str, target: str,
@@ -177,3 +186,24 @@ def saved(request: HttpRequest, text: str, target: str,
     ``finish``)."""
     messages.success(request, text)
     return finish(request, target, record, created)
+
+
+def saved_again(request: HttpRequest, text: str,
+                fresh: Callable[[], HttpResponse],
+                record: Model | None = None, created: bool = False
+                ) -> HttpResponse:
+    """Leave the message TEXT and answer a save that starts the form
+    again.
+
+    A request for a dialog (see ``for_dialog``) gets the response from
+    FRESH with an ``HX-Trigger`` header firing ``lab-saved``, whose
+    detail holds ``again: True`` beside what ``finish`` builds for
+    RECORD and CREATED. Any other request redirects to ``request.path``
+    without its query.
+    """
+    messages.success(request, text)
+    if not for_dialog(request):
+        return redirect(request.path)
+    return trigger_client_event(
+        fresh(), "lab-saved",
+        _saved_detail(record, created, again=True))

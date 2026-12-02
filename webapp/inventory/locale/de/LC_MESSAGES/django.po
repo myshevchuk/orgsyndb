@@ -1282,3 +1282,24 @@ msgstr "Lagerorte"
 
 msgid "Storage place"
 msgstr "Lagerort"
+
+msgid "Add row"
+msgstr "Zeile hinzufügen"
+
+msgid "Remove row"
+msgstr "Zeile entfernen"
+
+msgid "Save and add another"
+msgstr "Speichern und weitere"
+
+msgid "too few"
+msgstr "zu wenig"
+
+msgid "Not yet booked"
+msgstr "Noch nicht gebucht"
+
+#, python-format
+msgid "%(count)s row"
+msgid_plural "%(count)s rows"
+msgstr[0] "%(count)s Zeile"
+msgstr[1] "%(count)s Zeilen"

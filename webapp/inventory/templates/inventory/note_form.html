@@ -1,22 +1,45 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% extends "orgsyndb_web/base.html" %}{% load i18n inventory lab %}
 {% block title %}{{ title }}{% endblock %}
 {% block main %}
 <h1>{{ title }}</h1>
-{% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"sheet" }}{% endif %}">
-{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post" action="{{ request.get_full_path }}"{% if dialog %} hx-post="{{ request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}
-{% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form.head %}{% include "orgsyndb_web/form_parts.html#field" %}
-{% endfor %}<table class="aux-table note-lines">
+{% partialdef stock_cell %}{% if cell.before is not None %}{% if cell.too_few %}<span class="stock stock--too-few">{{ cell.before }} <span class="level-label">{% translate "too few" %}</span></span>{% elif cell.after is not None %}<span class="stock level-{{ cell.level }}">{{ cell.before }} → {{ cell.after }} <span class="level-label">{{ cell.level|level_label }}</span></span>{% else %}<span class="stock level-{{ cell.level }}">{{ cell.before }} <span class="level-label">{{ cell.level|level_label }}</span></span>{% endif %}{% endif %}{% endpartialdef %}{% partialdef preview %}<p id="row-sum" class="note-lines-sum" hx-swap-oob="outerHTML"><span>{{ row_sum }}</span> <span class="note-lines-unbooked">{% translate "Not yet booked" %}</span></p>
+{% for cell in preview.rows %}<span id="stock-{{ cell.index }}" class="note-line-stock" hx-swap-oob="outerHTML">{% partial stock_cell %}</span>
+{% endfor %}{% endpartialdef %}{% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"sheet" }}{% endif %}">
+{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form note-form" method="post" action="{{ action|default:request.get_full_path }}" data-controller="delivery-rows" data-delivery-rows-next-value="{{ form.next_row_index }}" data-delivery-rows-max-rows-value="{{ form.max_rows }}" data-delivery-rows-max-index-value="{{ form.max_row_index }}" data-delivery-rows-placeholder-value="{{ form.row_placeholder }}" data-delivery-rows-add-label-value="{% translate 'Add row' %}"{% if dialog %} hx-post="{{ action|default:request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}<div class="note-head-fields">{% for field in form.head %}{% include "orgsyndb_web/form_parts.html#field" %}
+{% endfor %}</div>
+<div class="note-lines-bar" data-delivery-rows-target="bar">
+<p id="row-sum" class="note-lines-sum"><span>{{ row_sum }}</span> <span class="note-lines-unbooked">{% translate "Not yet booked" %}</span></p>
+{% if form.can_add_row %}<button type="submit" name="add_row" value="1" formnovalidate class="lab-button note-lines-add" data-lab-action="delivery-rows#add" data-delivery-rows-target="add">{% translate "Add row" %}</button>{% endif %}
+</div>
+<div class="note-lines-wrap">
+<table class="aux-table note-lines">
 <thead>
-<tr><th scope="col">{% translate "Item" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col">{% translate "Count" %}</th></tr>
+<tr><th scope="col" class="note-line-item">{% translate "Item" %}</th><th scope="col" class="note-line-batch">{% translate "Batch" %}</th><th scope="col" class="note-line-count">{% translate "Count" %}</th><th scope="col" class="note-line-preview">{% translate "Stock after" %}</th><th scope="col" class="note-line-actions"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr>
 </thead>
-<tbody>
-{% for item, batch, count in form.rows %}<tr>
-<td class="lab-field{% if item.errors %} lab-field--error{% endif %}">{{ item }}{{ item.errors }}</td>
-<td class="lab-field{% if batch.errors %} lab-field--error{% endif %}">{{ batch }}{{ batch.errors }}</td>
-<td class="lab-field{% if count.errors %} lab-field--error{% endif %}">{{ count }}{{ count.errors }}</td>
+<tbody data-delivery-rows-target="body">
+{% for row, cell in row_entries %}<tr data-row-index="{{ row.0 }}">
+<td class="lab-field note-line-item{% if row.1.errors %} lab-field--error{% endif %}">{{ row.1 }}{{ row.1.errors }}</td>
+<td class="lab-field note-line-batch{% if row.2.errors %} lab-field--error{% endif %}">{{ row.2 }}{{ row.2.errors }}</td>
+<td class="lab-field note-line-count{% if row.3.errors %} lab-field--error{% endif %}">{{ row.3 }}{{ row.3.errors }}</td>
+<td class="note-line-preview"><span id="stock-{{ row.0 }}" class="note-line-stock">{% partial stock_cell %}</span></td>
+<td class="note-line-actions">{% if form.can_remove_row %}<button type="button" class="note-line-remove" hidden data-lab-action="delivery-rows#remove" aria-label="{% translate 'Remove row' %}" title="{% translate 'Remove row' %}"><span aria-hidden="true">×</span></button>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
-{% translate "Book" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}</form>
+</div>
+{% with tpl=form.template_row %}<template data-delivery-rows-target="template"><tr data-row-index="{{ form.row_placeholder }}">
+<td class="lab-field note-line-item">{{ tpl.0 }}</td>
+<td class="lab-field note-line-batch">{{ tpl.1 }}</td>
+<td class="lab-field note-line-count">{{ tpl.2 }}</td>
+<td class="note-line-preview"><span id="stock-{{ form.row_placeholder }}" class="note-line-stock"></span></td>
+<td class="note-line-actions"><button type="button" class="note-line-remove" hidden data-lab-action="delivery-rows#remove" aria-label="{% translate 'Remove row' %}" title="{% translate 'Remove row' %}"><span aria-hidden="true">×</span></button></td>
+</tr></template>{% endwith %}
+<div class="lab-dialog-foot">
+{% if form|has_required %}<p class="lab-required-note">* {% translate "Required field" %}</p>
+{% endif %}<p class="lab-buttons"><button type="submit" class="lab-button lab-button--primary">{% translate "Book" %}</button>
+<button type="submit" name="again" value="1" class="lab-button">{% translate "Save and add another" %}</button>
+<a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
+</div></form>
 </div>
 {% endpartialdef %}{% endblock %}

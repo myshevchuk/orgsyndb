@@ -2,16 +2,17 @@
 levels, consumption per quarter with its means, and the containers bulk
 would still fill."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.db.models import Count, QuerySet
 
-from inventory.models import (BASE_UNIT, FACTOR, Batch, DeliveryLine,
-                              EnteredConsumption, Item, Level, Movement,
-                              Recipient, Status, Unit, Vessel, shown)
+from inventory.models import (BASE_UNIT, FACTOR, Batch, BatchStock,
+                              DeliveryLine, EnteredConsumption, Item, Level,
+                              Movement, Recipient, Status, Unit, Vessel,
+                              shown)
 
 MASS = (Unit.MG, Unit.G)
 BASE_PLACES = Decimal("0.000001")
@@ -431,3 +432,151 @@ def open_amounts(batches: Iterable[Batch]
                                                ).order_by("id"):
         held[vessel.batch_id].append(vessel)
     return {pk: stock_of(vessels) for pk, vessels in held.items()}
+
+
+@dataclass(frozen=True)
+class DeliveryRowInput:
+    """One delivery form row for stock-after preview.
+
+    INDEX is the row number. ITEM_ID, BATCH_ID and COUNT are None when
+    absent or unparseable. BATCH_MATCHES is true when BATCH_ID belongs to
+    the substance of ITEM_ID.
+    """
+
+    index: int
+    item_id: int | None
+    batch_id: int | None
+    batch_matches: bool
+    count: int | None
+
+
+@dataclass(frozen=True)
+class ItemStockState:
+    """Current stock, shares and level parameters of one item.
+
+    QUANTITY is the item's container count and SHARES maps batch ID
+    (None for unknown batch) to its container count. MEAN_QUARTER,
+    STATUS, CONSUMED and RECENT are the arguments passed to ``level``.
+    """
+
+    quantity: int
+    shares: Mapping[int | None, int]
+    mean_quarter: Number | None
+    status: str = Status.ACTIVE
+    consumed: bool = True
+    recent: bool = True
+
+
+@dataclass(frozen=True)
+class RowStockPreview:
+    """Computed stock-after cell for one delivery row.
+
+    INDEX is the row number. BEFORE is None when the row has no item.
+    AFTER is set when the row is counted; LEVEL is the level of AFTER
+    when counted or of BEFORE otherwise, and None when TOO_FEW is true
+    or BEFORE is None.
+    """
+
+    index: int
+    before: int | None = None
+    after: int | None = None
+    level: str | None = None
+    too_few: bool = False
+
+
+@dataclass(frozen=True)
+class DeliveryPreview:
+    """Computed stock-after cells and row sum for a delivery form."""
+
+    rows: list[RowStockPreview]
+    row_count: int
+    container_sum: int
+
+
+def delivery_preview(rows: Sequence[DeliveryRowInput],
+                     stocks: Mapping[int, ItemStockState],
+                     *, historical: bool = False) -> DeliveryPreview:
+    """Compute chained stock-after previews and row sums for ROWS.
+
+    STOCKS maps each item ID to its current ``ItemStockState`` as of
+    today. A row with an item, a matching batch and a count above zero
+    is counted when its count fits the remaining share of its batch plus
+    the remaining unknown share, taking from the batch share first and
+    then unknown; counted rows carry their reduced quantity and shares
+    forward to later rows of the same item. A short row is marked
+    ``too_few`` and is not carried forward. When HISTORICAL is true,
+    every row with an item shows its current quantity and level alone.
+    The sum counts every row holding an item in STOCKS with a count
+    above zero.
+    """
+    remaining_qty = {pk: state.quantity for pk, state in stocks.items()}
+    remaining_shares = {pk: dict(state.shares)
+                        for pk, state in stocks.items()}
+    cells: list[RowStockPreview] = []
+    row_count = 0
+    container_sum = 0
+    for row in rows:
+        if row.item_id is None or row.item_id not in stocks:
+            cells.append(RowStockPreview(index=row.index))
+            continue
+        state = stocks[row.item_id]
+        if row.count is not None and row.count > 0:
+            row_count += 1
+            container_sum += row.count
+        before = remaining_qty[row.item_id]
+        if (not historical and row.batch_id is not None
+                and row.batch_matches and row.count is not None
+                and row.count > 0):
+            shares = remaining_shares[row.item_id]
+            batch_held = shares.get(row.batch_id, 0)
+            unknown_held = shares.get(None, 0)
+            if row.count > batch_held + unknown_held:
+                cells.append(RowStockPreview(
+                    index=row.index, before=before, too_few=True))
+                continue
+            from_batch = min(batch_held, row.count)
+            shares[row.batch_id] = batch_held - from_batch
+            if from_unknown := row.count - from_batch:
+                shares[None] = unknown_held - from_unknown
+            after = before - row.count
+            remaining_qty[row.item_id] = after
+            lvl = level(after, state.mean_quarter, status=state.status,
+                        consumed=state.consumed, recent=state.recent)
+            cells.append(RowStockPreview(
+                index=row.index, before=before, after=after, level=lvl))
+            continue
+        lvl = level(before, state.mean_quarter, status=state.status,
+                    consumed=state.consumed, recent=state.recent)
+        cells.append(RowStockPreview(
+            index=row.index, before=before, level=lvl))
+    return DeliveryPreview(rows=cells, row_count=row_count,
+                           container_sum=container_sum)
+
+
+def item_stock_states(items: Iterable[Item], today: date
+                      ) -> dict[int, ItemStockState]:
+    """Load current stock, batch shares and level parameters for ITEMS
+    as of TODAY."""
+    selected = list(items)
+    if not selected:
+        return {}
+    shares_by_item: dict[int, dict[int | None, int]] = {}
+    for item_id, batch_id, qty in BatchStock.objects.filter(
+            item_id__in=[item.pk for item in selected]).values_list(
+                "item_id", "batch_id", "quantity"):
+        shares_by_item.setdefault(item_id, {})[batch_id] = qty
+    batch = ConsumptionBatch.load(selected)
+    states: dict[int, ItemStockState] = {}
+    for item in selected:
+        cons = batch.consumption(item, today)
+        used = [key for key in {*cons.quarters, *cons.own_use}
+                if cons.quarters.get(key, 0) + cons.own_use.get(key, 0) > 0]
+        states[item.pk] = ItemStockState(
+            quantity=sum(shares_by_item.get(item.pk, {}).values()),
+            shares=shares_by_item.get(item.pk, {}),
+            mean_quarter=cons.use_mean_quarter,
+            status=item.status,
+            consumed=bool(used),
+            recent=any(year >= today.year - 1 for year, _ in used),
+        )
+    return states

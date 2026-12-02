@@ -36,6 +36,7 @@ EXPECTED_CONTROLLERS = [
     "popover-anchor",
     "batch-narrow",
     "searchable-choice",
+    "delivery-rows",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and Idiomorph harness
