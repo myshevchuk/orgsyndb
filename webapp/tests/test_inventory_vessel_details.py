@@ -16,6 +16,7 @@ from .main_lists_support import (body_of, cells, has_ancestor_class,
                                  record_tables, replaced, rows_of,
                                  texts_of_links, unsorted_reasons)
 from .test_inventory_dialogs import current
+from .widget_support import kv
 
 OPEN_PAGE = "Gefäßseite öffnen"
 DIALOG_LINKS = ("Entnahme", "Umfüllen", "Korrigieren", "Bearbeiten")
@@ -150,9 +151,26 @@ class DetailsOfAVesselTests(VesselDetailsCase):
             self.kl, article="CH-0012", unit="mg", amount="250",
             location=make_place("shelf-3", "Shelf 3", label_de="Regal 3"),
             note="Rest vom Ansatz")
-        text = self.details(vessel).text()
-        for shown in ("Endprodukt", "250 mg", "Regal 3", "Rest vom Ansatz"):
-            self.assertIn(shown, text)
+        found = self.details(vessel)
+        fields = kv(found)
+        self.assertEqual(fields["Art"].text(), "Endprodukt")
+        self.assertEqual(fields["Ort"].text(), "Regal 3")
+        self.assertNotIn("Behälter", fields)
+        self.assertEqual(fields["Menge"].text(), "250 mg")
+        self.assertIn("Rest vom Ansatz", found.text())
+
+    def test_a_flask_shows_its_kind_and_container_in_separate_rows(
+            self) -> None:
+        self.item("CH-0012")
+        for substance, kind in (("CH-0012", "Endprodukt"),
+                                ("acetophenone", "Zwischenprodukt")):
+            with self.subTest(kind=kind):
+                flask = self.vessel(substance, "g", "2", flask=True)
+                fields = kv(self.details(flask))
+                self.assertEqual(fields["Art"].text(), kind)
+                self.assertIn("Behälter", fields)
+                self.assertEqual(fields["Behälter"].text(), "Kolben")
+                self.assertEqual(fields["Ort"].text(), "–")
 
     def test_the_note_is_in_the_details_and_not_in_the_table(self) -> None:
         self.item("CH-0012")

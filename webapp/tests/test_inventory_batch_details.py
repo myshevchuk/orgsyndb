@@ -44,10 +44,10 @@ class BatchDetailsCase(InventoryCase):
         self.assertEqual(found.get("data-item"), str(batch.pk))
         return found
 
-    def made(self, **extra: Any) -> Any:
+    def made(self, *, flask_amount: str = "0", **extra: Any) -> Any:
         """The made batch ``KL0412`` of ``cinnamic-acid`` that names the
         journal entry ``AE-1/9``, with a stored vessel of 2 g in
-        ``Kühlschrank 2`` and a used-up flask."""
+        ``Kühlschrank 2`` and a flask holding ``flask_amount`` in mg."""
         make_notebook("AE-1", self.ae)
         self.item("CH-0012")
         batch = make_batch(
@@ -58,8 +58,8 @@ class BatchDetailsCase(InventoryCase):
             self.kl, batch, unit="g", amount="2",
             location=make_place("fridge-2", "Fridge 2",
                                 label_de="Kühlschrank 2"))
-        self.flask = make_vessel(self.kl, batch, unit="mg", amount="0",
-                                 flask=True)
+        self.flask = make_vessel(self.kl, batch, unit="mg",
+                                 amount=flask_amount, flask=True)
         return batch
 
 
@@ -153,15 +153,22 @@ class HeadAndWidgetsTests(BatchDetailsCase):
 class VesselsOfABatchTests(BatchDetailsCase):
 
     def test_the_open_vessels_in_a_table(self) -> None:
-        batch = self.made()
+        batch = self.made(flask_amount="500")
         found = self.details(batch)
         grid = vessels_table(found)
         self.assertEqual(headers_of(grid), ["Gefäß", "Art", "Ort", "Menge"])
-        rows = body_of(grid)
-        self.assertEqual(len(rows), 1)
-        shown = [cell.text() for cell in cells(rows[0])]
-        self.assertEqual(shown[0], f"#{self.stored.pk}")
-        self.assertEqual(shown[2:], ["Kühlschrank 2", "2 g"])
+        stored, flask = [cells(row) for row in body_of(grid)]
+        self.assertEqual([cell.text() for cell in stored],
+                         [f"#{self.stored.pk}", "Endprodukt",
+                          "Kühlschrank 2", "2 g"])
+        self.assertEqual([cell.text() for cell in flask],
+                         [f"#{self.flask.pk}", "Endprodukt Kolben",
+                          "–", "500 mg"])
+        badge = flask[1].find(cls="badge--flask")
+        self.assertIsNotNone(badge)
+        self.assertEqual(badge.text(), "Kolben")
+        self.assertEqual([row[1].get("data-sort") for row in (stored, flask)],
+                         ["Endprodukt", "Endprodukt"])
 
     def test_the_vessels_run_in_the_order_of_the_batch_page(self) -> None:
         batch = make_batch(self.kl, "CH-0012")

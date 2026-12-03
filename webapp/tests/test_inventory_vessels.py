@@ -11,7 +11,8 @@ from inventory.bookings import (correct_vessel, fill, open_vessel,
                                 record_batch, reverse, reverse_withdrawal,
                                 transfer, withdraw, write_off_flasks)
 from inventory.figures import convert
-from inventory.models import Batch, Movement, Vessel, VesselMovement
+from inventory.models import (Batch, Movement, Vessel, VesselKind,
+                              VesselMovement)
 from tasks.models import Task, TaskStep
 
 from . import (berlin, make_batch, make_item, make_place, make_supplier,
@@ -157,48 +158,44 @@ class VesselModelTests(InventoryCase):
 class VesselKindTests(InventoryCase):
     """Requirement: Vessels (a vessel's kind)."""
 
-    def kinds(self) -> list[str]:
+    def vessels(self) -> list[Vessel]:
         make_item(self.kl, "CH-0012")
-        made = make_batch(self.kl, "CH-0012", number="KL0412")
-        flask = make_vessel(self.kl, made, flask=True)
-        stored = make_vessel(self.kl, made, location="shelf")
-        intermediate = make_vessel(self.kl, article="acetophenone")
-        reagent = make_vessel(self.kl, article="acetophenone",
-                              source="bought", supplier="sigma")
-        return [vessel.kind for vessel in
-                (flask, stored, intermediate, reagent)]
+        product = make_batch(self.kl, "CH-0012", number="KL0412")
+        intermediate = make_batch(self.kl, "acetophenone")
+        return [
+            make_vessel(self.kl, product, flask=True),
+            make_vessel(self.kl, product, location="shelf"),
+            make_vessel(self.kl, intermediate, flask=True),
+            make_vessel(self.kl, intermediate, location="shelf"),
+            make_vessel(self.kl, article="acetophenone",
+                        source="bought", supplier="sigma"),
+        ]
+
+    def test_only_the_stock_kinds_are_choices(self) -> None:
+        self.assertCountEqual(
+            VesselKind.values, ["end-product", "intermediate", "commercial"])
 
     def test_kinds_of_vessels(self) -> None:
         """Scenario: Kinds of vessels."""
-        self.assertEqual(self.kinds(), ["flask", "end-product",
-                                        "intermediate", "commercial"])
+        self.assertEqual(
+            [(vessel.kind, vessel.flask) for vessel in self.vessels()],
+            [("end-product", True), ("end-product", False),
+             ("intermediate", True), ("intermediate", False),
+             ("commercial", False)],
+        )
 
     def test_the_labels(self) -> None:
-        make_item(self.kl, "CH-0012")
-        made = make_batch(self.kl, "CH-0012", number="KL0412")
-        flask = make_vessel(self.kl, made, flask=True)
-        stored = make_vessel(self.kl, made)
-        intermediate = make_vessel(self.kl, article="acetophenone")
-        commercial = make_vessel(self.kl, article="acetophenone",
-                                 source="bought")
+        vessels = self.vessels()
         with translation.override("de"):
             self.assertEqual(
-                [v.kind_label for v in (flask, stored, intermediate,
-                                        commercial)],
-                ["Kolben", "Endprodukt", "Zwischenprodukt",
-                 "Handelschemikalie"])
+                [str(vessel.kind_label) for vessel in vessels],
+                ["Endprodukt", "Endprodukt", "Zwischenprodukt",
+                 "Zwischenprodukt", "Handelschemikalie"])
         with translation.override("en"):
             self.assertEqual(
-                [str(v.kind_label) for v in (flask, stored, intermediate,
-                                             commercial)],
-                ["Flask", "End product", "Intermediate",
-                 "Commercial chemical"])
-
-    def test_a_flask_of_a_substance_without_an_article_is_a_flask(
-            self) -> None:
-        made = make_batch(self.kl, "acetophenone")
-        self.assertEqual(make_vessel(self.kl, made, flask=True).kind,
-                         "flask")
+                [str(vessel.kind_label) for vessel in vessels],
+                ["End product", "End product", "Intermediate",
+                 "Intermediate", "Commercial chemical"])
 
     def test_the_kind_follows_the_article_of_the_substance(self) -> None:
         vessel = make_vessel(self.kl, article="acetophenone")

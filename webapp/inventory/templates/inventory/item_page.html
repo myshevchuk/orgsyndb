@@ -56,7 +56,7 @@
 {% for vessel, containers in vessels %}<tr>
 <td class="nowrap"><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td class="nowrap"><a href="/lab/inventory/batches/{{ vessel.batch.pk }}/">{{ vessel.batch }}</a></td>
-<td>{{ vessel.kind_label }}</td>
+<td data-sort="{{ vessel.kind_label }}">{{ vessel.kind_label }}{% if vessel.flask %} <span class="badge badge--flask">{% translate "Flask" %}</span>{% endif %}</td>
 <td class="num" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>
 <td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td class="nowrap"{% if vessel.batch.date %} data-sort="{{ vessel.batch.date|date:'Y-m-d' }}"{% endif %}>{{ vessel.batch.date|default_if_none:"" }}</td>

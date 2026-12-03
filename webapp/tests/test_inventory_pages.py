@@ -18,6 +18,7 @@ from .inventory_support import (MICRO, InventoryCase, batch_url,
                                 vessel_url)
 from .journal_support import entry_of, make_notebook
 from .test_inventory_consumption_widget import quarter_figures
+from .widget_support import grid, kv
 
 QUARTERS = [(year, quarter) for year in (2024, 2025, 2026)
             for quarter in (1, 2, 3, 4)]
@@ -289,18 +290,31 @@ class VesselPageTests(PageCase):
         root = self.show(vessel_url(vessel))
         self.assertIn(f"B-1 #{vessel.pk}", root.find("h1").text())
         text = root.text()
-        for expected in ("CH-0012", "B-1", "Kühlraum", "Rest", "Endprodukt"):
+        for expected in ("CH-0012", "B-1", "Rest"):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
+        fields = kv(root)
+        self.assertEqual(fields["Art"].text(), "Endprodukt")
+        self.assertEqual(fields["Ort"].text(), "Kühlraum")
+        self.assertNotIn("Behälter", fields)
         self.assertTrue(has_amount(text, "42,592", "mg"), text)
         self.assertNotIn("aufgebraucht", text)
         hrefs = [a.get("href") for a in root.find_all("a")]
         self.assertIn(batch_url(vessel.batch), hrefs)
         self.assertIn("/lab/registry/substances/cinnamic-acid/", hrefs)
 
-    def test_the_kind_of_a_flask(self) -> None:
-        flask = self.vessel("CH-0012", "g", "2", flask=True)
-        self.assertIn("Kolben", self.show(vessel_url(flask)).text())
+    def test_a_flask_shows_its_kind_and_container_in_separate_rows(
+            self) -> None:
+        self.item("CH-0012")
+        for substance, kind in (("CH-0012", "Endprodukt"),
+                                ("acetophenone", "Zwischenprodukt")):
+            with self.subTest(kind=kind):
+                flask = self.vessel(substance, "g", "2", flask=True)
+                fields = kv(self.show(vessel_url(flask)))
+                self.assertEqual(fields["Art"].text(), kind)
+                self.assertIn("Behälter", fields)
+                self.assertEqual(fields["Behälter"].text(), "Kolben")
+                self.assertEqual(fields["Ort"].text(), "–")
 
     def test_the_substance_the_source_and_the_kind(self) -> None:
         self.item("CH-0012")
@@ -314,7 +328,10 @@ class VesselPageTests(PageCase):
 
     def test_an_intermediate(self) -> None:
         vessel = self.vessel("acetophenone", "mg", "5", source="made")
-        self.assertIn("Zwischenprodukt", self.show(vessel_url(vessel)).text())
+        fields = kv(self.show(vessel_url(vessel)))
+        self.assertEqual(fields["Art"].text(), "Zwischenprodukt")
+        self.assertNotIn("Behälter", fields)
+        self.assertEqual(fields["Ort"].text(), "–")
 
     def test_vessel_page_after_a_filling(self) -> None:
         """Scenario: Vessel page after a filling."""
@@ -477,6 +494,7 @@ class BatchPageTests(PageCase):
             "h1").text())
 
     def test_the_vessels_open_ones_first_then_by_id(self) -> None:
+        self.item("CH-0012")
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
         used = make_vessel(self.kl, batch, unit="mg", amount="0",
                            location="place-a")
@@ -496,9 +514,21 @@ class BatchPageTests(PageCase):
             f"#{v.pk}" for v in (used, first, second)))
         self.assertIn("aufgebraucht", rows[f"#{used.pk}"].text())
         self.assertNotIn("aufgebraucht", rows[f"#{first.pk}"].text())
-        self.assertIn("Kolben", rows[f"#{second.pk}"].text())
         self.assertIn("B", rows[f"#{first.pk}"].text())
         self.assertTrue(has_amount(rows[f"#{first.pk}"].text(), "1", "g"))
+        _, vessel_rows = grid(root.find("table", id="batch-vessels"))
+        stored_kind, flask_kind, used_kind = (
+            row["Art"] for row in vessel_rows)
+        self.assertEqual(stored_kind.text(), "Endprodukt")
+        self.assertEqual(flask_kind.text(), "Endprodukt Kolben")
+        badge = flask_kind.find(cls="badge--flask")
+        self.assertIsNotNone(badge)
+        self.assertEqual(badge.text(), "Kolben")
+        self.assertEqual(
+            [cell.get("data-sort")
+             for cell in (stored_kind, flask_kind, used_kind)],
+            ["Endprodukt"] * 3,
+        )
 
     def test_where_a_batch_went(self) -> None:
         """Scenario: Where a batch went."""

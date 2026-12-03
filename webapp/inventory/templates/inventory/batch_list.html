@@ -48,8 +48,8 @@
 <tbody>
 {% for vessel in detail_vessels %}<tr>
 <td><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
-<td>{{ vessel.kind_label }}</td>
-<td>{% if vessel.flask %}{% translate "Flask" %}{% elif vessel.location %}{{ vessel.location.path }}{% else %}–{% endif %}</td>
+<td data-sort="{{ vessel.kind_label }}">{{ vessel.kind_label }}{% if vessel.flask %} <span class="badge badge--flask">{% translate "Flask" %}</span>{% endif %}</td>
+<td>{% if vessel.location %}{{ vessel.location.path }}{% else %}–{% endif %}</td>
 <td class="number" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>
 </tr>
 {% endfor %}</tbody>

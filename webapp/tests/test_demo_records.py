@@ -853,14 +853,14 @@ class InventoryTests(SeededCase):
             if not Article.objects.filter(
                 pk=vessel.batch.substance_id).exists()]
         self.assertTrue(found)
-        self.assertTrue(all(v.kind == "intermediate" or v.flask
-                            for v in found))
+        for vessel in found:
+            with self.subTest(vessel=vessel.pk, flask=vessel.flask):
+                self.assertEqual(vessel.kind, "intermediate")
 
     def test_every_kind_of_vessel_appears(self) -> None:
         from inventory.models import Vessel
         kinds = {vessel.kind for vessel in Vessel.objects.all()}
-        self.assertLessEqual({"end-product", "intermediate", "commercial"},
-                             kinds)
+        self.assertEqual(kinds, {"end-product", "intermediate", "commercial"})
 
     def test_notes(self) -> None:
         """Scenario: Notes."""

@@ -353,6 +353,10 @@ msgstr[1] "%(count)s Gebinde"
 msgid "Container"
 msgstr "Gebinde"
 
+msgctxt "vessel"
+msgid "Container"
+msgstr "Behälter"
+
 msgid "Mean per quarter"
 msgstr "Ø Quartal"
 

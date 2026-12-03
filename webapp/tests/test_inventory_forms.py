@@ -985,8 +985,10 @@ class FillFormTests(FormCase):
         offered = {o.get("value"): o.text() for o in
                    root.find("select", name="vessel").find_all("option")
                    if o.get("value")}
-        self.assertEqual(offered,
-                         {str(flask.pk): f"KL0412 #{flask.pk} · Kolben · 2 g"})
+        self.assertEqual(
+            offered,
+            {str(flask.pk): f"KL0412 #{flask.pk} · Endprodukt · Kolben · 2 g"},
+        )
 
     def test_a_stored_vessel_is_offered_with_its_kind_and_location(
             self) -> None:

@@ -649,7 +649,7 @@ ACTIONS = {
 NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "article": "?q=zzzz",
              "delivery": "?q=zzzz",
              "intermediate": "?q=zzzz", "chemical": "?q=zzzz",
-             "batch": "?q=zzzz", "vessel": "?kind=flask",
+             "batch": "?q=zzzz", "vessel": "?flask=1",
              "planning": "?show=late", "task": "?q=zzzz",
              "substance": "?q=zzzz"}
 # The lists that have a search field.

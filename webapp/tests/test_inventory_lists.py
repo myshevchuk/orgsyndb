@@ -1,7 +1,6 @@
 """Tests of the item, batch, vessel and delivery lists (end-product-
 inventory: Item list, Batch list, Vessel list, Delivery list)."""
 
-import re
 from datetime import date, datetime, timezone
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -444,7 +443,7 @@ class SectionTabTests(ListCase):
         for path, query in ((INTERMEDIATES, "?q=nothing"),
                             (CHEMICALS, "?q=nothing"),
                             (BATCHES, "?q=nothing"),
-                            (VESSELS, "?kind=flask")):
+                            (VESSELS, "?flask=1")):
             with self.subTest(path=path):
                 self.assertEqual(self.tabs(path + query), self.tabs(path))
 
@@ -825,44 +824,55 @@ class VesselListTests(InventoryCase):
         self.assertEqual(sorted(self.batches("?empty=1")),
                          ["B-OPEN", "B-USED"])
 
-    def test_a_flask_is_listed_with_its_kind(self) -> None:
-        self.vessel("X-1", "g", "2", number="B-F", flask=True)
-        row = self.rows()["B-F"]
-        self.assertEqual(row["Art"].text(), "Kolben")
-        self.assertEqual(row["Ort"].text(), "")
-
     def test_vessels_by_kind(self) -> None:
         """Scenario: Vessels by kind."""
         self.item("CH-0012", name="Zimtsäure")
-        from . import make_batch, make_vessel
-        made = make_batch(self.kl, "CH-0012", number="KL0412")
-        make_vessel(self.kl, made, unit="g", amount="2", flask=True)
-        self.vessel("acetophenone", number="B-I")
-        self.vessel("acetophenone", source="bought", supplier="sigma",
-                    supplier_batch="B-R")
-        rows = self.rows()
-        self.assertEqual({k: v["Art"].text() for k, v in rows.items()},
-                         {"KL0412": "Kolben", "B-I": "Zwischenprodukt",
-                          "B-R": "Handelschemikalie"})
-        self.assertEqual(rows["B-R"]["Herkunft"].text(), "Sigma")
-        self.assertEqual(self.batches("?kind=commercial"), ["B-R"])
+        product = self.batch("CH-0012", number="KL0412")
+        intermediate = self.batch("acetophenone", number="B-I")
+        stored_product = self.vessel(batch=product, location="shelf")
+        product_flask = self.vessel(batch=product, flask=True)
+        intermediate_flask = self.vessel(batch=intermediate, flask=True)
+        stored_intermediate = self.vessel(batch=intermediate,
+                                          location="shelf")
+        used_up_flask = self.vessel("acetophenone", amount="0", flask=True)
+        commercial = self.vessel("acetophenone", source="bought",
+                                 supplier="sigma", supplier_batch="B-R")
 
-    def test_every_kind_has_its_filter(self) -> None:
-        self.item("CH-0012", name="Zimtsäure")
-        from . import make_batch, make_vessel
-        made = make_batch(self.kl, "CH-0012", number="KL0412")
-        make_vessel(self.kl, made, unit="g", amount="2", flask=True)
-        make_vessel(self.kl, made, unit="g", amount="1", location="shelf")
-        self.vessel("acetophenone", number="B-I")
-        self.vessel("acetophenone", source="bought", supplier_batch="B-R")
-        cases = {"flask": ["KL0412"], "end-product": ["KL0412"],
-                 "intermediate": ["B-I"], "commercial": ["B-R"]}
-        for kind, want in cases.items():
-            with self.subTest(kind=kind):
-                self.assertEqual(self.batches(f"?kind={kind}"), want)
-        self.assertEqual(
-            sorted(self.batches("?kind=flask")
-                   + self.batches("?kind=end-product")), ["KL0412"] * 2)
+        open_vessels = (stored_product, product_flask, intermediate_flask,
+                        stored_intermediate, commercial)
+        cases = {
+            "": open_vessels,
+            "?kind=end-product": (stored_product, product_flask),
+            "?kind=intermediate": (stored_intermediate, intermediate_flask),
+            "?flask=1": (product_flask, intermediate_flask),
+            "?kind=end-product&flask=1": (product_flask,),
+            "?flask=1&empty=1": (product_flask, intermediate_flask,
+                                 used_up_flask),
+            "?kind=commercial": (commercial,),
+            "?kind=flask": open_vessels,
+        }
+        for query, want in cases.items():
+            with self.subTest(query=query):
+                _, rows = table(self.listing(query))
+                self.assertCountEqual([row["Gefäß"].text() for row in rows],
+                                      [f"#{vessel.pk}" for vessel in want])
+
+        rows = {row["Gefäß"].text(): row for row in table(self.listing())[1]}
+        for vessel, kind in zip(
+                open_vessels, ("Endprodukt", "Endprodukt Kolben",
+                               "Zwischenprodukt Kolben", "Zwischenprodukt",
+                               "Handelschemikalie")):
+            with self.subTest(vessel=vessel.pk):
+                self.assertEqual(rows[f"#{vessel.pk}"]["Art"].text(), kind)
+        for vessel in (product_flask, intermediate_flask):
+            with self.subTest(flask=vessel.pk):
+                row = rows[f"#{vessel.pk}"]
+                badge = row["Art"].find(cls="badge--flask")
+                self.assertIsNotNone(badge)
+                self.assertEqual(badge.text(), "Kolben")
+                self.assertEqual(row["Ort"].text(), "")
+        self.assertEqual(rows[f"#{commercial.pk}"]["Herkunft"].text(),
+                         "Sigma")
 
     def test_another_kind_lists_every_kind(self) -> None:
         self.vessel("acetophenone", number="B-I")
@@ -881,25 +891,31 @@ class VesselListTests(InventoryCase):
 
     def test_the_page_offers_each_kind_and_shows_the_one_in_force(
             self) -> None:
-        self.vessel("acetophenone", number="B-I")
-        root = self.listing("?kind=commercial")
-        controls = [el for el in root.find("main").find_all(
-            ("a", "option", "input"))
-            if el.closest("nav") is None]
-        offered = set()
-        for el in controls:
-            offered.update(re.findall(r"kind=([a-z-]+)", el.get("href", "")))
-            if el.tag != "a" and el.get("value"):
-                offered.add(el.get("value"))
-        self.assertLessEqual({"flask", "end-product", "intermediate",
-                              "commercial"}, offered)
-        marked = [el for el in controls
-                  if {"aria-current", "selected", "checked"} & set(el.attrs)]
-        shown = " ".join(el.get("href", "") + el.get("value", "")
-                         for el in marked)
-        self.assertIn("commercial", shown)
-        for other in ("flask", "end-product", "intermediate"):
-            self.assertNotIn(other, shown)
+        filters = self.listing("?kind=commercial").find(id="filters")
+        kind = filters.find("select", name="kind")
+        self.assertIsNotNone(kind)
+        self.assertCountEqual(
+            [(option.get("value"), option.text())
+             for option in kind.find_all("option") if option.get("value")],
+            [("end-product", "Endprodukt"),
+             ("intermediate", "Zwischenprodukt"),
+             ("commercial", "Handelschemikalie")],
+        )
+        self.assertEqual(
+            [option.get("value")
+             for option in kind.find_all("option", selected=True)],
+            ["commercial"],
+        )
+
+    def test_the_flask_checkbox_shows_whether_it_is_in_force(self) -> None:
+        for query, checked in (("", False), ("?flask=1", True)):
+            with self.subTest(query=query):
+                filters = self.listing(query).find(id="filters")
+                flask = filters.find("input", name="flask", type="checkbox")
+                self.assertIsNotNone(flask)
+                self.assertEqual(flask.get("value"), "1")
+                self.assertEqual(flask.closest("label").text(), "Nur Kolben")
+                self.assertEqual("checked" in flask.attrs, checked)
 
     def test_the_link_to_a_new_batch_is_for_signed_in_users(self) -> None:
         self.vessel()

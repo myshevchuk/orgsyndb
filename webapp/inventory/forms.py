@@ -683,10 +683,13 @@ class FillForm(forms.Form):
 
 
 def vessel_label(vessel: Vessel) -> str:
-    """Return VESSEL as the filling form offers it: the vessel, its
-    kind, its location where it has one, and the amount it holds,
-    joined by `` · ``."""
+    """Return VESSEL's label for the filling form.
+
+    The label joins the vessel, its kind, the flask mark when applicable,
+    its location where set, and its amount with `` · ``.
+    """
     parts = [str(vessel), str(vessel.kind_label),
+             str(_("Flask")) if vessel.flask else "",
              vessel.location.path if vessel.location else "",
              f"{number_format(vessel.shown_amount)} {vessel.unit_label}"]
     return " · ".join(part for part in parts if part)

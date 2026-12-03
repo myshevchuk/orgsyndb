@@ -85,9 +85,10 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
     too with ``empty=1``, by the substance's name regardless of case by
     default, then by their batch's date, oldest first and vessels
     without one last, then by ID. ``kind`` names one of ``VesselKind``
-    and lists the vessels of that kind; another value lists every
-    kind."""
+    and lists the vessels of that kind. ``flask=1`` restricts the list
+    to flasks."""
     empty = request.GET.get("empty") == "1"
+    flask = request.GET.get("flask") == "1"
     kind = clean_choice(request.GET.get("kind", ""), VesselKind.values)
     order = Order.from_query(request.GET, VESSEL_COLUMNS, "name")
     vessels = Vessel.objects.with_substance().select_related(
@@ -95,7 +96,8 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
     if not empty:
         vessels = vessels.open()
     found = sorted((vessel for vessel in vessels
-                    if not kind or vessel.kind == kind),
+                    if (not kind or vessel.kind == kind)
+                    and (not flask or vessel.flask)),
                    key=lambda vessel: (
                        vessel.batch.substance.shown_name.casefold(),
                        vessel.batch.date is None,
@@ -106,6 +108,8 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
     filter_pairs: list[tuple[str, str]] = []
     if kind:
         filter_pairs.append(("kind", kind))
+    if flask:
+        filter_pairs.append(("flask", "1"))
     if empty:
         filter_pairs.append(("empty", "1"))
     response = render(request, "inventory/vessel_list.html", {
@@ -119,6 +123,7 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, VESSEL_COOKIE),
         "major": split_major(request, VESSEL_SPLIT_COOKIE, "first"),
         "empty": empty,
+        "flask": flask,
         "kind": kind,
         "kinds": VesselKind.choices,
         "section": lab_stock(VESSELS),

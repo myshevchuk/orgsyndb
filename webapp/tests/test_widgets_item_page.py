@@ -480,6 +480,22 @@ class SortableTablesTests(ItemPageCase):
         self.assertNotRegex(dated["1 g"].get("data-sort") or "",
                             ISO_DATE.pattern)
 
+    def test_the_vessel_table_sorts_a_flask_by_its_stock_kind(self) -> None:
+        item = self.item("CH-0012")
+        batch = self.batch("CH-0012", number="KL0412")
+        stored = self.vessel(batch=batch, location="shelf")
+        flask = self.vessel(batch=batch, flask=True)
+        _, rows = grid(self.show(item).find("table", id="item-bulk"))
+        kinds = {row["Gefäß"].text(): row["Art"] for row in rows}
+        self.assertEqual(kinds[f"#{stored.pk}"].text(), "Endprodukt")
+        flask_kind = kinds[f"#{flask.pk}"]
+        self.assertEqual(flask_kind.text(), "Endprodukt Kolben")
+        badge = flask_kind.find(cls="badge--flask")
+        self.assertIsNotNone(badge)
+        self.assertEqual(badge.text(), "Kolben")
+        self.assertEqual([cell.get("data-sort") for cell in kinds.values()],
+                         ["Endprodukt", "Endprodukt"])
+
     def test_every_id_is_unique_on_the_page(self) -> None:
         root = self.show(self.full_item())
         ids = [e.get("id") for e in root.walk() if e.get("id")]

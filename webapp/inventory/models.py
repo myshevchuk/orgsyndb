@@ -498,10 +498,8 @@ class StockCategory(models.TextChoices):
 
 
 class VesselKind(models.TextChoices):
-    """What a vessel is for, which follows from its flag, its batch and
-    its substance."""
+    """Stock kinds determined by a vessel's substance and batch."""
 
-    FLASK = "flask", _("Flask")
     END_PRODUCT = "end-product", _("End product")
     INTERMEDIATE = "intermediate", _("Intermediate")
     COMMERCIAL = "commercial", _("Commercial chemical")
@@ -593,12 +591,7 @@ class Vessel(models.Model):
 
     @property
     def kind(self) -> str:
-        """The vessel's kind, a value of ``VesselKind``: ``flask`` for a
-        flask; for a stored vessel ``end-product`` when its substance has
-        an article, else ``intermediate`` for a made batch and
-        ``commercial`` for a bought one."""
-        if self.flask:
-            return VesselKind.FLASK
+        """Return the vessel's stock kind as a value of ``VesselKind``."""
         if hasattr(self.batch.substance, "article"):
             return VesselKind.END_PRODUCT
         return VesselKind.INTERMEDIATE \

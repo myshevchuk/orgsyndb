@@ -46,6 +46,7 @@
 <tr><th scope="row">{% translate "Substance" %}</th><td>{% substance vessel.substance %}</td></tr>
 {% if vessel.article_number %}<tr><th scope="row">{% translate "Article no." %}</th><td><strong>{{ vessel.article_number }}</strong></td></tr>
 {% endif %}<tr><th scope="row">{% translate "Kind" %}</th><td>{{ vessel.kind_label }}</td></tr>
+{% if vessel.flask %}<tr><th scope="row">{% translate "Container" context "vessel" %}</th><td><span class="badge badge--flask">{% translate "Flask" %}</span></td></tr>{% endif %}
 <tr><th scope="row">{% translate "Amount" %}</th><td>{{ vessel.amount|in_vessel_unit:vessel }}{% if not vessel.amount %} <span class="badge badge--reversed">{% translate "used up" %}</span>{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Location" %}</th><td{% if not vessel.location %} class="muted"{% endif %}>{% if vessel.location %}{{ vessel.location.path }}{% else %}–{% endif %}</td></tr>
 {% if vessel.batch.source == "bought" %}<tr><th scope="row">{% translate "State" context "vessel" %}</th><td>{% if vessel.opened_on %}{% blocktranslate with date=vessel.opened_on %}Opened on {{ date }}{% endblocktranslate %}{% else %}{% translate "sealed" %}{% endif %}</td></tr>

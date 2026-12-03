@@ -979,6 +979,20 @@ class OtherInventoryListsLiveTests(LiveListAssertions, InventoryCase):
             exact_url=f"{VESSELS}?empty=1&sort=amount&selected={chosen}",
         )
 
+    def test_vessel_flask_filters_in_the_push_url(self) -> None:
+        self.item("CH-0012")
+        flask = self.vessel("CH-0012", amount="0", flask=True)
+        for query, filters in (
+            ("kind=flask&flask=1&empty=1", {"flask": "1", "empty": "1"}),
+            ("kind=end-product&flask=1&empty=1&sort=amount",
+             {"kind": "end-product", "flask": "1", "empty": "1",
+              "sort": "amount"}),
+        ):
+            with self.subTest(query=query):
+                response = self.client.get(f"{VESSELS}?{query}", **HTMX)
+                self.assert_push_url(
+                    response, VESSELS, {**filters, "selected": str(flask.pk)})
+
     def test_canonical_push_url_edge_cases_on_other_lists(self) -> None:
         item = self.item("CH-0012")
         vessel = self.vessel("CH-0012", source="made", location="shelf-1")
@@ -1132,8 +1146,9 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
              "q=LS", str(note.pk), False),
             (f"{BATCHES}{batch_v.batch_id}/detail/", BATCHES,
              "q=KL", str(batch_v.batch_id), False),
-            (f"{VESSELS}{batch_v.pk}/detail/", VESSELS,
-             "kind=end-product", str(batch_v.pk), False),
+            (f"{VESSELS}{bulk_v.pk}/detail/", VESSELS,
+             "kind=end-product&flask=1&empty=1&sort=amount",
+             str(bulk_v.pk), False),
         ]
         for detail_url, base_url, flt, rec_id, keep_query in endpoints:
             # The category lists name the first lot of the substance too.
