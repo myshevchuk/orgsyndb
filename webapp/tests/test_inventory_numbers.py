@@ -129,6 +129,33 @@ class EditTests(FormCase):
         self.assertEqual(again.status_code, 404)
         self.assertEqual(fresh(item).article.article_number, "CH-0021")
 
+    def test_assigning_an_article_number_requires_the_format(self) -> None:
+        item = numberless(self.kl)
+        url = number_url(item)
+        response = self.client.post(url, {"article_number": "BAD-1"})
+        self.refused(response, "article_number")
+        self.assertIn("CH-0001", page(response).text())
+        self.assertIsNone(fresh(item).article.article_number)
+
+        done = self.client.post(url, {"article_number": "CH-1"})
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(fresh(item).article.article_number, "CH-1")
+
+    def test_assignment_uses_the_configured_article_format(self) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+
+        set_setting("article_number_format", "ART-{n:03d}")
+        item = numberless(self.kl)
+        url = number_url(item)
+        refused = self.client.post(url, {"article_number": "CH-1"})
+        self.refused(refused, "article_number")
+        self.assertIn("ART-001", page(refused).text())
+        self.assertIsNone(fresh(item).article.article_number)
+
+        done = self.client.post(url, {"article_number": "ART-1"})
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(fresh(item).article.article_number, "ART-1")
+
     def test_the_item_edit_form_holds_no_number(self) -> None:
         item = numberless(self.kl)
         self.assertIsNone(field_value(page(self.client.get(
@@ -191,7 +218,7 @@ class EditTests(FormCase):
                 suggested = "CH-0002" if edited else "CH-0001"
                 assert_suggested_number(self, root, suggested,
                                         "article_number")
-                number = ("Sonder-42" if edited
+                number = ("CH-0042" if edited
                           else field_value(root, "article_number"))
                 response = self.client.post(url, {"article_number": number})
                 self.assertEqual(response.status_code, 302)

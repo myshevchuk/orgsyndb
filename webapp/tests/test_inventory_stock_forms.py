@@ -308,7 +308,7 @@ class NoteBatchTests(BatchFormCase):
         note = DeliveryNote.objects.get()
         self.assertEqual(note.lines.count(), 2)
         done = self.client.post(NEW_NOTE, self.rows(
-            (item, self.a, 1), (item, self.a, 1)))
+            (item, self.a, 1), (item, self.a, 1), number="LS-002"))
         self.refused(done, "batch_1")
         self.assertNotIn("batch_0", context_form(done).errors)
         self.assertEqual(DeliveryNote.objects.count(), 1)

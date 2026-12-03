@@ -119,7 +119,7 @@ def head_data(url: str, **over: str) -> dict[str, str]:
         data = {"date": TODAY.isoformat(), "recipient": "production",
                 "note": ""}
     else:
-        data = {"number": "", "date": TODAY.isoformat(), "recipient": "",
+        data = {"number": "LS-001", "date": TODAY.isoformat(), "recipient": "",
                 "note": ""}
     data.update(over)
     return data
@@ -315,7 +315,7 @@ class RowMarkupAndStartTests(FormCase):
                 done = self.client.post(url, sparse_rows(url, {
                     0: (first, batch1, 1),
                     2: (second, batch2, 4),
-                }))
+                }, **({"number": "LS-002"} if url == NEW_NOTE else {})))
                 self.refused(done, "count_2")
                 root = page(done)
                 self.assertEqual(row_indices(root), [0, 2])

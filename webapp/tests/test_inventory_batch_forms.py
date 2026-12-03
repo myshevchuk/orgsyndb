@@ -4,6 +4,8 @@ vessels (end-product-inventory: Inventory forms, Batches, Vessels)."""
 from datetime import date
 from decimal import Decimal
 
+from django.http import HttpResponse
+
 from inventory.models import Batch, Vessel, VesselMovement
 from tasks.models import TaskStep
 
@@ -45,6 +47,27 @@ class BatchFormCase(StepCase):
         self.assertTrue(errors, "the form shows no error")
         self.assertTrue(set(errors) & set(fields),
                         f"errors at {sorted(errors)}, not at {fields}")
+
+    def warning_confirmation(self, response: HttpResponse, number: str,
+                             example: str = "KL0001") -> str:
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(context_form(response).errors)
+        root = page(response)
+        warning = root.find(cls="lab-warning")
+        self.assertIsNotNone(warning)
+        self.assertIn(example, warning.text())
+        confirmations = root.find_all("input", name="confirm_number")
+        self.assertEqual([(field.get("type"), field.get("value"))
+                          for field in confirmations], [("hidden", number)])
+        self.assertIs(confirmations[0].closest("form"),
+                      root.find("input", name="number").closest("form"))
+        self.assertEqual(field_value(root, "number"), number)
+        return confirmations[0].get("value")
+
+    def assert_no_number_warning(self, response: HttpResponse) -> None:
+        root = page(response)
+        self.assertIsNone(root.find(cls="lab-warning"))
+        self.assertIsNone(root.find("input", name="confirm_number"))
 
 
 class NewBatchFormTests(BatchFormCase):
@@ -102,18 +125,66 @@ class NewBatchFormTests(BatchFormCase):
 
     def test_a_made_batch(self) -> None:
         done = self.client.post(NEW_BATCH, batch_data(
-            number="KL0412FA", date="2026-10-30", note="Rest"))
+            number="KL0412", date="2026-10-30", note="Rest"))
         batch = Batch.objects.get()
         self.assertRedirects(done, batch_url(batch),
                              fetch_redirect_response=False)
         self.assertEqual(
             (batch.substance.key, batch.source, batch.number, batch.date,
              batch.note, batch.task_step, batch.journal_entry),
-            ("cinnamic-acid", "made", "KL0412FA", date(2026, 10, 30),
+            ("cinnamic-acid", "made", "KL0412", date(2026, 10, 30),
              "Rest", None, None))
         self.assertFalse(batch.vessels.exists())
         self.assertEqual(batch.history.get().history_user, self.kl)
-        self.assertMessageNames(done, "KL0412FA")
+        self.assertMessageNames(done, "KL0412")
+
+    def test_an_unusual_number_saves_only_after_confirmation(self) -> None:
+        data = batch_data(number="CUSTOM-1", amount="2", unit="g",
+                          journal_entry="AE-1/9")
+        before = snapshot()
+        warning = self.client.post(NEW_BATCH, data)
+        confirmation = self.warning_confirmation(warning, "CUSTOM-1")
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(entries_named("AE-1/9"), 0)
+
+        done = self.client.post(
+            NEW_BATCH, {**data, "confirm_number": confirmation})
+        batch = Batch.objects.get(number="CUSTOM-1", source="made")
+        self.assertRedirects(done, batch_url(batch),
+                             fetch_redirect_response=False)
+        self.assertEqual(batch.vessels.count(), 1)
+
+    def test_changing_an_unusual_number_requires_new_confirmation(
+            self) -> None:
+        before = snapshot()
+        warning = self.client.post(NEW_BATCH, batch_data(number="CUSTOM-1"))
+        confirmation = self.warning_confirmation(warning, "CUSTOM-1")
+
+        changed = self.client.post(NEW_BATCH, batch_data(
+            number="CUSTOM-2", confirm_number=confirmation))
+        self.warning_confirmation(changed, "CUSTOM-2")
+        self.assertEqual(snapshot(), before)
+
+        corrected = self.client.post(NEW_BATCH, batch_data(
+            number="KL1", confirm_number=confirmation))
+        batch = Batch.objects.get(number="KL1")
+        self.assertRedirects(corrected, batch_url(batch),
+                             fetch_redirect_response=False)
+
+    def test_the_warning_uses_the_signed_in_users_format(self) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+
+        set_setting("batch_number_format", "LAB-{n:03d}")
+        set_setting("batch_number_format", "PERSONAL-{n:02d}",
+                    target_user=self.kl)
+        warning = self.client.post(NEW_BATCH, batch_data(number="LAB-001"))
+        self.warning_confirmation(warning, "LAB-001", "PERSONAL-01")
+        self.assertFalse(Batch.objects.exists())
+
+        done = self.client.post(NEW_BATCH, batch_data(number="PERSONAL-1"))
+        batch = Batch.objects.get(number="PERSONAL-1")
+        self.assertRedirects(done, batch_url(batch),
+                             fetch_redirect_response=False)
 
     def test_a_bought_batch(self) -> None:
         """Scenario: Made and bought batches (the form)."""
@@ -157,10 +228,10 @@ class NewBatchFormTests(BatchFormCase):
                  ("umol", "5", "5"), ("mg", "47,5", "47.5")]
         for index, (unit, amount, base) in enumerate(cases):
             with self.subTest(unit=unit):
+                number = f"KL{index:04d}"
                 self.client.post(NEW_BATCH, batch_data(
-                    number=f"U-{index}", unit=unit, amount=amount))
-                vessel = Batch.objects.get(number=f"U-{index}"
-                                           ).vessels.get()
+                    number=number, unit=unit, amount=amount))
+                vessel = Batch.objects.get(number=number).vessels.get()
                 self.assertEqual((vessel.unit, vessel.amount),
                                  (unit, Decimal(base)))
 
@@ -212,9 +283,12 @@ class NewBatchFormTests(BatchFormCase):
         """Scenario: Numbers unique regardless of case."""
         make_batch(self.kl, "CH-0012", number="KL0412FA")
         make_substance("acetophenone")
-        self.refused(self.client.post(NEW_BATCH, batch_data(
-            substance="acetophenone", number="kl0412fa")), "number")
-        self.assertEqual(Batch.objects.count(), 1)
+        before = snapshot()
+        response = self.client.post(NEW_BATCH, batch_data(
+            substance="acetophenone", number="kl0412fa"))
+        self.refused(response, "number")
+        self.assert_no_number_warning(response)
+        self.assertEqual(snapshot(), before)
 
     def test_a_substance_without_an_article_takes_a_batch(self) -> None:
         make_substance("acetophenone")
@@ -231,9 +305,9 @@ class NewBatchFormTests(BatchFormCase):
     def test_an_entry_that_exists_is_reused(self) -> None:
         entry = entry_of("AE-1/9")
         self.client.post(NEW_BATCH, batch_data(
-            number="AE1009FA", journal_entry="AE-1/9"))
+            number="KL1009", journal_entry="AE-1/9"))
         self.client.post(NEW_BATCH, batch_data(
-            number="AE1009FB", journal_entry="AE-1/9"))
+            number="KL1010", journal_entry="AE-1/9"))
         self.assertEqual(entries_named("AE-1/9"), 1)
         self.assertEqual(entry.batches.count(), 2)
 
@@ -299,8 +373,11 @@ class FromStepFormTests(BatchFormCase):
 
     def test_the_amount_is_required(self) -> None:
         """Scenario: A batch from a step (posting without an amount)."""
-        self.refused(self.post(self.first, amount=""), "amount")
-        self.assertEqual(Batch.objects.count(), 0)
+        before = snapshot()
+        response = self.post(self.first, number="CUSTOM-1", amount="")
+        self.refused(response, "amount")
+        self.assert_no_number_warning(response)
+        self.assertEqual(snapshot(), before)
 
     def test_the_yield_goes_into_the_flask(self) -> None:
         done = self.post(self.first, number="KL0412", amount="2", unit="g")
@@ -335,9 +412,12 @@ class FromStepFormTests(BatchFormCase):
         self.assertEqual(entries_named("AE-1/9"), 0)
 
     def test_a_substance_the_step_does_not_make_is_refused(self) -> None:
-        self.refused(self.post(self.first, substance="cinnamic-acid"),
-                     "substance")
-        self.assertEqual(Batch.objects.count(), 0)
+        before = snapshot()
+        response = self.post(
+            self.first, substance="cinnamic-acid", number="CUSTOM-1")
+        self.refused(response, "substance")
+        self.assert_no_number_warning(response)
+        self.assertEqual(snapshot(), before)
 
     def test_an_entry_makes_its_products_and_not_its_substrates(
             self) -> None:
@@ -351,25 +431,27 @@ class FromStepFormTests(BatchFormCase):
         entry = entry_of("CE-3/2")
         TaskStep.objects.filter(pk=self.first.pk).update(
             journal_entry=entry)
-        for number in ("CE3002FA", "CE3002FB"):
-            self.assertEqual(self.post(self.first, number=number
-                                       ).status_code, 302)
+        for number in ("KL3002", "KL3003"):
+            self.assertEqual(self.post(self.first, number=number).status_code,
+                             302)
         self.refused(self.post(self.first, substance="cinnamic-acid",
-                               number="CE3002FC"), "substance")
+                               number="KL3004"), "substance")
         self.assertEqual(
             sorted(entry.batches.values_list("number", flat=True)),
-            ["CE3002FA", "CE3002FB"])
+            ["KL3002", "KL3003"])
 
     def test_a_step_of_an_ended_task_is_refused(self) -> None:
         """Scenario: Not from an ended task."""
         ended = make_task(self.kl, "Aspirin", steps=1, started=past(2),
                           ended=past(1))
         step = ended.steps.get()
+        before = snapshot()
         response = self.client.post(self.url(step), batch_data(
-            substance="aspirin", step=str(step.pk), amount="2", unit="g"))
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(context_form(response).errors)
-        self.assertEqual(Batch.objects.count(), 0)
+            substance="aspirin", step=str(step.pk), amount="2", unit="g",
+            number="CUSTOM-1"))
+        self.refused(response, "step")
+        self.assert_no_number_warning(response)
+        self.assertEqual(snapshot(), before)
 
     def test_the_step_comes_from_the_query_and_the_form_alike(self) -> None:
         self.post(self.first)
@@ -446,19 +528,37 @@ class BatchEditFormTests(BatchFormCase):
     def test_changing_a_made_batch(self) -> None:
         self.client.force_login(self.ae)
         done = self.client.post(batch_url(self.made, "edit"), self.data(
-            number="KL0413", journal_entry="CE-3/5", date="2026-09-01",
+            number="AE0413", journal_entry="CE-3/5", date="2026-09-01",
             note="neu"))
         self.assertRedirects(done, batch_url(self.made),
                              fetch_redirect_response=False)
         batch = fresh(self.made)
         self.assertEqual(
             (batch.number, str(batch.journal_entry), batch.date, batch.note),
-            ("KL0413", "CE-3/5", date(2026, 9, 1), "neu"))
+            ("AE0413", "CE-3/5", date(2026, 9, 1), "neu"))
         self.assertEqual(entries_named("CE-3/5"), 1)
-        self.assertEqual(batch.number_key, "kl0413")
+        self.assertEqual(batch.number_key, "ae0413")
         self.assertEqual(batch.history.count(), 2)
         self.assertEqual(batch.history.first().history_user, self.ae)
-        self.assertMessageNames(done, "KL0413")
+        self.assertMessageNames(done, "AE0413")
+
+    def test_editing_to_an_unusual_number_requires_confirmation(self) -> None:
+        url = batch_url(self.made, "edit")
+        self.client.force_login(self.ae)
+        data = self.data(number="CUSTOM-2", note="neu")
+        before = snapshot()
+        warning = self.client.post(url, data)
+        confirmation = self.warning_confirmation(warning, "CUSTOM-2",
+                                                 "AE0001")
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(self.made.history.count(), 1)
+
+        done = self.client.post(url, {**data, "confirm_number": confirmation})
+        self.assertRedirects(done, batch_url(self.made),
+                             fetch_redirect_response=False)
+        stored = fresh(self.made)
+        self.assertEqual((stored.number, stored.note), ("CUSTOM-2", "neu"))
+        self.assertEqual(stored.history.count(), 2)
 
     def test_the_entry_may_be_cleared(self) -> None:
         self.client.post(batch_url(self.made, "edit"), self.data(
@@ -498,13 +598,19 @@ class BatchEditFormTests(BatchFormCase):
             self) -> None:
         make_batch(self.kl, "CH-0012", number="KL0500")
         before = snapshot()
-        self.refused(self.client.post(batch_url(self.made, "edit"),
-                                      self.data(number="kl0500")), "number")
+        response = self.client.post(batch_url(self.made, "edit"),
+                                    self.data(number="kl0500"))
+        self.refused(response, "number")
+        self.assert_no_number_warning(response)
         self.assertEqual(snapshot(), before)
 
     def test_a_batch_may_keep_its_number_in_another_case(self) -> None:
-        self.client.post(batch_url(self.made, "edit"), self.data(
-            number="kl0412"))
+        url = batch_url(self.made, "edit")
+        data = self.data(number="kl0412")
+        warning = self.client.post(url, data)
+        confirmation = self.warning_confirmation(warning, "kl0412")
+        done = self.client.post(url, {**data, "confirm_number": confirmation})
+        self.assertEqual(done.status_code, 302)
         batch = fresh(self.made)
         self.assertEqual((batch.number, batch.number_key),
                          ("kl0412", "kl0412"))

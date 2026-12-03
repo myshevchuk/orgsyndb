@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 from unicodedata import category
 
 from django.core.exceptions import ValidationError
@@ -18,12 +18,13 @@ INITIALS = "{initials}"
 
 @dataclass(frozen=True)
 class SettingSpec:
-    """The key, default, optional validator and description of a setting."""
+    """A setting's key, default, validator, description and scope."""
 
     key: str
     default: str
     validator: Callable[[str], None] | None = None
     description: str = ""
+    scope: Literal["global", "user"] = "global"
 
 
 def parse_number_format(template: str, *, allow_initials: bool = False,
@@ -75,36 +76,47 @@ SETTINGS: dict[str, SettingSpec] = {
     "batch_number_format": SettingSpec(
         "batch_number_format", "{initials}{n:04d}",
         partial(validate_number_format, allow_initials=True),
-        "The format for lab-made batch numbers."),
+        "The format for lab-made batch numbers.", scope="user"),
 }
 
 
-def get_setting(key: str) -> str:
-    """Return KEY's stored value or its default if missing or empty.
+def get_setting(key: str, *, user: Any = None) -> str:
+    """Return KEY's first nonempty value for USER, or its default.
 
-    Raise KeyError for an unknown key.
+    A personal override for a saved USER takes precedence for settings
+    with user scope. The lab-wide override applies to either scope.
+    Raise KeyError for an unknown KEY.
     """
     spec = SETTINGS[key]
-    value = Setting.objects.filter(key=key).values_list(
-        "value", flat=True).first()
-    return value or spec.default
+    values = Setting.objects.filter(key=key).values_list("value", flat=True)
+    if spec.scope == "user" and getattr(user, "pk", None) is not None:
+        personal = values.filter(user=user).first()
+        if personal:
+            return personal
+    return values.filter(user__isnull=True).first() or spec.default
 
 
-def set_setting(key: str, value: str, *, user: Any = None) -> Setting:
-    """Store VALUE for KEY and return the setting.
+def set_setting(key: str, value: str, *, user: Any = None,
+                target_user: Any = None) -> Setting:
+    """Store VALUE for KEY and return the lab-wide or personal setting.
 
-    Attribute the change to USER when provided. Raise KeyError for an
-    unknown key or ValidationError for an invalid value.
+    Attribute the change to USER when provided. TARGET_USER selects a
+    personal override. Raise KeyError for an unknown KEY, ValueError for
+    a personal override of a global setting, or ValidationError for an
+    invalid VALUE.
     """
     spec = SETTINGS[key]
+    if target_user is not None and spec.scope != "user":
+        raise ValueError(f"{key} is a global setting.")
     if spec.validator is not None:
         spec.validator(value)
 
     with transaction.atomic():
-        settings = Setting.objects.select_for_update().filter(key=key)
+        settings = Setting.objects.select_for_update().filter(
+            key=key, user=target_user)
         setting = settings.first()
         if setting is None:
-            setting = Setting(key=key, value=value)
+            setting = Setting(key=key, user=target_user, value=value)
             if user is not None:
                 setting._history_user = user
             try:

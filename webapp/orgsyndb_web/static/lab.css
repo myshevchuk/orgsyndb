@@ -500,7 +500,8 @@
 .lab-required { color: var(--link); }
 fieldset.lab-field { min-width: 0; padding: 0; border: 0; }
 fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
-.lab-error-summary {
+.lab-error-summary,
+.lab-warning {
   margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
   color: var(--banner-fg);
@@ -513,6 +514,7 @@ fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-we
 .lab-error-summary p { margin: 0 0 var(--space-1); font-weight: 600; }
 .lab-error-summary ul { margin: 0; padding-left: var(--space-4); }
 .lab-error-summary a { color: inherit; font-weight: 600; }
+.lab-warning p { margin: 0; }
 .lab-discard {
   margin: var(--space-3) 0 0;
   padding: var(--space-2) var(--space-3);

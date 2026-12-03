@@ -751,10 +751,10 @@ class OpenDeliveryItemPageTests(PageCase):
         make_recipient("weber-schulz", "AK Weber-Schulz")
         movement = self.open_delivery(item, 2, date(2026, 10, 28),
                                       recipient=weber)
-        note = self.collect([movement], date(2026, 10, 30), number="LS-W")
+        note = self.collect([movement], date(2026, 10, 30), number="LS-001")
         self.client.force_login(self.kl)
         self.client.post(note_url(note, "edit"), {
-            "number": "LS-W", "recipient": "weber-schulz", "note": ""})
+            "number": "LS-001", "recipient": "weber-schulz", "note": ""})
         (row,) = [row for kind, row in ledger(self.show(item_url(item)))
                   if kind == "delivery"]
         self.assertIn("AK Weber-Schulz", row.text())

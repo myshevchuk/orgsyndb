@@ -44,6 +44,13 @@ msgstr "Der Bestand hat sich während der Buchung geändert; bitte die Anzahlen 
 msgid "The count must be above zero."
 msgstr "Die Anzahl muss größer als null sein."
 
+msgid "Enter a number in the configured format."
+msgstr "Bitte eine Nummer im eingestellten Format eingeben."
+
+#, python-format
+msgid "Enter a number in the expected format (e.g. %(example)s)."
+msgstr "Bitte eine Nummer im erwarteten Format eingeben (z. B. %(example)s)."
+
 msgid "Another delivery note has this number."
 msgstr "Ein anderer Lieferschein hat diese Nummer."
 
@@ -748,6 +755,10 @@ msgstr "Die Entnahme ist bereits storniert."
 #, python-format
 msgid "Batch %(batch)s has this number."
 msgstr "Die Charge %(batch)s hat diese Nummer."
+
+#, python-format
+msgid "The batch number does not match the expected format (e.g. %(example)s). Save again to confirm."
+msgstr "Die Chargennummer entspricht nicht dem erwarteten Format (z. B. %(example)s). Zum Bestätigen erneut speichern."
 
 msgid "The vessel is used up."
 msgstr "Das Gefäß ist aufgebraucht."

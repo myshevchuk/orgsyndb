@@ -10,6 +10,56 @@ from .inventory_support import TODAY, InventoryCase
 
 class NumberFormatTests(TestCase):
 
+    def test_strict_matching_accepts_any_width_of_ascii_digits(self) -> None:
+        from inventory.numbering import matches_number_format
+
+        for value in ("LS-001", "LS-1", "LS-12345"):
+            with self.subTest(value=value):
+                self.assertTrue(matches_number_format("LS-{n:03d}", value))
+        for value in ("ls-001", "LS-", "LS-2026-001", "LS-１２",
+                      "LS-١", "LS-1١"):
+            with self.subTest(value=value):
+                self.assertFalse(matches_number_format("LS-{n:03d}", value))
+
+    def test_strict_matching_requires_the_exact_suffix(self) -> None:
+        from inventory.numbering import matches_number_format
+
+        template = "Lab-{n}-A"
+        self.assertTrue(matches_number_format(template, "Lab-1-A"))
+        for value in ("lab-1-A", "Lab-1-a", "Lab-1", "Lab--A",
+                      "Lab-1-A-extra"):
+            with self.subTest(value=value):
+                self.assertFalse(matches_number_format(template, value))
+
+    def test_strict_matching_uses_trimmed_initials_when_allowed(self) -> None:
+        from inventory.numbering import matches_number_format
+
+        template = "B-{n:04d}-{initials}"
+        self.assertTrue(matches_number_format(
+            template, "B-1-KL", initials=" KL ", allow_initials=True))
+        self.assertFalse(matches_number_format(
+            template, "B-1-kl", initials="KL", allow_initials=True))
+        self.assertFalse(matches_number_format(
+            template, "B-1-", initials="  ", allow_initials=True))
+        self.assertFalse(matches_number_format(
+            template, "B-1-KL", initials="KL"))
+        self.assertFalse(matches_number_format("B-without-counter", "B-1"))
+
+    def test_format_examples_use_the_first_number(self) -> None:
+        from inventory.numbering import format_example
+
+        for template, example in (("CH-{n:04d}", "CH-0001"),
+                                  ("LS-{n:03d}", "LS-001"),
+                                  ("B-{n}-A", "B-1-A")):
+            with self.subTest(template=template):
+                self.assertEqual(format_example(template), example)
+        template = "{initials}{n:04d}"
+        self.assertEqual(format_example(
+            template, initials=" KL ", allow_initials=True), "KL0001")
+        self.assertIsNone(format_example(template, allow_initials=True))
+        self.assertIsNone(format_example(template, initials="KL"))
+        self.assertIsNone(format_example("B-without-counter"))
+
     def test_the_first_number_when_none_match(self) -> None:
         from inventory.numbering import next_in_format
 
@@ -107,6 +157,18 @@ class NumberSuggestionTests(InventoryCase):
         self.batch(number="AE0900")
         self.batch(source="bought", supplier_batch="KL9999")
         self.assertEqual(next_batch_number(self.kl), "KL0413")
+
+    def test_batch_numbers_follow_the_personal_format_when_set(self) -> None:
+        from inventory.numbering import next_batch_number
+        from orgsyndb_web.lab_settings import set_setting
+
+        set_setting("batch_number_format", "LAB-{n:04d}")
+        set_setting("batch_number_format", "{initials}-{n:03d}",
+                    target_user=self.kl)
+        self.batch(number="KL-012")
+        self.batch(number="LAB-0042")
+        self.assertEqual(next_batch_number(self.kl), "KL-013")
+        self.assertEqual(next_batch_number(self.ae), "LAB-0043")
 
     def test_a_batch_number_without_initials_depends_on_the_format(
             self) -> None:

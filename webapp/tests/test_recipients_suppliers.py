@@ -293,7 +293,7 @@ class RegistryPageAndFormTests(FormCase):
         note = self.collect([collected], TODAY, recipient=weber)
         self.client.force_login(self.kl)
         self.client.post(note_url(note, "edit"), {
-            "number": "", "recipient": "alpha", "note": ""})
+            "number": "LS-001", "recipient": "alpha", "note": ""})
         _, updated_rows = table(page(self.client.get(term_url(RECIPIENTS))))
         self.assertEqual(
             {r["Schlüssel"].text(): r["Verwendet"].text()
@@ -879,9 +879,9 @@ class ListAndHistoryDisplayTests(FormCase):
         prod = make_recipient("production", "Production",
                               label_de="Produktion")
         item = self.item("CH-0012", quantity=5)
-        note = self.deliver(item, 1, recipient=weber)
+        note = self.deliver(item, 1, recipient=weber, number="LS-001")
         self.client.post(note_url(note, "edit"), {
-            "number": "", "recipient": "production", "note": ""})
+            "number": "LS-001", "recipient": "production", "note": ""})
         weber.label_de = "AK Weber (alt)"
         weber.save()
 

@@ -430,6 +430,38 @@ class NewBatchSubdialogTests(FormCase):
         self.assertIsNone(page(self.client.get(LIST)).find(
             "ul", cls="lab-messages"))
 
+    def test_an_unusual_number_can_be_confirmed_in_the_subdialog(self) -> None:
+        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        data = batch_data(number="CUSTOM-1")
+        before = snapshot()
+        first = self.client.post(url, data, **self.headers)
+        self.assertEqual(first.status_code, 200)
+        root = page(first)
+        self.assertIsNone(root.find("html"))
+        form = root.find("form")
+        self.assertIsNotNone(form)
+        self.assertEqual(form.get("hx-target"), "#lab-subdialog-body")
+        warning = form.find(cls="lab-warning")
+        self.assertIsNotNone(warning)
+        self.assertIn("KL0001", warning.text())
+        confirmations = root.find_all("input", name="confirm_number")
+        self.assertEqual([(field.get("type"), field.get("value"))
+                          for field in confirmations],
+                         [("hidden", "CUSTOM-1")])
+        self.assertIn(confirmations[0], form.find_all("input"))
+        for header in ("HX-Trigger", "HX-Trigger-After-Swap",
+                       "HX-Trigger-After-Settle"):
+            self.assertNotIn("lab-saved", first.get(header, ""))
+        self.assertEqual(snapshot(), before)
+
+        data["confirm_number"] = confirmations[0].get("value")
+        second = self.client.post(url, data, **self.headers)
+        self.assertEqual(second.status_code, 204)
+        self.assertEqual(second.content, b"")
+        batch = Batch.objects.get(number="CUSTOM-1", source="made")
+        detail = json.loads(second["HX-Trigger"])["lab-saved"]
+        self.assertEqual(detail["batch"], batch.pk)
+
 
 class SavedInTheDialogTests(DialogCase):
 

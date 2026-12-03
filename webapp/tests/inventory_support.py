@@ -579,7 +579,7 @@ def note_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
     ``(item, count, batch)`` in its first rows and the other rows empty.
     A line without a batch names the batch ``delivery_line`` chooses,
     after it has moved the containers the line needs into its share."""
-    data = {"number": "", "date": TODAY.isoformat(), "recipient": "",
+    data = {"number": "LS-001", "date": TODAY.isoformat(), "recipient": "",
             "note": ""}
     for index in range(10):
         data[f"item_{index}"] = ""
@@ -637,7 +637,7 @@ def collect_data(deliveries: Any, **over: Any) -> dict[str, Any]:
     """The collection form with the delivery movements ``deliveries``
     checked. It has no field for the recipient, which the address
     names (see ``collect_url``)."""
-    data = {"number": "", "date": TODAY.isoformat(), "note": "",
+    data = {"number": "LS-001", "date": TODAY.isoformat(), "note": "",
             "delivery": [str(each.pk) for each in deliveries]}
     data.update(over)
     return data

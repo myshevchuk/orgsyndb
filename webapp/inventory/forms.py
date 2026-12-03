@@ -19,13 +19,15 @@ from django.utils.formats import date_format, localize_input, number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
-from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED,
+from inventory.bookings import (NOTE_NUMBER_TAKEN, OPEN, RECIPIENT_REQUIRED,
                                 open_deliveries)
 from inventory.figures import to_base
 from inventory.models import (FACTOR, ArticleCategory, Batch, BatchStock,
                               DeliveryNote, Item, Movement, Recipient, Source,
                               StoragePlace, Supplier, Unit, Vessel)
+from inventory.numbering import format_example, matches_number_format
 from journal.entries import entry_for, named
+from orgsyndb_web.lab_settings import get_setting
 from registry.forms import SubstanceKeyField, decimal_field
 from tasks.models import TaskStep
 from vocabulary.forms import TermChoiceField, TermRecordField, searchable
@@ -86,6 +88,26 @@ def not_in_future(day: Any) -> None:
     """Refuse a DAY after today."""
     if day and day > timezone.localdate():
         raise forms.ValidationError(_("The date may not lie in the future."))
+
+
+def _validate_number_format(number: str, setting: str) -> None:
+    """Raise ValidationError if NUMBER fails the format named by SETTING."""
+    template = get_setting(setting)
+    if matches_number_format(template, number):
+        return
+    example = format_example(template)
+    if example is None:
+        raise ValidationError(_("Enter a number in the configured format."))
+    raise ValidationError(
+        _("Enter a number in the expected format (e.g. %(example)s)."),
+        params={"example": example})
+
+
+def _validate_note_number(number: str, own: int | None = None) -> None:
+    """Refuse NUMBER if it mismatches the format or belongs to another note."""
+    _validate_number_format(number, "delivery_note_number_format")
+    if DeliveryNote.objects.filter(number=number).exclude(pk=own).exists():
+        raise ValidationError(NOTE_NUMBER_TAKEN)
 
 
 @dataclass(frozen=True)
@@ -204,6 +226,13 @@ class ItemForm(forms.ModelForm):
                    "note"]
     unit_pairs = {"size": "unit"}
 
+    def clean_article_number(self) -> str:
+        """Return the number or raise ValidationError for a format mismatch."""
+        number = self.cleaned_data["article_number"]
+        if number:
+            _validate_number_format(number, "article_number_format")
+        return number
+
     def clean_size(self) -> Decimal:
         """Return the size; refuse one of zero or less."""
         size = self.cleaned_data["size"]
@@ -302,6 +331,12 @@ class ArticleNumberForm(forms.Form):
         super().__init__(*args, **kwargs)
         mark_suggested(self, "article_number", suggestion)
 
+    def clean_article_number(self) -> str:
+        """Return the number or raise ValidationError for a format mismatch."""
+        number = self.cleaned_data["article_number"]
+        _validate_number_format(number, "article_number_format")
+        return number
+
 
 class ItemChoiceField(forms.ModelChoiceField):
     """A choice among the items of ``end-products``, each shown as its
@@ -335,8 +370,7 @@ class DeliveryForm(forms.Form):
 class NoteFields(DeliveryForm):
     """The shared fields of a new delivery note."""
 
-    number = forms.CharField(label=_("Number"), max_length=30,
-                             required=False)
+    number = forms.CharField(label=_("Number"), max_length=30)
     recipient = TermRecordField(Recipient, label=_("Recipient"))
     field_order = ("number", "date", "recipient", "note")
 
@@ -346,10 +380,9 @@ class NoteFields(DeliveryForm):
         mark_suggested(self, "number", suggestion)
 
     def clean_number(self) -> str:
-        """Return the number stripped and refuse a number in use."""
-        number = self.cleaned_data["number"].strip()
-        if number and DeliveryNote.objects.filter(number=number).exists():
-            raise forms.ValidationError(NOTE_NUMBER_TAKEN)
+        """Return the number and refuse a format mismatch or number in use."""
+        number = self.cleaned_data["number"]
+        _validate_note_number(number)
         return number
 
 
@@ -590,8 +623,9 @@ class CollectForm(NoteFields):
 
 class NoteEditForm(MetadataForm):
     """The fields of a delivery note that may change: its number,
-    recipient and note. An empty number is none."""
+    recipient and note. The number is required."""
 
+    number = forms.CharField(label=_("Number"), max_length=30)
     recipient = TermRecordField(Recipient, label=_("Recipient"))
 
     class Meta:
@@ -604,9 +638,11 @@ class NoteEditForm(MetadataForm):
         if self.instance.recipient_id is not None:
             self.initial["recipient"] = self.instance.recipient.key
 
-    def clean_number(self) -> str | None:
-        """Return the number stripped, or None for an empty one."""
-        return (self.cleaned_data.get("number") or "").strip() or None
+    def clean_number(self) -> str:
+        """Return the number and refuse a mismatch or another note's number."""
+        number = self.cleaned_data["number"]
+        _validate_note_number(number, self.instance.pk)
+        return number
 
 
 class ReversalForm(forms.Form):
@@ -763,7 +799,45 @@ def number_holder(number: str, own: int | None = None) -> Batch | None:
     ).exclude(pk=own).first() if number else None
 
 
-class BatchForm(forms.Form):
+class BatchNumberConfirmation(BaseForm):
+    """Require confirmation of a made batch number outside USER's format."""
+
+    def __init__(self, *args: Any, user: Any = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.number_warning = ""
+        self.confirm_number_value = ""
+
+    def is_valid(self) -> bool:
+        """Require a valid submission and confirmation of any warning."""
+        self.number_warning = ""
+        self.confirm_number_value = ""
+        if not super().is_valid():
+            return False
+        number = self.cleaned_data.get("number")
+        source = self.cleaned_data.get("source", Source.MADE)
+        if not number or source != Source.MADE:
+            return True
+        if number == (self.data.get("confirm_number") or "").strip():
+            return True
+        template = get_setting("batch_number_format", user=self.user)
+        initials = getattr(self.user, "initials", "")
+        if matches_number_format(template, number, initials=initials,
+                                 allow_initials=True):
+            return True
+        example = format_example(template, initials=initials,
+                                 allow_initials=True)
+        if example is None:
+            return True
+        self.number_warning = _(
+            "The batch number does not match the expected format "
+            "(e.g. %(example)s). Save again to confirm."
+        ) % {"example": example}
+        self.confirm_number_value = number
+        return False
+
+
+class BatchForm(BatchNumberConfirmation, forms.Form):
     """A new batch of a substance named by its key, made in the lab
     unless the source chosen says bought.
 
@@ -827,20 +901,65 @@ class BatchForm(forms.Form):
         return self.cleaned_data.get("source") or Source.MADE
 
     def clean(self) -> dict[str, Any]:
-        """Refuse an amount without its unit, and for a batch made by a
-        step an amount that is missing."""
+        """Check booking prerequisites before offering number confirmation."""
         cleaned = super().clean()
-        amount = cleaned.get("amount")
-        if amount is not None and not cleaned.get("unit") \
-                and "unit" not in self.errors:
-            self.add_error("unit", _("Choose the unit of the amount."))
-        if self.step is not None and amount is None \
-                and "amount" not in self.errors:
-            self.add_error("amount", _("Enter the yield."))
+        if cleaned.get("source") == Source.MADE:
+            number = cleaned.get("number")
+            if number == "":
+                self.add_error("number", _("A made batch needs a number."))
+            if number and (holder := number_holder(number)) is not None:
+                self.add_error("number", ValidationError(
+                    _("Batch %(batch)s has this number."),
+                    params={"batch": holder}))
+            for name in ("supplier", "supplier_article_number",
+                         "supplier_batch"):
+                if cleaned.get(name):
+                    self.add_error(name, _("A made batch has none."))
+        if self.step is not None:
+            self._check_step(self.step, cleaned)
+        self._check_amount(cleaned.get("amount"), cleaned.get("unit"))
         return cleaned
 
+    def _check_step(self, step: TaskStep, data: dict[str, Any]) -> None:
+        """Require an open task and a made batch of a product of STEP."""
+        if data.get("source") == Source.BOUGHT:
+            self.add_error("source", _(
+                "A batch made by a task step is made in the lab."))
+        substance = data.get("substance")
+        if substance is not None and substance not in step.products():
+            self.add_error("substance", ValidationError(
+                _("Step %(position)s of task %(number)s does not make "
+                  "%(substance)s."), params={
+                    "position": step.position, "number": step.task.number,
+                    "substance": substance.key}))
+        if step.task.state not in OPEN:
+            self.add_error("step", ValidationError(
+                _("Task %(number)s is neither planned nor running."),
+                params={"number": step.task.number}))
 
-class BatchEditForm(forms.ModelForm):
+    def _check_amount(self, amount: Decimal | None, unit: str | None) -> None:
+        """Check the opening amount and require a positive yield for a step."""
+        if amount is None:
+            if self.step is not None and "amount" not in self.errors:
+                self.add_error("amount", _("Enter the yield."))
+            return
+        if not unit:
+            if "unit" not in self.errors:
+                self.add_error("unit", _("Choose the unit of the amount."))
+            return
+        base = to_base(amount, unit)
+        if self.step is not None and base <= 0:
+            self.add_error("amount", _("The yield must be above zero."))
+        elif base < 0:
+            self.add_error("amount", _("The amount may not be negative."))
+        else:
+            try:
+                Vessel._meta.get_field("amount").clean(base, None)
+            except ValidationError as error:
+                self.add_error("amount", error)
+
+
+class BatchEditForm(BatchNumberConfirmation, forms.ModelForm):
     """The fields of a batch that may change: for a made batch its
     number, journal entry and yield, for a bought one the supplier, the
     supplier's article number and the supplier's batch, and for both the

@@ -1,7 +1,13 @@
 """Tests of the lab's application settings and numbering formats."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from typing import Any
+
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.db import IntegrityError, connection, connections, transaction
+from django.db.models.signals import pre_save
+from django.test import TestCase, TransactionTestCase
 
 from . import make_user
 
@@ -51,6 +57,76 @@ class LabSettingsTests(TestCase):
         key = "article_number_format"
         Setting.objects.create(key=key, value="")
         self.assertEqual(get_setting(key), "CH-{n:04d}")
+
+    def test_batch_format_uses_personal_then_global_then_default(
+            self) -> None:
+        from orgsyndb_web.lab_settings import get_setting, set_setting
+        from orgsyndb_web.models import Setting
+
+        key = "batch_number_format"
+        kl = make_user("kl", "KL")
+        ae = make_user("ae", "AE")
+        default = "{initials}{n:04d}"
+        self.assertEqual(get_setting(key, user=kl), default)
+        personal = set_setting(key, "KL-{n:03d}", target_user=kl)
+        self.assertEqual(get_setting(key, user=kl), "KL-{n:03d}")
+        self.assertEqual(get_setting(key, user=ae), default)
+
+        global_setting = set_setting(key, "LAB-{n:04d}")
+        self.assertEqual(get_setting(key, user=kl), "KL-{n:03d}")
+        self.assertEqual(get_setting(key, user=ae), "LAB-{n:04d}")
+        self.assertEqual(get_setting(key), "LAB-{n:04d}")
+
+        Setting.objects.filter(pk=personal.pk).update(value="")
+        self.assertEqual(get_setting(key, user=kl), "LAB-{n:04d}")
+        Setting.objects.filter(pk=global_setting.pk).update(value="")
+        self.assertEqual(get_setting(key, user=kl), default)
+
+    def test_global_settings_refuse_personal_overrides(self) -> None:
+        from orgsyndb_web.lab_settings import get_setting, set_setting
+        from orgsyndb_web.models import Setting
+
+        kl = make_user("kl", "KL")
+        for key in ("article_number_format", "delivery_note_number_format"):
+            with self.subTest(key=key):
+                global_setting = set_setting(key, "LAB-{n:04d}")
+                with self.assertRaises(ValueError):
+                    set_setting(key, "KL-{n:03d}", target_user=kl)
+                self.assertEqual(list(Setting.objects.filter(key=key)),
+                                 [global_setting])
+                self.assertEqual(get_setting(key, user=kl), "LAB-{n:04d}")
+
+    def test_setting_keys_are_unique_within_each_scope(self) -> None:
+        from orgsyndb_web.models import Setting
+
+        key = "batch_number_format"
+        kl = make_user("kl", "KL")
+        ae = make_user("ae", "AE")
+        for user in (None, kl, ae):
+            with self.subTest(user=user):
+                Setting.objects.create(key=key, user=user, value="B-{n}")
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Setting.objects.create(key=key, user=user, value="C-{n}")
+        for user in (None, kl):
+            Setting.objects.create(key="another_setting", user=user,
+                                   value="A-{n}")
+        self.assertEqual(Setting.objects.filter(key=key).count(), 3)
+
+    def test_personal_setting_history_names_the_editor(self) -> None:
+        from orgsyndb_web.lab_settings import get_setting, set_setting
+
+        key = "batch_number_format"
+        kl = make_user("kl", "KL")
+        ae = make_user("ae", "AE")
+        personal = set_setting(key, "KL-{n}", user=kl, target_user=kl)
+        updated = set_setting(key, "B-{n}", user=ae, target_user=kl)
+        self.assertEqual(updated.pk, personal.pk)
+        self.assertEqual(updated.user, kl)
+        self.assertEqual(get_setting(key, user=kl), "B-{n}")
+        self.assertCountEqual(
+            updated.history.values_list("history_type", "value", "user_id",
+                                        "history_user_id"),
+            [("+", "KL-{n}", kl.pk, kl.pk), ("~", "B-{n}", kl.pk, ae.pk)])
 
     def test_unknown_keys_are_refused(self) -> None:
         from orgsyndb_web.lab_settings import get_setting, set_setting
@@ -107,3 +183,55 @@ class LabSettingsTests(TestCase):
         template = "A" * 20 + "{n:010d}"
         set_setting(key, template)
         self.assertEqual(get_setting(key), template)
+
+
+class ConcurrentSettingsTests(TransactionTestCase):
+
+    def assert_concurrent_first_writes(self, *, personal: bool) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+        from orgsyndb_web.models import Setting
+
+        if connection.vendor != "postgresql":
+            self.skipTest("Concurrent first writes require PostgreSQL")
+        key = "batch_number_format"
+        kl = make_user("kl", "KL")
+        ae = make_user("ae", "AE")
+        target = kl if personal else None
+        # Both writers must reach the insert before either creates the row.
+        before_insert = Barrier(2, timeout=10)
+
+        def wait_before_insert(sender: type[Setting], instance: Setting,
+                               **kwargs: Any) -> None:
+            if instance._state.adding and instance.key == key:
+                before_insert.wait()
+
+        def write(value: str, user: Any) -> int:
+            try:
+                return set_setting(key, value, user=user,
+                                   target_user=target).pk
+            finally:
+                connections.close_all()
+
+        pre_save.connect(wait_before_insert, sender=Setting)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(write, "FIRST-{n}", kl)
+                second = pool.submit(write, "SECOND-{n}", ae)
+                ids = [first.result(timeout=15), second.result(timeout=15)]
+        finally:
+            pre_save.disconnect(wait_before_insert, sender=Setting)
+
+        stored = Setting.objects.get(key=key)
+        self.assertEqual(ids, [stored.pk, stored.pk])
+        self.assertEqual(stored.user, target)
+        self.assertCountEqual(
+            stored.history.values_list("value", "history_user_id"),
+            [("FIRST-{n}", kl.pk), ("SECOND-{n}", ae.pk)])
+        self.assertEqual(stored.history.get(history_type="~").value,
+                         stored.value)
+
+    def test_concurrent_first_global_writes_keep_one_row(self) -> None:
+        self.assert_concurrent_first_writes(personal=False)
+
+    def test_concurrent_first_personal_writes_keep_one_row(self) -> None:
+        self.assert_concurrent_first_writes(personal=True)

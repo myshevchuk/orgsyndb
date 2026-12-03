@@ -4,7 +4,7 @@ and Inventory forms)."""
 
 import re
 
-from inventory.models import Item
+from inventory.models import DeliveryNote, Item
 
 from . import field_value, make_place, make_user, page, table
 from .inventory_support import (DELIVERIES, LIST, NEW_ITEM, NEW_NOTE,
@@ -176,7 +176,11 @@ class TickingTests(FormCase):
     def test_the_selection_books_as_one_note(self) -> None:
         a = self.item("CH-0012", quantity=5)
         b = self.item("CH-0010", quantity=5)
-        self.client.post(NEW_NOTE, note_data((a, 1), (b, 2)))
+        done = self.client.post(NEW_NOTE, note_data((a, 1), (b, 2)))
+        note = DeliveryNote.objects.get(number="LS-001")
+        self.assertRedirects(done, note_url(note),
+                             fetch_redirect_response=False)
+        self.assertEqual(note.lines.count(), 2)
         self.assertEqual((fresh(a).quantity, fresh(b).quantity), (4, 3))
 
     def test_rows_name_the_location(self) -> None:

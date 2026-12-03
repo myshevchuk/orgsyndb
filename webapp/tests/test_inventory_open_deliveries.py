@@ -1573,17 +1573,37 @@ class CollectFormTests(CollectFormCase):
 
     def test_the_message_names_a_number(self) -> None:
         done = self.client.post(collect_url(), collect_data(
-            [self.d1], date="2026-10-30", number="LS-2026-117"))
-        self.assertMessageNames(done, "LS-2026-117")
+            [self.d1], date="2026-10-30", number="LS-117"))
+        self.assertMessageNames(done, "LS-117")
         self.assertRedirects(done, note_url(DeliveryNote.objects.get()),
                              fetch_redirect_response=False)
+
+    def test_collection_requires_a_number_matching_the_format(self) -> None:
+        before = snapshot()
+        data = collect_data([self.d1], date="2026-10-30")
+        for number in ("", "ls-001"):
+            with self.subTest(number=number), transaction.atomic():
+                response = self.client.post(
+                    collect_url(), {**data, "number": number})
+                self.refused(response, "number")
+                if number:
+                    self.assertIn("LS-001", page(response).text())
+                self.assertEqual(snapshot(), before)
+                self.assertEqual(still_open(), [self.d1, self.d2, self.d3])
+
+        done = self.client.post(collect_url(), {**data, "number": "LS-2"})
+        note = DeliveryNote.objects.get()
+        self.assertRedirects(done, note_url(note),
+                             fetch_redirect_response=False)
+        self.assertEqual(note.number, "LS-2")
+        self.assertEqual(fresh(self.d1).delivery_note, note)
 
     def test_a_delivery_left_for_the_next_note(self) -> None:
         """Scenario: A delivery left for the next note."""
         done = self.client.post(collect_url(), collect_data(
-            [self.d1, self.d3], date="2026-10-30", number=""))
+            [self.d1, self.d3], date="2026-10-30", number="LS-2"))
         note = DeliveryNote.objects.get()
-        self.assertIsNone(note.number)
+        self.assertEqual(note.number, "LS-2")
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
         self.assertEqual(
@@ -1601,7 +1621,7 @@ class CollectFormTests(CollectFormCase):
         self.assertEqual(len(still_open()), 3)
 
     def test_the_refused_fields(self) -> None:
-        self.deliver(self.first, 1, number="LS-TAKEN")
+        self.deliver(self.first, 1, number="LS-999")
         before = snapshot()
         held = stock_snapshot()
         every = [self.d1, self.d2, self.d3]
@@ -1612,7 +1632,7 @@ class CollectFormTests(CollectFormCase):
              "date"),
             ("no date", collect_data(every, date=""), "date"),
             ("a taken number", collect_data(
-                every, date="2026-10-30", number="LS-TAKEN"), "number"),
+                every, date="2026-10-30", number="LS-999"), "number"),
             ("a long number", collect_data(
                 every, date="2026-10-30", number="n" * 31), "number"),
             ("an unknown delivery", collect_data(
@@ -1649,7 +1669,7 @@ class CollectFormTests(CollectFormCase):
         data = collect_data([self.d1], date="2026-10-30")
         first = self.client.post(collect_url(), data)
         self.assertEqual(first.status_code, 302)
-        second = self.client.post(collect_url(), data)
+        second = self.client.post(collect_url(), {**data, "number": "LS-2"})
         self.refused(second)
         self.assertEqual(DeliveryNote.objects.count(), 1)
 
@@ -1657,7 +1677,7 @@ class CollectFormTests(CollectFormCase):
         data = collect_data([self.d1, self.d2], date="2026-10-30")
         first = self.client.post(collect_url(), data)
         self.assertEqual(first.status_code, 302)
-        second = self.client.post(collect_url(), data)
+        second = self.client.post(collect_url(), {**data, "number": "LS-2"})
         self.refused(second)
         self.assertEqual(DeliveryNote.objects.count(), 1)
 
@@ -1769,7 +1789,8 @@ class CollectFormRecipientTests(CollectFormCase):
             self.client.get(collect_url("weber")).status_code, 200)
         first = self.client.post(collect_url("weber"), data)
         self.assertEqual(first.status_code, 302)
-        second = self.client.post(collect_url("weber"), data)
+        second = self.client.post(
+            collect_url("weber"), {**data, "number": "LS-2"})
         self.refused(second)
         self.assertEqual(DeliveryNote.objects.count(), 1)
 

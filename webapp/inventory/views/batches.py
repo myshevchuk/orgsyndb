@@ -274,7 +274,7 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     return form_page(
         request, BatchForm(request.POST if posted else None, initial=initial,
                            step=step, auto_id=dialog_auto_id(request),
-                           suggestion=suggestion), book,
+                           suggestion=suggestion, user=request.user), book,
         {"title": title, "cancel": return_to or BATCHES, "width": "wide"})
 
 
@@ -297,7 +297,8 @@ def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Batch %(batch)s saved.")
                      % {"batch": form.instance}, batch_url(batch), batch)
 
-    form = BatchEditForm(request.POST or None, instance=batch)
+    form = BatchEditForm(request.POST or None, instance=batch,
+                         user=request.user)
     return form_page(request, form, book,
                      {"title": _("Edit"), "context_line": str(batch),
                       "width": "wide", "cancel": batch_url(batch)})

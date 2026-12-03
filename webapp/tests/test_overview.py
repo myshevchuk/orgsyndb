@@ -212,7 +212,7 @@ class FigureTests(OverviewCase):
         note = self.collect([delivery], date(2026, 10, 2))
         self.client.force_login(self.kl)
         self.client.post(f"/lab/inventory/deliveries/{note.pk}/edit/", {
-            "number": "", "recipient": "weber-schulz", "note": ""})
+            "number": "LS-001", "recipient": "weber-schulz", "note": ""})
         self.assertEqual(DeliveryNote.objects.get().recipient,
                          weber_schulz)
         self.client.logout()

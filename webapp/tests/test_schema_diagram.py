@@ -820,8 +820,13 @@ class PageTests(unittest.TestCase):
                     ("collection_import", "pushed_by_id"),
                     ("accounts_accesstoken", "user_id"),
                     ("journal_notebook", "user_id"),
+                    ("orgsyndb_web_setting", "user_id"),
                     (sd.HISTORY, "history_user_id")]))
         self.assertTrue(all(e["class"] == "kind-user" for e in to_people))
+        setting = self.edge("orgsyndb_web_setting", "user_id")
+        self.assertEqual(setting["target-column"], "id")
+        self.assertEqual(setting["ends"], "many zero_one")
+        self.assertIn(">cascade<", setting["body"])
         self.assertIn(">set null<",
                       self.edge(sd.HISTORY, "history_user_id")["body"])
 

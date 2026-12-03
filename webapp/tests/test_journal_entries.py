@@ -139,7 +139,7 @@ class BatchEntryTests(JournalCase):
     def record(self, number: str, entry: str):
         from .inventory_support import NEW_BATCH, batch_data
         return self.client.post(NEW_BATCH, batch_data(
-            number=number, journal_entry=entry))
+            number=number, journal_entry=entry, confirm_number=number))
 
     def test_a_batch_creates_the_entry_it_names(self) -> None:
         from inventory.models import Batch

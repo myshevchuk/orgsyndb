@@ -302,7 +302,7 @@ class FormDialogTests(FormCase):
     def test_new_item_with_a_new_article_selects_only_the_item(self) -> None:
         response = self.client.post(
             NEW_ITEM, item_data(substance="new-compound-7",
-                                article_number="NV-0099"), **HTMX)
+                                article_number="CH-0099"), **HTMX)
         items = list(Item.objects.filter(article__substance__key=
                                         "new-compound-7"))
         self.assertEqual(len(items), 1)
@@ -541,7 +541,7 @@ class FormDialogTests(FormCase):
             (note_url(self.note, "edit"),
              {"number": self.note.number, "recipient": "", "note": "Neu"}),
             (note_url(self.note, "reverse"), {"note": "Doppelt erfasst"}),
-            (collect_url(), collect_data([self.open_movement])),
+            (collect_url(), collect_data([self.open_movement], number="LS-2")),
         )
         for url, data in edits:
             with self.subTest(url=url):
@@ -549,7 +549,8 @@ class FormDialogTests(FormCase):
         note = fresh(self.note)
         self.assertEqual(note.note, "Neu")
         self.assertTrue(note.reversed)
-        self.assertIsNotNone(fresh(self.open_movement).delivery_note_id)
+        self.assertEqual(fresh(self.open_movement).delivery_note.number,
+                         "LS-2")
 
     def test_batch_from_a_step_batch_edit_and_new_vessel_answer_204(
             self) -> None:

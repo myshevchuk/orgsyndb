@@ -447,7 +447,7 @@ class CountedDeliveriesTests(InventoryCase):
         note = self.collect([delivery], date(2026, 10, 30))
         self.client.force_login(self.kl)
         done = self.client.post(note_url(note, "edit"), {
-            "number": "", "recipient": "weber-schulz", "note": ""})
+            "number": "LS-001", "recipient": "weber-schulz", "note": ""})
         self.assertEqual(done.status_code, 302)
         (found,) = counted_deliveries(item)
         self.assertEqual(found.recipient, weber_schulz)
