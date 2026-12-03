@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
@@ -22,7 +23,7 @@ from inventory.models import (Batch, Item, Movement, Source,
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, lab_stock)
 from journal.entries import entry_for
-from orgsyndb_web.dialogs import form_page, form_view, saved
+from orgsyndb_web.dialogs import dialog_auto_id, form_page, form_view, saved
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -203,7 +204,23 @@ def step_initial(step: TaskStep) -> dict[str, Any]:
             "source": Source.MADE, "date": timezone.localdate()}
 
 
+def safe_next(request: HttpRequest) -> str | None:
+    """Return REQUEST's local ``next`` path, or None without a safe one.
+
+    The query takes precedence over the posted value.
+    """
+    candidate = request.GET.get("next") or request.POST.get("next", "")
+    if (candidate.startswith("/")
+            and not candidate.startswith(("//", "/\\"))
+            and all(ord(char) >= 32 for char in candidate)
+            and url_has_allowed_host_and_scheme(
+                candidate, {request.get_host()}, request.is_secure())):
+        return candidate
+    return None
+
+
 @form_view
+@vary_on_headers("HX-Target")
 def batch_new(request: HttpRequest) -> HttpResponse:
     """Record a batch, booked by the signed-in user; ``substance`` in the
     query fills in the substance's key.
@@ -211,8 +228,12 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     ``step`` in the query, or posted, makes the batch one made by that
     task step and fills in the form from it (``step_initial``); the
     amount is then its yield. An unknown step answers 404.
+
+    A safe local ``next`` path is the cancel link and the redirect after a
+    page save.
     """
     step = chosen_step(request)
+    return_to = safe_next(request)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         amount = data["amount"]
@@ -230,9 +251,11 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                 supplier_batch=data["supplier_batch"], note=data["note"],
                 amount=amount, unit=data["unit"] if amount is not None
                 else "", location=data["location"])
-        return saved(request, _("Batch %(batch)s recorded.")
-                     % {"batch": batch}, batch_url(batch), batch,
-                     created=True)
+        return saved(
+            request, _("Batch %(batch)s recorded.") % {"batch": batch},
+            return_to or batch_url(batch), batch, created=True,
+            extra={"label": str(batch), "substance": batch.substance.key,
+                   "substance_label": batch.substance.shown_name})
 
     if step is not None:
         initial = step_initial(step)
@@ -245,8 +268,8 @@ def batch_new(request: HttpRequest) -> HttpResponse:
             "task": step.task.number, "step": step.label}
     return form_page(
         request, BatchForm(request.POST or None, initial=initial,
-                           step=step), book,
-        {"title": title, "cancel": BATCHES, "width": "wide"})
+                           step=step, auto_id=dialog_auto_id(request)), book,
+        {"title": title, "cancel": return_to or BATCHES, "width": "wide"})
 
 
 @form_view

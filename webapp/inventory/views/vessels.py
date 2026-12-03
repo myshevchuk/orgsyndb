@@ -225,8 +225,12 @@ def _transfer_preview_lines(vessel: Vessel, form: TransferForm
     else:
         target = cleaned.get("target")
         location = cleaned.get("location")
+    # TransferForm reports a missing destination on the target field.
+    destination_missing = not (form["target"].value()
+                               or form["location"].value())
     return transfer_preview(
-        vessel, amount=amount, target=target, location=location)
+        vessel, amount=amount, target=target, location=location,
+        destination_missing=destination_missing)
 
 
 def _vessel_correct_preview_lines(vessel: Vessel,

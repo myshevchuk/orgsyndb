@@ -1051,6 +1051,7 @@
       maxIndex: Number,
       placeholder: String,
       addLabel: String,
+      batchUrl: String,
     };
 
     connect() {
@@ -1059,6 +1060,9 @@
         const target = event.target;
         if (!(target instanceof Element)) return;
         const name = target.getAttribute("name") || "";
+        if (target.matches('select[name^="item_"]')) {
+          this._updateBatchLink(target);
+        }
         if (ROW_FIELD_RE.test(name) || name === "historical") {
           this._preview.schedule(0);
         }
@@ -1071,14 +1075,17 @@
           this._preview.schedule(PREVIEW_DEBOUNCE_MS);
         }
       };
+      this._onBatchSaved = (event) => this._batchSaved(event);
       this.element.addEventListener("change", this._onChange);
       this.element.addEventListener("input", this._onInput);
+      this.element.addEventListener("lab:subdialog-saved", this._onBatchSaved);
       this._syncControls();
     }
 
     disconnect() {
       this.element.removeEventListener("change", this._onChange);
       this.element.removeEventListener("input", this._onInput);
+      this.element.removeEventListener("lab:subdialog-saved", this._onBatchSaved);
       if (this._preview) {
         this._preview.cancel();
         this._preview = null;
@@ -1144,6 +1151,79 @@
         }
       }
       this._preview.schedule(0);
+    }
+
+    _updateBatchLink(item) {
+      const link = item.closest("tr")?.querySelector(".note-line-new-batch");
+      if (!link) return;
+      const substance = substanceOf(item);
+      link.hidden = !substance;
+      if (!substance) {
+        link.removeAttribute("href");
+        return;
+      }
+      const params = new URLSearchParams({
+        substance, next: this.element.getAttribute("action"),
+      });
+      const path = this.batchUrlValue || "/lab/inventory/batches/new/";
+      link.href = `${path}?${params}`;
+    }
+
+    _batchSaved(event) {
+      const link = event.target;
+      if (!(link instanceof Element) || !link.matches(".note-line-new-batch")) {
+        return;
+      }
+      const detail = event.detail;
+      const row = link.closest("tr");
+      const value = String(detail.batch);
+      const selector = 'select[name^="batch_"]';
+      if (this.hasTemplateTarget) {
+        const select = this.templateTarget.content.querySelector(selector);
+        if (select) this._addBatchOption(select, value, detail);
+      }
+      for (const select of this.element.querySelectorAll(selector)) {
+        this._addBatchOption(select, value, detail);
+        narrow(select);
+      }
+      const item = row.querySelector('select[name^="item_"]');
+      const batch = row.querySelector(selector);
+      if (item && batch && detail.substance === substanceOf(item)) {
+        if (batch.tomselect) {
+          batch.tomselect.setValue(value);
+          batch.tomselect.focus();
+        } else {
+          batch.value = value;
+          batch.dispatchEvent(new Event("change", { bubbles: true }));
+          batch.focus();
+        }
+      }
+      this._preview.schedule(0);
+    }
+
+    _addBatchOption(select, value, detail) {
+      restoreOptionHomes(select);
+      if ([...select.options].some((option) => option.value === value)) return;
+      let group = [...select.querySelectorAll("optgroup")].find(
+        (each) => each.dataset.substance === detail.substance);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = detail.substance_label;
+        group.dataset.substance = detail.substance;
+        select.appendChild(group);
+      }
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = detail.label;
+      group.appendChild(option);
+      const homes = optionHomes.get(select);
+      if (homes) {
+        const home = homes.find((each) => each.group === group);
+        if (home) home.options.push(option);
+        else homes.push({ group, options: [option] });
+      } else {
+        rememberOptionHomes(select);
+      }
     }
 
     _rows() {
@@ -1540,11 +1620,147 @@
     return params.toString();
   };
 
+  class FormDialogController extends Stimulus.Controller {
+    _resetInput() {
+      this._changed = false;
+      this._prompt = null;
+      this._proceed = null;
+      this._returnFocus = null;
+    }
+
+    _requestClose() {
+      if (this._saving || this._posting) return;
+      if (this._changed) {
+        this._askBeforeDiscarding(() => this.element.close());
+      } else {
+        this.element.close();
+      }
+    }
+
+    // Shows the prompt inside the dialog, above the form's buttons, that
+    // asks whether to discard the input, and runs PROCEED when the user
+    // agrees. Keeping on editing is focused.
+    _askBeforeDiscarding(proceed) {
+      this._proceed = proceed;
+      if (!this._prompt) {
+        const template = document.getElementById("lab-dialog-discard");
+        if (!template) {
+          proceed();
+          return;
+        }
+        const prompt = document.importNode(template.content, true)
+          .children[0];
+        prompt.querySelector(".lab-discard__keep").addEventListener(
+          "click", () => this._keepEditing());
+        prompt.querySelector(".lab-discard__discard").addEventListener(
+          "click", () => this._discard());
+        const buttons = this._body.querySelector(".lab-buttons");
+        const anchor = buttons
+          && (buttons.closest(".lab-dialog-foot") || buttons);
+        if (anchor) {
+          anchor.parentNode.insertBefore(prompt, anchor);
+        } else {
+          this._body.appendChild(prompt);
+        }
+        this._prompt = prompt;
+        this._returnFocus = document.activeElement;
+        if (typeof prompt.scrollIntoView === "function") {
+          prompt.scrollIntoView({ block: "nearest" });
+        }
+      }
+      this._prompt.querySelector(".lab-discard__keep").focus();
+    }
+
+    _hidePrompt() {
+      if (this._prompt) this._prompt.remove();
+      this._prompt = null;
+      this._proceed = null;
+    }
+
+    _keepEditing() {
+      const back = this._returnFocus;
+      this._hidePrompt();
+      if (back && back.isConnected) back.focus();
+    }
+
+    _discard() {
+      const proceed = this._proceed;
+      this._hidePrompt();
+      this._changed = false;
+      if (proceed) proceed();
+    }
+
+    // Moves the focus to the field named by the id ID, or to the first
+    // control of the group it names.
+    _focusField(id) {
+      let target;
+      try {
+        target = document.getElementById(decodeURIComponent(id));
+      } catch {
+        return;
+      }
+      if (!target || !this._body.contains(target)) return;
+      const field = target.matches("input, select, textarea")
+        ? target : target.querySelector("input, select, textarea");
+      if (field) {
+        if (field.tomselect) field.tomselect.focus();
+        else field.focus();
+      }
+    }
+
+    _guardBody() {
+      this._body.inert = this._posting || this._saving;
+    }
+
+    _focusError() {
+      const wrong = this._body.querySelector(
+        ".lab-field--error :is(input, select, textarea)");
+      if (wrong) {
+        if (wrong.tomselect) wrong.tomselect.focus();
+        else wrong.focus();
+      }
+    }
+
+    _markChanged(event) {
+      if (event.target instanceof Element
+          && event.target.matches(".ts-control input")) {
+        return;
+      }
+      if (!this._saving) this._changed = true;
+    }
+
+    _cancel(event) {
+      if (this._saving || this._posting) {
+        event.preventDefault();
+      } else if (this._prompt) {
+        event.preventDefault();
+        this._keepEditing();
+      } else if (this._changed) {
+        event.preventDefault();
+        this._askBeforeDiscarding(() => this.element.close());
+      }
+    }
+
+    _pickerOpen() {
+      try {
+        return Boolean(this.element.querySelector("select:open"));
+      } catch {
+        return false;
+      }
+    }
+
+    // An open native list takes Escape before the dialog handles it.
+    _escape(event) {
+      if (event.key !== "Escape" || this._pickerOpen()) return;
+      this._cancel(event);
+    }
+  }
+
   // Manages the page shell's #lab-dialog modal: opening a form from a
   // link or a GET form, the prompt before input is discarded, and the
   // in-place page refresh on lab-saved, which selects the record the
   // form created in a main list of its kind.
-  class DialogController extends Stimulus.Controller {
+  class DialogController extends FormDialogController {
     connect() {
       this._body = document.getElementById("lab-dialog-body");
       if (!this._body) return;
@@ -1594,13 +1810,7 @@
         this._open(event.submitter || form, address.href);
       };
 
-      this._onInput = (event) => {
-        if (event && event.target instanceof Element
-            && event.target.matches(".ts-control input")) {
-          return;
-        }
-        if (!this._saving) this._changed = true;
-      };
+      this._onInput = (event) => this._markChanged(event);
 
       this._onConfirm = (event) => {
         const detail = event.detail;
@@ -1629,38 +1839,13 @@
         location.assign(href);
       };
 
-      this._pickerOpen = () => {
-        try {
-          return Boolean(this.element.querySelector("select:open"));
-        } catch (error) {
-          return false;
-        }
-      };
       this._onClose = () => {
         this._savedAgain = false;
         this._body.replaceChildren();
         this._resetInput();
       };
-      this._onCancel = (event) => {
-        if (this._saving || this._posting) {
-          event.preventDefault();
-        } else if (this._prompt) {
-          event.preventDefault();
-          this._keepEditing();
-        } else if (this._changed) {
-          event.preventDefault();
-          this._askBeforeDiscarding(() => this.element.close());
-        }
-      };
-      // Escape is handled on its keydown, which a browser may otherwise
-      // turn into a close request that cannot be cancelled twice running.
-      // An open native list takes the Escape first and closes alone.
-      this._onDialogKeydown = (event) => {
-        if (event.key !== "Escape" || this._pickerOpen()) return;
-        if (this._saving || this._posting || this._prompt || this._changed) {
-          this._onCancel(event);
-        }
-      };
+      this._onCancel = (event) => this._cancel(event);
+      this._onDialogKeydown = (event) => this._escape(event);
 
       this._onBeforeRequest = (event) => {
         const config = event.detail && event.detail.requestConfig;
@@ -1791,97 +1976,6 @@
       });
     }
 
-    _resetInput() {
-      this._changed = false;
-      this._prompt = null;
-      this._proceed = null;
-      this._returnFocus = null;
-    }
-
-    _requestClose() {
-      if (this._saving || this._posting) return;
-      if (this._changed) {
-        this._askBeforeDiscarding(() => this.element.close());
-      } else {
-        this.element.close();
-      }
-    }
-
-    // Shows the prompt inside the dialog, above the form's buttons, that
-    // asks whether to discard the input, and runs PROCEED when the user
-    // agrees. Keeping on editing is focused.
-    _askBeforeDiscarding(proceed) {
-      this._proceed = proceed;
-      if (!this._prompt) {
-        const template = document.getElementById("lab-dialog-discard");
-        if (!template) {
-          proceed();
-          return;
-        }
-        const prompt = document.importNode(template.content, true)
-          .children[0];
-        prompt.querySelector(".lab-discard__keep").addEventListener(
-          "click", () => this._keepEditing());
-        prompt.querySelector(".lab-discard__discard").addEventListener(
-          "click", () => this._discard());
-        const buttons = this._body.querySelector(".lab-buttons");
-        const anchor = buttons
-          && (buttons.closest(".lab-dialog-foot") || buttons);
-        if (anchor) {
-          anchor.parentNode.insertBefore(prompt, anchor);
-        } else {
-          this._body.appendChild(prompt);
-        }
-        this._prompt = prompt;
-        this._returnFocus = document.activeElement;
-        if (typeof prompt.scrollIntoView === "function") {
-          prompt.scrollIntoView({ block: "nearest" });
-        }
-      }
-      this._prompt.querySelector(".lab-discard__keep").focus();
-    }
-
-    _hidePrompt() {
-      if (this._prompt) this._prompt.remove();
-      this._prompt = null;
-      this._proceed = null;
-    }
-
-    _keepEditing() {
-      const back = this._returnFocus;
-      this._hidePrompt();
-      if (back && back.isConnected) back.focus();
-    }
-
-    _discard() {
-      const proceed = this._proceed;
-      this._hidePrompt();
-      this._changed = false;
-      if (proceed) proceed();
-    }
-
-    // Moves the focus to the field named by the id ID, or to the first
-    // control of the group it names.
-    _focusField(id) {
-      let target;
-      try {
-        target = document.getElementById(decodeURIComponent(id));
-      } catch {
-        return;
-      }
-      if (!target) return;
-      const field = target.matches("input, select, textarea")
-        ? target : target.querySelector("input, select, textarea");
-      if (field) {
-        if (field.tomselect) field.tomselect.focus();
-        else field.focus();
-      }
-    }
-
-    _guardBody() {
-      this._body.inert = this._posting || this._saving;
-    }
-
     _lockDialog(locked) {
       this._saving = locked;
       for (const button of this.element.querySelectorAll("button")) {
@@ -1906,15 +2000,6 @@
         if (field.tomselect) field.tomselect.focus();
         else field.focus();
         return;
-      }
-    }
-
-    _focusError() {
-      const wrong = this._body.querySelector(
-        ".lab-field--error :is(input, select, textarea)");
-      if (wrong) {
-        if (wrong.tomselect) wrong.tomselect.focus();
-        else wrong.focus();
       }
     }
 
@@ -2074,6 +2159,129 @@
     }
   }
 
+  // Shows an auxiliary form above its opener and returns the saved record
+  // to that opener.
+  class SubdialogController extends FormDialogController {
+    connect() {
+      this._body = this.element.querySelector("#lab-subdialog-body");
+      if (!this._body) return;
+      this._opener = null;
+      this._loading = null;
+      this._posting = false;
+      this._resetInput();
+      this._listeners = [
+        [document, "click", (event) => this._click(event)],
+        [this.element, "close", () => this._closed()],
+        [this.element, "cancel", (event) => this._cancel(event)],
+        [this.element, "keydown", (event) => this._escape(event)],
+        [this._body, "input", (event) => this._markChanged(event)],
+        [this._body, "change", (event) => this._markChanged(event)],
+        [this._body, "htmx:afterSwap", () => this._afterSwap()],
+        [this.element, "htmx:beforeRequest", (event) => {
+          if (!this._isPost(event)) return;
+          this._posting = true;
+          this._guardBody();
+        }],
+        [this.element, "htmx:afterRequest", (event) => {
+          if (!this._isPost(event)) return;
+          this._unlockPost();
+          if (this.element.open) this._focusError();
+        }],
+        [this.element, "htmx:responseError", (event) => this._failed(event)],
+        [this.element, "htmx:sendError", (event) => this._failed(event)],
+        [this.element, "lab-saved", (event) => this._saved(event)],
+      ];
+      for (const [node, type, listener] of this._listeners) {
+        node.addEventListener(type, listener);
+      }
+    }
+
+    disconnect() {
+      for (const [node, type, listener] of this._listeners || []) {
+        node.removeEventListener(type, listener);
+      }
+    }
+
+    _click(event) {
+      if (!plain(event) || !(event.target instanceof Element)) return;
+      const link = event.target.closest("a[data-subdialog][href]");
+      if (link && typeof htmx !== "undefined") {
+        event.preventDefault();
+        if (this._loading || this.element.open) return;
+        this._opener = link;
+        const href = this._loading = link.href;
+        htmx.ajax("GET", href, {
+          source: this._body, target: this._body, swap: "innerHTML",
+        })?.catch(() => {
+          if (this._loading === href) this._fallback();
+        });
+        return;
+      }
+      if (!this.element.open || !this.element.contains(event.target)) return;
+      const jump = event.target.closest(".lab-error-summary a");
+      const href = jump?.getAttribute("href");
+      if (href?.startsWith("#")) {
+        event.preventDefault();
+        this._focusField(href.slice(1));
+      } else if (event.target.closest(".lab-dialog-close, .lab-buttons a")) {
+        event.preventDefault();
+        this._requestClose();
+      }
+    }
+
+    _afterSwap() {
+      if (!this._loading) return;
+      this._loading = null;
+      this._resetInput();
+      this.element.showModal();
+    }
+
+    _isPost(event) {
+      return event.detail?.target === this._body
+        && String(event.detail.requestConfig?.verb).toLowerCase() === "post";
+    }
+
+    _unlockPost() {
+      this._posting = false;
+      this._guardBody();
+      if (this.element.open) this._changed = true;
+    }
+
+    _failed(event) {
+      if (event.detail?.target !== this._body) return;
+      if (this._loading && !this.element.open) this._fallback();
+      else if (this._isPost(event)) this._unlockPost();
+    }
+
+    _fallback() {
+      const href = this._loading;
+      this._loading = this._opener = null;
+      location.assign(href);
+    }
+
+    _closed() {
+      this._body.replaceChildren();
+      this._posting = false;
+      this._guardBody();
+      this._resetInput();
+      if (this._opener?.isConnected) this._opener.focus({ preventScroll: true });
+      this._opener = null;
+    }
+
+    _saved(event) {
+      if (!this.element.open || !this._body.contains(event.target)) return;
+      const opener = this._opener;
+      this._opener = null;
+      this.element.close();
+      if (!opener?.isConnected) return;
+      const active = document.activeElement;
+      opener.dispatchEvent(new CustomEvent("lab:subdialog-saved", {
+        bubbles: true, detail: event.detail,
+      }));
+      if (document.activeElement === active) opener.focus({ preventScroll: true });
+    }
+  }
+
   // A back link returns through history when this page was opened from
   // a page of the list it leads to, so the list keeps its state. The
   // page marks the history entry it loaded in; from a later entry of the
@@ -2116,4 +2324,5 @@
   application.register("sortable-table", SortableTableController);
   application.register("master-detail", MasterDetailController);
   application.register("dialog", DialogController);
+  application.register("subdialog", SubdialogController);
 })();

@@ -59,6 +59,10 @@
 <div id="lab-dialog-body"></div>
 <button type="button" class="lab-dialog-close" aria-label="{% translate "Close" %}"><span aria-hidden="true">×</span></button>
 </dialog>
+<dialog id="lab-subdialog" class="lab-dialog" data-controller="subdialog" aria-labelledby="lab-subdialog-title">
+<div id="lab-subdialog-body"></div>
+<button type="button" class="lab-dialog-close" aria-label="{% translate "Close" %}"><span aria-hidden="true">×</span></button>
+</dialog>
 <template id="lab-dialog-discard"><div class="lab-discard" role="alert">
 <p>{% translate "The form was changed. Discard the changes?" %}</p>
 <p class="lab-discard__actions"><button type="button" class="lab-button lab-button--primary lab-discard__keep">{% translate "Keep editing" %}</button>

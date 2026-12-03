@@ -8,6 +8,7 @@ import json
 import re
 from datetime import date
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from inventory.models import Batch, DeliveryNote, Item
 
@@ -21,6 +22,7 @@ from . import (
 )
 from .inventory_support import (
     LEVELS,
+    NEW_BATCH,
     NEW_NOTE,
     NEW_OPEN,
     TODAY,
@@ -141,6 +143,82 @@ def summary_links(root: Element) -> list[str]:
     if summary is None:
         return []
     return [a.get("href", "") for a in summary.find_all("a")]
+
+
+class NewBatchLinkTests(FormCase):
+
+    def assert_batch_link(self, row: Element, action: str) -> None:
+        cell = row.find("td", cls="note-line-batch")
+        self.assertIsNotNone(cell)
+        link = cell.find("a", cls="note-line-new-batch")
+        self.assertIsNotNone(link)
+        self.assertEqual(link.text(), "Neue Charge")
+        self.assertNotIn("hidden", link.attrs)
+        self.assertEqual(link.get("data-subdialog"), "batch")
+        address = urlsplit(link.get("href"))
+        self.assertEqual(address.path, NEW_BATCH)
+        self.assertEqual((address.scheme, address.netloc), ("", ""))
+        self.assertEqual(parse_qs(address.query), {
+            "substance": [self.cinnamic.key], "next": [action],
+        })
+
+    def assert_hidden_batch_links(self, form: Element) -> None:
+        row = form.find("select", name="item_0").closest("tr")
+        for scope in (row, form.find("template")):
+            with self.subTest(template=scope.tag == "template"):
+                link = scope.find("a", cls="note-line-new-batch")
+                self.assertIsNotNone(link)
+                self.assertIn("hidden", link.attrs)
+
+    def test_selected_row_links_to_the_batch_form_with_its_return_url(
+            self) -> None:
+        item = self.item("CH-0012", quantity=2)
+        other = self.item("CH-0012", size="20", quantity=1)
+        for url in FORMS:
+            with self.subTest(url=url):
+                action = f"{url}?item={item.pk}&item={other.pk}"
+                shown = self.client.get(action, **HTMX)
+                self.assertEqual(shown.status_code, 200)
+                form = page_form(page(shown))
+                self.assertEqual(form.get("action"), action)
+                for index in (0, 1):
+                    row = form.find(
+                        "select", name=f"item_{index}").closest("tr")
+                    self.assert_batch_link(row, action)
+
+    def test_empty_row_and_template_hide_the_new_batch_link(self) -> None:
+        for url in FORMS:
+            with self.subTest(url=url):
+                shown = self.client.get(url, **HTMX)
+                self.assertEqual(shown.status_code, 200)
+                self.assert_hidden_batch_links(page_form(page(shown)))
+
+    def test_the_form_started_again_uses_its_query_free_action(
+            self) -> None:
+        item = self.item("CH-0012", quantity=3)
+        batch = self.batch("CH-0012", number="KL0412")
+        set_shares(item, (batch, 3))
+        for url in FORMS:
+            with self.subTest(url=url):
+                done = self.client.post(
+                    f"{url}?item={item.pk}",
+                    sparse_rows(url, {0: (item, batch, 1)}, again="1"),
+                    **HTMX)
+                self.assertEqual(done.status_code, 200)
+                self.assertIs(
+                    json.loads(done["HX-Trigger"])["lab-saved"]["again"],
+                    True)
+                form = page_form(page(done))
+                self.assertEqual(form.get("action"), url)
+                self.assert_hidden_batch_links(form)
+
+                refused = self.client.post(
+                    form.get("action"),
+                    sparse_rows(url, {0: (item, "", "")}), **HTMX)
+                self.refused(refused, "batch_0")
+                row = page_form(page(refused)).find(
+                    "select", name="item_0").closest("tr")
+                self.assert_batch_link(row, url)
 
 
 class RowMarkupAndStartTests(FormCase):
@@ -422,6 +500,55 @@ class StockPreviewTests(FormCase):
         self.assertIn(LEVELS["watch"], cell0.text())
         self.assertEqual(snapshot(), before)
         self.assertEqual(stock_snapshot(), held)
+
+    def test_preview_shows_the_unknown_share_of_the_displayed_stock(
+            self) -> None:
+        rows = {
+            0: (self.stocked, "", ""),
+            1: (self.stocked, self.kl0412, 5),
+            2: (self.stocked, "", ""),
+            3: (self.stocked, self.kl0412, 2),
+            4: (self.stocked, self.kl0412, 1),
+        }
+        cases = (
+            (0, None, "davon 2 unbekannt"),
+            (1, "6 → 1", "davon 1 unbekannt"),
+            (2, None, "davon 1 unbekannt"),
+            (3, "zu wenig", "davon 1 unbekannt"),
+            (4, "1 → 0", None),
+        )
+        for url in FORMS:
+            done = self.client.post(
+                url, sparse_rows(url, rows, preview="1"))
+            self.assertEqual(done.status_code, 200)
+            root = page(done)
+            for index, stock, expected in cases:
+                with self.subTest(url=url, row=index):
+                    cell = stock_cell(root, index)
+                    self.assertIsNotNone(cell)
+                    if stock is None:
+                        self.assertNotIn("→", cell.text())
+                    else:
+                        self.assertIn(stock, cell.text())
+                    hint = cell.find(cls="note-line-unknown")
+                    if expected is None:
+                        self.assertIsNone(hint)
+                        self.assertNotIn("unbekannt", cell.text())
+                    else:
+                        self.assertIsNotNone(hint)
+                        self.assertEqual(hint.text(), expected)
+
+    def test_historical_preview_shows_the_current_unknown_share(self) -> None:
+        done = self.client.post(NEW_NOTE, sparse_rows(
+            NEW_NOTE, {0: (self.stocked, self.kl0412, 6)},
+            preview="1", historical="on"))
+        self.assertEqual(done.status_code, 200)
+        cell = stock_cell(page(done), 0)
+        self.assertIsNotNone(cell)
+        self.assertNotIn("→", cell.text())
+        hint = cell.find(cls="note-line-unknown")
+        self.assertIsNotNone(hint)
+        self.assertEqual(hint.text(), "davon 2 unbekannt")
 
     def test_preview_clears_cell_when_item_is_empty(self) -> None:
         """A row whose item was cleared still returns an empty cell for

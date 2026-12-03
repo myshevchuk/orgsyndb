@@ -476,7 +476,8 @@ class RowStockPreview:
     INDEX is the row number. BEFORE is None when the row has no item.
     AFTER is set when the row is counted; LEVEL is the level of AFTER
     when counted or of BEFORE otherwise, and None when TOO_FEW is true
-    or BEFORE is None.
+    or BEFORE is None. UNKNOWN_SHARE is the count of unknown-batch
+    containers in the quantity shown.
     """
 
     index: int
@@ -484,6 +485,7 @@ class RowStockPreview:
     after: int | None = None
     level: str | None = None
     too_few: bool = False
+    unknown_share: int = 0
 
 
 @dataclass(frozen=True)
@@ -507,7 +509,8 @@ def delivery_preview(rows: Sequence[DeliveryRowInput],
     then unknown; counted rows carry their reduced quantity and shares
     forward to later rows of the same item. A short row is marked
     ``too_few`` and is not carried forward. When HISTORICAL is true,
-    every row with an item shows its current quantity and level alone.
+    every row with an item shows its current quantity, level and unknown
+    share.
     The sum counts every row holding an item in STOCKS with a count
     above zero.
     """
@@ -526,15 +529,16 @@ def delivery_preview(rows: Sequence[DeliveryRowInput],
             row_count += 1
             container_sum += row.count
         before = remaining_qty[row.item_id]
+        shares = remaining_shares[row.item_id]
+        unknown_held = shares.get(None, 0)
         if (not historical and row.batch_id is not None
                 and row.batch_matches and row.count is not None
                 and row.count > 0):
-            shares = remaining_shares[row.item_id]
             batch_held = shares.get(row.batch_id, 0)
-            unknown_held = shares.get(None, 0)
             if row.count > batch_held + unknown_held:
                 cells.append(RowStockPreview(
-                    index=row.index, before=before, too_few=True))
+                    index=row.index, before=before, too_few=True,
+                    unknown_share=unknown_held))
                 continue
             from_batch = min(batch_held, row.count)
             shares[row.batch_id] = batch_held - from_batch
@@ -545,12 +549,14 @@ def delivery_preview(rows: Sequence[DeliveryRowInput],
             lvl = level(after, state.mean_quarter, status=state.status,
                         consumed=state.consumed, recent=state.recent)
             cells.append(RowStockPreview(
-                index=row.index, before=before, after=after, level=lvl))
+                index=row.index, before=before, after=after, level=lvl,
+                unknown_share=shares.get(None, 0)))
             continue
         lvl = level(before, state.mean_quarter, status=state.status,
                     consumed=state.consumed, recent=state.recent)
         cells.append(RowStockPreview(
-            index=row.index, before=before, level=lvl))
+            index=row.index, before=before, level=lvl,
+            unknown_share=unknown_held))
     return DeliveryPreview(rows=cells, row_count=row_count,
                            container_sum=container_sum)
 
@@ -792,9 +798,14 @@ def transfer_preview(
     amount: Decimal | None,
     target: Vessel | None,
     location: StoragePlace | None,
+    destination_missing: bool = False,
 ) -> list[PreviewLine]:
     """Return the booking preview lines for transferring AMOUNT from SOURCE
-    to TARGET or a new vessel at LOCATION."""
+    to TARGET or a new vessel at LOCATION.
+
+    When both are absent and DESTINATION_MISSING is true, the new vessel's
+    line says a location is missing.
+    """
     source_before = _vessel_amount_text(source.amount, source.unit)
     base = _positive_base(amount, source.unit)
     too_few = base is not None and base > source.amount
@@ -855,6 +866,9 @@ def transfer_preview(
                 label=_("New vessel"),
                 before=location.path,
             ))
+    elif destination_missing and target is None and location is None:
+        lines.append(PreviewLine(
+            label=_("New vessel"), mark=_("Location missing")))
     return lines
 
 

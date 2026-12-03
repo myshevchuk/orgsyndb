@@ -45,6 +45,16 @@ def for_dialog(request: HttpRequest) -> bool:
     return bool(request.htmx and not request.htmx.history_restore_request)
 
 
+def is_subdialog(request: HttpRequest) -> bool:
+    """Tell whether REQUEST targets the lab's nested form dialog."""
+    return for_dialog(request) and request.htmx.target == "lab-subdialog-body"
+
+
+def dialog_auto_id(request: HttpRequest) -> str:
+    """Return the field ID pattern for the form responding to REQUEST."""
+    return "id_sub_%s" if is_subdialog(request) else "id_%s"
+
+
 def sign_in_next(request: HttpRequest) -> str:
     """Return the address to which signing in leads back after REQUEST.
 
@@ -120,8 +130,10 @@ def render_form(request: HttpRequest, form: BaseForm,
     complete page is.
     """
     if for_dialog(request):
-        return render(request, f"{template}#form",
-                      {"form": form, "dialog": True, **context})
+        dialog_id = "lab-subdialog" if is_subdialog(request) else "lab-dialog"
+        return render(request, f"{template}#form", {
+            "form": form, "dialog": True, "dialog_id": dialog_id, **context,
+        })
     return render(request, template, {"form": form, **context})
 
 
@@ -145,8 +157,9 @@ def form_page(request: HttpRequest, form: BaseForm,
 
 
 def _saved_detail(record: Model | None = None, created: bool = False,
-                  *, again: bool = False) -> dict[str, Any]:
-    """Return the detail dictionary for the ``lab-saved`` event."""
+                  *, again: bool = False,
+                  extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return the detail for ``lab-saved``, including any EXTRA fields."""
     detail: dict[str, Any] = {}
     if record is not None:
         name = record._meta.model_name
@@ -157,11 +170,14 @@ def _saved_detail(record: Model | None = None, created: bool = False,
                                 "value": getattr(record, attribute)}
     if again:
         detail["again"] = True
+    if extra is not None:
+        detail.update(extra)
     return detail
 
 
 def finish(request: HttpRequest, target: str, record: Model | None = None,
-           created: bool = False) -> HttpResponse:
+           created: bool = False, *,
+           extra: dict[str, Any] | None = None) -> HttpResponse:
     """Answer a form that was saved, without leaving a message.
 
     A request for a dialog (see ``for_dialog``) gets ``204 No Content``
@@ -170,22 +186,27 @@ def finish(request: HttpRequest, target: str, record: Model | None = None,
     name, such as ``item``. When CREATED is true and the record's kind
     has a main list, the detail also holds ``select``, the kind and the
     value the list's ``selected`` parameter takes for the record (see
-    ``SELECTION``). Any other request is redirected to TARGET.
+    ``SELECTION``). The detail also includes any EXTRA fields. Any other
+    request is redirected to TARGET.
     """
     if not for_dialog(request):
         return redirect(target)
     return trigger_client_event(
         HttpResponse(status=204), "lab-saved",
-        _saved_detail(record, created))
+        _saved_detail(record, created, extra=extra))
 
 
 def saved(request: HttpRequest, text: str, target: str,
-          record: Model | None = None, created: bool = False
+          record: Model | None = None, created: bool = False, *,
+          extra: dict[str, Any] | None = None,
           ) -> HttpResponse:
-    """Leave the message TEXT and answer the saved form (see
-    ``finish``)."""
-    messages.success(request, text)
-    return finish(request, target, record, created)
+    """Answer the saved form (see ``finish``).
+
+    Leave the message TEXT for a page or a top-level dialog.
+    """
+    if not is_subdialog(request):
+        messages.success(request, text)
+    return finish(request, target, record, created, extra=extra)
 
 
 def saved_again(request: HttpRequest, text: str,

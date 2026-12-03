@@ -912,6 +912,9 @@ msgstr "Neue Charge"
 msgid "New vessel"
 msgstr "Neues Gefäß"
 
+msgid "Location missing"
+msgstr "Ort fehlt"
+
 msgid "Vessels"
 msgstr "Gefäße"
 
@@ -977,6 +980,10 @@ msgstr "Menge von %(vessel)s korrigiert."
 
 msgid "unknown"
 msgstr "unbekannt"
+
+#, python-format
+msgid "%(count)s unknown"
+msgstr "davon %(count)s unbekannt"
 
 msgid "share"
 msgstr "Anteil"

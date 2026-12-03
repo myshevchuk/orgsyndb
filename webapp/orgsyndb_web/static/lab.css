@@ -424,6 +424,7 @@
 .lab-dialog[open] { display: flex; flex-direction: column; }
 .lab-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 #lab-dialog-body,
+#lab-subdialog-body,
 .lab-dialog .lab-form-root {
   display: flex;
   flex-direction: column;
@@ -2317,6 +2318,13 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
 .note-lines .ts-control { width: 100%; min-width: 0; }
 .note-lines .note-line-item { width: auto; }
 .note-lines .note-line-batch { width: 24%; }
+.note-line-new-batch:not([hidden]),
+.note-line-unknown {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.78125rem;
+}
+.note-line-unknown { color: var(--muted); }
 .note-lines .note-line-count { width: 5.25rem; }
 .note-lines .note-line-count input {
   text-align: right;

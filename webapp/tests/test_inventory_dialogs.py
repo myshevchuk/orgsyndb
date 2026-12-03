@@ -16,14 +16,19 @@ from urllib.parse import parse_qs, urlsplit
 from django.conf import settings
 from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase
+from django.utils.translation import override
 
-from . import PASSWORD, Element, field_value, page
+from inventory.models import Batch
+
+from . import PASSWORD, Element, field_value, page, sent_messages
 from .inventory_support import (
     LIST,
+    NEW_BATCH,
     NEW_NOTE,
     TODAY,
     FormCase,
     InventoryCase,
+    batch_data,
     fill_data,
     fresh,
     has_number,
@@ -375,6 +380,57 @@ class ErrorsInTheDialogTests(DialogCase):
             {"hx-request", "hx-history-restore-request"}, vary_of(done))
 
 
+class NewBatchSubdialogTests(FormCase):
+
+    headers = {**HTMX, "HTTP_HX_TARGET": "lab-subdialog-body"}
+
+    def test_the_form_targets_the_subdialog_with_distinct_field_ids(
+            self) -> None:
+        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        shown = self.client.get(url, **self.headers)
+        self.assertEqual(shown.status_code, 200)
+        root = page(shown)
+        self.assertIsNone(root.find("html"))
+        form = root.find("form")
+        self.assertIsNotNone(form)
+        self.assertEqual(form.get("hx-target"), "#lab-subdialog-body")
+        self.assertEqual(form.get("hx-disabled-elt"), "#lab-subdialog button")
+        title = root.find("h2", id="lab-subdialog-title")
+        self.assertIsNotNone(title)
+        self.assertEqual(title.text(), "Neue Charge")
+        self.assertEqual(field_value(root, "substance"), self.cinnamic.key)
+        fields = [control for control in form.find_all(CONTROLS)
+                  if control.get("type") not in ("hidden", "submit")]
+        self.assertLessEqual({"date", "number", "note", "substance"},
+                             {field.get("name") for field in fields})
+        for field in fields:
+            with self.subTest(field=field.get("name")):
+                self.assertEqual(field.get("id"),
+                                 f"id_sub_{field.get('name')}")
+
+    def test_a_save_names_the_batch_without_leaving_a_message(self) -> None:
+        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        done = self.client.post(url, batch_data(number="KL9901"),
+                                **self.headers)
+        self.assertEqual(done.status_code, 204)
+        self.assertEqual(done.content, b"")
+        batch = Batch.objects.get(number="KL9901")
+        detail = json.loads(done["HX-Trigger"])["lab-saved"]
+        with override("de"):
+            expected = {
+                "batch": batch.pk,
+                "label": str(batch),
+                "substance": self.cinnamic.key,
+                "substance_label": batch.substance.shown_name,
+            }
+        for name, value in expected.items():
+            with self.subTest(name=name):
+                self.assertEqual(detail.get(name), value)
+        self.assertEqual(sent_messages(done), [])
+        self.assertIsNone(page(self.client.get(LIST)).find(
+            "ul", cls="lab-messages"))
+
+
 class SavedInTheDialogTests(DialogCase):
 
     def test_a_valid_correction_answers_204(self) -> None:
@@ -712,8 +768,9 @@ class MarkupTests(DialogCase):
                     root = page(self.client.get(path))
                     dialogs = root.find_all("dialog")
                     self.assertEqual([d.get("id") for d in dialogs],
-                                     ["lab-dialog"])
-                    self.assert_empty_dialog(dialogs[0])
+                                     ["lab-dialog", "lab-subdialog"])
+                    for dialog in dialogs:
+                        self.assert_empty_dialog(dialog)
 
     def assert_empty_dialog(self, dialog: Element) -> None:
         self.assertTrue(dialog.find_all("button"), "no close button")

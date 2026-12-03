@@ -3,9 +3,13 @@ inventory: Inventory forms; web-app: Permissions)."""
 
 from datetime import date
 from decimal import Decimal
+from typing import Any
+from urllib.parse import urlencode
 
 from inventory.bookings import book_note
-from inventory.models import DeliveryNote, EnteredConsumption, Item, Movement
+from inventory.models import (
+    Batch, DeliveryNote, EnteredConsumption, Item, Movement,
+)
 
 from . import (context_form, field_value, make_article, make_category,
                make_place, make_recipient, make_substance, page, sent_messages)
@@ -713,6 +717,52 @@ class HistoricalReversalFormTests(FormCase):
         before = snapshot()
         self.client.post(note_url(self.target, "reverse"), {"note": "y"})
         self.assertEqual(snapshot(), before)
+
+
+class NewBatchReturnTests(FormCase):
+
+    def batch_form_url(self, target: str) -> str:
+        query = urlencode({"substance": self.cinnamic.key, "next": target})
+        return f"{NEW_BATCH}?{query}"
+
+    def assert_cancel_target(self, response: Any, target: str) -> None:
+        self.assertEqual(response.status_code, 200)
+        form = page(response).find("main").find("form", cls="lab-form")
+        self.assertIsNotNone(form)
+        self.assertEqual([
+            link.get("href") for link in form.find_all("a")
+            if link.text() == "Abbrechen"
+        ], [target])
+
+    def test_local_next_survives_validation_and_receives_the_save(
+            self) -> None:
+        target = f"{NEW_NOTE}?item=1&item=2"
+        url = self.batch_form_url(target)
+        shown = self.client.get(url)
+        with self.subTest(stage="get"):
+            self.assert_cancel_target(shown, target)
+
+        invalid = self.client.post(url, batch_data(date="ungültig"))
+        self.refused(invalid, "date")
+        with self.subTest(stage="validation"):
+            self.assert_cancel_target(invalid, target)
+
+        form = page(invalid).find("main").find("form", cls="lab-form")
+        done = self.client.post(form.get("action") or url, batch_data())
+        self.assertRedirects(done, target, fetch_redirect_response=False)
+
+    def test_external_next_is_ignored(self) -> None:
+        for index, target in enumerate(
+                ("https://example.com/", "//example.com/"), start=1):
+            with self.subTest(target=target):
+                url = self.batch_form_url(target)
+                self.assert_cancel_target(self.client.get(url), BATCHES)
+                number = f"KL990{index}"
+                done = self.client.post(url, batch_data(number=number))
+                self.assertEqual(done.status_code, 302)
+                batch = Batch.objects.get(number=number)
+                self.assertRedirects(
+                    done, batch_url(batch), fetch_redirect_response=False)
 
 
 class FillFormTests(FormCase):

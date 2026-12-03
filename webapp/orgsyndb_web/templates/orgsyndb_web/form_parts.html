@@ -6,7 +6,7 @@ with the note on required fields and the buttons. The context holds
 the button that saves and ``propose`` adds the button that proposes
 an amount.
 {% endcomment %}{% partialdef head %}{% if dialog %}<div class="lab-dialog-head">
-<h2 id="lab-dialog-title">{{ title }}</h2>
+<h2 id="{{ dialog_id|default:'lab-dialog' }}-title">{{ title }}</h2>
 {% if context_line %}<p class="lab-dialog-context">{{ context_line }}</p>
 {% endif %}</div>
 {% elif context_line %}<p class="lab-dialog-context">{{ context_line }}</p>

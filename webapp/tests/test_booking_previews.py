@@ -487,6 +487,7 @@ class VesselPreviewTests(FormCase):
         self.assertIn("2 g → 1,5 g", both_text)
         self.assertNotIn("100 mg", both_text)
         self.assertNotIn("Neues Gefäß", both_text)
+        self.assertNotIn("Ort fehlt", both_text)
         self.assertNotIn("Schrank › Fach 2", both_text)
 
         too_few = self.client.post(
@@ -510,7 +511,42 @@ class VesselPreviewTests(FormCase):
         self.assertIn("2 g → 1,5 g", refused_text)
         self.assertNotIn("100 mg", refused_text)
         self.assertNotIn("Neues Gefäß", refused_text)
+        self.assertNotIn("Ort fehlt", refused_text)
         self.assertEqual(snapshot(), before)
+
+    def test_transfer_preview_before_a_location_is_chosen(self) -> None:
+        url = vessel_url(self.source, "transfer")
+        for request in ("get", "preview"):
+            with self.subTest(request=request):
+                if request == "get":
+                    shown = self.client.get(url)
+                    self.assertEqual(shown.status_code, 200)
+                    box = preview_box(self, page(shown))
+                else:
+                    shown = self.client.post(
+                        url, self.transfer_post(preview="1"))
+                    box = assert_preview_only(self, shown)
+                lines = box.find_all(cls="booking-preview-line")
+                self.assertEqual(len(lines), 2)
+                self.assertTrue(has_amount(lines[0].text(), "2", "g"))
+                if request == "preview":
+                    self.assertIn("2 g → 1,5 g", lines[0].text())
+                self.assertEqual(lines[1].find("dt").text(), "Neues Gefäß")
+                self.assertEqual(lines[1].find("dd").text(), "Ort fehlt")
+
+    def test_transfer_preview_omits_the_hint_for_invalid_destinations(
+            self) -> None:
+        url = vessel_url(self.source, "transfer")
+        for field, value in (("target", str(self.source.pk)),
+                             ("location", "missing-place")):
+            with self.subTest(field=field):
+                shown = self.client.post(
+                    url, self.transfer_post(preview="1", **{field: value}))
+                box = assert_preview_only(self, shown)
+                lines = box.find_all(cls="booking-preview-line")
+                self.assertEqual(len(lines), 1)
+                self.assertIn("2 g → 1,5 g", lines[0].text())
+                self.assertNotIn("Ort fehlt", box.text())
 
     def test_transfer_without_molar_mass(self) -> None:
         """A transfer across kinds without a molar mass shows the

@@ -207,8 +207,9 @@ def _count(form: DeliveryRows, row: int) -> int | None:
     return count if count is not None and count > 0 else None
 
 
-def _row_preview(form: DeliveryRows) -> DeliveryPreview:
-    """Compute the stock-after preview and sum for FORM's current rows."""
+def _row_preview(form: DeliveryRows
+                 ) -> tuple[DeliveryPreview, dict[int, Item]]:
+    """Return FORM's preview and its chosen items keyed by row index."""
     raw_rows: list[tuple[int, int | None, int | None, int | None]] = []
     if form.is_bound:
         for row in form.row_indices:
@@ -238,7 +239,8 @@ def _row_preview(form: DeliveryRows) -> DeliveryPreview:
                  if batch_id is not None}
     if item_ids:
         items = {item.pk: item for item in Item.objects.filter(
-            pk__in=item_ids, article__article_number__isnull=False)}
+            pk__in=item_ids, article__article_number__isnull=False
+        ).select_related("article__substance")}
         batches = (dict(Batch.objects.filter(
             pk__in=batch_ids).values_list("pk", "substance_id"))
             if batch_ids else {})
@@ -258,7 +260,10 @@ def _row_preview(form: DeliveryRows) -> DeliveryPreview:
         )
         for row, item_id, batch_id, count in raw_rows
     ]
-    return delivery_preview(row_inputs, stocks, historical=historical)
+    preview = delivery_preview(row_inputs, stocks, historical=historical)
+    chosen = {row: items[item_id] for row, item_id, _, _ in raw_rows
+              if item_id is not None and item_id in items}
+    return preview, chosen
 
 
 def _preview_summary(preview: DeliveryPreview) -> str:
@@ -272,15 +277,25 @@ def _preview_summary(preview: DeliveryPreview) -> str:
     return f"{rows_text} · {containers_text}"
 
 
-def _note_form_context(form: DeliveryRows, context: dict[str, Any]
-                       ) -> dict[str, Any]:
-    """Return CONTEXT extended with FORM's stock-after preview and rows."""
-    preview = _row_preview(form)
+def _note_form_context(form: DeliveryRows, context: dict[str, Any],
+                       action: str) -> dict[str, Any]:
+    """Add FORM's preview and batch links returning to ACTION to CONTEXT."""
+    preview, chosen = _row_preview(form)
+    new_batch = reverse("batch_new")
+    batch_urls = {
+        row: f"{new_batch}?" + urlencode({
+            "substance": item.substance.key, "next": action,
+        })
+        for row, item in chosen.items()
+    }
     return {
         **context,
+        "action": action,
+        "new_batch": new_batch,
         "preview": preview,
         "row_sum": _preview_summary(preview),
-        "row_entries": list(zip(form.rows(), preview.rows)),
+        "row_entries": [(row, cell, batch_urls.get(row[0]))
+                        for row, cell in zip(form.rows(), preview.rows)],
     }
 
 
@@ -295,13 +310,13 @@ def _delivery_form(
         empty = form_class()
         return render_form(
             request, empty,
-            _note_form_context(empty, {**context, "action": request.path}),
+            _note_form_context(empty, context, request.path),
             "inventory/note_form.html")
 
     if request.method == "POST":
         if "preview" in request.POST:
             form = form_class(request.POST)
-            preview = _row_preview(form)
+            preview, _chosen = _row_preview(form)
             return render(request, "inventory/note_form.html#preview", {
                 "preview": preview,
                 "row_sum": _preview_summary(preview),
@@ -315,7 +330,8 @@ def _delivery_form(
     else:
         form = form_class(prefill=request.GET.getlist("item"))
     return render_form(
-        request, form, _note_form_context(form, context),
+        request, form, _note_form_context(
+            form, context, request.get_full_path()),
         "inventory/note_form.html")
 
 

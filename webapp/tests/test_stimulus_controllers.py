@@ -16,7 +16,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils.translation import override
 
 from . import (REPO, make_batch, make_item, make_substance, make_task,
-               make_user, make_vessel, page, shell_scripts, test_shell)
+               make_user, make_vessel, page, parse, shell_scripts, test_shell)
 from .inventory_support import NEW_ITEM, NEW_NOTE
 from .main_lists_support import must_outer_split
 from .planning_support import PLAN, PlanningCase
@@ -33,6 +33,7 @@ EXPECTED_CONTROLLERS = [
     "master-detail",
     "sortable-table",
     "dialog",
+    "subdialog",
     "popover-anchor",
     "batch-narrow",
     "searchable-choice",
@@ -169,17 +170,19 @@ function createHarness(options = {}) {
         if (eq < 0) {
           if (!el.hasAttribute(body.trim())) return false;
         } else {
-          const tokens = body[eq - 1] === "~";
-          const name = body.slice(0, tokens ? eq - 1 : eq).trim();
+          const operator = body[eq - 1];
+          const tokens = operator === "~";
+          const prefix = operator === "^";
+          const name = body.slice(0, tokens || prefix ? eq - 1 : eq).trim();
           let want = body.slice(eq + 1).trim();
           if ((want.startsWith('"') && want.endsWith('"'))
               || (want.startsWith("'") && want.endsWith("'"))) {
             want = want.slice(1, -1);
           }
           const value = el.getAttribute(name);
-          if (tokens ? !value?.split(/\s+/).includes(want) : value !== want) {
-            return false;
-          }
+          if (tokens && !value?.split(/\s+/).includes(want)) return false;
+          if (prefix && !value?.startsWith(want)) return false;
+          if (!tokens && !prefix && value !== want) return false;
         }
         i = end + 1;
       } else if (ch === ":") {
@@ -312,6 +315,20 @@ function createHarness(options = {}) {
         if (n === this) return true;
       }
       return false;
+    }
+    querySelectorAll(selector) {
+      const out = [];
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (matchSelector(child, selector, this)) out.push(child);
+          walk(child);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
     }
     _insertNode(node, ref = null) {
       if (node.parentNode) node.parentNode.removeChild(node);
@@ -577,6 +594,8 @@ function createHarness(options = {}) {
     set className(v) { this.setAttribute("class", String(v)); }
     get name() { return this.getAttribute("name") || ""; }
     set name(v) { this.setAttribute("name", String(v)); }
+    get label() { return this.getAttribute("label") || ""; }
+    set label(v) { this.setAttribute("label", String(v)); }
     get type() {
       if (this.hasAttribute("type")) return this.getAttribute("type");
       if (this.tagName === "SELECT") {
@@ -636,6 +655,10 @@ function createHarness(options = {}) {
         }
         return;
       }
+      if (this.tagName === "OPTION") {
+        this.setAttribute("value", str);
+        return;
+      }
       this._value = str;
     }
     get form() {
@@ -667,6 +690,7 @@ function createHarness(options = {}) {
       return new URL(
         this.getAttribute("href"), this.ownerDocument._location.href).href;
     }
+    set href(v) { this.setAttribute("href", String(v)); }
     get tHead() {
       return this.children.find((c) => c.tagName === "THEAD") || null;
     }
@@ -735,20 +759,6 @@ function createHarness(options = {}) {
         if (matchSelector(el, selector, this)) return el;
       }
       return null;
-    }
-    querySelectorAll(selector) {
-      const out = [];
-      const walk = (node) => {
-        for (const child of node.children) {
-          if (matchSelector(child, selector, this)) out.push(child);
-          walk(child);
-        }
-      };
-      walk(this);
-      return out;
-    }
-    querySelector(selector) {
-      return this.querySelectorAll(selector)[0] || null;
     }
     focus() { this.ownerDocument.activeElement = this; }
     showModal() { this.open = true; }
@@ -1014,6 +1024,7 @@ function createHarness(options = {}) {
     trigger(el, name) { htmxCalls.push({ kind: "trigger", el, name }); },
     ajax(method, url, opts) {
       htmxCalls.push({ kind: "ajax", method, url, opts });
+      return Promise.resolve();
     },
   };
   const morphCalls = [];
@@ -3311,6 +3322,548 @@ const installTomSelectStub = (context, win, doc) => {
   context.TomSelect = StubTomSelect;
 };
 """
+
+SUBDIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + r"""
+const requests = [];
+const navigation = [];
+const h = createHarness({
+  pathname: "/lab/inventory/deliveries/",
+  beforeLabJs: installTomSelectStub,
+  fetch: async (url) => {
+    requests.push(url);
+    return {ok: true, text: async () => "<main></main>"};
+  },
+  bodyHtml: `
+    <dialog id="lab-dialog" data-controller="dialog" open>
+      <div id="lab-dialog-body">
+        <form>
+          <input id="id_date" name="date" value="2026-11-04">
+          <input id="count" name="count_0" value="1">
+          <a id="batch-link" data-subdialog="batch"
+             href="/lab/inventory/batches/new/?substance=cinnamic-acid">
+             Neue Charge</a>
+        </form>
+      </div>
+    </dialog>
+    <dialog id="lab-subdialog" class="lab-dialog"
+            data-controller="subdialog" aria-labelledby="lab-subdialog-title">
+      <div id="lab-subdialog-body"></div>
+      <button class="lab-dialog-close" type="button">Schließen</button>
+    </dialog>
+    <template id="lab-dialog-discard">
+      <div class="lab-discard" role="alert">
+        <button class="lab-discard__keep">Weiter bearbeiten</button>
+        <button class="lab-discard__discard">Änderungen verwerfen</button>
+      </div>
+    </template>
+  `,
+});
+h.locationObj.assign = (url) => navigation.push(url);
+h.locationObj.reload = () => navigation.push("reload");
+await h.flush();
+const parent = h.doc.getElementById("lab-dialog");
+const parentBody = h.doc.getElementById("lab-dialog-body");
+const draft = h.doc.getElementById("count");
+const opener = h.doc.getElementById("batch-link");
+const dialog = h.doc.getElementById("lab-subdialog");
+const body = h.doc.getElementById("lab-subdialog-body");
+draft.value = "7";
+h.fire(draft, "input");
+
+const parentIntact = () => parent.open && !parentBody.inert
+  && parentBody.contains(draft) && draft.value === "7"
+  && !parent.querySelector(".lab-discard");
+const click = (node) => h.fire(node, "click", {button: 0});
+const openBatch = async (beforeFields = "") => {
+  click(opener);
+  const parsed = new h.context.DOMParser().parseFromString(`
+    <form method="post" action="${opener.href}"
+          hx-post="${opener.href}" hx-target="#lab-subdialog-body"
+          hx-disabled-elt="#lab-subdialog button">
+      ${beforeFields}
+      <input id="id_sub_date" name="date">
+      <select id="id_sub_substance" name="substance"
+              data-controller="searchable-choice">
+        <option value="cinnamic-acid">Zimtsäure</option>
+      </select>
+      <p class="lab-buttons">
+        <button type="submit">Speichern</button>
+        <a href="/lab/inventory/batches/">Abbrechen</a>
+      </p>
+    </form>
+  `, "text/html");
+  body.replaceChildren(h.doc.adoptNode(parsed.body.querySelector("form")));
+  h.fireCustom(body, "htmx:afterSwap", {target: body});
+  await h.flush();
+  return body.querySelector("form");
+};
+const prompt = () => dialog.querySelector(".lab-discard");
+const escape = (target) => {
+  const key = h.fire(target, "keydown", {key: "Escape"});
+  if (!key.defaultPrevented && dialog.open) {
+    const cancel = h.fire(dialog, "cancel", {bubbles: false});
+    if (!cancel.defaultPrevented) dialog.close();
+  }
+};
+"""
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class SubdialogControllerTests(SimpleTestCase):
+
+    def test_the_shell_places_the_dialogs_side_by_side(self) -> None:
+        root = parse(render_to_string("orgsyndb_web/base.html"))
+        parent = root.find("dialog", id="lab-dialog")
+        child = root.find("dialog", id="lab-subdialog")
+        self.assertIsNotNone(parent)
+        self.assertIsNotNone(child)
+        self.assertIs(child.parent, parent.parent)
+        self.assertEqual(child.get("data-controller"), "subdialog")
+        self.assertEqual(child.get("aria-labelledby"), "lab-subdialog-title")
+        self.assertIsNotNone(child.find(id="lab-subdialog-body"))
+
+    def test_the_dirty_parent_does_not_confirm_the_subdialog_get(
+            self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+let parentConfirm = 0;
+parent.addEventListener("htmx:confirm", () => { parentConfirm += 1; });
+const ajax = h.context.htmx.ajax;
+h.context.htmx.ajax = (method, url, opts) => {
+  ajax(method, url, opts);
+  const source = opts.source || opener;
+  h.fireCustom(source, "htmx:confirm", {
+    elt: source, target: opts.target, verb: method, issueRequest() {},
+  });
+  return Promise.resolve();
+};
+const clickEvent = click(opener);
+const calls = h.htmxCalls.filter((call) => call.kind === "ajax");
+const request = calls[0];
+process.stdout.write(JSON.stringify({
+  clickPrevented: clickEvent.defaultPrevented,
+  calls: calls.length,
+  method: request?.method,
+  urlMatches: request?.url === opener.href,
+  sourceMatches: request?.opts.source === body,
+  targetMatches: request?.opts.target === body,
+  parentConfirm,
+  parentIntact: parentIntact(),
+}));
+""")
+        self.assertEqual(result, {
+            "clickPrevented": True, "calls": 1, "method": "GET",
+            "urlMatches": True, "sourceMatches": True, "targetMatches": True,
+            "parentConfirm": 0, "parentIntact": True,
+        })
+
+    def test_escape_closes_an_unchanged_subdialog(self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+await openBatch();
+const opened = dialog.open;
+escape(body.querySelector("input"));
+process.stdout.write(JSON.stringify({
+  opened, stillOpen: dialog.open, prompt: Boolean(prompt()),
+  parentIntact: parentIntact(),
+}));
+""")
+        self.assertEqual(result, {
+            "opened": True, "stillOpen": False, "prompt": False,
+            "parentIntact": True,
+        })
+
+    def test_escape_asks_before_discarding_a_changed_batch(self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+await openBatch();
+const field = body.querySelector("input");
+field.value = "2026-11-03";
+h.fire(field, "change");
+escape(field);
+const keep = prompt()?.querySelector(".lab-discard__keep");
+const discard = prompt()?.querySelector(".lab-discard__discard");
+const asked = dialog.open && Boolean(keep && discard);
+const keepFocused = Boolean(keep) && h.doc.activeElement === keep;
+if (discard) click(discard);
+process.stdout.write(JSON.stringify({
+  asked, keepFocused, closed: !dialog.open, parentIntact: parentIntact(),
+}));
+""")
+        self.assertEqual(result, {
+            "asked": True, "keepFocused": True, "closed": True,
+            "parentIntact": True,
+        })
+
+    def test_escape_closes_tom_select_before_the_subdialog(self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+await openBatch();
+const ts = body.querySelector("select").tomselect;
+ts.open();
+ts.focus();
+escape(ts.control_input);
+const afterPicker = {
+  pickerOpen: ts.isOpen, dialogOpen: dialog.open, prompt: Boolean(prompt()),
+};
+escape(ts.control_input);
+process.stdout.write(JSON.stringify({
+  afterPicker, closed: !dialog.open, parentIntact: parentIntact(),
+}));
+""")
+        self.assertEqual(result, {
+            "afterPicker": {
+                "pickerOpen": False, "dialogOpen": True, "prompt": False,
+            },
+            "closed": True, "parentIntact": True,
+        })
+
+    def test_an_error_summary_jump_focuses_the_subdialog_field(self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+await openBatch(`
+  <div class="lab-error-summary">
+    <a href="#id_sub_date">Datum</a>
+  </div>
+`);
+const jump = body.querySelector(".lab-error-summary a");
+jump.focus();
+const event = click(jump);
+process.stdout.write(JSON.stringify({
+  prevented: event.defaultPrevented,
+  focused: h.doc.activeElement.id,
+  parentIntact: parentIntact(),
+}));
+""")
+        self.assertEqual(result, {
+            "prevented": True, "focused": "id_sub_date", "parentIntact": True,
+        })
+
+    def test_a_failed_load_preserves_the_parent_draft(self) -> None:
+        for error in ("htmx:responseError", "htmx:sendError"):
+            with self.subTest(error=error):
+                result = run_node_test(
+                    f"const error = {json.dumps(error)};\n"
+                    + SUBDIALOG_SCRIPT + r"""
+click(opener);
+h.fireCustom(body, error, {
+  elt: body, target: body, requestConfig: {verb: "get"},
+});
+await h.flush();
+process.stdout.write(JSON.stringify({
+  closed: !dialog.open, parentIntact: parentIntact(),
+  fallback: navigation.length === 1 && navigation[0] === opener.href,
+}));
+""")
+                self.assertEqual(result, {
+                    "closed": True, "parentIntact": True, "fallback": True,
+                })
+
+    def test_a_failed_post_leaves_the_parent_and_allows_cancelling(
+            self) -> None:
+        for error in ("htmx:responseError", "htmx:sendError"):
+            with self.subTest(error=error):
+                result = run_node_test(
+                    f"const error = {json.dumps(error)};\n"
+                    + SUBDIALOG_SCRIPT + r"""
+const form = await openBatch();
+const opened = dialog.open;
+const request = {
+  elt: form, target: body, requestConfig: {verb: "post"},
+  xhr: {status: error === "htmx:sendError" ? 0 : 500},
+  failed: true, successful: false,
+};
+h.fireCustom(form, "htmx:beforeRequest", request);
+h.fireCustom(form, error, request);
+h.fireCustom(form, "htmx:afterRequest", request);
+await h.flush();
+const unlocked = !dialog.inert && !body.inert
+  && !form.querySelector("button").disabled;
+if (dialog.open) {
+  click(form.querySelector(".lab-buttons a"));
+  const discard = prompt()?.querySelector(".lab-discard__discard");
+  if (discard) click(discard);
+}
+process.stdout.write(JSON.stringify({
+  opened, unlocked, closed: !dialog.open, parentIntact: parentIntact(),
+  navigation,
+}));
+""")
+                self.assertEqual(result, {
+                    "opened": True, "unlocked": True, "closed": True,
+                    "parentIntact": True, "navigation": [],
+                })
+
+    def test_saving_notifies_the_opener_and_leaves_the_page_in_place(
+            self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+const form = await openBatch();
+const opened = dialog.open;
+const detail = {
+  batch: 21, label: "KL9901", substance: "cinnamic-acid",
+  substance_label: "Zimtsäure",
+};
+const saved = [];
+parent.addEventListener("lab:subdialog-saved", (event) => {
+  saved.push({onOpener: event.target === opener, detail: event.detail});
+});
+form.querySelector("input").focus();
+h.fireCustom(form, "lab-saved", detail);
+await h.flush();
+process.stdout.write(JSON.stringify({
+  opened, closed: !dialog.open, parentIntact: parentIntact(), saved,
+  focusOnOpener: h.doc.activeElement === opener,
+  requests, navigation,
+}));
+""")
+        self.assertEqual(result, {
+            "opened": True, "closed": True, "parentIntact": True,
+            "saved": [{
+                "onOpener": True,
+                "detail": {
+                    "batch": 21, "label": "KL9901",
+                    "substance": "cinnamic-acid",
+                    "substance_label": "Zimtsäure",
+                },
+            }],
+            "focusOnOpener": True, "requests": [], "navigation": [],
+        })
+
+
+DELIVERY_BATCH_SCRIPT = TOM_SELECT_STUB_SCRIPT + r"""
+const picker = withTomSelect ? " searchable-choice" : "";
+const row = (index, item, batch) => `
+  <tr data-row-index="${index}">
+    <td><select name="item_${index}">
+      <option value="">–</option>
+      <option value="1" data-substance="cinnamic-acid"
+              ${item === "1" ? "selected" : ""}>Zimtsäure</option>
+      <option value="2" data-substance="acetophenone"
+              ${item === "2" ? "selected" : ""}>Acetophenon</option>
+    </select></td>
+    <td class="note-line-batch">
+      <select name="batch_${index}" data-batch-for="item_${index}"
+              data-controller="batch-narrow${picker}">
+        <option value="">–</option>
+        <optgroup label="Acetophenon" data-substance="acetophenone">
+          <option value="11" ${batch ? "selected" : ""}>AP1</option>
+        </optgroup>
+      </select>
+      <a class="note-line-new-batch" data-subdialog="batch"
+         ${item ? 'href="/lab/inventory/batches/new/"' : "hidden"}>
+         Neue Charge</a>
+    </td>
+  </tr>
+`;
+const action = "/lab/inventory/deliveries/new/?item=1&item=2";
+const previews = [];
+const h = createHarness({
+  pathname: "/lab/inventory/deliveries/",
+  search: "?selected=42",
+  beforeLabJs(context, win, doc) {
+    if (withTomSelect) installTomSelectStub(context, win, doc);
+    context.AbortController = AbortController;
+    context.FormData = class extends URLSearchParams {
+      constructor(form) {
+        super(form.elements.filter((field) => field.name)
+          .map((field) => [field.name, field.value]));
+      }
+    };
+  },
+  fetch: async (url, opts) => {
+    previews.push({url, fields: Object.fromEntries(opts.body)});
+    return {ok: true, text: async () => ""};
+  },
+  bodyHtml: `
+    <form action="${action.replace("&", "&amp;")}"
+          data-controller="delivery-rows">
+      <div data-delivery-rows-target="bar">
+        <button type="button" class="note-lines-add"
+                data-delivery-rows-target="add"
+                data-lab-action="delivery-rows#add">Zeile hinzufügen</button>
+      </div>
+      <table><tbody data-delivery-rows-target="body">
+        ${row(0, "1", false)}
+        ${row(1, "2", true)}
+      </tbody></table>
+      <template data-delivery-rows-target="template">
+        ${row("__n__", "", false)}
+      </template>
+    </form>
+  `,
+});
+await h.flush();
+const form = h.doc.querySelector("form");
+const field = (name) => form.elements.namedItem(name);
+const item0 = field("item_0");
+const batch0 = field("batch_0");
+const batch1 = field("batch_1");
+const link = item0.closest("tr").querySelector(".note-line-new-batch");
+const template = form.querySelector("template").content;
+const choose = (item, value) => {
+  item.value = value;
+  h.fire(item, "change");
+};
+const save = () => h.fireCustom(link, "lab:subdialog-saved", {
+  batch: 21, label: "KL9901", substance: "cinnamic-acid",
+  substance_label: "Zimtsäure",
+});
+const groupOf = (select) =>
+  select.querySelector('optgroup[data-substance="cinnamic-acid"]');
+const newOption = (select) => select.querySelector('option[value="21"]');
+const values = (select) => ({
+  native: select.value, picker: select.tomselect?.getValue() ?? null,
+});
+"""
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class DeliveryRowBatchControllerTests(SimpleTestCase):
+
+    def batch_flow(self, script: str, *, with_tom_select: bool = True
+                   ) -> dict:
+        return run_node_test(
+            f"const withTomSelect = {json.dumps(with_tom_select)};\n"
+            + DELIVERY_BATCH_SCRIPT + script)
+
+    def test_selecting_an_item_updates_the_link_to_the_forms_action(
+            self) -> None:
+        result = self.batch_flow(r"""
+const linkState = () => ({
+  hidden: link.hidden,
+  path: link.href ? new URL(link.href).pathname : null,
+  params: link.href ? Object.fromEntries(new URL(link.href).searchParams)
+    : null,
+});
+choose(item0, "");
+const empty = link.hidden;
+choose(item0, "1");
+const first = linkState();
+choose(item0, "2");
+const second = linkState();
+choose(item0, "");
+const cleared = link.hidden;
+await h.flush();
+process.stdout.write(JSON.stringify({empty, first, second, cleared}));
+""", with_tom_select=False)
+        action = "/lab/inventory/deliveries/new/?item=1&item=2"
+        self.assertEqual(result, {
+            "empty": True,
+            "first": {
+                "hidden": False, "path": "/lab/inventory/batches/new/",
+                "params": {"substance": "cinnamic-acid", "next": action},
+            },
+            "second": {
+                "hidden": False, "path": "/lab/inventory/batches/new/",
+                "params": {"substance": "acetophenone", "next": action},
+            },
+            "cleared": True,
+        })
+
+    def test_the_first_batch_is_selected_and_offered_in_later_rows(
+            self) -> None:
+        for with_picker in (False, True):
+            with self.subTest(tom_select=with_picker):
+                result = self.batch_flow(r"""
+const missingGroup = !groupOf(batch0);
+save();
+await h.flush();
+const selected = values(batch0);
+const otherSelection = values(batch1);
+const templateBatch = template.querySelector('select[name^="batch_"]');
+const applied = {
+  group: groupOf(batch0)?.label ?? null,
+  option: groupOf(batch0)?.querySelector("option")?.textContent ?? null,
+  inOtherRow: !!groupOf(batch1)?.querySelector('option[value="21"]'),
+  inTemplate: !!groupOf(templateBatch)?.querySelector('option[value="21"]'),
+};
+const preview = previews.at(-1);
+const posted = preview?.url === action
+  && preview.fields.preview === "1"
+  && preview.fields.batch_0 === "21" && preview.fields.batch_1 === "11";
+
+h.fire(form.querySelector(".note-lines-add"), "click", {button: 0});
+await h.flush();
+const batch2 = field("batch_2");
+choose(field("item_2"), "1");
+const group = groupOf(batch2);
+const offered = Boolean(group && !group.hidden && !group.disabled
+  && group.contains(newOption(batch2))
+  && (!batch2.tomselect || batch2.tomselect.options["21"]));
+await h.flush();
+process.stdout.write(JSON.stringify({
+  missingGroup, selected, otherSelection, applied,
+  posted: Boolean(posted), offered, addedRow: values(batch2),
+}));
+""", with_tom_select=with_picker)
+                self.assertEqual(result, {
+                    "missingGroup": True,
+                    "selected": {
+                        "native": "21",
+                        "picker": "21" if with_picker else None,
+                    },
+                    "otherSelection": {
+                        "native": "11",
+                        "picker": "11" if with_picker else None,
+                    },
+                    "applied": {
+                        "group": "Zimtsäure", "option": "KL9901",
+                        "inOtherRow": True, "inTemplate": True,
+                    },
+                    "posted": True, "offered": True,
+                    "addedRow": {
+                        "native": "", "picker": "" if with_picker else None,
+                    },
+                })
+
+    def test_switching_substances_restores_the_new_batch_to_its_group(
+            self) -> None:
+        result = self.batch_flow(r"""
+save();
+const option = newOption(batch0);
+// Tom Select can move the selected native option to the select root.
+if (option) batch0.appendChild(option);
+choose(item0, "2");
+const away = {
+  value: values(batch0),
+  offered: Boolean(batch0.tomselect.options["21"]),
+  inGroup: Boolean(groupOf(batch0)?.contains(option)),
+};
+choose(item0, "1");
+const back = {
+  offered: Boolean(batch0.tomselect.options["21"]),
+  inGroup: Boolean(groupOf(batch0)?.contains(option)),
+};
+batch0.tomselect.setValue("21");
+await h.flush();
+process.stdout.write(JSON.stringify({
+  away, back, selected: values(batch0), other: values(batch1),
+}));
+""")
+        self.assertEqual(result, {
+            "away": {
+                "value": {"native": "", "picker": ""},
+                "offered": False, "inGroup": True,
+            },
+            "back": {"offered": True, "inGroup": True},
+            "selected": {"native": "21", "picker": "21"},
+            "other": {"native": "11", "picker": "11"},
+        })
+
+    def test_saving_a_batch_of_another_substance_keeps_the_selection(
+            self) -> None:
+        result = self.batch_flow(r"""
+choose(item0, "2");
+batch0.tomselect.setValue("11");
+save();
+await h.flush();
+const group = groupOf(batch0);
+process.stdout.write(JSON.stringify({
+  selected: values(batch0),
+  inOtherGroup: Boolean(group?.contains(newOption(batch0))),
+  offered: Boolean(batch0.tomselect.options["21"]),
+}));
+""")
+        self.assertEqual(result, {
+            "selected": {"native": "11", "picker": "11"},
+            "inOtherGroup": True, "offered": False,
+        })
+
 
 PICKER_DIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + r"""
 const h = createHarness({
