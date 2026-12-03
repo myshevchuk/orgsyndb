@@ -11,8 +11,9 @@ from inventory.models import (
     Batch, DeliveryNote, EnteredConsumption, Item, Movement,
 )
 
-from . import (context_form, field_value, make_article, make_category,
-               make_place, make_recipient, make_substance, page, sent_messages)
+from . import (Element, context_form, field_value, make_article, make_category,
+               make_place, make_recipient, make_substance, make_user, page,
+               sent_messages)
 from .collection_support import accept
 from .inventory_support import (BATCHES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
                                 NEW_NOTE, TODAY, VESSELS, FormCase,
@@ -32,6 +33,40 @@ def form_names(root, anchor: str) -> set[str]:
             if e.get("name") and e.get("type") not in ("submit", "button")
             and e.get("name") != "csrfmiddlewaretoken"
             and e.closest("template") is None}
+
+
+def assert_suggested_number(case: FormCase, root: Element, value: str,
+                            name: str = "number") -> Element:
+    wrapper = root.find("div", cls="lab-suggested-number")
+    case.assertIsNotNone(wrapper)
+    case.assertEqual(wrapper.get("data-controller"), "suggested-number")
+    control = wrapper.find("input", name=name)
+    case.assertIsNotNone(control)
+    case.assertEqual(control.get("value"), value)
+    case.assertIn("readonly", control.attrs)
+    case.assertNotIn("disabled", control.attrs)
+    case.assertEqual(control.get("data-suggested-number-target"), "input")
+    button = wrapper.find("button", type="button",
+                          attrs={"data-suggested-number-target": "button"})
+    case.assertIsNotNone(button)
+    case.assertEqual(button.get("data-lab-action"), "suggested-number#unlock")
+    case.assertEqual(button.text(), "Ändern")
+    case.assertNotIn("hidden", button.attrs)
+    return wrapper
+
+
+def assert_editable_number(case: FormCase, root: Element, value: str,
+                           name: str = "number") -> None:
+    scope = root.find("main") or root
+    control = scope.find("input", name=name)
+    case.assertIsNotNone(control)
+    case.assertEqual(control.get("value", ""), value)
+    case.assertNotIn("readonly", control.attrs)
+    case.assertNotIn("disabled", control.attrs)
+    form = control.closest("form")
+    case.assertIsNotNone(form)
+    case.assertNotIn("Ändern", [button.text()
+                               for button in form.find_all("button")])
 
 
 class PermissionTests(InventoryCase):
@@ -429,6 +464,25 @@ class ItemEditTests(FormCase):
 
 class NoteFormTests(FormCase):
 
+    def test_the_first_note_number_is_suggested(self) -> None:
+        assert_suggested_number(self, page(self.client.get(NEW_NOTE)),
+                                "LS-001")
+
+    def test_the_next_note_number_is_suggested_beside_an_unnumbered_note(
+            self) -> None:
+        for number in (None, "LS-014"):
+            DeliveryNote.objects.create(number=number, date=TODAY,
+                                        created_by=self.kl)
+        assert_suggested_number(self, page(self.client.get(NEW_NOTE)),
+                                "LS-015")
+
+    def test_the_configured_note_format_is_used(self) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+
+        set_setting("delivery_note_number_format", "DN-{n:04d}")
+        assert_suggested_number(self, page(self.client.get(NEW_NOTE)),
+                                "DN-0001")
+
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         names = form_names(page(self.client.get(NEW_NOTE)), "number")
         expected = {"number", "date", "recipient", "note", "historical"}
@@ -596,9 +650,10 @@ class NoteFormTests(FormCase):
         done = self.client.post(NEW_NOTE, note_data(
             (item, 4), recipient="production", number="LS-1",
             note="Eilig"))
+        self.refused(done)
         root = page(done)
         self.assertEqual(field_value(root, "recipient"), "production")
-        self.assertEqual(field_value(root, "number"), "LS-1")
+        assert_editable_number(self, root, "LS-1")
         self.assertEqual(field_value(root, "note"), "Eilig")
         self.assertEqual(field_value(root, "item_0"), str(item.pk))
         self.assertEqual(field_value(root, "count_0"), "4")
@@ -717,6 +772,47 @@ class HistoricalReversalFormTests(FormCase):
         before = snapshot()
         self.client.post(note_url(self.target, "reverse"), {"note": "y"})
         self.assertEqual(snapshot(), before)
+
+
+class NewBatchNumberTests(FormCase):
+
+    def test_the_first_batch_number_is_suggested(self) -> None:
+        root = page(self.client.get(NEW_BATCH))
+        wrapper = assert_suggested_number(self, root, "KL0001")
+        self.assertEqual(field_value(root, "source"), "made")
+        self.assertEqual(wrapper.get("data-suggested-number-source-value"),
+                         "source")
+        self.assertEqual(
+            wrapper.get("data-suggested-number-clear-when-value"), "bought")
+
+    def test_the_next_batch_number_is_suggested(self) -> None:
+        self.batch(number="KL0412")
+        assert_suggested_number(self, page(self.client.get(NEW_BATCH)),
+                                "KL0413")
+
+    def test_a_bought_batch_opens_with_an_editable_empty_number(self) -> None:
+        root = page(self.client.get(f"{NEW_BATCH}?source=bought"))
+        self.assertEqual(field_value(root, "source"), "bought")
+        assert_editable_number(self, root, "")
+
+    def test_a_user_without_initials_has_no_default_suggestion(self) -> None:
+        self.client.force_login(make_user("no-initials", ""))
+        assert_editable_number(self, page(self.client.get(NEW_BATCH)), "")
+
+    def test_a_format_without_initials_suggests_for_a_user_without_initials(
+            self) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+
+        self.client.force_login(make_user("no-initials", ""))
+        set_setting("batch_number_format", "B-{n:03d}")
+        assert_suggested_number(self, page(self.client.get(NEW_BATCH)),
+                                "B-001")
+
+    def test_a_refused_batch_number_stays_editable(self) -> None:
+        response = self.client.post(
+            NEW_BATCH, batch_data(number="KL0001", date="ungültig"))
+        self.refused(response, "date")
+        assert_editable_number(self, page(response), "KL0001")
 
 
 class NewBatchReturnTests(FormCase):

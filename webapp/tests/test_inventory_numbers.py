@@ -17,6 +17,8 @@ from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
                                 has_number, historical_line, item_data,
                                 item_url, note_data, snapshot)
 from .main_lists_support import must_pane
+from .test_inventory_forms import (assert_editable_number,
+                                   assert_suggested_number)
 
 ADMIN_ITEMS = "/lab/admin/inventory/item/"
 ADMIN_ARTICLES = "/lab/admin/inventory/article/"
@@ -144,6 +146,8 @@ class EditTests(FormCase):
         response = self.client.post(number_url(item),
                                     {"article_number": "CH-0012"})
         self.refused(response, "article_number")
+        assert_editable_number(self, page(response), "CH-0012",
+                               "article_number")
         self.assertIsNone(fresh(item).article.article_number)
 
     def test_an_empty_number_is_refused(self) -> None:
@@ -160,13 +164,38 @@ class EditTests(FormCase):
         self.item("NV-0007")
         item = numberless(self.kl)
         root = page(self.client.get(number_url(item)))
-        self.assertEqual(field_value(root, "article_number"), "CH-0031")
+        assert_suggested_number(self, root, "CH-0031", "article_number")
 
-    def test_no_suggestion_without_a_number_of_that_form(self) -> None:
+    def test_first_suggestion_without_a_number_of_that_form(self) -> None:
         self.item("Sonder")
         item = numberless(self.kl)
-        self.assertEqual(field_value(page(self.client.get(
-            number_url(item))), "article_number"), "")
+        root = page(self.client.get(number_url(item)))
+        assert_suggested_number(self, root, "CH-0001", "article_number")
+
+    def test_the_configured_article_format_is_used(self) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+
+        self.item("CH-0030")
+        self.item("ART-09")
+        set_setting("article_number_format", "ART-{n:02d}")
+        item = numberless(self.kl)
+        root = page(self.client.get(number_url(item)))
+        assert_suggested_number(self, root, "ART-10", "article_number")
+
+    def test_the_suggested_or_edited_number_is_saved(self) -> None:
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                item = numberless(self.kl, f"Verbindung {int(edited)}")
+                url = number_url(item)
+                root = page(self.client.get(url))
+                suggested = "CH-0002" if edited else "CH-0001"
+                assert_suggested_number(self, root, suggested,
+                                        "article_number")
+                number = ("Sonder-42" if edited
+                          else field_value(root, "article_number"))
+                response = self.client.post(url, {"article_number": number})
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(fresh(item).article.article_number, number)
 
     def test_a_numbered_or_unknown_article_has_no_form(self) -> None:
         numbered = self.item("CH-0012")

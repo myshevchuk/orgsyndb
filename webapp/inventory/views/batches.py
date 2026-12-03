@@ -20,6 +20,7 @@ from inventory.forms import BatchEditForm, BatchForm
 from inventory.history import history_entries
 from inventory.models import (Batch, Item, Movement, Source,
                               VesselMovement)
+from inventory.numbering import next_batch_number
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, lab_stock)
 from journal.entries import entry_for
@@ -266,9 +267,14 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     title = _("New batch") if step is None else _(
         "New batch of %(task)s, %(step)s") % {
             "task": step.task.number, "step": step.label}
+    posted = request.method == "POST"
+    suggestion = (next_batch_number(request.user)
+                  if not posted and initial.get("source") != Source.BOUGHT
+                  else None)
     return form_page(
-        request, BatchForm(request.POST or None, initial=initial,
-                           step=step, auto_id=dialog_auto_id(request)), book,
+        request, BatchForm(request.POST if posted else None, initial=initial,
+                           step=step, auto_id=dialog_auto_id(request),
+                           suggestion=suggestion), book,
         {"title": title, "cancel": return_to or BATCHES, "width": "wide"})
 
 

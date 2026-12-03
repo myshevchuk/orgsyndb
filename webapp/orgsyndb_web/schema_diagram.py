@@ -154,7 +154,7 @@ GRID = (
     (("vocabulary_group", "vocabulary_project"),
      ("vocabulary_chemicalclass", "vocabulary_reactiontype"),
      ("tasks_counter", HISTORY), ("planning_parameters", "demo_demomark"),
-     ("collection_sequence", "collection_step"), None),
+     ("collection_sequence", "collection_step"), ("orgsyndb_web_setting",)),
 )
 
 LINKS = (
@@ -174,6 +174,7 @@ COLOURS = {
     "demo": ("#66717b", "#a2abb4"),
     "collection": ("#1d6a96", "#68b1df"),
     "journal": ("#b4481c", "#f28a5e"),
+    "orgsyndb_web": ("#485f79", "#93b7dc"),
     "history": ("#84479a", "#c98ddd"),
 }
 

@@ -39,6 +39,7 @@ EXPECTED_CONTROLLERS = [
     "searchable-choice",
     "delivery-rows",
     "booking-preview",
+    "suggested-number",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and Idiomorph harness
@@ -614,6 +615,11 @@ function createHarness(options = {}) {
     set hidden(v) {
       if (v) this.setAttribute("hidden", "");
       else this.removeAttribute("hidden");
+    }
+    get readOnly() { return this.hasAttribute("readonly"); }
+    set readOnly(v) {
+      if (v) this.setAttribute("readonly", "");
+      else this.removeAttribute("readonly");
     }
     get open() { return this.hasAttribute("open"); }
     set open(v) {
@@ -1474,6 +1480,70 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["actionAttribute"], "data-lab-action")
         self.assertEqual(result["registered"], sorted(EXPECTED_CONTROLLERS))
         self.assertEqual(result["hits"], ["probe-lab"])
+
+    def test_suggested_number_unlock_and_source_switches(self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  bodyHtml: `
+    <form>
+      <select name="source">
+        <option value="made">hergestellt</option>
+        <option value="bought">gekauft</option>
+      </select>
+      <div data-controller="suggested-number"
+           data-suggested-number-source-value="source"
+           data-suggested-number-clear-when-value="bought">
+        <input name="number" value="KL0001" readonly
+               data-suggested-number-target="input">
+        <button type="button" data-lab-action="suggested-number#unlock"
+                data-suggested-number-target="button">Ändern</button>
+      </div>
+    </form>
+  `,
+});
+await h.flush();
+const source = h.doc.querySelector('select[name="source"]');
+const number = h.doc.querySelector('input[name="number"]');
+const button = h.doc.querySelector('[data-suggested-number-target="button"]');
+const state = () => ({
+  value: number.value, locked: number.readOnly, hidden: button.hidden,
+});
+const changeSource = (value) => {
+  source.value = value;
+  h.fire(source, "change");
+  return state();
+};
+
+const initial = state();
+const bought = changeSource("bought");
+const restored = changeSource("made");
+
+let selections = 0;
+number.select = () => { selections += 1; };
+button.focus();
+h.fire(button, "click", {button: 0});
+const unlocked = {
+  ...state(), focused: h.doc.activeElement === number, selections,
+};
+number.value = "Eigene Nummer";
+h.fire(number, "input");
+const editedBought = changeSource("bought");
+const editedMade = changeSource("made");
+process.stdout.write(JSON.stringify({
+  initial, bought, restored, unlocked, editedBought, editedMade,
+}));
+""")
+        suggested = {"value": "KL0001", "locked": True, "hidden": False}
+        edited = {"value": "Eigene Nummer", "locked": False, "hidden": True}
+        self.assertEqual(result, {
+            "initial": suggested,
+            "bought": {"value": "", "locked": True, "hidden": True},
+            "restored": suggested,
+            "unlocked": {"value": "KL0001", "locked": False, "hidden": True,
+                         "focused": True, "selections": 1},
+            "editedBought": edited,
+            "editedMade": edited,
+        })
 
     def test_removing_the_last_index_restores_a_plain_add_row_button(
             self) -> None:
@@ -3338,6 +3408,12 @@ const h = createHarness({
       <div id="lab-dialog-body">
         <form>
           <input id="id_date" name="date" value="2026-11-04">
+          <div data-controller="suggested-number">
+            <input id="id_number" name="number" value="LS-001" readonly
+                   data-suggested-number-target="input">
+            <button type="button" data-lab-action="suggested-number#unlock"
+                    data-suggested-number-target="button">Ändern</button>
+          </div>
           <input id="count" name="count_0" value="1">
           <a id="batch-link" data-subdialog="batch"
              href="/lab/inventory/batches/new/?substance=cinnamic-acid">
@@ -3592,6 +3668,9 @@ process.stdout.write(JSON.stringify({
     def test_saving_notifies_the_opener_and_leaves_the_page_in_place(
             self) -> None:
         result = run_node_test(SUBDIALOG_SCRIPT + r"""
+const number = parentBody.querySelector('input[name="number"]');
+const changeButton = parentBody.querySelector(
+  '[data-suggested-number-target="button"]');
 const form = await openBatch();
 const opened = dialog.open;
 const detail = {
@@ -3607,12 +3686,20 @@ h.fireCustom(form, "lab-saved", detail);
 await h.flush();
 process.stdout.write(JSON.stringify({
   opened, closed: !dialog.open, parentIntact: parentIntact(), saved,
+  parentNumber: {
+    present: parentBody.contains(number) && parentBody.contains(changeButton),
+    value: number.value, locked: number.readOnly, hidden: changeButton.hidden,
+  },
   focusOnOpener: h.doc.activeElement === opener,
   requests, navigation,
 }));
 """)
         self.assertEqual(result, {
             "opened": True, "closed": True, "parentIntact": True,
+            "parentNumber": {
+                "present": True, "value": "LS-001", "locked": True,
+                "hidden": False,
+            },
             "saved": [{
                 "onOpener": True,
                 "detail": {

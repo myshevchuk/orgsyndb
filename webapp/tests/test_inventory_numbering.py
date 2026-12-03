@@ -1,30 +1,120 @@
-"""Tests of the suggested article number (end-product-inventory:
-Inventory forms, the article number form)."""
+"""Tests of configurable article, delivery note and batch numbering."""
 
 from unittest import TestCase
 
-from inventory.numbering import next_number
+from inventory.models import DeliveryNote
+
+from . import make_article, make_substance, make_user
+from .inventory_support import TODAY, InventoryCase
 
 
-class NextNumberTests(TestCase):
+class NumberFormatTests(TestCase):
 
-    def test_the_highest_number_plus_one(self) -> None:
-        self.assertEqual(next_number(["CH-0029", "CH-0030", "NV-0007"]),
-                         "CH-0031")
+    def test_the_first_number_when_none_match(self) -> None:
+        from inventory.numbering import next_in_format
 
-    def test_the_width_is_kept(self) -> None:
-        self.assertEqual(next_number(["AB-099"]), "AB-100")
+        self.assertEqual(next_in_format("CH-{n:04d}", []), "CH-0001")
+        self.assertEqual(next_in_format(
+            "CH-{n:04d}", ["NV-0042", "CH-001x", "CH-９"]), "CH-0001")
+
+    def test_the_highest_number_plus_one_uses_the_widest_match(self) -> None:
+        from inventory.numbering import next_in_format
+
+        self.assertEqual(next_in_format(
+            "AB-{n:02d}", ["AB-0007", "AB-99", "CD-000200"]), "AB-0100")
 
     def test_the_width_grows_when_it_must(self) -> None:
-        self.assertEqual(next_number(["AB-999"]), "AB-1000")
+        from inventory.numbering import next_in_format
 
-    def test_other_forms_are_ignored(self) -> None:
-        self.assertEqual(next_number(["Sonder", "12-34", "AB-12x",
-                                      "AB-012"]), "AB-013")
+        self.assertEqual(next_in_format("AB-{n:03d}", ["AB-999"]),
+                         "AB-1000")
 
-    def test_none_without_a_number_of_that_form(self) -> None:
-        self.assertIsNone(next_number([]))
-        self.assertIsNone(next_number(["Sonder"]))
+    def test_null_and_empty_numbers_are_ignored(self) -> None:
+        from inventory.numbering import next_in_format
 
-    def test_a_tie_takes_the_last_prefix(self) -> None:
-        self.assertEqual(next_number(["CD-010", "AB-010"]), "CD-011")
+        self.assertEqual(next_in_format("AB-{n}", [None, "", "AB-8"]),
+                         "AB-9")
+
+    def test_prefix_and_suffix_match_by_casefold(self) -> None:
+        from inventory.numbering import next_in_format
+
+        for template, existing, expected in (
+                ("Maß-{n:03d}-SS", "MASS-012-ß", "Maß-013-SS"),
+                ("MASS-{n:03d}-ß", "Maß-012-ss", "MASS-013-ß")):
+            with self.subTest(template=template):
+                self.assertEqual(next_in_format(template, [existing]),
+                                 expected)
+
+    def test_user_initials_are_trimmed_and_used_in_matching(self) -> None:
+        from inventory.numbering import next_in_format
+
+        self.assertEqual(next_in_format(
+            "{initials}{n:03d}", ["kl004", "AE099"], initials=" KL ",
+            allow_initials=True), "KL005")
+
+    def test_a_format_requiring_initials_cannot_suggest_without_them(
+            self) -> None:
+        from inventory.numbering import next_in_format
+
+        for initials in ("", "  "):
+            with self.subTest(initials=initials):
+                self.assertIsNone(next_in_format(
+                    "{initials}{n:04d}", [], initials=initials,
+                    allow_initials=True))
+
+    def test_the_next_number_must_fit_the_length_limit(self) -> None:
+        from inventory.numbering import next_in_format
+
+        prefix = "A" * 28
+        template = prefix + "{n:02d}"
+        self.assertEqual(next_in_format(template, [prefix + "98"]),
+                         prefix + "99")
+        self.assertIsNone(next_in_format(template, [prefix + "99"]))
+
+    def test_an_invalid_format_cannot_suggest_a_number(self) -> None:
+        from inventory.numbering import next_in_format
+
+        self.assertIsNone(next_in_format("AB-without-counter", []))
+
+
+class NumberSuggestionTests(InventoryCase):
+
+    def test_article_numbers_follow_the_configured_format(self) -> None:
+        from inventory.numbering import next_article_number
+        from orgsyndb_web.lab_settings import set_setting
+
+        make_article(make_substance("cinnamic-acid"), "CH-0030")
+        make_article(make_substance("unnumbered"))
+        self.assertEqual(next_article_number(), "CH-0031")
+        set_setting("article_number_format", "ART-{n:03d}")
+        self.assertEqual(next_article_number(), "ART-001")
+
+    def test_note_numbers_ignore_unnumbered_notes(self) -> None:
+        from inventory.numbering import next_note_number
+        from orgsyndb_web.lab_settings import set_setting
+
+        for number in (None, "", "LS-014", "ARCHIVE-099"):
+            DeliveryNote.objects.create(number=number, date=TODAY,
+                                        created_by=self.kl)
+        self.assertEqual(next_note_number(), "LS-015")
+        set_setting("delivery_note_number_format", "DN-{n:04d}")
+        self.assertEqual(next_note_number(), "DN-0001")
+
+    def test_batch_numbers_follow_the_users_initials(self) -> None:
+        from inventory.numbering import next_batch_number
+
+        self.batch(number="KL0412")
+        self.batch(number="AE0900")
+        self.batch(source="bought", supplier_batch="KL9999")
+        self.assertEqual(next_batch_number(self.kl), "KL0413")
+
+    def test_a_batch_number_without_initials_depends_on_the_format(
+            self) -> None:
+        from inventory.numbering import next_batch_number
+        from orgsyndb_web.lab_settings import set_setting
+
+        user = make_user("no-initials", "")
+        self.assertIsNone(next_batch_number(user))
+        set_setting("batch_number_format", "B-{n:03d}")
+        self.batch(number="B-012")
+        self.assertEqual(next_batch_number(user), "B-013")

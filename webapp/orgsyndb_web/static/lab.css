@@ -246,6 +246,14 @@
   flex: none;
   white-space: nowrap;
 }
+.lab-field .lab-suggested-number__input[readonly] {
+  background: var(--surface);
+  color: var(--muted);
+  cursor: default;
+}
+.lab-suggested-number > .lab-button[hidden] {
+  display: none;
+}
 
 /* Searchable choices (Tom Select), styled with the site's tokens to
    match .lab-field text inputs in height, type, border and focus ring. */

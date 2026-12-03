@@ -13,6 +13,7 @@ from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.forms import BaseForm
 from django.utils import timezone
 from django.utils.formats import date_format, localize_input, number_format
 from django.utils.translation import gettext_lazy as _
@@ -45,6 +46,32 @@ MAX_ROW_INDEX = 999
 ROW_PLACEHOLDER = "__n__"
 ROW_FIELD = re.compile(r"^(?:item|batch|count)_(0|[1-9][0-9]{0,2})$")
 UNKNOWN = _("unknown")
+
+
+def mark_suggested(
+    form: BaseForm, field_name: str, suggestion: str | None, *,
+    clear_source: str = "", clear_when: str = "",
+) -> None:
+    """Set SUGGESTION as the locked initial value of an unbound field.
+
+    With CLEAR_SOURCE, let the form clear the locked value while the
+    named control equals CLEAR_WHEN. Bound forms and empty suggestions
+    leave the field editable.
+    """
+    if form.is_bound or not suggestion:
+        return
+    form.initial[field_name] = suggestion
+    field = form.fields[field_name]
+    attrs = field.widget.attrs
+    attrs.update({
+        "readonly": "readonly",
+        "data-suggested-number-target": "input",
+    })
+    css_class = attrs.get("class", "")
+    attrs["class"] = f"{css_class} lab-suggested-number__input".strip()
+    field.suggested_source = (form.add_prefix(clear_source)
+                              if clear_source else "")
+    field.suggested_clear_when = clear_when
 
 
 def place_field(label: Any, *, help_text: Any = "") -> TermChoiceField:
@@ -270,6 +297,11 @@ class ArticleNumberForm(forms.Form):
                     "fixed from then on, and saved on the article for "
                     "every size of it."))
 
+    def __init__(self, *args: Any, suggestion: str | None = None,
+                 **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        mark_suggested(self, "article_number", suggestion)
+
 
 class ItemChoiceField(forms.ModelChoiceField):
     """A choice among the items of ``end-products``, each shown as its
@@ -307,6 +339,11 @@ class NoteFields(DeliveryForm):
                              required=False)
     recipient = TermRecordField(Recipient, label=_("Recipient"))
     field_order = ("number", "date", "recipient", "note")
+
+    def __init__(self, *args: Any, suggestion: str | None = None,
+                 **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        mark_suggested(self, "number", suggestion)
 
     def clean_number(self) -> str:
         """Return the number stripped and refuse a number in use."""
@@ -765,8 +802,10 @@ class BatchForm(forms.Form):
                     "flask."))
 
     def __init__(self, *args: Any, step: TaskStep | None = None,
-                 **kwargs: Any) -> None:
+                 suggestion: str | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        mark_suggested(self, "number", suggestion, clear_source="source",
+                       clear_when=Source.BOUGHT)
         self.step = step
         self.fields["date"].initial = timezone.localdate()
         self.fields["unit"].initial = Unit.MG

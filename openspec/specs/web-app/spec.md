@@ -333,7 +333,7 @@ Every link, and every button of a form that only requests a form, on a lab page 
 
 #### Scenario: Saved and started again in a dialog
 - **WHEN** the page's script shows the new delivery note form in a dialog over the delivery list, and the user books a note with `Speichern und weitere`, then presses Escape
-- **THEN** after the save the list shows the new note, selected, and the message, and the dialog shows the empty form with its first field focused; Escape closes it without asking
+- **THEN** after the save the list shows the new note, selected, and the message, and the dialog shows the fresh form with its defaults (including the next suggested number) and its first field focused; Escape closes it without asking
 
 #### Scenario: Auxiliary form in a sub-dialog
 - **WHEN** a signed-in user's page requests `/lab/inventory/batches/new/?substance=cinnamic-acid` targeting the sub-dialog and posts a valid batch there
@@ -563,4 +563,13 @@ Every field of a lab form that takes a decimal amount SHALL carry `inputmode="de
 #### Scenario: Unit beside the amount
 - **WHEN** a signed-in user requests the withdrawal form and the transfer form of a vessel in `g`, the new-batch form and the new-item form
 - **THEN** the withdrawal's and the transfer's amounts show `g` beside them, and the new batch's amount and unit and the new item's size and unit each show as one group in which each control appears once with its label
+
+### Requirement: Application settings
+The `orgsyndb_web` package SHALL store application-wide settings in the database (`Setting`, keyed by setting name, with change history) backed by a typed Python registry of known settings, their defaults, and their validators (`orgsyndb_web.lab_settings`). Reading a known setting returns its stored value when non-empty and its registered default otherwise; reading or writing an unknown key raises `KeyError`, and writing a value that fails its validator raises `ValidationError`.
+
+The registry SHALL define the numbering format settings `article_number_format` (default `CH-{n:04d}`, forbidding `{initials}`), `delivery_note_number_format` (default `LS-{n:03d}`, forbidding `{initials}`), and `batch_number_format` (default `{initials}{n:04d}`, permitting at most one `{initials}`). Every numbering format is validated to have no leading or trailing whitespace or control characters, to hold a single `{n}` or `{n:0<width>d}` counter placeholder (width 1 to 10) with no unknown placeholders, and to keep its minimum generated length within 30 characters.
+
+#### Scenario: Setting defaults, overrides and validation
+- **WHEN** no `Setting` row exists for `delivery_note_number_format`, then a valid override `DN-{n:04d}` is saved, and then an invalid format (`DN-no-counter`, ` CH-{n:04d}`, `{initials}-{n:03d}` on `article_number_format`, or a 28-char prefix with `{n:04d}`) or an unknown key is written
+- **THEN** the first read returns `LS-{n:03d}`, the second returns `DN-{n:04d}` with a history entry recorded, every invalid format raises `ValidationError`, and the unknown key raises `KeyError`
 

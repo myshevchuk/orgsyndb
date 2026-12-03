@@ -114,6 +114,14 @@ def has_required(form: BaseForm) -> bool:
     return any(field.field.required for field in form.visible_fields())
 
 
+@register.filter
+def is_suggested_number(field: BoundField) -> bool:
+    """Tell whether FIELD displays a locked number suggestion."""
+    attrs = field.field.widget.attrs
+    return bool(attrs.get("readonly")) and attrs.get(
+        "data-suggested-number-target") == "input"
+
+
 @register.simple_tag
 def unit_partner(form: BaseForm, field_name: str) -> BoundField | None:
     """Return the bound unit field paired with FIELD_NAME on FORM, or

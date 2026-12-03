@@ -37,7 +37,8 @@ from .inventory_support import (COLLECT, NEW_NOTE, NEW_OPEN,
                                 recipient_of, recipient_record, set_shares,
                                 share, shares, snapshot, still_open,
                                 stock_snapshot)
-from .test_inventory_forms import form_names
+from .test_inventory_forms import (assert_editable_number,
+                                   assert_suggested_number, form_names)
 
 MONDAY = date(2026, 10, 26)
 WEDNESDAY = date(2026, 10, 28)
@@ -1504,8 +1505,17 @@ class CollectFormTests(CollectFormCase):
     def test_the_other_fields_default(self) -> None:
         root = page(self.client.get(collect_url()))
         self.assertEqual(field_value(root, "date"), TODAY.isoformat())
-        for name in ("number", "note"):
-            self.assertIn(field_value(root, name), (None, ""), name)
+        self.assertIn(field_value(root, "note"), (None, ""))
+        assert_suggested_number(self, root, "LS-001")
+
+    def test_the_configured_note_format_is_used(self) -> None:
+        from orgsyndb_web.lab_settings import set_setting
+
+        DeliveryNote.objects.create(number="LS-014", date=MONDAY,
+                                    created_by=self.kl)
+        set_setting("delivery_note_number_format", "DN-{n:04d}")
+        root = page(self.client.get(collect_url()))
+        assert_suggested_number(self, root, "DN-0001")
 
     def test_each_delivery_is_shown_with_its_data(self) -> None:
         root = page(self.client.get(collect_url()))
@@ -1532,15 +1542,18 @@ class CollectFormTests(CollectFormCase):
         """Scenario: The week's note of one recipient (the form with its
         defaults)."""
         held = stock_snapshot()
+        root = page(self.client.get(collect_url()))
+        assert_suggested_number(self, root, "LS-001")
         data = collect_data(
-            [], date="2026-10-30",
-            delivery=[value for value, checked in self.offered().items()
+            [], date="2026-10-30", number=field_value(root, "number"),
+            delivery=[value for value, checked in self.offered(root).items()
                       if checked])
         done = self.client.post(collect_url(), data)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
-        self.assertMessageNames(done, f"#{note.pk}")
+        self.assertEqual(note.number, "LS-001")
+        self.assertMessageNames(done, "LS-001")
         self.assertEqual((note.date, note.recipient, note.historical,
                           note.created_by),
                          (FRIDAY, recipient_record(RECIPIENT), False, self.kl))
@@ -1568,8 +1581,9 @@ class CollectFormTests(CollectFormCase):
     def test_a_delivery_left_for_the_next_note(self) -> None:
         """Scenario: A delivery left for the next note."""
         done = self.client.post(collect_url(), collect_data(
-            [self.d1, self.d3], date="2026-10-30"))
+            [self.d1, self.d3], date="2026-10-30", number=""))
         note = DeliveryNote.objects.get()
+        self.assertIsNone(note.number)
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
         self.assertEqual(
@@ -1672,7 +1686,7 @@ class CollectFormTests(CollectFormCase):
             [self.d1], date="2026-10-25", number="LS-1", note="Eilig"))
         self.refused(done, "date")
         root = page(done)
-        self.assertEqual(field_value(root, "number"), "LS-1")
+        assert_editable_number(self, root, "LS-1")
         self.assertEqual(field_value(root, "note"), "Eilig")
         self.assertIn("Produktion", root.find("main").text())
 
@@ -1702,9 +1716,16 @@ class CollectFormRecipientTests(CollectFormCase):
     def test_the_week_s_note_of_one_recipient(self) -> None:
         """Scenario: The week's note of one recipient (the form of
         Produktion beside the delivery of AK Weber)."""
-        done = self.client.post(collect_url(RECIPIENT), collect_data(
-            [self.d1, self.d2, self.d3], date="2026-10-30"))
-        note = DeliveryNote.objects.get()
+        for number in (None, "LS-014"):
+            DeliveryNote.objects.create(number=number, date=MONDAY,
+                                        created_by=self.kl)
+        url = collect_url(RECIPIENT)
+        root = page(self.client.get(url))
+        assert_suggested_number(self, root, "LS-015")
+        done = self.client.post(url, collect_data(
+            [self.d1, self.d2, self.d3], date="2026-10-30",
+            number=field_value(root, "number")))
+        note = DeliveryNote.objects.get(number="LS-015")
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
         self.assertEqual((note.recipient, note.date),

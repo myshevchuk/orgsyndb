@@ -16,7 +16,7 @@ from inventory.figures import Consumption, ConsumptionBatch
 from inventory.forms import ArticleNumberForm
 from inventory.history import history_entries
 from inventory.models import Article, Item, Status
-from inventory.numbering import next_number
+from inventory.numbering import next_article_number
 from inventory.views.common import article_url, substance_vessels
 from orgsyndb_web.dialogs import form_page, form_view, saved
 from planning.plan import Plan
@@ -119,10 +119,10 @@ def article_page(request: HttpRequest, key: str) -> HttpResponse:
 @form_view
 def article_number(request: HttpRequest, key: str) -> HttpResponse:
     """Give the article of the substance KEY, which has no article
-    number, the number entered, suggesting the one after the highest in
-    use (see ``next_number``); answer 404 for a key that names no
-    article without a number. A number another article has is refused
-    at the field."""
+    number, the number entered. Suggest the next number in the configured
+    format. Answer 404 for a key that names no article without a number.
+    Refuse a number another article has at the field.
+    """
     article = get_object_or_404(Article.objects.select_related("substance"),
                                 substance__key=key, article_number=None)
     page = article_url(article)
@@ -133,10 +133,10 @@ def article_number(request: HttpRequest, key: str) -> HttpResponse:
         return saved(request, _("Article %(article)s saved.")
                      % {"article": stored.heading}, page, stored)
 
-    in_use = Article.objects.exclude(article_number=None).values_list(
-        "article_number", flat=True)
-    form = ArticleNumberForm(request.POST or None,
-                             initial={"article_number": next_number(in_use)})
+    posted = request.method == "POST"
+    form = ArticleNumberForm(
+        request.POST if posted else None,
+        suggestion=None if posted else next_article_number())
     return form_page(request, form, book,
                      {"title": _("Enter article number"),
                       "context_line": article.heading, "width": "compact",

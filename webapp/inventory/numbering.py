@@ -1,21 +1,82 @@
-"""The article number suggested for an article that has none."""
+"""Number suggestions for articles, delivery notes and lab-made batches."""
 
-import re
 from collections.abc import Iterable
+from typing import Any
 
-NUMBERED = re.compile(r"\A([A-Za-z]+)-(\d+)\Z")
+from django.core.exceptions import ValidationError
+
+from inventory.models import Article, Batch, DeliveryNote, Source
+from orgsyndb_web.lab_settings import (INITIALS, get_setting,
+                                      parse_number_format)
+
+NUMBER_MAX_LENGTH = 30
 
 
-def next_number(numbers: Iterable[str]) -> str | None:
-    """Return the article number that follows the highest of NUMBERS
-    made of letters, a hyphen and digits: its prefix and its number
-    increased by one, written in at least as many digits, such as
-    ``CH-0031`` after ``CH-0030``. Of two with the same number, the one
-    whose prefix sorts last counts. Return None when no number has that
-    form."""
-    found = [(int(match[2]), match[1], len(match[2]))
-             for match in map(NUMBERED.match, numbers) if match]
-    if not found:
+def next_in_format(
+    template: str, existing: Iterable[str | None], *, initials: str = "",
+    allow_initials: bool = False, max_length: int = NUMBER_MAX_LENGTH,
+) -> str | None:
+    """Return the next number for TEMPLATE following the matching EXISTING.
+
+    Match prefixes and suffixes case-insensitively and use at least the
+    widest matching counter. Start at one when nothing matches. Return
+    None if the format is invalid, required INITIALS are blank, or the
+    result exceeds MAX_LENGTH.
+    """
+    try:
+        prefix, width, suffix = parse_number_format(
+            template, allow_initials=allow_initials, max_length=max_length)
+    except ValidationError:
         return None
-    number, prefix, width = max(found)
-    return f"{prefix}-{number + 1:0{width}d}"
+
+    if INITIALS in template:
+        initials = initials.strip()
+        if not initials:
+            return None
+        prefix = prefix.replace(INITIALS, initials)
+        suffix = suffix.replace(INITIALS, initials)
+
+    max_width = max_length - len(prefix) - len(suffix)
+    if width > max_width:
+        return None
+
+    start, end = prefix.casefold(), suffix.casefold()
+    highest = 0
+    for number in existing:
+        if not number:
+            continue
+        folded = number.casefold()
+        if not (folded.startswith(start) and folded.endswith(end)):
+            continue
+        digits = folded[len(start):len(folded) - len(end)]
+        if digits.isascii() and digits.isdigit():
+            if len(digits) > max_width:
+                return None
+            highest = max(highest, int(digits))
+            width = max(width, len(digits))
+
+    result = f"{prefix}{highest + 1:0{width}d}{suffix}"
+    return result if len(result) <= max_length else None
+
+
+def next_article_number() -> str | None:
+    """Return the next article number in the configured format, if any."""
+    numbers = Article.objects.exclude(article_number__isnull=True).exclude(
+        article_number="").values_list("article_number", flat=True)
+    return next_in_format(get_setting("article_number_format"), numbers)
+
+
+def next_note_number() -> str | None:
+    """Return the next note number in the configured format, if any."""
+    numbers = DeliveryNote.objects.exclude(number__isnull=True).exclude(
+        number="").values_list("number", flat=True)
+    return next_in_format(get_setting("delivery_note_number_format"), numbers)
+
+
+def next_batch_number(user: Any) -> str | None:
+    """Return the next made batch number, if any, using USER's initials."""
+    numbers = Batch.objects.filter(source=Source.MADE).exclude(
+        number="").values_list("number", flat=True)
+    return next_in_format(get_setting("batch_number_format"), numbers,
+                          initials=getattr(user, "initials", ""),
+                          allow_initials=True)

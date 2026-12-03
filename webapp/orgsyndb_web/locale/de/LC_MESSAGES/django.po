@@ -99,3 +99,7 @@ msgstr "Erledigt"
 
 msgid "Actions"
 msgstr "Aktionen"
+
+msgctxt "suggested-number"
+msgid "Change"
+msgstr "Ändern"

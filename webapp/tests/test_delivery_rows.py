@@ -35,6 +35,7 @@ from .inventory_support import (
     stock_snapshot,
 )
 from .test_form_dialogs import HTMX, errors_at
+from .test_inventory_forms import assert_suggested_number
 
 ROW_FIELD = re.compile(r"^(?:item|batch|count)_(\d+)$")
 FORMS = (NEW_NOTE, NEW_OPEN)
@@ -597,17 +598,18 @@ class SaveAndAddAnotherTests(FormCase):
         note_post = self.client.post(
             f"{NEW_NOTE}?item={self.other.pk}",
             sparse_rows(NEW_NOTE, {0: (self.stocked, self.batch_a, 2)},
-                        number="LS-1", again="1"))
+                        number="LS-001", again="1"))
         self.assertRedirects(note_post, NEW_NOTE,
                              fetch_redirect_response=False)
-        note = DeliveryNote.objects.get(number="LS-1")
+        note = DeliveryNote.objects.get(number="LS-001")
         self.assertEqual(fresh(self.stocked).quantity, 8)
-        self.assertMessageNames(note_post, "LS-1")
+        self.assertMessageNames(note_post, "LS-001")
         note_again = page(self.client.get(NEW_NOTE))
         self.assertEqual(row_indices(note_again), [0])
         self.assertEqual(field_value(note_again, "item_0"), "")
         self.assertEqual(field_value(note_again, "date"), TODAY.isoformat())
         self.assertEqual(field_value(note_again, "historical"), "")
+        assert_suggested_number(self, note_again, "LS-002")
         self.assertEqual(note.lines.count(), 1)
 
         open_post = self.client.post(
@@ -631,12 +633,12 @@ class SaveAndAddAnotherTests(FormCase):
         note_post = self.client.post(
             f"{NEW_NOTE}?item={self.other.pk}",
             sparse_rows(NEW_NOTE, {0: (self.stocked, self.batch_a, 2)},
-                        number="LS-2", note="Eilig", historical="on",
+                        number="LS-001", note="Eilig", historical="on",
                         again="1"),
             **HTMX)
         self.assertEqual(note_post.status_code, 200)
-        note = DeliveryNote.objects.get(number="LS-2")
-        self.assertMessageNames(note_post, "LS-2")
+        note = DeliveryNote.objects.get(number="LS-001")
+        self.assertMessageNames(note_post, "LS-001")
         self.assertIn("HX-Trigger", note_post)
         note_detail = json.loads(note_post["HX-Trigger"]).get("lab-saved")
         self.assertIsInstance(note_detail, dict)
@@ -653,7 +655,7 @@ class SaveAndAddAnotherTests(FormCase):
         self.assertEqual(field_value(note_root, "item_0"), "")
         self.assertEqual(field_value(note_root, "batch_0"), "")
         self.assertEqual(field_value(note_root, "count_0"), "")
-        self.assertEqual(field_value(note_root, "number"), "")
+        assert_suggested_number(self, note_root, "LS-002")
         self.assertEqual(field_value(note_root, "recipient"), "")
         self.assertEqual(field_value(note_root, "note"), "")
         self.assertEqual(field_value(note_root, "historical"), "")

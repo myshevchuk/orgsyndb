@@ -726,6 +726,39 @@
     }
   }
 
+  class SuggestedNumberController extends Stimulus.Controller {
+    static targets = ["input", "button"];
+    static values = { source: String, clearWhen: String };
+
+    connect() {
+      if (!this.hasInputTarget) return;
+      this._locked = this.inputTarget.readOnly;
+      this._suggested = this.inputTarget.value;
+      if (!this.hasSourceValue || !this.hasClearWhenValue) return;
+      this._form = this.element.closest("form");
+      this._onSourceChange = (event) => {
+        if (!this._locked || event.target.name !== this.sourceValue) return;
+        const clear = event.target.value === this.clearWhenValue;
+        this.inputTarget.value = clear ? "" : this._suggested;
+        this.buttonTarget.hidden = clear;
+      };
+      this._form?.addEventListener("change", this._onSourceChange);
+    }
+
+    disconnect() {
+      this._form?.removeEventListener("change", this._onSourceChange);
+      this._form = null;
+    }
+
+    unlock() {
+      this._locked = false;
+      this.inputTarget.readOnly = false;
+      this.buttonTarget.hidden = true;
+      this.inputTarget.focus();
+      this.inputTarget.select();
+    }
+  }
+
   // Enhances a select with Tom Select: literal case-insensitive
   // substring search in native order and groups, no free text, Escape
   // closing an open list before any enclosing dialog sees it, and
@@ -2318,6 +2351,7 @@
     document.documentElement, schema);
   application.register("popover-anchor", PopoverAnchorController);
   application.register("batch-narrow", BatchNarrowController);
+  application.register("suggested-number", SuggestedNumberController);
   application.register("searchable-choice", SearchableChoiceController);
   application.register("delivery-rows", DeliveryRowsController);
   application.register("booking-preview", BookingPreviewController);

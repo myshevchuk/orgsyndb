@@ -1,7 +1,7 @@
 """Delivery note list, detail, page, and form views."""
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import urlencode
 
@@ -25,6 +25,7 @@ from inventory.forms import (CollectForm, DeliveryRows, NoteEditForm,
 from inventory.history import history_entries
 from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
                               Movement, Recipient)
+from inventory.numbering import next_note_number
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
                                     end_products, note_url)
@@ -303,11 +304,17 @@ def _delivery_form(
     request: HttpRequest,
     form_class: type[DeliveryRows],
     book: Callable[[dict[str, Any], Callable[[], HttpResponse]], HttpResponse],
-    context: dict[str, Any],
+    context: dict[str, Any], *,
+    suggest_number: Callable[[], str | None] | None = None,
 ) -> HttpResponse:
     """Serve the delivery form, its row preview, or its booking response."""
+    def unbound_form(prefill: Sequence[str] = ()) -> DeliveryRows:
+        if suggest_number is None:
+            return form_class(prefill=prefill)
+        return form_class(prefill=prefill, suggestion=suggest_number())
+
     def fresh_form() -> HttpResponse:
-        empty = form_class()
+        empty = unbound_form()
         return render_form(
             request, empty,
             _note_form_context(empty, context, request.path),
@@ -328,7 +335,7 @@ def _delivery_form(
             except ValidationError as refused:
                 show_refusal(form, refused, form.cleaned_data.get("rows"))
     else:
-        form = form_class(prefill=request.GET.getlist("item"))
+        form = unbound_form(request.GET.getlist("item"))
     return render_form(
         request, form, _note_form_context(
             form, context, request.get_full_path()),
@@ -354,7 +361,7 @@ def note_new(request: HttpRequest) -> HttpResponse:
     return _delivery_form(
         request, NoteForm, book,
         {"title": _("New delivery note"), "cancel": DELIVERIES,
-         "width": "sheet"})
+         "width": "sheet"}, suggest_number=next_note_number)
 
 
 def open_list(request: HttpRequest) -> HttpResponse:
@@ -414,7 +421,9 @@ def note_collect(request: HttpRequest) -> HttpResponse:
     key = request.GET.get("recipient", "")
     recipient = Recipient.objects.filter(key=key).first() if key else None
     posted = request.method == "POST"
-    form = CollectForm(request.POST if posted else None, recipient=recipient)
+    form = CollectForm(
+        request.POST if posted else None, recipient=recipient,
+        suggestion=None if posted else next_note_number())
     if not posted and not form.initial["delivery"]:
         messages.info(request, _("There are no open deliveries."))
         return finish(request, OPEN_DELIVERIES)

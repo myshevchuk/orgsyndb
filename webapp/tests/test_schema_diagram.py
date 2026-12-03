@@ -26,7 +26,7 @@ APP_TABLES = {
     "inventory_vesselmovement",
     "inventory_enteredconsumption",
     "tasks_task", "tasks_taskstep", "tasks_counter", "planning_parameters",
-    "demo_demomark",
+    "demo_demomark", "orgsyndb_web_setting",
     "collection_import", "collection_procedure", "collection_scopeentry",
     "collection_entrysubstance", "collection_sequence", "collection_step",
     "collection_procedureauthor", "collection_issuedid",
@@ -385,6 +385,7 @@ class CollectionTests(unittest.TestCase):
             ("tasks_historicaltask", "tasks_task", ()),
             ("tasks_historicaltaskstep", "tasks_taskstep", ()),
             ("journal_historicalnotebook", "journal_notebook", ()),
+            ("orgsyndb_web_historicalsetting", "orgsyndb_web_setting", ()),
             ("planning_historicalparameters", "planning_parameters", ())}
         self.assertLessEqual(wanted, found)
         self.assertLessEqual(found - wanted, {
