@@ -60,12 +60,12 @@ def row_indices(root: Element) -> list[int]:
 
 
 def add_row_buttons(root: Element) -> list[Element]:
-    """Visible ``add_row`` submit buttons outside any ``<template>``."""
+    """Add row buttons outside any ``<template>``."""
     scope = page_form(root) or root
     return [
         button for button in scope.find_all("button")
         if button.closest("template") is None
-        and button.get("name") == "add_row"
+        and button.text() == "Zeile hinzufügen"
     ]
 
 
@@ -144,8 +144,7 @@ def summary_links(root: Element) -> list[str]:
 
 
 class RowMarkupAndStartTests(FormCase):
-    """Starting row count, script markup, posted row selection,
-    unvalidated ``add_row``, removed rows, and bounds."""
+    """Starting rows, script markup, posted row selection, and bounds."""
 
     def test_one_row_to_start_and_script_markup(self) -> None:
         """Scenario: One row to start, plus template and action buttons."""
@@ -171,8 +170,15 @@ class RowMarkupAndStartTests(FormCase):
                         "form has no row <template> for cloning")
                     adds = add_row_buttons(root)
                     self.assertEqual(len(adds), 1)
-                    self.assertEqual(adds[0].text(), "Zeile hinzufügen")
-                    self.assertEqual(adds[0].get("type", "submit"), "submit")
+                    add = adds[0]
+                    self.assertEqual(add.get("type"), "button")
+                    self.assertEqual(add.get("data-lab-action"),
+                                     "delivery-rows#add")
+                    self.assertEqual(add.get("data-delivery-rows-target"),
+                                     "add")
+                    self.assertFalse(
+                        {"name", "value", "formnovalidate"} & add.attrs.keys(),
+                        add.attrs)
                     self.assertEqual(remove_row_buttons(root), [])
                     agains = again_buttons(root)
                     self.assertEqual(len(agains), 1)
@@ -244,8 +250,7 @@ class RowMarkupAndStartTests(FormCase):
 
     def test_rows_named_by_posted_fields_gaps_and_limits(self) -> None:
         """Posted rows keep gaps in order of ``n``, ignore ``n >= 1000``,
-        default to row 0 when none are named, and omit ``add_row`` at
-        ``n = 999``."""
+        and omit Add row at ``n = 999``."""
         first = self.item("CH-0001", quantity=5)
         batch1 = self.batch("CH-0001", number="B1")
         set_shares(first, (batch1, 5))
@@ -275,42 +280,35 @@ class RowMarkupAndStartTests(FormCase):
             with self.subTest(url=url, case="n-999"):
                 done = self.client.post(url, sparse_rows(url, {
                     999: ("", "", ""),
-                }, add_row="1"))
+                }, date=""))
                 self.assertEqual(done.status_code, 200)
                 root = page(done)
                 self.assertEqual(row_indices(root), [999])
                 self.assertIsNone(root.find("select", name="item_1000"))
                 self.assertEqual(add_row_buttons(root), [])
 
-    def test_a_row_added_without_the_script(self) -> None:
-        """Scenario: A row added without the script."""
-        first = self.item("CH-0001", quantity=5)
-        second = self.item("CH-0002", quantity=5)
-        batch1 = self.batch("CH-0001", number="B1")
-        set_shares(first, (batch1, 5))
+    def test_add_row_parameter_does_not_append_or_skip_validation(
+            self) -> None:
+        item = self.item("CH-0001", quantity=5)
+        batch = self.batch("CH-0001", number="B1")
+        set_shares(item, (batch, 5))
         for url in FORMS:
             for headers in ({}, HTMX):
                 with self.subTest(url=url, dialog=bool(headers)):
                     before = snapshot()
                     data = sparse_rows(url, {
-                        0: (first, batch1, 2),
-                        1: (second, "", ""),
-                    }, add_row="1", date="", recipient="")
+                        2: (item, batch, 2),
+                    }, add_row="1", date="")
                     done = self.client.post(url, data, **headers)
                     self.assertEqual(done.status_code, 200)
                     root = page(done)
-                    self.assertEqual(row_indices(root), [0, 1, 2])
-                    self.assertEqual(field_value(root, "item_0"),
-                                     str(first.pk))
-                    self.assertEqual(field_value(root, "batch_0"),
-                                     str(batch1.pk))
-                    self.assertEqual(field_value(root, "count_0"), "2")
-                    self.assertEqual(field_value(root, "item_1"),
-                                     str(second.pk))
-                    self.assertEqual(field_value(root, "item_2"), "")
-                    self.assertEqual(len(remove_row_buttons(root)), 3)
-                    self.assertIsNone(root.find(cls="lab-error-summary"))
-                    self.assertEqual(root.find_all("ul", cls="errorlist"), [])
+                    self.assertEqual(row_indices(root), [2])
+                    self.assertTrue(errors_at(root, "date"))
+                    self.assertEqual(field_value(root, "item_2"),
+                                     str(item.pk))
+                    self.assertEqual(field_value(root, "batch_2"),
+                                     str(batch.pk))
+                    self.assertEqual(field_value(root, "count_2"), "2")
                     self.assertEqual(snapshot(), before)
 
     def test_row_count_bounds(self) -> None:
@@ -320,8 +318,8 @@ class RowMarkupAndStartTests(FormCase):
                 before = snapshot()
                 rows = {n: ("", "", "") for n in range(80)}
                 done = self.client.post(
-                    url, sparse_rows(url, rows, add_row="1"))
-                self.assertEqual(done.status_code, 200)
+                    url, sparse_rows(url, rows, date=""))
+                self.refused(done, "date")
                 root = page(done)
                 self.assertEqual(row_indices(root), list(range(50)))
                 self.assertEqual(add_row_buttons(root), [])
@@ -329,11 +327,10 @@ class RowMarkupAndStartTests(FormCase):
 
             with self.subTest(url=url, case="none-named"):
                 before = snapshot()
-                done = self.client.post(
-                    url, head_data(url, add_row="1"))
-                self.assertEqual(done.status_code, 200)
+                done = self.client.post(url, head_data(url, date=""))
+                self.refused(done, "date")
                 root = page(done)
-                self.assertEqual(row_indices(root), [0, 1])
+                self.assertEqual(row_indices(root), [0])
                 self.assertEqual(len(add_row_buttons(root)), 1)
                 self.assertEqual(snapshot(), before)
 
@@ -448,17 +445,9 @@ class StockPreviewTests(FormCase):
                     [])
 
     def test_full_form_shows_stock_sum_and_unbooked_notice(self) -> None:
-        """The full form shown again after ``add_row`` or refusal also
-        shows ``Bestand danach``, the sum line, and ``Noch nicht
-        gebucht``."""
+        """A refused booking still shows the stock preview and row sum."""
         for url in FORMS:
-            with self.subTest(url=url, action="add_row"):
-                done = self.client.post(url, sparse_rows(
-                    url, self.four_rows(), add_row="1"))
-                self.assertEqual(done.status_code, 200)
-                self.assert_four_row_cells(page(done))
-
-            with self.subTest(url=url, action="refused"):
+            with self.subTest(url=url):
                 done = self.client.post(url, sparse_rows(
                     url, self.four_rows(), date="2099-01-01"))
                 self.refused(done, "date")

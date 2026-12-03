@@ -45,7 +45,7 @@ class LivePageContractMixin(LiveListAssertions):
         self.assertIn("lab-filters", form.classes)
         self.assertEqual(form.get("method"), "get")
         self.assertEqual(form.get("action"), url)
-        self.assertIsNotNone(form.find("button", type="submit"))
+        self.assert_no_submit_control(form)
         entries = self.assert_live_element(
             form,
             root,

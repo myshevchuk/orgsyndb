@@ -169,13 +169,17 @@ function createHarness(options = {}) {
         if (eq < 0) {
           if (!el.hasAttribute(body.trim())) return false;
         } else {
-          const name = body.slice(0, eq).trim();
+          const tokens = body[eq - 1] === "~";
+          const name = body.slice(0, tokens ? eq - 1 : eq).trim();
           let want = body.slice(eq + 1).trim();
           if ((want.startsWith('"') && want.endsWith('"'))
               || (want.startsWith("'") && want.endsWith("'"))) {
             want = want.slice(1, -1);
           }
-          if (el.getAttribute(name) !== want) return false;
+          const value = el.getAttribute(name);
+          if (tokens ? !value?.split(/\s+/).includes(want) : value !== want) {
+            return false;
+          }
         }
         i = end + 1;
       } else if (ch === ":") {
@@ -1459,6 +1463,49 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["actionAttribute"], "data-lab-action")
         self.assertEqual(result["registered"], sorted(EXPECTED_CONTROLLERS))
         self.assertEqual(result["hits"], ["probe-lab"])
+
+    def test_removing_the_last_index_restores_a_plain_add_row_button(
+            self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({bodyHtml: `
+  <form data-controller="delivery-rows"
+        data-delivery-rows-add-label-value="Add row">
+    <div data-delivery-rows-target="bar"></div>
+    <table><tbody data-delivery-rows-target="body">
+      <tr data-row-index="0"><td><select name="item_0"></select></td></tr>
+      <tr data-row-index="999"><td class="note-line-actions">
+        <button type="button" class="note-line-remove"
+                data-lab-action="delivery-rows#remove">Remove row</button>
+      </td></tr>
+    </tbody></table>
+  </form>
+`});
+await h.flush();
+const form = h.doc.querySelector("form");
+const hadAdd = Boolean(form.querySelector(".note-lines-add"));
+h.fire(form.querySelector(".note-line-remove"), "click", { button: 0 });
+const button = form.querySelector(".note-lines-add");
+const remaining = form.querySelectorAll("tbody tr").length;
+// Disconnect before the scheduled preview runs.
+form.remove();
+process.stdout.write(JSON.stringify({
+  hadAdd,
+  remaining,
+  button: button && {
+    type: button.type,
+    name: button.getAttribute("name"),
+    value: button.value,
+    formnovalidate: button.hasAttribute("formnovalidate"),
+    action: button.getAttribute("data-lab-action"),
+  },
+}));
+""")
+        self.assertFalse(result["hadAdd"])
+        self.assertEqual(result["remaining"], 1)
+        self.assertEqual(result["button"], {
+            "type": "button", "name": None, "value": "",
+            "formnovalidate": False, "action": "delivery-rows#add",
+        })
 
     def test_popover_anchor_native_vs_fallback(self) -> None:
         body_html = r"""

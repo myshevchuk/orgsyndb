@@ -332,8 +332,7 @@ class DeliveryRows(DeliveryForm):
     A bound form holds the rows named by its posted ``item_<n>``,
     ``batch_<n>`` and ``count_<n>`` fields in order of ``n``, up to
     ``MAX_ROWS`` with ``0 <= n <= MAX_ROW_INDEX``, defaulting to row 0.
-    Passing ADD_ROW appends one empty row when within those limits. An
-    unbound form holds one empty row, or one row per offered item ID in
+    An unbound form holds one empty row, or one row per offered item ID in
     PREFILL, deduplicated in order, up to ``MAX_ROWS``.
     """
 
@@ -344,7 +343,7 @@ class DeliveryRows(DeliveryForm):
     row_placeholder = ROW_PLACEHOLDER
 
     def __init__(self, *args: Any, prefill: Sequence[str] = (),
-                 add_row: bool = False, **kwargs: Any) -> None:
+                 **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._items_queryset = Item.objects.filter(
             article__article_number__isnull=False).select_related(
@@ -352,12 +351,7 @@ class DeliveryRows(DeliveryForm):
         self._batches_queryset = Batch.objects.filter(
             substance_id__in=self._items_queryset.values("article_id"))
         if self.is_bound:
-            indices = _posted_row_indices(self.data)
-            if add_row:
-                if len(indices) < MAX_ROWS and indices[-1] < MAX_ROW_INDEX:
-                    indices.append(indices[-1] + 1)
-                self._errors = forms.utils.ErrorDict()
-            self.row_indices = indices
+            self.row_indices = _posted_row_indices(self.data)
         else:
             chosen = self._prefill_ids(prefill)
             self.row_indices = list(range(len(chosen))) if chosen else [0]

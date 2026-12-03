@@ -1513,17 +1513,14 @@ details.widget[open] > summary.widget__head h3::before {
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .split.split--outer[data-scripted][data-view="table"],
-  main:not(:has(input[name="view"][value="details"]:checked)) .split.split--outer:not([data-scripted]) {
+  .split.split--outer[data-view="table"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
-  .split.split--outer[data-scripted][data-view="table"] > .split__pane:last-child,
-  main:not(:has(input[name="view"][value="details"]:checked)) .split.split--outer:not([data-scripted]) > .split__pane:last-child {
+  .split.split--outer[data-view="table"] > .split__pane:last-child {
     display: none;
   }
-  .split.split--outer[data-scripted][data-view="details"] #item-detail,
-  main:has(input[name="view"][value="details"]:checked) .split.split--outer:not([data-scripted]) #item-detail {
+  .split.split--outer[data-view="details"] #item-detail {
     display: flex;
   }
 
@@ -1582,8 +1579,7 @@ details.widget[open] > summary.widget__head h3::before {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto auto;
     }
-    .split.split--outer[data-scripted][data-view="table"],
-    main:not(:has(input[name="view"][value="details"]:checked)) .split.split--outer:not([data-scripted]) {
+    .split.split--outer[data-view="table"] {
       grid-template-rows: auto;
     }
     .split__pane > .table-scroll,
@@ -1593,8 +1589,7 @@ details.widget[open] > summary.widget__head h3::before {
       flex: 0 1 auto;
       min-height: auto;
     }
-    .split--outer[data-scripted][data-view="details"] .split__pane > .table-scroll,
-    main:has(input[name="view"][value="details"]:checked) .split--outer:not([data-scripted]) .split__pane > .table-scroll {
+    .split.split--outer[data-view="details"] .split__pane > .table-scroll {
       max-height: 34vh;
     }
     .widget-grid {

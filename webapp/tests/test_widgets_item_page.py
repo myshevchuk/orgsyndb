@@ -286,8 +286,8 @@ class MovementsTableTests(ItemPageCase):
         self.deliver(item, 1, date(2026, 2, 10))
         return item
 
-    def test_server_order_without_the_script(self) -> None:
-        """Scenario: Server order without the script."""
+    def test_initial_server_order(self) -> None:
+        """Scenario: Initial server order."""
         root = self.show(self.scenario_item())
         found = self.table(root)
         self.assertIn("data-sortable", found.attrs)

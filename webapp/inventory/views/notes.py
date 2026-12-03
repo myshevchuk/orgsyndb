@@ -290,8 +290,7 @@ def _delivery_form(
     book: Callable[[dict[str, Any], Callable[[], HttpResponse]], HttpResponse],
     context: dict[str, Any],
 ) -> HttpResponse:
-    """Handle GET, ``preview``, ``add_row``, and booking POSTs for a
-    delivery row form."""
+    """Serve the delivery form, its row preview, or its booking response."""
     def fresh_form() -> HttpResponse:
         empty = form_class()
         return render_form(
@@ -307,11 +306,6 @@ def _delivery_form(
                 "preview": preview,
                 "row_sum": _preview_summary(preview),
             })
-        if "add_row" in request.POST:
-            form = form_class(request.POST, add_row=True)
-            return render_form(
-                request, form, _note_form_context(form, context),
-                "inventory/note_form.html")
         form = form_class(request.POST)
         if form.is_valid():
             try:

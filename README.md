@@ -1962,23 +1962,22 @@ the browser require a signed-in account. The interface uses the latest
 accepted collection import's German or English language, or German until an import is
 accepted.
 
-With JavaScript enabled, links and buttons that open forms for entering,
-editing, booking or reversing lab data show them in a dialog over the
-current page. This includes lists, details panes, record pages, the
-planning list, task steps and the open-delivery list. Each form keeps
-its own URL. You get the full form page when you open the link in a new
-tab, reload the form URL or use the lab without JavaScript. Sign-in,
-access-token and admin forms use full pages.
+Links and buttons that open forms for entering, editing, booking or
+reversing lab data show them in a dialog over the current page. This
+includes lists, details panes, record pages, the planning list, task
+steps and the open-delivery list. Each form keeps its own URL. You get
+the full form page when you open the link in a new tab or reload the
+form URL. Sign-in, access-token and admin forms use full pages.
 
 Fields that are always required carry `*`, with `* Pflichtfeld`
 (`* Required field`) in the footer. If the lab refuses a save, the form
 stays open. A summary above the fields lists the errors and links each
-field error to its field. With JavaScript, every drop-down choice among
-records, such as substances, items, batches, vessels, task steps,
-accounts, synthesis sequences and vocabulary terms, is a searchable
-list: type any part of an entry to filter it. Choices among a few fixed
-values, such as a unit or a priority, stay plain drop-downs. An optional
-choice's empty entry, such as `–` or `unbekannt`, can be chosen again.
+field error to its field. Every drop-down choice among records is
+searchable, including substances, items, batches, vessels, task steps,
+accounts, synthesis sequences and vocabulary terms. Type any part of an
+entry to filter the list. Choices among a few fixed values, such as a
+unit or a priority, stay plain drop-downs. An optional choice's empty
+entry, such as `–` or `unbekannt`, can be chosen again.
 To close without saving, choose **Abbrechen**
 (**Cancel**) or the close button, or press Escape. If focus is in an
 open searchable list, the first Escape closes the list and keeps the
@@ -2012,10 +2011,9 @@ To enter a task, sign in and choose **Neue Aufgabe** (**New task**) on the
 task list to open the dialog. In **Substance**, choose a substance from
 the [substance registry](#substance-registry). The list shows each entry
 as `name · article number · key` and leaves out the article number when
-there is none. With JavaScript, type any part of the label to filter the
-list, then choose a match. The search ignores case and keeps matches in
-the order of the displayed names. Add a missing substance in the
-registry first. For example,
+there is none. Type any part of the label to filter the list, then choose
+a match. The search ignores case and keeps matches in the order of the
+displayed names. Add a missing substance in the registry first. For example,
 `/lab/tasks/new/?substance=cinnamic-acid` selects that substance. Search
 the task list by substance key, either language's name or the number of
 a batch its steps recorded.
@@ -2888,11 +2886,10 @@ from the plain drop-down beside it. For decimal amounts, use a point in
 English or a comma or point in German. Enter the opening count and note.
 You can choose one batch of the substance for the entire opening count.
 Leave **Charge** (**Batch**) at **unbekannt** (**unknown**) to record the
-count under unknown batch. The form groups batches by substance. With
-JavaScript, choosing a substance narrows the batch list to that substance
-and clears a selected batch if it disappears from the list. Without
-JavaScript, all groups stay visible. The form accepts only a batch of the
-item's substance.
+count under unknown batch. The form groups batches by substance.
+Choosing a substance narrows the batch list to that substance and clears
+a selected batch if it disappears from the list. The form accepts only a
+batch of the item's substance.
 
 No two items of one article may share size and unit, even without an
 article number. The article, size and unit cannot change after creation.
@@ -3092,9 +3089,8 @@ categories**) or one category in use. **Gebinde** offers **Alle**
 as well as the places used by items that match the other filters and
 the places above them in the tree. Choose a place to include items
 there and anywhere under it.
-The address uses the place's key in the `place` parameter. With
-JavaScript, choices apply as soon as they change. Consumption, coverage
-and bulk have no filter.
+The address uses the place's key in the `place` parameter. Choices apply
+as soon as they change. Consumption, coverage and bulk have no filter.
 
 The summary at the top right shows how many items match out of the whole
 inventory and how the list is sorted. While any filter is in force,
@@ -3146,13 +3142,11 @@ values stay uncoloured, and filtering does not change the colours.
 the `item-list-view` cookie, separately from the address. Bookmark the
 address to save your filters and sort order.
 
-The **Bestandsstatus** menu opens beside its control. Without JavaScript,
-it opens in the centre of the window. Choose **Filtern** (**Filter**) to
-apply the choices in the filter form. You can still change the view for
-the current page. Remembering the chosen view and selecting another row
-by click or arrow key require JavaScript in either view. JavaScript also
-animates the switch when your browser supports view transitions and
-reduced motion is off.
+The **Bestandsstatus** menu opens beside its control. Changing a filter
+updates the list in place. In either view, click a row or use the up and
+down arrow keys within the table to select another item. Switching views
+is animated when your browser supports view transitions and reduced
+motion is off.
 
 For a long or wide list, scroll inside the table's box. The column headers
 stay at the top, and **Artikelnr.** stays at the left. The box is at most
@@ -3181,16 +3175,16 @@ followed by the storage path if recorded, for example
 `CH-0012 · 100 mg · (E)-Zimtsäure · Schrank › Fach 2 › Box 7`.
 
 Both delivery forms start with one empty row or one row per selected
-item. Choose **Zeile hinzufügen** (**Add row**) to add an empty row.
-Each form holds up to 50 rows. With JavaScript, choose **Zeile entfernen**
-(**Remove row**) to remove a row when the form has more than one.
+item. Choose **Zeile hinzufügen** (**Add row**) to add an empty row at
+the bottom of the form. Each form holds up to 50 rows. Choose
+**Zeile entfernen** (**Remove row**) to remove a row when the form has
+more than one.
 The forms ignore empty rows.
 
-With JavaScript, the item and batch lists in each row are searchable on
-both delivery forms. Type any part of a label to filter its list.
+The item and batch lists in each row are searchable on both delivery
+forms. Type any part of a label to filter its list.
 Choosing an item narrows that row's batch choices to the item's
 substance and clears a selected batch if it disappears from the list.
-Without JavaScript, all the form's batch choices stay visible.
 
 For each item you choose, check **Bestand danach** (**Stock after**).
 The preview accounts for earlier rows of the same item. Once you choose
@@ -3332,9 +3326,9 @@ after the correction, with the resulting stock level. On this form and
 the vessel correction, withdrawal, transfer and filling forms, the
 preview appears above the buttons, marked **Noch nicht gebucht** (**Not
 yet booked**). It says **Verfügbarkeit wird beim Speichern erneut geprüft**
-(**Availability is checked again on saving**). With JavaScript, the
-preview updates as you change the fields. Without JavaScript, it
-reflects the input each time the form appears.
+(**Availability is checked again on saving**). The preview updates as
+you change the fields. If the application refuses the booking, the
+preview still reflects your input.
 
 In the item ledger, **Stornieren** (**Reverse**) is available only for
 deliveries and fillings. Reverse each delivery separately, even if a

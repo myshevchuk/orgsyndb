@@ -227,11 +227,11 @@ class FilterFormTests(LiveListAssertions, ListCase):
         self.assertIsNotNone(form)
         return root, form
 
-    def test_the_form_is_a_get_form_with_a_submit_button(self) -> None:
+    def test_the_get_filter_form_has_no_submit_control(self) -> None:
         _, form = self.form()
         self.assertEqual(form.get("method"), "get")
         self.assertEqual(form.get("action"), PLAN)
-        self.assertIsNotNone(form.find("button", type="submit"))
+        self.assert_no_submit_control(form)
 
     def test_the_choice_offers_four_filters(self) -> None:
         _, form = self.form()

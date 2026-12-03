@@ -121,6 +121,17 @@ def is_ancestor(ancestor: Element, node: Element) -> bool:
 class LiveListAssertions:
     """Shared structural assertions for live HTMX inventory lists."""
 
+    def assert_no_submit_control(self, form: Element) -> None:
+        submits = [
+            control.text() or control.get("value") or control.tag
+            for control in form.find_all(("button", "input"))
+            if (control.get("type", "").lower() in ("submit", "image")
+                or (control.tag == "button"
+                    and control.get("type", "").lower()
+                    not in ("button", "reset")))
+        ]
+        self.assertEqual(submits, [])
+
     def assert_scoped_triggers(
         self,
         form: Element,
@@ -375,7 +386,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                 self.assertIsNotNone(form)
                 self.assertEqual(form.get("method"), "get")
                 self.assertEqual(form.get("action"), url)
-                self.assertIsNotNone(form.find("button", type="submit"))
+                self.assert_no_submit_control(form)
                 tbody = root.find("table").find("tbody")
                 self.assertEqual(tbody.get("id"), "item-rows")
                 entries = self.assert_live_element(
@@ -455,8 +466,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                         form = root.find("form", cls="lab-filters")
                         self.assertEqual(form.get("method"), "get")
                         self.assertEqual(form.get("action"), url)
-                        self.assertIsNotNone(
-                            form.find("button", type="submit"))
+                        self.assert_no_submit_control(form)
                         meta = root.find("meta", attrs={"name": "htmx-config"})
                         cfg = json.loads(meta.get("content"))
                         self.assertIs(cfg.get("historyCacheSize"), 0)

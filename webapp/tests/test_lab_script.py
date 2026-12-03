@@ -948,13 +948,16 @@ process.stdout.write(JSON.stringify({
 
 
 class ScriptSourceTests(TestCase):
-    """What the script no longer names: the markup of the lists before
-    the main lists (web-app: Main lists)."""
+    """Source assertions for the lab script's list behavior."""
 
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls.text = SCRIPT.read_text(encoding="utf-8")
+
+    def test_it_has_no_live_filter_submit_hiding_helper(self) -> None:
+        self.assertFalse("hideLiveSubmits" in self.text,
+                         "lab.js still hides live filter submit buttons")
 
     def test_it_has_no_local_mode(self) -> None:
         self.assertNotRegex(self.text, r"[\"']local[\"']")

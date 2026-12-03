@@ -10,7 +10,7 @@
 {% endfor %}</div>
 <div class="note-lines-bar" data-delivery-rows-target="bar">
 <p id="row-sum" class="note-lines-sum"><span>{{ row_sum }}</span> <span class="note-lines-unbooked">{% translate "Not yet booked" %}</span></p>
-{% if form.can_add_row %}<button type="submit" name="add_row" value="1" formnovalidate class="lab-button note-lines-add" data-lab-action="delivery-rows#add" data-delivery-rows-target="add">{% translate "Add row" %}</button>{% endif %}
+{% if form.can_add_row %}<button type="button" class="lab-button note-lines-add" data-lab-action="delivery-rows#add" data-delivery-rows-target="add">{% translate "Add row" %}</button>{% endif %}
 </div>
 <div class="note-lines-wrap">
 <table class="aux-table note-lines">

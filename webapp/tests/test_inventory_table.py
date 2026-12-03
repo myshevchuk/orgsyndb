@@ -557,8 +557,7 @@ class FilterTests(TableCase):
         self.assertEqual([(o.get("value"), o.text())
                           for o in category.find_all("option")],
                          [("", "Alle Kategorien"), ("esters", "Ester")])
-        self.assertEqual(form.find("button", type="submit").text(),
-                         "Filtern")
+        self.assertIsNone(form.find("button", type="submit"))
         for name in ("number", "name", "note"):
             self.assertIsNone(root.find(("input", "select"), name=name))
 
@@ -1329,8 +1328,7 @@ class StylesheetTests(SimpleTestCase):
         parts = [" ".join(part.split())
                  for _, selector, _ in located(self.text)
                  for part in selector.split(",")
-                 if "[data-view" in part
-                 or "[value=\"details\"]:checked" in part]
+                 if "[data-view" in part]
         self.assertTrue(parts)
         named = [part for part in parts if re.search(r"\.split(?![\w])",
                                                      part)]
@@ -1375,47 +1373,48 @@ class StylesheetTests(SimpleTestCase):
         shades = [luminance(tokens[f"--heat-{n}-bg"]) for n in range(1, 6)]
         self.assertEqual(shades, sorted(shades, reverse=True))
 
-    def screen_rules(self, needle: str) -> list[tuple[str, str]]:
-        """The rules inside an ``@media screen`` block whose selector
-        holds NEEDLE."""
-        spans = screen_blocks(blanked(self.text))
-        return [(selector, body)
-                for start, selector, body in located(self.text)
-                if needle in selector
-                and any(a <= start < b for a, b in spans)]
-
-    def hiding(self, needle: str) -> list[tuple[int, str, str]]:
-        """Each rule of the stylesheet whose selector holds NEEDLE and
-        whose body hides, as its place, one selector of its list and its
-        body."""
-        return [(start, part.strip(), body)
-                for start, selector, body in located(self.text)
-                for part in selector.split(",")
-                if needle in part
-                and re.search(r"display:\s*none", body)]
-
-    def test_the_radio_rules_are_for_the_screen_alone(self) -> None:
+    def test_the_view_rules_are_for_the_screen_alone(self) -> None:
         spans = screen_blocks(blanked(self.text))
         found = [start for start, selector, _ in located(self.text)
-                 if "[value=\"details\"]:checked" in selector]
+                 if "[data-view" in selector]
         self.assertTrue(found)
         for place in found:
             with self.subTest(at=place):
                 self.assertTrue(any(a <= place < b for a, b in spans))
 
-    def test_the_details_view_shows_the_pane(self) -> None:
-        shown = [(part.strip(), body)
-                 for start, selector, body in located(self.text)
-                 for part in selector.split(",")
-                 if "#item-detail" in part
-                 and re.search(r"display:\s*(?!none\b)[a-z]", body)]
-        self.assertTrue(any(
-            re.search(r"\[data-view=[\"']?details[\"']?\]", part)
-            and "[data-scripted]" in part for part, _ in shown), shown)
-        self.assertTrue(any(
-            "input[name=\"view\"][value=\"details\"]:checked" in part
-            and ":not([data-scripted])" in part for part, _ in shown),
-            shown)
+    def test_split_views_use_data_view_directly_at_both_widths(self) -> None:
+        text = blanked(self.text)
+        narrow = re.search(r"@media\s*\(width\s*<\s*56\.25rem\s*\)", text)
+        self.assertIsNotNone(narrow)
+        _, end = balanced(text, narrow.start())
+        start = text.index("{", narrow.start())
+        outer = r"(?:\.split)?\.split--outer"
+        table = outer + r"\[data-view=[\"']?table[\"']?\]"
+        details = outer + r"\[data-view=[\"']?details[\"']?\]"
+        cases = (
+            (False, table, r"grid-template-columns:\s*minmax\(0,\s*1fr\)"),
+            (False, table + r" > \.split__pane:last-child", r"display:\s*none"),
+            (False, details + " #item-detail", r"display:\s*flex"),
+            (True, table, r"grid-template-rows:\s*auto\b"),
+            (True, details + r" \.split__pane > \.table-scroll",
+             r"max-height:\s*34vh"),
+        )
+        stylesheet = located(text)
+        for is_narrow, pattern, declaration in cases:
+            with self.subTest(narrow=is_narrow, selector=pattern):
+                bodies = [
+                    body for place, selector, body in stylesheet
+                    if (start <= place < end) == is_narrow
+                    for part in selector.split(",")
+                    if re.fullmatch(pattern, part.strip())
+                ]
+                self.assertRegex("\n".join(bodies), declaration)
+
+    def test_split_view_selectors_have_no_script_fallback(self) -> None:
+        obsolete = [selector for _, selector, _ in located(self.text)
+                    if re.search(r"\[data-scripted\b|\[name=['\"]view['\"]\]"
+                                 r".*:checked", selector)]
+        self.assertEqual(obsolete, [])
 
     def test_the_table_fills_its_box(self) -> None:
         """The table stretches to the width of its box."""
@@ -1449,7 +1448,6 @@ class StylesheetTests(SimpleTestCase):
             (selector, body) for start, selector, body
             in located(self.text)
             if re.search(r"#item-detail\s*(,|\Z)", selector)
-            and ":checked" not in selector
             and not any(a <= start < b for a, b in spans)]
         self.assertTrue(any(re.search(r"display:\s*none", body)
                             for _, body in printed), printed)

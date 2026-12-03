@@ -189,8 +189,8 @@ class SearchableChoiceMarkupTests(FormCase):
                         batch = root.find("select", name=f"batch_{row}")
                         self.assertIn("batch-narrow", _controllers(batch))
 
-    def test_native_control_without_script_on_delivery_rows(self) -> None:
-        """Scenario: Native control without the script."""
+    def test_underlying_select_submits_item_ids(self) -> None:
+        """Scenario: Underlying select submits item ids."""
         shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
         box = make_place("box-7", "Box 7", shelf)
         item = self.item("CH-0012", size="100", unit="mg", quantity=5,

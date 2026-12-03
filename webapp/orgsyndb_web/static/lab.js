@@ -251,22 +251,12 @@
     });
   };
 
-  // Document-level guards for live-filtered lists: hide fallback submit
-  // buttons, cancel stale debounced searches after newer #main:replace
-  // requests, preserve freshly typed search text across older OOB swaps,
+  // Document-level guards for live-filtered lists cancel stale debounced
+  // searches after newer #main:replace requests, preserve freshly typed
+  // search text across older OOB swaps,
   // restore applied filter controls when row selection cancels a filter,
   // and keep modified/non-primary clicks native on a[href][hx-get].
   const setupLiveListGuards = () => {
-    const hideLiveSubmits = (root = document) => {
-      for (const form of root.querySelectorAll("form.lab-filters[hx-get]")) {
-        for (const button of form.querySelectorAll("button[type=submit]")) {
-          button.hidden = true;
-        }
-      }
-    };
-    hideLiveSubmits();
-    document.addEventListener("htmx:afterSettle", () => hideLiveSubmits());
-
     let actionSeq = 0;
     let lastInputSeq = 0;
     let filterInFlight = false;
@@ -1204,13 +1194,10 @@
       }
       const canAdd = this._canAdd();
       if (this.hasAddTarget) {
-        this.addTarget.type = "button";
         this.addTarget.hidden = !canAdd;
       } else if (canAdd && this.hasBarTarget && this.addLabelValue) {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.name = "add_row";
-        btn.value = "1";
         btn.className = "lab-button note-lines-add";
         btn.setAttribute("data-lab-action", "delivery-rows#add");
         btn.setAttribute("data-delivery-rows-target", "add");
