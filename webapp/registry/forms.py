@@ -100,6 +100,7 @@ class SubstanceKeyField(forms.CharField):
 def decimal_field(label: Any, **kwargs: Any) -> forms.DecimalField:
     """Return a decimal field that reads and shows the decimal separator
     of the active language and accepts a decimal point too."""
+    kwargs.setdefault("max_digits", 18)
     return forms.DecimalField(label=label, localize=True,
                               widget=forms.TextInput(
                                   attrs={"inputmode": "decimal"}),

@@ -233,18 +233,33 @@
   white-space: nowrap;
 }
 .lab-field--error .lab-input-unit__unit { border-color: var(--focus); }
+.lab-input-action {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+.lab-input-action > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lab-input-action > .lab-button {
+  flex: none;
+  white-space: nowrap;
+}
 
 /* Searchable choices (Tom Select), styled with the site's tokens to
    match .lab-field text inputs in height, type, border and focus ring. */
 .ts-wrapper {
   --ts-pr-min: 0.5rem;
+  --ts-pr-caret: 1.75rem;
   font: inherit;
   color: var(--fg);
 }
 .ts-wrapper .ts-control {
+  position: relative;
   align-items: center;
   min-height: calc(1.55em + 0.6rem + 2px);
-  padding: 0.3rem 0.5rem;
+  padding: 0.3rem 1.75rem 0.3rem 0.5rem;
   font: inherit;
   color: var(--fg);
   background: var(--bg);
@@ -257,7 +272,7 @@
   background: var(--bg);
 }
 .ts-wrapper.multi.has-items .ts-control {
-  padding: 0.3rem 0.5rem;
+  padding: 0.3rem 1.75rem 0.3rem 0.5rem;
 }
 .ts-wrapper.focus .ts-control,
 .ts-wrapper.dropdown-active .ts-control {
@@ -280,9 +295,8 @@
   border: 0;
 }
 .ts-wrapper .ts-control > input::placeholder { color: var(--muted); }
-.ts-wrapper.single { --ts-pr-caret: 1.75rem; }
 .ts-wrapper.single .ts-control { flex-wrap: nowrap; }
-.ts-wrapper.single .ts-control::after {
+.ts-wrapper .ts-control::after {
   content: "";
   position: absolute;
   right: 0.5rem;
@@ -294,7 +308,7 @@
   background: var(--muted);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
 }
-.ts-wrapper.single.dropdown-active .ts-control::after {
+.ts-wrapper.dropdown-active .ts-control::after {
   transform: translateY(-50%) rotate(180deg);
 }
 .ts-wrapper.single .ts-control > .item {
@@ -302,6 +316,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ts-wrapper.single.ts-typing .ts-control > .item[data-value=""] {
+  display: none;
 }
 .ts-wrapper.multi .ts-control { gap: var(--space-1); }
 .ts-wrapper.multi .ts-control > .item {
@@ -1565,6 +1582,17 @@ details.widget[open] > summary.widget__head h3::before {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto auto;
     }
+    .split.split--outer[data-scripted][data-view="table"],
+    main:not(:has(input[name="view"][value="details"]:checked)) .split.split--outer:not([data-scripted]) {
+      grid-template-rows: auto;
+    }
+    .split__pane > .table-scroll,
+    .split__pane > .item-detail,
+    .split__pane > .split,
+    .item-detail > .split {
+      flex: 0 1 auto;
+      min-height: auto;
+    }
     .split--outer[data-scripted][data-view="details"] .split__pane > .table-scroll,
     main:has(input[name="view"][value="details"]:checked) .split--outer:not([data-scripted]) .split__pane > .table-scroll {
       max-height: 34vh;
@@ -1575,6 +1603,28 @@ details.widget[open] > summary.widget__head h3::before {
     }
     .widget-grid .widget__body { overflow: visible; }
   }
+
+  /* Main-list table box and sticky header styling applies at every screen
+     width; the fixed-viewport frame below only stretches it above 900 px. */
+  body.lab-frame .table-scroll {
+    position: relative;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    background: var(--bg);
+  }
+  body.lab-frame .table-scroll table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  body.lab-frame .table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  body.lab-frame .table-sticky thead :is(th, td):first-child { z-index: 3; }
 
   /* Opt-in fixed-viewport frame for the main lists on screens at least
      56.25rem (900 px) wide: no page scroll, tables and each widget body
@@ -1650,28 +1700,11 @@ details.widget[open] > summary.widget__head h3::before {
        visually hidden labels stay inside the scroll box instead of
        lengthening the page. */
     body.lab-frame .table-scroll {
-      position: relative;
       flex: 1 1 0;
       min-height: 0;
       max-height: none;
       margin: 0;
-      overflow: auto;
-      border: 1px solid var(--border);
-      border-radius: 0.25rem;
-      background: var(--bg);
     }
-    body.lab-frame .table-scroll table {
-      border-collapse: separate;
-      border-spacing: 0;
-    }
-    body.lab-frame .table-scroll thead th {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-    }
-    body.lab-frame .table-sticky thead :is(th, td):first-child { z-index: 3; }
     body.lab-frame .split__pane > .item-detail {
       height: 100%;
       overflow: hidden;

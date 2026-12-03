@@ -37,13 +37,13 @@ an amount.
 {{ field.errors }}
 </fieldset>{% else %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
 {% if field.widget_type == "checkbox" %}{{ field }} {% field_label field %}{% elif unit and field.name == "amount" %}{% field_label field %}
-<div class="lab-input-unit">{{ field }}<span class="lab-input-unit__unit">{{ unit }}</span></div>{% else %}{% field_label field %}
+<div class="lab-input-unit">{{ field }}<span class="lab-input-unit__unit">{{ unit }}</span></div>{% elif propose and field.name == "amount" %}{% field_label field %}
+<div class="lab-input-action">{{ field }}<button type="submit" name="propose" value="1" class="lab-button">{% translate "Propose amount" %}</button></div>{% else %}{% field_label field %}
 {{ field }}{% endif %}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
 </div>{% endif %}{% endpartialdef %}{% partialdef foot %}<div class="lab-dialog-foot">
 {% if form|has_required %}<p class="lab-required-note">* {% translate "Required field" %}</p>
 {% endif %}<p class="lab-buttons"><button type="submit" class="lab-button lab-button--primary">{{ submit }}</button>
-{% if propose %}<button type="submit" name="propose" value="1" class="lab-button">{% translate "Propose amount" %}</button>
-{% endif %}<a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
+<a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
 </div>{% endpartialdef %}

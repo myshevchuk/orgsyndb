@@ -770,6 +770,8 @@
         },
         onDropdownOpen: () => this._openDropdown(),
         onDropdownClose: () => this._closeDropdown(),
+        onType: (text) => this._setTyping(text),
+        onItemAdd: () => this._setTyping(""),
       };
       if (this._allowEmpty) {
         config.allowEmptyOption = true;
@@ -875,7 +877,14 @@
       window.addEventListener("resize", this._onReposition);
     }
 
+    _setTyping(text) {
+      if (this._ts && this._ts.wrapper) {
+        this._ts.wrapper.classList.toggle("ts-typing", Boolean(text));
+      }
+    }
+
     _closeDropdown() {
+      this._setTyping("");
       if (this._dropdownOpen) {
         this._dropdownOpen = false;
         document.removeEventListener("scroll", this._onReposition, true);

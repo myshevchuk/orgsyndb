@@ -84,6 +84,15 @@ class TomSelectStaticTests(SimpleTestCase):
         self.assertEqual(Path(js).parent, Path(css).parent)
         self.assertTrue((Path(js).parent / "LICENSE").is_file())
 
+    def test_picker_css_arrows_and_typing_placeholder_rules(self) -> None:
+        css = Path(finders.find("lab.css")).read_text(encoding="utf-8")
+        self.assertIn(".ts-wrapper .ts-control::after", css)
+        self.assertIn(".ts-wrapper.dropdown-active .ts-control::after", css)
+        self.assertIn(
+            '.ts-wrapper.single.ts-typing .ts-control > .item[data-value=""]',
+            css,
+        )
+
 
 class SearchableChoiceMarkupTests(FormCase):
     """Pages load Tom Select and mark only the searchable choices."""

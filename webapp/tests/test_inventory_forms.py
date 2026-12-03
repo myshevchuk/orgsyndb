@@ -741,6 +741,22 @@ class FillFormTests(FormCase):
         self.assertEqual(button.text() or button.get("value"),
                          "Propose amount")
 
+    def test_propose_button_sits_beside_amount_field(self) -> None:
+        root = page(self.client.get(self.url()))
+        action_box = root.find("div", cls="lab-input-action")
+        self.assertIsNotNone(action_box)
+        self.assertIsNotNone(action_box.find("input", name="amount"))
+        self.assertIsNotNone(action_box.find("button", name="propose"))
+        foot = root.find("div", cls="lab-dialog-foot")
+        self.assertIsNotNone(foot)
+        self.assertIsNone(foot.find("button", name="propose"))
+
+    def test_oversized_decimal_is_refused_at_the_amount_field(self) -> None:
+        vessel = self.vessel("CH-0012", "mg", "50")
+        done = self.client.post(self.url(), fill_data(
+            count="1", vessel=str(vessel.pk), amount="1e100"))
+        self.refused(done, "amount")
+
     def test_no_filling_without_a_vessel(self) -> None:
         """Scenario: No filling without a vessel."""
         self.vessel("CH-0012", "mg", "50")
