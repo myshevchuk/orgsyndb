@@ -1,9 +1,8 @@
 name: Program
 
-# The program's whole suite, on every pushed branch, so that a change
-# branch is checked before it is squash-merged into develop.
+# The program's whole suite, run manually while the static site and
+# Emacs workflow are set aside.
 on:
-  push:
   workflow_dispatch:
 
 permissions:

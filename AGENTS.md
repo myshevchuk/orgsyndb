@@ -34,20 +34,24 @@ on CI.
   suite locally only when CI has no result for that commit or reports
   a failure, and run it in parallel then: `uv run pytest -n auto` in
   `webapp/`, `python3 -m pytest -n auto` at the root.
-- Every pushed branch runs both suites on CI: the workflows `Program`,
-  on the latest stable Emacs, and `Lab application`. Push a change
-  branch once its area tests pass, wait for those runs with
-  `gh run watch`, and squash-merge it into `develop` only when they
-  are green. `Emacs versions (informational)` runs the Emacs tests on
-  older stable Emacs versions too; its failures are worth knowing and
-  fixing in time, and never block a merge. `Demo data
-  (informational)` runs the tests that write the demo data set,
-  which the default `uv run pytest` leaves out (`-m demo_data` runs
-  them), when the application's Python code changes; it never blocks
-  a merge either, but a red run there is fixed before the demo is
-  next reseeded. Work
-  committed on `develop` itself is checked by the same runs after the
-  push; a red run there is fixed before anything else.
+- `Lab application` runs on every pushed branch touching `webapp/**`
+  (superseded branch runs cancel automatically). `Program`, `Emacs
+  versions (informational)` and `Demo site` run only via
+  `workflow_dispatch` while the static site and Emacs workflow are set
+  aside.
+- For a change branch: archive the change on the branch once its area
+  tests pass, push once, and wait for `Lab application` with
+  `gh run watch`. When it is green and `develop` has not moved,
+  squash-merge into `develop` with `[skip ci]` in the commit body so
+  the identical tree is not tested twice. If `develop` moved, rebase
+  onto `develop` first, push once, wait for green, then squash-merge
+  with `[skip ci]`.
+- `Demo data (informational)` runs the tests that write the demo data
+  set (`-m demo_data`) when the application's Python code changes; it
+  never blocks a merge, but a red run is fixed before the demo is next
+  reseeded.
+- Work committed directly on `develop` is checked by `Lab application`
+  after the push; a red run there is fixed before anything else.
 - A delegated stage, such as the test writer or an implementer, runs
   only the area's tests, never a full suite; its brief names the files.
 

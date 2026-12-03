@@ -6,7 +6,6 @@
 name: Emacs versions (informational)
 
 on:
-  push:
   workflow_dispatch:
 
 permissions:

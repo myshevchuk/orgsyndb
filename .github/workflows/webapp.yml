@@ -2,14 +2,21 @@
 # database of the container deployment.
 name: Lab application
 
-# Every pushed branch runs the whole suite, so a change branch is
-# checked before it is squash-merged into develop.
+# Every pushed branch touching webapp/ runs the whole suite, so a change
+# branch is checked before it is squash-merged into develop.
 on:
   push:
+    paths:
+      - "webapp/**"
+      - ".github/workflows/webapp.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: webapp-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 
 jobs:
   postgres:
