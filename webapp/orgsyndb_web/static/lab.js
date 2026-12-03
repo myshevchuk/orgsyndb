@@ -760,8 +760,6 @@
         },
         onDropdownOpen: () => this._openDropdown(),
         onDropdownClose: () => this._closeDropdown(),
-        onType: (text) => this._setTyping(text),
-        onItemAdd: () => this._setTyping(""),
       };
       if (this._allowEmpty) {
         config.allowEmptyOption = true;
@@ -770,6 +768,9 @@
         config.plugins = ["remove_button"];
       }
       this._ts = new TomSelect(this.element, config);
+      if (emptyOpt && emptyOpt.textContent.trim() === "–" && this._ts.wrapper) {
+        this._ts.wrapper.classList.add("ts-dash-empty");
+      }
       if (this._ts.control_input) {
         this._ts.inputValue = () => this._ts.control_input.value;
       }
@@ -867,14 +868,7 @@
       window.addEventListener("resize", this._onReposition);
     }
 
-    _setTyping(text) {
-      if (this._ts && this._ts.wrapper) {
-        this._ts.wrapper.classList.toggle("ts-typing", Boolean(text));
-      }
-    }
-
     _closeDropdown() {
-      this._setTyping("");
       if (this._dropdownOpen) {
         this._dropdownOpen = false;
         document.removeEventListener("scroll", this._onReposition, true);

@@ -4,6 +4,7 @@ Amount fields; end-product-inventory: Inventory forms; task-tracker: Task
 forms; lab-registry: Registry forms).
 """
 
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -89,9 +90,17 @@ class TomSelectStaticTests(SimpleTestCase):
         self.assertIn(".ts-wrapper .ts-control::after", css)
         self.assertIn(".ts-wrapper.dropdown-active .ts-control::after", css)
         self.assertIn(
-            '.ts-wrapper.single.ts-typing .ts-control > .item[data-value=""]',
+            '.ts-wrapper.single.ts-dash-empty:is(.focus, .input-active, '
+            '.dropdown-active) .ts-control > .item[data-value=""]',
             css,
         )
+        self.assertIn(".lab-dialog:has(.lab-dialog--compact)", css)
+        note_lines = re.findall(r"(?m)^\.note-lines\s*\{([^}]+)\}", css)
+        self.assertTrue(any("table-layout: fixed;" in body
+                            for body in note_lines))
+        wrap = re.search(r"(?m)^\.note-lines-wrap\s*\{([^}]+)\}", css)
+        self.assertIsNotNone(wrap)
+        self.assertNotIn("overflow-x:", wrap.group(1))
 
 
 class SearchableChoiceMarkupTests(FormCase):
@@ -284,6 +293,19 @@ class SearchableChoiceMarkupTests(FormCase):
             root = page(self.client.get(
                 item_url(self.stocked_item, "correct")))
             self.assert_empty_option(root, "batch", "unknown · 5")
+
+    def test_article_number_form_uses_compact_width(self) -> None:
+        from inventory.models import Article
+        unnumbered = make_substance("compact-test", "Compact test")
+        Article.objects.create(substance=unnumbered)
+        url = f"/lab/inventory/articles/{unnumbered.key}/number/"
+        for headers in ({}, HTMX):
+            with self.subTest(dialog=bool(headers)):
+                response = self.client.get(url, **headers)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                self.assertIsNotNone(
+                    root.find("div", cls="lab-dialog--compact"))
 
 
 class SubstanceChoiceTests(FormCase):

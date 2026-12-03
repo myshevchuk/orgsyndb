@@ -1,7 +1,7 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}{% comment %}
 The form of the lab's views that show one form: the context holds
 ``form``, ``title``, ``cancel``, optionally ``context_line``, ``width``
-(``narrow``, ``wide`` or ``sheet``), ``unit``, ``propose`` and
+(``compact``, ``narrow``, ``wide`` or ``sheet``), ``unit``, ``propose`` and
 ``preview_template``, and the
 lists of the ``datalist``s the form's fields name: ``compartments``,
 ``boxes`` and ``locations``. The partial ``form`` is
@@ -10,7 +10,7 @@ the form alone, for the lab's dialog.
 {% block title %}{{ title }}{% endblock %}
 {% block main %}
 <h1>{{ title }}</h1>
-{% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"narrow" }}{% endif %}">
+{% partialdef form inline %}<div class="lab-form-root lab-dialog--{{ width|default:"narrow" }}">
 {% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post"{% if preview_template %} data-controller="booking-preview"{% endif %}{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}{% if propose %}<button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>{% endif %}
 {% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% elif not form|is_paired_unit:field.name %}{% include "orgsyndb_web/form_parts.html#field" %}
 {% endif %}{% endfor %}{% if compartments %}<datalist id="compartments">

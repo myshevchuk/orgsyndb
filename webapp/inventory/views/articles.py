@@ -139,4 +139,5 @@ def article_number(request: HttpRequest, key: str) -> HttpResponse:
                              initial={"article_number": next_number(in_use)})
     return form_page(request, form, book,
                      {"title": _("Enter article number"),
-                      "context_line": article.heading, "cancel": page})
+                      "context_line": article.heading, "width": "compact",
+                      "cancel": page})
