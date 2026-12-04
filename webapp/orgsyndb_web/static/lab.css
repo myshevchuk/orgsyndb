@@ -700,7 +700,7 @@ span.stock[class*="level-"] { padding: 0 var(--space-2); border-radius: 0.25rem;
   border-radius: 0.2rem;
 }
 
-/* Two table styles: .main-table for the ten main lists and .aux-table
+/* Two table styles: .main-table for the main lists and .aux-table
    for every other table (widgets, detail panes, record pages, forms,
    and key-value tables via .kv-table). One sort-indicator style covers
    both server header links and client button.sort-header. */
@@ -867,13 +867,13 @@ th > button.sort-header {
   color: inherit;
   font: inherit;
   text-decoration: none;
+  outline-offset: 2px;
 }
 .main-table thead th > a:hover,
 th > button.sort-header:hover { color: var(--fg); text-decoration: underline; }
 .main-table thead th > a:focus-visible,
 th > button.sort-header:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
   border-radius: 0.15rem;
 }
 .main-table thead th > a::after,
@@ -1074,6 +1074,7 @@ body.lab-frame { max-width: none; }
   border-radius: 0.25rem;
 }
 .filter-search input[type="search"]:hover { border-color: var(--muted); }
+.filter-slot { display: contents; }
 /* A filter as one bordered control: its name in muted text, a hairline,
    then the chosen value in bold with a chevron. A click anywhere on it
    opens the select or the menu; lab.js opens the select's picker from
@@ -1483,12 +1484,63 @@ details.widget[open] > summary.widget__head h3::before {
    data-view or the radio switch without script. Paper keeps the whole
    table without details. */
 @media screen {
-  .table-scroll.table-sticky { overflow: auto; max-height: calc(100vh - 4rem); }
+  .table-scroll.table-sticky { overflow: auto; scrollbar-gutter: stable; max-height: calc(100vh - 4rem); }
   .table-sticky thead { position: sticky; top: 0; z-index: 2; }
   .table-sticky thead :is(th, td) { background: var(--surface); }
   .table-sticky :is(th, td):first-child { position: sticky; left: 0; }
   .table-sticky tbody td:first-child { z-index: 1; background: var(--bg); }
   .table-sticky thead :is(th, td):first-child { z-index: 3; }
+
+  .main-table { table-layout: fixed; }
+  .main-table :is(th, td),
+  .main-table th small,
+  .main-table .planning-lines li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .main-table thead th > a,
+  .main-table thead th > button.sort-header {
+    display: inline-block;
+    position: relative;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline-end: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    outline-offset: -2px;
+  }
+  .main-table thead th > a::after,
+  .main-table thead th > button.sort-header::after {
+    position: absolute;
+    inset-inline-end: 0.15rem;
+    inset-block-end: 0;
+  }
+
+  .main-table col.w-5 { width: 5rem; }
+  .main-table col.w-6 { width: 6rem; }
+  .main-table col.w-7 { width: 7rem; }
+  .main-table col.w-8 { width: 8rem; }
+  .main-table col.w-9 { width: 9rem; }
+  .main-table col.w-10 { width: 10rem; }
+  .main-table col.w-11 { width: 11rem; }
+  .main-table col.w-12 { width: 12rem; }
+  .main-table col.w-14 { width: 14rem; }
+
+  /* Leave room for the flexible column when the table scrolls. */
+  .note-table { min-width: 37rem; }
+  .article-table { min-width: 47rem; }
+  .category-table { min-width: 62rem; }
+  .category-table:has(col:nth-child(7)) { min-width: 72rem; }
+  #category-lots { min-width: 46rem; }
+  #category-lots:has(col:nth-child(7)) { min-width: 53rem; }
+  .registry-table { min-width: 63rem; }
+  .batch-table { min-width: 68rem; }
+  .bulk-table, .vessel-table { min-width: 69rem; }
+  .planning-table { min-width: 73rem; }
+  .item-table { min-width: 74rem; }
+  .item-table:has(col:nth-child(11)) { min-width: 83rem; }
+  .task-table { min-width: 83rem; }
 
   .main-table td.col-name {
     max-width: 22rem;
@@ -1637,6 +1689,7 @@ details.widget[open] > summary.widget__head h3::before {
   body.lab-frame .table-scroll {
     position: relative;
     overflow: auto;
+    scrollbar-gutter: stable;
     border: 1px solid var(--border);
     border-radius: 0.25rem;
     background: var(--bg);

@@ -2,7 +2,7 @@
 
 import bisect
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
@@ -32,7 +32,7 @@ from inventory.forms import (ConsumptionForm, CorrectionForm, FillForm,
                              preview_clean)
 from inventory.history import history_entries
 from inventory.models import (FACTOR, LEVEL_ORDER, ArticleCategory, Item,
-                              Level, Movement, Vessel, plain)
+                              Level, Movement, StoragePlace, Vessel, plain)
 from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
@@ -51,6 +51,7 @@ from planning import plan
 class Row:
     """An item of the item list with its consumption, its bulk and the
     statistics of its details.
+    LOCATION_LABEL and PLACE_LABEL are the text of the storage cells.
     HEAT_MEAN and HEAT_YEAR are the classes of the heat of its mean per
     year and of its current year's consumption, empty without one;
     CATEGORY_START tells whether it is the first row of its category
@@ -62,6 +63,8 @@ class Row:
     figures: Consumption
     bulk: Bulk
     statistics: Statistics
+    location_label: str
+    place_label: str
     heat_mean: str = ""
     heat_year: str = ""
     category_start: bool = False
@@ -90,10 +93,44 @@ def container_code(item: Item) -> str:
     return f"{plain(item.size)} {item.unit}"
 
 
-def located(text: str) -> tuple[Any, ...] | None:
-    """The natural order of the location TEXT, or None when it is
-    empty."""
-    return natural(text) if text else None
+def place_root(place: StoragePlace) -> StoragePlace:
+    """Return the top-level storage location of PLACE."""
+    while place.parent_id is not None:
+        place = place.parent
+    return place
+
+
+def place_sub_path(place: StoragePlace) -> str:
+    """Return the labels below PLACE's top-level location joined by ›.
+
+    Return an empty string when PLACE is itself the top-level location.
+    """
+    labels = []
+    while place.parent_id is not None:
+        labels.append(place.shown_label)
+        place = place.parent
+    return " › ".join(reversed(labels))
+
+
+def item_place_label(place: StoragePlace | None, show_location: bool) -> str:
+    """Return the compartment and box label for PLACE.
+
+    A top-level place shows its label only when SHOW_LOCATION is false.
+    A missing place returns an empty string.
+    """
+    if place is None:
+        return ""
+    if place.parent_id is None and not show_location:
+        return place.shown_label
+    return place_sub_path(place)
+
+
+def location_subtree_ids(key: str) -> set[int]:
+    """Return the IDs at or below the top-level location keyed KEY.
+
+    Return an empty set when KEY does not name a top-level location.
+    """
+    return place_subtree_ids(key, root_only=True)
 
 
 @dataclass(frozen=True)
@@ -104,7 +141,8 @@ class ColumnSpec:
     for the current year. NUMERIC tells whether it right-aligns its
     numbers, STRONG whether it carries ``col-strong``. VALUE gives the
     value that orders a row when the list is sorted by the column, None
-    for a row without one."""
+    for a row without one. WIDTH is the screen width in rem, or None
+    for a column that takes the available space."""
 
     key: str
     label: Any
@@ -112,64 +150,69 @@ class ColumnSpec:
     numeric: bool
     value: Callable[[Row], Any]
     strong: bool = False
+    width: int | None = None
 
 
 COLUMN_MODEL: tuple[ColumnSpec, ...] = (
     ColumnSpec("number", gettext_lazy("Article no."), "", False,
-               lambda row: sort_value(row.item.article_number)),
+               lambda row: sort_value(row.item.article_number), width=7),
     ColumnSpec("name", gettext_lazy("Name"), "", False,
                lambda row: sort_value(row.item.name), strong=True),
     ColumnSpec("category", gettext_lazy("Category"), "", False,
                lambda row: sort_value(
                    row.item.category.shown_label if row.item.category
-                   else "")),
+                   else ""), width=8),
     ColumnSpec("container", gettext_lazy("Container"), "", True,
-               lambda row: row.item.container_order(), strong=True),
+               lambda row: row.item.container_order(), strong=True, width=6),
     ColumnSpec("stock", gettext_lazy("Stock"), gettext_lazy("containers"),
                True,
                lambda row: (LEVEL_ORDER[row.figures.level],
                             row.figures.coverage is None,
-                            row.figures.coverage or 0)),
+                            row.figures.coverage or 0), width=5),
     ColumnSpec("mean_year", gettext_lazy("Mean per year"),
                gettext_lazy("containers / year"), True,
-               lambda row: row.figures.mean_year),
+               lambda row: row.figures.mean_year, width=7),
     ColumnSpec("this_year", pgettext_lazy("item list", "Delivered"),
                gettext_lazy("%(year)s · containers"), True,
-               lambda row: row.figures.this_year),
+               lambda row: row.figures.this_year, width=7),
     ColumnSpec("coverage", gettext_lazy("Coverage"),
                gettext_lazy("quarters"), True,
-               lambda row: row.figures.coverage),
-    ColumnSpec("place", gettext_lazy("Storage place"), "", False,
-               lambda row: sort_value(
-                   row.item.place.path if row.item.place else "")),
+               lambda row: row.figures.coverage, width=6),
+    ColumnSpec("location", gettext_lazy("Storage location"), "", False,
+               lambda row: sort_value(row.location_label), width=9),
+    ColumnSpec("place", gettext_lazy("Compartment / Box"), "", False,
+               lambda row: sort_value(row.place_label), width=10),
     ColumnSpec("bulk", gettext_lazy("Bulk"), "", False,
-               lambda row: pairs_sort_key(row.bulk.amounts)),
+               lambda row: pairs_sort_key(row.bulk.amounts), width=7),
 )
-SORT_COLUMNS: tuple[SortColumn, ...] = tuple(
-    SortColumn(spec.key, spec.label, spec.value) for spec in COLUMN_MODEL
-)
-SORTS = tuple(spec.key for spec in COLUMN_MODEL)
 DEFAULT_SORT = "category"
-FILTERS = ("q", "category", "stock", "container", "place")
+FILTERS = ("q", "category", "stock", "container", "location", "place")
 TIES = ("number", "container")
+
+
+def active_columns(show_location: bool) -> tuple[ColumnSpec, ...]:
+    """Return the item-list columns for the current storage layout."""
+    return tuple(spec for spec in COLUMN_MODEL
+                 if show_location or spec.key != "location")
 
 
 @dataclass(frozen=True)
 class ItemFilters:
-    """The item list's filters and order as the query gives them, each
-    unknown value replaced by its default: Q, the searched text;
-    CATEGORY, CONTAINER as ``container_code`` gives it, and PLACE,
-    admitting the items at that storage place or under it; STOCK, any
-    level or empty, admitting that level alone; and ORDER, the resolved
-    sort order."""
+    """The item list's filter values and resolved sort order.
 
+    Q is the search text, CATEGORY an article category key, and CONTAINER
+    a size and unit as ``container_code`` gives them. STOCK is a stock
+    level or empty. LOCATION names a top-level storage location and
+    PLACE any storage place. Each admits items at or below that place.
+    """
+
+    order: Order
     q: str = ""
     category: str = ""
     stock: str = ""
     container: str = ""
+    location: str = ""
     place: str = ""
-    order: Order = Order(SORT_COLUMNS, DEFAULT_SORT, False,
-                         DEFAULT_SORT, False)
 
     @property
     def sort(self) -> str:
@@ -182,13 +225,16 @@ class ItemFilters:
         return self.order.descending
 
     @classmethod
-    def from_query(cls, query: Any) -> "ItemFilters":
-        """Return the filters of QUERY, a mapping of GET parameters."""
+    def from_query(cls, query: Mapping[str, str],
+                   specs: tuple[ColumnSpec, ...]) -> "ItemFilters":
+        """Return the filters and sort order from QUERY for columns SPECS."""
         given = {name: query.get(name, "").strip() for name in FILTERS}
         given["stock"] = clean_choice(given["stock"], Level.values)
         return cls(
             **given,
-            order=Order.from_query(query, SORT_COLUMNS, DEFAULT_SORT),
+            order=Order.from_query(query, [
+                SortColumn(spec.key, spec.label, spec.value) for spec in specs
+            ], DEFAULT_SORT),
         )
 
     @property
@@ -201,16 +247,15 @@ class ItemFilters:
         return [(name, getattr(self, name)) for name in FILTERS
                 if getattr(self, name)]
 
-    def admits(self, row: Row,
-               admitted_places: set[int] | None = None) -> bool:
-        """Whether ROW passes every filter."""
+    def admits(self, row: Row, place_ids: set[int] | None) -> bool:
+        """Return whether ROW matches the filters and the place IDs.
+
+        PLACE_IDS is the set admitted by the applicable storage filters,
+        or None if every place and items without a place are admitted.
+        """
         item = row.item
-        if self.place:
-            ids = (place_subtree_ids(self.place)
-                   if admitted_places is None else admitted_places)
-            if item.place_id not in ids:
-                return False
-        return ((not self.category
+        return ((place_ids is None or item.place_id in place_ids)
+                and (not self.category
                  or (item.category is not None
                      and item.category.key == self.category))
                 and (not self.container
@@ -268,19 +313,21 @@ class Column:
                          *(["col-strong"] if self.spec.strong else [])])
 
 
-def columns(filters: ItemFilters, year: int, selected: str = ""
+def columns(specs: tuple[ColumnSpec, ...], filters: ItemFilters, year: int,
+            selected: str = "",
             ) -> list[Column]:
-    """The columns of the list FILTERS shows in YEAR, in the model's
-    order, each header linking to the list sorted by it, reversed when
-    it is in force and not reversed, and naming the item SELECTED, an
-    id, unless that is empty."""
+    """Return the columns SPECS for FILTERS in YEAR.
+
+    Each header links to its next sort direction and names SELECTED
+    when an item is selected.
+    """
     filter_pairs = filters.filter_pairs()
     return [Column(
         spec=spec, label=str(spec.label),
         unit=str(spec.unit) % {"year": year},
         href=LIST + filters.order.link(spec.key, filter_pairs, selected),
         aria_sort=filters.order.aria_sort(spec.key),
-    ) for spec in COLUMN_MODEL]
+    ) for spec in specs]
 
 
 def order_text(filters: ItemFilters) -> str:
@@ -371,16 +418,17 @@ MEANINGS = {
 }
 
 
-def stock_menu(rows: list[Row], filters: ItemFilters, selected: str = "",
-               admitted_places: set[int] | None = None) -> list[StockEntry]:
+def stock_menu(rows: list[Row], filters: ItemFilters, selected: str,
+               place_ids: set[int] | None) -> list[StockEntry]:
     """The stock menu's entries: every level, then each level in urgency
     order, each counting the items of ROWS that every filter of FILTERS
-    but the level admits, and linking to the list with those filters,
+    but the level admits, using PLACE_IDS for the storage filters, and
+    linking to the list with those filters,
     the order in force, its level and the item SELECTED, an id, unless
     that is empty."""
     others = replace(filters, stock="")
     counts = Counter(row.figures.level for row in rows
-                     if others.admits(row, admitted_places))
+                     if others.admits(row, place_ids))
 
     def entry(level: str, label: str, meaning: str, count: int
               ) -> StockEntry:
@@ -396,13 +444,22 @@ def stock_menu(rows: list[Row], filters: ItemFilters, selected: str = "",
 
 
 def row_of(item: Item, today: date, vessels: list[Vessel],
-           figures: Consumption | None = None) -> Row:
-    """The row of ITEM as of TODAY, with its bulk among VESSELS, the
-    open vessels, and without heats."""
+           figures: Consumption | None = None, *,
+           show_location: bool = False) -> Row:
+    """Return ITEM's row as of TODAY, with bulk from open VESSELS.
+
+    Use FIGURES when provided. The place label reflects whether the
+    table shows a separate location column. Heat classes are empty.
+    """
     if figures is None:
         figures = consumption(item, today)
-    return Row(item=item, figures=figures, bulk=bulk(item, vessels),
-               statistics=statistics(figures, today))
+    return Row(
+        item=item, figures=figures, bulk=bulk(item, vessels),
+        statistics=statistics(figures, today),
+        location_label=(place_root(item.place).shown_label
+                        if item.place is not None else ""),
+        place_label=item_place_label(item.place, show_location),
+    )
 
 
 @vary_on_cookie
@@ -416,18 +473,30 @@ def item_list(request: HttpRequest) -> HttpResponse:
     shown, and the list's own links and its filter form name it. The
     answer varies with the cookies."""
     today = timezone.localdate()
-    filters = ItemFilters.from_query(request.GET)
     items = sorted(Item.objects.with_substance(), key=Item.sort_key)
+    root_ids = {place_root(item.place).pk for item in items if item.place}
+    show_location = (len(root_ids) > 1
+                     or bool(request.GET.get("location", "").strip()))
+    specs = active_columns(show_location)
+    filters = ItemFilters.from_query(request.GET, specs)
+    location_ids = (location_subtree_ids(filters.location)
+                    if filters.location else None)
+    place_ids = place_subtree_ids(filters.place) if filters.place else None
+    if location_ids and place_ids and location_ids.isdisjoint(place_ids):
+        filters = replace(filters, place="")
+        place_ids = None
+    if location_ids is not None:
+        place_ids = (location_ids if place_ids is None
+                     else location_ids & place_ids)
+
     by_substance = vessels_by_substance(open_vessels())
     batch = ConsumptionBatch.load(items)
     rows = heated([
         row_of(item, today, by_substance.get(item.article_id, []),
-               batch.consumption(item, today))
+               batch.consumption(item, today), show_location=show_location)
         for item in items])
-    admitted_places = (place_subtree_ids(filters.place)
-                       if filters.place else None)
     shown = filters.ordered([row for row in rows
-                             if filters.admits(row, admitted_places)])
+                             if filters.admits(row, place_ids)])
     if filters.sort == "category":
         shown = by_category(shown)
     in_use_categories = sorted(
@@ -436,14 +505,27 @@ def item_list(request: HttpRequest) -> HttpResponse:
     shown = grouped(shown, in_use_categories)
     containers = {container_code(item): item.container for item in
                   sorted(items, key=Item.container_order)}
-    without_place = replace(filters, place="")
+    locations = offered_places(
+        (place_root(row.item.place) for row in rows
+         if row.item.place is not None and filters.admits(row, None)),
+        filters.location,
+    ) if show_location else []
+    place_candidates = [row.item.place for row in rows
+                        if row.item.place is not None
+                        and filters.admits(row, location_ids)]
+    direct_root_ids = {place.pk for place in place_candidates
+                       if place.parent_id is None}
     places = offered_places(
-        (row.item.place for row in rows
-         if without_place.admits(row) and row.item.place is not None),
-        filters.place)
+        place_candidates, filters.place,
+        include=lambda place: (place.parent_id is not None
+                               or (not show_location
+                                   and place.pk in direct_root_ids)),
+        label=(partial(item_place_label, show_location=False)
+               if not show_location or filters.location else None),
+    )
     chosen, selected = pick_selected(
         shown, request.GET.get("selected", ""), lambda row: row.item.pk)
-    menu = stock_menu(rows, filters, selected, admitted_places)
+    menu = stock_menu(rows, filters, selected, place_ids)
     response = render(request, "inventory/item_list.html", {
         "rows": shown,
         "chosen": chosen,
@@ -452,13 +534,15 @@ def item_list(request: HttpRequest) -> HttpResponse:
         "major": split_major(request, ITEM_SPLIT_COOKIE, "first"),
         "total": len(rows),
         "filters": filters,
-        "columns": columns(filters, today.year, selected),
+        "columns": columns(specs, filters, today.year, selected),
         "order": order_text(filters),
         "sort_order": filters.order,
         "reset": LIST + filters.canonical_query(filtered=False,
                                                 selected=selected),
         "categories": in_use_categories,
         "containers": list(containers.items()),
+        "show_location": show_location,
+        "locations": locations,
         "places": places,
         "stock_menu": menu,
         "stock_choice": next(entry for entry in menu if entry.current),

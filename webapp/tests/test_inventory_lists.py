@@ -24,9 +24,9 @@ from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
                                  strong_columns, texts_of_links)
 
 COLUMNS_DE = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
-              "Ø Jahr", "Abgegeben", "Reichweite", "Lagerort", "Bulk"]
+              "Ø Jahr", "Abgegeben", "Reichweite", "Fach / Box", "Bulk"]
 COLUMNS_EN = ["Article no.", "Name", "Category", "Container", "Stock",
-              "Mean per year", "Delivered", "Coverage", "Storage place",
+              "Mean per year", "Delivered", "Coverage", "Compartment / Box",
               "Bulk"]
 BATCHES_DE = ["Charge", "Name", "Artikelnr.", "Herkunft", "Laborjournal",
               "Datum", "Ausbeute", "Bestand"]

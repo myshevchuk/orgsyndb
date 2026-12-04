@@ -17,7 +17,17 @@
 </c-menu-band>
 <c-split dir="rows" :major="major" cookie="vessel-list-split" outer :view="view" view_cookie="vessel-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
 <c-slot name="first"><div class="table-scroll table-sticky">
-<table class="main-table">
+<table class="main-table vessel-table">
+<colgroup>
+<col class="w-5">
+<col>
+<col class="w-8">
+<col class="w-8">
+<col class="w-10">
+<col class="w-7">
+<col class="w-12">
+<col class="w-7">
+</colgroup>
 <thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#vessel-count:morph,#item-head:morph,#item-detail:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>

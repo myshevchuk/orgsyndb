@@ -23,7 +23,7 @@ from .test_inventory_colours import (CSS, MINIMUM, balanced, contrast,
                                      split_schemes)
 
 COLUMNS = ["Artikelnr.", "Name", "Kategorie", "Gebinde", "Bestand",
-           "Ø Jahr", "Abgegeben", "Reichweite", "Lagerort", "Bulk"]
+           "Ø Jahr", "Abgegeben", "Reichweite", "Fach / Box", "Bulk"]
 KEYS = ["number", "name", "category", "container", "stock", "mean_year",
         "this_year", "coverage", "place", "bulk"]
 SORTED_COLUMNS = dict(zip(KEYS, COLUMNS))
@@ -125,17 +125,24 @@ class ColumnTests(TableCase):
 
     def test_the_english_columns(self) -> None:
         accept(language="en")
-        self.item("T-1")
+        self.item("T-1", place="cupboard")
         root = self.listing()
         header, _ = table(root)
         self.assertEqual(header, [
             "Article no.", "Name", "Category", "Container", "Stock",
-            "Mean per year", "Delivered", "Coverage", "Storage place",
+            "Mean per year", "Delivered", "Coverage", "Compartment / Box",
             "Bulk"])
         units = [th.find("small").text()
                  for th in self.headers(root).values() if th.find("small")]
         self.assertEqual(units, ["containers", "containers / year",
                                  "2026 · containers", "quarters"])
+        split = self.listing("?location=cupboard")
+        self.assertEqual(table(split)[0],
+                         [*header[:8], "Storage location", *header[8:]])
+        for name, label in (("location", "Storage location"),
+                            ("place", "Compartment / Box")):
+            self.assertEqual(filter_name(split.find("select", name=name)),
+                             label)
 
     def test_every_cell_names_its_column(self) -> None:
         self.item("T-1")
@@ -322,13 +329,14 @@ class SortTests(TableCase):
                          "ascending")
 
     def test_containers_and_locations_in_their_order(self) -> None:
+        root = make_place("cupboard")
         kept(self.item("C-1", size="1", unit="g"),
-             make_place("p-10", "10"))
+             make_place("p-10", "10", root))
         kept(self.item("C-2", size="100", unit="mg"),
-             make_place("p-2", "2"))
+             make_place("p-2", "2", root))
         kept(self.item("C-3", size="10", unit="umol"), None)
         kept(self.item("C-4", size="250", unit="mg"),
-             make_place("p-3", "3"))
+             make_place("p-3", "3", root))
         for query in ("?sort=container", "?sort=place"):
             with self.subTest(query=query):
                 self.assertEqual(self.articles(query),
@@ -386,16 +394,32 @@ class SortTests(TableCase):
         self.assertEqual(self.articles("?sort=category&dir=desc"),
                          ["T-1", "T-2", "T-3"])
 
-    def test_locations_regardless_of_case_and_empty_last(self) -> None:
-        kept(self.item("L-1"), make_place("p-b", "b"))
-        kept(self.item("L-2"), make_place("p-a", "A"))
-        kept(self.item("L-3"), None)
-        kept(self.item("L-4"), make_place("p-a10", "a10"))
-        kept(self.item("L-5"), make_place("p-a9", "a9"))
-        self.assertEqual(self.articles("?sort=place"),
-                         ["L-2", "L-5", "L-4", "L-1", "L-3"])
-        self.assertEqual(self.articles("?sort=place&dir=desc"),
-                         ["L-1", "L-4", "L-5", "L-2", "L-3"])
+    def test_location_and_place_sort_naturally_with_empty_cells_last(
+            self) -> None:
+        a9 = make_place("a9", "a9")
+        a10 = make_place("a10", "A10")
+        b = make_place("b", "b")
+        self.item("L-1", place=make_place("b-2", "Fach 2", b))
+        self.item("L-2", place=make_place("a10-10", "fach 10", a10))
+        self.item("L-3", place=make_place("a9-9", "Fach 9", a9))
+        self.item("L-4", place=a10)
+        self.item("L-5")
+        for key, label, ascending, descending in (
+                ("location", "Lagerort", ["L-3", "L-2", "L-4", "L-1"],
+                 ["L-1", "L-2", "L-4", "L-3"]),
+                ("place", "Fach / Box", ["L-1", "L-3", "L-2", "L-4"],
+                 ["L-2", "L-3", "L-1", "L-4"])):
+            for suffix, order, aria_sort in (
+                    ("", ascending, "ascending"),
+                    ("&dir=desc", descending, "descending")):
+                with self.subTest(sort=key, direction=aria_sort):
+                    root = self.listing(f"?sort={key}{suffix}")
+                    _, rows = table(root)
+                    self.assertEqual(
+                        [row["Artikelnr."].text() for row in rows],
+                        [*order, "L-5"])
+                    self.assertEqual(
+                        self.headers(root)[label].get("aria-sort"), aria_sort)
 
     def test_numbers_with_items_without_a_value_last(self) -> None:
         self.with_mean_quarter(self.item("N-1", quantity=20), 4)
@@ -565,17 +589,18 @@ class FilterTests(TableCase):
         """Requirement: Item list (the container and the place are filters of
         the form beside the category, no box and no popover of more
         filters)."""
-        kept(self.item("G-1", size="2.5", unit="mg"),
-             make_place("shelf-a", "2", label_de="2"))
-        kept(self.item("G-2", size="10", unit="umol"),
-             make_place("shelf-b", "10", label_de="10"))
+        root_place = make_place("cupboard")
+        self.item("G-1", size="2.5", unit="mg",
+                  place=make_place("shelf-a", "2", root_place))
+        self.item("G-2", size="10", unit="umol",
+                  place=make_place("shelf-b", "10", root_place))
         root = self.listing()
         form = band_part(root, "tools").find("form", id="filters")
         names = [select.get("name") for select in form.find_all("select")]
         self.assertEqual(names, ["category", "container", "place"])
         for name, label in (("category", "Kategorie"),
                             ("container", "Gebinde"),
-                            ("place", "Lagerort")):
+                            ("place", "Fach / Box")):
             with self.subTest(name=name):
                 control = form.find("select", name=name)
                 self.assertEqual(filter_name(control), label)
@@ -620,8 +645,8 @@ class FilterTests(TableCase):
         kept(self.item("L-1"), shelf2)
         kept(self.item("L-2"), shelf10)
         header, rows = table(self.listing())
-        self.assertEqual([row["Lagerort"].text() for row in rows],
-                         ["Raum \u203a Fach 2", "Raum \u203a Fach 10"])
+        self.assertEqual([row["Fach / Box"].text() for row in rows],
+                         ["Fach 2", "Fach 10"])
         header, rows = table(self.listing("?place=shelf-2"))
         self.assertEqual([row[header[0]].text() for row in rows], ["L-1"])
         header, rows = table(self.listing("?place=room"))
@@ -1321,6 +1346,57 @@ class StylesheetTests(SimpleTestCase):
         for place, selector in capped:
             with self.subTest(selector=selector):
                 self.assertTrue(any(a <= place < b for a, b in spans))
+
+    def test_fixed_layout_and_column_widths_are_screen_only(self) -> None:
+        spans = screen_blocks(blanked(self.text))
+        layouts, widths = [], []
+        for place, selector, body in located(self.text):
+            table_selectors = {part.strip() for part in selector.split(",")}
+            if table_selectors & {".main-table", "table.main-table", "table"}:
+                if re.search(r"\btable-layout:\s*fixed\b", body):
+                    layouts.append((place, selector))
+                if re.search(r"\bmin-width\s*:", body):
+                    self.assertTrue(any(a <= place < b for a, b in spans),
+                                    selector)
+            if (re.search(r"(?:^|[ >,])col(?=$|[.\s:#\[,])", selector)
+                    and re.search(r"\b(?:width|min-width|max-width)\s*:",
+                                  body)):
+                widths.append((place, selector))
+        self.assertTrue(layouts, "no fixed layout for main tables")
+        self.assertTrue(widths, "no column width declarations")
+        for place, selector in layouts + widths:
+            with self.subTest(selector=selector):
+                self.assertTrue(any(a <= place < b for a, b in spans))
+
+    def test_main_table_cells_and_sort_links_ellipsis_on_screen(self) -> None:
+        spans = screen_blocks(blanked(self.text))
+        screen_rules = [(selector, body) for place, selector, body in
+                        located(self.text)
+                        if any(a <= place < b for a, b in spans)]
+        for tag in ("th", "td"):
+            with self.subTest(tag=tag):
+                self.assertTrue(any(
+                    (re.search(r"\.main-table\s+:is\(\s*(?:th\s*,\s*td|"
+                               r"td\s*,\s*th)\s*\)",
+                               selector)
+                     or f".main-table {tag}" in selector.split(", "))
+                    and re.search(r"(?:^|;)\s*overflow:\s*hidden\b", body)
+                    and re.search(r"\btext-overflow:\s*ellipsis\b", body)
+                    for selector, body in screen_rules))
+        links = "".join(body for selector, body in screen_rules
+                        if re.search(r"\.main-table thead th\s*>\s*a\b",
+                                     selector))
+        for name, value in (("min-width", "0"), ("overflow", "hidden"),
+                            ("text-overflow", "ellipsis"),
+                            ("outline-offset", "-2px")):
+            self.assertRegex(links, rf"(?:^|;)\s*{name}:\s*{value}\s*(?:;|$)")
+
+    def test_the_location_slot_leaves_its_filter_in_the_form_layout(
+            self) -> None:
+        self.assertTrue(any(
+            ".filter-slot" in selector.split(", ")
+            and re.search(r"\bdisplay:\s*contents\b", body)
+            for selector, body in rules(self.text)))
 
     def test_the_view_rules_take_the_outer_split_alone(self) -> None:
         """The two views zoom the list's own split, never one nested in

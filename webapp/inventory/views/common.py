@@ -1,7 +1,7 @@
 """Shared paths, navigation, and URL helpers for inventory views."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
 from typing import Any
 from urllib.parse import urlencode
@@ -161,48 +161,55 @@ def note_url(note: DeliveryNote, action: str = "") -> str:
         f"{action}/" if action else "")
 
 
-def place_subtree_ids(key: str) -> set[int]:
-    """Return the IDs of the storage place keyed KEY and every place
-    under it; empty when KEY is not a valid term key or no place has
-    KEY."""
+def place_subtree_ids(key: str, *, root_only: bool = False) -> set[int]:
+    """Return the IDs of the place keyed KEY and its descendants.
+
+    Return an empty set for an invalid or unknown key, and for a key
+    below the top level when ROOT_ONLY is true.
+    """
     if not re.fullmatch(KEY_PATTERN, key):
         return set()
-    place = StoragePlace.objects.filter(key=key).first()
+    places = StoragePlace.objects.filter(key=key)
+    if root_only:
+        places = places.filter(parent__isnull=True)
+    place = places.first()
     return set() if place is None else {
         place.pk, *(below.pk for below in descendants(place))}
 
 
-def offered_places(places: Iterable[StoragePlace], active: str = ""
+def offered_places(places: Iterable[StoragePlace], active: str = "", *,
+                   include: Callable[[StoragePlace], bool] | None = None,
+                   label: Callable[[StoragePlace], str] | None = None,
                    ) -> list[tuple[str, str]]:
-    """Return ``(key, path)`` pairs for PLACES and all of their
-    ancestors, in the storage places' ``tree_order``.
+    """Return ``(key, label)`` pairs for PLACES and their ancestors.
 
-    If ACTIVE is non-empty and not already among them, include the
-    matching ``StoragePlace`` (by its path, at its position in the full
-    tree without offering unused ancestors) or, when ACTIVE is not a
-    valid key or no place has that key, append ``(ACTIVE, ACTIVE)``.
+    Offer them in tree order, including a known ACTIVE key at its tree
+    position. Append ``(ACTIVE, ACTIVE)`` for an unknown or invalid key.
+    INCLUDE, when given, limits the choices other than ACTIVE. LABEL,
+    when given, supplies each place's label in place of its full path.
     """
-    included: dict[int, StoragePlace] = {}
+    tree_nodes: dict[int, StoragePlace] = {}
     for place in places:
         current: StoragePlace | None = place
-        while current is not None and current.pk not in included:
-            included[current.pk] = current
+        while current is not None and current.pk not in tree_nodes:
+            tree_nodes[current.pk] = current
             current = current.parent
-    tree_nodes = dict(included)
+    included = {pk for pk, term in tree_nodes.items()
+                if include is None or include(term)}
     unknown = ""
-    if active and all(term.key != active for term in included.values()):
+    if active and all(tree_nodes[pk].key != active for pk in included):
         found = (StoragePlace.objects.select_related("parent__parent")
                  .filter(key=active).first()
                  if re.fullmatch(KEY_PATTERN, active) else None)
         if found is not None:
-            included[found.pk] = found
+            included.add(found.pk)
             current = found
             while current is not None and current.pk not in tree_nodes:
                 tree_nodes[current.pk] = current
                 current = current.parent
         else:
             unknown = active
-    options = [(term.key, term.path)
+    options = [(term.key, term.path if label is None else label(term))
                for term, _depth in tree_order(tree_nodes.values())
                if term.pk in included]
     if unknown:

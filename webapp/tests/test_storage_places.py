@@ -59,6 +59,7 @@ from .inventory_support import (
     note_url,
     vessel_url,
 )
+from .main_lists_support import filter_name
 from .registry_support import term_url
 from .test_inventory_categories import CHEMICALS, INTERMEDIATES
 from .test_inventory_dialogs import HTMX
@@ -634,48 +635,87 @@ class FormPickerTests(FormCase):
 
 
 class ItemListAndDetailsTests(InventoryCase):
-    """Tests of the item list `place` column, filter, offered places and
-    item details/page (tasks 1.3, 2.3)."""
+    """Storage columns and filters on the item list and paths in details."""
 
-    def test_item_list_place_column_sort_and_descendants(self) -> None:
-        room = make_place("room-a", "Room A", label_de="Raum A")
-        shelf = make_place("shelf-1", "Shelf 1", room, label_de="Fach 1")
-        box = make_place("box-1", "Box 1", shelf, label_de="Box 1")
-        other = make_place("freezer", "Freezer", label_de="Gefrierschrank")
-        i_room = self.item("A-1", place=room)
-        i_shelf = self.item("A-2", place=shelf)
-        i_box = self.item("A-3", place=box)
-        self.item("A-4", place=other)
-        self.item("A-5", place=None)
+    def test_multiple_locations_split_the_columns_and_link_the_filters(
+            self) -> None:
+        c2 = make_place("c2", "Schrank 10")
+        c2_shelf = make_place("c2-1", "Fach 1", c2)
+        c1 = make_place("c1", "Schrank 2")
+        c1_shelf = make_place("c1-2", "Fach 2", c1)
+        box = make_place("c1-2-7", "Box 7", c1_shelf)
+        self.item("A-1", place=box)
+        self.item("A-2", place=c1)
+        self.item("A-3", place=c2_shelf)
+        self.item("A-4")
 
-        header, rows = table(page(self.client.get(LIST)))
-        self.assertIn("Lagerort", header)
-        self.assertNotIn("Fach", header)
-        self.assertNotIn("Box", header)
-        by_no = {r["Artikelnr."].text(): r["Lagerort"].text() for r in rows}
-        self.assertEqual(by_no["A-1"], "Raum A")
-        self.assertEqual(by_no["A-2"], "Raum A \u203a Fach 1")
-        self.assertEqual(by_no["A-3"], "Raum A \u203a Fach 1 \u203a Box 1")
-        self.assertEqual(by_no["A-5"], "")
+        root = page(self.client.get(LIST))
+        header, rows = table(root)
+        self.assertEqual(header[8:10], ["Lagerort", "Fach / Box"])
+        for name, label in (("location", "Lagerort"), ("place", "Fach / Box")):
+            self.assertEqual(filter_name(root.find("select", name=name)),
+                             label)
+        for row, (location, subpath, full_path) in zip(rows, (
+                ("Schrank 2", "Fach 2 › Box 7", "Schrank 2 › Fach 2 › Box 7"),
+                ("Schrank 2", "", "Schrank 2"),
+                ("Schrank 10", "Fach 1", "Schrank 10 › Fach 1"),
+                ("", "", None)), strict=True):
+            with self.subTest(article=row["Artikelnr."].text()):
+                self.assertEqual(row["Lagerort"].text(), location)
+                self.assertEqual(row["Fach / Box"].text(), subpath)
+                if full_path:
+                    self.assertEqual(row["Fach / Box"].get("title"), full_path)
+                if location:
+                    self.assertEqual(row["Lagerort"].get("title"), location)
+        locations = [("", "Alle"), ("c1", "Schrank 2"), ("c2", "Schrank 10")]
+        self.assertEqual(_select_options(root, "location"), locations)
+        self.assertEqual(_select_options(root, "place"), [
+            ("", "Alle"), ("c1-2", "Schrank 2 › Fach 2"),
+            ("c1-2-7", "Schrank 2 › Fach 2 › Box 7"),
+            ("c2-1", "Schrank 10 › Fach 1"),
+        ])
+        place_only = page(self.client.get(LIST, {"place": c1_shelf.key}))
+        self.assertEqual(table(place_only)[0], header)
 
-        _, room_rows = table(page(self.client.get(f"{LIST}?place=room-a")))
-        self.assertEqual({r["Artikelnr."].text() for r in room_rows},
-                         {"A-1", "A-2", "A-3"})
-        _, shelf_rows = table(page(self.client.get(f"{LIST}?place=shelf-1")))
-        self.assertEqual({r["Artikelnr."].text() for r in shelf_rows},
-                         {"A-2", "A-3"})
-        _, box_rows = table(page(self.client.get(f"{LIST}?place=box-1")))
-        self.assertEqual({r["Artikelnr."].text() for r in box_rows}, {"A-3"})
+        for place, expected in (("", ["A-1", "A-2"]),
+                                ("c1", ["A-1", "A-2"]),
+                                ("c1-2", ["A-1"]), ("c1-2-7", ["A-1"])):
+            with self.subTest(place=place):
+                filtered = page(self.client.get(
+                    LIST, {"location": "c1", "place": place}))
+                filtered_header, filtered_rows = table(filtered)
+                self.assertEqual(filtered_header, header)
+                self.assertEqual(
+                    [r["Artikelnr."].text() for r in filtered_rows], expected)
+                self.assertEqual(field_value(filtered, "location"), "c1")
+                self.assertEqual(field_value(filtered, "place"), place)
+                self.assertEqual(_select_options(filtered, "location"),
+                                 locations)
+                places = _select_options(filtered, "place")
+                self.assertEqual([option for option in places
+                                  if option[0] != "c1"],
+                                 [("", "Alle"), ("c1-2", "Fach 2"),
+                                  ("c1-2-7", "Fach 2 › Box 7")])
+                self.assertEqual(any(key == "c1" for key, _ in places),
+                                 place == "c1")
 
-        _, sorted_rows = table(page(self.client.get(f"{LIST}?sort=place")))
-        places = [r["Lagerort"].text() for r in sorted_rows]
-        self.assertEqual(
-            [p for p in places if p],
-            ["Gefrierschrank", "Raum A", "Raum A \u203a Fach 1",
-             "Raum A \u203a Fach 1 \u203a Box 1"])
-        self.assertEqual(i_room.place, room)
-        self.assertEqual(i_shelf.place, shelf)
-        self.assertEqual(i_box.place, box)
+    def test_a_non_root_or_unknown_location_lists_nothing(self) -> None:
+        cupboard = make_place("c1", "Schrank 1")
+        shelf = make_place("c1-2", "Fach 2", cupboard)
+        box = make_place("c1-2-7", "Box 7", shelf)
+        self.item("A-1", place=box)
+        for location, label in ((box.key, "Schrank 1 › Fach 2 › Box 7"),
+                                ("no-such-location", "no-such-location")):
+            with self.subTest(location=location):
+                root = page(self.client.get(
+                    LIST, {"location": location, "place": box.key}))
+                header, rows = table(root)
+                self.assertEqual(header[8:10], ["Lagerort", "Fach / Box"])
+                self.assertEqual(rows, [])
+                self.assertEqual(field_value(root, "location"), location)
+                self.assertEqual(field_value(root, "place"), box.key)
+                self.assertIn((location, label),
+                              _select_options(root, "location"))
 
     def test_offered_places_unknown_and_in_force(self) -> None:
         cupboard = make_place("cupboard", "Cupboard", label_de="Schrank")
@@ -687,26 +727,37 @@ class ItemListAndDetailsTests(InventoryCase):
         self.item("A-2", category="esters", place=other)
 
         root = page(self.client.get(LIST))
+        self.assertEqual(_select_options(root, "location"), [
+            ("", "Alle"), ("freezer", "Gefrierschrank"),
+            ("cupboard", "Schrank"),
+        ])
         self.assertEqual(_select_options(root, "place"), [
             ("", "Alle"),
-            ("freezer", "Gefrierschrank"),
-            ("cupboard", "Schrank"),
             ("shelf", "Schrank \u203a Fach"),
             ("box", "Schrank \u203a Fach \u203a Box"),
         ])
 
-        # Category filter restricts listed items to those in acids,
-        # offering only that item's place and its ancestors plus value in
-        # force when given.
+        # Restrict the choices to the acid item's location and sub-places,
+        # while keeping the active filter value available.
         filtered = page(self.client.get(
             f"{LIST}?category=acids&place={unused.key}"))
-        self.assertEqual(_select_options(filtered, "place"), [
+        self.assertEqual(_select_options(filtered, "location"), [
+            ("", "Alle"), ("cupboard", "Schrank"),
+        ])
+        self.assertCountEqual(_select_options(filtered, "place"), [
             ("", "Alle"),
-            ("cupboard", "Schrank"),
             ("shelf", "Schrank \u203a Fach"),
             ("box", "Schrank \u203a Fach \u203a Box"),
             ("unused", "Ungenutzt"),
         ])
+        active = page(self.client.get(
+            LIST, {"category": "acids", "location": "freezer"}))
+        self.assertCountEqual(_select_options(active, "location"), [
+            ("", "Alle"), ("cupboard", "Schrank"),
+            ("freezer", "Gefrierschrank"),
+        ])
+        self.assertEqual(field_value(active, "location"), "freezer")
+        self.assertEqual(table(active)[1], [])
 
         unknown = page(self.client.get(f"{LIST}?place=no-such-place"))
         _, empty_rows = table(unknown)
@@ -735,7 +786,7 @@ class ItemListAndDetailsTests(InventoryCase):
         filter_opts = _select_options(page(self.client.get(LIST)), "place")
         self.assertEqual(
             [key for key, _ in filter_opts],
-            ["", "cupboard-1", "shelf-1", "box-1", "box-2", "box-16"],
+            ["", "shelf-1", "box-1", "box-2", "box-16"],
         )
 
         self.client.force_login(self.kl)
@@ -753,10 +804,11 @@ class ItemListAndDetailsTests(InventoryCase):
         self.vessel("acetophenone", location=place, number="I-1")
         self.vessel("benzaldehyde", source="bought", supplier="sigma",
                     location=place)
-        for url, param in ((LIST, "place"), (BULK, "location"),
+        for url, param in ((LIST, "place"), (LIST, "location"),
+                           (BULK, "location"),
                            (INTERMEDIATES, "location"),
                            (CHEMICALS, "location")):
-            with self.subTest(url=url):
+            with self.subTest(url=url, param=param):
                 res = self.client.get(f"{url}?{param}=a%00b")
                 self.assertEqual(res.status_code, 200)
                 root = page(res)
@@ -765,7 +817,8 @@ class ItemListAndDetailsTests(InventoryCase):
                 self.assertIn(("a\x00b", "a\x00b"),
                               _select_options(root, param))
 
-    def test_in_force_child_keeps_storage_places_page_order(self) -> None:
+    def test_filters_keep_an_active_child_without_matching_records(
+            self) -> None:
         a = make_place("a", "A")
         make_place("z", "Z", a)
         b = make_place("b", "B")
@@ -774,12 +827,13 @@ class ItemListAndDetailsTests(InventoryCase):
         self.vessel("acetophenone", location=b, number="I-1")
         self.vessel("benzaldehyde", source="bought", supplier="sigma",
                     location=b)
-        for url, param in ((LIST, "place"), (BULK, "location"),
-                           (INTERMEDIATES, "location"),
-                           (CHEMICALS, "location")):
+        item_list = page(self.client.get(f"{LIST}?place=z"))
+        self.assertEqual(table(item_list)[1], [])
+        self.assertEqual(field_value(item_list, "place"), "z")
+        for url in (BULK, INTERMEDIATES, CHEMICALS):
             with self.subTest(url=url):
-                root = page(self.client.get(f"{url}?{param}=z"))
-                self.assertEqual(_select_options(root, param), [
+                root = page(self.client.get(f"{url}?location=z"))
+                self.assertEqual(_select_options(root, "location"), [
                     ("", "Alle"),
                     ("z", "A \u203a Z"),
                     ("b", "B"),
@@ -955,7 +1009,6 @@ class LivePlaceFilterTests(LiveListAssertions, InventoryCase):
 
         narrowed = [
             ("", "Alle"),
-            ("cupboard", "Schrank"),
             ("shelf", "Schrank \u203a Fach"),
             ("box", "Schrank \u203a Fach \u203a Box"),
         ]
@@ -973,7 +1026,7 @@ class LivePlaceFilterTests(LiveListAssertions, InventoryCase):
                 oob = form.get("hx-select-oob")
                 self.assert_disjoint_oob(root, oob, "#item-rows")
                 self.assertIn("#filter-place:morph", oob_entries(oob))
-                self.assertEqual(_select_options(root, "place"), expected)
+                self.assertCountEqual(_select_options(root, "place"), expected)
 
     def test_bulk_list_htmx_updates_location_choices_out_of_band(
             self) -> None:

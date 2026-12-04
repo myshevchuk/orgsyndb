@@ -9,9 +9,10 @@ from datetime import date
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
-from . import (Element, make_category, make_class, make_group, make_substance,
-               page)
-from .main_lists_support import BY_PATH, band_part, row_keys
+from . import (Element, field_value, make_category, make_class, make_group,
+               make_place, make_substance, page)
+from .main_lists_support import (BY_PATH, band_part, body_rows, cells,
+                                 head_cells, hidden_fields, row_keys)
 from .inventory_support import (
     ARTICLES,
     BATCHES,
@@ -19,6 +20,7 @@ from .inventory_support import (
     LIST,
     VESSELS,
     InventoryCase,
+    item_url,
 )
 from . import test_shell
 from .test_inventory_categories import CHEMICALS, INTERMEDIATES
@@ -29,15 +31,19 @@ MORPH_OOB = re.compile(r"^#[A-Za-z0-9_-]+:morph$")
 ITEM_LIST_OOB = {
     "#item-count:morph",
     "#list-summary:morph",
+    "#item-cols:morph",
     "#item-head:morph",
     "#item-detail:morph",
     "#stock-filter:morph",
     "#stock-entries:morph",
+    "#filter-location-slot:morph",
+    "#filter-place:morph",
     "#filter-selected:morph",
     "#filter-hidden:morph",
 }
 ITEM_RESET_OOB = (ITEM_LIST_OOB - {
-    "#filter-selected:morph", "#filter-hidden:morph"
+    "#filter-location-slot:morph", "#filter-place:morph",
+    "#filter-selected:morph", "#filter-hidden:morph",
 }) | {"#filters:morph"}
 # What the item list's live parts no longer name: the popover of the
 # more filters is gone.
@@ -476,6 +482,135 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
 class ItemListLiveTests(LiveListAssertions, InventoryCase):
     """Live filtering, sorting, stock menu, reset, and canonical push URLs
     on ``item_list``."""
+
+    def test_switching_location_clears_a_mismatched_place(self) -> None:
+        c1 = make_place("c1", "Schrank 1")
+        c2 = make_place("c2", "Schrank 2")
+        first = make_place("c1-1", "Fach 1", c1)
+        second = make_place("c2-2", "Fach 2", c2)
+        self.item("A-1", place=first)
+        item = self.item("A-2", place=second)
+
+        response = self.client.get(
+            LIST, {"location": c2.key, "place": first.key}, **HTMX)
+        self.assertEqual(response.status_code, 200)
+        self.assert_push_url(response, LIST,
+                             {"location": c2.key, "selected": str(item.pk)})
+        root = page(response)
+        self.assertEqual(row_keys(root), [str(item.pk)])
+        self.assertEqual(field_value(root, "location"), c2.key)
+        self.assertEqual(field_value(root, "place"), "")
+        form = root.find("form", id="filters")
+        self.assert_live_element(form, root, expected_get=LIST,
+                                 target="#item-rows",
+                                 required_oob=ITEM_LIST_OOB)
+        for target in ("item-head", "stock-entries"):
+            links = root.find(id=target).find_all("a")
+            self.assertTrue(links, target)
+            for link in links:
+                href = link.get("href")
+                with self.subTest(target=target, href=href):
+                    self.assert_live_element(link, root, expected_get=href,
+                                             target="#item-rows",
+                                             required_oob=ITEM_RESET_OOB)
+                    params = dict(parse_qsl(urlsplit(href).query,
+                                            keep_blank_values=True))
+                    self.assertEqual(params.get("location"), c2.key)
+                    self.assertNotIn("place", params)
+
+        unknown = self.client.get(
+            LIST, {"location": c2.key, "place": "unknown-place"}, **HTMX)
+        self.assert_push_url(unknown, LIST,
+                             {"location": c2.key, "place": "unknown-place"})
+        root = page(unknown)
+        self.assertEqual(row_keys(root), [])
+        self.assertEqual(field_value(root, "place"), "unknown-place")
+
+    def test_dialog_refresh_updates_the_table_when_locations_split_or_merge(
+            self) -> None:
+        c1 = make_place("c1", "Schrank 1")
+        c2 = make_place("c2", "Schrank 2")
+        first = make_place("c1-1", "Fach 1", c1)
+        second = make_place("c2-2", "Fach 2", c2)
+        a = self.item("A-1", place=first)
+        b = self.item("A-2", place=first)
+        self.client.force_login(self.kl)
+        address = f"{LIST}?sort=location&dir=desc&selected={b.pk}"
+
+        for destination in (None, second, first):
+            with self.subTest(place=destination):
+                split = destination is second
+                if destination is not None:
+                    saved = self.client.post(item_url(b, "edit"), {
+                        "category": "", "note": "", "status": "active",
+                        "stocked_on": "", "place": destination.key,
+                    }, **current(address))
+                    self.assertEqual(saved.status_code, 204)
+                    event = json.loads(saved["HX-Trigger"])["lab-saved"]
+                    self.assertEqual(str(event["item"]), str(b.pk))
+
+                # The dialog fetches the current page with a plain GET.
+                response = self.client.get(address)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                for target in ("item-cols", "item-head", "item-rows",
+                               "filter-location-slot", "filter-place",
+                               "filter-hidden", "item-count", "list-summary",
+                               "stock-filter", "stock-entries", "item-detail"):
+                    parts = root.find_all(id=target)
+                    self.assertEqual(len(parts), 1, target)
+                    self.assertIn("data-refresh", parts[0].attrs, target)
+                cols = root.find(id="item-cols")
+                self.assertEqual(cols.tag, "colgroup")
+                slot = root.find(id="filter-location-slot")
+                self.assertEqual(slot.tag, "span")
+                self.assertIn("filter-slot", slot.classes)
+                place_select = root.find(id="filter-place")
+                self.assertEqual(place_select.get("name"), "place")
+                headers = head_cells(root)
+                rows = body_rows(root)
+                self.assertEqual([
+                    (th.text(lambda node: node.tag == "small"),
+                     th.get("aria-sort")) for th in headers
+                    if "aria-sort" in th.attrs],
+                    [("Lagerort", "descending")] if split
+                    else [("Kategorie", "ascending")])
+                places = [(opt.get("value"), opt.text())
+                          for opt in place_select.find_all("option")]
+                order = hidden_fields(root)
+                locations = [r.find("td", cls="col-location") for r in rows]
+                if split:
+                    self.assertEqual(len(headers), 11)
+                    self.assertEqual(row_keys(root), [str(b.pk), str(a.pk)])
+                    location = slot.find("select", name="location")
+                    self.assertIsNotNone(location)
+                    self.assertEqual(location.get("id"), "filter-location")
+                    self.assertEqual([opt.get("value") for opt in
+                                      location.find_all("option")],
+                                     ["", "c1", "c2"])
+                    self.assertEqual(places, [
+                        ("", "Alle"), ("c1-1", "Schrank 1 › Fach 1"),
+                        ("c2-2", "Schrank 2 › Fach 2"),
+                    ])
+                    self.assertEqual((order.get("sort"), order.get("dir")),
+                                     ("location", "desc"))
+                    self.assertEqual([cell.text() for cell in locations],
+                                     ["Schrank 2", "Schrank 1"])
+                else:
+                    self.assertEqual(len(headers), 10)
+                    self.assertEqual(row_keys(root), [str(a.pk), str(b.pk)])
+                    self.assertEqual(list(slot.walk()), [])
+                    self.assertEqual(places,
+                                     [("", "Alle"), ("c1-1", "Fach 1")])
+                    self.assertNotIn("sort", order)
+                    self.assertNotIn("dir", order)
+                    self.assertEqual(locations, [None, None])
+                self.assertEqual(len(cols.find_all("col")), len(headers))
+                self.assertEqual([len(cells(row)) for row in rows],
+                                 [len(headers)] * 2)
+
+        self.assert_push_url(self.client.get(address, **HTMX), LIST,
+                             {"selected": str(b.pk)})
 
     def test_live_filtering_sorting_stock_status_and_reset(self) -> None:
         """Scenario: Live filtering, sorting, stock status, and reset on the

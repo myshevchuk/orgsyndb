@@ -1305,6 +1305,12 @@ msgstr "Lagerorte"
 msgid "Storage place"
 msgstr "Lagerort"
 
+msgid "Storage location"
+msgstr "Lagerort"
+
+msgid "Compartment / Box"
+msgstr "Fach / Box"
+
 msgid "Add row"
 msgstr "Zeile hinzufügen"
 

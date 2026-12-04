@@ -33,6 +33,7 @@ from .main_lists_support import (ACTIONS, HEADINGS, HTMX, LOT_TABLE,
                                  pane_head, pane_widgets, path_of, query_of,
                                  replaced, row_keys, split_panes,
                                  unframed_controls, unsorted_reasons)
+from .test_widgets_print import column_width_classes
 
 
 # The pages of the demo data set that tests of a visitor have read.
@@ -86,6 +87,28 @@ class MainListCase(SeededCase):
         """A sort key that sorts and is not the default one."""
         return next(key for key in spec.sorted_keys if key != spec.default)
 
+    def assert_column_group(self, grid: Element, headers: list[Element],
+                            primary_index: int | None = None) -> None:
+        groups = [group for group in grid.find_all("colgroup")
+                  if group.parent is grid]
+        self.assertEqual(len(groups), 1)
+        group = groups[0]
+        cols = [col for col in group.find_all("col") if col.parent is group]
+        self.assertEqual(len(cols), len(headers))
+        self.assertEqual([col.get("span", "1") for col in cols],
+                         ["1"] * len(headers))
+        for col in cols:
+            self.assertNotIn("width", col.attrs)
+            self.assertNotRegex(col.get("style", ""),
+                                r"\bwidth\s*:\s*(?!auto\b)\S")
+        width_classes = column_width_classes()
+        fixed = [bool(col.classes & width_classes) for col in cols]
+        self.assertIn(True, fixed, "no column has a screen width")
+        self.assertIn(False, fixed, "no column can absorb available width")
+        if primary_index is not None:
+            self.assertFalse(cols[primary_index].classes & width_classes,
+                             primary_index)
+
 
 # ---------------------------------------------------------------------------
 # The main table
@@ -107,7 +130,11 @@ class MainTableTests(MainListCase):
             self.assertIsNotNone(found)
             self.assertEqual(found.tag, tag)
             self.assertIs(found.closest("table"), grid)
-        self.assertEqual(len(head_cells(root)), len(spec.keys))
+        headers = head_cells(root)
+        self.assertEqual(len(headers), len(spec.keys))
+        primary = spec.capped or ("name" if "name" in spec.keys else "")
+        primary_index = spec.keys.index(primary) if primary else None
+        self.assert_column_group(grid, headers, primary_index)
 
     @per_list
     def test_each_row_selects_its_record_from_its_endpoint(
@@ -1175,6 +1202,7 @@ class TableClassesTests(MainListCase):
         self.assertIn("data-sortable", grid.attrs)
         self.assertIn("sortable-table",
                       (grid.get("data-controller") or "").split())
+        self.assert_column_group(grid, grid.find("thead").find_all("th"))
 
     def test_the_other_pages_hold_auxiliary_tables(self) -> None:
         """Scenario: Two table classes (the pages other than lists)."""

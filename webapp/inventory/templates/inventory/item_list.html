@@ -4,10 +4,10 @@
 {% block main %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="item-count" class="visually-hidden" data-refresh>{% blocktranslate count count=total %}{{ count }} item{% plural %}{{ count }} items{% endblocktranslate %}</span>
-<p id="list-summary" class="list-summary" data-refresh>{% blocktranslate with shown=rows|length count total=total %}{{ shown }} of {{ total }} item{% plural %}{{ shown }} of {{ total }} items{% endblocktranslate %} · {{ order }}{% if filters.active %} · <a href="{{ reset }}" hx-get="{{ reset }}" hx-ext="morph" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</p></c-slot>
+<p id="list-summary" class="list-summary" data-refresh>{% blocktranslate with shown=rows|length count total=total %}{{ shown }} of {{ total }} item{% plural %}{{ shown }} of {{ total }} items{% endblocktranslate %} · {{ order }}{% if filters.active %} · <a href="{{ reset }}" hx-get="{{ reset }}" hx-ext="morph" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-cols:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</p></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><form id="pick" class="lab-pick" method="get" data-dialog action="/lab/inventory/deliveries/open/new/"><button type="submit" class="lab-button">{% translate "Deliver selection" %}</button></form>
 <a class="lab-button lab-button--primary" href="/lab/inventory/end-products/new/" data-dialog>{% translate "New item" %}</a></c-slot>{% endif %}
-{% translate "Search items" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Container" as container_label %}{% translate "Storage place" as place_label %}<c-filter-bar id="filters" action="/lab/inventory/end-products/" :selected="selected" hx-get="/lab/inventory/end-products/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filter-place:morph,#filter-selected:morph,#filter-hidden:morph" hx-push-url="true" hx-sync="#main:replace">
+{% translate "Search items" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Container" as container_label %}{% translate "Storage location" as location_label %}{% translate "Compartment / Box" as place_label %}<c-filter-bar id="filters" action="/lab/inventory/end-products/" :selected="selected" hx-get="/lab/inventory/end-products/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-cols:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filter-location-slot:morph,#filter-place:morph,#filter-selected:morph,#filter-hidden:morph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
 <option value=""{% if not filters.category %} selected{% endif %}>{% translate "All categories" %}</option>
@@ -17,11 +17,15 @@
 <option value=""{% if not filters.container %} selected{% endif %}>{% translate "All" %}</option>
 {% for value, label in containers %}<option value="{{ value }}"{% if value == filters.container %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
+<span id="filter-location-slot" class="filter-slot" data-refresh>{% if show_location %}<c-filter-select id="filter-location" name="location" :label="location_label">
+<option value=""{% if not filters.location %} selected{% endif %}>{% translate "All" %}</option>
+{% for key, label in locations %}<option value="{{ key }}"{% if key == filters.location %} selected{% endif %}>{{ label }}</option>
+{% endfor %}</c-filter-select>{% endif %}</span>
 <c-filter-select id="filter-place" name="place" :label="place_label" data-refresh>
 <option value=""{% if not filters.place %} selected{% endif %}>{% translate "All" %}</option>
 {% for key, label in places %}<option value="{{ key }}"{% if key == filters.place %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
-<span id="filter-hidden">{% if filters.stock %}<input type="hidden" name="stock" value="{{ filters.stock }}">
+<span id="filter-hidden" data-refresh>{% if filters.stock %}<input type="hidden" name="stock" value="{{ filters.stock }}">
 {% endif %}{% if sort_order.sort_field %}<input type="hidden" name="sort" value="{{ sort_order.sort_field }}">
 {% if sort_order.dir_field %}<input type="hidden" name="dir" value="{{ sort_order.dir_field }}">
 {% endif %}{% endif %}</span>
@@ -29,7 +33,7 @@
 <span id="stock-filter-label" class="filter-control__name">{% translate "Stock status" %}</span>
 <button type="button" id="stock-filter" class="filter-control__value" data-refresh{% if stock_choice.level %} data-active{% endif %} popovertarget="stock-menu" aria-labelledby="stock-filter-label stock-filter">{% if stock_choice.level %}{{ stock_choice.label }}{% else %}{% translate "All" %}{% endif %} ({{ stock_choice.count }})</button>
 <div id="stock-menu" class="lab-popup stock-menu" popover data-controller="popover-anchor">
-<ul id="stock-entries" data-refresh hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
+<ul id="stock-entries" data-refresh hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-cols:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
 {% for entry in stock_menu %}<li><a href="{{ entry.href }}" hx-get="{{ entry.href }}"{% if entry.current %} aria-current="true"{% endif %}><span class="swatch{% if entry.level %} level-{{ entry.level }}{% else %} swatch-all{% endif %}" aria-hidden="true"></span><span class="entry-label"><strong>{{ entry.label }}</strong>{% if entry.meaning %}<small>{{ entry.meaning }}</small>{% endif %}</span><span class="count">{{ entry.count }}</span></a></li>
 {% endfor %}</ul>
 </div>
@@ -39,8 +43,11 @@
 </c-menu-band>
 <c-split dir="rows" :major="major" cookie="item-list-split" outer :view="view" view_cookie="item-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="item">
 <c-slot name="first"><div class="table-scroll table-sticky">
-<table class="main-table">
-<thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
+<table class="main-table item-table">
+<colgroup id="item-cols" data-refresh>
+{% for column in columns %}<col{% if column.spec.width %} class="w-{{ column.spec.width }}"{% endif %}>
+{% endfor %}</colgroup>
+<thead id="item-head" data-refresh hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#item-count:morph,#list-summary:morph,#item-cols:morph,#item-head:morph,#item-detail:morph,#stock-filter:morph,#stock-entries:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
 <tr>{% for column in columns %}<c-sort-th :label="column.label" :href="column.href" :classes="column.classes" :aria_sort="column.aria_sort" :unit="column.unit" hx-get="{{ column.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target="#item-detail" hx-swap="outerHTML" hx-sync="#main:replace" hx-indicator="#item-detail">
@@ -112,7 +119,8 @@
 {% elif column.key == "mean_year" %}<td class="{{ column.classes }}{% if row.heat_mean %} {{ row.heat_mean }}{% endif %}">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% endif %}</td>
 {% elif column.key == "this_year" %}<td class="{{ column.classes }}{% if row.heat_year %} {{ row.heat_year }}{% endif %}">{{ figures.this_year }}</td>
 {% elif column.key == "coverage" %}<td class="{{ column.classes }}">{% if figures.coverage is not None %}{{ figures.coverage|floatformat:1 }}{% endif %}</td>
-{% elif column.key == "place" %}<td class="{{ column.classes }}">{% if item.place %}{{ item.place.path }}{% endif %}</td>
+{% elif column.key == "location" %}<td class="{{ column.classes }}"{% if item.place %} title="{{ row.location_label }}"{% endif %}>{{ row.location_label }}</td>
+{% elif column.key == "place" %}<td class="{{ column.classes }}"{% if item.place %} title="{{ item.place.path }}"{% endif %}>{{ row.place_label }}</td>
 {% elif column.key == "bulk" %}<td class="{{ column.classes }}">{% for amount, unit in row.bulk.amounts %}{{ amount|decimal }} {{ unit }}{% if not forloop.last %} · {% endif %}{% endfor %}</td>
 {% endif %}{% endwith %}{% endpartialdef %}
 {% endblock %}

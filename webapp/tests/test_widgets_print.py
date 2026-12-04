@@ -72,6 +72,16 @@ def rules(block: str) -> list[tuple[list[str], dict[str, str]]]:
     return found
 
 
+def column_width_classes() -> set[str]:
+    """The classes that give main-table columns an explicit screen width."""
+    text = CSS.read_text(encoding="utf-8")
+    return {match[1] for block in screen_blocks(text)
+            for names, declarations in rules(block)
+            if re.fullmatch(r"\d*\.?\d+rem", declarations.get("width", ""))
+            for selector in names
+            if (match := re.search(r"(?:^|[ >])col\.([\w-]+)$", selector))}
+
+
 class PrintRuleTests(SimpleTestCase):
 
     def printed(self) -> list[tuple[list[str], dict[str, str]]]:
@@ -100,9 +110,26 @@ class PrintRuleTests(SimpleTestCase):
 
     def test_main_table_text_cells_wrap_on_paper(self) -> None:
         """print-layout "Wide tables": only number cells keep one line."""
-        found = self.declarations(".main-table td:not(.num):not(.number)")
-        self.assertTrue(any(d.get("white-space") == "normal"
-                            for d in found), found)
+        for tag in ("th", "td"):
+            found = self.declarations(
+                f".main-table {tag}:not(.num):not(.number)")
+            with self.subTest(tag=tag):
+                self.assertTrue(any(d.get("white-space") == "normal"
+                                    for d in found), found)
+
+    def test_main_tables_print_with_auto_layout_and_natural_widths(
+            self) -> None:
+        tables = {".main-table", "table.main-table", "table"}
+        for selectors, declarations in self.printed():
+            with self.subTest(selectors=selectors):
+                if tables.intersection(selectors):
+                    self.assertEqual(declarations.get("table-layout", "auto"),
+                                     "auto")
+                    self.assertNotIn("min-width", declarations)
+                if any(re.search(r"(?:^|[ >])col(?=$|[.\s:#\[])", selector)
+                       for selector in selectors):
+                    self.assertFalse({"width", "min-width", "max-width"}
+                                     & declarations.keys())
 
 
 class RecordLayoutTests(SimpleTestCase):

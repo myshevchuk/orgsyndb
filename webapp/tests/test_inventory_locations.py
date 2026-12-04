@@ -90,35 +90,50 @@ class ItemFormTests(FormCase):
 
 class ListTests(InventoryCase):
 
-    def test_locations(self) -> None:
-        """Scenario: Locations."""
+    def test_a_single_location_collapses_to_compartment_and_box(self) -> None:
         room = make_place("room", "Room", label_de="Raum")
         shelf2 = make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
         shelf10 = make_place("shelf-10", "Shelf 10", room, label_de="Fach 10")
-        kept(self.item("A-1"), shelf2)
-        kept(self.item("A-2"), shelf10)
-        header, rows = table(page(self.client.get(LIST)))
-        self.assertEqual(header[8], "Lagerort")
-        self.assertNotIn("Fach", header)
-        self.assertNotIn("Box", header)
-        self.assertEqual([row["Lagerort"].text() for row in rows],
-                         ["Raum \u203a Fach 2", "Raum \u203a Fach 10"])
-        header, rows = table(page(self.client.get(LIST + "?place=shelf-2")))
-        self.assertEqual([row[header[0]].text() for row in rows], ["A-1"])
-        header, rows = table(page(self.client.get(LIST + "?place=room")))
-        self.assertEqual([row[header[0]].text() for row in rows],
-                         ["A-1", "A-2"])
+        box = make_place("box-7", "Box 7", shelf2)
+        self.item("A-1", place=box)
+        self.item("A-2", place=shelf10)
+        self.item("A-3", place=room)
+        make_place("unused-root")
+        self.client.cookies["item-list-view"] = "details"
+        root = page(self.client.get(LIST))
+        header, rows = table(root)
+        self.assertEqual(header[8], "Fach / Box")
+        self.assertNotIn("Lagerort", header)
+        self.assertIsNone(root.find("select", name="location"))
+        self.assertEqual([(row["Fach / Box"].text(),
+                           row["Fach / Box"].get("title")) for row in rows],
+                         [("Fach 2 › Box 7", "Raum › Fach 2 › Box 7"),
+                          ("Fach 10", "Raum › Fach 10"), ("Raum", "Raum")])
+        details = root.find(id="item-detail")
+        self.assertIn("Raum › Fach 2 › Box 7", details.text())
+        for place, expected in (("shelf-2", ["A-1"]),
+                                ("room", ["A-1", "A-2", "A-3"])):
+            with self.subTest(place=place):
+                filtered = page(self.client.get(LIST, {"place": place}))
+                self.assertEqual(field_value(filtered, "place"), place)
+                filtered_header, filtered_rows = table(filtered)
+                self.assertEqual(filtered_header, header)
+                self.assertEqual([row["Artikelnr."].text()
+                                  for row in filtered_rows], expected)
 
     def test_the_filters_offer_the_values_in_use(self) -> None:
-        make_place("shelf-10", "Shelf 10", label_de="Fach 10")
-        make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        room = make_place("room", "Room", label_de="Raum")
+        make_place("shelf-10", "Shelf 10", room, label_de="Fach 10")
+        make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
         kept(self.item("A-1"), "shelf-10")
         kept(self.item("A-2"), "shelf-2")
+        self.item("A-3", place=room)
         root = page(self.client.get(LIST + "?place=shelf-10"))
         select = root.find("select", name="place")
-        self.assertEqual([option.get("value") for option in
-                          select.find_all("option")],
-                         ["", "shelf-2", "shelf-10"])
+        self.assertEqual([(option.get("value"), option.text())
+                          for option in select.find_all("option")],
+                         [("", "Alle"), ("room", "Raum"),
+                          ("shelf-2", "Fach 2"), ("shelf-10", "Fach 10")])
         self.assertEqual(field_value(root, "place"), "shelf-10")
 
     def test_no_check_boxes_for_visitors(self) -> None:
