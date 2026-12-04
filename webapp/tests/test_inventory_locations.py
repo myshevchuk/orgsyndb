@@ -118,7 +118,7 @@ class ListTests(InventoryCase):
         select = root.find("select", name="place")
         self.assertEqual([option.get("value") for option in
                           select.find_all("option")],
-                         ["", "shelf-10", "shelf-2"])
+                         ["", "shelf-2", "shelf-10"])
         self.assertEqual(field_value(root, "place"), "shelf-10")
 
     def test_no_check_boxes_for_visitors(self) -> None:

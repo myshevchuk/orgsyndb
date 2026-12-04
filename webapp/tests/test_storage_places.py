@@ -689,10 +689,10 @@ class ItemListAndDetailsTests(InventoryCase):
         root = page(self.client.get(LIST))
         self.assertEqual(_select_options(root, "place"), [
             ("", "Alle"),
+            ("freezer", "Gefrierschrank"),
             ("cupboard", "Schrank"),
             ("shelf", "Schrank \u203a Fach"),
             ("box", "Schrank \u203a Fach \u203a Box"),
-            ("freezer", "Gefrierschrank"),
         ])
 
         # Category filter restricts listed items to those in acids,
@@ -713,6 +713,37 @@ class ItemListAndDetailsTests(InventoryCase):
         self.assertEqual(empty_rows, [])
         self.assertIn(("no-such-place", "no-such-place"),
                       _select_options(unknown, "place"))
+
+    def test_natural_order_of_storage_places(self) -> None:
+        """Scenario: Natural order of storage places."""
+        cupboard = make_place("cupboard-1", "Cupboard 1", label_de="Schrank 1")
+        shelf = make_place("shelf-1", "Shelf 1", cupboard, label_de="Fach 1")
+        box1 = make_place("box-1", "Box 1", shelf, label_de="Box 1")
+        box16 = make_place("box-16", "Box 16", shelf, label_de="Box 16")
+        box2 = make_place("box-2", "Box 2", shelf, label_de="Box 2")
+        self.item("CH-0001", place=box1)
+        self.item("CH-0002", place=box16)
+        self.item("CH-0003", place=box2)
+
+        _, vocab_rows = table(page(self.client.get(
+            "/lab/registry/storage-places/")))
+        self.assertEqual(
+            [row["Schlüssel"].text() for row in vocab_rows],
+            ["cupboard-1", "shelf-1", "box-1", "box-2", "box-16"],
+        )
+
+        filter_opts = _select_options(page(self.client.get(LIST)), "place")
+        self.assertEqual(
+            [key for key, _ in filter_opts],
+            ["", "cupboard-1", "shelf-1", "box-1", "box-2", "box-16"],
+        )
+
+        self.client.force_login(self.kl)
+        form_opts = _select_options(page(self.client.get(NEW_ITEM)), "place")
+        self.assertEqual(
+            [key for key, _ in form_opts],
+            ["", "cupboard-1", "shelf-1", "box-1", "box-2", "box-16"],
+        )
 
     def test_nul_place_or_location_answers_empty_list_and_offers_value(
             self) -> None:

@@ -177,10 +177,12 @@ def is_tree(model: type[BaseTerm]) -> bool:
 
 def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
     """Return TERMS each with its depth, a parent before the terms filed
-    under it and those before its next sibling, siblings in key order.
+    under it and those before its next sibling.
 
-    A term whose parent is not among TERMS stands at the top, at depth
-    zero; flat terms are all at depth zero, in key order.
+    Siblings sort by ``label_order`` when the term model sets
+    ``natural_tree_order = True``, and otherwise in key order. A term
+    whose parent is not among TERMS stands at the top, at depth zero;
+    flat terms are all at depth zero.
     """
     every = list(terms)
     known = {term.pk for term in every}
@@ -189,11 +191,15 @@ def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
         parent = getattr(term, "parent_id", None)
         children.setdefault(parent if parent in known else None,
                             []).append(term)
+    order_key = (
+        label_order
+        if every and getattr(type(every[0]), "natural_tree_order", False)
+        else lambda each: each.key
+    )
     found: list[tuple[T, int]] = []
 
     def visit(parent: Any, depth: int) -> None:
-        for term in sorted(children.get(parent, []),
-                           key=lambda each: each.key):
+        for term in sorted(children.get(parent, []), key=order_key):
             found.append((term, depth))
             visit(term.pk, depth + 1)
 
