@@ -7,6 +7,7 @@ __pycache__/
 # static files.
 /webapp/.venv/
 /webapp/staticfiles/
+/webapp/db.sqlite3
 # Local deployment settings and database dumps.
 /deploy/orgsyndb.env
 /deploy/backups/
