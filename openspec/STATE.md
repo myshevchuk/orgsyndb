@@ -236,8 +236,10 @@ leaves this file then.
   corrects the number on them too, each note's history keeping the old
   and the new number. Today a delivery note's rows refer to the item
   and show the article's current number, keeping none of their own.
-  Open: whether notes keep the article number they were written with
-  (which printing delivery notes may want anyway), and when.
+  The owner decided on 2026-12-05 that notes keep the article number
+  they were written with, since they will be printed; a correction
+  then changes a printed note, which has to be retracted and printed
+  again. Open: how a retracted print is recorded, and when.
 - **A new item's level in the delivery preview.** While an item's
   level is `never delivered`, the delivery dialog's preview of a
   delivery from it does not show the level the delivery leads to.
