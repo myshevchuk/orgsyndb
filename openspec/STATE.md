@@ -275,9 +275,9 @@ leaves this file then.
   vessel gets a label, made or bought alike, and an item's packages
   (`Gebinde`) none; by 1.0, not necessarily before the beta. The
   lab's containers carry no labels today, so none are taken over.
-  Barcodes later build on it. Open: the label's form (a short code
-  from a counter, never reused), whether flasks carry one, and
-  pre-printed labels.
+  Flasks carry none (owner, 2026-12-05). Barcodes later build on it.
+  Open: the label's form (a short code from a counter, never reused),
+  and pre-printed labels.
 - **HTTPS behind a reverse proxy.** The application serves the
   intranet; a reverse proxy on another server, set up outside the
   application, will hold the certificate and domain name (owner,
