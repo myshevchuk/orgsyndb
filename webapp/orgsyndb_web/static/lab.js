@@ -2315,6 +2315,40 @@
     }
   }
 
+  class SubdialogSelectController extends Stimulus.Controller {
+    connect() {
+      this._onSaved = (event) => this._selectSaved(event.detail);
+      this.element.addEventListener("lab:subdialog-saved", this._onSaved);
+    }
+
+    disconnect() {
+      this.element.removeEventListener("lab:subdialog-saved", this._onSaved);
+    }
+
+    _selectSaved(detail) {
+      const { key, label, substance } = detail || {};
+      const select = this.element.querySelector("select");
+      if (!select || !key || typeof label !== "string") return;
+      const value = String(key);
+      let option = [...select.options].find((opt) => opt.value === value);
+      if (!option) {
+        option = document.createElement("option");
+        option.value = value;
+        select.appendChild(option);
+      }
+      option.textContent = label;
+      if (typeof substance === "string") option.dataset.substance = substance;
+      const picker = select.tomselect;
+      if (picker) {
+        picker.addOption({ value, text: label, $option: option });
+        picker.setValue(value, true);
+      } else {
+        select.value = value;
+      }
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
   // A back link returns through history when this page was opened from
   // a page of the list it leads to, so the list keeps its state. The
   // page marks the history entry it loaded in; from a later entry of the
@@ -2359,4 +2393,5 @@
   application.register("master-detail", MasterDetailController);
   application.register("dialog", DialogController);
   application.register("subdialog", SubdialogController);
+  application.register("subdialog-select", SubdialogSelectController);
 })();

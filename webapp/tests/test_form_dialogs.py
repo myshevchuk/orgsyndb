@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.urls import Resolver404, resolve
 
-from inventory.models import Batch, DeliveryNote, Item
+from inventory.models import Article, Batch, DeliveryNote, Item
 from registry.models import Substance
 from tasks.models import Task
 
@@ -15,8 +15,9 @@ from . import (
     make_task, page, task_form_data, task_url,
 )
 from .inventory_support import (
-    ARTICLES, BATCHES, COLLECT, DELIVERIES, LIST, NEW_BATCH, NEW_ITEM,
-    NEW_NOTE, NEW_OPEN, OPEN_DELIVERIES, TODAY, VESSELS, FormCase, batch_data,
+    ARTICLES, BATCHES, COLLECT, DELIVERIES, LIST, NEW_ARTICLE, NEW_BATCH,
+    NEW_ITEM, NEW_NOTE, NEW_OPEN, OPEN_DELIVERIES, TODAY, VESSELS,
+    FormCase, batch_data,
     batch_url, collect_data, collect_url, fill_data, fresh, item_data,
     item_url, note_data, note_url, open_data, still_open, vessel_url,
 )
@@ -100,6 +101,7 @@ class FormDialogTests(FormCase):
             NEW_TASK, task_url(self.task, "edit"), NEW_SUBSTANCE,
             substance_url(self.cinnamic.key, "edit"),
             NEW_NOTEBOOK, notebook_url(self.notebook.code, "edit"),
+            NEW_ARTICLE, "/lab/inventory/articles/cinnamic-acid/edit/",
             NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?step={self.step.pk}",
             batch_url(self.batch_record, "edit"),
             batch_url(self.batch_record, "vessels/new"),
@@ -272,7 +274,10 @@ class FormDialogTests(FormCase):
                          [li.text() for li in messages.find_all("li")])
 
     def test_created_records_name_their_main_list_selection(self) -> None:
+        substance = make_substance("fresh-article")
         cases = (
+            ("article", NEW_ARTICLE, {"substance": substance.key},
+             Article.objects.filter(substance=substance), "key"),
             ("task", NEW_TASK, task_form_data(substance=self.cinnamic.key),
              Task.objects.filter(substance=self.cinnamic), "number"),
             ("substance", NEW_SUBSTANCE,
@@ -299,19 +304,12 @@ class FormDialogTests(FormCase):
                 self.assertEqual(str(selection.get("value")),
                                  str(getattr(created[0], attr)))
 
-    def test_new_item_with_a_new_article_selects_only_the_item(self) -> None:
-        response = self.client.post(
-            NEW_ITEM, item_data(substance="new-compound-7",
-                                article_number="CH-0099"), **HTMX)
-        items = list(Item.objects.filter(article__substance__key=
-                                        "new-compound-7"))
-        self.assertEqual(len(items), 1)
-        event = self.saved_event(response)
-        self.assertIsInstance(event, dict)
-        selection = event.get("select")
-        self.assertIsInstance(selection, dict)
-        self.assertEqual(selection.get("kind"), "item")
-        self.assertEqual(str(selection.get("value")), str(items[0].pk))
+    def test_article_edit_does_not_send_a_created_selection(self) -> None:
+        url = "/lab/inventory/articles/cinnamic-acid/edit/"
+        event = self.saved_event(self.client.post(
+            url, {"category": ""}, **HTMX))
+        self.assertEqual(event["article"], self.first.article_id)
+        self.assertNotIn("select", event)
 
     def test_form_pages_post_without_htmx_to_their_record_pages(self) -> None:
         filling = item_url(self.first, "fill")
@@ -334,7 +332,8 @@ class FormDialogTests(FormCase):
                              fetch_redirect_response=False)
 
     def test_main_lists_name_only_their_own_created_record_kind(self) -> None:
-        kinds = {"item": "item", "batch": "batch", "delivery": "note",
+        kinds = {"item": "item", "article": "article", "batch": "batch",
+                 "delivery": "note",
                  "task": "task", "substance": "substance"}
         attribute = "data-master-detail-kind-value"
         for name, spec in MAIN_LISTS.items():
@@ -394,6 +393,10 @@ class FormDialogTests(FormCase):
         note_edit = note_url(self.note, "edit")
         note_reverse = note_url(self.note, "reverse")
         notebook_edit = notebook_url(self.notebook.code, "edit")
+        key = bare.article.substance.key
+        article_page = f"/lab/inventory/articles/{key}/"
+        article_actions = (article_page + "number/",
+                           f"{NEW_ITEM}?article={key}", article_page + "edit/")
         pages = {
             f"{TASKS}?selected={self.task.number}": (NEW_TASK, task_edit),
             task_url(self.task): (task_edit, record, withdraw),
@@ -404,9 +407,8 @@ class FormDialogTests(FormCase):
             notebook_url(self.notebook.code): (notebook_edit,),
             f"{LIST}?selected={self.first.pk}": (NEW_ITEM, book),
             item_url(self.first): (book, item_url(self.first, "fill")),
-            f"{ARTICLES}?selected={bare.article.substance.key}":
-                (NEW_ITEM, f"/lab/inventory/articles/"
-                 f"{bare.article.substance.key}/number/"),
+            f"{ARTICLES}?selected={key}": (NEW_ARTICLE, *article_actions),
+            article_page: article_actions,
             f"{BATCHES}?selected={self.batch_record.pk}":
                 (NEW_BATCH, new_vessel, batch_edit),
             batch_url(self.batch_record): (new_vessel, batch_edit),

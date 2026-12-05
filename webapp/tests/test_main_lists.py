@@ -353,7 +353,8 @@ class SplitTests(MainListCase):
 ACTION_LINKS = {
     "item": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
     "bulk": {"Neue Charge": "/lab/inventory/batches/new/"},
-    "article": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
+    "article": {"Neuer Artikel":
+                "/lab/inventory/end-products/new-article/"},
     "delivery": {"Neuer Lieferschein": "/lab/inventory/deliveries/new/"},
     "intermediate": {"Neue Charge": "/lab/inventory/batches/new/"},
     "chemical": {"Wareneingang": "/lab/inventory/batches/new/"

@@ -8,6 +8,7 @@ other request gets the complete page and, after a save, a redirect.
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
+from unicodedata import category
 from urllib.parse import urlsplit
 
 from django.contrib import messages
@@ -28,6 +29,7 @@ FORM_TEMPLATE = "orgsyndb_web/form.html"
 # the model's name: the kind the list names and the attribute of the
 # record that its ``selected`` parameter takes.
 SELECTION: dict[str, tuple[str, str]] = {
+    "article": ("article", "key"),
     "item": ("item", "pk"),
     "batch": ("batch", "pk"),
     "deliverynote": ("note", "pk"),
@@ -53,6 +55,21 @@ def is_subdialog(request: HttpRequest) -> bool:
 def dialog_auto_id(request: HttpRequest) -> str:
     """Return the field ID pattern for the form responding to REQUEST."""
     return "id_sub_%s" if is_subdialog(request) else "id_%s"
+
+
+def safe_next(request: HttpRequest) -> str | None:
+    """Return REQUEST's local ``next`` path, or None without a safe one.
+
+    The query takes precedence over the posted value.
+    """
+    candidate = request.GET.get("next") or request.POST.get("next", "")
+    if (candidate.startswith("/")
+            and not candidate.startswith(("//", "/\\"))
+            and all(category(char) != "Cc" for char in candidate)
+            and url_has_allowed_host_and_scheme(
+                candidate, {request.get_host()}, request.is_secure())):
+        return candidate
+    return None
 
 
 def sign_in_next(request: HttpRequest) -> str:

@@ -2870,38 +2870,49 @@ selected. The buttons in **Details** also fill in the selected substance.
 
 #### Enter items and find stock
 
-An **article** is one substance with an article number and category;
-the number may stay empty until its first delivery. An **item** is one
-container size of that article. All sizes share the substance's name
-and the article's number and category. An item's stock is the sum of
-its **shares**, the counts for each batch that has held its containers
-and the count for containers of unknown batch.
+An **article** registers a substance as an end product. It can have an
+article number and a category. An **item** is one container size of that
+article. All sizes share the substance's name and the article's number
+and category. An item's stock is the sum of its **shares**, the counts
+for each batch that has held its containers and the count for containers
+of unknown batch.
+
+To register an end product, choose **Neuer Artikel** (**New article**)
+at the top right of **Artikel**. The form at
+`/lab/inventory/end-products/new-article/` lets you search **Substance** by
+name or key and choose a substance that has no article yet. If the
+substance is missing from the [registry](#substance-registry), choose
+**Neue Substanz** (**New substance**) beside the field. Saving the
+substance closes the subdialog and selects it in the article form.
+
+You can choose a **Category** from the searchable list and enter an
+**Article no.** when you create the article. The number must be unique
+and match the configured article number format. You can leave it empty
+until the first delivery. Saving from the **Artikel** list selects the
+new article if it matches the current filters.
 
 On **Gebinde**, choose **Neues Gebinde** (**New item**) at the top right.
-In **Substance**, search by name, article number or key and choose a
-match. Add missing substances to the [registry](#substance-registry)
-first.
+In **Article**, search by name or article number and choose an existing
+article. You can also start from the article's page or details pane to
+open the form with that article selected. If the article is missing,
+choose **New article** beside the **Article** field. Saving the article
+closes the subdialog, selects the new article and narrows the batch
+choices to its substance. To register a missing substance and create its
+article, start with **New article** on the **Artikel** list and use
+**New substance** before saving the article.
+
 Enter the container size and choose a unit (`mg`, `µmol`, `g` or `mmol`)
 from the plain drop-down beside it. For decimal amounts, use a point in
 English or a comma or point in German. Enter the opening count and note.
-You can choose one batch of the substance for the entire opening count.
+To assign the entire opening count to one batch, choose a batch of the
+article's substance.
 Leave **Charge** (**Batch**) at **unbekannt** (**unknown**) to record the
 count under unknown batch. The form groups batches by substance.
-Choosing a substance narrows the batch list to that substance and clears
-a selected batch if it disappears from the list. The form accepts only a
-batch of the item's substance.
+Choosing an article narrows the batch list to its substance and clears
+a selected batch if it disappears from the list.
 
 No two items of one article may share size and unit, even without an
 article number. The article, size and unit cannot change after creation.
-
-If the substance has no article, the form creates it with the optional
-article number and category you enter; you pick the category from the
-article categories. If it already has an article, leave those fields
-empty to keep its values. A category you pick replaces the category for
-every size. An article number you enter gives
-the article one if it has none; otherwise it must match the existing
-number. The number is unique among articles and is printed on delivery
-notes.
 
 To record where to find the containers, search by any part of the path
 in **Lagerort** (**Storage place**) on **New item** and choose a place.
@@ -2911,26 +2922,14 @@ their place on **Edit** or in the admin. The item page shows the path
 or `–` if the item has no place. The list shows the path in its
 **Lagerort** column.
 
-Before the first delivery, open the article's page and choose
-**Artikelnr. eintragen** (**Enter article number**); the button shows
-only while the article has none. The form suggests the next number: the
-highest number in use made of letters, a hyphen and digits, such as
-`CH-0030`, counted up by one to `CH-0031`. Change it if you need
-another; the number must not belong to another article. Enter it once;
-it is fixed after you save it, including in the admin, and appears on
-every size of that article. You can also enter it from the details of
-the **Artikel** list, where **Ohne Artikelnr.** (**Without article
-no.**) shows the articles still waiting for one. On an item's **Edit**
-you can still change the category and the item's note. Clearing the
-category on **Edit** clears it for every size. Change the name on the
-substance's page, which the item links to.
-
-To set aside one container size, choose **Edit** on its item page and
-change **Status** from **aktiv** (**active**), the default, to **nicht
-benötigt** (**not needed**) or **auslaufend** (**discontinued**). You can
-also change it in the admin. Either state makes that item dormant and
-leaves it out of planning. The state applies to that size alone.
-Discontinued items have no further restrictions on bookings or tasks.
+Choose **Bearbeiten** (**Edit**) on an item's page or in its details pane
+to change its status, stock entry date, storage place or note. To set
+aside one container size, change **Status** from **aktiv** (**active**),
+the default, to **nicht benötigt** (**not needed**) or **auslaufend**
+(**discontinued**). You can also change it in the admin. Either state
+makes that item dormant and leaves it out of planning. The state applies
+to that size alone. Discontinued items have no further restrictions on
+bookings or tasks.
 
 For an item entered from paper records, give **Im Bestand seit** (**In
 stock since**) the day it really entered the end-product stock. This
@@ -2998,6 +2997,26 @@ changes to its article number and category. An item page's back link
 leads to its article's page, and the article page's back link to
 **Artikel** with the article selected.
 
+Sign in to manage an article from its page or its details pane. Each
+action opens a dialog.
+
+- **Artikelnr. eintragen** (**Enter article number**) appears while the
+  article has no number. Use it before the first delivery. The form
+  suggests the next number in the configured format, for example
+  `CH-0031` after `CH-0030`. Choose **Ändern** (**Change**) to enter a
+  different unused number in that format. If the next number would
+  exceed 30 characters, the field starts empty and editable. Once
+  saved, the number is fixed, including in the admin. It appears on
+  every size of the article and on delivery notes.
+- **Neues Gebinde** (**New item**) opens
+  `/lab/inventory/end-products/new/?article=<key>` with the article
+  selected. In the details pane for an unnumbered article, find it under
+  **Aktionen** (**Actions**).
+- **Bearbeiten** (**Edit**) opens `/lab/inventory/articles/<key>/edit/`.
+  In the details pane, find it under **Actions**. Choose or clear the
+  **Category** to update it for every size of the article. To change the
+  article's name, edit the linked substance.
+
 The **Artikel** list shows one row per article: **Artikelnr.**
 (**Article no.**), empty when it has none, **Name**, which links to the
 article's page, **Kategorie** (**Category**), **Eingeführt**
@@ -3010,12 +3029,11 @@ shows `–` where there is no day. Search by article number, substance key
 or name, filter by **Kategorie**, or choose **Ohne Artikelnr.** to see
 only unnumbered articles. Click a column heading to sort; the default is
 by article number, unnumbered articles last, then by name. The views,
-layout buttons and row selection work as in the other lists, and
-signed-in users see **Neues Gebinde**. The details show
-**Artikeldaten**, **Gebinde**, **Prognose**, **Bulk** and **Aufgaben**,
-a link to the article's page and, for an unnumbered article,
-**Artikelnr. eintragen** when you are signed in; it opens the number
-form in a dialog. **Änderungen** stays on the page.
+layout buttons and row selection work as in the other lists. For
+signed-in users, **New article** is the list's primary action. The
+details show **Artikeldaten**, **Gebinde**, **Prognose**,
+**Bulk** and **Aufgaben**, with a link to the article's page. Open that
+page to see **Änderungen**.
 
 Selecting a row loads that item's details in either view. While they
 load, the pane dims and its links are unavailable. When the details

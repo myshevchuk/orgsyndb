@@ -11,8 +11,8 @@ from inventory.models import Article, EnteredConsumption, Item
 from . import (field_value, make_article, make_category, make_item,
                make_substance, make_user, make_vessel, page, table)
 from .collection_support import accept
-from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_BATCH, NEW_ITEM,
-                                NEW_NOTE, FormCase,
+from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_ARTICLE, NEW_BATCH,
+                                NEW_ITEM, NEW_NOTE, FormCase,
                                 InventoryCase, fresh, has_amount,
                                 has_number, historical_line, item_data,
                                 item_url, note_data, snapshot)
@@ -37,11 +37,8 @@ def number_url(item: Item) -> str:
 
 
 def edit_data(item: Item, **over: str) -> dict[str, str]:
-    """The edit form's fields as the item stands: the article's
-    category, the article number left out, and the item's own fields."""
-    data = {"category": (item.article.category.key
-                         if item.article.category else ""),
-            "note": item.note,
+    """The edit form's fields as the item stands."""
+    data = {"note": item.note,
             "status": item.status,
             "place": item.place.key if item.place else "",
             "stocked_on": item.stocked_on.isoformat()
@@ -300,9 +297,13 @@ class EditTests(FormCase):
 
     def test_a_new_item_without_a_number(self) -> None:
         """Scenario: New item without an article number."""
-        make_substance("new-compound-9", "Neuverbindung 9")
+        substance = make_substance("new-compound-9", "Neuverbindung 9")
+        done = self.client.post(NEW_ARTICLE, {
+            "substance": substance.key, "article_number": ""})
+        self.assertRedirects(done, "/lab/inventory/articles/new-compound-9/",
+                             fetch_redirect_response=False)
         response = self.client.post(NEW_ITEM, item_data(
-            substance="new-compound-9", article_number="", size="10",
+            article=substance.key, size="10",
             unit="mg", quantity="4"))
         item = Item.objects.get()
         self.assertRedirects(response, item_url(item),
@@ -371,15 +372,11 @@ class SubstanceChoiceTests(FormCase):
     def test_keys_labelled_with_names(self) -> None:
         """Scenario: Substances offered."""
         make_substance("no-article", "No article")
-        for path in (NEW_ITEM, NEW_BATCH):
-            with self.subTest(path=path):
-                options = self.options(path)
-                self.assertEqual(
-                    options.get("cinnamic-acid"),
-                    "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
-                self.assertEqual(options.get("no-article"),
-                                 "No article · no-article")
-                self.assertNotIn("CH-0012", options)
+        options = self.options(NEW_BATCH)
+        self.assertEqual(options.get("cinnamic-acid"),
+                         "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
+        self.assertEqual(options.get("no-article"), "No article · no-article")
+        self.assertNotIn("CH-0012", options)
 
     def test_the_task_form_offers_the_substances_too(self) -> None:
         options = self.options("/lab/tasks/new/")

@@ -8,7 +8,6 @@ from django.db import IntegrityError, transaction
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
@@ -24,7 +23,8 @@ from inventory.numbering import next_batch_number
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, lab_stock)
 from journal.entries import entry_for
-from orgsyndb_web.dialogs import dialog_auto_id, form_page, form_view, saved
+from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
+                                 safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -203,21 +203,6 @@ def step_initial(step: TaskStep) -> dict[str, Any]:
     products = step.products()
     return {"substance": products[0].key if products else "",
             "source": Source.MADE, "date": timezone.localdate()}
-
-
-def safe_next(request: HttpRequest) -> str | None:
-    """Return REQUEST's local ``next`` path, or None without a safe one.
-
-    The query takes precedence over the posted value.
-    """
-    candidate = request.GET.get("next") or request.POST.get("next", "")
-    if (candidate.startswith("/")
-            and not candidate.startswith(("//", "/\\"))
-            and all(ord(char) >= 32 for char in candidate)
-            and url_has_allowed_host_and_scheme(
-                candidate, {request.get_host()}, request.is_secure())):
-        return candidate
-    return None
 
 
 @form_view

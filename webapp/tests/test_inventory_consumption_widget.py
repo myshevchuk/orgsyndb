@@ -220,7 +220,7 @@ class RecordedHistoryTests(WidgetCase):
 
 class ItemPageHistoryTests(WidgetCase):
 
-    NOTE = {"category": "", "status": "active", "stocked_on": "2019-01-02"}
+    NOTE = {"status": "active", "stocked_on": "2019-01-02"}
 
     def change_note(self, item: Any, note: str) -> None:
         done = self.client.post(item_url(item, "edit"),

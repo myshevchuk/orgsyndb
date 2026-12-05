@@ -5,7 +5,7 @@ import re
 
 from django.test import TestCase
 
-from inventory.models import Item
+from inventory.models import Article
 from tasks.models import Task
 
 from . import (context_form, field_value, make_article, make_item,
@@ -13,7 +13,7 @@ from . import (context_form, field_value, make_article, make_item,
                substance_for, table, task_url)
 from .collection_support import accept
 from .demo_support import SeededCase
-from .inventory_support import item_data
+from .inventory_support import NEW_ARTICLE
 
 SUBSTANCE_PAGE = "/lab/registry/substances/cinnamic-acid/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
@@ -128,8 +128,7 @@ class SubstanceChoiceTests(TestCase):
         return {o.get("value"): o.text() for o in options if o.get("value")}
 
     def test_every_substance_is_offered_by_key_with_its_name(self) -> None:
-        for path in ("/lab/tasks/new/", "/lab/inventory/end-products/new/",
-                     "/lab/inventory/batches/new/"):
+        for path in ("/lab/tasks/new/", "/lab/inventory/batches/new/"):
             with self.subTest(path=path):
                 self.assertEqual(self.options(path), {
                     "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
@@ -156,11 +155,10 @@ class SubstanceChoiceTests(TestCase):
 
     def test_an_unknown_key_is_an_error_at_the_field(self) -> None:
         response = self.client.post(
-            "/lab/inventory/end-products/new/",
-            item_data(substance="no-such-substance"))
+            NEW_ARTICLE, {"substance": "no-such-substance"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("substance", context_form(response).errors)
-        self.assertEqual(Item.objects.count(), 0)
+        self.assertEqual(Article.objects.count(), 1)
 
 
 class DemoLinkTests(SeededCase):

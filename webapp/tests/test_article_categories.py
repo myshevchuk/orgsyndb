@@ -24,8 +24,8 @@ from . import (field_value, make_article, make_category, make_substance,
                make_user, page, table)
 from . import navigation_support as ns
 from .collection_support import accept
-from .inventory_support import (ARTICLES, LIST, NEW_ITEM, FormCase,
-                                InventoryCase, fresh, item_data, item_url)
+from .inventory_support import (ARTICLES, LIST, NEW_ARTICLE, NEW_ITEM,
+                                FormCase, InventoryCase, fresh, item_data)
 from .registry_support import REGISTRY, term_url
 from .test_inventory_dialogs import HTMX
 from .widget_support import history_entries, kv
@@ -370,14 +370,14 @@ class AdminTests(InventoryCase):
         self.assertTrue(ArticleCategory.objects.filter(key="salts").exists())
 
 
-class ItemFormCategoryTests(FormCase):
-    """Tests of the category choice on new-item and edit forms (task 2.1)."""
+class ArticleFormCategoryTests(FormCase):
+    """The category choices on article creation and editing."""
 
-    def test_categories_offered_on_new_item_form(self) -> None:
-        """Scenario: Categories offered on the new-item form."""
+    def test_categories_offered_on_new_article_form(self) -> None:
+        """Scenario: Categories offered on the new-article form."""
         make_category("esters", "Esters", label_de="Ester")
         make_category("acids", "Acids", label_de="Säuren")
-        root = page(self.client.get(NEW_ITEM))
+        root = page(self.client.get(NEW_ARTICLE))
         self.assertIsNone(root.find("datalist", id="categories"))
         select = root.find("select", name="category")
         self.assertIsNotNone(select)
@@ -387,43 +387,34 @@ class ItemFormCategoryTests(FormCase):
                          [("", "–"), ("esters", "Ester"), ("acids", "Säuren")])
 
         accept(language="en")
-        en_root = page(self.client.get(NEW_ITEM))
+        en_root = page(self.client.get(NEW_ARTICLE))
         self.assertEqual(_select_options(en_root, "category"),
                          [("", "–"), ("acids", "Acids"), ("esters", "Esters")])
 
         from inventory.models import Article, Item
         response = self.client.post(
-            NEW_ITEM, item_data(category="no-such-category"))
+            NEW_ARTICLE, {"substance": self.cinnamic.key,
+                          "category": "no-such-category"})
         self.refused(response, "category")
         self.assertFalse(Item.objects.exists())
         self.assertFalse(Article.objects.exists())
 
-    def test_new_item_empty_category_keeps_existing_articles_category(
-            self) -> None:
-        from inventory.models import Article
+    def test_new_item_keeps_its_articles_category(self) -> None:
         acids = make_category("acids", "Acids", label_de="Säuren")
-        esters = make_category("esters", "Esters", label_de="Ester")
-        make_article(self.cinnamic, "CH-0012", acids)
-        done = self.client.post(
-            NEW_ITEM, item_data(size="50", article_number="", category=""))
+        article = make_article(self.cinnamic, "CH-0012", acids)
+        done = self.client.post(NEW_ITEM, item_data(size="50"))
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(Article.objects.get(pk=self.cinnamic.pk).category,
-                         acids)
-        done = self.client.post(
-            NEW_ITEM, item_data(size="100", article_number="",
-                                category="esters"))
-        self.assertEqual(done.status_code, 302)
-        self.assertEqual(Article.objects.get(pk=self.cinnamic.pk).category,
-                         esters)
+        self.assertEqual(fresh(article).category, acids)
 
     def test_category_chosen_and_cleared_on_edit_form(self) -> None:
         """Scenario: Category chosen and cleared on the edit form."""
         acids = make_category("acids", "Acids", label_de="Säuren")
         make_category("esters", "Esters", label_de="Ester")
         small = self.item("CH-0012", size="50", unit="umol", category=acids)
-        large = self.item("CH-0012", size="100", unit="umol")
+        self.item("CH-0012", size="100", unit="umol")
+        url = "/lab/inventory/articles/cinnamic-acid/edit/"
 
-        root = page(self.client.get(item_url(small, "edit")))
+        root = page(self.client.get(url))
         select = root.find("select", name="category")
         self.assertIsNotNone(select)
         self.assertIn("searchable-choice",
@@ -431,19 +422,21 @@ class ItemFormCategoryTests(FormCase):
         self.assertEqual(_select_options(root, "category")[0], ("", "–"))
         self.assertEqual(field_value(root, "category"), "acids")
 
-        bad = self.client.post(item_url(small, "edit"), {
-            "category": "no-such-category", "status": "active", "note": ""})
+        bad = self.client.post(url, {"category": "no-such-category"})
         self.refused(bad, "category")
         self.assertEqual(fresh(small).article.category, acids)
 
-        self.client.post(item_url(small, "edit"), {
-            "category": "esters", "status": "active", "note": ""})
+        done = self.client.post(url, {"category": "esters"})
+        self.assertRedirects(done, "/lab/inventory/articles/cinnamic-acid/",
+                             fetch_redirect_response=False)
+        history = fresh(small).article.history.first()
+        self.assertEqual(history.history_user, self.kl)
+        self.assertEqual(history.category.key, "esters")
         _, rows = table(page(self.client.get(LIST)))
         self.assertEqual([r["Kategorie"].text() for r in rows],
                          ["Ester", "Ester"])
 
-        self.client.post(item_url(large, "edit"), {
-            "category": "", "status": "active", "note": ""})
+        self.client.post(url, {"category": ""})
         _, rows = table(page(self.client.get(LIST)))
         self.assertEqual([r["Kategorie"].text() for r in rows], ["", ""])
         self.assertIsNone(fresh(small).article.category)

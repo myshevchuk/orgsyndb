@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from inventory.bookings import Refused, correct
 from inventory.models import EnteredConsumption, Item
 
-from . import field_value, make_substance, page, table
+from . import field_value, make_article, make_substance, page, table
 from .inventory_support import (LEVELS, LIST, NEW_ITEM, TODAY, FormCase,
                                 InventoryCase, fresh, item_data, item_url)
 from .main_lists_support import projected_marks
@@ -19,9 +19,7 @@ from .widget_support import history_widget, item_widget, kv
 
 
 def edit_data(item: Item, **over: str) -> dict[str, str]:
-    data = {"category": (item.article.category.key
-                         if item.article.category else ""),
-            "note": item.note, "status": item.status,
+    data = {"note": item.note, "status": item.status,
             "stocked_on": item.stocked_on.isoformat()
             if item.stocked_on else ""}
     data.update(over)
@@ -126,6 +124,7 @@ class StockEntryTests(FormCase):
 
     def test_by_the_opening_count(self) -> None:
         """Scenario: Stock entry by the opening count."""
+        make_article(self.cinnamic, "CH-0012")
         self.client.post(NEW_ITEM, item_data(quantity="5"))
         item = Item.objects.get()
         self.assertEqual(fresh(item).stocked_on, TODAY)
@@ -168,9 +167,9 @@ class StockEntryTests(FormCase):
                 self.assertIn(shown, history)
 
     def test_new_item_form_takes_a_date(self) -> None:
-        make_substance("altbestand", "Altbestand")
+        make_article(make_substance("altbestand", "Altbestand"))
         response = self.client.post(NEW_ITEM, item_data(
-            substance="altbestand", article_number="", size="10",
+            article="altbestand", size="10",
             unit="mg", quantity="3", stocked_on="2021-06-01"))
         item = Item.objects.get(article__substance__key="altbestand")
         self.assertRedirects(response, item_url(item),

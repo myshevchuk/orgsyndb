@@ -73,7 +73,7 @@ class HistoryAssertions:
 
 class ItemHistoryTests(HistoryAssertions, FormCase):
 
-    EDIT = {"category": "", "note": "", "status": "active",
+    EDIT = {"note": "", "status": "active",
             "stocked_on": "2019-01-02", "place": ""}
 
     def show(self, item: Any) -> Element:

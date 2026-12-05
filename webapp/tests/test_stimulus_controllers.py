@@ -17,7 +17,7 @@ from django.utils.translation import override
 
 from . import (REPO, make_batch, make_item, make_substance, make_task,
                make_user, make_vessel, page, parse, shell_scripts, test_shell)
-from .inventory_support import NEW_ITEM, NEW_NOTE
+from .inventory_support import ARTICLES, NEW_ARTICLE, NEW_ITEM, NEW_NOTE
 from .main_lists_support import must_outer_split
 from .planning_support import PLAN, PlanningCase
 
@@ -28,12 +28,14 @@ STIMULUS_JS = STIMULUS_DIR / "stimulus.umd.js"
 STIMULUS_LICENSE = STIMULUS_DIR / "LICENSE"
 LAB_JS = STATIC / "lab.js"
 LAB_CSS = STATIC / "lab.css"
+TOM_SELECT_JS = STATIC / "tom-select" / "tom-select.complete.min.js"
 
 EXPECTED_CONTROLLERS = [
     "master-detail",
     "sortable-table",
     "dialog",
     "subdialog",
+    "subdialog-select",
     "popover-anchor",
     "batch-narrow",
     "searchable-choice",
@@ -192,7 +194,9 @@ function createHarness(options = {}) {
           if (el !== scopeEl) return false;
           i += 6;
         } else if (rest.startsWith("checked")) {
-          if (!el.checked) return false;
+          if (!(el.tagName === "OPTION" ? el.selected : el.checked)) {
+            return false;
+          }
           i += 8;
         } else if (rest.startsWith("disabled")) {
           if (!el.disabled) return false;
@@ -267,6 +271,11 @@ function createHarness(options = {}) {
       this._stopped = false;
       this._immediateStopped = false;
     }
+    initEvent(type, bubbles, cancelable) {
+      this.type = type;
+      this.bubbles = bubbles;
+      this.cancelable = cancelable;
+    }
     preventDefault() {
       if (this.cancelable) this.defaultPrevented = true;
     }
@@ -304,6 +313,10 @@ function createHarness(options = {}) {
       const list = this.parentNode._children;
       const idx = list.indexOf(this);
       return idx >= 0 && idx + 1 < list.length ? list[idx + 1] : null;
+    }
+    get previousElementSibling() {
+      const siblings = this.parentElement?.children ?? [];
+      return siblings[siblings.indexOf(this) - 1] ?? null;
     }
     get isConnected() {
       for (let n = this; n; n = n.parentNode) {
@@ -723,6 +736,16 @@ function createHarness(options = {}) {
       for (const child of [...this._children]) this.removeChild(child);
       if (v !== "") this.appendChild(new Text(String(v), this.ownerDocument));
     }
+    set innerHTML(html) {
+      const target = this.content || this;
+      target.replaceChildren();
+      parseHTMLInto(html ?? "", this.ownerDocument, target);
+    }
+    insertAdjacentElement(position, element) {
+      if (position !== "afterend") throw new Error(position);
+      this.after(element);
+      return element;
+    }
     get attributes() {
       return [...this._attrs.entries()].map(([name, value]) => ({
         name, value,
@@ -809,6 +832,7 @@ function createHarness(options = {}) {
       return element;
     }
     createDocumentFragment() { return new Node(11, this); }
+    createEvent() { return new Event(""); }
     importNode(node, deep = false) {
       return this.adoptNode(node.cloneNode(deep));
     }
@@ -1151,7 +1175,8 @@ def run_node_test(body: str) -> dict:
         "  process.exit(1);\n});\n"
     )
     done = subprocess.run(
-        [NODE, "-e", script, str(STIMULUS_JS), str(LAB_JS)],
+        [NODE, "-e", script, str(STIMULUS_JS), str(LAB_JS),
+         str(TOM_SELECT_JS)],
         capture_output=True, text=True, check=True)
     return json.loads(done.stdout)
 
@@ -2165,9 +2190,13 @@ process.stdout.write(JSON.stringify({
 const h = createHarness({
   bodyHtml: `
     <form id="new-item-form">
-      <input type="text" id="sub-in" name="substance" value="cinnamic-acid">
+      <select id="article-in" name="article">
+        <option value="cinnamic-acid" data-substance="cinnamic-acid"
+                selected>CA</option>
+        <option value="acetophenone" data-substance="acetophenone">AP</option>
+      </select>
       <select id="batch-new" name="batch" data-controller="batch-narrow"
-              data-batch-for="substance">
+              data-batch-for="article">
         <option value="">unknown</option>
         <optgroup label="Acetophenone" data-substance="acetophenone">
           <option value="b-ap">AP1</option>
@@ -2220,14 +2249,14 @@ const groupsState = (sel) => sel.querySelectorAll("optgroup").map((g) => ({
 }));
 
 const batchNew = h.doc.getElementById("batch-new");
-const subIn = h.doc.getElementById("sub-in");
+const articleIn = h.doc.getElementById("article-in");
 const initialNew = {
   value: batchNew.value,
   groups: groupsState(batchNew),
 };
-subIn.value = "acetophenone";
-h.fire(subIn, "input");
-const afterTextInput = {
+articleIn.value = "acetophenone";
+h.fire(articleIn, "change");
+const afterArticleChange = {
   value: batchNew.value,
   groups: groupsState(batchNew),
 };
@@ -2251,7 +2280,7 @@ const afterRow0Change = {
 };
 
 process.stdout.write(JSON.stringify({
-  initialNew, afterTextInput, initialNote, afterRow0Change,
+  initialNew, afterArticleChange, initialNote, afterRow0Change,
 }));
 """)
         self.assertEqual(result["initialNew"], {
@@ -2261,7 +2290,7 @@ process.stdout.write(JSON.stringify({
                 {"key": "cinnamic-acid", "hidden": False, "disabled": False},
             ],
         })
-        self.assertEqual(result["afterTextInput"], {
+        self.assertEqual(result["afterArticleChange"], {
             "value": "",
             "groups": [
                 {"key": "acetophenone", "hidden": False, "disabled": False},
@@ -2855,10 +2884,11 @@ class TemplateWiringTests(PlanningCase):
         make_task(self.kl, "NV-10")
         make_vessel(self.kl, article="NV-10", unit="mg", amount="5")
         kinds = {"/lab/inventory/end-products/": "item",
+                 ARTICLES: "article",
                  "/lab/inventory/deliveries/": "note",
                  "/lab/inventory/batches/": "batch",
                  "/lab/tasks/": "task", "/lab/registry/": "substance"}
-        for path in ("/lab/inventory/end-products/",
+        for path in ("/lab/inventory/end-products/", ARTICLES,
                      "/lab/inventory/end-products/bulk/",
                      "/lab/inventory/deliveries/",
                      "/lab/inventory/intermediates/",
@@ -3175,22 +3205,23 @@ const select = `data-master-detail-level-value="outer"
                 data-master-detail-rows-value="item-rows"
                 data-master-detail-pane-value="item-detail"
                 data-master-detail-param-value="selected"
-                data-master-detail-kind-value="task"`;
+                data-master-detail-kind-value="${listKind}"`;
 const rows = (numbers) => `<table><tbody id="item-rows" data-refresh>
   ${numbers.map((number) => `<tr data-item="${number}">
       <td>${number}</td></tr>`).join("")}
 </tbody></table>`;
 const pane = (number) => `<aside id="item-detail" data-refresh
   ${number ? `data-item="${number}"` : ""}>${number || ""}</aside>`;
-const initial = filter ? "T-002" : "T-001";
 const calls = [];
 let reloaded = false;
+const searchParams = new URLSearchParams({ selected: initial });
+if (filter) searchParams.set(filterName, filter);
 const h = createHarness({
-  pathname: "/lab/tasks/",
-  search: `?${filter ? "state=running&" : ""}selected=${initial}`,
+  pathname,
+  search: `?${searchParams}`,
   bodyHtml: `
     <main id="main">
-      <a id="opener" data-dialog href="/lab/tasks/new/">Neue Aufgabe</a>
+      <a id="opener" data-dialog href="${formPath}">Create</a>
       <div data-controller="master-detail" ${select}>
         ${rows([initial])}${pane(initial)}
       </div>
@@ -3202,7 +3233,7 @@ const h = createHarness({
   fetch: async (address) => {
     const url = new URL(address, "http://testserver");
     const selected = url.searchParams.get("selected");
-    calls.push([url.pathname, url.searchParams.get("state"), selected]);
+    calls.push([url.pathname, url.searchParams.get(filterName), selected]);
     const shown = visible.includes(selected) ? selected : visible[0];
     return {
       ok: true, redirected: false,
@@ -3217,11 +3248,12 @@ h.fire(h.doc.getElementById("opener"), "click", {button: 0});
 const form = h.doc.createElement("form");
 body.appendChild(form);
 h.fireCustom(body, "htmx:afterSwap", {target: body});
-h.fireCustom(form, "lab-saved", {select: {kind, value: "T-003"}});
+h.fireCustom(form, "lab-saved", {select: {kind, value: created}});
 await h.flush();
 const search = new URLSearchParams(h.locationObj.search);
 process.stdout.write(JSON.stringify({
-  calls, reloaded, selected: search.get("selected"), state: search.get("state"),
+  calls, reloaded, selected: search.get("selected"),
+  filter: search.get(filterName),
   marked: [...h.doc.querySelectorAll("#item-rows tr[aria-current=true]")]
     .map((row) => row.dataset.item),
   pane: h.doc.getElementById("item-detail").dataset.item ?? null,
@@ -3234,21 +3266,42 @@ process.stdout.write(JSON.stringify({
 class CreatedRecordSelectionTests(SimpleTestCase):
 
     def refresh(self, visible: list[str], *, filter_running: bool = False,
-                kind: str = "task") -> dict:
-        options = json.dumps({"visible": visible, "filter": filter_running,
-                              "kind": kind})
+                kind: str = "task", **scenario: str) -> dict:
+        options = {
+            "visible": visible, "kind": kind, "listKind": "task",
+            "pathname": "/lab/tasks/", "formPath": "/lab/tasks/new/",
+            "filterName": "state", "filter": "running" if filter_running else "",
+            "initial": "T-002" if filter_running else "T-001",
+            "created": "T-003", **scenario,
+        }
         return run_node_test(
-            f"const {{visible, filter, kind}} = {options};\n" + SELECTION_SCRIPT)
+            "const {visible, kind, listKind, pathname, formPath, filterName, "
+            f"filter, initial, created}} = {json.dumps(options)};\n"
+            + SELECTION_SCRIPT)
 
     def assert_selection(self, result: dict, selected: str | None,
-                         filter_state: str | None,
-                         requested: list[str]) -> None:
+                         filter_value: str | None, requested: list[str],
+                         *, pathname: str = "/lab/tasks/") -> None:
         self.assertEqual(result, {
-            "calls": [["/lab/tasks/", filter_state, item] for item in requested],
-            "reloaded": False, "selected": selected, "state": filter_state,
+            "calls": [[pathname, filter_value, item] for item in requested],
+            "reloaded": False, "selected": selected, "filter": filter_value,
             "marked": [selected] if selected else [], "pane": selected,
             "open": False,
         })
+
+    def test_article_creation_selects_it_only_when_visible(self) -> None:
+        for visible, filter_value, selected, requested in (
+                (["cinnamic-acid", "fresh"], None, "fresh", ["fresh"]),
+                (["another", "cinnamic-acid"], "1", "cinnamic-acid",
+                 ["fresh", "cinnamic-acid"])):
+            with self.subTest(filter=filter_value):
+                result = self.refresh(
+                    visible, kind="article", listKind="article",
+                    pathname=ARTICLES, formPath=NEW_ARTICLE,
+                    filterName="unnumbered", filter=filter_value or "",
+                    initial="cinnamic-acid", created="fresh")
+                self.assert_selection(result, selected, filter_value,
+                                      requested, pathname=ARTICLES)
 
     def test_a_visible_new_task_is_selected_and_named_in_the_address(
             self) -> None:
@@ -3709,6 +3762,160 @@ process.stdout.write(JSON.stringify({
                 },
             }],
             "focusOnOpener": True, "requests": [], "navigation": [],
+        })
+
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class SubdialogSelectControllerTests(SimpleTestCase):
+
+    def test_saving_an_article_updates_the_picker_and_its_batches(self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  pathname: "/lab/inventory/end-products/",
+  beforeLabJs: (context, win) => {
+    win.getComputedStyle = () => ({ getPropertyValue: () => "ltr" });
+    vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), context,
+                    { filename: process.argv[3] });
+  },
+  bodyHtml: `
+    <dialog id="lab-dialog" data-controller="dialog" open>
+      <div id="lab-dialog-body">
+        <form id="item-form">
+          <div class="lab-input-action" data-controller="subdialog-select">
+            <select id="article" name="article"
+                    data-controller="searchable-choice">
+              <option value=""></option>
+              <option value="cinnamic-acid" data-substance="cinnamic-acid"
+                      selected>CH-0012 · Zimtsäure</option>
+            </select>
+            <a id="article-link" data-subdialog
+               href="/lab/inventory/end-products/new-article/">Neuer Artikel</a>
+          </div>
+          <select id="batch" name="batch" data-controller="batch-narrow"
+                  data-batch-for="article">
+            <option value="">unbekannt</option>
+            <optgroup label="Cinnamic acid" data-substance="cinnamic-acid">
+              <option value="old" selected>KL0001</option>
+            </optgroup>
+            <optgroup label="Acetophenone" data-substance="acetophenone">
+              <option value="new">KL0002</option>
+            </optgroup>
+          </select>
+          <input name="size" value="10">
+          <p class="lab-buttons"><a href="/lab/">Abbrechen</a></p>
+        </form>
+      </div>
+    </dialog>
+    <dialog id="lab-subdialog" data-controller="subdialog">
+      <div id="lab-subdialog-body"></div>
+    </dialog>
+    <template id="lab-dialog-discard">
+      <div class="lab-discard">
+        <button class="lab-discard__keep">Weiter bearbeiten</button>
+        <button class="lab-discard__discard">Änderungen verwerfen</button>
+      </div>
+    </template>
+  `,
+});
+await h.flush();
+const form = h.doc.getElementById("item-form");
+const article = h.doc.getElementById("article");
+const picker = article.tomselect;
+const batch = h.doc.getElementById("batch");
+const subdialog = h.doc.getElementById("lab-subdialog");
+const body = h.doc.getElementById("lab-subdialog-body");
+const offered = () => [...batch.querySelectorAll("optgroup")]
+  .filter((group) => !group.hidden && !group.disabled)
+  .flatMap((group) => [...group.querySelectorAll("option")])
+  .map((option) => option.value);
+const before = {
+  value: picker.getValue(), batch: batch.value, offered: offered(),
+};
+
+let registeredNativeOption = false;
+const addOption = picker.addOption.bind(picker);
+picker.addOption = (data, ...args) => {
+  if (data.value === "acetophenone") {
+    registeredNativeOption = Boolean(data.$option)
+      && article.contains(data.$option)
+      && data.$option.dataset.substance === "acetophenone";
+  }
+  return addOption(data, ...args);
+};
+const changes = [];
+form.addEventListener("change", (event) => {
+  if (event.target === article) changes.push(article.value);
+});
+h.fire(h.doc.getElementById("article-link"), "click", {button: 0});
+const child = h.doc.createElement("form");
+body.appendChild(child);
+h.fireCustom(body, "htmx:afterSwap", {target: body});
+const opened = subdialog.open;
+h.fireCustom(child, "lab-saved", {
+  key: "acetophenone", label: "CH-0002 · Acetophenon", substance: "acetophenone",
+});
+await h.flush();
+
+const options = [...article.options].filter((o) => o.value === "acetophenone");
+const option = options[0];
+h.fire(form.querySelector(".lab-buttons a"), "click", {button: 0});
+process.stdout.write(JSON.stringify({
+  before, opened, closed: !subdialog.open, changes,
+  address: h.locationObj.pathname,
+  count: options.length, label: option?.textContent ?? null,
+  substance: option?.dataset.substance ?? null, registeredNativeOption,
+  sameNativeOption: Boolean(option)
+    && picker.options.acetophenone?.$option === option,
+  nativeValue: article.value, pickerValue: picker.getValue(),
+  batchValue: batch.value, offered: offered(),
+  size: form.querySelector('input[name="size"]').value,
+  dirty: Boolean(form.querySelector(".lab-discard")),
+}));
+""")
+        self.assertEqual(result, {
+            "before": {"value": "cinnamic-acid", "batch": "old",
+                       "offered": ["old"]},
+            "opened": True, "closed": True, "changes": ["acetophenone"],
+            "address": "/lab/inventory/end-products/",
+            "count": 1, "label": "CH-0002 · Acetophenon",
+            "substance": "acetophenone", "registeredNativeOption": True,
+            "sameNativeOption": True,
+            "nativeValue": "acetophenone", "pickerValue": "acetophenone",
+            "batchValue": "", "offered": ["new"], "size": "10", "dirty": True,
+        })
+
+    def test_a_native_substance_choice_accepts_a_saved_substance(self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  bodyHtml: `
+    <form id="form">
+      <div data-controller="subdialog-select">
+        <select name="substance"><option value=""></option></select>
+        <a data-subdialog href="/lab/registry/substances/new/">Neue Substanz</a>
+      </div>
+    </form>
+  `,
+});
+await h.flush();
+const form = h.doc.getElementById("form");
+const select = form.querySelector("select");
+const changes = [];
+form.addEventListener("change", (event) => {
+  if (event.target === select) changes.push(select.value);
+});
+h.fireCustom(form.querySelector("a"), "lab:subdialog-saved", {
+  key: "ethyl-acetate", label: "Ethylacetat · ethyl-acetate",
+});
+const option = select.selectedOptions[0];
+process.stdout.write(JSON.stringify({
+  value: option.value, label: option.textContent,
+  substance: option.dataset.substance ?? null, changes,
+}));
+""")
+        self.assertEqual(result, {
+            "value": "ethyl-acetate", "label": "Ethylacetat · ethyl-acetate",
+            "substance": None, "changes": ["ethyl-acetate"],
         })
 
 
@@ -4408,7 +4615,7 @@ const h = createHarness({
   beforeLabJs: installTomSelectStub,
   bodyHtml: `
     <form id="new-item-form">
-      <select id="sub" name="substance" data-controller="searchable-choice">
+      <select id="sub" name="article" data-controller="searchable-choice">
         <option value=""></option>
         <option value="cinnamic-acid" data-substance="cinnamic-acid"
                 selected>Zimtsäure</option>
@@ -4416,7 +4623,7 @@ const h = createHarness({
       </select>
       <select id="batch-new" name="batch"
               data-controller="batch-narrow searchable-choice"
-              data-batch-for="substance">
+              data-batch-for="article">
         <option value="">unbekannt</option>
         <optgroup label="Acetophenone" data-substance="acetophenone">
           <option value="b-ap">AP1</option>

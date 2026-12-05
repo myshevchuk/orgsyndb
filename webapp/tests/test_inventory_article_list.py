@@ -10,7 +10,8 @@ from inventory.models import Item
 from . import (Element, field_value, make_category, make_substance, make_task,
                page, past, table)
 from .collection_support import accept
-from .inventory_support import (ARTICLES, NEW_ITEM, InventoryCase,
+from .inventory_support import (ARTICLES, NEW_ARTICLE, NEW_ITEM,
+                                InventoryCase,
                                 historical_line, item_url, newest_movement,
                                 vessel_url)
 from .main_lists_support import (band_actions, body_rows, marked, must_pane,
@@ -308,19 +309,20 @@ class ArticleListTests(ArticleListCase):
         self.item("CH-0012")
         self.assertEqual(self.client.get(ARTICLES).status_code, 200)
 
-    def test_new_item_link_for_signed_in_user(self) -> None:
-        """Requirement: Article list (a signed-in user sees the link
-        `Neues Gebinde`)."""
+    def test_new_article_is_the_primary_action_for_signed_in_users(
+            self) -> None:
         self.item("CH-0012")
         self.assertEqual(band_actions(self.listing()), [])
         self.client.force_login(self.kl)
-        links = [a for a in band_actions(self.listing())
-                 if a.get("href") == NEW_ITEM]
-        self.assertEqual([a.text() for a in links], ["Neues Gebinde"])
-        accept(language="en")
-        links = [a for a in band_actions(self.listing())
-                 if a.get("href") == NEW_ITEM]
-        self.assertEqual([a.text() for a in links], ["New item"])
+        for language, label in (("de", "Neuer Artikel"),
+                                ("en", "New article")):
+            with self.subTest(language=language):
+                accept(language=language)
+                primary = [a for a in band_actions(self.listing())
+                           if "lab-button--primary" in a.classes]
+                self.assertEqual([(a.get("href"), a.text()) for a in primary],
+                                 [(NEW_ARTICLE, label)])
+                self.assertIn("data-dialog", primary[0].attrs)
 
 
 class ArticleDetailTests(ArticleListCase):
@@ -379,21 +381,42 @@ class ArticleDetailTests(ArticleListCase):
         self.assertEqual(link.text(), "Artikelnr. eintragen")
         self.assertIn("data-dialog", link.attrs)
 
-    def test_a_visitor_has_no_number_form(self) -> None:
+    def test_detail_and_page_actions_follow_the_articles_number(self) -> None:
         self.numberless()
-        root = self.listing("?selected=new-compound-9", "details")
-        self.assertIsNone(must_pane(root).find("a", href=number_url(
-            "new-compound-9")))
-        self.assertNotIn("Artikelnr. eintragen", [
-            a.text() for a in root.find_all("a")])
-
-    def test_a_numbered_article_offers_no_number_form(self) -> None:
         self.item("CH-0012")
-        self.client.force_login(self.kl)
-        root = self.listing("?selected=cinnamic-acid", "details")
-        self.assertNotIn("Artikelnr. eintragen", [
-            a.text() for a in root.find_all("a")])
-
+        for key, numbered in (("new-compound-9", False),
+                              ("cinnamic-acid", True)):
+            item_path = f"{NEW_ITEM}?article={key}"
+            number_path = number_url(key)
+            edit_path = page_url(key) + "edit/"
+            paths = {number_path: "Artikelnr. eintragen",
+                     item_path: "Neues Gebinde", edit_path: "Bearbeiten"}
+            for signed_in in (False, True):
+                self.client.logout()
+                if signed_in:
+                    self.client.force_login(self.kl)
+                surfaces = {"list": self.pane(key),
+                            "page": page(self.client.get(page_url(key)))}
+                for surface, root in surfaces.items():
+                    with self.subTest(key=key, surface=surface,
+                                      signed_in=signed_in):
+                        for href, label in paths.items():
+                            link = root.find("a", href=href)
+                            if not signed_in or (numbered and
+                                                 href == number_path):
+                                self.assertIsNone(link)
+                                continue
+                            self.assertIsNotNone(link, href)
+                            self.assertEqual(link.text(), label)
+                            self.assertIn("data-dialog", link.attrs)
+                            if href in (number_path, item_path):
+                                primary = item_path if numbered else number_path
+                                primary_class = (
+                                    "pane-head__btn" if surface == "list"
+                                    else "lab-button--primary")
+                                self.assertEqual(
+                                    primary_class in link.classes,
+                                    href == primary)
     def test_the_details_show_the_parts_of_the_article_page(self) -> None:
         """Requirement: Article list (the parts `Artikeldaten`, `Gebinde`,
         `Prognose`, `Bulk` and `Aufgaben` as the article's page shows

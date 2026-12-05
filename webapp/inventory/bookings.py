@@ -314,101 +314,114 @@ def assign_article_number(user: Any, article: Article,
 
 
 def set_category(user: Any, article: Article,
-                 category: ArticleCategory | None) -> None:
-    """Set the category of ARTICLE, and so of every size of it, to
-    CATEGORY, recorded in its history as a change by USER, or by the
-    signed-in user of the request when USER is None; leave the article
-    as it is when it has that category already."""
-    stored = Article.objects.get(pk=article.pk)
-    if stored.category_id == (None if category is None else category.pk):
-        return
-    stored.category = category
-    _checked(stored)
-    if user is not None:
-        _attributed(stored, user)
-    stored.save(update_fields=["category"])
-
-
-def _article_for(user: Any, substance: Substance, number: str | None,
                  category: ArticleCategory | None) -> Article:
-    """Return the article of SUBSTANCE for a new item, made by USER.
+    """Set and return ARTICLE with CATEGORY, attributed to USER.
 
-    A substance without an article gets one with NUMBER, which may be
-    None, and CATEGORY. An existing article takes CATEGORY when it is
-    not None, and NUMBER when it has none; a NUMBER other than the one
-    it has is refused, as is a number another article has. The
-    substance's row is locked first, so that two requests cannot both
-    make its article, after the lock (``orgsyndb_web.lock``) that every
-    article write takes.
+    An unchanged category leaves the history as it is. With USER None,
+    history uses the signed-in user of the request. Raise
+    Article.DoesNotExist if the article has been deleted, or Refused
+    if CATEGORY no longer exists.
     """
-    lock.hold()
-    Substance.objects.select_for_update().filter(pk=substance.pk).first()
-    article = Article.objects.filter(pk=substance.pk).first()
-    if article is None:
+    try:
+        with transaction.atomic():
+            lock.hold()
+            stored = Article.objects.select_related("substance").get(
+                pk=article.pk)
+            if stored.category_id != (None if category is None
+                                      else category.pk):
+                stored.category = category
+                _checked(stored)
+                if user is not None:
+                    _attributed(stored, user)
+                stored.save(update_fields=["category"])
+    except IntegrityError as error:
+        if (category is not None
+                and not ArticleCategory.objects.filter(
+                    pk=category.pk).exists()):
+            raise Refused({"category": _(
+                "This category no longer exists.")}) from error
+        raise
+    return stored
+
+
+def create_article(user: Any, *, substance: Substance,
+                   article_number: str | None = None,
+                   category: ArticleCategory | None = None) -> Article:
+    """Create and return the article of SUBSTANCE, attributed to USER.
+
+    A blank ARTICLE_NUMBER is stored as None. CATEGORY is optional.
+    Refuse a substance that already has an article, a number another
+    article has, a deleted category, or a value its field does not
+    allow.
+    """
+    number = _number(article_number)
+    article = Article(substance=substance, article_number=number,
+                      category=category)
+    try:
+        with transaction.atomic():
+            lock.hold()
+            Substance.objects.select_for_update().filter(
+                pk=substance.pk).first()
+            if Article.objects.filter(pk=substance.pk).exists():
+                raise Refused({"substance": _(
+                    "This substance already has an article.")})
+            if number is not None and number_taken(None, number):
+                raise Refused({"article_number": str(NUMBER_TAKEN)})
+            _checked(article)
+            _attributed(article, user).save(force_insert=True)
+    except IntegrityError as error:
+        if (category is not None
+                and not ArticleCategory.objects.filter(
+                    pk=category.pk).exists()):
+            raise Refused({"category": _(
+                "This category no longer exists.")}) from error
         if number is not None and number_taken(None, number):
-            raise Refused({"article_number": str(NUMBER_TAKEN)})
-        article = Article(substance=substance, article_number=number,
-                          category=category)
-        _checked(article)
-        _attributed(article, user).save(force_insert=True)
-        return article
-    if number is not None and article.article_number is None:
-        _numbered(user, article, number)
-    elif number is not None and number != article.article_number:
-        raise Refused({"article_number": _(
-            "The article has the number %(number)s.")
-            % {"number": article.article_number}})
-    if category is not None:
-        set_category(user, article, category)
-    return Article.objects.get(pk=article.pk)
+            raise Refused({"article_number": str(NUMBER_TAKEN)}) from error
+        if Article.objects.filter(pk=substance.pk).exists():
+            raise Refused({"substance": _(
+                "This substance already has an article.")}) from error
+        raise
+    return article
 
 
-def create_item(user: Any, *, substance: Substance,
-                article_number: str | None, size: Decimal, unit: str,
+def create_item(user: Any, *, article: Article, size: Decimal, unit: str,
                 quantity: int, batch: Batch | None = None,
-                category: ArticleCategory | None = None, note: str = "",
+                note: str = "",
                 date: Date | None = None, stocked_on: Date | None = None,
                 place: StoragePlace | None = None) -> Item:
-    """Create an item of the article of SUBSTANCE with QUANTITY
-    containers and its opening count, booked by USER and dated DATE,
-    today by default.
+    """Create and return an item of ARTICLE with QUANTITY containers.
 
-    The containers are of BATCH, a batch of SUBSTANCE, or of unknown
-    batch when BATCH is None; the item has its share of unknown batch
-    either way, and a share of BATCH when that is given.
+    The opening count is attributed to USER and booked on DATE, today
+    by default.
 
-    A substance without an article gets one, numbered ARTICLE_NUMBER,
-    none when it is None or empty, in CATEGORY. For a substance with an
-    article, a CATEGORY entered replaces the article's, and an
-    ARTICLE_NUMBER entered gives the article that number when it has
-    none and must otherwise be its number. The item entered stock on
-    STOCKED_ON, or, when that is None and QUANTITY is above zero, on the
-    opening count's date. Refuse a QUANTITY below zero, a SIZE of zero
-    or less, an unknown UNIT, a DATE or STOCKED_ON after today, a value
-    too long for its field, an article number another article has or
-    other than the article's, a BATCH of another substance or one
-    deleted before the item is stored, and an item
-    whose size and unit another item of the article has; a refusal
-    changes nothing.
+    The containers are of BATCH, a batch of the article's substance,
+    or of unknown batch when BATCH is None. The item entered stock on
+    STOCKED_ON, or on the opening count's date if STOCKED_ON is None
+    and QUANTITY is above zero.
+
+    Refuse an unavailable ARTICLE, a duplicate SIZE and UNIT for it,
+    an unavailable BATCH or one of a different substance, or a value
+    its field does not allow. A refusal changes nothing.
     """
     day = _day(date)
     if quantity < 0:
         raise Refused({"quantity": _("The count may not be negative.")})
-    if batch is not None and batch.substance_id != substance.pk:
-        raise Refused({"batch": str(OTHER_SUBSTANCE)})
-    number = _number(article_number)
-    if number is not None:
-        _checked(Article(substance=substance, article_number=number))
     taken = str(TAKEN)
     try:
         with transaction.atomic():
-            article = _article_for(user, substance, number, category)
-            item = Item(article=article, size=size, unit=unit,
+            lock.hold()
+            stored = Article.objects.select_for_update().filter(
+                pk=article.pk).order_by("pk").first()
+            if stored is None:
+                raise Refused({"article": _("This article no longer exists.")})
+            if batch is not None and batch.substance_id != stored.pk:
+                raise Refused({"batch": str(OTHER_SUBSTANCE)})
+            item = Item(article=stored, size=size, unit=unit,
                         quantity=quantity, note=note, place=place,
                         stocked_on=stocked_on or (day if quantity > 0
                                                   else None))
             _checked(item)
-            if Item.objects.filter(article=article, size=size,
+            if Item.objects.filter(article=stored, size=size,
                                    unit=unit).exists():
                 raise Refused({"size": taken})
             _attributed(item, user).save()

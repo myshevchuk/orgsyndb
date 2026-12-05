@@ -263,7 +263,7 @@ class ItemHistoryTests(PageCase):
         item = self.item("CH-0012", note="alt")
         self.client.force_login(self.ae)
         self.client.post(item_url(item, "edit"), {
-            "category": "", "note": "neu", "status": "active",
+            "note": "neu", "status": "active",
             "stocked_on": "2019-01-02"})
         text = self.show(item_url(item)).text()
         for expected in ("alt", "neu", "AE", "KL", "Angelegt"):

@@ -7,7 +7,7 @@ from django.db import IntegrityError, transaction
 
 from inventory.models import Article, Item, Movement, Unit
 
-from . import make_category, make_substance, page, table
+from . import make_article, make_category, make_substance, page, table
 from .inventory_support import (COMPOUND_PAGE, LIST, MICRO, NEW_ITEM,
                                 FormCase, InventoryCase, fresh, item_data,
                                 item_url, snapshot)
@@ -78,6 +78,10 @@ class FieldTests(InventoryCase):
 class NewItemFormTests(FormCase):
     """What a new item's form refuses; the booking behind it."""
 
+    def setUp(self) -> None:
+        super().setUp()
+        make_article(self.cinnamic, "CH-0012")
+
     def test_a_negative_quantity_is_refused(self) -> None:
         before = snapshot()
         response = self.client.post(NEW_ITEM, item_data(quantity="-1"))
@@ -139,11 +143,10 @@ class NewItemFormTests(FormCase):
         self.assertEqual(Item.objects.count(), 2)
 
     def test_another_article_may_share_size_and_unit(self) -> None:
-        make_substance("benzaldehyde")
+        make_article(make_substance("benzaldehyde"), "CH-0013")
         self.client.post(NEW_ITEM, item_data(size="10", unit="umol"))
         self.client.post(NEW_ITEM, item_data(
-            substance="benzaldehyde", article_number="CH-0013",
-            size="10", unit="umol"))
+            article="benzaldehyde", size="10", unit="umol"))
         self.assertEqual(Item.objects.count(), 2)
 
 

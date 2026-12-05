@@ -21,6 +21,7 @@ ARTICLES = "/lab/inventory/end-products/articles/"
 BATCHES = "/lab/inventory/batches/"
 VESSELS = "/lab/inventory/vessels/"
 DELIVERIES = "/lab/inventory/deliveries/"
+NEW_ARTICLE = "/lab/inventory/end-products/new-article/"
 NEW_ITEM = "/lab/inventory/end-products/new/"
 NEW_NOTE = "/lab/inventory/deliveries/new/"
 OPEN_DELIVERIES = "/lab/inventory/deliveries/open/"
@@ -564,12 +565,9 @@ class FormCase(InventoryCase):
 
 
 def item_data(**over: str) -> dict[str, str]:
-    """The new-item form with the substance ``cinnamic-acid``, which a
-    test creates with ``make_substance("cinnamic-acid")`` or loads from
-    the demo registry."""
-    data = {"substance": "cinnamic-acid", "article_number": "CH-0012",
-            "category": "", "size": "10", "unit": "umol", "quantity": "12",
-            "note": ""}
+    """The new-item form for an existing article of cinnamic-acid."""
+    data = {"article": "cinnamic-acid", "size": "10", "unit": "umol",
+            "quantity": "12", "note": ""}
     data.update(over)
     return data
 

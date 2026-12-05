@@ -5,20 +5,23 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from urllib.parse import quote
 
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.views.decorators.vary import vary_on_headers
 
 from inventory import bookings
 from inventory.figures import Consumption, ConsumptionBatch
-from inventory.forms import ArticleNumberForm
+from inventory.forms import ArticleEditForm, ArticleForm, ArticleNumberForm
 from inventory.history import history_entries
 from inventory.models import Article, Item, Status
 from inventory.numbering import next_article_number
-from inventory.views.common import article_url, substance_vessels
-from orgsyndb_web.dialogs import form_page, form_view, saved
+from inventory.views.common import ARTICLES, article_url, substance_vessels
+from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
+                                 is_subdialog, safe_next, saved)
 from planning.plan import Plan
 from tasks.models import State, Task
 
@@ -113,6 +116,60 @@ def article_page(request: HttpRequest, key: str) -> HttpResponse:
     return render(request, "inventory/article_page.html", {
         **article_parts(article, timezone.localdate()),
         "history": history_entries(article),
+    })
+
+
+@form_view
+@vary_on_headers("HX-Target")
+def article_new(request: HttpRequest) -> HttpResponse:
+    """Create an article for a substance and return its choice to an
+    opening dialog. A safe local next path sets the page return URL.
+    """
+    return_to = safe_next(request)
+    subdialog_url = None
+    if not is_subdialog(request):
+        next_path = quote(request.get_full_path(), safe="")
+        subdialog_url = f"/lab/registry/substances/new/?next={next_path}"
+    form = ArticleForm(
+        request.POST if request.method == "POST" else None,
+        auto_id=dialog_auto_id(request), subdialog_url=subdialog_url)
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        article = bookings.create_article(request.user, **data)
+        return saved(
+            request, _("Article %(article)s created.")
+            % {"article": article.heading}, return_to or article_url(article),
+            article, created=True,
+            extra={"key": article.key, "label": article.heading,
+                   "substance": article.key})
+
+    return form_page(request, form, book, {
+        "title": _("New article"), "cancel": return_to or ARTICLES,
+    })
+
+
+@form_view
+def article_edit(request: HttpRequest, key: str) -> HttpResponse:
+    """Edit the article's category, or answer 404 if KEY names no article."""
+    article = get_object_or_404(
+        Article.objects.select_related("substance", "category"),
+        substance__key=key)
+    form = ArticleEditForm(
+        request.POST if request.method == "POST" else None, article=article)
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        try:
+            stored = bookings.set_category(
+                request.user, article, data["category"])
+        except Article.DoesNotExist as error:
+            raise Http404 from error
+        return saved(request, _("Article %(article)s saved.")
+                     % {"article": stored.heading}, article_url(stored),
+                     stored)
+
+    return form_page(request, form, book, {
+        "title": _("Edit"), "context_line": article.heading,
+        "cancel": article_url(article),
     })
 
 

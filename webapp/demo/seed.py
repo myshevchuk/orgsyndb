@@ -296,14 +296,21 @@ class _Writer:
             case data.SaveParameters(fields=fields):
                 self.save_parameters(user, fields)
             case data.OpenItem():
+                substance = Substance.objects.get(key=change.substance)
+                category = (self.categories[change.category]
+                            if change.category else None)
+                article = Article.objects.filter(substance=substance).first()
+                if article is None:
+                    article = bookings.create_article(
+                        user, substance=substance,
+                        article_number=change.article_number,
+                        category=category)
+                elif category is not None:
+                    article = bookings.set_category(user, article, category)
                 self.items[change.key] = bookings.create_item(
-                    user, substance=Substance.objects.get(
-                        key=change.substance),
-                    article_number=change.article_number,
+                    user, article=article,
                     size=change.size, unit=change.unit,
                     quantity=change.quantity,
-                    category=(self.categories[change.category]
-                              if change.category else None),
                     place=(self.places[change.place]
                            if change.place else None),
                     date=day)

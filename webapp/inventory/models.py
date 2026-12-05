@@ -121,7 +121,7 @@ class StoragePlace(BaseTreeTerm):
 
 class Article(LockedWrites, models.Model):
     """An article: one substance of the registry as the lab delivers it,
-    in one or more container sizes, its items.
+    in zero or more container sizes, its items.
 
     The substance is the article's primary key, so a substance has at
     most one article. The article number, the one delivery notes carry,
@@ -152,6 +152,11 @@ class Article(LockedWrites, models.Model):
 
     def __str__(self) -> str:
         return self.article_number or self.substance.shown_name
+
+    @property
+    def key(self) -> str:
+        """Return the key of the article's substance."""
+        return self.substance.key
 
     @property
     def name(self) -> str:

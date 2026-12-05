@@ -22,13 +22,15 @@ from django.utils.translation import pgettext_lazy
 from inventory.bookings import (NOTE_NUMBER_TAKEN, OPEN, RECIPIENT_REQUIRED,
                                 open_deliveries)
 from inventory.figures import to_base
-from inventory.models import (FACTOR, ArticleCategory, Batch, BatchStock,
-                              DeliveryNote, Item, Movement, Recipient, Source,
-                              StoragePlace, Supplier, Unit, Vessel)
+from inventory.models import (FACTOR, Article, ArticleCategory, Batch,
+                              BatchStock, DeliveryNote, Item, Movement,
+                              Recipient, Source, StoragePlace, Supplier, Unit,
+                              Vessel)
 from inventory.numbering import format_example, matches_number_format
+from inventory.summaries import natural
 from journal.entries import entry_for, named
 from orgsyndb_web.lab_settings import get_setting
-from registry.forms import SubstanceKeyField, decimal_field
+from registry.forms import SubstanceKeyField, SubstanceSelect, decimal_field
 from tasks.models import TaskStep
 from vocabulary.forms import TermChoiceField, TermRecordField, searchable
 
@@ -187,26 +189,90 @@ class ItemSelect(forms.Select):
         return option
 
 
-class ItemForm(forms.ModelForm):
-    """A new item with its opening count, of the substance named by its
-    key. The article number and the category are the article's: they
-    make the substance's article when it has none, and otherwise are
-    checked against it and saved on it by the booking. The size, in up
-    to three places, must be above zero. The opening count is of the
-    BATCH chosen, of a batch of the substance, or of unknown batch when
-    none is chosen."""
+class ArticleForm(forms.Form):
+    """Substance, optional number and optional category of a new article."""
 
-    substance = SubstanceKeyField()
+    substance = SubstanceKeyField(exclude_articles=True)
     article_number = forms.CharField(
         label=_("Article no."), max_length=30, required=False,
         widget=ARTICLE_NUMBER, help_text=ARTICLE_NUMBER_HELP)
     category = TermRecordField(ArticleCategory, label=_("Category"),
                                help_text=CATEGORY_HELP)
+
+    def __init__(self, *args: Any, subdialog_url: str | None = None,
+                 **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if subdialog_url:
+            self.fields["substance"].subdialog_url = subdialog_url
+            self.fields["substance"].subdialog_label = _("New substance")
+
+    def clean_article_number(self) -> str | None:
+        """Return the number or None if blank. Refuse a format mismatch."""
+        number = self.cleaned_data["article_number"]
+        if number:
+            _validate_number_format(number, "article_number_format")
+        return number or None
+
+
+class ArticleEditForm(forms.Form):
+    """The optional category of an existing article."""
+
+    category = TermRecordField(ArticleCategory, label=_("Category"),
+                               help_text=CATEGORY_HELP)
+
+    def __init__(self, *args: Any, article: Article, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if article.category_id is not None:
+            self.initial.setdefault("category", article.category.key)
+
+
+class ArticleKeyField(forms.CharField):
+    """A searchable choice of an article by its substance's key."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            label=_("Article"), max_length=100,
+            widget=SubstanceSelect(
+                attrs={"data-controller": "searchable-choice"},
+                choices=self.choices))
+
+    @staticmethod
+    def choices() -> list[tuple[str, str]]:
+        """Return headings in article-number and shown-name order."""
+        articles = sorted(
+            Article.objects.select_related("substance"),
+            key=lambda article: (article.article_number is None,
+                                 natural(article.article_number or ""),
+                                 article.name.casefold(), article.key))
+        return [("", ""), *((article.key, article.heading)
+                            for article in articles)]
+
+    def clean(self, value: Any) -> Article:
+        """Return the article whose substance key is VALUE, or refuse it."""
+        key = super().clean(value)
+        article = Article.objects.select_related("substance").filter(
+            substance__key=key).first()
+        if article is None:
+            raise ValidationError(
+                forms.ChoiceField.default_error_messages["invalid_choice"],
+                code="invalid_choice", params={"value": key})
+        return article
+
+
+class ItemForm(forms.ModelForm):
+    """A new item of an existing article with its opening count.
+
+    The size must be above zero and have at most three decimal places.
+    The count is of the chosen batch of the article's substance, or of
+    unknown batch when no batch is chosen.
+    """
+
+    article = ArticleKeyField()
     size = decimal_field(_("Size"), max_digits=10, decimal_places=3)
     quantity = forms.IntegerField(label=_("Opening count"), min_value=0,
                                   widget=NUMERIC)
     batch = BatchField(
-        queryset=Batch.objects.all(), follows="substance", label=_("Batch"),
+        queryset=Batch.objects.all(), follows="article", label=_("Batch"),
         empty_label=UNKNOWN,
         help_text=_("The batch the opening count is of; left empty, it is "
                     "of unknown batch."))
@@ -221,17 +287,16 @@ class ItemForm(forms.ModelForm):
         }
         help_texts = {"stocked_on": STOCKED_ON_HELP}
 
-    field_order = ["substance", "article_number", "category", "size",
-                   "unit", "quantity", "batch", "stocked_on", "place",
-                   "note"]
+    field_order = ["article", "size", "unit", "quantity", "batch",
+                   "stocked_on", "place", "note"]
     unit_pairs = {"size": "unit"}
 
-    def clean_article_number(self) -> str:
-        """Return the number or raise ValidationError for a format mismatch."""
-        number = self.cleaned_data["article_number"]
-        if number:
-            _validate_number_format(number, "article_number_format")
-        return number
+    def __init__(self, *args: Any, subdialog_url: str | None = None,
+                 **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if subdialog_url:
+            self.fields["article"].subdialog_url = subdialog_url
+            self.fields["article"].subdialog_label = _("New article")
 
     def clean_size(self) -> Decimal:
         """Return the size; refuse one of zero or less."""
@@ -244,9 +309,9 @@ class ItemForm(forms.ModelForm):
         """Refuse a batch of another substance than the one named, at the
         batch."""
         cleaned = super().clean()
-        batch, substance = cleaned.get("batch"), cleaned.get("substance")
-        if batch is not None and substance is not None \
-                and batch.substance_id != substance.pk:
+        batch, article = cleaned.get("batch"), cleaned.get("article")
+        if batch is not None and article is not None \
+                and batch.substance_id != article.pk:
             self.add_error("batch", _("The batch is of another substance."))
         return cleaned
 
@@ -270,14 +335,8 @@ class MetadataForm(forms.ModelForm):
 
 
 class ItemEditForm(MetadataForm):
-    """The fields of an item that may change and its article's category.
+    """The status, stock entry, storage place and note of an item."""
 
-    Saving saves the category on the article, for every size of it,
-    when it differs from the article's.
-    """
-
-    category = TermRecordField(ArticleCategory, label=_("Category"),
-                               help_text=CATEGORY_HELP)
     place = place_field(_("Storage place"))
 
     class Meta:
@@ -296,24 +355,8 @@ class ItemEditForm(MetadataForm):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        article = self.instance.article
-        self.initial.setdefault(
-            "category",
-            article.category.key if article.category_id else None)
         if self.instance.place_id is not None:
             self.initial["place"] = self.instance.place.key
-        fields = dict(self.fields)
-        self.fields = {"category": fields.pop("category"), **fields}
-
-    def save(self, commit: bool = True) -> Any:
-        """Return the item with the form's values; with COMMIT, save the
-        form's fields of it and the category on its article."""
-        item = super().save(commit)
-        if commit:
-            from inventory.bookings import set_category
-            set_category(getattr(item, "_history_user", None),
-                         item.article, self.cleaned_data["category"])
-        return item
 
 
 class ArticleNumberForm(forms.Form):

@@ -1,6 +1,7 @@
 """The forms of the registry's substances, and the field by which other
 forms name a substance."""
 
+from functools import partial
 from typing import Any
 
 from django import forms
@@ -17,15 +18,18 @@ from vocabulary.models import ChemicalClass, Group, german
 MOLFILE_LIMIT = 1_000_000
 
 
-def _substance_choices() -> list[tuple[str, str]]:
-    """Return ``(key, label)`` pairs for every substance in the database,
-    preceded by an empty choice and ordered by shown name regardless of
-    case."""
+def _substance_choices(exclude_articles: bool) -> list[tuple[str, str]]:
+    """Return substance choices ordered by shown name, with an empty
+    choice first. With EXCLUDE_ARTICLES, omit substances with an article.
+    """
     use_de = german()
+    substances = Substance.objects.all()
+    if exclude_articles:
+        substances = substances.filter(article__isnull=True)
     rows = [
         (key, name_de if use_de and name_de else name, article_number)
         for key, name, name_de, article_number in
-        Substance.objects.values_list(
+        substances.values_list(
             "key", "name", "name_de", "article__article_number")
     ]
     rows.sort(key=lambda row: (row[1].casefold(), row[0]))
@@ -57,20 +61,22 @@ class SubstanceSelect(forms.Select):
 
 
 class SubstanceKeyField(forms.CharField):
-    """A substance chosen among every substance by its key.
+    """A choice of a substance by its key.
 
-    Offers every substance ordered by shown name regardless of case,
-    preceded by an empty choice, and marked as a searchable choice. The
-    cleaned value is the substance, or None for an empty optional field;
-    a key no substance has is an error at the field.
+    The choices are searchable and ordered by shown name regardless of
+    case. With EXCLUDE_ARTICLES, the field omits and refuses substances
+    with an article. The cleaned value is the substance, or None for an
+    empty optional field. An unknown key is an error at the field.
     """
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, *, exclude_articles: bool = False,
+                 **kwargs: Any) -> None:
+        self.exclude_articles = exclude_articles
         kwargs.setdefault("label", _("Substance"))
         kwargs.setdefault("max_length", 100)
         kwargs.setdefault("widget", SubstanceSelect(
             attrs={"data-controller": "searchable-choice"},
-            choices=_substance_choices))
+            choices=partial(_substance_choices, exclude_articles)))
         super().__init__(**kwargs)
 
     def prepare_value(self, value: Any) -> Any:
@@ -94,6 +100,10 @@ class SubstanceKeyField(forms.CharField):
             raise forms.ValidationError(
                 _("No substance has the key %(key)s."),
                 code="invalid_choice", params={"key": key})
+        if self.exclude_articles and hasattr(found, "article"):
+            raise forms.ValidationError(
+                _("This substance already has an article."),
+                code="invalid_choice")
         return found
 
 

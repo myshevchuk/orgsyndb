@@ -19,7 +19,8 @@ from inventory.figures import newest_first, open_amounts
 from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
                               Item, Movement, Recipient, StoragePlace,
                               Supplier, Vessel)
-from orgsyndb_web.dialogs import form_page, form_view, saved
+from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
+                                 safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
@@ -339,12 +340,30 @@ def structure_image(request: HttpRequest, key: str) -> HttpResponse:
 
 
 @form_view
+@vary_on_headers("HX-Target")
 def substance_new(request: HttpRequest) -> HttpResponse:
-    """Create a substance with its chemical classes."""
-    return record_form(
-        request, SubstanceForm(request.POST or None, request.FILES or None),
-        _("New substance"), REGISTRY, substance_url, created=True,
-        width="wide")
+    """Create a substance with its chemical classes and return its choice
+    to an opening dialog. A safe local next path sets the page return URL.
+    """
+    return_to = safe_next(request)
+    posted = request.method == "POST"
+    form = SubstanceForm(request.POST if posted else None,
+                         request.FILES if posted else None,
+                         auto_id=dialog_auto_id(request))
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        record = form.save()
+        return saved(
+            request, _("%(record)s saved.") % {"record": record},
+            return_to or substance_url(record), record, created=True,
+            extra={"key": record.key,
+                   "label": f"{record.shown_name} · {record.key}",
+                   "substance": record.key})
+
+    return form_page(request, form, book, {
+        "title": _("New substance"), "cancel": return_to or REGISTRY,
+        "width": "wide",
+    })
 
 
 @form_view

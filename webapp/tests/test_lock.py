@@ -216,16 +216,27 @@ class RegistryWritesTests(LockCase):
         self.assertLocked(calls)
 
     def test_an_article_made_by_a_booking(self) -> None:
-        from inventory.bookings import create_item
+        from inventory.bookings import create_article
         from inventory.models import Article
         substance = make_substance("fresh-stock", "Fresh stock")
         with self.recording(lambda: Article.objects.filter(
                 substance=substance).exists()) as calls:
-            create_item(self.kl, substance=substance,
-                        article_number="CH-0022", size=Decimal("10"),
-                        unit="mg", quantity=1)
+            create_article(self.kl, substance=substance,
+                           article_number="CH-0022")
         self.assertTrue(Article.objects.filter(
             article_number="CH-0022").exists())
+        self.assertLocked(calls, before=False)
+
+    def test_an_item_made_by_a_booking_takes_the_lock(self) -> None:
+        from inventory.bookings import create_item
+        from inventory.models import Item
+
+        article = make_article(make_substance("fresh-stock"), "CH-0022")
+        with self.recording(lambda: Item.objects.filter(
+                article=article).exists()) as calls:
+            item = create_item(self.kl, article=article, size=Decimal("10"),
+                               unit="mg", quantity=1)
+        self.assertEqual(item.article_id, article.pk)
         self.assertLocked(calls, before=False)
 
     def test_registry_load(self) -> None:

@@ -30,6 +30,7 @@ from vocabulary.models import ChemicalClass, Group, Project, Term
 from . import (
     field_value,
     frozen,
+    make_article,
     make_place,
     make_recipient,
     make_substance,
@@ -531,6 +532,7 @@ class FormPickerTests(FormCase):
         self.assertEqual(_select_options(root, field), want_de)
 
     def test_item_new_and_edit_forms_offer_and_save_place_keys(self) -> None:
+        make_article(self.cinnamic, "CH-0012")
         _room, shelf, box = self.make_tree()
         self.assert_place_picker(NEW_ITEM, "place")
         bad = self.client.post(NEW_ITEM, item_data(place="no-such-place"))
@@ -1078,6 +1080,7 @@ class HistoryWidgetTests(FormCase):
         cupboard = make_place("cupboard", "Cupboard", label_de="Schrank")
         shelf1 = make_place("shelf-1", "Shelf 1", cupboard, label_de="Fach 1")
         make_place("shelf-2", "Shelf 2", cupboard, label_de="Fach 2")
+        make_article(self.cinnamic, "CH-0012")
         with frozen(datetime(2026, 10, 1, 10, tzinfo=UTC)):
             self.client.post(NEW_ITEM, item_data(place="shelf-1"))
         item = Item.objects.get()

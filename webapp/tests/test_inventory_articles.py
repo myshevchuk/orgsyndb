@@ -12,6 +12,8 @@ from inventory.models import Article
 from . import (make_article, make_category, make_item, make_substance,
                make_user)
 
+from .inventory_support import InventoryCase, fresh
+
 
 def errors(**fields: Any) -> dict[str, list[str]]:
     """The errors of ``full_clean`` for an unsaved article of a new
@@ -128,3 +130,42 @@ class HistoryTests(TestCase):
         self.assertIsNone(records[0].article_number)
         self.assertEqual(records[1].article_number, "CH-0021")
         self.assertEqual(records[1].category, acids)
+
+
+class CreateArticleTests(InventoryCase):
+
+    def test_creation_normalizes_blank_number_and_records_user(self) -> None:
+        from inventory.bookings import create_article
+
+        substance = make_substance("fresh")
+        category = make_category("acids")
+        article = create_article(self.kl, substance=substance,
+                                 article_number="", category=category)
+        self.assertEqual(article.pk, substance.pk)
+        stored = fresh(article)
+        self.assertIsNone(stored.article_number)
+        self.assertEqual(stored.category, category)
+        history = article.history.get()
+        self.assertEqual((history.history_type, history.history_user),
+                         ("+", self.kl))
+
+    def test_creation_refuses_an_existing_article_or_taken_number(self) -> None:
+        from inventory.bookings import create_article
+
+        existing = make_substance("existing")
+        make_article(existing, "CH-0001")
+        with self.refusing("substance"):
+            create_article(self.kl, substance=existing,
+                           article_number="CH-0002")
+
+        new = make_substance("fresh")
+        with self.refusing("article_number"):
+            create_article(self.kl, substance=new,
+                           article_number="CH-0001")
+        with self.refusing("article_number"):
+            create_article(self.kl, substance=new,
+                           article_number="CH-" + "0" * 28)
+
+        article = create_article(self.kl, substance=new,
+                                 article_number="CH-" + "1" * 27)
+        self.assertEqual(fresh(article).article_number, "CH-" + "1" * 27)

@@ -14,9 +14,10 @@ from django.utils import translation
 from inventory.bookings import (book_note, correct, create_item,
                                 fill, reverse, reverse_historical)
 from inventory.figures import counted_deliveries
-from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
-                              Movement)
+from inventory.models import (Article, Batch, DeliveryLine, DeliveryNote,
+                              Item, Movement)
 
+from . import make_article
 from .inventory_support import (TODAY, BatchStock, InventoryCase, expected,
                                 fresh, newest_movement, set_shares, share,
                                 shares, stock_snapshot)
@@ -67,11 +68,17 @@ class StockCase(InventoryCase):
 class ShareModelTests(StockCase):
 
     def new_item(self, **extra: object) -> Item:
-        from registry.models import Substance
+        article = make_article(self.a.substance, "CH-0012")
         return create_item(
-            self.kl, substance=Substance.objects.get(key="cinnamic-acid"),
-            article_number="CH-0012", size=Decimal("10"), unit="umol",
+            self.kl, article=article, size=Decimal("10"), unit="umol",
             **{"quantity": 0, **extra})
+
+    def test_a_vanished_article_is_refused_without_writing_stock(self) -> None:
+        article = make_article(self.a.substance, "CH-0012")
+        Article.objects.filter(pk=article.pk).delete()
+        with self.refusing("article", shares=True):
+            create_item(self.kl, article=article, size=Decimal("10"),
+                        unit="umol", quantity=4, batch=self.a)
 
     def test_a_new_item_has_its_share_of_unknown_batch(self) -> None:
         """Scenario: Opening count of unknown batch."""
@@ -102,6 +109,7 @@ class ShareModelTests(StockCase):
             BatchStock.objects.get(item=item, batch=None).quantity, 0)
 
     def test_the_batch_of_another_substance_is_refused(self) -> None:
+        make_article(self.a.substance, "CH-0012")
         other = self.batch("acetophenone", number="AP1")
         before = stock_snapshot()
         with self.refusing("batch"):
@@ -550,10 +558,9 @@ class InvariantTests(StockCase):
 
     def test_the_quantity_is_the_sum_of_the_shares_after_each_booking(
             self) -> None:
-        from registry.models import Substance
+        article = make_article(self.a.substance, "CH-0012")
         item = create_item(
-            self.kl, substance=Substance.objects.get(key="cinnamic-acid"),
-            article_number="CH-0012", size=Decimal("10"), unit="umol",
+            self.kl, article=article, size=Decimal("10"), unit="umol",
             quantity=4)
 
         def check(label: str) -> None:

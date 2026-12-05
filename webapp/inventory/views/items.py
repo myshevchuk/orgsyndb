@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
@@ -39,7 +39,8 @@ from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
                                     article_url, consumption_url, end_products,
                                     item_url, offered_places, open_vessels,
                                     place_subtree_ids)
-from orgsyndb_web.dialogs import form_page, form_view, render_form, saved
+from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
+                                 is_subdialog, render_form, saved)
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -681,9 +682,20 @@ def item_page(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @form_view
+@vary_on_headers("HX-Target")
 def item_new(request: HttpRequest) -> HttpResponse:
-    """Create an item with its opening count, booked by the signed-in
-    user."""
+    """Create an item of an existing article with its opening count.
+
+    The article query parameter selects a choice when it matches one.
+    """
+    subdialog_url = None
+    if not is_subdialog(request):
+        next_path = quote(request.get_full_path(), safe="")
+        subdialog_url = f"{LIST}new-article/?next={next_path}"
+    form = ItemForm(
+        request.POST if request.method == "POST" else None,
+        initial={"article": request.GET.get("article", "")},
+        auto_id=dialog_auto_id(request), subdialog_url=subdialog_url)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         item = bookings.create_item(request.user, **data)
@@ -691,14 +703,13 @@ def item_new(request: HttpRequest) -> HttpResponse:
                      item_url(item), item, created=True)
 
     return form_page(
-        request, ItemForm(request.POST or None), book,
+        request, form, book,
         {"title": _("New item"), "cancel": LIST, "width": "wide"})
 
 
 @form_view
 def item_edit(request: HttpRequest, pk: int) -> HttpResponse:
-    """Change the state, stock entry, location and note of the item PK
-    and its article's category."""
+    """Change the state, stock entry, location and note of the item PK."""
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:

@@ -1,14 +1,18 @@
 """Tests of the registry's forms (lab-registry: Registry forms)."""
 
+import json
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 from registry.models import Substance, SubstanceClass
 from vocabulary.models import ChemicalClass, Group
 
-from . import context_form, field_value, make_substance, page
+from . import (context_form, field_value, make_substance, page,
+               sent_messages)
 from .collection_support import accept
 from .demo_support import SeededCase
+from .inventory_support import NEW_ARTICLE
 from .registry_support import (NEW_SUBSTANCE, REGISTRY, VOCABULARIES,
                                RegistryCase, choice_value, offered,
                                substance_url, term_url, vocabulary_model)
@@ -94,6 +98,53 @@ class NewSubstanceTests(FormCase):
         self.assertEqual(
             self.client.get(substance_url("ethyl-acetate")).status_code,
             200)
+
+    def test_next_controls_cancel_and_redirect_only_for_local_paths(
+            self) -> None:
+        for index, next_path in enumerate(
+                (NEW_ARTICLE, "https://example.com/", "//testserver/path")):
+            with self.subTest(next_path=next_path):
+                key = f"substance-{index}"
+                url = NEW_SUBSTANCE + "?" + urlencode({"next": next_path})
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                cancel = page(response).find(cls="lab-buttons").find("a")
+                local = next_path == NEW_ARTICLE
+                self.assertEqual(cancel.get("href"),
+                                 NEW_ARTICLE if local else REGISTRY)
+                done = self.client.post(url, self.data(key=key))
+                self.assertRedirects(
+                    done, NEW_ARTICLE if local else substance_url(key),
+                    fetch_redirect_response=False)
+                self.assertTrue(Substance.objects.filter(key=key).exists())
+
+    def test_subdialog_ids_and_saved_choice(self) -> None:
+        for target, field_id in (("lab-dialog-body", "id_key"),
+                                 ("lab-subdialog-body", "id_sub_key")):
+            with self.subTest(target=target):
+                response = self.client.get(NEW_SUBSTANCE,
+                                           HTTP_HX_REQUEST="true",
+                                           HTTP_HX_TARGET=target)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("hx-target", {
+                    name.strip().lower()
+                    for name in response["Vary"].split(",")})
+                root = page(response)
+                self.assertEqual(root.find("input", name="key").get("id"),
+                                 field_id)
+                self.assertEqual(root.find("form").get("hx-target"),
+                                 f"#{target}")
+
+        done = self.client.post(
+            NEW_SUBSTANCE, self.data(name_de="Ethylacetat"),
+            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="lab-subdialog-body")
+        self.assertEqual(done.status_code, 204)
+        self.assertTrue(
+            Substance.objects.filter(key="ethyl-acetate").exists())
+        detail = json.loads(done["HX-Trigger"])["lab-saved"]
+        self.assertEqual((detail["key"], detail["label"]),
+                         ("ethyl-acetate", "Ethylacetat · ethyl-acetate"))
+        self.assertEqual(sent_messages(done), [])
 
     def test_every_field_is_saved(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data(

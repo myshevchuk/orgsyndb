@@ -157,7 +157,7 @@ class DialogCase(FormCase):
                 "reverse": movement_url(self.delivery)}
 
     def valid_posts(self) -> dict[str, dict[str, str]]:
-        return {"edit": {"category": "", "status": "active",
+        return {"edit": {"status": "active",
                          "note": "Neu"},
                 "fill": fill_data(count="1", vessel=str(self.source.pk),
                                   amount="1"),
@@ -281,7 +281,7 @@ class ErrorsInTheDialogTests(DialogCase):
         self.assertEqual(snapshot(), before)
 
     def test_an_invalid_form_of_each_kind_stays_in_the_dialog(self) -> None:
-        bad = {"edit": ("status", {"category": "", "status": "nonsense",
+        bad = {"edit": ("status", {"status": "nonsense",
                                    "note": ""}),
                "fill": ("count", fill_data(count="x")),
                "consumption": ("year", {"year": "x", "quarter": "1",
@@ -561,7 +561,7 @@ class SignedOutTests(InventoryCase):
         self.delivery = self.deliver_movement(self.target, 2)
         self.forms = {
             item_url(self.target, "edit"): {
-                "category": "", "status": "active", "note": "Neu"},
+                "status": "active", "note": "Neu"},
             item_url(self.target, "fill"): fill_data(count="1"),
             item_url(self.target, "correct"): correction(),
             item_url(self.target, "consumption"): {

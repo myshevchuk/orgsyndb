@@ -455,10 +455,8 @@ class ShareAdminTests(AdminCase):
         """An item whose one movement is an opening count of 2 in
         BATCH."""
         from inventory.bookings import create_item
-        from registry.models import Substance
         return create_item(
-            self.worker, substance=Substance.objects.get(
-                key="cinnamic-acid"), article_number=None, quantity=2,
+            self.worker, article=make_article(batch.substance), quantity=2,
             size=Decimal("77"), unit="mg", batch=batch)
 
     def test_the_shares_of_an_item_are_shown(self) -> None:

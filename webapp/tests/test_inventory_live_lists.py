@@ -542,7 +542,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                 split = destination is second
                 if destination is not None:
                     saved = self.client.post(item_url(b, "edit"), {
-                        "category": "", "note": "", "status": "active",
+                        "note": "", "status": "active",
                         "stocked_on": "", "place": destination.key,
                     }, **current(address))
                     self.assertEqual(saved.status_code, 204)

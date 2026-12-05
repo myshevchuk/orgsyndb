@@ -336,6 +336,9 @@ msgstr "Verbrauch Q%(quarter)s %(year)s"
 msgid "New item"
 msgstr "Neues Gebinde"
 
+msgid "New article"
+msgstr "Neuer Artikel"
+
 msgid "All"
 msgstr "Alle"
 
@@ -717,8 +720,11 @@ msgstr "Ein anderer Artikel hat diese Artikelnummer."
 msgid "The article already has an article number."
 msgstr "Der Artikel hat schon eine Artikelnummer."
 
-msgid "The article has the number %(number)s."
-msgstr "Der Artikel hat die Nummer %(number)s."
+msgid "This substance already has an article."
+msgstr "Diese Substanz hat bereits einen Artikel."
+
+msgid "This article no longer exists."
+msgstr "Dieser Artikel existiert nicht mehr."
 
 msgid "Saved on the article, for every size of it."
 msgstr "Wird beim Artikel gespeichert, für alle seine Gebinde."
@@ -1277,6 +1283,10 @@ msgstr "Lieferscheindaten"
 
 msgid "Article %(article)s saved."
 msgstr "Artikel %(article)s gespeichert."
+
+#, python-format
+msgid "Article %(article)s created."
+msgstr "Artikel %(article)s angelegt."
 
 msgid "article category"
 msgstr "Artikelkategorie"

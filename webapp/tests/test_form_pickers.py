@@ -15,12 +15,13 @@ from inventory.models import Batch, DeliveryNote, Item, Vessel
 from registry.models import Substance
 from vocabulary.models import ChemicalClass
 
-from . import (Element, context_form, edit_data, field_value, make_batch,
-               make_class, make_item, make_place, make_substance, make_task,
-               make_vessel, page, task_form_data, task_url)
+from . import (Element, context_form, edit_data, field_value, make_article,
+               make_batch, make_class, make_item, make_place,
+               make_substance, make_task, make_vessel, page, task_form_data,
+               task_url)
 from .collection_support import accept
-from .inventory_support import (LIST, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN,
-                                OPEN_DELIVERIES, TODAY, FormCase, batch_data,
+from .inventory_support import (LIST, NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_NOTE,
+                                NEW_OPEN, OPEN_DELIVERIES, TODAY, FormCase, batch_data,
                                 batch_url, fresh, item_data, item_url,
                                 note_data, shares, snapshot, vessel_url)
 from .journal_support import NEW_NOTEBOOK, make_notebook, notebook_url
@@ -118,6 +119,7 @@ class SearchableChoiceMarkupTests(FormCase):
     def test_pages_with_searchable_choice_forms_load_tom_select(self) -> None:
         """Scenario: Tom Select kept with its licence (pages with forms)."""
         urls = [
+            NEW_ARTICLE,
             NEW_ITEM,
             NEW_BATCH,
             NEW_TASK,
@@ -169,7 +171,8 @@ class SearchableChoiceMarkupTests(FormCase):
     def test_searchable_choices_marked_and_fixed_choices_native(self) -> None:
         """Scenario: Searchable choices marked."""
         cases = (
-            (NEW_ITEM, ("substance",), ("unit",)),
+            (NEW_ARTICLE, ("substance", "category"), ()),
+            (NEW_ITEM, ("article",), ("unit",)),
             (NEW_BATCH, ("substance",), ("source", "unit")),
             (NEW_TASK, ("substance",), ("priority",)),
             (task_url(self.task, "edit"), ("substance",), ("priority",)),
@@ -323,7 +326,7 @@ class SubstanceChoiceTests(FormCase):
                 ("de", ["a-sub", "m-sub", "z-sub"]),
                 ("en", ["m-sub", "z-sub", "a-sub"])):
             accept(language=language)
-            for url in (NEW_ITEM, NEW_BATCH, NEW_TASK):
+            for url in (NEW_ARTICLE, NEW_BATCH, NEW_TASK):
                 with self.subTest(language=language, url=url):
                     root = page(self.client.get(url))
                     keys = [o.get("value")
@@ -332,7 +335,7 @@ class SubstanceChoiceTests(FormCase):
                     self.assertEqual(keys, expected)
 
     def test_options_carry_data_substance_and_start_blank(self) -> None:
-        for url in (NEW_ITEM, NEW_BATCH, NEW_TASK):
+        for url in (NEW_ARTICLE, NEW_BATCH, NEW_TASK):
             with self.subTest(url=url):
                 root = page(self.client.get(url))
                 self.assertIsNone(root.find("datalist", id="substances"))
@@ -346,7 +349,7 @@ class SubstanceChoiceTests(FormCase):
                                      option.get("value"))
 
         for url, payload in (
-                (NEW_ITEM, item_data(substance="")),
+                (NEW_ARTICLE, {"substance": ""}),
                 (NEW_BATCH, batch_data(substance="")),
                 (NEW_TASK, {"substance": "", "priority": "medium"})):
             with self.subTest(blank_post=url):
@@ -370,7 +373,7 @@ class SubstanceChoiceTests(FormCase):
         task = make_task(self.kl, substance=self.beta, steps=1)
         before = snapshot()
         for url, payload in (
-                (NEW_ITEM, item_data(substance="no-such-substance")),
+                (NEW_ARTICLE, {"substance": "no-such-substance"}),
                 (NEW_BATCH, batch_data(substance="no-such-substance")),
                 (NEW_TASK, {"substance": "no-such-substance",
                             "priority": "medium"}),
@@ -641,6 +644,8 @@ class OptionalRecordChoicePostTests(StepCase):
             ChemicalClass.objects.get(key="carboxylic-acids").parent)
 
     def test_new_item_with_empty_batch_saves_unknown_share(self) -> None:
+        make_article(Substance.objects.get(key="cinnamic-acid"),
+                     "CH-0012")
         done = self.client.post(NEW_ITEM, item_data(size="25", batch=""))
         item = Item.objects.order_by("-pk").first()
         self.assertRedirects(done, item_url(item),

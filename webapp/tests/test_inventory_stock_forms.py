@@ -7,8 +7,8 @@ from typing import Any
 
 from inventory.models import Batch, DeliveryNote, Item, Movement
 
-from . import (Element, context_form, field_value, make_batch,
-               make_substance, page)
+from . import (Element, context_form, field_value, make_article,
+               make_batch, make_substance, page)
 from .collection_support import accept
 from .inventory_support import (NEW_ITEM, NEW_NOTE, TODAY, FormCase,
                                 expected, fresh, item_data, item_url,
@@ -59,6 +59,10 @@ class BatchFormCase(FormCase):
 
 class NewItemBatchTests(BatchFormCase):
 
+    def setUp(self) -> None:
+        super().setUp()
+        make_article(self.cinnamic, "CH-0012")
+
     def select(self) -> Element:
         root = page(self.client.get(NEW_ITEM))
         found = root.find("select", name="batch")
@@ -85,7 +89,7 @@ class NewItemBatchTests(BatchFormCase):
                 self.assertEqual(found[key][0], self.name_of(key))
 
     def test_the_choice_is_for_the_script_to_narrow(self) -> None:
-        self.assertEqual(self.select().get("data-batch-for"), "substance")
+        self.assertEqual(self.select().get("data-batch-for"), "article")
 
     def test_the_choice_is_optional_and_empty_by_default(self) -> None:
         select = self.select()

@@ -6,7 +6,7 @@ import re
 
 from inventory.models import DeliveryNote, Item
 
-from . import field_value, make_place, make_user, page, table
+from . import field_value, make_article, make_place, make_user, page, table
 from .inventory_support import (DELIVERIES, LIST, NEW_ITEM, NEW_NOTE,
                                 NEW_OPEN, FormCase, InventoryCase, fresh,
                                 item_url, note_data, note_url)
@@ -38,19 +38,23 @@ def chosen_rows(root) -> list[str]:
 
 class ItemFormTests(FormCase):
 
+    def setUp(self) -> None:
+        super().setUp()
+        make_article(self.cinnamic, "CH-0012")
+
     def test_a_new_item_with_its_location(self) -> None:
         shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
         self.client.post(NEW_ITEM, {
-            "substance": "cinnamic-acid", "article_number": "CH-0012",
-            "category": "", "size": "10", "unit": "umol", "quantity": "3",
+            "article": "cinnamic-acid", "size": "10", "unit": "umol",
+            "quantity": "3",
             "stocked_on": "", "place": "shelf-2", "note": ""})
         item = Item.objects.get()
         self.assertEqual(item.place, shelf)
 
     def test_the_locations_are_optional(self) -> None:
         self.client.post(NEW_ITEM, {
-            "substance": "cinnamic-acid", "article_number": "CH-0012",
-            "category": "", "size": "10", "unit": "umol", "quantity": "3",
+            "article": "cinnamic-acid", "size": "10", "unit": "umol",
+            "quantity": "3",
             "stocked_on": "", "place": "", "note": ""})
         self.assertIsNone(Item.objects.get().place)
 
@@ -58,7 +62,7 @@ class ItemFormTests(FormCase):
         shelf = make_place("shelf-3", "Shelf 3", label_de="Fach 3")
         item = self.item("CH-0012")
         self.client.post(item_url(item, "edit"), {
-            "category": "", "note": "",
+            "note": "",
             "status": "active", "stocked_on": "2019-01-02",
             "place": "shelf-3"})
         self.assertEqual(fresh(item).place, shelf)
@@ -69,7 +73,7 @@ class ItemFormTests(FormCase):
         make_place("shelf-3", "Shelf 3", room, label_de="Fach 3")
         item = self.item("CH-0012", place=shelf2)
         self.client.post(item_url(item, "edit"), {
-            "category": "", "note": "",
+            "note": "",
             "status": "active", "stocked_on": "2019-01-02",
             "place": "shelf-3"})
         history = history_widget(page(self.client.get(

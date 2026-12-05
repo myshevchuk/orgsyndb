@@ -159,7 +159,7 @@ class ReplaceTests(TestCase):
         from collection.models import Import, Procedure, Sequence
         from inventory.bookings import create_item, transfer, \
             write_off_flasks
-        from inventory.models import (Batch, BatchStock, Item, Vessel,
+        from inventory.models import (Article, Batch, BatchStock, Item, Vessel,
                                       VesselMovement)
         from journal.models import Entry, Notebook
         from registry import snapshot
@@ -189,9 +189,8 @@ class ReplaceTests(TestCase):
         # A share of an item in a batch.
         shared = make_batch(kl, "CH-0012", number="STRAY-3")
         item = create_item(
-            kl, substance=Substance.objects.get(key="cinnamic-acid"),
-            article_number=None, size=Decimal("7"), unit="mg", quantity=2,
-            batch=shared)
+            kl, article=Article.objects.get(pk=shared.substance_id),
+            size=Decimal("7"), unit="mg", quantity=2, batch=shared)
         self.assertTrue(BatchStock.objects.filter(batch=shared).exists())
         # A flask with a transfer and a remainder written off.
         task = make_task(kl, "CH-0012", steps=1, started=past(1))
