@@ -1,7 +1,7 @@
 # Roadmap
 
-Current target is `1.0-beta`. Proposed on 2026-12-05, awaiting the
-owner's confirmation.
+Current target is `1.0-beta`. The owner confirmed the roadmap on
+2026-12-05.
 
 Each release has goals. [STATE.md](STATE.md) holds the wanted features
 under the bold titles used here. The work goes under `openspec/changes/`.
@@ -11,18 +11,28 @@ Versioning, with no backward compatibility before `1.0`.
 
 ## 1.0-beta
 
-The first release the lab uses with real data on its own server. From
-then on, lab data survives upgrades. Open whether user-data migrations
-start at `1.0-beta` or `1.0`. Today the demo is rebuilt from seed data
-and no data is converted.
+The beta is ready when the owner judges the architecture, functionality
+and UI suitable for showing the application to the lab's manager. If the
+manager accepts it, the beta allows for small refinements as they come up
+and may include non-critical trials in the lab's day-to-day work, where
+data may be lost.
+User data survives upgrades from `1.0` onward. Today the demo is rebuilt
+from seed data and no data is converted.
+
+Work starts by verifying the open checks and then auditing the stack.
+The behaviour fixes and the dialog change come next, together. Then come
+the code-audit cleanup, browser tests and the move to htmx 4, and finally
+procedures in the database.
 
 - **Daily inventory work is complete.** Receipt, vessels, batches,
   delivery notes, consumption and planning are in place through
   `stepwise-delivery-notes` (2026-12-05). **Goods receipt is bought only.**
   A finished task offers filling cancellation or closed-flask correction
-  only if the action can succeed. The stock-level goal after an item's
-  first delivery still needs restating (C8, deferred from
-  `stepwise-delivery-notes`).
+  only if the action can succeed.
+  **A new item's level in the delivery preview.**
+  When an item's level is `never delivered`, the delivery dialog previews
+  the level it will reach, as it does for green, yellow and red levels
+  (C8, deferred from `stepwise-delivery-notes`).
   `Artikel bearbeiten` lets the user change the article number.
 - **Dialogs behave alike.** Every record opens for editing in a modal
   dialog. **Visual anchors in dialogs.** The dialog keeps its size and
@@ -41,30 +51,41 @@ and no data is converted.
   before the first production release.
 - **The November code audit is addressed in the web application.** The
   dead code and duplicate helpers it identified there are gone.
+- **Procedures in the database, before 1.0.** This is done before the
+  beta. The Hugo site, Org export, Emacs package and collection tools go
+  with this change. Their planned cleanups are dropped.
+
+## 1.0
+
+- Import the lab's existing data between the beta and `1.0`. Write
+  tooling for the inventory spreadsheets, mostly Excel, and for
+  procedures in PDF and Word. **More catch-up actions under `Wartung`.**
+  The import actions go on the maintenance page. Who may use the page
+  remains open.
+- **Printing delivery notes.**
+- **A tutorial for the application.**
+- Hazardous-substance data requirements. Establish the applicable
+  register obligations and required fields with the responsible people
+  at the institution.
 
 ## Open for the owner
 
-Assign these to `1.0-beta`, `1.0` or later, subject to the deadline for
-procedures.
-
-- **Procedures in the database, before 1.0.** Open whether this lands
-  before the beta. The Hugo site, Org export, Emacs package and
-  collection tools go with this change. Their planned cleanups are dropped.
-- **Stock-taking (Inventur).**
-- **Printing delivery notes.**
-- **A tutorial for the application.**
-- **More catch-up actions under `Wartung`.** Also open who may use the
-  page.
-- Hazardous-substance data and the audit trail, proposed for `1.0`.
-  Establish the applicable register obligations, required fields and
-  audit trail requirements with the responsible people at the institution.
+- Audit trail and compliance. Establish audit trail requirements with
+  the responsible people at the institution. This work follows `1.0` by
+  default. The owner may move it to before `1.0` after the manager's
+  feedback on the beta.
 
 ## Later than 1.0
 
-These have no release assigned.
+These come after `1.0`; the list is not exhaustive.
 
+- **Stock-taking (Inventur).**
 - Barcodes and labels. They need stable container identifiers that are
   never reused. `1.0` should already have those identifiers.
-- Import of existing inventories from spreadsheets.
 - Removal of `django-oauth-toolkit` in a later major rework. New work
   stays independent of it.
+- Raw QC data and QC reports.
+- Detailed substance properties and a way to edit them.
+- Planning new syntheses and products, a research area.
+- Literature management.
+- Audit trail and compliance if the owner keeps it after `1.0`.

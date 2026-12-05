@@ -215,9 +215,17 @@ leaves this file then.
   owner decided on 2026-12-05 that similar catch-up actions gather
   there and are organized once there are several. Entering past
   consumption (`Verbrauch nachtragen`) stays among an item's actions,
-  since it acts on one item and quarter. Open: what else belongs
-  there, whether `Verbrauch nachtragen` should move too, and who may
-  use the page.
+  since it acts on one item and quarter. The owner decided on
+  2026-12-05 that the page also gathers the import of the lab's
+  existing data, after the beta and before 1.0: the inventory, mostly
+  from Excel, and procedures from PDF and Word, through import tooling
+  written for them. Open: who may use the page, and the formats of
+  the existing files.
+- **A new item's level in the delivery preview.** While an item's
+  level is `never delivered`, the delivery dialog's preview of a
+  delivery from it does not show the level the delivery leads to.
+  The owner wants it shown there like the other levels (green, yellow
+  and red), before the beta (2026-12-05).
 - **Scroll to the record a dialog selects.** After a dialog save, a
   main list selects the new record, such as the vessel `Neues Gefäß`
   opens, but does not scroll it into view when it lies outside the
