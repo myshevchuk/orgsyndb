@@ -919,10 +919,10 @@ class NewBatchNumberTests(FormCase):
         assert_suggested_number(self, page(self.client.get(NEW_BATCH)),
                                 "KL0413")
 
-    def test_a_bought_batch_opens_with_an_editable_empty_number(self) -> None:
+    def test_the_goods_receipt_shows_no_number(self) -> None:
         root = page(self.client.get(f"{NEW_BATCH}?source=bought"))
-        self.assertEqual(field_value(root, "source"), "bought")
-        assert_editable_number(self, root, "")
+        self.assertIsNone(root.find(attrs={"name": "source"}))
+        self.assertIsNone(root.find(attrs={"name": "number"}))
 
     def test_a_user_without_initials_has_no_default_suggestion(self) -> None:
         self.client.force_login(make_user("no-initials", ""))

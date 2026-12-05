@@ -211,6 +211,7 @@ def _count(form: DeliveryRows, row: int) -> int | None:
 def _row_preview(form: DeliveryRows
                  ) -> tuple[DeliveryPreview, dict[int, Item]]:
     """Return FORM's preview and its chosen items keyed by row index."""
+    today = timezone.localdate()
     raw_rows: list[tuple[int, int | None, int | None, int | None]] = []
     if form.is_bound:
         for row in form.row_indices:
@@ -239,7 +240,7 @@ def _row_preview(form: DeliveryRows
         batches = (dict(Batch.objects.filter(
             pk__in=batch_ids).values_list("pk", "substance_id"))
             if batch_ids else {})
-        stocks = item_stock_states(items.values(), timezone.localdate())
+        stocks = item_stock_states(items.values(), today)
     else:
         items, batches, stocks = {}, {}, {}
     row_inputs = [
@@ -255,8 +256,13 @@ def _row_preview(form: DeliveryRows
         )
         for row, item_id, batch_id, count in raw_rows
     ]
+    try:
+        day = form.fields["date"].clean(form["date"].value())
+    except ValidationError:
+        day = today
     preview = delivery_preview(
-        row_inputs, stocks, historical=isinstance(form, HistoricalNoteForm))
+        row_inputs, stocks, date=day, today=today,
+        historical=isinstance(form, HistoricalNoteForm))
     chosen = {row: items[item_id] for row, item_id, _, _ in raw_rows
               if item_id is not None and item_id in items}
     return preview, chosen
@@ -417,7 +423,7 @@ def open_new(request: HttpRequest) -> HttpResponse:
     return _delivery_form(
         request, OpenForm, book,
         {"title": _("Book delivery"), "cancel": OPEN_DELIVERIES,
-         "width": "sheet"})
+         "width": "sheet", "preview_on_date_change": True})
 
 
 def _collect_start(request: HttpRequest, title: str,
@@ -502,7 +508,8 @@ def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
         DeliveryNote.objects.select_related("recipient"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        form.save()
+        if form.has_changed():
+            form.save()
         return saved(request, _("Delivery note %(note)s saved.")
                      % {"note": note}, note_url(note), note)
 

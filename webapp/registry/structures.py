@@ -1,16 +1,20 @@
-"""The drawing of a substance's structure from its molfile, with RDKit.
+"""A substance's drawing, formula and molar mass from its molfile.
 
 A molfile is read as drawn: without strict valence checks, so that an
 unusual valence still draws, and with the file's atom coordinates and
 wedges. RDKit is imported on the first reading, not with this module.
 """
 
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 # The colour of the drawing's background, white, as RDKit takes it.
 WHITE = (1.0, 1.0, 1.0, 1.0)
+NO_MOLAR_MASS = gettext_lazy(
+    "RDKit derives no positive molar mass from this molfile.")
 
 
 def lf(text: str) -> str:
@@ -52,6 +56,25 @@ def refusal(molfile: str) -> str | None:
     if molecule.GetNumAtoms() == 0:
         return _("The molecule of this molfile has no atom.")
     return None
+
+
+def derived(molfile: str) -> tuple[str, Decimal | None]:
+    """Return MOLFILE's molecular formula and average molar mass.
+
+    The mass is in g/mol, rounded half up to two places, or None when
+    it is zero. Raise ValueError when RDKit reads no molecule with atoms
+    or the molfile contains a NUL character.
+    """
+    from rdkit.Chem import Descriptors, rdMolDescriptors
+
+    molfile = lf(molfile)
+    molecule = _read(molfile) if "\x00" not in molfile else None
+    if molecule is None or molecule.GetNumAtoms() == 0:
+        raise ValueError(refusal(molfile))
+    mass = Decimal(str(Descriptors.MolWt(molecule))).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    formula = rdMolDescriptors.CalcMolFormula(molecule)
+    return formula, mass if mass > 0 else None
 
 
 def draw(molfile: str) -> str:

@@ -88,6 +88,8 @@ def searched(substance: Substance) -> str:
 def filed_under(model: type[Term], key: str) -> list[Any]:
     """Return the IDs of the term of MODEL whose key is KEY and of the
     terms filed below it, at any depth; none for a key no term has."""
+    if "\x00" in key:
+        return []
     term = model.objects.filter(key=key).first()
     return [] if term is None else [
         term.pk, *(below.pk for below in descendants(term))]
@@ -309,7 +311,8 @@ def record_form(request: HttpRequest, form: Any, title: str, cancel: str,
     """
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        record = form.save()
+        record = form.save() if created or form.has_changed() \
+            else form.instance
         return saved(request, _("%(record)s saved.") % {"record": record},
                      done(record), record, created=created)
 

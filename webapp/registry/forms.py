@@ -111,6 +111,10 @@ class SubstanceKeyField(forms.CharField):
                 "key", flat=True).first() or ""
         return super().prepare_value(value)
 
+    def has_changed(self, initial: Any, data: Any) -> bool:
+        """Compare a posted key with the key shown for INITIAL."""
+        return super().has_changed(self.prepare_value(initial), data)
+
     def clean(self, value: Any) -> Substance | None:
         """Return the substance whose key VALUE is, stripped; None for an
         empty value of an optional field."""
@@ -156,9 +160,13 @@ class SubstanceForm(forms.ModelForm):
     substance with a molfile, the box ``remove_structure`` removes it
     instead. With neither, the molfile stays. A file larger than
     ``MOLFILE_LIMIT`` bytes, not UTF-8 text, or one RDKit cannot draw
-    (``structures.refusal``), and a file chosen with the box checked,
-    are errors at ``molfile``.
+    or derive a positive mass from, and a file chosen with the remove
+    box checked, are errors at ``molfile``. While a structure is kept
+    or given, the formula and mass come from it. The override allows
+    a typed mass and a structure with no positive mass.
     """
+
+    tracks_structure = True
 
     group = TermChoiceField(queryset=Group.objects.all(),
                             label=_("Inventory group"), empty_label="–")
@@ -177,13 +185,14 @@ class SubstanceForm(forms.ModelForm):
     class Meta:
         model = Substance
         fields = ["key", "name", "name_de", "short_name", "group", "formula",
-                  "mw", "smiles", "cas", "note"]
+                  "mw", "mw_override", "smiles", "cas", "note", "molfile"]
         widgets = {"smiles": forms.TextInput,
                    "note": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        if not self.instance.molfile:
+        self.has_stored_structure = bool(self.instance.molfile)
+        if not self.has_stored_structure:
             del self.fields["remove_structure"]
         if self.instance.pk is not None:
             del self.fields["key"]
@@ -195,17 +204,49 @@ class SubstanceForm(forms.ModelForm):
                                                            flat=True))
         order = ["key", "name", "name_de", "short_name", "group",
                  "chemical_classes", "formula", "mw", "smiles", "cas",
-                 "note", "molfile", "remove_structure"]
+                 "note", "molfile", "remove_structure", "mw_override"]
         self.order_fields(order)
 
-    def clean_molfile(self) -> str | None:
-        """Return the text of the chosen structure file with LF line
-        endings, or None when no file was chosen; refuse a file larger
-        than ``MOLFILE_LIMIT`` bytes, one that is not UTF-8 text, and
-        one RDKit cannot draw."""
+        self.removing_structure = (self.has_stored_structure
+                                   and bool(self["remove_structure"].value()))
+        has_upload = self.is_bound and bool(self["molfile"].data)
+        has_structure = (has_upload or self.has_stored_structure) \
+            and not self.removing_structure
+        override = has_structure and bool(self["mw_override"].value())
+        self.fields["formula"].disabled = has_structure
+        self.fields["mw"].disabled = has_structure and not override
+        self.fields["mw_override"].disabled = not has_structure
+        for name in ("formula", "mw"):
+            self.fields[name].structure_help = _("From the structure")
+        for name in ("formula", "mw", "molfile", "remove_structure",
+                     "mw_override"):
+            if name in self.fields:
+                self.fields[name].widget.attrs[
+                    "data-structure-values-target"] = name
+
+        if self.is_bound and self.removing_structure:
+            missing = [name for name in ("formula", "mw")
+                       if self.add_prefix(name) not in self.data]
+            if missing:
+                self.data = self.data.copy()
+                for name in missing:
+                    self.data[self.add_prefix(name)] = (
+                        self.initial.get(name) or "")
+
+    def clean_molfile(self) -> str:
+        """Return the chosen file as LF text or the retained structure.
+
+        Return an empty string when the structure is removed or absent.
+        Refuse an empty file, a file larger than MOLFILE_LIMIT bytes,
+        invalid UTF-8, or a file chosen while the remove box is checked.
+        """
         chosen = self.cleaned_data.get("molfile")
-        if chosen is None:
-            return None
+        if chosen is None or isinstance(chosen, str):
+            return "" if self.removing_structure else chosen or ""
+        if self.removing_structure:
+            raise forms.ValidationError(
+                _("Choose a file or remove the structure, not both."),
+                code="conflict")
         if chosen.size > MOLFILE_LIMIT:
             raise forms.ValidationError(
                 _("The file is larger than 1 MB."), code="too_large")
@@ -216,30 +257,16 @@ class SubstanceForm(forms.ModelForm):
             raise forms.ValidationError(
                 _("The file is not UTF-8 text."), code="encoding") \
                 from error
-        reason = structures.refusal(text)
-        if reason is not None:
-            raise forms.ValidationError(reason, code="invalid")
+        if not text:
+            raise forms.ValidationError(structures.refusal(text),
+                                        code="invalid")
         return text
-
-    def clean(self) -> dict[str, Any]:
-        """Return the cleaned data; refuse a structure file chosen while
-        the box that removes the structure is checked."""
-        cleaned = super().clean()
-        if cleaned.get("molfile") and cleaned.get("remove_structure"):
-            self.add_error("molfile", forms.ValidationError(
-                _("Choose a file or remove the structure, not both."),
-                code="conflict"))
-        return cleaned
 
     def save(self, commit: bool = True) -> Substance:
         """Return the substance with the form's values and its molfile
         replaced or removed as the form chose; with COMMIT, save it with
         exactly the classes checked, which draws its structure."""
         substance = super().save(commit=False)
-        if self.cleaned_data.get("molfile"):
-            substance.molfile = self.cleaned_data["molfile"]
-        elif self.cleaned_data.get("remove_structure"):
-            substance.molfile = ""
         if commit:
             with transaction.atomic():
                 substance.save()

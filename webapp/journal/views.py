@@ -56,7 +56,9 @@ def notebook_form(request: HttpRequest, form: Any, title: str,
     leads."""
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        notebook = form.save()
+        notebook = form.instance
+        if notebook._state.adding or form.has_changed():
+            notebook = form.save()
         return saved(request, _("Lab notebook %(code)s saved.")
                      % {"code": notebook.code}, notebook_url(notebook),
                      notebook)

@@ -21,8 +21,8 @@ VOCABULARIES = ["chemical-classes", "inventory-groups", "projects",
                 "reaction-types"]
 TERM_KEYS = {"key", "label", "label_de", "parent"}
 SUBSTANCE_KEYS = {"key", "name", "name_de", "short_name", "group",
-                  "chemical_classes", "formula", "mw", "smiles", "molfile",
-                  "cas", "note", "article_number"}
+                  "chemical_classes", "formula", "mw", "mw_override",
+                  "smiles", "molfile", "cas", "note", "article_number"}
 
 
 def digest_of(table: dict[str, Any]) -> str:
@@ -77,7 +77,8 @@ class ShapeTests(RegistryCase):
             "name_de": "(E)-Zimtsäure", "short_name": "ZS",
             "group": "final-products",
             "chemical_classes": ["carboxylic-acids"], "formula": "C9H8O2",
-            "mw": 148.16, "smiles": "OC(=O)/C=C/c1ccccc1",
+            "mw": 148.16, "mw_override": False,
+            "smiles": "OC(=O)/C=C/c1ccccc1",
             "molfile": None, "cas": "140-10-3", "note": "Notiz",
             "article_number": "CH-0012"})
         for entry in found.values():
@@ -96,6 +97,7 @@ class ShapeTests(RegistryCase):
             "key": "new-compound-7", "name": "New compound 7",
             "name_de": None, "short_name": None, "group": "intermediates",
             "chemical_classes": [], "formula": None, "mw": None,
+            "mw_override": False,
             "smiles": None, "molfile": None, "cas": None, "note": None,
             "article_number": None})
 
@@ -158,9 +160,13 @@ class MolfileTests(RegistryCase):
         self.assertNotEqual(drawn["digest"], before["digest"])
         self.assertEqual(drawn["digest"], digest_of(drawn))
         make_substance("cinnamic-acid", molfile=ETHANOL)
-        self.assertNotEqual(snapshot.build()["digest"], drawn["digest"])
+        ethanol = snapshot.build()
+        self.assertNotEqual(ethanol["digest"], drawn["digest"])
         make_substance("cinnamic-acid", molfile="")
-        self.assertEqual(snapshot.build()["digest"], before["digest"])
+        removed = snapshot.build()
+        self.assertEqual(removed["digest"], digest_of(removed))
+        self.assertNotEqual(removed["digest"], ethanol["digest"])
+        self.assertIsNone(self.entry()["molfile"])
 
     def test_the_drawing_is_not_in_the_snapshot(self) -> None:
         make_substance("cinnamic-acid", molfile=ACETONE)

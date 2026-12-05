@@ -14,7 +14,6 @@ from .widget_support import (count_of, history_entries, history_rows,
                              history_widget, title_of, widgets)
 
 CREATED = "Angelegt"
-NO_CHANGE = "Kein Feld geändert"
 TITLE = "Änderungen"
 
 
@@ -177,10 +176,8 @@ class ItemHistoryTests(HistoryAssertions, FormCase):
         item = self.item("CH-0012")
         self.edit(item)
         entries = history_entries(self.show(item))
-        self.assertEqual(len(entries), 2)
-        self.assertEqual(entries[0].changes, [NO_CHANGE])
-        self.assertEqual(entries[0].subject, "")
-        self.assertEqual(entries[1].changes, [CREATED])
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].changes, [CREATED])
 
     def test_an_entered_value_is_headed_with_its_quarter(self) -> None:
         item = self.item("CH-0012")

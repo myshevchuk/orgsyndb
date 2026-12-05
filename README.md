@@ -2616,9 +2616,10 @@ must be unique and cannot change after creation. Choose **Bearbeiten**
 (**Edit**) in the substance's details pane or on its page to edit its
 other fields in a dialog.
 
-You can also enter a German name, short name, formula, molar mass in
-g/mol, SMILES structure notation, CAS number and note. Formula, molar mass
-and structure may stay empty, including for mixtures and solutions.
+You can also enter a German name, short name, SMILES structure notation,
+CAS number and note. Without a molfile, you can enter the formula and
+molar mass in g/mol yourself or leave them empty, including for mixtures
+and solutions.
 A molar mass must be above zero. Use a decimal point in English, or a
 decimal comma or point in German. A CAS number must have the correct
 form and check digit and must be unused.
@@ -2632,6 +2633,18 @@ molfile, check **Remove structure** (**Strukturformel entfernen**) to remove
 it. Choosing no file and leaving the box unchecked keeps the existing
 structure. Choosing a file and checking the box together is an error.
 
+When you save a substance with a molfile, the lab derives its formula
+and average molar mass from the structure. It rounds the molar mass to
+two decimal places. While the form has a structure, both fields are
+read-only by default. Enter SMILES separately.
+
+If the substance as kept differs from the drawing, for example if the
+drawing omits a hydrate's water, check **Molar mass differs from the
+structure** (**Molmasse abweichend von der Strukturformel**). This lets
+you enter your own molar mass. The formula still comes from the molfile.
+If the lab derives no molar mass above zero, the form shows an error at
+the structure field unless you check this box.
+
 The file must be UTF-8 text without NUL characters, at most 1 MB
 (1,000,000 bytes), from which RDKit can read a molecule with at least one
 atom. Otherwise, the form shows an error at the structure field and saves
@@ -2639,8 +2652,7 @@ nothing. A UTF-8 byte order mark
 is accepted; line endings are stored as LF. The lab keeps the file's atom
 coordinates and wedges and computes coordinates only when all atoms are
 at the origin. It reads without strict valence checks and draws in black
-on white. Formula, molar mass and SMILES are not computed from the
-molfile. In the admin, staff edit the molfile as text.
+on white. In the admin, staff edit the molfile as text.
 
 The **Master data** (**Stammdaten**) group of the menu opens eight
 **vocabularies**, or lists of terms you can reuse. They are **Chemical
@@ -2700,7 +2712,7 @@ To copy substance and vocabulary data from another lab, save
 `/lab/registry/snapshot.json` from that server and load the saved file
 with `registry_load FILE`. This JSON **snapshot** includes the four
 vocabularies, substances, article numbers and each substance's `molfile`,
-as text or `null` when absent. `registry_load` loads the molfiles and draws
+as text or `null` when absent, and `mw_override`. `registry_load` loads the molfiles and draws
 the structures; an unreadable molfile is an invalid value. Its `accounts`
 list contains
 every account, active or not, ordered by user name, with `username` and
@@ -2874,9 +2886,8 @@ vessel page open dialogs there.
 To [record a batch](#record-a-batch), use the button at the top right.
 Choose **Neue Charge** (**New batch**) on **Zwischenprodukte** or
 **Wareneingang** (**Goods receipt**) on **Handelschemikalien**.
-**Wareneingang** opens the same form titled **Goods receipt** in English,
-with **gekauft** (**bought**) selected. The buttons in **Details** also
-fill in the selected substance.
+The goods receipt fixes the source to **gekauft** (**bought**).
+The buttons in **Details** also fill in the selected substance.
 
 #### Enter items and find stock
 
@@ -3233,8 +3244,14 @@ before and after that row, with the resulting stock level. Until then,
 it shows the stock before the row and its level. If the batch and the
 item's unknown stock together hold too few containers, the row shows
 the stock before it and **zu wenig** (**too few**). The preview skips
-that count when working out later rows. On a historical delivery note,
-each row with an item shows only its current stock and level.
+that count when working out later rows.
+
+If the item's level is **noch nie abgegeben** (**never delivered**), a
+counted row shows the level the item will have once you book that row
+and any earlier counted rows for the same item on the form's date. The
+preview on the open-delivery form updates when you change the date. On
+a historical delivery note, each row with an item shows only its current
+stock and level.
 
 Above the rows, the form counts rows with an item and a positive count
 and totals their containers. The stock preview and totals are marked
@@ -3524,13 +3541,17 @@ material moves out of its vessels.
 
 For a purchase or material made without a recorded step, choose
 **Neue Charge** (**New batch**) at the top right of the batch list.
+For a purchase, you can also choose **Wareneingang** (**Goods receipt**)
+on **Handelschemikalien**. The goods receipt always records a bought batch
+and shows the supplier fields.
 In **Substance**, search by name, article number or key and choose a
 match. A substance can have made and bought batches. The form at
 `/lab/inventory/batches/new/` accepts `?substance=<key>` to select the
 substance, as the **New batch** link on a numbered item's page does.
 
-Choose **Source** to show the batch and journal fields for made stock or
-the supplier fields for bought stock.
+Only **Neue Charge** offers **Herkunft** (**Source**). Use it to show the
+batch and journal fields for made stock or the supplier fields for bought
+stock.
 
 - For **hergestellt** (**made**), the default, enter a batch number of at
   most 30 characters. Made batch numbers are unique across substances

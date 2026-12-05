@@ -240,11 +240,6 @@ leaves this file then.
   they were written with, since they will be printed; a correction
   then changes a printed note, which has to be retracted and printed
   again. Open: how a retracted print is recorded, and when.
-- **A new item's level in the delivery preview.** While an item's
-  level is `never delivered`, the delivery dialog's preview of a
-  delivery from it does not show the level the delivery leads to.
-  The owner wants it shown there like the other levels (green, yellow
-  and red), before the beta (2026-12-05).
 - **Scroll to the record a dialog selects.** After a dialog save, a
   main list selects the new record, such as the vessel `Neues Gefäß`
   opens, but does not scroll it into view when it lies outside the
@@ -261,25 +256,16 @@ leaves this file then.
   goes before finishing, what the cut-off is a share of, whether
   failing and cancelling block too, and which corrections a closed
   task allows.
-- **Goods receipt is bought only.** `Wareneingang` opens the batch
-  form with `gekauft` chosen but still offers `hergestellt`. The owner
-  wants it without `hergestellt` (2026-12-05); `Neue Charge` keeps the
-  choice.
 - **Visual anchors in dialogs.** Switching fields on and off in a
   dialog, such as `gekauft` and `hergestellt` on the batch form,
   changes the dialog's size, and nothing shows which fields stay and
   which change. The owner wants one change for every modal dialog
   (2026-12-05), after `stepwise-delivery-notes`. Open: whether the
   dialog keeps its size, and how the switched fields are set apart.
-- **Formula and molar mass from the structure.** Formula, molar mass
-  and SMILES are typed by hand and never checked against the molfile,
-  yet the molar mass converts between mass and amount of substance in
-  bookings and figures, so a wrong value books wrong amounts silently
-  (stack audit F8-1, 2026-12-05). The owner decided on 2026-12-05 that
-  a substance with a structure has its formula and molar mass derived
-  from it and not typed; without a structure they stay typed. Before
-  the beta, with the behaviour fixes. Open: SMILES and an InChIKey
-  derived too, and a duplicate warning (audit F8-2).
+- **SMILES and duplicates from the structure.** Formula and molar mass
+  follow a substance's molfile; its SMILES is still typed, and nothing
+  warns of two substances with one structure (stack audit F8-2). Open:
+  deriving a canonical SMILES and an InChIKey, and a duplicate warning.
 - **Volumes.** Amounts are in mg, g, µmol and mmol only. The owner
   wants l, ml and µl too (2026-12-05). Open: which records take a
   volume (vessels, batches, items, consumption), the density or

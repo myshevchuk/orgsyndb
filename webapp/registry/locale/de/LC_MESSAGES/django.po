@@ -41,6 +41,15 @@ msgstr "Summenformel"
 msgid "Molar mass"
 msgstr "Molmasse"
 
+msgid "Molar mass differs from the structure"
+msgstr "Molmasse abweichend von der Strukturformel"
+
+msgid "From the structure"
+msgstr "aus der Strukturformel"
+
+msgid "RDKit derives no positive molar mass from this molfile."
+msgstr "RDKit kann aus diesem Molfile keine Molmasse größer als null ableiten."
+
 msgid "In g/mol."
 msgstr "In g/mol."
 

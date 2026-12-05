@@ -497,7 +497,10 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
                 task = Task.objects.select_for_update().get(pk=task.pk)
             form = form_class(request.POST, instance=task,
                               user=request.user)
-            stored = form.save() if form.is_valid() else None
+            stored = None
+            if form.is_valid():
+                changed = set(form.changed_data) - {"show_all"}
+                stored = form.save() if created or changed else task
         if stored is not None:
             return saved(request, _("Task %(number)s saved.")
                          % {"number": stored.number},

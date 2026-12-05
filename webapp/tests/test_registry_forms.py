@@ -183,7 +183,7 @@ class NewSubstanceTests(FormCase):
         self.assertEqual(names, {
             "key", "name", "name_de", "short_name", "group",
             "chemical_classes", "formula", "mw", "smiles", "molfile",
-            "cas", "note"})
+            "mw_override", "cas", "note"})
 
     def test_the_groups_come_in_the_order_of_their_page(self) -> None:
         root = self.get(NEW_SUBSTANCE)

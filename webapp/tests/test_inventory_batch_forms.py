@@ -87,7 +87,7 @@ class NewBatchFormTests(BatchFormCase):
         root = page(self.client.get(
             f"{NEW_BATCH}?substance=benzaldehyde&source=bought"))
         self.assertEqual(field_value(root, "substance"), "benzaldehyde")
-        self.assertEqual(field_value(root, "source"), "bought")
+        self.assertNotIn("source", names_of(root, "substance"))
 
     def test_the_source_is_made_by_default(self) -> None:
         root = page(self.client.get(NEW_BATCH))

@@ -211,15 +211,19 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     """Record a batch, booked by the signed-in user; ``substance`` in the
     query fills in the substance's key.
 
-    ``step`` in the query, or posted, makes the batch one made by that
-    task step and fills in the form from it (``step_initial``); the
-    amount is then its yield. An unknown step answers 404.
+    The query ``source=bought`` with no query step opens a goods receipt
+    for a bought batch. Otherwise, ``step`` in the query or posted makes
+    the batch one made by that task step and fills in the form from it
+    (``step_initial``). The amount is then its yield. An unknown step
+    answers 404.
 
     Scope bulk requires an article for the substance. The query
     ``no_vessel=1`` omits the opening vessel outside task steps. A safe
     local ``next`` path sets the page return URL.
     """
-    step = chosen_step(request)
+    goods_receipt = (request.GET.get("source") == Source.BOUGHT
+                     and not request.GET.get("step"))
+    step = None if goods_receipt else chosen_step(request)
     return_to = safe_next(request)
 
     def book(data: dict[str, Any]) -> HttpResponse:
@@ -227,10 +231,10 @@ def batch_new(request: HttpRequest) -> HttpResponse:
         with transaction.atomic():
             if step is not None:
                 Task.objects.select_for_update().get(pk=step.task_id)
-            text = data["journal_entry"]
+            text = data.get("journal_entry")
             batch = bookings.record_batch(
                 request.user, substance=data["substance"],
-                source=data["source"], number=data["number"],
+                source=data["source"], number=data.get("number", ""),
                 journal_entry=entry_for(text) if text else None,
                 task_step=step, date=data["date"],
                 supplier=data["supplier"],
@@ -250,14 +254,11 @@ def batch_new(request: HttpRequest) -> HttpResponse:
         initial = step_initial(step)
     else:
         initial = {"substance": request.GET.get("substance", "")}
-        if request.GET.get("source") == Source.BOUGHT:
-            initial["source"] = Source.BOUGHT
     posted = request.method == "POST"
-    source = request.POST.get("source") if posted else initial.get("source")
     if step is not None:
         title = _("New batch of %(task)s, %(step)s") % {
             "task": step.task.number, "step": step.label}
-    elif source == Source.BOUGHT:
+    elif goods_receipt:
         title = _("Goods receipt")
     else:
         title = _("New batch")
@@ -272,13 +273,14 @@ def batch_new(request: HttpRequest) -> HttpResponse:
             subdialogs["substance_subdialog_url"] = (
                 f"/lab/registry/substances/new/?{query}")
     suggestion = (next_batch_number(request.user)
-                  if not posted and initial.get("source") != Source.BOUGHT
+                  if not posted and not goods_receipt
                   else None)
     return form_page(
         request, BatchForm(request.POST if posted else None, initial=initial,
                            step=step, auto_id=dialog_auto_id(request),
                            suggestion=suggestion, user=request.user,
                            articles_only=articles_only,
+                           goods_receipt=goods_receipt,
                            no_vessel=request.GET.get("no_vessel") == "1",
                            **subdialogs), book,
         {"title": title, "cancel": return_to or BATCHES, "width": "wide"})
@@ -294,9 +296,10 @@ def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
     def book(data: dict[str, Any]) -> HttpResponse:
         try:
-            with transaction.atomic():
-                form.instance._history_user = request.user
-                form.save()
+            if form.has_changed():
+                with transaction.atomic():
+                    form.instance._history_user = request.user
+                    form.save()
         except IntegrityError as error:
             raise Refused({"number": _(
                 "Another made batch has this number.")}) from error

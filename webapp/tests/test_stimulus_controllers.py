@@ -35,6 +35,7 @@ EXPECTED_CONTROLLERS = [
     "sortable-table",
     "dialog",
     "subdialog",
+    "structure-values",
     "subdialog-select",
     "popover-anchor",
     "batch-narrow",

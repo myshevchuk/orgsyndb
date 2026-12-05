@@ -76,6 +76,8 @@ CONFIGS: dict[str, CategoryConfig] = {
 def filed_under(model: type[Term], key: str) -> set[Any]:
     """Return the IDs of the term of MODEL whose key is KEY and of all
     terms filed below it; empty when no term has KEY."""
+    if "\x00" in key:
+        return set()
     term = model.objects.filter(key=key).first()
     return set() if term is None else {
         term.pk, *(below.pk for below in descendants(term))}

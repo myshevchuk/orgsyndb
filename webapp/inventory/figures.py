@@ -499,16 +499,19 @@ class DeliveryPreview:
 
 def delivery_preview(rows: Sequence[DeliveryRowInput],
                      stocks: Mapping[int, ItemStockState],
-                     *, historical: bool = False) -> DeliveryPreview:
+                     *, date: date, today: date,
+                     historical: bool = False) -> DeliveryPreview:
     """Compute chained stock-after previews and row sums for ROWS.
 
     STOCKS maps each item ID to its current ``ItemStockState`` as of
-    today. A row with an item, a matching batch and a count above zero
+    TODAY. A row with an item, a matching batch and a count above zero
     is counted when its count fits the remaining share of its batch plus
     the remaining unknown share, taking from the batch share first and
     then unknown; counted rows carry their reduced quantity and shares
-    forward to later rows of the same item. A short row is marked
-    ``too_few`` and is not carried forward. When HISTORICAL is true,
+    forward to later rows of the same item. For an undelivered item, a
+    counted row projects the level using all its counted rows so far as
+    deliveries on DATE. A short row is marked ``too_few`` and is not
+    carried forward. When HISTORICAL is true,
     every row with an item shows its current quantity, level and unknown
     share.
     The sum counts every row holding an item in STOCKS with a count
@@ -531,6 +534,8 @@ def delivery_preview(rows: Sequence[DeliveryRowInput],
         before = remaining_qty[row.item_id]
         shares = remaining_shares[row.item_id]
         unknown_held = shares.get(None, 0)
+        lvl = level(before, state.mean_quarter, status=state.status,
+                    consumed=state.consumed, recent=state.recent)
         if (not historical and row.batch_id is not None
                 and row.batch_matches and row.count is not None
                 and row.count > 0):
@@ -546,14 +551,17 @@ def delivery_preview(rows: Sequence[DeliveryRowInput],
                 shares[None] = unknown_held - from_unknown
             after = before - row.count
             remaining_qty[row.item_id] = after
-            lvl = level(after, state.mean_quarter, status=state.status,
-                        consumed=state.consumed, recent=state.recent)
+            if lvl == Level.UNDELIVERED:
+                lvl = figures_of(
+                    after, {}, {quarter_of(date): state.quantity - after},
+                    today, status=state.status).level
+            else:
+                lvl = level(after, state.mean_quarter, status=state.status,
+                            consumed=state.consumed, recent=state.recent)
             cells.append(RowStockPreview(
                 index=row.index, before=before, after=after, level=lvl,
                 unknown_share=shares.get(None, 0)))
             continue
-        lvl = level(before, state.mean_quarter, status=state.status,
-                    consumed=state.consumed, recent=state.recent)
         cells.append(RowStockPreview(
             index=row.index, before=before, level=lvl,
             unknown_share=unknown_held))

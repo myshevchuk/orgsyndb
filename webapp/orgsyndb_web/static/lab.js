@@ -1177,6 +1177,35 @@
     return { schedule, cancel };
   };
 
+  // Keep formula and mass inputs in step with the substance's structure.
+  class StructureValuesController extends Stimulus.Controller {
+    static targets = ["molfile", "remove_structure", "formula", "mw",
+                      "mw_override", "overrideRow", "formulaHelp", "mwHelp"];
+    static values = { kept: Boolean };
+
+    connect() {
+      this._onChange = () => this.sync();
+      this.element.addEventListener("change", this._onChange);
+      this.sync();
+    }
+
+    disconnect() {
+      this.element.removeEventListener("change", this._onChange);
+    }
+
+    sync() {
+      const removed = this.hasRemove_structureTarget && this.remove_structureTarget.checked;
+      const hasStructure = !removed && (this.keptValue || this.molfileTarget.files.length > 0);
+      const massDerived = hasStructure && !this.mw_overrideTarget.checked;
+      this.overrideRowTarget.hidden = !hasStructure;
+      this.mw_overrideTarget.disabled = !hasStructure;
+      this.formulaTarget.disabled = hasStructure;
+      this.formulaHelpTarget.hidden = !hasStructure;
+      this.mwTarget.disabled = massDerived;
+      this.mwHelpTarget.hidden = !massDerived;
+    }
+  }
+
   // Manages growing delivery rows on note and open-delivery forms: adds
   // rows from the template without a round trip, removes rows while more
   // than one remains, and fetches live stock-after previews in place.
@@ -1189,6 +1218,7 @@
       placeholder: String,
       addLabel: String,
       batchUrl: String,
+      previewDate: Boolean,
     };
 
     connect() {
@@ -1200,7 +1230,7 @@
         if (target.matches('select[name^="item_"]')) {
           this._updateBatchLink(target);
         }
-        if (ROW_FIELD_RE.test(name)) {
+        if (ROW_FIELD_RE.test(name) || (this.previewDateValue && name === "date")) {
           this._preview.schedule(0);
         }
       };
@@ -2496,6 +2526,7 @@
   application.register("substance-filter", SubstanceFilterController);
   application.register("searchable-choice", SearchableChoiceController);
   application.register("delivery-rows", DeliveryRowsController);
+  application.register("structure-values", StructureValuesController);
   application.register("booking-preview", BookingPreviewController);
   application.register("sortable-table", SortableTableController);
   application.register("master-detail", MasterDetailController);

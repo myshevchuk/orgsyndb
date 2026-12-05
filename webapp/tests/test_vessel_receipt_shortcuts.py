@@ -345,19 +345,18 @@ class ReceiptFormTests(ShortcutFormCase):
                 self.assertEqual(heading_of(main), title)
                 self.assertEqual(field_value(main, "substance"),
                                  commercial.key)
-                self.assertEqual(field_value(main, "source"), "bought")
+                self.assertIsNone(main.find(attrs={"name": "source"}))
                 for field in MADE_FIELDS:
-                    self.assert_condition(main, field, "source", "made",
-                                          hidden=True)
+                    self.assertIsNone(main.find(attrs={"name": field}))
                 for field in BOUGHT_FIELDS:
-                    self.assert_condition(main, field, "source", "bought",
-                                          hidden=False)
+                    self.assertIsNotNone(main.find(attrs={"name": field}))
 
-    def test_receipt_keeps_an_errored_inactive_field_visible(self) -> None:
+    def test_new_batch_keeps_an_errored_inactive_field_visible(
+            self) -> None:
         response = self.client.post(NEW_BATCH, batch_data(source="bought"))
         self.refused(response, "number")
         main = page(response).find("main")
-        self.assertEqual(heading_of(main), "Wareneingang")
+        self.assertEqual(heading_of(main), "Neue Charge")
         number = self.assert_condition(main, "number", "source", "made",
                                        hidden=False)
         self.assertIn("lab-field--error", number.classes)

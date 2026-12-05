@@ -863,6 +863,8 @@ class BatchNumberConfirmation(BaseForm):
         source = self.cleaned_data.get("source", Source.MADE)
         if not number or source != Source.MADE:
             return True
+        if isinstance(self, forms.ModelForm) and not self.has_changed():
+            return True
         if number == (self.data.get("confirm_number") or "").strip():
             return True
         template = get_setting("batch_number_format", user=self.user)
@@ -884,7 +886,8 @@ class BatchNumberConfirmation(BaseForm):
 
 class BatchForm(BatchNumberConfirmation, forms.Form):
     """A new batch of a substance named by its key, made in the lab
-    unless the source chosen says bought.
+    unless the source chosen says bought. GOODS_RECEIPT fixes the source
+    to bought and omits the source choice and the made-only fields.
 
     The amount, in the unit chosen, opens the batch's first vessel at
     the location given. NO_VESSEL omits the vessel fields for batches
@@ -924,21 +927,29 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
 
     def __init__(self, *args: Any, step: TaskStep | None = None,
                  suggestion: str | None = None, articles_only: bool = False,
-                 no_vessel: bool = False, substance_subdialog_url: str = "",
+                 no_vessel: bool = False, goods_receipt: bool = False,
+                 substance_subdialog_url: str = "",
                  supplier_subdialog_url: str = "", **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if articles_only:
             self.fields["substance"] = SubstanceKeyField(articles_only=True)
-        mark_suggested(self, "number", suggestion, clear_source="source",
-                       clear_when=Source.BOUGHT)
+        self.goods_receipt = goods_receipt
+        if goods_receipt:
+            for name in ("source", "number", "journal_entry"):
+                del self.fields[name]
+        else:
+            mark_suggested(self, "number", suggestion, clear_source="source",
+                           clear_when=Source.BOUGHT)
+            for name in ("supplier", "supplier_article_number",
+                         "supplier_batch"):
+                self.fields[name].show_when = ("source", Source.BOUGHT)
+            if step is None:
+                for name in ("number", "journal_entry"):
+                    self.fields[name].show_when = ("source", Source.MADE)
         self.step = step
         self.fields["date"].initial = timezone.localdate()
         self.fields["unit"].initial = Unit.MG
-        for name in ("supplier", "supplier_article_number", "supplier_batch"):
-            self.fields[name].show_when = ("source", Source.BOUGHT)
         if step is None:
-            for name in ("number", "journal_entry"):
-                self.fields[name].show_when = ("source", Source.MADE)
             if no_vessel:
                 for name in ("amount", "unit", "location"):
                     del self.fields[name]
@@ -965,6 +976,8 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
     def clean(self) -> dict[str, Any]:
         """Check booking prerequisites before offering number confirmation."""
         cleaned = super().clean()
+        if self.goods_receipt:
+            cleaned["source"] = Source.BOUGHT
         if cleaned.get("source") == Source.MADE:
             number = cleaned.get("number")
             if number == "":

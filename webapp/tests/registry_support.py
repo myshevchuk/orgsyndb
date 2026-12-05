@@ -198,12 +198,14 @@ def small_snapshot() -> dict[str, Any]:
             {"key": "acetone", "name": "Acetone", "name_de": "Aceton",
              "short_name": None, "group": "reagents",
              "chemical_classes": ["ketones"], "formula": "C3H6O",
-             "mw": 58.08, "smiles": "CC(C)=O", "molfile": None,
+             "mw": 58.08, "mw_override": False, "smiles": "CC(C)=O",
+             "molfile": None,
              "cas": "67-64-1", "note": None, "article_number": "CH-0099"},
             {"key": "mystery", "name": "Mystery", "name_de": None,
              "short_name": None, "group": "reagents",
              "chemical_classes": ["carbonyl-compounds", "ketones"],
-             "formula": None, "mw": None, "smiles": None,
+             "formula": None, "mw": None, "mw_override": False,
+             "smiles": None,
              "molfile": None, "cas": None, "note": None,
              "article_number": None}]}
 

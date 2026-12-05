@@ -127,6 +127,8 @@ def form_controllers(form: BaseForm, preview_template: str = "") -> str:
         controllers.append("substance-filter")
     if getattr(form, "has_vessel_unit", False):
         controllers.append("vessel-unit")
+    if getattr(form, "tracks_structure", False):
+        controllers.append("structure-values")
     return " ".join(controllers)
 
 

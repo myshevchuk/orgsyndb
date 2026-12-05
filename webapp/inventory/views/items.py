@@ -713,10 +713,12 @@ def item_edit(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        with transaction.atomic():
-            form.instance._history_user = request.user
-            form.save()
-        stored = Item.objects.with_substance().get(pk=item.pk)
+        stored = item
+        if form.has_changed():
+            with transaction.atomic():
+                form.instance._history_user = request.user
+                form.save()
+            stored = Item.objects.with_substance().get(pk=item.pk)
         return saved(request, _("Item %(item)s saved.") % {"item": stored},
                      item_url(stored), stored)
 

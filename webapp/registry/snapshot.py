@@ -131,6 +131,7 @@ def build() -> dict[str, Any]:
             "group": substance.group.key,
             "chemical_classes": sorted(classes.get(substance.pk, [])),
             "mw": None if substance.mw is None else float(substance.mw),
+            "mw_override": substance.mw_override,
             "article_number": numbers.get(substance.pk)})
     table: dict[str, Any] = {"format": FORMAT,
                              "vocabularies": vocabularies,
@@ -228,8 +229,12 @@ def _load_substance(entry: dict[str, Any], groups: dict[str, Group],
     GROUPS and CLASSES map the keys of the terms to them."""
     key = entry.get("key")
     label = f"substance {key!r}"
+    override = entry.get("mw_override", False)
+    if not isinstance(override, bool):
+        raise Broken(f"{label}: mw_override {override!r}: expected a boolean")
     substance = Substance(key=_string(key, label, "key"),
                           mw=_mass(entry.get("mw"), label),
+                          mw_override=override,
                           **{field: _string(entry.get(field), label, field)
                              for field in SUBSTANCE_TEXTS})
     group = entry.get("group")

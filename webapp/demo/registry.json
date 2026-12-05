@@ -359,6 +359,7 @@
         "ketones"
       ],
       "mw": 210.28,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -377,6 +378,7 @@
         "aryl-halides"
       ],
       "mw": 201.06,
+      "mw_override": false,
       "article_number": "CH-0001"
     },
     {
@@ -393,7 +395,8 @@
       "chemical_classes": [
         "alcohols"
       ],
-      "mw": 198.26,
+      "mw": 198.27,
+      "mw_override": false,
       "article_number": "CH-0002"
     },
     {
@@ -411,6 +414,7 @@
         "alkyl-halides"
       ],
       "mw": 137.02,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -428,6 +432,7 @@
         "alcohols"
       ],
       "mw": 122.17,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -445,6 +450,7 @@
         "heterocycles"
       ],
       "mw": 171.24,
+      "mw_override": false,
       "article_number": "CH-0032"
     },
     {
@@ -462,6 +468,7 @@
         "ethers"
       ],
       "mw": 200.28,
+      "mw_override": false,
       "article_number": "CH-0027"
     },
     {
@@ -479,6 +486,7 @@
         "phenols"
       ],
       "mw": 144.17,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -496,6 +504,7 @@
         "alcohols"
       ],
       "mw": 60.1,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -513,6 +522,7 @@
         "aryl-ketones"
       ],
       "mw": 196.25,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -530,6 +540,7 @@
         "amides"
       ],
       "mw": 214.06,
+      "mw_override": false,
       "article_number": "CH-0030"
     },
     {
@@ -548,6 +559,7 @@
         "aryl-ketones"
       ],
       "mw": 199.05,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -565,6 +577,7 @@
         "carboxylic-acids"
       ],
       "mw": 178.19,
+      "mw_override": false,
       "article_number": "CH-0025"
     },
     {
@@ -582,6 +595,7 @@
         "aldehydes"
       ],
       "mw": 120.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -599,6 +613,7 @@
         "carboxylic-acids"
       ],
       "mw": 136.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -616,6 +631,7 @@
         "amides"
       ],
       "mw": 135.17,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -633,6 +649,7 @@
         "carboxylic-acids"
       ],
       "mw": 60.05,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -650,6 +667,7 @@
         "anhydrides"
       ],
       "mw": 102.09,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -667,6 +685,7 @@
         "ketones"
       ],
       "mw": 58.08,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -684,6 +703,7 @@
         "aryl-ketones"
       ],
       "mw": 120.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -702,6 +722,7 @@
         "esters"
       ],
       "mw": 180.16,
+      "mw_override": false,
       "article_number": "CH-0010"
     },
     {
@@ -719,6 +740,7 @@
         "elements"
       ],
       "mw": 12.01,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -736,6 +758,7 @@
         "carboxylic-acids"
       ],
       "mw": 146.14,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -753,6 +776,7 @@
         "inorganic-salts"
       ],
       "mw": 80.04,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -770,6 +794,7 @@
         "amines"
       ],
       "mw": 93.13,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -787,6 +812,7 @@
         "aldehydes"
       ],
       "mw": 136.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -804,6 +830,7 @@
         "hydrocarbons"
       ],
       "mw": 178.23,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -821,6 +848,7 @@
         "aldehydes"
       ],
       "mw": 106.12,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -838,6 +866,7 @@
         "ketones"
       ],
       "mw": 210.23,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -855,6 +884,7 @@
         "carboxylic-acids"
       ],
       "mw": 228.25,
+      "mw_override": false,
       "article_number": "CH-0021"
     },
     {
@@ -872,6 +902,7 @@
         "carboxylic-acids"
       ],
       "mw": 122.12,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -889,6 +920,7 @@
         "ketones"
       ],
       "mw": 212.25,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -906,6 +938,7 @@
         "aryl-ketones"
       ],
       "mw": 182.22,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -923,6 +956,7 @@
         "amines"
       ],
       "mw": 107.16,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -940,6 +974,7 @@
         "carboxylic-acids"
       ],
       "mw": 198.22,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -957,6 +992,7 @@
         "alcohols"
       ],
       "mw": 184.24,
+      "mw_override": false,
       "article_number": "CH-0023"
     },
     {
@@ -974,6 +1010,7 @@
         "inorganic-acids"
       ],
       "mw": 61.83,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -991,6 +1028,7 @@
         "alcohols"
       ],
       "mw": 154.25,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1008,6 +1046,7 @@
         "aryl-halides"
       ],
       "mw": 157.01,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1025,6 +1064,7 @@
         "ketones"
       ],
       "mw": 152.24,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1042,6 +1082,7 @@
         "inorganic-oxides"
       ],
       "mw": null,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1059,6 +1100,7 @@
         "ketones"
       ],
       "mw": 208.26,
+      "mw_override": false,
       "article_number": "CH-0031"
     },
     {
@@ -1076,6 +1118,7 @@
         "carboxylic-acids"
       ],
       "mw": 148.16,
+      "mw_override": false,
       "article_number": "CH-0012"
     },
     {
@@ -1093,6 +1136,7 @@
         "inorganic-salts"
       ],
       "mw": 181.63,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1110,6 +1154,7 @@
         "ketones"
       ],
       "mw": 98.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1127,6 +1172,7 @@
         "ketones"
       ],
       "mw": 234.3,
+      "mw_override": false,
       "article_number": "CH-0013"
     },
     {
@@ -1144,6 +1190,7 @@
         "ethers"
       ],
       "mw": 74.12,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1160,7 +1207,8 @@
       "chemical_classes": [
         "sulfoxides"
       ],
-      "mw": 78.13,
+      "mw": 78.14,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1178,6 +1226,7 @@
         "hydrocarbons"
       ],
       "mw": 178.23,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1195,6 +1244,7 @@
         "ethers"
       ],
       "mw": 170.21,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1212,6 +1262,7 @@
         "anhydrides"
       ],
       "mw": 276.29,
+      "mw_override": false,
       "article_number": "CH-0026"
     },
     {
@@ -1229,6 +1280,7 @@
         "alcohols"
       ],
       "mw": 46.07,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1246,6 +1298,7 @@
         "esters"
       ],
       "mw": 88.11,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1263,6 +1316,7 @@
         "esters"
       ],
       "mw": 130.14,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1280,6 +1334,7 @@
         "hydrocarbons"
       ],
       "mw": 106.17,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1296,7 +1351,8 @@
       "chemical_classes": [
         "esters"
       ],
-      "mw": 176.21,
+      "mw": 176.22,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1314,6 +1370,7 @@
         "esters"
       ],
       "mw": 118.13,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1331,6 +1388,7 @@
         "heterocycles"
       ],
       "mw": 260.29,
+      "mw_override": false,
       "article_number": "CH-0033"
     },
     {
@@ -1349,6 +1407,7 @@
         "organophosphorus-compounds"
       ],
       "mw": 348.38,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1366,6 +1425,7 @@
         "hydrocarbons"
       ],
       "mw": 100.21,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1383,6 +1443,7 @@
         "hydrocarbons"
       ],
       "mw": 86.18,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1400,6 +1461,7 @@
         "ketones"
       ],
       "mw": 114.14,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1417,6 +1479,7 @@
         "hydrocarbons"
       ],
       "mw": 534.7,
+      "mw_override": false,
       "article_number": "CH-0022"
     },
     {
@@ -1434,6 +1497,7 @@
         "inorganic-acids"
       ],
       "mw": 36.46,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1451,6 +1515,7 @@
         "elements"
       ],
       "mw": 253.81,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1468,6 +1533,7 @@
         "inorganic-salts"
       ],
       "mw": 162.2,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1485,6 +1551,7 @@
         "alcohols"
       ],
       "mw": 154.25,
+      "mw_override": false,
       "article_number": "CH-0028"
     },
     {
@@ -1502,6 +1569,7 @@
         "esters"
       ],
       "mw": 130.19,
+      "mw_override": false,
       "article_number": "CH-0016"
     },
     {
@@ -1519,6 +1587,7 @@
         "alcohols"
       ],
       "mw": 88.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1536,6 +1605,7 @@
         "inorganic-salts"
       ],
       "mw": 42.39,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1553,6 +1623,7 @@
         "elements"
       ],
       "mw": 24.31,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1570,6 +1641,7 @@
         "anhydrides"
       ],
       "mw": 98.06,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1587,6 +1659,7 @@
         "carboxylic-acids"
       ],
       "mw": 104.06,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1604,6 +1677,7 @@
         "alcohols"
       ],
       "mw": 32.04,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1621,6 +1695,7 @@
         "esters"
       ],
       "mw": 136.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1638,6 +1713,7 @@
         "esters"
       ],
       "mw": 212.25,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1656,6 +1732,7 @@
         "phenols"
       ],
       "mw": 152.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1673,6 +1750,7 @@
         "amides"
       ],
       "mw": 287.36,
+      "mw_override": false,
       "article_number": "CH-0024"
     },
     {
@@ -1690,6 +1768,7 @@
       "molfile": null,
       "cas": null,
       "note": null,
+      "mw_override": false,
       "article_number": "NV-0007"
     },
     {
@@ -1707,6 +1786,7 @@
         "inorganic-salts"
       ],
       "mw": 224.51,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1724,6 +1804,7 @@
         "hydrocarbons"
       ],
       "mw": null,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1741,6 +1822,7 @@
         "alcohols"
       ],
       "mw": 122.17,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1758,6 +1840,7 @@
         "organoboron-compounds"
       ],
       "mw": 121.93,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1775,6 +1858,7 @@
         "inorganic-acids"
       ],
       "mw": 97.99,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1792,6 +1876,7 @@
         "amines"
       ],
       "mw": 85.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1809,6 +1894,7 @@
         "inorganic-bases"
       ],
       "mw": 138.2,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1826,6 +1912,7 @@
         "inorganic-bases"
       ],
       "mw": 56.11,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1843,6 +1930,7 @@
         "heterocycles"
       ],
       "mw": 79.1,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1861,6 +1949,7 @@
         "phenols"
       ],
       "mw": 138.12,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1878,6 +1967,7 @@
         "inorganic-oxides"
       ],
       "mw": null,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1895,6 +1985,7 @@
         "inorganic-salts"
       ],
       "mw": 82.03,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1912,6 +2003,7 @@
         "inorganic-salts"
       ],
       "mw": 37.83,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1929,6 +2021,7 @@
         "inorganic-salts"
       ],
       "mw": 102.89,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1946,6 +2039,7 @@
         "inorganic-salts"
       ],
       "mw": 58.44,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1963,6 +2057,7 @@
         "inorganic-salts"
       ],
       "mw": 84.01,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1980,6 +2075,7 @@
         "inorganic-salts"
       ],
       "mw": 104.06,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -1997,6 +2093,7 @@
         "inorganic-bases"
       ],
       "mw": 40.0,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2014,6 +2111,7 @@
         "inorganic-salts"
       ],
       "mw": 74.44,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2031,6 +2129,7 @@
         "inorganic-salts"
       ],
       "mw": 142.04,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2048,6 +2147,7 @@
         "carboxylic-acids"
       ],
       "mw": 118.09,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2064,7 +2164,8 @@
       "chemical_classes": [
         "inorganic-acids"
       ],
-      "mw": 98.07,
+      "mw": 98.08,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2081,7 +2182,8 @@
       "chemical_classes": [
         "quaternary-ammonium-salts"
       ],
-      "mw": 322.38,
+      "mw": 322.37,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2099,6 +2201,7 @@
         "ethers"
       ],
       "mw": 72.11,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2116,6 +2219,7 @@
         "ketones"
       ],
       "mw": 384.48,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2132,7 +2236,8 @@
       "chemical_classes": [
         "heterocycles"
       ],
-      "mw": 337.26,
+      "mw": 337.28,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2150,6 +2255,7 @@
         "hydrocarbons"
       ],
       "mw": 92.14,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2167,6 +2273,7 @@
         "alcohols"
       ],
       "mw": 260.34,
+      "mw_override": false,
       "article_number": "CH-0029"
     },
     {
@@ -2184,6 +2291,7 @@
         "amides"
       ],
       "mw": 60.06,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2201,6 +2309,7 @@
         "aldehydes"
       ],
       "mw": 152.15,
+      "mw_override": false,
       "article_number": null
     },
     {
@@ -2218,6 +2327,7 @@
         "hydrocarbons"
       ],
       "mw": 106.17,
+      "mw_override": false,
       "article_number": null
     }
   ],
@@ -2261,5 +2371,5 @@
       "user": "mwolf"
     }
   ],
-  "digest": "6a370fde9026b97818c54f06a3471fb44e1697557c72a18d303534e6db40fb7e"
+  "digest": "3120ca433884ec058d1280fea5028f0e6800be59d812b4a327dfe8ca9529cdce"
 }

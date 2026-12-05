@@ -390,8 +390,9 @@ def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
         Vessel.objects.select_related("batch", "location"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        form.instance._history_user = request.user
-        form.save()
+        if form.has_changed():
+            form.instance._history_user = request.user
+            form.save()
         return saved(request, _("Vessel %(vessel)s saved.")
                      % {"vessel": vessel}, vessel_url(vessel), vessel)
 

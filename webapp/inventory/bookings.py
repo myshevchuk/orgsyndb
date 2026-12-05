@@ -233,11 +233,15 @@ def _vessel_movement(user: Any, vessel: Vessel, kind: str,
                      note: str = "", **fields: Any) -> VesselMovement:
     """Store the movement of KIND of VESSEL dated DAY and return it; a
     movement that takes from a sealed vessel of a bought batch opens it
-    on DAY."""
+    on DAY, attributed to USER. An opening movement requires the lock
+    on VESSEL's row."""
     if kind in _OPENING:
-        Vessel.objects.filter(
+        stored = Vessel.objects.filter(
             pk=vessel.pk, opened_on__isnull=True,
-            batch__source=Source.BOUGHT).update(opened_on=day)
+            batch__source=Source.BOUGHT).first()
+        if stored is not None:
+            stored.opened_on = day
+            _attributed(stored, user).save(update_fields=["opened_on"])
     return VesselMovement.objects.create(
         vessel=vessel, kind=kind, amount=amount, amount_after=after,
         date=day, booked_at=timezone.now(), user=user, note=note, **fields)
