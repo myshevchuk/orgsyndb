@@ -276,8 +276,10 @@ leaves this file then.
   (`Gebinde`) none; by 1.0, not necessarily before the beta. The
   lab's containers carry no labels today, so none are taken over.
   Flasks carry none (owner, 2026-12-05). Barcodes later build on it.
-  Open: the label's form (a short code from a counter, never reused),
-  and pre-printed labels.
+  The owner agreed on 2026-12-05: for 1.0 a vessel stores a label
+  number, unique and never reused, typed or scanned from a roll of
+  pre-printed labels; printing labels from the application comes later
+  with barcodes.
 - **HTTPS behind a reverse proxy.** The application serves the
   intranet; a reverse proxy on another server, set up outside the
   application, will hold the certificate and domain name (owner,
