@@ -35,6 +35,8 @@ procedures in the database.
   the level it will reach, as it does for green, yellow and red levels
   (C8, deferred from `stepwise-delivery-notes`).
   `Artikel bearbeiten` lets the user change the article number.
+  **Formula and molar mass from the structure.** A substance with a
+  structure takes its formula and molar mass from it.
 - **Dialogs behave alike.** Every record opens for editing in a modal
   dialog. **Visual anchors in dialogs.** The dialog keeps its size and
   makes clear which fields stay when others appear or disappear. Field
@@ -54,7 +56,8 @@ procedures in the database.
   dead code and duplicate helpers it identified there are gone.
 - **Procedures in the database, before 1.0.** This is done before the
   beta. The Hugo site, Org export, Emacs package and collection tools go
-  with this change. Their planned cleanups are dropped.
+  with this change. Their planned cleanups are dropped. Forgejo goes
+  with the static site, and `django-oauth-toolkit` with it.
 
 ## 1.0
 
@@ -65,6 +68,8 @@ procedures in the database.
   remains open.
 - **Printing delivery notes.**
 - **A tutorial for the application.**
+- **Container labels.** Every container that carries a label has a
+  short identifier that is never reused.
 - Hazardous-substance data requirements. Establish the applicable
   register obligations and required fields with the responsible people
   at the institution.
@@ -81,10 +86,7 @@ procedures in the database.
 These come after `1.0`; the list is not exhaustive.
 
 - **Stock-taking (Inventur).**
-- Barcodes and labels. They need stable container identifiers that are
-  never reused. `1.0` should already have those identifiers.
-- Removal of `django-oauth-toolkit` in a later major rework. New work
-  stays independent of it.
+- Barcodes and labels, built on the container labels of `1.0`.
 - Raw QC data and QC reports.
 - Detailed substance properties and a way to edit them.
 - Planning new syntheses and products, a research area.

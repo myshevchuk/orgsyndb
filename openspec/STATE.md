@@ -32,7 +32,10 @@ leaves this file then.
   bodies, the reagents-table helper in Emacs, preview in either
   language, procedure history from Git, compounds back into a static
   collection, the GitHub Pages demo, one PDF per sequence, and the
-  layout-fixing site-theme and site-catalogue requirements.
+  layout-fixing site-theme and site-catalogue requirements. The owner
+  decided on 2026-12-05 that Forgejo goes with the static site before
+  1.0; the lab's OpenID Connect provider exists only for Forgejo's
+  sign-in, so `django-oauth-toolkit` goes with it.
 - **One PDF per synthesis sequence.** The sequence page prints on its
   own; a single document joining the sequence page and its steps'
   procedures, in order, would need WeasyPrint to render and merge
@@ -252,6 +255,37 @@ leaves this file then.
   which change. The owner wants one change for every modal dialog
   (2026-12-05), after `stepwise-delivery-notes`. Open: whether the
   dialog keeps its size, and how the switched fields are set apart.
+- **Formula and molar mass from the structure.** Formula, molar mass
+  and SMILES are typed by hand and never checked against the molfile,
+  yet the molar mass converts between mass and amount of substance in
+  bookings and figures, so a wrong value books wrong amounts silently
+  (stack audit F8-1, 2026-12-05). The owner decided on 2026-12-05 that
+  a substance with a structure has its formula and molar mass derived
+  from it and not typed; without a structure they stay typed. Before
+  the beta, with the behaviour fixes. Open: SMILES and an InChIKey
+  derived too, and a duplicate warning (audit F8-2).
+- **Volumes.** Amounts are in mg, g, µmol and mmol only. The owner
+  wants l, ml and µl too (2026-12-05). Open: which records take a
+  volume (vessels, batches, items, consumption), the density or
+  concentration that converts a volume to mass and amount of
+  substance, and when.
+- **Container labels.** Vessels are known by their database id and
+  bought batches by a supplier batch that may repeat; nothing short is
+  printed on a container. The owner leans towards a dedicated label
+  (2026-12-05) and asked what is common practice. Needed by 1.0, since
+  barcodes later build on it. Open: which containers carry one (an
+  item's bought containers are counted, not kept one by one), its
+  form, and labels already on the lab's containers.
+- **HTTPS behind a reverse proxy.** The application serves the
+  intranet; a reverse proxy on another server, set up outside the
+  application, will hold the certificate and domain name (owner,
+  2026-12-05; not settled yet). The application keeps secure cookies,
+  trusted CSRF origins and the forwarded protocol configurable for
+  that (stack audit DEPLOY-1). Before the first production release.
+- **Who else is editing a record.** Two people saving the same record
+  at once is rare, and the last save wins. The owner keeps that order
+  (2026-12-05); a notice that someone else has the record open for
+  editing may come later.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
