@@ -269,13 +269,15 @@ leaves this file then.
   volume (vessels, batches, items, consumption), the density or
   concentration that converts a volume to mass and amount of
   substance, and when.
-- **Container labels.** Vessels are known by their database id and
-  bought batches by a supplier batch that may repeat; nothing short is
-  printed on a container. The owner leans towards a dedicated label
-  (2026-12-05) and asked what is common practice. Needed by 1.0, since
-  barcodes later build on it. Open: which containers carry one (an
-  item's bought containers are counted, not kept one by one), its
-  form, and labels already on the lab's containers.
+- **Container labels.** Vessels are known by their database id; a
+  bought batch's supplier batch may repeat, and nothing short is
+  printed on a container. The owner decided on 2026-12-05 that every
+  vessel gets a label, made or bought alike, and an item's packages
+  (`Gebinde`) none; by 1.0, not necessarily before the beta. The
+  lab's containers carry no labels today, so none are taken over.
+  Barcodes later build on it. Open: the label's form (a short code
+  from a counter, never reused), whether flasks carry one, and
+  pre-printed labels.
 - **HTTPS behind a reverse proxy.** The application serves the
   intranet; a reverse proxy on another server, set up outside the
   application, will hold the certificate and domain name (owner,

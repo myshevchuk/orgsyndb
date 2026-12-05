@@ -68,8 +68,8 @@ procedures in the database.
   remains open.
 - **Printing delivery notes.**
 - **A tutorial for the application.**
-- **Container labels.** Every container that carries a label has a
-  short identifier that is never reused.
+- **Container labels.** Every vessel has a short label that is never
+  reused; an item's packages have none.
 - Hazardous-substance data requirements. Establish the applicable
   register obligations and required fields with the responsible people
   at the institution.
