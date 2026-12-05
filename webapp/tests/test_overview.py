@@ -9,7 +9,7 @@ from django.test import SimpleTestCase
 from . import make_recipient, make_task, page, shell_scripts
 from .collection_support import accept
 from . import navigation_support as ns
-from .inventory_support import historical_line
+from .inventory_support import historical_line, historical_note
 from .overview_support import (FIGURES, OVERVIEW, SEVENTH, SUMMARY,
                                WIDGET_TITLES, WIDGET_TITLES_EN,
                                OverviewCase, figure_values, figures,
@@ -269,10 +269,9 @@ class FigureTests(OverviewCase):
             len(head.find_all("a", href="/lab/inventory/deliveries/")), 1)
 
     def test_historical_notes_count(self) -> None:
-        from inventory.bookings import book_note
         item = self.item("CH-0012", quantity=5)
-        book_note(self.kl, date=date(2026, 2, 1),
-                  lines=[historical_line(item, 7)], historical=True)
+        historical_note(
+            self.kl, date=date(2026, 2, 1), lines=[historical_line(item, 7)])
         self.assertRegex(figure_values(self.get())["Abgegeben 2026"],
                          r"^7(?!\d)")
 

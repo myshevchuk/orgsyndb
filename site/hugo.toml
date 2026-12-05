@@ -68,6 +68,12 @@ weight = 12
 params.paths = ["/lab/planning/", "/lab/tasks/"]
 
 [[menus.main]]
+identifier = "nav_maintenance"
+parent = "nav_lab"
+url = "/lab/maintenance/"
+weight = 13
+
+[[menus.main]]
 identifier = "nav_stock"
 weight = 15
 

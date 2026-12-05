@@ -210,16 +210,14 @@ leaves this file then.
   entered value, and the other way round. Possibly no change to the
   application is needed, and those few notes are best left out. To be
   settled when the old data is entered; no change for now.
-- **A maintenance section for catching up history.** Entering past
-  consumption and historical delivery notes is a one-time job, not a
-  recurring action, yet both are offered in the main views (`Verbrauch
-  nachtragen` among an item's actions, `nachgetragen` on the delivery
-  note form). Wanted: move them into a maintenance section of their
-  own. The owner set the direction on 2026-12-05: historical delivery
-  notes get a dedicated route of their own, collected for now under a
-  separate maintenance section (`Wartung`); similar catch-up actions
-  gather there and are organized once there are several. Open: what
-  else belongs there, and who may use it.
+- **More catch-up actions under `Wartung`.** The maintenance page
+  (`/lab/maintenance/`) holds `Historischer Lieferschein` alone; the
+  owner decided on 2026-12-05 that similar catch-up actions gather
+  there and are organized once there are several. Entering past
+  consumption (`Verbrauch nachtragen`) stays among an item's actions,
+  since it acts on one item and quarter. Open: what else belongs
+  there, whether `Verbrauch nachtragen` should move too, and who may
+  use the page.
 - **Scroll to the record a dialog selects.** After a dialog save, a
   main list selects the new record, such as the vessel `Neues Gefäß`
   opens, but does not scroll it into view when it lies outside the

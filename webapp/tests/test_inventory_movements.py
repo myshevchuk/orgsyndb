@@ -4,13 +4,14 @@ Item movements)."""
 from datetime import date
 from decimal import Decimal
 
-from inventory.bookings import (Refused, book_note, correct, fill, reverse,
+from inventory.bookings import (Refused, correct, fill, reverse,
                                 reverse_historical)
 from inventory.models import DeliveryNote, Item, Movement
 
 from . import make_recipient
-from .inventory_support import (InventoryCase, TODAY, delivery_line, fresh,
-                                historical_line, newest_movement, share,
+from .inventory_support import (TODAY, InventoryCase, book_collected_note,
+                                delivery_line, fresh, historical_line,
+                                historical_note, newest_movement, share,
                                 snapshot)
 
 
@@ -27,9 +28,10 @@ class DeliveryTests(InventoryCase):
         """Scenario: Delivery."""
         item = self.item(quantity=5)
         batch = self.batch("CH-0001", number="KL0412")
-        note = book_note(self.kl, date=TODAY, number="LS-2026-117",
-                         recipient=make_recipient("production", "Produktion"),
-                         lines=[delivery_line(item, 2, batch)])
+        note = book_collected_note(
+            self.kl, date=TODAY, number="LS-2026-117",
+            recipient=make_recipient("production", "Produktion"),
+            lines=[delivery_line(item, 2, batch)])
         self.assertEqual(fresh(item).quantity, 3)
         movement = newest_movement(item)
         self.assertEqual(movement.kind, Movement.Kind.DELIVERY)
@@ -45,9 +47,9 @@ class DeliveryTests(InventoryCase):
     def test_the_note_is_stored_with_its_fields(self) -> None:
         item = self.item()
         prod = make_recipient("production", "Produktion")
-        made = book_note(self.kl, date=date(2026, 10, 15), number="LS-1",
-                         recipient=prod, note="Eilig",
-                         lines=[delivery_line(item, 2)])
+        made = book_collected_note(
+            self.kl, date=date(2026, 10, 15), number="LS-1", recipient=prod,
+            note="Eilig", lines=[delivery_line(item, 2)])
         note = DeliveryNote.objects.get(pk=made.pk)
         self.assertEqual(
             (note.number, note.date, note.recipient, note.note),
@@ -76,7 +78,7 @@ class DeliveryTests(InventoryCase):
         batch = self.batch()
         before = snapshot()
         with self.assertRaises(Refused):
-            self.deliver(item, 6, batch=batch)
+            self.open_delivery(item, 6, batch=batch)
         self.assertEqual(snapshot(), before)
 
     def test_a_count_of_zero_or_less_is_refused(self) -> None:
@@ -85,15 +87,15 @@ class DeliveryTests(InventoryCase):
         before = snapshot()
         for count in (0, -1):
             with self.subTest(count=count), self.assertRaises(Refused):
-                self.deliver(item, count, batch=batch)
+                self.open_delivery(item, count, batch=batch)
         self.assertEqual(snapshot(), before)
 
-    def test_a_note_dated_after_today_is_refused(self) -> None:
+    def test_a_delivery_dated_after_today_is_refused(self) -> None:
         item = self.item()
         batch = self.batch()
         before = snapshot()
         with self.assertRaises(Refused):
-            self.deliver(item, 1, date(2026, 11, 5), batch=batch)
+            self.open_delivery(item, 1, date(2026, 11, 5), batch=batch)
         self.assertEqual(snapshot(), before)
 
     def test_the_quantity_of_a_stale_instance_is_not_trusted(self) -> None:
@@ -102,7 +104,7 @@ class DeliveryTests(InventoryCase):
         item.quantity = 100
         before = snapshot()
         with self.assertRaises(Refused):
-            self.deliver(item, 6, batch=batch)
+            self.open_delivery(item, 6, batch=batch)
         self.assertEqual(snapshot(), before)
         item.quantity = 0
         self.deliver(item, 2, batch=batch)
@@ -117,7 +119,7 @@ class DeliveryTests(InventoryCase):
         self.deliver(first, 4)
         before = snapshot()
         with self.assertRaises(Refused):
-            self.deliver(second, 4)
+            self.open_delivery(second, 4)
         self.assertEqual(snapshot(), before)
         self.assertEqual(fresh(item).quantity, 1)
         self.assertEqual(item.movements.filter(kind="delivery").count(), 1)
@@ -325,8 +327,8 @@ class ReversalTests(InventoryCase):
 
     def test_a_historical_note_has_no_movement_to_reverse(self) -> None:
         item = self.item(quantity=5)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         lines=[historical_line(item, 2)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), lines=[historical_line(item, 2)])
         self.assertEqual(item.movements.count(), 1)
         reverse_historical(self.kl, note, note="falsch")
         self.assertEqual(item.movements.count(), 1)

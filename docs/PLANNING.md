@@ -72,9 +72,9 @@ middle size after sorting the past orders, or the average of the two middle
 sizes. The page also shows the number of orders and the largest order.
 
 You can give this model more history by entering old paper delivery notes
-as **entered later – stock unchanged (nachgetragen – Bestand bleibt
-unverändert)**. These historical notes contribute to demand without
-changing today's stock.
+with **Historical delivery note (Historischer Lieferschein)** on the
+**Maintenance (Wartung)** page under **Lab (Labor)**. These historical
+notes contribute to demand without changing today's stock.
 
 ### When there are too few individual orders
 

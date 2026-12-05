@@ -319,14 +319,13 @@ class _Writer:
                     user, self.items[change.item], year=change.year,
                     quarter=change.quarter, count=change.count)
             case data.BookNote():
-                self.notes[change.number] = bookings.book_note(
+                self.notes[change.number] = bookings.book_historical_note(
                     user, date=change.day,
                     lines=[(self.items[key], self.batches[batch], count)
                            for key, batch, count in change.lines],
                     number=change.number,
                     recipient=(self.recipients[change.recipient]
-                               if change.recipient else None),
-                    historical=True)
+                               if change.recipient else None))
             case data.BookDelivery():
                 bookings.book_open(
                     user, date=day,

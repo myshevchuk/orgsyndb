@@ -361,17 +361,17 @@ class FailureTests(TestCase):
         """A patch that lets the first five delivery notes be booked and
         refuses the sixth."""
         from inventory import bookings
-        real = bookings.book_note
+        real = bookings.book_historical_note
         calls = {"count": 0}
 
-        def book_note(*args, **kwargs):
+        def book_historical_note(*args, **kwargs):
             calls["count"] += 1
             if calls["count"] > 5:
                 raise bookings.Refused("refused by the test")
             return real(*args, **kwargs)
 
-        return mock.patch("inventory.bookings.book_note",
-                          side_effect=book_note)
+        return mock.patch("inventory.bookings.book_historical_note",
+                          side_effect=book_historical_note)
 
     def test_failure_on_an_empty_database(self) -> None:
         """Scenario: Failure changes nothing (empty database)."""
@@ -545,17 +545,18 @@ class ImportedRowsTests(TestCase):
         import_collection(with_extra_procedure())
         before = imported_rows()
         latest = snapshot.build()["import"]
-        real = bookings.book_note
+        real = bookings.book_historical_note
         calls = {"count": 0}
 
-        def book_note(*args, **kwargs):
+        def book_historical_note(*args, **kwargs):
             calls["count"] += 1
             if calls["count"] > 5:
                 raise bookings.Refused("refused by the test")
             return real(*args, **kwargs)
 
         with frozen(noon(DAY)), mock.patch(
-                "inventory.bookings.book_note", side_effect=book_note), \
+                "inventory.bookings.book_historical_note",
+                side_effect=book_historical_note), \
                 self.assertRaises(CommandError):
             run("--replace")
         self.assertEqual(imported_rows(), before)
@@ -608,17 +609,18 @@ class IssuedIdTests(TestCase):
         issue_ids(ISSUED)
         make_token("klehmann")
         before = (issued_keys(), tokens())
-        real = bookings.book_note
+        real = bookings.book_historical_note
         calls = {"count": 0}
 
-        def book_note(*args, **kwargs):
+        def book_historical_note(*args, **kwargs):
             calls["count"] += 1
             if calls["count"] > 5:
                 raise bookings.Refused("refused by the test")
             return real(*args, **kwargs)
 
         with frozen(noon(DAY)), mock.patch(
-                "inventory.bookings.book_note", side_effect=book_note), \
+                "inventory.bookings.book_historical_note",
+                side_effect=book_historical_note), \
                 self.assertRaises(CommandError):
             run("--replace")
         self.assertEqual((issued_keys(), tokens()), before)

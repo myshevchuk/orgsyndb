@@ -24,7 +24,8 @@ from . import PASSWORD, Element, field_value, page, sent_messages
 from .inventory_support import (
     LIST,
     NEW_BATCH,
-    NEW_NOTE,
+    HISTORICAL_NOTE,
+    NEW_OPEN,
     TODAY,
     FormCase,
     InventoryCase,
@@ -679,9 +680,9 @@ class SignedOutTests(InventoryCase):
         origin = "/lab/inventory/end-products/?q=CH&selected=3"
         headers = current(origin)
         for method, done in (
-                ("GET", self.client.get(NEW_NOTE, **headers)),
+                ("GET", self.client.get(HISTORICAL_NOTE, **headers)),
                 ("POST", self.client.post(
-                    NEW_NOTE, note_data((self.target, 1)), **headers))):
+                    HISTORICAL_NOTE, note_data((self.target, 1)), **headers))):
             with self.subTest(method=method):
                 self.assertEqual(self.led_to(done), origin)
         self.assertEqual(snapshot(), before)
@@ -707,7 +708,7 @@ class LinksTests(DialogCase):
             self.assertNotIn("Abfüllen", by_text)
         if numbered:
             wanted["Verbrauch nachtragen"] = item_url(item, "consumption")
-            wanted["Abgabe buchen"] = f"{NEW_NOTE}?item={item.pk}"
+            wanted["Abgabe buchen"] = f"{NEW_OPEN}?item={item.pk}"
         else:
             self.assertNotIn("Abgabe buchen", by_text)
             self.assertNotIn("Verbrauch nachtragen", by_text)
@@ -757,8 +758,7 @@ class LinksTests(DialogCase):
             {a.text() for a in root.find("main").find_all("a")
              if "data-dialog" in a.attrs
              and "year=" not in a.get("href", "")},
-            {*DIALOG_LINKS, "Stornieren", "Neue Charge",
-             "Ohne Lieferschein abgeben"})
+            {*DIALOG_LINKS, "Stornieren", "Neue Charge"})
 
     def test_links_on_the_page_of_an_item_without_a_number(self) -> None:
         bare = self.item(None, "Neuverbindung 9")

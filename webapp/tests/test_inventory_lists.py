@@ -4,19 +4,18 @@ inventory: Item list, Batch list, Vessel list, Delivery list)."""
 from datetime import date, datetime, timezone
 from urllib.parse import parse_qs, quote, urlsplit
 
-from inventory.bookings import book_note, reverse, reverse_historical
+from inventory.bookings import reverse, reverse_historical
 
 from . import (field_value, frozen, make_category, make_place, make_recipient,
                make_substance, make_supplier, page, table)
 from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
-                                OPEN_DELIVERIES, VESSELS,
-                                InventoryCase,
-                                batch_url, delivery_line, has_amount,
-                                has_number, historical_line, item_url,
-                                note_blocks, note_url, num, still_open,
-                                vessel_url)
+                                OPEN_DELIVERIES, VESSELS, InventoryCase,
+                                batch_url, book_collected_note, delivery_line,
+                                has_amount, has_number, historical_line,
+                                historical_note, item_url, note_blocks,
+                                note_url, num, still_open, vessel_url)
 from .journal_support import entry_of, make_notebook
 from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
                                  must_pane, pane_head, pane_widgets,
@@ -962,7 +961,7 @@ class DeliveryListTests(InventoryCase):
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=20)
         batch = self.batch("CH-0012", number="KL12")
-        note = book_note(
+        note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
             recipient=make_recipient("production", "Produktion"),
             lines=[delivery_line(first, 2, batch), delivery_line(second, 7)])
@@ -986,7 +985,7 @@ class DeliveryListTests(InventoryCase):
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=20)
         batch = self.batch("CH-0012", number="KL12")
-        book_note(self.kl, date=date(2026, 10, 15), number="LS-9",
+        book_collected_note(self.kl, date=date(2026, 10, 15), number="LS-9",
                   recipient=make_recipient("production", "Produktion"),
                   lines=[delivery_line(first, 2, batch),
                          delivery_line(second, 7)])
@@ -1016,7 +1015,7 @@ class DeliveryListTests(InventoryCase):
         made = self.batch("CH-0012", number="KL12")
         bought = self.batch("X-1", source="bought", supplier="sigma",
                             supplier_batch="S-77")
-        note = book_note(
+        note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
             recipient=make_recipient("production", "Produktion"),
             lines=[delivery_line(first, 2, made),
@@ -1035,9 +1034,10 @@ class DeliveryListTests(InventoryCase):
         """The note's details: its number titles a head that links to its
         page, and its data and lines are in widgets."""
         item = self.item("CH-0012", name="Zimtsäure", quantity=20)
-        note = book_note(self.kl, date=date(2026, 10, 15), number="LS-9",
-                         recipient=make_recipient("production", "Produktion"),
-                         lines=[delivery_line(item, 2, self.batch("CH-0012"))])
+        note = book_collected_note(
+            self.kl, date=date(2026, 10, 15), number="LS-9",
+            recipient=make_recipient("production", "Produktion"),
+            lines=[delivery_line(item, 2, self.batch("CH-0012"))])
         pane = must_pane(self.listing(f"?selected={note.pk}"))
         head = pane_head(pane)
         self.assertIsNotNone(head, "the pane has no head")
@@ -1055,8 +1055,9 @@ class DeliveryListTests(InventoryCase):
 
     def test_the_details_of_a_historical_note_show_its_lines(self) -> None:
         item = self.item("X-1", name="Anderes", quantity=50)
-        note = book_note(self.kl, date=date(2025, 3, 1), number="H-1",
-                         historical=True, lines=[historical_line(item, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 1), number="H-1",
+            lines=[historical_line(item, 4)])
         root = self.listing(f"?selected={note.pk}")
         self.assertEqual(root.find(id="item-rows").find_all("li"), [])
         text = must_pane(root).text()
@@ -1068,15 +1069,17 @@ class DeliveryListTests(InventoryCase):
     def test_the_marks(self) -> None:
         item = self.item("X-1", quantity=50)
         other = self.item("X-2", quantity=50)
-        book_note(self.kl, date=date(2025, 3, 1), number="H-1",
-                  historical=True, lines=[historical_line(item, 1)])
-        gone = book_note(self.kl, date=date(2025, 3, 2), number="H-2",
-                         historical=True, lines=[historical_line(item, 1)])
+        historical_note(
+            self.kl, date=date(2025, 3, 1), number="H-1",
+            lines=[historical_line(item, 1)])
+        gone = historical_note(
+            self.kl, date=date(2025, 3, 2), number="H-2",
+            lines=[historical_line(item, 1)])
         reverse_historical(self.kl, gone, note="falsch")
         self.deliver(item, 1, date(2026, 10, 1), number="C-1")
-        some = book_note(self.kl, date=date(2026, 10, 3), number="C-3",
-                         lines=[delivery_line(item, 1),
-                                delivery_line(other, 1)])
+        some = book_collected_note(
+            self.kl, date=date(2026, 10, 3), number="C-3",
+            lines=[delivery_line(item, 1), delivery_line(other, 1)])
         reverse(self.kl, item.movements.get(delivery_note=some,
                                             kind="delivery"),
                 note="falsch")
@@ -1096,9 +1099,9 @@ class DeliveryListTests(InventoryCase):
         item = self.item("X-1", quantity=50)
         other = self.item("X-2", quantity=50)
         keep = self.deliver(item, 1, date(2026, 10, 1), number="C-1")
-        note = book_note(self.kl, date=date(2026, 10, 2), number="C-2",
-                         lines=[delivery_line(item, 1),
-                                delivery_line(other, 1)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 10, 2), number="C-2",
+            lines=[delivery_line(item, 1), delivery_line(other, 1)])
         for each in (item, other):
             reverse(self.kl, each.movements.get(delivery_note=note,
                                                 kind="delivery"),
@@ -1121,8 +1124,9 @@ class DeliveryListTests(InventoryCase):
 
     def test_the_item_filter_lists_historical_notes_too(self) -> None:
         item = self.item("X-1", quantity=20)
-        book_note(self.kl, date=date(2025, 3, 1), number="H-1",
-                  historical=True, lines=[historical_line(item, 1)])
+        historical_note(
+            self.kl, date=date(2025, 3, 1), number="H-1",
+            lines=[historical_line(item, 1)])
         self.deliver(item, 1, date(2026, 10, 1), number="LS-1")
         self.assertEqual(self.numbers(f"?item={item.pk}"), ["LS-1", "H-1"])
 
@@ -1275,7 +1279,7 @@ class DeliveryListTests(InventoryCase):
         batch1 = self.batch("CH-0013", number="KL13")
         batch2 = self.batch("CH-0016", number="KL16")
         self.deliver(first, 1, date(2026, 10, 20), number="LS-2026-200")
-        note = book_note(
+        note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-2026-156",
             recipient=make_recipient("production", "Produktion"),
             lines=[delivery_line(first, 2, batch1),

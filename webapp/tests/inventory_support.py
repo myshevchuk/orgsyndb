@@ -24,9 +24,10 @@ DELIVERIES = "/lab/inventory/deliveries/"
 NEW_ARTICLE = "/lab/inventory/end-products/new-article/"
 NEW_ITEM = "/lab/inventory/end-products/new/"
 NEW_NOTE = "/lab/inventory/deliveries/new/"
+HISTORICAL_NOTE = "/lab/inventory/deliveries/historical/"
+MAINTENANCE = "/lab/maintenance/"
 OPEN_DELIVERIES = "/lab/inventory/deliveries/open/"
 NEW_OPEN = "/lab/inventory/deliveries/open/new/"
-COLLECT = "/lab/inventory/deliveries/collect/"
 # The key of the recipient of the open deliveries that the helpers book
 # when a test names none.
 RECIPIENT = "production"
@@ -276,7 +277,7 @@ def batch_for(item: Any, user: Any = None) -> Any:
 def delivery_line(item: Any, count: int, batch: Any = None
                   ) -> tuple[Any, Any, int]:
     """The line of ``count`` containers of ``item`` from ``batch``, for
-    ``book_note``; when BATCH is None, the first batch whose share of
+    an open delivery; when BATCH is None, the first batch whose share of
     the item holds ``count`` containers, else the first batch of the
     item's substance.
 
@@ -468,11 +469,9 @@ class InventoryCase(Refusals, TestCase):
         """Book a current note with one line of ``count`` containers of
         ``batch``, the first batch of the item's substance by default
         (see ``delivery_line``); return the note."""
-        from inventory.bookings import book_note
-        if "recipient" in extra:
-            extra["recipient"] = recipient_record(extra["recipient"])
-        return book_note(user or self.kl, date=day or TODAY,
-                         lines=[delivery_line(item, count, batch)], **extra)
+        return book_collected_note(
+            user or self.kl, date=day or TODAY,
+            lines=[delivery_line(item, count, batch)], **extra)
 
     def open_delivery(self, item: Any, count: int,
                       day: date | None = None, user: Any = None,
@@ -573,10 +572,9 @@ def item_data(**over: str) -> dict[str, str]:
 
 
 def note_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
-    """The delivery-note form with the lines ``(item, count)`` or
+    """The historical delivery note form with the lines ``(item, count)`` or
     ``(item, count, batch)`` in its first rows and the other rows empty.
-    A line without a batch names the batch ``delivery_line`` chooses,
-    after it has moved the containers the line needs into its share."""
+    A line without a batch names the first batch of the item's substance."""
     data = {"number": "LS-001", "date": TODAY.isoformat(), "recipient": "",
             "note": ""}
     for index in range(10):
@@ -584,10 +582,7 @@ def note_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
         data[f"batch_{index}"] = ""
         data[f"count_{index}"] = ""
     for index, (item, count, *chosen) in enumerate(lines):
-        batch = chosen[0] if chosen else None
-        if isinstance(count, int) and count > 0:
-            _, batch, _ = delivery_line(item, count, batch)
-        batch = batch or batch_for(item)
+        batch = (chosen[0] if chosen else None) or batch_for(item)
         data[f"item_{index}"] = str(item.pk)
         data[f"batch_{index}"] = str(batch.pk)
         data[f"count_{index}"] = str(count)
@@ -605,6 +600,23 @@ def recipient_record(recipient: Any = None) -> Any:
             return make_recipient(RECIPIENT, "Produktion")
         return make_recipient(recipient)
     return recipient
+
+
+def book_collected_note(user: Any, *, date: date, lines: Any,
+                        recipient: Any = RECIPIENT, number: str | None = "",
+                        note: str = "") -> Any:
+    """Book open deliveries on the note's date, then collect them."""
+    from inventory.bookings import book_open, collect_note
+    recipient = recipient_record(recipient)
+    deliveries = book_open(user, date=date, lines=lines, recipient=recipient)
+    return collect_note(user, date=date, deliveries=deliveries,
+                        recipient=recipient, number=number, note=note)
+
+
+def historical_note(user: Any, **fields: Any) -> Any:
+    """Record a historical note with the supplied booking fields."""
+    from inventory.bookings import book_historical_note
+    return book_historical_note(user, **fields)
 
 
 def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
@@ -645,13 +657,14 @@ def collect_url(recipient: Any = RECIPIENT) -> str:
     """The address of the collection form of ``recipient``, the key
     encoded in the query."""
     key = recipient.key if hasattr(recipient, "key") else recipient
-    return f"{COLLECT}?{urlencode({'recipient': key})}"
+    return f"{NEW_NOTE}?{urlencode({'recipient': key})}"
 
 
 def collect_links(root: Any) -> list[Any]:
     """The links of ``root`` to a collection form, in page order."""
     return [a for a in root.find_all("a")
-            if urlsplit(a.get("href", "")).path == COLLECT]
+            if urlsplit(a.get("href", "")).path == NEW_NOTE
+            and recipient_of(a) is not None]
 
 
 def recipient_of(link: Any) -> str | None:

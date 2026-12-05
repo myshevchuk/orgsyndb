@@ -21,7 +21,6 @@ from django.db.models import ProtectedError
 from django.test import TestCase, TransactionTestCase
 from django.utils import translation
 
-from inventory.bookings import book_note
 from inventory.models import Batch, Item, Vessel
 from orgsyndb_web import schema_diagram as sd
 from registry import snapshot
@@ -43,16 +42,17 @@ from . import navigation_support as ns
 from .collection_support import accept
 from .demo_support import DAY, lab_records, noon, run, seed_once
 from .inventory_support import (
+    HISTORICAL_NOTE,
     LIST,
     NEW_BATCH,
     NEW_ITEM,
-    NEW_NOTE,
     NEW_OPEN,
     TODAY,
     FormCase,
     InventoryCase,
     batch_data,
     batch_url,
+    book_collected_note,
     delivery_line,
     fresh,
     item_data,
@@ -607,22 +607,28 @@ class FormPickerTests(FormCase):
         dest = Vessel.objects.order_by("pk").last()
         self.assertEqual(dest.location.key, "room-a")
 
-    def test_delivery_forms_and_note_page_show_path(self) -> None:
+    def test_delivery_forms_show_the_path_in_an_item_choice(self) -> None:
         _room, shelf, _box = self.make_tree()
-        production = make_recipient("production", "Production",
-                                    label_de="Produktion")
         item = self.item("CH-0012", place=shelf, quantity=10)
-        for url in (NEW_NOTE, NEW_OPEN):
+        for url in (NEW_OPEN, HISTORICAL_NOTE):
             with self.subTest(url=url):
-                root = page(self.client.get(url))
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
                 labels = [o.text() for o in
                           root.find("select", name="item_0").find_all("option")
                           if o.get("value") == str(item.pk)]
                 self.assertEqual(len(labels), 1)
                 self.assertIn("Raum A \u203a Fach 1", labels[0])
 
-        note = book_note(self.kl, date=TODAY, recipient=production,
-                         number="LS-1", lines=[delivery_line(item, 2)])
+    def test_a_collected_note_shows_an_items_path(self) -> None:
+        _room, shelf, _box = self.make_tree()
+        production = make_recipient("production", "Production",
+                                    label_de="Produktion")
+        item = self.item("CH-0012", place=shelf, quantity=10)
+        note = book_collected_note(
+            self.kl, date=TODAY, recipient=production, number="LS-1",
+            lines=[delivery_line(item, 2)])
         note_root = page(self.client.get(note_url(note)))
         header, rows = table(note_root)
         self.assertIn("Lagerort", header)

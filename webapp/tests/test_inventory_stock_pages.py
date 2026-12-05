@@ -7,12 +7,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from inventory.bookings import (book_note, correct, fill, reverse,
+from inventory.bookings import (correct, fill, reverse,
                                 reverse_historical)
 
 from . import Element, make_batch, make_recipient, page
-from .inventory_support import (InventoryCase, batch_url, count_after,
-                                count_beside, has_number, item_url, ledger,
+from .inventory_support import (InventoryCase, batch_url, book_collected_note,
+                                count_after, count_beside, has_number,
+                                historical_note, item_url, ledger,
                                 movement_url, note_url, set_shares)
 from .main_lists_support import must_pane, row_for
 
@@ -101,8 +102,8 @@ class ItemPageStockTests(StockPageCase):
     def test_a_batch_without_containers_is_not_among_them(self) -> None:
         item = self.item("CH-0012", quantity=0)
         self.filled(item, 3, self.a)
-        book_note(self.kl, date=date(2026, 11, 1),
-                  lines=[(item, self.a, 3)])
+        book_collected_note(
+            self.kl, date=date(2026, 11, 1), lines=[(item, self.a, 3)])
         root = self.show(item_url(item))
         skip = self.in_ledger(root)
         self.assertEqual(
@@ -120,8 +121,9 @@ class ItemPageStockTests(StockPageCase):
     def test_the_ledger_shows_the_batch_of_each_movement(self) -> None:
         item = self.item("CH-0012", quantity=5)
         self.filled(item, 1, self.a)
-        book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                  lines=[(item, self.a, 3)])
+        book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            lines=[(item, self.a, 3)])
         correct(self.kl, item, count=1, note="gezählt")
         rows = dict(ledger(self.show(item_url(item))))
         self.assertIn("unbekannt", rows["opening"].text())
@@ -135,25 +137,26 @@ class ItemPageStockTests(StockPageCase):
     def test_an_assignment_is_a_row_of_its_own(self) -> None:
         item = self.item("CH-0012", quantity=5)
         self.filled(item, 1, self.a)
-        book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                  recipient=make_recipient("production", "Produktion"),
-                  lines=[(item, self.a, 3)])
+        book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            recipient=make_recipient("production", "Produktion"),
+            lines=[(item, self.a, 3)])
         rows = ledger(self.show(item_url(item)))
         self.assertEqual([kind for kind, _ in rows],
                          ["delivery", "assignment", "filling", "opening"])
         delivery, assignment = rows[0][1], rows[1][1]
-        for row in (delivery, assignment):
-            with self.subTest(row=row.text()):
-                self.assertIn("LS-1", row.text())
-                self.assertIn("Produktion", row.text())
+        self.assertIn("LS-1", delivery.text())
+        self.assertIn("Produktion", delivery.text())
+        self.assertIn(self.a.number, assignment.text())
+        self.assertNotIn("LS-1", assignment.text())
         self.assertTrue(has_number(assignment.text(), "2"))
         self.assertTrue(has_number(assignment.text(), "6"))
         self.assertTrue(has_number(delivery.text(), "3"))
 
     def test_an_assignment_is_not_offered_for_reversal(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        book_note(self.kl, date=date(2026, 11, 2),
-                  lines=[(item, self.a, 3)])
+        book_collected_note(
+            self.kl, date=date(2026, 11, 2), lines=[(item, self.a, 3)])
         delivery, assignment = item.movements.order_by("-pk")[:2]
         self.client.force_login(self.kl)
         root = self.show(item_url(item))
@@ -165,8 +168,8 @@ class ItemPageStockTests(StockPageCase):
     def test_a_reversed_delivery_is_marked_and_its_assignment_is_not(
             self) -> None:
         item = self.item("CH-0012", quantity=5)
-        book_note(self.kl, date=date(2026, 11, 2),
-                  lines=[(item, self.a, 3)])
+        book_collected_note(
+            self.kl, date=date(2026, 11, 2), lines=[(item, self.a, 3)])
         reverse(self.kl, item.movements.get(kind="delivery"),
                 note="falsch gebucht")
         rows = ledger(self.show(item_url(item)))
@@ -180,8 +183,8 @@ class ItemPageStockTests(StockPageCase):
 
     def test_the_containers_follow_a_reversed_delivery(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        book_note(self.kl, date=date(2026, 11, 2),
-                  lines=[(item, self.a, 3)])
+        book_collected_note(
+            self.kl, date=date(2026, 11, 2), lines=[(item, self.a, 3)])
         reverse(self.kl, item.movements.get(kind="delivery"), note="falsch")
         root = self.show(item_url(item))
         self.assertEqual(self.share_shown(root, "KL0412", ["unbekannt"]), 3)
@@ -210,8 +213,9 @@ class NotePageStockTests(StockPageCase):
     def test_the_lines_name_their_batch(self) -> None:
         """Scenario: Lines name their batch."""
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2026, 11, 2),
-                         number="LS-2026-117", lines=[(item, self.a, 2)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-2026-117",
+            lines=[(item, self.a, 2)])
         link = self.show(note_url(note)).find("a", href=batch_url(self.a))
         self.assertIsNotNone(link)
         self.assertEqual(link.text(), "KL0412")
@@ -225,8 +229,9 @@ class NotePageStockTests(StockPageCase):
         bought = make_batch(self.kl, "CH-0012", source="bought",
                             supplier="sigma", supplier_batch="MK99")
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                         lines=[(item, bought, 2)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            lines=[(item, bought, 2)])
         link = self.show(note_url(note)).find("a", href=batch_url(bought))
         self.assertEqual(link.text(), "MK99")
         self.assertNotIn("MK99", self.row_of(note))
@@ -237,8 +242,9 @@ class NotePageStockTests(StockPageCase):
     def test_the_lines_of_one_item_show_each_batch(self) -> None:
         item = self.item("CH-0012", quantity=0)
         set_shares(item, (self.a, 2), (self.b, 3))
-        note = book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                         lines=[(item, self.a, 2), (item, self.b, 3)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            lines=[(item, self.a, 2), (item, self.b, 3)])
         first, second = self.lines_of(self.show(note_url(note)), self.a,
                                       self.b)
         self.assertIsNot(first, second)
@@ -254,8 +260,9 @@ class NotePageStockTests(StockPageCase):
 
     def test_the_lines_of_a_historical_note_name_their_batch(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         number="ALT-1", lines=[(item, self.a, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            lines=[(item, self.a, 4)])
         root = self.show(note_url(note))
         self.assertIsNotNone(root.find("a", href=batch_url(self.a)))
         self.assertIn("nachgetragen", root.text())
@@ -266,8 +273,8 @@ class NotePageStockTests(StockPageCase):
 
     def test_a_line_shows_its_delivery_not_its_assignment(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2026, 11, 2),
-                         lines=[(item, self.a, 3)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), lines=[(item, self.a, 3)])
         (row,) = self.lines_of(self.show(note_url(note)), self.a)
         self.assertIn("Abgabe", row.text())
         self.assertNotIn("Zuordnung", row.text())
@@ -277,8 +284,9 @@ class NotePageStockTests(StockPageCase):
         """Scenario: One of two batch lines reversed."""
         item = self.item("CH-0012", quantity=0)
         set_shares(item, (self.a, 2), (self.b, 3))
-        note = book_note(self.kl, date=date(2026, 8, 12), number="LS-1",
-                         lines=[(item, self.a, 2), (item, self.b, 3)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 8, 12), number="LS-1",
+            lines=[(item, self.a, 2), (item, self.b, 3)])
         reverse(self.kl, item.movements.get(kind="delivery", batch=self.a),
                 note="falsch gebucht")
         self.assertEqual(self.consumption(item).quarters[(2026, 3)], 3)
@@ -291,16 +299,18 @@ class NotePageStockTests(StockPageCase):
 
     def test_a_note_with_an_assignment_is_not_reversed(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                         lines=[(item, self.a, 3)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            lines=[(item, self.a, 3)])
         self.assertNotIn("storniert", self.show(note_url(note)).text())
         self.assertNotIn("storniert", self.row_of(note))
 
     def test_a_note_whose_deliveries_are_reversed_is_reversed(self) -> None:
         first = self.item("CH-0012", quantity=5)
         second = self.item("CH-0012", size="50", quantity=5)
-        note = book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                         lines=[(first, self.a, 2), (second, self.a, 1)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            lines=[(first, self.a, 2), (second, self.a, 1)])
         for each in (first, second):
             reverse(self.kl, each.movements.get(kind="delivery"),
                     note="falsch")
@@ -314,16 +324,17 @@ class NotePageStockTests(StockPageCase):
             self) -> None:
         first = self.item("CH-0012", quantity=5)
         second = self.item("CH-0012", size="50", quantity=5)
-        note = book_note(self.kl, date=date(2026, 11, 2), number="LS-1",
-                         lines=[(first, self.a, 2), (second, self.a, 1)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 11, 2), number="LS-1",
+            lines=[(first, self.a, 2), (second, self.a, 1)])
         reverse(self.kl, first.movements.get(kind="delivery"), note="falsch")
         self.assertIn("teilweise storniert", self.row_of(note))
 
     def test_a_reversed_historical_note_marks_its_lines(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         number="ALT-1",
-                         lines=[(item, self.a, 4), (item, self.b, 1)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            lines=[(item, self.a, 4), (item, self.b, 1)])
         reverse_historical(self.kl, note, note="doppelt erfasst")
         self.assertIn("storniert", self.row_of(note))
         self.assertIn("storniert", self.show(note_url(note)).text())
@@ -467,14 +478,14 @@ class BatchPageStockTests(StockPageCase):
         item = self.item("CH-0012", size="10", unit="umol", quantity=0)
         vessel = self.vessel("CH-0012", "g", "2", batch=self.a)
         fill(self.kl, item, count=5, vessel=vessel, amount=Decimal("1"))
-        note = book_note(self.kl, date=date(2026, 10, 15),
-                         number="LS-2026-117",
-                         recipient=make_recipient("production", "Produktion"),
-                         lines=[(item, self.a, 2)])
-        old = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                        number="ALT-1",
-                        recipient=make_recipient("labor", "Labor"),
-                        lines=[(item, self.a, 1)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 10, 15), number="LS-2026-117",
+            recipient=make_recipient("production", "Produktion"),
+            lines=[(item, self.a, 2)])
+        old = historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            recipient=make_recipient("labor", "Labor"),
+            lines=[(item, self.a, 1)])
         root = self.show(batch_url(self.a))
         delivered = next(a for a in root.find_all("a")
                          if a.get("href") == note_url(note)).closest("tr")
@@ -498,16 +509,20 @@ class BatchPageStockTests(StockPageCase):
     def test_the_lines_come_newest_first_with_their_marks(self) -> None:
         item = self.item("CH-0012", quantity=0)
         set_shares(item, (self.a, 9))
-        gone = book_note(self.kl, date=date(2025, 3, 2), historical=True,
-                         number="H-2", lines=[(item, self.a, 1)])
+        gone = historical_note(
+            self.kl, date=date(2025, 3, 2), number="H-2",
+            lines=[(item, self.a, 1)])
         reverse_historical(self.kl, gone, note="falsch")
-        kept = book_note(self.kl, date=date(2026, 3, 1), historical=True,
-                         number="H-1", lines=[(item, self.a, 1)])
-        undone = book_note(self.kl, date=date(2026, 10, 1), number="C-1",
-                           lines=[(item, self.a, 1)])
+        kept = historical_note(
+            self.kl, date=date(2026, 3, 1), number="H-1",
+            lines=[(item, self.a, 1)])
+        undone = book_collected_note(
+            self.kl, date=date(2026, 10, 1), number="C-1",
+            lines=[(item, self.a, 1)])
         reverse(self.kl, item.movements.get(kind="delivery"), note="falsch")
-        newest = book_note(self.kl, date=date(2026, 10, 15), number="C-2",
-                           lines=[(item, self.a, 1)])
+        newest = book_collected_note(
+            self.kl, date=date(2026, 10, 15), number="C-2",
+            lines=[(item, self.a, 1)])
         root = self.show(batch_url(self.a))
         wanted = [newest, undone, kept, gone]
         order = [a.get("href") for a in root.find_all("a")
@@ -525,8 +540,9 @@ class BatchPageStockTests(StockPageCase):
 
     def test_a_line_of_a_historical_note_is_listed(self) -> None:
         item = self.item("CH-0012", quantity=5)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         number="ALT-1", lines=[(item, self.a, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            lines=[(item, self.a, 4)])
         root = self.show(batch_url(self.a))
         self.assertIsNotNone(root.find("a", href=note_url(note)))
 

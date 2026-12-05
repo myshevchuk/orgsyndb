@@ -1,5 +1,5 @@
 """Tests of delivery rows on demand, stock-after previews, and save-and-add-
-another on the new delivery note and open-delivery forms
+another on the historical delivery note and open-delivery forms
 (end-product-inventory: Delivery rows, Inventory forms, Open deliveries;
 web-app: Form dialogs).
 """
@@ -23,7 +23,7 @@ from . import (
 from .inventory_support import (
     LEVELS,
     NEW_BATCH,
-    NEW_NOTE,
+    HISTORICAL_NOTE,
     NEW_OPEN,
     TODAY,
     FormCase,
@@ -38,7 +38,7 @@ from .test_form_dialogs import HTMX, errors_at
 from .test_inventory_forms import assert_suggested_number
 
 ROW_FIELD = re.compile(r"^(?:item|batch|count)_(\d+)$")
-FORMS = (NEW_NOTE, NEW_OPEN)
+FORMS = (NEW_OPEN, HISTORICAL_NOTE)
 
 
 def page_form(root: Element) -> Element | None:
@@ -113,7 +113,7 @@ def has_level(cell: Element, level: str) -> bool:
 
 
 def head_data(url: str, **over: str) -> dict[str, str]:
-    """Head fields for ``url`` (``NEW_NOTE`` or ``NEW_OPEN``)."""
+    """Head fields for ``url`` (``HISTORICAL_NOTE`` or ``NEW_OPEN``)."""
     if url == NEW_OPEN:
         make_recipient("production", "Produktion")
         data = {"date": TODAY.isoformat(), "recipient": "production",
@@ -299,7 +299,7 @@ class RowMarkupAndStartTests(FormCase):
                     2: (second, batch2, 2),
                 }))
                 self.assertEqual(done.status_code, 302)
-                if url == NEW_NOTE:
+                if url == HISTORICAL_NOTE:
                     self.assertEqual(DeliveryNote.objects.count(),
                                      before_notes + 1)
                     note = DeliveryNote.objects.order_by("-pk").first()
@@ -312,10 +312,12 @@ class RowMarkupAndStartTests(FormCase):
             with self.subTest(url=url, case="refused"):
                 before = snapshot()
                 held = stock_snapshot()
+                count = -1 if url == HISTORICAL_NOTE else 4
+                head = {"number": "LS-002"} if url == HISTORICAL_NOTE else {}
                 done = self.client.post(url, sparse_rows(url, {
                     0: (first, batch1, 1),
-                    2: (second, batch2, 4),
-                }, **({"number": "LS-002"} if url == NEW_NOTE else {})))
+                    2: (second, batch2, count),
+                }, **head))
                 self.refused(done, "count_2")
                 root = page(done)
                 self.assertEqual(row_indices(root), [0, 2])
@@ -465,34 +467,33 @@ class StockPreviewTests(FormCase):
         self.assertIn("Noch nicht gebucht", root.text())
 
     def test_stock_after_each_row_preview(self) -> None:
-        """Scenario: Stock after each row (on both forms)."""
-        for url in FORMS:
-            with self.subTest(url=url):
-                before = snapshot()
-                held = stock_snapshot()
-                done = self.client.post(url, sparse_rows(
-                    url, self.four_rows(), preview="1", date=""))
-                self.assertEqual(done.status_code, 200)
-                root = page(done)
-                self.assertIsNone(root.find("form"))
-                self.assertEqual(
-                    root.find_all(("input", "select", "textarea")), [])
-                self.assertIsNone(root.find(cls="lab-error-summary"))
-                self.assertEqual(root.find_all("ul", cls="errorlist"), [])
-                self.assert_four_row_cells(root)
-                self.assertEqual(snapshot(), before)
-                self.assertEqual(stock_snapshot(), held)
+        """Scenario: Stock after each row."""
+        before = snapshot()
+        held = stock_snapshot()
+        done = self.client.post(NEW_OPEN, sparse_rows(
+            NEW_OPEN, self.four_rows(), preview="1", date=""))
+        self.assertEqual(done.status_code, 200)
+        root = page(done)
+        self.assertIsNone(root.find("form"))
+        self.assertEqual(
+            root.find_all(("input", "select", "textarea")), [])
+        self.assertIsNone(root.find(cls="lab-error-summary"))
+        self.assertEqual(root.find_all("ul", cls="errorlist"), [])
+        self.assert_four_row_cells(root)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(stock_snapshot(), held)
 
     def test_historical_note_leaves_the_stock(self) -> None:
         """Scenario: A historical note leaves the stock."""
         set_shares(self.stocked, (self.kl0412, 6))
         before = snapshot()
         held = stock_snapshot()
-        done = self.client.post(NEW_NOTE, sparse_rows(
-            NEW_NOTE, {0: (self.stocked, self.kl0412, 2)},
-            preview="1", historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, sparse_rows(
+            HISTORICAL_NOTE, {0: (self.stocked, self.kl0412, 2)},
+            preview="1"))
         self.assertEqual(done.status_code, 200)
         root = page(done)
+        self.assertIsNone(root.find("form"))
         cell0 = stock_cell(root, 0)
         self.assertIsNotNone(cell0)
         self.assertTrue(has_number(cell0.text(), "6"))
@@ -518,31 +519,30 @@ class StockPreviewTests(FormCase):
             (3, "zu wenig", "davon 1 unbekannt"),
             (4, "1 → 0", None),
         )
-        for url in FORMS:
-            done = self.client.post(
-                url, sparse_rows(url, rows, preview="1"))
-            self.assertEqual(done.status_code, 200)
-            root = page(done)
-            for index, stock, expected in cases:
-                with self.subTest(url=url, row=index):
-                    cell = stock_cell(root, index)
-                    self.assertIsNotNone(cell)
-                    if stock is None:
-                        self.assertNotIn("→", cell.text())
-                    else:
-                        self.assertIn(stock, cell.text())
-                    hint = cell.find(cls="note-line-unknown")
-                    if expected is None:
-                        self.assertIsNone(hint)
-                        self.assertNotIn("unbekannt", cell.text())
-                    else:
-                        self.assertIsNotNone(hint)
-                        self.assertEqual(hint.text(), expected)
+        done = self.client.post(
+            NEW_OPEN, sparse_rows(NEW_OPEN, rows, preview="1"))
+        self.assertEqual(done.status_code, 200)
+        root = page(done)
+        for index, stock, expected in cases:
+            with self.subTest(row=index):
+                cell = stock_cell(root, index)
+                self.assertIsNotNone(cell)
+                if stock is None:
+                    self.assertNotIn("→", cell.text())
+                else:
+                    self.assertIn(stock, cell.text())
+                hint = cell.find(cls="note-line-unknown")
+                if expected is None:
+                    self.assertIsNone(hint)
+                    self.assertNotIn("unbekannt", cell.text())
+                else:
+                    self.assertIsNotNone(hint)
+                    self.assertEqual(hint.text(), expected)
 
     def test_historical_preview_shows_the_current_unknown_share(self) -> None:
-        done = self.client.post(NEW_NOTE, sparse_rows(
-            NEW_NOTE, {0: (self.stocked, self.kl0412, 6)},
-            preview="1", historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, sparse_rows(
+            HISTORICAL_NOTE, {0: (self.stocked, self.kl0412, 6)},
+            preview="1"))
         self.assertEqual(done.status_code, 200)
         cell = stock_cell(page(done), 0)
         self.assertIsNotNone(cell)
@@ -565,7 +565,9 @@ class StockPreviewTests(FormCase):
                 cell0 = stock_cell(root, 0)
                 cell1 = stock_cell(root, 1)
                 self.assertIsNotNone(cell0)
-                self.assertIn("6 → 4", cell0.text())
+                expected = "6 → 4" if url == NEW_OPEN else "6"
+                self.assertTrue(cell0.text().startswith(expected))
+                self.assertEqual("→" in cell0.text(), url == NEW_OPEN)
                 self.assertIsNotNone(cell1)
                 self.assertEqual(cell1.text(), "")
                 self.assertEqual(
@@ -574,12 +576,10 @@ class StockPreviewTests(FormCase):
 
     def test_full_form_shows_stock_sum_and_unbooked_notice(self) -> None:
         """A refused booking still shows the stock preview and row sum."""
-        for url in FORMS:
-            with self.subTest(url=url):
-                done = self.client.post(url, sparse_rows(
-                    url, self.four_rows(), date="2099-01-01"))
-                self.refused(done, "date")
-                self.assert_four_row_cells(page(done))
+        done = self.client.post(NEW_OPEN, sparse_rows(
+            NEW_OPEN, self.four_rows(), date="2099-01-01"))
+        self.refused(done, "date")
+        self.assert_four_row_cells(page(done))
 
 
 class SaveAndAddAnotherTests(FormCase):
@@ -596,19 +596,19 @@ class SaveAndAddAnotherTests(FormCase):
     def test_save_and_add_another_as_a_page(self) -> None:
         """Scenario: Save and add another as a page (both forms)."""
         note_post = self.client.post(
-            f"{NEW_NOTE}?item={self.other.pk}",
-            sparse_rows(NEW_NOTE, {0: (self.stocked, self.batch_a, 2)},
+            f"{HISTORICAL_NOTE}?item={self.other.pk}",
+            sparse_rows(HISTORICAL_NOTE, {0: (self.stocked, self.batch_a, 2)},
                         number="LS-001", again="1"))
-        self.assertRedirects(note_post, NEW_NOTE,
+        self.assertRedirects(note_post, HISTORICAL_NOTE,
                              fetch_redirect_response=False)
         note = DeliveryNote.objects.get(number="LS-001")
-        self.assertEqual(fresh(self.stocked).quantity, 8)
+        self.assertTrue(note.historical)
+        self.assertEqual(fresh(self.stocked).quantity, 10)
         self.assertMessageNames(note_post, "LS-001")
-        note_again = page(self.client.get(NEW_NOTE))
+        note_again = page(self.client.get(HISTORICAL_NOTE))
         self.assertEqual(row_indices(note_again), [0])
         self.assertEqual(field_value(note_again, "item_0"), "")
         self.assertEqual(field_value(note_again, "date"), TODAY.isoformat())
-        self.assertEqual(field_value(note_again, "historical"), "")
         assert_suggested_number(self, note_again, "LS-002")
         self.assertEqual(note.lines.count(), 1)
 
@@ -618,8 +618,9 @@ class SaveAndAddAnotherTests(FormCase):
                         again="1"))
         self.assertRedirects(open_post, NEW_OPEN,
                              fetch_redirect_response=False)
-        self.assertEqual(fresh(self.stocked).quantity, 5)
+        self.assertEqual(fresh(self.stocked).quantity, 7)
         self.assertEqual(len(still_open()), 1)
+        self.assertEqual(fresh(self.stocked).quantity, 7)
         self.assertMessageNames(open_post, "1")
         open_again = page(self.client.get(NEW_OPEN))
         self.assertEqual(row_indices(open_again), [0])
@@ -631,13 +632,16 @@ class SaveAndAddAnotherTests(FormCase):
         """Scenario: Save and add another in a dialog & Scenario: Saved
         and started again in a dialog (server contract)."""
         note_post = self.client.post(
-            f"{NEW_NOTE}?item={self.other.pk}",
-            sparse_rows(NEW_NOTE, {0: (self.stocked, self.batch_a, 2)},
-                        number="LS-001", note="Eilig", historical="on",
+            f"{HISTORICAL_NOTE}?item={self.other.pk}",
+            sparse_rows(HISTORICAL_NOTE, {0: (self.stocked, self.batch_a, 2)},
+                        number="LS-001", date="2025-03-12", note="Eilig",
                         again="1"),
             **HTMX)
         self.assertEqual(note_post.status_code, 200)
         note = DeliveryNote.objects.get(number="LS-001")
+        self.assertTrue(note.historical)
+        self.assertEqual(note.date, date(2025, 3, 12))
+        self.assertEqual(fresh(self.stocked).quantity, 10)
         self.assertMessageNames(note_post, "LS-001")
         self.assertIn("HX-Trigger", note_post)
         note_detail = json.loads(note_post["HX-Trigger"]).get("lab-saved")
@@ -658,7 +662,6 @@ class SaveAndAddAnotherTests(FormCase):
         assert_suggested_number(self, note_root, "LS-002")
         self.assertEqual(field_value(note_root, "recipient"), "")
         self.assertEqual(field_value(note_root, "note"), "")
-        self.assertEqual(field_value(note_root, "historical"), "")
         self.assertEqual(field_value(note_root, "date"), TODAY.isoformat())
         self.assertIsNone(note_root.find(cls="lab-error-summary"))
 
@@ -669,6 +672,7 @@ class SaveAndAddAnotherTests(FormCase):
             **HTMX)
         self.assertEqual(open_post.status_code, 200)
         self.assertEqual(len(still_open()), 1)
+        self.assertEqual(fresh(self.stocked).quantity, 7)
         self.assertMessageNames(open_post, "1")
         self.assertIn("HX-Trigger", open_post)
         open_detail = json.loads(open_post["HX-Trigger"]).get("lab-saved")
@@ -689,6 +693,7 @@ class SaveAndAddAnotherTests(FormCase):
 
     def test_save_and_add_another_refused(self) -> None:
         """Scenario: Save and add another refused (both forms)."""
+        self.enter(self.stocked, TODAY.year, 4, 6)
         for url in FORMS:
             with self.subTest(url=url):
                 before = snapshot()

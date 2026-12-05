@@ -19,7 +19,7 @@ from django.db.models import ProtectedError
 from django.test import TestCase, TransactionTestCase
 from django.utils import translation, timezone
 
-from inventory.bookings import book_note, book_open
+from inventory.bookings import book_open
 from inventory.models import Batch, DeliveryNote, Movement
 from orgsyndb_web import schema_diagram as sd
 from registry import snapshot
@@ -31,12 +31,12 @@ from . import (field_value, frozen, make_batch, make_recipient,
 from . import navigation_support as ns
 from .collection_support import accept
 from .demo_support import DAY, lab_records, noon, run, seed_once
-from .inventory_support import (BATCHES, DELIVERIES, NEW_BATCH, NEW_NOTE,
-                                NEW_OPEN, OPEN_DELIVERIES, TODAY, VESSELS,
-                                FormCase, InventoryCase, batch_data,
-                                batch_url, collect_links, delivery_line,
-                                fresh, note_data, note_url, open_data,
-                                recipient_of)
+from .inventory_support import (BATCHES, DELIVERIES, HISTORICAL_NOTE,
+                                NEW_BATCH, NEW_OPEN, OPEN_DELIVERIES, TODAY,
+                                VESSELS, FormCase, InventoryCase, batch_data,
+                                batch_url, book_collected_note, collect_links,
+                                delivery_line, fresh, historical_note,
+                                note_data, note_url, open_data, recipient_of)
 from .overview_support import OverviewCase
 from .registry_support import REGISTRY, term_url
 from .test_inventory_categories import CHEMICALS, row_map
@@ -198,8 +198,9 @@ class ModelTests(TestCase):
         note_rec = make_recipient("note-rec", "Note recipient")
         move_rec = make_recipient("move-rec", "Move recipient")
         unused_rec = make_recipient("unused-rec", "Unused")
-        note = book_note(kl, date=TODAY, recipient=note_rec,
-                         lines=[delivery_line(item, 1)])
+        note = book_collected_note(
+            kl, date=TODAY, recipient=note_rec,
+            lines=[delivery_line(item, 1)])
         (movement,) = book_open(
             kl, date=TODAY, recipient=move_rec,
             lines=[(item, batch, 1)])
@@ -267,7 +268,6 @@ class RegistryPageAndFormTests(FormCase):
         item = self.item("CH-0012", quantity=10)
         self.deliver(item, 1, recipient=weber, number="LS-1")
         collected = self.open_delivery(item, 1, recipient=weber)
-        self.open_delivery(item, 1, recipient=weber)
 
         self.client.logout()
         root = page(self.client.get(term_url(RECIPIENTS)))
@@ -556,10 +556,13 @@ class FormChoiceTests(FormCase):
         item = self.item("CH-0012", quantity=5)
         note = self.deliver(item, 1, number="LS-1", recipient=weber)
 
-        for url, chosen in ((NEW_NOTE, ""), (note_url(note, "edit"), "weber")):
+        for url, chosen in ((HISTORICAL_NOTE, ""),
+                            (note_url(note, "edit"), "weber")):
             with self.subTest(url=url):
                 accept(language="de")
-                root = page(self.client.get(url))
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
                 select = root.find("select", name="recipient")
                 self.assertIsNotNone(select)
                 self.assertIn("searchable-choice",
@@ -579,7 +582,8 @@ class FormChoiceTests(FormCase):
 
         accept(language="de")
         self.refused(self.client.post(
-            NEW_NOTE, note_data((item, 1), recipient="no-such-recipient")),
+            HISTORICAL_NOTE,
+            note_data((item, 1), recipient="no-such-recipient")),
             "recipient")
         self.assertEqual(DeliveryNote.objects.count(), 1)
         self.refused(self.client.post(note_url(note, "edit"), {
@@ -742,9 +746,11 @@ class OpenDeliveryAndCollectionTests(FormCase):
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
             ["dash", "lab-2", "lab-10"])
+        historical = self.client.get(HISTORICAL_NOTE)
+        self.assertEqual(historical.status_code, 200)
         self.assertEqual(
             [value for value, _ in
-             _select_options(page(self.client.get(NEW_NOTE)), "recipient")],
+             _select_options(page(historical), "recipient")],
             ["", "dash", "lab-2", "lab-10"])
 
 
@@ -879,7 +885,10 @@ class ListAndHistoryDisplayTests(FormCase):
         prod = make_recipient("production", "Production",
                               label_de="Produktion")
         item = self.item("CH-0012", quantity=5)
-        note = self.deliver(item, 1, recipient=weber, number="LS-001")
+        note = self.deliver(item, 1, recipient=prod, number="LS-001")
+        first_edit = self.client.post(note_url(note, "edit"), {
+            "number": "LS-001", "recipient": "weber", "note": ""})
+        self.assertEqual(first_edit.status_code, 302)
         self.client.post(note_url(note, "edit"), {
             "number": "LS-001", "recipient": "production", "note": ""})
         weber.label_de = "AK Weber (alt)"
@@ -962,9 +971,8 @@ class OverviewAndPlanningTests(OverviewCase):
         item = self.item("NV-1", "NV-1", "1", "mg", 50)
         batch = self.batch("NV-1", number="B1")
         Recipient = _recipient_model()
-        note = book_note(
-            self.kl, date=date(2026, 8, 2), historical=True,
-            lines=[(item, batch, 1)])
+        note = historical_note(
+            self.kl, date=date(2026, 8, 2), lines=[(item, batch, 1)])
         twin_recipient = Recipient.objects.create(
             pk=note.pk, key="same-id", label="Same ID")
         self.open_delivery(item, 1, date(2026, 8, 2), batch=batch,

@@ -12,7 +12,8 @@ from typing import Any
 from urllib.parse import quote
 
 from . import Element, make_task, parse
-from .inventory_support import TODAY, InventoryCase, historical_line
+from .inventory_support import (TODAY, InventoryCase, historical_line,
+                                historical_note)
 from .widget_support import (body_rows, cells_of, grid, kv, kv_rows,
                              title_of, widgets)
 
@@ -365,10 +366,9 @@ class PlanningCase(InventoryCase):
     def orders(self, item: Any, *orders: tuple[date, int]) -> None:
         """Give ``item`` the orders ``(date, count)``, each a historical
         note, which leaves its quantity as it is."""
-        from inventory.bookings import book_note
         for day, count in orders:
-            book_note(self.kl, date=day, lines=[historical_line(item, count)],
-                      historical=True)
+            historical_note(
+                self.kl, date=day, lines=[historical_line(item, count)])
 
     def parameters(self, **over: Any) -> Any:
         from planning.models import Parameters

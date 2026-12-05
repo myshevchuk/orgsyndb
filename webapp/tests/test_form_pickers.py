@@ -20,8 +20,9 @@ from . import (Element, context_form, edit_data, field_value, make_article,
                make_substance, make_task, make_vessel, page, task_form_data,
                task_url)
 from .collection_support import accept
-from .inventory_support import (LIST, NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_NOTE,
-                                NEW_OPEN, OPEN_DELIVERIES, TODAY, FormCase, batch_data,
+from .inventory_support import (HISTORICAL_NOTE, LIST, NEW_ARTICLE,
+                                NEW_BATCH, NEW_ITEM, NEW_OPEN,
+                                OPEN_DELIVERIES, TODAY, FormCase, batch_data,
                                 batch_url, fresh, item_data, item_url,
                                 note_data, shares, snapshot, vessel_url)
 from .journal_support import NEW_NOTEBOOK, make_notebook, notebook_url
@@ -126,7 +127,7 @@ class SearchableChoiceMarkupTests(FormCase):
             task_url(self.task, "edit"),
             NEW_SUBSTANCE,
             substance_url(self.cinnamic.key, "edit"),
-            NEW_NOTE,
+            HISTORICAL_NOTE,
             NEW_OPEN,
         ]
         for url in urls:
@@ -191,7 +192,7 @@ class SearchableChoiceMarkupTests(FormCase):
                         self.assert_marked(root, name, True)
                     for name in native:
                         self.assert_marked(root, name, False)
-        for url in (NEW_NOTE, NEW_OPEN):
+        for url in (HISTORICAL_NOTE, NEW_OPEN):
             for headers in ({}, HTMX):
                 with self.subTest(url=url, dialog=bool(headers)):
                     root = page(self.client.get(url, **headers))
@@ -207,7 +208,7 @@ class SearchableChoiceMarkupTests(FormCase):
         box = make_place("box-7", "Box 7", shelf)
         item = self.item("CH-0012", size="100", unit="mg", quantity=5,
                          place=box)
-        root = page(self.client.get(NEW_NOTE))
+        root = page(self.client.get(HISTORICAL_NOTE))
         for row in range(1):
             select = root.find("select", name=f"item_{row}")
             self.assertIsNotNone(select)
@@ -216,7 +217,9 @@ class SearchableChoiceMarkupTests(FormCase):
             self.assertEqual(
                 options.get(str(item.pk)),
                 "CH-0012 \u00b7 100 mg \u00b7 (E)-Zimts\u00e4ure \u00b7 Fach 2 \u203a Box 7")
-        done = self.client.post(NEW_NOTE, note_data((item, 2), number="LS-9"))
+        done = self.client.post(
+            HISTORICAL_NOTE, note_data((item, 2), number="LS-9"))
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get(number="LS-9")
         self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
                              fetch_redirect_response=False)
@@ -506,7 +509,7 @@ class AmountFieldsTests(FormCase):
             (item_url(self.stocked_item, "fill"), ("count",)),
             (item_url(self.stocked_item, "correct"), ("count",)),
             (item_url(self.stocked_item, "consumption"), ("count",)),
-            (NEW_NOTE, ("count_0",)),
+            (HISTORICAL_NOTE, ("count_0",)),
             (NEW_OPEN, ("count_0",)),
         )
         for url, fields in numeric_forms:

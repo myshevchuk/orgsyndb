@@ -1,0 +1,9 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% block title %}{% translate "Maintenance" %}{% endblock %}
+{% block main %}
+<h1>{% translate "Maintenance" %}</h1>
+<section>
+<h2>{% if user.is_authenticated %}<a href="{% url 'note_historical' %}" data-dialog>{% translate "Historical delivery note" %}</a>{% else %}{% translate "Historical delivery note" %}{% endif %}</h2>
+<p>{% translate "Record consumption from delivery notes issued before the lab started booking deliveries. Stock stays unchanged." %}</p>
+</section>
+{% endblock %}

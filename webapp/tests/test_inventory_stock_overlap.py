@@ -17,11 +17,12 @@ from typing import Any, Callable
 from django.db import connection, transaction
 from django.test import TransactionTestCase
 
-from inventory.bookings import Refused, book_note, correct, fill
+from inventory.bookings import Refused, book_open, correct, fill
 from inventory.models import DeliveryNote, Item, Movement
 
-from . import make_batch, make_item, make_user, make_vessel
-from .inventory_support import BatchStock, expected, set_shares, shares
+from . import make_batch, make_item, make_recipient, make_user, make_vessel
+from .inventory_support import (BatchStock, book_collected_note, expected,
+                                set_shares, shares)
 
 DAY = date(2026, 11, 4)
 
@@ -33,6 +34,7 @@ class OverlapTests(TransactionTestCase):
 
     def setUp(self) -> None:
         self.kl = make_user("kl", "KL", "Klara", "Lehmann")
+        self.recipient = make_recipient("production", "Produktion")
         self.a = make_batch(self.kl, "CH-0012", number="KL0412")
         self.b = make_batch(self.kl, "CH-0012", number="KL0413")
         self.item = make_item(self.kl, "CH-0012", size="10", unit="umol",
@@ -99,8 +101,9 @@ class OverlapTests(TransactionTestCase):
         self.assertEqual(Item.objects.get(pk=self.item.pk).quantity, total)
 
     def deliver(self, batch: Any, count: int) -> Callable[[], Any]:
-        return lambda: book_note(self.kl, date=DAY,
-                                 lines=[(self.item, batch, count)])
+        return lambda: book_collected_note(
+            self.kl, date=DAY, recipient=self.recipient,
+            lines=[(self.item, batch, count)])
 
     def filling(self, count: int) -> Callable[[], Any]:
         return lambda: fill(self.kl, self.item, count=count,
@@ -133,7 +136,9 @@ class OverlapTests(TransactionTestCase):
         held, release, booker, booked = self.holding(lambda: correct(
             self.kl, self.item, count=0, note="gezählt"))
         self.assertTrue(held.wait(self.TIMEOUT))
-        deliverer, delivered = self.run_in_thread(self.deliver(self.a, 3))
+        deliverer, delivered = self.run_in_thread(lambda: book_open(
+            self.kl, date=DAY, recipient=self.recipient,
+            lines=[(self.item, self.a, 3)]))
         self.assertTrue(self.blocked(delivered), "the delivery did not wait")
         self.finish(release, booker, deliverer)
         self.assertNotIn("error", booked, booked.get("error"))
@@ -250,7 +255,9 @@ class OverlapTests(TransactionTestCase):
         held, release, booker, booked = self.holding(
             self.deliver(self.a, 4))
         self.assertTrue(held.wait(self.TIMEOUT))
-        second, delivered = self.run_in_thread(self.deliver(self.a, 4))
+        second, delivered = self.run_in_thread(lambda: book_open(
+            self.kl, date=DAY, recipient=self.recipient,
+            lines=[(self.item, self.a, 4)]))
         self.assertTrue(self.blocked(delivered), "the second delivery did "
                         "not wait")
         self.finish(release, booker, second)

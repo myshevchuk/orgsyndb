@@ -9,14 +9,15 @@ from decimal import Decimal
 from django.test import SimpleTestCase
 
 from inventory import bookings
-from inventory.bookings import book_note, reverse, reverse_historical
+from inventory.bookings import reverse, reverse_historical
 from planning import forecast
 from planning.forecast import OrderModel, QuarterlyModel
 
 from . import make_recipient, make_task
 from .collection_support import accept
-from .inventory_support import (MICRO, TODAY, delivery_line, has_amount,
-                                has_number, historical_line, item_url,
+from .inventory_support import (MICRO, TODAY, book_collected_note,
+                                delivery_line, has_amount, has_number,
+                                historical_line, historical_note, item_url,
                                 newest_movement, recipient_record)
 from .planning_support import (WINDOW, PlanningCase, details, has_date,
                                has_days)
@@ -178,8 +179,9 @@ class FigureTests(PlanningCase):
         item = self.item("NV-1", "NV-1", "1", "mg", 100)
         self.orders(item, *[(date(2026, month, 10), 2)
                             for month in range(1, 7)])
-        gone = book_note(self.kl, date=date(2026, 7, 10),
-                         lines=[historical_line(item, 99)], historical=True)
+        gone = historical_note(
+            self.kl, date=date(2026, 7, 10),
+            lines=[historical_line(item, 99)])
         self.deliver(item, 98, date(2026, 8, 10))
         self.assertEqual(self.sizes(), [2] * 6 + [98, 99])
         reverse(self.kl, newest_movement(item), note="falsch")
@@ -528,7 +530,8 @@ class RhythmNoteTests(PlanningCase):
 
     def two_batches(self, day: date, historical: bool = False) -> None:
         line = historical_line if historical else delivery_line
-        book_note(self.kl, date=day, historical=historical, lines=[
+        book = historical_note if historical else book_collected_note
+        book(self.kl, date=day, lines=[
             line(self.item_, 2, self.a), line(self.item_, 3, self.b)])
 
     def test_a_note_with_two_batch_lines_counts_once(self) -> None:
@@ -581,9 +584,9 @@ class RhythmNoteTests(PlanningCase):
             self) -> None:
         weber = make_recipient("weber", "AK Weber")
         for _ in range(2):
-            book_note(self.kl, date=date(2026, 8, 1), historical=True,
-                      recipient=weber,
-                      lines=[historical_line(self.item_, 1, self.a)])
+            historical_note(
+                self.kl, date=date(2026, 8, 1), recipient=weber,
+                lines=[historical_line(self.item_, 1, self.a)])
         self.deliver(self.item_, 1, date(2026, 9, 1))
         self.assertEqual(self.rhythm().past_year, 3)
 
@@ -785,9 +788,10 @@ class RhythmPageTests(PageCase):
     def test_delivery_rhythm(self) -> None:
         """Scenario: Delivery rhythm."""
         item = self.item("NV-1", "NV-1", "1", "mg", 20)
+        weber = make_recipient("weber", "AK Weber")
         for day in (date(2026, 6, 1), date(2026, 7, 1), date(2026, 8, 31),
                     date(2026, 10, 1)):
-            self.deliver(item, 1, day)
+            self.open_delivery(item, 1, day, recipient=weber)
         text = self.prognosis(item).text()
         self.assertTrue(has_date(text, date(2026, 10, 1)), text)
         self.assertTrue(has_number(text, "4"), text)
@@ -828,8 +832,9 @@ class RhythmPageTests(PageCase):
             self.deliver(item, 1, day)
         self.deliver(item, 1, date(2026, 10, 1))
         reverse(self.kl, newest_movement(item), note="falsch")
-        gone = book_note(self.kl, date=date(2026, 10, 10),
-                         lines=[historical_line(item, 1)], historical=True)
+        gone = historical_note(
+            self.kl, date=date(2026, 10, 10),
+            lines=[historical_line(item, 1)])
         reverse_historical(self.kl, gone, note="falsch")
         text = self.prognosis(item).text()
         self.assertTrue(has_date(text, date(2026, 9, 1)), text)

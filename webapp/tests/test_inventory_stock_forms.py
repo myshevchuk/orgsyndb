@@ -10,10 +10,11 @@ from inventory.models import Batch, DeliveryNote, Item, Movement
 from . import (Element, context_form, field_value, make_article,
                make_batch, make_substance, page)
 from .collection_support import accept
-from .inventory_support import (NEW_ITEM, NEW_NOTE, TODAY, FormCase,
+from .inventory_support import (HISTORICAL_NOTE, NEW_ITEM, NEW_OPEN,
+                                OPEN_DELIVERIES, TODAY, FormCase,
                                 expected, fresh, item_data, item_url,
-                                note_data, set_shares, shares,
-                                stock_snapshot)
+                                note_data, open_data, set_shares, shares,
+                                still_open, stock_snapshot)
 
 type Groups = dict[str, tuple[str, list[tuple[str, str]]]]
 
@@ -155,11 +156,12 @@ class NoteBatchTests(BatchFormCase):
         set_shares(item, *pairs)
         return item
 
-    def rows(self, *lines: tuple[Item, Batch | None, Any], **over: str
+    def rows(self, *lines: tuple[Item, Batch | None, Any],
+             url: str = NEW_OPEN, **over: str
              ) -> dict[str, str]:
-        """The note form with the lines ``(item, batch, count)`` in its
+        """The delivery form with the lines ``(item, batch, count)`` in its
         first rows, which books nothing beforehand."""
-        data = note_data(**over)
+        data = (note_data if url == HISTORICAL_NOTE else open_data)(**over)
         for index, (item, batch, count) in enumerate(lines):
             data[f"item_{index}"] = str(item.pk)
             data[f"batch_{index}"] = "" if batch is None else str(batch.pk)
@@ -171,7 +173,7 @@ class NoteBatchTests(BatchFormCase):
         from .test_inventory_numbers import numberless
         bare = numberless(self.kl)
         make_batch(self.kl, substance=bare.article.substance, number="NV9")
-        root = page(self.client.get(NEW_NOTE))
+        root = page(self.client.get(NEW_OPEN))
         for row in range(1):
             select = root.find("select", name=f"batch_{row}")
             with self.subTest(row=row):
@@ -191,18 +193,18 @@ class NoteBatchTests(BatchFormCase):
 
     def test_the_batches_of_the_other_substances_are_not_offered(
             self) -> None:
-        root = page(self.client.get(NEW_NOTE))
+        root = page(self.client.get(NEW_OPEN))
         self.assertNotIn(str(self.other.pk),
                          offered(root.find("select", name="batch_0")))
 
     def test_a_row_may_be_left_without_a_batch(self) -> None:
-        root = page(self.client.get(NEW_NOTE))
+        root = page(self.client.get(NEW_OPEN))
         select = root.find("select", name="batch_0")
         self.assertIn("", [o.get("value") for o in select.find_all("option")])
         self.assertIn(field_value(root, "batch_0"), ("", None))
 
     def test_the_items_carry_their_substances(self) -> None:
-        root = page(self.client.get(NEW_NOTE))
+        root = page(self.client.get(NEW_OPEN))
         options = {o.get("value"): o.get("data-substance")
                    for o in root.find("select", name="item_0"
                                       ).find_all("option")
@@ -212,20 +214,19 @@ class NoteBatchTests(BatchFormCase):
                                    "1-4-bromophenyl-ethanol"})
 
     def test_an_item_in_the_url_leaves_the_batch_to_choose(self) -> None:
-        root = page(self.client.get(f"{NEW_NOTE}?item={self.item_a.pk}"))
+        root = page(self.client.get(f"{NEW_OPEN}?item={self.item_a.pk}"))
         self.assertEqual(field_value(root, "item_0"), str(self.item_a.pk))
         self.assertIn(field_value(root, "batch_0"), ("", None))
 
     def test_booking_a_note_with_batches(self) -> None:
-        """Scenario: Note with several lines (the form)."""
+        """Rows booked on the form are collected into one line each."""
         self.holding(self.item_a, (self.a, 5))
         self.holding(self.item_c, (self.c, 3))
-        done = self.client.post(NEW_NOTE, self.rows(
-            (self.item_a, self.a, 2), (self.item_c, self.c, 3),
-            number="LS-1"))
-        note = DeliveryNote.objects.get()
-        self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
+        done = self.client.post(NEW_OPEN, self.rows(
+            (self.item_a, self.a, 2), (self.item_c, self.c, 3)))
+        self.assertRedirects(done, OPEN_DELIVERIES,
                              fetch_redirect_response=False)
+        note = self.collect(still_open(), number="LS-1")
         self.assertEqual(
             sorted((line.item_id, line.batch_id, line.count)
                    for line in note.lines.all()),
@@ -238,7 +239,7 @@ class NoteBatchTests(BatchFormCase):
 
     def test_a_delivery_from_containers_of_unknown_batch(self) -> None:
         item = self.holding(self.item_a, (self.a, 1), (None, 5))
-        self.client.post(NEW_NOTE, self.rows((item, self.a, 3)))
+        self.client.post(NEW_OPEN, self.rows((item, self.a, 3)))
         self.assertEqual(shares(item), {None: 3})
         kinds = [m.kind for m in item.movements.order_by("-pk")][:2]
         self.assertEqual(kinds, ["delivery", "assignment"])
@@ -247,7 +248,7 @@ class NoteBatchTests(BatchFormCase):
         """Scenario: Too few even with unknown batch (the form)."""
         item = self.holding(self.item_a, (self.a, 1), (None, 1))
         before = stock_snapshot()
-        done = self.client.post(NEW_NOTE, self.rows((item, self.a, 3)))
+        done = self.client.post(NEW_OPEN, self.rows((item, self.a, 3)))
         self.refused(done, "count_0")
         self.assertEqual(DeliveryNote.objects.count(), 0)
         self.assertEqual(stock_snapshot(), before)
@@ -257,7 +258,7 @@ class NoteBatchTests(BatchFormCase):
         """Scenario: A row needs its batch."""
         self.holding(self.item_a, (self.a, 5))
         before = stock_snapshot()
-        done = self.client.post(NEW_NOTE, self.rows(
+        done = self.client.post(NEW_OPEN, self.rows(
             (self.item_a, None, 2)))
         self.refused(done, "batch_0")
         self.assertEqual(DeliveryNote.objects.count(), 0)
@@ -265,7 +266,7 @@ class NoteBatchTests(BatchFormCase):
 
     def test_the_row_with_the_missing_field_is_the_one_marked(self) -> None:
         self.holding(self.item_a, (self.a, 5))
-        done = self.client.post(NEW_NOTE, self.rows(
+        done = self.client.post(NEW_OPEN, self.rows(
             (self.item_a, self.a, 1), (self.item_a, None, 1)))
         self.refused(done, "batch_1")
         self.assertNotIn("batch_0", context_form(done).errors)
@@ -276,43 +277,41 @@ class NoteBatchTests(BatchFormCase):
         for field, name in (("item_0", "item_0"), ("count_0", "count_0")):
             with self.subTest(field=field):
                 self.refused(self.client.post(
-                    NEW_NOTE, {**data, field: ""}), name)
+                    NEW_OPEN, {**data, field: ""}), name)
         self.assertEqual(DeliveryNote.objects.count(), 0)
 
     def test_rows_left_empty_are_ignored(self) -> None:
         self.holding(self.item_a, (self.a, 5))
-        self.client.post(NEW_NOTE, self.rows((self.item_a, self.a, 1)))
-        self.assertEqual(DeliveryNote.objects.get().lines.count(), 1)
+        self.client.post(NEW_OPEN, self.rows((self.item_a, self.a, 1)))
+        self.assertEqual(len(still_open()), 1)
 
     def test_a_batch_of_another_substance_is_refused(self) -> None:
         """Scenario: A batch of another substance (the form)."""
         self.holding(self.item_a, (self.a, 5))
         before = stock_snapshot()
         for batch in (self.c, self.other):
-            for historical in ({}, {"historical": "on",
-                                    "date": "2025-03-12"}):
-                with self.subTest(batch=batch.number,
-                                  historical=bool(historical)):
-                    done = self.client.post(NEW_NOTE, self.rows(
-                        (self.item_a, batch, 1), **historical))
+            for url in (NEW_OPEN, HISTORICAL_NOTE):
+                with self.subTest(batch=batch.number, url=url):
+                    done = self.client.post(url, self.rows(
+                        (self.item_a, batch, 1), url=url))
                     self.refused(done, "batch_0")
         self.assertEqual(DeliveryNote.objects.count(), 0)
         self.assertEqual(stock_snapshot(), before)
 
     def test_a_batch_that_is_not_offered_is_refused(self) -> None:
-        done = self.client.post(NEW_NOTE, {
+        done = self.client.post(NEW_OPEN, {
             **self.rows((self.item_a, self.a, 1)), "batch_0": "999999"})
         self.refused(done, "batch_0")
 
     def test_two_batches_of_one_item(self) -> None:
-        """Scenario: Two batches of one item."""
+        """Two batches of one item book and collect as two lines."""
         item = self.holding(self.item_a, (self.a, 3), (self.b, 1))
-        self.client.post(NEW_NOTE, self.rows(
+        self.client.post(NEW_OPEN, self.rows(
             (item, self.a, 2), (item, self.b, 1)))
-        note = DeliveryNote.objects.get()
+        note = self.collect(still_open())
         self.assertEqual(note.lines.count(), 2)
-        done = self.client.post(NEW_NOTE, self.rows(
-            (item, self.a, 1), (item, self.a, 1), number="LS-002"))
+        done = self.client.post(NEW_OPEN, self.rows(
+            (item, self.a, 1), (item, self.a, 1)))
         self.refused(done, "batch_1")
         self.assertNotIn("batch_0", context_form(done).errors)
         self.assertEqual(DeliveryNote.objects.count(), 1)
@@ -320,7 +319,7 @@ class NoteBatchTests(BatchFormCase):
 
     def test_the_second_line_of_an_item_may_name_another_batch(self) -> None:
         item = self.holding(self.item_a, (None, 5))
-        self.client.post(NEW_NOTE, self.rows(
+        self.client.post(NEW_OPEN, self.rows(
             (item, self.a, 2), (item, self.b, 1)))
         self.assertEqual(shares(item), {None: 2})
 
@@ -328,9 +327,10 @@ class NoteBatchTests(BatchFormCase):
             self) -> None:
         item = self.holding(self.item_a, (self.a, 1))
         before = stock_snapshot()
-        done = self.client.post(NEW_NOTE, self.rows(
-            (item, self.a, 4), (item, self.b, 2), date="2025-03-12",
-            historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, self.rows(
+            (item, self.a, 4), (item, self.b, 2), url=HISTORICAL_NOTE,
+            date="2025-03-12"))
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
                              fetch_redirect_response=False)
@@ -340,13 +340,23 @@ class NoteBatchTests(BatchFormCase):
         self.assertEqual(stock_snapshot(), before)
 
     def test_a_historical_row_needs_its_batch_too(self) -> None:
-        done = self.client.post(NEW_NOTE, self.rows(
-            (self.item_a, None, 4), date="2025-03-12", historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, self.rows(
+            (self.item_a, None, 4), url=HISTORICAL_NOTE, date="2025-03-12"))
         self.refused(done, "batch_0")
+
+    def test_a_historical_note_refuses_a_repeated_item_and_batch(self) -> None:
+        before = stock_snapshot()
+        done = self.client.post(HISTORICAL_NOTE, self.rows(
+            (self.item_a, self.a, 1), (self.item_a, self.a, 1),
+            url=HISTORICAL_NOTE))
+        self.refused(done, "batch_1")
+        self.assertNotIn("batch_0", context_form(done).errors)
+        self.assertFalse(DeliveryNote.objects.exists())
+        self.assertEqual(stock_snapshot(), before)
 
     def test_the_form_keeps_the_batch_that_was_chosen(self) -> None:
         item = self.holding(self.item_a, (self.a, 1))
-        done = self.client.post(NEW_NOTE, self.rows((item, self.a, 4)))
+        done = self.client.post(NEW_OPEN, self.rows((item, self.a, 4)))
         self.refused(done, "count_0")
         root = page(done)
         self.assertEqual(field_value(root, "item_0"), str(item.pk))

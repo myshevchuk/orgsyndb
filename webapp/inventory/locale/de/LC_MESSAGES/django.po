@@ -112,9 +112,6 @@ msgctxt "inventory"
 msgid "Note"
 msgstr "Bemerkung"
 
-msgid "entered later – stock unchanged"
-msgstr "nachgetragen – Bestand bleibt unverändert"
-
 msgid "Item"
 msgstr "Gebinde"
 
@@ -466,6 +463,15 @@ msgstr "Buchen"
 
 msgid "New delivery note"
 msgstr "Neuer Lieferschein"
+
+msgid "Historical delivery note"
+msgstr "Historischer Lieferschein"
+
+msgid "Maintenance"
+msgstr "Wartung"
+
+msgid "Record consumption from delivery notes issued before the lab started booking deliveries. Stock stays unchanged."
+msgstr "Verbrauch aus Lieferscheinen aus der Zeit vor der Abgabebuchung nachtragen. Der Bestand bleibt unverändert."
 
 msgid "Lines"
 msgstr "Zeilen"
@@ -1235,14 +1241,8 @@ msgstr "Laborlager"
 msgid "Open deliveries"
 msgstr "Offene Abgaben"
 
-msgid "Delivery without note"
-msgstr "Abgabe ohne Lieferschein"
-
-msgid "Delivery note from open deliveries"
-msgstr "Lieferschein aus offenen Abgaben"
-
-msgid "Deliver without note"
-msgstr "Ohne Lieferschein abgeben"
+msgid "New recipient"
+msgstr "Neuer Empfänger"
 
 msgid "There are no open deliveries."
 msgstr "Es gibt keine offenen Abgaben."

@@ -4,14 +4,15 @@ in the admin)."""
 from datetime import date
 from decimal import Decimal
 
-from inventory.bookings import book_note, correct, fill
+from inventory.bookings import correct, fill
 from inventory.models import (Article, Batch, DeliveryNote, Item, Movement,
                               Vessel, VesselMovement)
 
 from . import (make_article, make_batch, make_item, make_substance,
                make_task, make_user, make_vessel, page, past)
-from .inventory_support import (InventoryCase, count_after, delivery_line,
-                                historical_line, set_shares, shares)
+from .inventory_support import (InventoryCase, book_collected_note,
+                                count_after, delivery_line, historical_line,
+                                historical_note, set_shares, shares)
 
 ADMIN = "/lab/admin/inventory/"
 ARTICLES = ADMIN + "article/"
@@ -183,8 +184,9 @@ class HistoryTests(AdminCase):
 
     def test_the_change_history_of_a_note(self) -> None:
         item = self.stocked()
-        note = book_note(self.worker, date=date(2026, 11, 4),
-                         lines=[delivery_line(item, 1)])
+        note = book_collected_note(
+            self.worker, date=date(2026, 11, 4),
+            lines=[delivery_line(item, 1)])
         done = self.client.get(f"{NOTES}{note.pk}/history/")
         self.assertEqual(done.status_code, 200)
         self.assertIn("lab-worker-xy", done.content.decode("utf-8"))
@@ -332,8 +334,9 @@ class DeletionTests(AdminCase):
 
     def test_an_item_with_a_line_of_a_historical_note_stays(self) -> None:
         item = self.stocked()
-        book_note(self.worker, date=date(2025, 3, 12), historical=True,
-                  lines=[historical_line(item, 1)])
+        historical_note(
+            self.worker, date=date(2025, 3, 12),
+            lines=[historical_line(item, 1)])
         self.delete(ITEMS, item)
         self.assertTrue(Item.objects.filter(pk=item.pk).exists())
 
@@ -407,9 +410,9 @@ class DeletionTests(AdminCase):
     def test_a_delivery_note_is_never_deleted(self) -> None:
         item = self.stocked()
         note = self.deliver(item, 1)
-        historical = book_note(self.worker, date=date(2025, 3, 12),
-                               historical=True,
-                               lines=[historical_line(item, 1)])
+        historical = historical_note(
+            self.worker, date=date(2025, 3, 12),
+            lines=[historical_line(item, 1)])
         for each in (note, historical):
             with self.subTest(historical=each.historical):
                 self.assertNotEqual(self.delete(NOTES, each), 302)
@@ -489,8 +492,8 @@ class ShareAdminTests(AdminCase):
 
     def test_a_batch_a_line_names_stays(self) -> None:
         item = self.stocked()
-        book_note(self.worker, date=date(2025, 3, 12), historical=True,
-                  lines=[(item, self.a, 1)])
+        historical_note(
+            self.worker, date=date(2025, 3, 12), lines=[(item, self.a, 1)])
         self.assertFalse(self.stocks.objects.filter(batch=self.a).exists())
         self.delete(BATCHES, self.a)
         self.assertTrue(Batch.objects.filter(pk=self.a.pk).exists())
@@ -544,8 +547,9 @@ class HistoryRestoreTests(AdminCase):
     def test_an_old_version_of_a_note_is_not_restored(self) -> None:
         from inventory.bookings import reverse_historical
         item = self.stocked()
-        note = book_note(self.worker, date=date(2025, 3, 12),
-                         historical=True, lines=[historical_line(item, 4)])
+        note = historical_note(
+            self.worker, date=date(2025, 3, 12),
+            lines=[historical_line(item, 4)])
         reverse_historical(self.worker, note, note="falsch")
         first = note.history.order_by("history_id").first()
         url = f"{NOTES}{note.pk}/history/{first.history_id}/"

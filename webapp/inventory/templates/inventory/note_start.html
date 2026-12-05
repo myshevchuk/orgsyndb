@@ -1,0 +1,24 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% partialdef form inline %}
+<div class="lab-form-root{% if dialog %} lab-dialog--sheet{% endif %}">
+{% include "orgsyndb_web/form_parts.html#head" %}
+{% if choices %}
+<ul>
+{% for recipient, count, target in choices %}
+<li><a href="{{ target }}"{% if dialog %} hx-get="{{ target }}" hx-target="#lab-dialog-body" hx-swap="innerHTML"{% endif %}>{{ recipient.shown_label }}</a> ({{ count }})</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>{% translate "There are no open deliveries." %}</p>
+{% url "open_new" as target %}
+<p><a class="lab-button lab-button--primary" href="{{ target }}"{% if dialog %} hx-get="{{ target }}" hx-target="#lab-dialog-body" hx-swap="innerHTML"{% endif %}>{% translate "Book delivery" %}</a></p>
+{% endif %}
+<div class="lab-dialog-foot">
+<p class="lab-buttons"><a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
+</div>
+</div>
+{% endpartialdef %}
+{% endblock %}

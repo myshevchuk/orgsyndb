@@ -5,15 +5,16 @@ from collections import Counter
 from datetime import date
 from decimal import Decimal
 
-from inventory.bookings import (book_note, correct, correct_vessel, reverse,
+from inventory.bookings import (correct, correct_vessel, reverse,
                                 reverse_historical, transfer, withdraw)
 
 from . import (make_batch, make_category, make_place, make_recipient,
                make_task, make_vessel, page, past)
 from .collection_support import accept
-from .inventory_support import (MICRO, InventoryCase, batch_url,
-                                delivery_line, has_amount, has_number,
-                                historical_line, item_url, ledger,
+from .inventory_support import (MICRO, NEW_OPEN, InventoryCase, batch_url,
+                                book_collected_note, delivery_line,
+                                has_amount, has_number, historical_line,
+                                historical_note, item_url, ledger,
                                 movement_url, note_url, vessel_ledger,
                                 vessel_url)
 from .journal_support import entry_of, make_notebook
@@ -217,7 +218,7 @@ class LedgerTests(PageCase):
         self.client.force_login(self.kl)
         links = self.actions(item)
         self.assertEqual(links, {
-            "Abgabe buchen": f"/lab/inventory/deliveries/new/?item={item.pk}",
+            "Abgabe buchen": f"{NEW_OPEN}?item={item.pk}",
             "Abfüllen": item_url(item, "fill"),
             "Bestand korrigieren": item_url(item, "correct"),
             "Verbrauch nachtragen": item_url(item, "consumption"),
@@ -653,11 +654,10 @@ class NotePageTests(PageCase):
         first = self.item("CH-0012", name="Zimtsäure", quantity=9)
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=9)
-        note = book_note(self.kl, date=date(2026, 10, 15), number="LS-9",
-                         recipient=make_recipient("production", "Produktion"),
-                         note="Eilig",
-                         lines=[delivery_line(first, 2),
-                                delivery_line(second, 3)])
+        note = book_collected_note(
+            self.kl, date=date(2026, 10, 15), number="LS-9",
+            recipient=make_recipient("production", "Produktion"), note="Eilig",
+            lines=[delivery_line(first, 2), delivery_line(second, 3)])
         root = self.show(note_url(note))
         self.assertIn("LS-9", root.find("h1").text())
         text = root.text()
@@ -678,8 +678,9 @@ class NotePageTests(PageCase):
 
     def test_a_historical_note(self) -> None:
         item = self.item(quantity=9)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         number="ALT-1", lines=[historical_line(item, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            lines=[historical_line(item, 4)])
         text = self.show(note_url(note)).text()
         self.assertIn("nachgetragen", text)
         self.assertIn("12.03.2025", text)
@@ -745,7 +746,7 @@ class OpenDeliveryItemPageTests(PageCase):
         self.assertIn("Eigener Bedarf", shown[own.pk])
         self.assertNotIn("offen", shown[own.pk])
         self.assertNotIn("AK Weber", shown[own.pk])
-        self.assertEqual(self.links(item)["Ohne Lieferschein abgeben"],
+        self.assertEqual(self.links(item)["Abgabe buchen"],
                          f"{self.NEW_OPEN}?item={item.pk}")
 
     def test_the_ledger_in_english(self) -> None:
@@ -809,19 +810,17 @@ class OpenDeliveryItemPageTests(PageCase):
 
     def test_the_link_to_the_open_delivery_form(self) -> None:
         item = self.item("CH-0012", quantity=10)
-        self.assertNotIn("Ohne Lieferschein abgeben", self.links(item))
+        self.assertNotIn("Abgabe buchen", self.links(item))
         self.client.force_login(self.kl)
         links = self.links(item)
-        self.assertEqual(links["Ohne Lieferschein abgeben"],
-                         f"{self.NEW_OPEN}?item={item.pk}")
         self.assertEqual(links["Abgabe buchen"],
-                         f"/lab/inventory/deliveries/new/?item={item.pk}")
+                         f"{NEW_OPEN}?item={item.pk}")
 
     def test_the_english_link(self) -> None:
         accept(language="en")
         item = self.item("CH-0012", quantity=10)
         self.client.force_login(self.kl)
-        self.assertEqual(self.links(item)["Deliver without note"],
+        self.assertEqual(self.links(item)["Book delivery"],
                          f"{self.NEW_OPEN}?item={item.pk}")
 
     def test_an_item_without_an_article_number_has_no_such_link(
@@ -829,7 +828,6 @@ class OpenDeliveryItemPageTests(PageCase):
         item = self.item(None, "Neuverbindung 9", quantity=10)
         self.client.force_login(self.kl)
         links = self.links(item)
-        self.assertNotIn("Ohne Lieferschein abgeben", links)
         self.assertNotIn("Abgabe buchen", links)
         self.assertNotIn("Artikelnr. eintragen", links)
         self.assertNotIn(self.NEW_OPEN, [h.split("?")[0]
@@ -840,5 +838,5 @@ class OpenDeliveryItemPageTests(PageCase):
         item = self.item("CH-0012", quantity=10)
         self.client.force_login(self.kl)
         root = page(self.client.get(self.links(item)[
-            "Ohne Lieferschein abgeben"]))
+            "Abgabe buchen"]))
         self.assertEqual(field_value(root, "item_0"), str(item.pk))

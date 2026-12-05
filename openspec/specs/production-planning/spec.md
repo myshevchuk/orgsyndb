@@ -55,7 +55,7 @@ Otherwise the **quarterly model** applies, and every figure it gives is marked `
 The demand per year shows as `365.25 λ` times the mean order size, or as `4m`.
 
 #### Scenario: Order model
-- **WHEN** on 2026-11-04 an item has one delivery note of 10 containers in each of the eight quarters from the fourth of 2024 to the third of 2026 and no entered values
+- **WHEN** on 2026-11-04 an item has one delivery of 10 containers to `AK Weber` in each of the eight quarters from the fourth of 2024 to the third of 2026 and no entered values
 - **THEN** the order model applies with `λ` 8/730 per day and every order of size 10
 
 #### Scenario: Own use completes the order model
@@ -67,7 +67,7 @@ The demand per year shows as `365.25 λ` times the mean order size, or as `4m`.
 - **THEN** its forecast counts two orders, of sizes 3 and 2, and its rhythm has two deliveries in the past year and no usual interval
 
 #### Scenario: Entered values leave too few orders
-- **WHEN** an item has entered values up to the second quarter of 2026 and two delivery notes in the third
+- **WHEN** an item has entered values up to the second quarter of 2026 and two deliveries to `AK Weber` on different days in the third
 - **THEN** the quarterly model applies and its figures are marked `grob`
 
 #### Scenario: Rising demand in the quarterly model
@@ -157,7 +157,7 @@ An item's forecast, shown on the item page, SHALL hold for an item with demand: 
 - **THEN** it shows the quarterly model with `m` 9 and `v` 9 and the runway on hand 60 days, marked `grob`, and no slack, latest start or priority
 
 #### Scenario: Delivery rhythm
-- **WHEN** on 2026-11-04 an item has delivery notes dated 2026-06-01, 2026-07-01, 2026-08-31 and 2026-10-01
+- **WHEN** on 2026-11-04 an item has deliveries to `AK Weber` dated 2026-06-01, 2026-07-01, 2026-08-31 and 2026-10-01
 - **THEN** the page shows the last delivery 2026-10-01, four deliveries in the past year, a usual interval of 31 days and the next delivery expected on 2026-11-01
 
 #### Scenario: Own use is an order

@@ -441,47 +441,40 @@ def create_item(user: Any, *, article: Article, size: Decimal, unit: str,
     return item
 
 
-def book_note(user: Any, *, date: Date,
-              lines: Sequence[tuple[Item, Batch | None, int]],
-              number: str | None = "", recipient: Recipient | None = None,
-              note: str = "", historical: bool = False) -> DeliveryNote:
-    """Create a delivery note of LINES, triples of an item, a batch of
-    the item's substance and a count, made by USER, and return it.
+def book_historical_note(
+        user: Any, *, date: Date,
+        lines: Sequence[tuple[Item, Batch | None, int]],
+        number: str | None = "", recipient: Recipient | None = None,
+        note: str = "") -> DeliveryNote:
+    """Record and return a historical delivery note made by USER.
 
-    A current note books, for each line in order, an assignment of the
-    containers of unknown batch that the line's batch lacks, when it
-    lacks any, and then one delivery movement from the share of the
-    line's batch, all dated DATE; a HISTORICAL note changes no
-    quantity. Refuse, with the position of the line concerned where
-    there is one: a note without lines; an item whose article has no
-    article number; a line without a batch or with a batch of another
-    substance than the item's, at ``batch``; an item and batch twice, at
-    ``batch``; a count of zero or less; for a current note, a count above
-    what the line's batch and the item's share of unknown batch hold
-    together, after the lines before it; for a historical note, an item
-    with an entered consumption value for the quarter of DATE. Refuse
-    too a DATE after today, a NUMBER another note has, and a value too
-    long for its field. An empty NUMBER is none.
+    The note holds DATE, NUMBER, RECIPIENT, NOTE and a line for each of
+    LINES, triples of an item, a batch of the item's substance and a
+    count; it changes no quantity. An empty NUMBER is none. Refuse,
+    with the position of the line concerned where there is one: a note
+    without lines; an item whose article has no article number; a line
+    without a batch or with a batch of another substance than the
+    item's, at ``batch``; an item and batch twice, at ``batch``; a
+    count of zero or less; an item with an entered consumption value
+    for the quarter of DATE. Refuse too a DATE after today, a NUMBER
+    another note has, and a value too long for its field. A refusal
+    records nothing.
     """
     day = _day(date)
     if not lines:
         raise Refused(_("A delivery note needs at least one line."))
     lines = _delivery_rows(lines, _("The item and batch are already in "
                                     "the note."))
-    record = _checked_note(user, day, number, recipient, note, historical)
+    record = _checked_note(user, day, number, recipient, note, True)
     try:
         with transaction.atomic():
             _lock([item for item, _batch, _count in lines])
-            if historical:
-                _check_quarters(lines, day)
+            _check_quarters(lines, day)
             _attributed(record, user).save()
-            for position, (item, batch, count) in enumerate(lines):
+            for item, batch, count in lines:
                 DeliveryLine.objects.create(delivery_note=record,
                                             item=item, batch=batch,
                                             count=count)
-                if not historical:
-                    _deliver(user, item, batch, count, day, position,
-                             delivery_note=record)
     except IntegrityError as error:
         raise _note_collision(record) from error
     return record
@@ -632,13 +625,11 @@ def _note_collision(record: DeliveryNote) -> Refused:
 
 
 def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
-             position: int, *, delivery_note: DeliveryNote | None = None,
-             recipient: Recipient | None = None, own_use: bool = False,
-             note: str = "") -> Movement:
+             position: int, *, recipient: Recipient | None,
+             own_use: bool, note: str) -> Movement:
     """Book and return a delivery from the locked ITEM's share of BATCH.
 
-    COUNT containers leave on DAY, with NOTE and the optional
-    DELIVERY_NOTE, or as a handout to RECIPIENT or for OWN_USE.
+    COUNT containers leave on DAY, to RECIPIENT or for OWN_USE, with NOTE.
     An assignment covers a shortage from unknown batch.
     Refuse at POSITION when the two shares hold fewer than COUNT.
     """
@@ -653,10 +644,10 @@ def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
                     "item": item, "batch": batch}}, line=position)
         after = _shift(item, batch, lacking)
         _movement(user, item, Movement.Kind.ASSIGNMENT, lacking, after, day,
-                  batch=batch, delivery_note=delivery_note)
+                  batch=batch)
     after = _shift(item, batch, -count)
     return _movement(user, item, Movement.Kind.DELIVERY, count, after,
-                     day, batch=batch, delivery_note=delivery_note,
+                     day, batch=batch,
                      recipient=recipient, own_use=own_use, note=note)
 
 

@@ -120,12 +120,14 @@ def marks(response: Any) -> dict[str, str]:
 # `Stammdaten`/`Master data`, and the link `Hilfe`/`Help` are as before.
 LAB_MENU: dict[str, list[Entry]] = {
     "de": [("Labor", [("/lab/", "Übersicht"),
-                      ("/lab/planning/", "Synthese")]),
+                      ("/lab/planning/", "Synthese"),
+                      ("/lab/maintenance/", "Wartung")]),
            ("Bestand", [("/lab/inventory/end-products/", "Endprodukte"),
                         ("/lab/inventory/intermediates/", "Laborlager"),
                         ("/lab/registry/", "Substanzen")])],
     "en": [("Lab", [("/lab/", "Overview"),
-                    ("/lab/planning/", "Synthesis")]),
+                    ("/lab/planning/", "Synthesis"),
+                    ("/lab/maintenance/", "Maintenance")]),
            ("Stock", [("/lab/inventory/end-products/", "End products"),
                       ("/lab/inventory/intermediates/", "Lab stock"),
                       ("/lab/registry/", "Substances")])],

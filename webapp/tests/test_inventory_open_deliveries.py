@@ -8,6 +8,7 @@ recipient books no movement, takes that recipient, and sets itself on
 the deliveries it collects. A delivery for own use is never open.
 """
 
+import json
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -27,16 +28,17 @@ from inventory.models import DeliveryLine, DeliveryNote, Item, Movement
 from . import (Element, context_form, field_value, make_batch,
                make_item, make_recipient, make_user, page, sent_messages)
 from .collection_support import accept
-from .inventory_support import (COLLECT, NEW_NOTE, NEW_OPEN,
-                                OPEN_DELIVERIES, RECIPIENT, TODAY, FormCase,
-                                InventoryCase, batch_for, batch_url,
+from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, NEW_NOTE,
+                                NEW_OPEN, OPEN_DELIVERIES, RECIPIENT, TODAY,
+                                FormCase, InventoryCase, batch_for, batch_url,
                                 collect_data, collect_links, collect_url,
                                 fresh, has_amount, has_number,
-                                historical_line, item_url, movement_url,
-                                newest_movement, note_url, open_data,
-                                recipient_of, recipient_record, set_shares,
-                                share, shares, snapshot, still_open,
-                                stock_snapshot)
+                                historical_line, historical_note, item_url,
+                                movement_url, newest_movement, note_url,
+                                open_data, recipient_of, recipient_record,
+                                set_shares, share, shares, snapshot,
+                                still_open, stock_snapshot)
+from .test_inventory_dialogs import HTMX
 from .test_inventory_forms import (assert_editable_number,
                                    assert_suggested_number, form_names)
 
@@ -627,9 +629,9 @@ class CollectRefusalTests(CollectCase):
         self.assertEqual(DeliveryNote.objects.count(), 1)
 
     def test_a_number_of_a_historical_note_is_taken_too(self) -> None:
-        bookings.book_note(self.kl, date=date(2025, 3, 12),
-                           historical=True, number="ALT-1",
-                           lines=[historical_line(self.first, 1)])
+        historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            lines=[historical_line(self.first, 1)])
         with self.refusing_unchanged("number"):
             self.collect([self.d1], FRIDAY, number="ALT-1")
 
@@ -905,7 +907,7 @@ class OpenListTests(OpenCase):
         found = []
         for link in root.find_all("a"):
             href = link.get("href", "")
-            if urlsplit(href).path == COLLECT:
+            if urlsplit(href).path == NEW_NOTE and recipient_of(link):
                 found.append(("collect", recipient_of(link)))
             elif href.startswith("/lab/inventory/items/") \
                     and href.endswith("/reverse/"):
@@ -1054,23 +1056,13 @@ class OpenListTests(OpenCase):
         self.book((item, self.a, 1))
         root = self.show()
         hrefs = {a.text(): a.get("href") for a in root.find_all("a")}
-        self.assertEqual(hrefs.get("Abgabe ohne Lieferschein"), NEW_OPEN)
-        (link,) = collect_links(root)
-        self.assertEqual(link.text(), "Lieferschein erstellen")
-        self.assertEqual(recipient_of(link), RECIPIENT)
-
-    def test_the_list_as_a_whole_links_to_no_collection(self) -> None:
-        item = self.stocked("CH-0012", (self.a, 9))
-        self.book((item, self.a, 1))
-        root = self.show()
-        self.assertNotIn(COLLECT, link_hrefs(root))
-        self.assertNotIn("Lieferschein aus offenen Abgaben",
-                         [a.text() for a in root.find_all("a")])
+        self.assertEqual(hrefs.get("Lieferschein erstellen"), collect_url())
+        self.assertEqual(hrefs.get("Abgabe buchen"), NEW_OPEN)
 
     def test_an_empty_list_has_no_collection_link(self) -> None:
         root = self.show()
         hrefs = {a.text(): a.get("href") for a in root.find_all("a")}
-        self.assertEqual(hrefs.get("Abgabe ohne Lieferschein"), NEW_OPEN)
+        self.assertEqual(hrefs.get("Abgabe buchen"), NEW_OPEN)
         self.assertEqual(collect_links(root), [])
         self.assertNotIn("Lieferschein erstellen", hrefs)
 
@@ -1080,7 +1072,7 @@ class OpenListTests(OpenCase):
         (movement,) = self.book((item, self.a, 1))
         root = self.show()
         hrefs = {a.text(): a.get("href") for a in root.find_all("a")}
-        self.assertEqual(hrefs.get("Delivery without note"), NEW_OPEN)
+        self.assertEqual(hrefs.get("Book delivery"), NEW_OPEN)
         (link,) = collect_links(root)
         self.assertEqual(link.text(), "Make delivery note")
         self.assertEqual(root.find("a", href=movement_url(movement)).text(),
@@ -1161,6 +1153,40 @@ class OpenFormTests(FormCase):
                          f"count_{index}"}
         self.assertEqual(names, expected)
 
+    def test_the_open_delivery_form_is_titled_book_delivery(self) -> None:
+        response = self.client.get(NEW_OPEN)
+        self.assertEqual(response.status_code, 200)
+        main = page(response).find("main")
+        self.assertEqual(main.find("h1").text(), "Abgabe buchen")
+        self.assertIsNotNone(main.find("select", name="recipient"))
+
+    def test_a_recipient_can_be_created_in_a_subdialog(self) -> None:
+        url = f"{NEW_OPEN}?item={self.stocked('CH-0012', (self.a, 5)).pk}"
+        response = self.client.get(url, **HTMX)
+        self.assertEqual(response.status_code, 200)
+        form = page(response).find("form")
+        links = [link for link in form.find_all("a")
+                 if link.text() == "Neuer Empfänger"]
+        self.assertEqual(len(links), 1)
+        link = links[0]
+        self.assertIn("data-subdialog", link.attrs)
+        recipient = form.find("select", name="recipient")
+        self.assertIn("subdialog-select",
+                      recipient.parent.get("data-controller", "").split())
+        self.assertIs(recipient.parent.find(
+            "a", attrs={"data-subdialog": True}), link)
+        target = urlsplit(link.get("href"))
+        self.assertEqual(target.path, "/lab/registry/recipients/new/")
+        self.assertEqual(parse_qs(target.query).get("next"), [url])
+
+        nested = self.client.get(
+            url, **{**HTMX, "HTTP_HX_TARGET": "lab-subdialog-body"})
+        self.assertEqual(nested.status_code, 200)
+        nested_form = page(nested).find("form")
+        self.assertIsNotNone(nested_form.find("select", name="recipient"))
+        self.assertNotIn("Neuer Empfänger",
+                         [a.text() for a in nested_form.find_all("a")])
+
     def test_the_date_is_today_by_default(self) -> None:
         root = page(self.client.get(NEW_OPEN))
         self.assertEqual(field_value(root, "date"), TODAY.isoformat())
@@ -1169,7 +1195,9 @@ class OpenFormTests(FormCase):
         self.stocked("CH-0012", (self.a, 3))
         self.stocked("CH-0013", (self.c, 3))
         self.item(None, "Neuverbindung 9")
-        note_form = page(self.client.get(NEW_NOTE))
+        response = self.client.get(HISTORICAL_NOTE)
+        self.assertEqual(response.status_code, 200)
+        note_form = page(response)
         open_form = page(self.client.get(NEW_OPEN))
 
         def options(root: Element, name: str) -> list[tuple[Any, ...]]:
@@ -1468,7 +1496,7 @@ class CollectFormCase(FormCase):
 
 
 class CollectFormTests(CollectFormCase):
-    """``/lab/inventory/deliveries/collect/?recipient=<recipient>``."""
+    """``/lab/inventory/deliveries/new/?recipient=<recipient>``."""
 
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         root = page(self.client.get(collect_url()))
@@ -1487,12 +1515,12 @@ class CollectFormTests(CollectFormCase):
     def test_the_form_posts_to_the_recipient_s_address(self) -> None:
         self.open_delivery(self.first, 1, WEDNESDAY, batch=self.a,
                            recipient=make_recipient("weber", "AK Weber & Co"))
-        form = page(self.client.get(collect_url("weber"))
-                    ).find("main").find("form")
-        action = form.get("action")
-        if action:
-            found = parse_qs(urlsplit(action).query).get("recipient")
-            self.assertEqual(found, ["weber"])
+        response = self.client.get(collect_url("weber"))
+        self.assertEqual(response.status_code, 200)
+        main = page(response).find("main")
+        self.assertEqual(main.find("form").get("action"),
+                         collect_url("weber"))
+        self.assertIn("AK Weber & Co", main.text())
 
     def test_every_open_delivery_is_checked_by_default(self) -> None:
         self.assertEqual(
@@ -1522,6 +1550,8 @@ class CollectFormTests(CollectFormCase):
         boxes = self.boxes(root)
         by_value = {box.get("value"): block_around(box, boxes).text()
                     for box in boxes}
+        self.assertEqual(set(by_value),
+                         {str(self.d1.pk), str(self.d2.pk), str(self.d3.pk)})
         text = by_value[str(self.d1.pk)]
         for expected in ("26.10.2026", "CH-0012", "Zimtsäure", "KL0412"):
             with self.subTest(expected=expected):
@@ -1549,6 +1579,7 @@ class CollectFormTests(CollectFormCase):
             delivery=[value for value, checked in self.offered(root).items()
                       if checked])
         done = self.client.post(collect_url(), data)
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
@@ -1592,6 +1623,7 @@ class CollectFormTests(CollectFormCase):
                 self.assertEqual(still_open(), [self.d1, self.d2, self.d3])
 
         done = self.client.post(collect_url(), {**data, "number": "LS-2"})
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
@@ -1602,6 +1634,7 @@ class CollectFormTests(CollectFormCase):
         """Scenario: A delivery left for the next note."""
         done = self.client.post(collect_url(), collect_data(
             [self.d1, self.d3], date="2026-10-30", number="LS-2"))
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertEqual(note.number, "LS-2")
         self.assertRedirects(done, note_url(note),
@@ -1697,7 +1730,8 @@ class CollectFormTests(CollectFormCase):
         self.assertIn(done.status_code, (200, 204, 302))
         self.assertEqual(share(self.first, self.a), 3)
         self.assertEqual(fresh(self.first).quantity, 3)
-        self.assertNotIn(str(self.d2.pk), self.offered())
+        self.assertEqual(self.offered(),
+                         {str(self.d1.pk): True, str(self.d3.pk): True})
         listed = page(self.client.get(OPEN_DELIVERIES))
         self.assertIsNone(listed.find("a", href=movement_url(self.d2)))
 
@@ -1745,6 +1779,7 @@ class CollectFormRecipientTests(CollectFormCase):
         done = self.client.post(url, collect_data(
             [self.d1, self.d2, self.d3], date="2026-10-30",
             number=field_value(root, "number")))
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get(number="LS-015")
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
@@ -1759,8 +1794,9 @@ class CollectFormRecipientTests(CollectFormCase):
             [recipient_of(a) for a in collect_links(listed)], ["weber"])
 
     def test_a_posted_recipient_does_not_change_the_notes(self) -> None:
-        self.client.post(collect_url("weber"), collect_data(
+        done = self.client.post(collect_url("weber"), collect_data(
             [self.d4], date="2026-10-30", recipient=RECIPIENT))
+        self.assertEqual(done.status_code, 302)
         self.assertEqual(DeliveryNote.objects.get().recipient, self.weber)
 
     def test_another_recipients_delivery_is_refused(self) -> None:
@@ -1789,33 +1825,182 @@ class CollectFormRecipientTests(CollectFormCase):
             self.client.get(collect_url("weber")).status_code, 200)
         first = self.client.post(collect_url("weber"), data)
         self.assertEqual(first.status_code, 302)
+        note = DeliveryNote.objects.get()
+        self.assertEqual(fresh(self.d4).delivery_note, note)
+        before = snapshot()
         second = self.client.post(
             collect_url("weber"), {**data, "number": "LS-2"})
         self.refused(second)
+        self.assertEqual(snapshot(), before)
         self.assertEqual(DeliveryNote.objects.count(), 1)
 
-    def test_nothing_to_collect_leads_to_the_list(self) -> None:
-        """Scenario: Nothing to collect."""
+    def test_an_unusable_key_shows_the_current_choice(self) -> None:
         make_recipient("nobody", "Niemand")
         for name, address in (
                 ("a recipient without a delivery", collect_url("nobody")),
                 ("an unknown key", collect_url("no-such-recipient")),
-                ("no recipient", COLLECT),
+                ("no recipient", NEW_NOTE),
                 ("an empty recipient, which own use has",
                  collect_url(""))):
             with self.subTest(name):
                 done = self.client.get(address)
-                self.assertRedirects(done, OPEN_DELIVERIES,
-                                     fetch_redirect_response=False)
+                self.assertEqual(done.status_code, 200)
+                self.assertEqual(
+                    [recipient_of(a) for a in collect_links(page(done))],
+                    ["weber", RECIPIENT])
 
-    def test_a_reload_after_the_collection_leads_to_the_list(self) -> None:
+    def test_a_reload_shows_the_remaining_recipient(self) -> None:
         self.client.post(collect_url("weber"), collect_data(
             [self.d4], date="2026-10-30"))
         done = self.client.get(collect_url("weber"))
-        self.assertRedirects(done, OPEN_DELIVERIES,
-                             fetch_redirect_response=False)
+        self.assertEqual(done.status_code, 200)
+        form = page(done).find("main").find("form")
+        self.assertEqual(form.get("action"), collect_url(RECIPIENT))
+        expected = {str(delivery.pk): True
+                    for delivery in (self.d1, self.d2, self.d3)}
+        self.assertEqual(self.offered(page(done)), expected)
+
+
+class NewNoteStartTests(FormCase):
+
+    def test_nothing_to_collect_offers_to_book_a_delivery(self) -> None:
+        make_recipient("weber", "AK Weber")
+        before = snapshot()
+        for url in (NEW_NOTE, collect_url("weber")):
+            with self.subTest(url=url):
+                response = self.client.get(url, **HTMX)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                self.assertIn("Es gibt keine offenen Abgaben.", root.text())
+                self.assertIn("Neuer Lieferschein", root.text())
+                link = root.find("a", href=NEW_OPEN)
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), "Abgabe buchen")
+                self.assertEqual(link.get("hx-get"), NEW_OPEN)
+                self.assertEqual(link.get("hx-target"), "#lab-dialog-body")
+                self.assertEqual(
+                    [field for field in root.find_all(
+                        ("input", "select", "textarea"))
+                     if field.get("type") != "hidden"], [])
+        self.assertEqual(snapshot(), before)
+
+    def test_one_recipient_opens_its_collection_form(self) -> None:
+        make_recipient(RECIPIENT, "Produktion")
+        weber = make_recipient("weber", "AK Weber")
+        delivery = self.open_delivery(self.item(), 1, recipient=weber)
+        for url in (NEW_NOTE, collect_url(), collect_url("no-such-recipient")):
+            with self.subTest(url=url):
+                response = self.client.get(url, **HTMX)
+                self.assertEqual(response.status_code, 200)
+                root = page(response)
+                form = root.find("form")
+                self.assertIsNotNone(form)
+                boxes = form.find_all("input", name="delivery")
+                self.assertEqual([box.get("value") for box in boxes],
+                                 [str(delivery.pk)])
+                self.assertIn("checked", boxes[0].attrs)
+                self.assertIn("AK Weber", root.text())
+                self.assertEqual(form.get("hx-post"), collect_url(weber))
+                self.assertEqual(form.get("hx-target"), "#lab-dialog-body")
+
+    def test_several_recipients_are_choices_in_the_same_dialog(self) -> None:
+        item = self.item(quantity=10)
+        weber = make_recipient("weber", "AK Weber")
+        self.open_delivery(item, 4)
+        first = self.open_delivery(item, 1, recipient=weber)
+        second = self.open_delivery(item, 2, recipient=weber)
+        response = self.client.get(NEW_NOTE, **HTMX)
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        links = collect_links(root)
+        self.assertEqual([link.get("href") for link in links],
+                         [collect_url(weber), collect_url()])
+        for link, label, count in zip(
+                links, ("AK Weber", "Produktion"), ("2", "1")):
+            with self.subTest(recipient=label):
+                choice = block_around(link, links).text()
+                self.assertIn(label, choice)
+                self.assertTrue(has_number(choice, count), choice)
+                self.assertEqual(link.get("hx-get"), link.get("href"))
+                self.assertEqual(link.get("hx-target"), "#lab-dialog-body")
         self.assertEqual(
-            self.client.get(collect_url(RECIPIENT)).status_code, 200)
+            [field for field in root.find_all(("input", "select", "textarea"))
+             if field.get("type") != "hidden"], [])
+
+        chosen = self.client.get(links[0].get("href"), **HTMX)
+        self.assertEqual(chosen.status_code, 200)
+        form = page(chosen).find("form")
+        self.assertEqual(form.get("hx-target"), "#lab-dialog-body")
+        self.assertEqual(form.get("hx-post"), collect_url(weber))
+        self.assertEqual({box.get("value") for box in form.find_all(
+            "input", name="delivery")}, {str(first.pk), str(second.pk)})
+
+
+class OpenCountRefreshTests(FormCase):
+
+    def open_list_link(self, root: Element, count: int) -> Element:
+        link = root.find("main").find("a", href=OPEN_DELIVERIES)
+        self.assertIsNotNone(link)
+        self.assertIn("Offene Abgaben", link.text())
+        self.assertTrue(has_number(link.text(), str(count)), link.text())
+        return link
+
+    def refresh_id(self, link: Element) -> str:
+        region = link
+        while region is not None:
+            if "data-refresh" in region.attrs and region.get("id"):
+                return region.get("id")
+            region = region.parent
+        self.fail("the open count is outside the dialog refresh regions")
+
+    def listing(self) -> Element:
+        response = self.client.get(DELIVERIES)
+        self.assertEqual(response.status_code, 200)
+        return page(response)
+
+    def assert_saved(self, response: Any) -> None:
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        trigger = response.get("HX-Trigger", "")
+        if trigger != "lab-saved":
+            self.assertTrue(trigger, "the dialog did not report a save")
+            self.assertIn("lab-saved", json.loads(trigger))
+
+    def test_the_open_count_is_in_the_dialog_refresh_regions(self) -> None:
+        self.refresh_id(self.open_list_link(self.listing(), 0))
+
+    def test_booking_from_the_empty_dialog_raises_the_open_count(self) -> None:
+        item = self.item()
+        listing = self.listing()
+        count_link = self.open_list_link(listing, 0)
+        entry = listing.find("a", href=NEW_NOTE)
+        self.assertIsNotNone(entry)
+        self.assertIn("data-dialog", entry.attrs)
+
+        start = self.client.get(entry.get("href"), **HTMX)
+        self.assertEqual(start.status_code, 200)
+        book = page(start).find("a", href=NEW_OPEN)
+        self.assertIsNotNone(book, "the empty dialog offers no booking link")
+        self.assertEqual(book.get("hx-get"), NEW_OPEN)
+        self.assertEqual(book.get("hx-target"), "#lab-dialog-body")
+        opened = self.client.get(book.get("hx-get"), **HTMX)
+        self.assertEqual(opened.status_code, 200)
+        form = page(opened).find("form")
+        self.assertEqual(form.get("hx-target"), "#lab-dialog-body")
+        self.assert_saved(self.client.post(
+            form.get("hx-post"), open_data((item, 1)), **HTMX))
+
+        updated = self.open_list_link(self.listing(), 1)
+        self.assertEqual(self.refresh_id(updated), self.refresh_id(count_link))
+
+    def test_collecting_in_a_dialog_lowers_the_open_count(self) -> None:
+        delivery = self.open_delivery(self.item(), 1)
+        count_link = self.open_list_link(self.listing(), 1)
+        self.assert_saved(self.client.post(
+            collect_url(), collect_data([delivery]), **HTMX))
+        self.assertIsNotNone(fresh(delivery).delivery_note)
+        updated = self.open_list_link(self.listing(), 0)
+        self.assertEqual(self.refresh_id(updated), self.refresh_id(count_link))
 
 
 class SignInTests(InventoryCase):

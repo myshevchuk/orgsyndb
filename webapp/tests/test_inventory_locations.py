@@ -7,9 +7,10 @@ import re
 from inventory.models import DeliveryNote, Item
 
 from . import field_value, make_article, make_place, make_user, page, table
-from .inventory_support import (DELIVERIES, LIST, NEW_ITEM, NEW_NOTE,
-                                NEW_OPEN, FormCase, InventoryCase, fresh,
-                                item_url, note_data, note_url)
+from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, LIST, NEW_ITEM,
+                                NEW_OPEN, OPEN_DELIVERIES, FormCase,
+                                InventoryCase, fresh,
+                                item_url, note_url, open_data, still_open)
 from .widget_support import history_widget, item_widget, kv
 
 ADMIN_ITEMS = "/lab/admin/inventory/item/"
@@ -170,36 +171,38 @@ class TickingTests(FormCase):
                                 if row[header[0]].text()),
                          ["CH-0010", "CH-0012"])
 
-    def test_a_note_from_the_selection(self) -> None:
+    def test_delivery_rows_from_the_selection(self) -> None:
         """Scenario: A note from the selection."""
         a = self.item("CH-0012")
         b = self.item("CH-0010")
         c = self.item(None, "Neuverbindung 9")
-        root = page(self.client.get(
-            f"{NEW_NOTE}?item={a.pk}&item={b.pk}&item={a.pk}&item={c.pk}"
-            "&item=x&item=99999"))
-        self.assertEqual(chosen_rows(root), [str(a.pk), str(b.pk)])
+        for url in (HISTORICAL_NOTE, NEW_OPEN):
+            with self.subTest(url=url):
+                root = page(self.client.get(
+                    f"{url}?item={a.pk}&item={b.pk}&item={a.pk}"
+                    f"&item={c.pk}&item=x&item=99999"))
+                self.assertEqual(chosen_rows(root), [str(a.pk), str(b.pk)])
 
     def test_one_item_still_fills_the_first_row(self) -> None:
         a = self.item("CH-0012")
-        root = page(self.client.get(f"{NEW_NOTE}?item={a.pk}"))
+        root = page(self.client.get(f"{NEW_OPEN}?item={a.pk}"))
         self.assertEqual(chosen_rows(root), [str(a.pk)])
 
     def test_fifty_rows_at_most(self) -> None:
         items = [self.item(f"A-{n:02d}") for n in range(52)]
         query = "&".join(f"item={item.pk}" for item in items)
-        root = page(self.client.get(f"{NEW_NOTE}?{query}"))
+        root = page(self.client.get(f"{NEW_OPEN}?{query}"))
         self.assertEqual(chosen_rows(root),
                          [str(item.pk) for item in items[:50]])
 
-    def test_the_selection_books_as_one_note(self) -> None:
+    def test_the_selection_books_as_open_deliveries(self) -> None:
         a = self.item("CH-0012", quantity=5)
         b = self.item("CH-0010", quantity=5)
-        done = self.client.post(NEW_NOTE, note_data((a, 1), (b, 2)))
-        note = DeliveryNote.objects.get(number="LS-001")
-        self.assertRedirects(done, note_url(note),
+        done = self.client.post(NEW_OPEN, open_data((a, 1), (b, 2)))
+        self.assertRedirects(done, OPEN_DELIVERIES,
                              fetch_redirect_response=False)
-        self.assertEqual(note.lines.count(), 2)
+        self.assertEqual(len(still_open()), 2)
+        self.assertFalse(DeliveryNote.objects.exists())
         self.assertEqual((fresh(a).quantity, fresh(b).quantity), (4, 3))
 
     def test_rows_name_the_location(self) -> None:
@@ -211,7 +214,7 @@ class TickingTests(FormCase):
         kept(self.item("CH-0010", "Aspirin", "1", "g"), box4)
         self.item("CH-0016", "Isopentylacetat", "5", "g")
         labels = [option.text() for option in page(self.client.get(
-            NEW_NOTE)).find("select", name="item_0").find_all("option")
+            NEW_OPEN)).find("select", name="item_0").find_all("option")
             if option.get("value")]
         self.assertEqual(sorted(labels), sorted([
             "CH-0012 \u00b7 100 mg \u00b7 (E)-Zimts\u00e4ure \u00b7 Fach 2 \u203a Box 7",

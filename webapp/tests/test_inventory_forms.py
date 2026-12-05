@@ -9,7 +9,6 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.db import transaction
 
-from inventory.bookings import book_note
 from inventory.models import (
     Article, Batch, DeliveryNote, EnteredConsumption, Item, Movement,
 )
@@ -19,13 +18,14 @@ from . import (Element, context_form, field_value, make_article, make_category,
                make_place, make_recipient, make_substance, make_user, page,
                sent_messages)
 from .collection_support import accept
-from .inventory_support import (BATCHES, LIST, MICRO, NEW_ARTICLE, NEW_BATCH,
-                                NEW_ITEM, NEW_NOTE, TODAY, VESSELS, FormCase,
-                                InventoryCase, batch_data, batch_for,
-                                batch_url, fill_data, fresh, historical_line,
+from .inventory_support import (BATCHES, HISTORICAL_NOTE, LIST, MICRO,
+                                NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_OPEN,
+                                TODAY, VESSELS, FormCase, InventoryCase,
+                                batch_data, batch_for, batch_url, fill_data,
+                                fresh, historical_line, historical_note,
                                 item_data, item_url, movement_url,
                                 newest_movement, note_data, note_url,
-                                snapshot, vessel_url)
+                                open_data, snapshot, vessel_url)
 from .registry_support import NEW_SUBSTANCE
 
 
@@ -79,9 +79,8 @@ class PermissionTests(InventoryCase):
     def paths(self) -> dict[str, dict[str, str]]:
         item = self.item("CH-0012", quantity=9)
         movement = self.deliver_movement(item, 1)
-        historical = book_note(self.kl, date=date(2025, 3, 12),
-                               historical=True,
-                               lines=[historical_line(item, 1)])
+        historical = historical_note(
+            self.kl, date=date(2025, 3, 12), lines=[historical_line(item, 1)])
         vessel = self.vessel("CH-0012")
         today = TODAY.isoformat()
         return {
@@ -89,7 +88,7 @@ class PermissionTests(InventoryCase):
             "/lab/inventory/articles/cinnamic-acid/edit/": {"category": ""},
             NEW_ITEM: item_data(size="50"),
             item_url(item, "edit"): {"status": "active", "note": ""},
-            NEW_NOTE: note_data((item, 1)),
+            HISTORICAL_NOTE: note_data((item, 1)),
             note_url(historical, "reverse"): {"note": "x"},
             note_url(movement.delivery_note, "edit"): {
                 "number": "LS-1", "recipient": "", "note": ""},
@@ -556,10 +555,10 @@ class ItemEditTests(FormCase):
         self.assertEqual(snapshot(), before)
 
 
-class NoteFormTests(FormCase):
+class HistoricalNoteFormTests(FormCase):
 
     def test_the_first_note_number_is_suggested(self) -> None:
-        assert_suggested_number(self, page(self.client.get(NEW_NOTE)),
+        assert_suggested_number(self, page(self.client.get(HISTORICAL_NOTE)),
                                 "LS-001")
 
     def test_the_next_note_number_is_suggested_beside_an_unnumbered_note(
@@ -567,45 +566,41 @@ class NoteFormTests(FormCase):
         for number in (None, "LS-014"):
             DeliveryNote.objects.create(number=number, date=TODAY,
                                         created_by=self.kl)
-        assert_suggested_number(self, page(self.client.get(NEW_NOTE)),
+        assert_suggested_number(self, page(self.client.get(HISTORICAL_NOTE)),
                                 "LS-015")
 
     def test_the_configured_note_format_is_used(self) -> None:
         set_setting("delivery_note_number_format", "DN-{n:04d}")
-        assert_suggested_number(self, page(self.client.get(NEW_NOTE)),
+        assert_suggested_number(self, page(self.client.get(HISTORICAL_NOTE)),
                                 "DN-0001")
         data = note_data((self.item(), 1))
-        refused = self.client.post(NEW_NOTE, data)
+        refused = self.client.post(HISTORICAL_NOTE, data)
         self.refused(refused, "number")
         self.assertIn("DN-0001", page(refused).text())
         self.assertFalse(DeliveryNote.objects.exists())
 
-        done = self.client.post(NEW_NOTE, {**data, "number": "DN-1"})
+        done = self.client.post(HISTORICAL_NOTE, {**data, "number": "DN-1"})
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get(number="DN-1")
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
 
-    def test_the_form_holds_the_fields_of_the_spec(self) -> None:
-        names = form_names(page(self.client.get(NEW_NOTE)), "number")
-        expected = {"number", "date", "recipient", "note", "historical"}
+    def test_the_historical_form_title_and_fields(self) -> None:
+        response = self.client.get(HISTORICAL_NOTE)
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        self.assertEqual(root.find("main").find("h1").text(),
+                         "Historischer Lieferschein")
+        names = form_names(root, "number")
+        expected = {"number", "date", "recipient", "note"}
         for index in range(1):
             expected |= {f"item_{index}", f"batch_{index}",
                          f"count_{index}"}
         self.assertEqual(names, expected)
 
-    def test_the_historical_check_box(self) -> None:
-        root = page(self.client.get(NEW_NOTE))
-        box = root.find("input", name="historical")
-        self.assertEqual(box.get("type"), "checkbox")
-        self.assertIn("nachgetragen – Bestand bleibt unverändert",
-                      root.text())
-        accept(language="en")
-        self.assertIn("entered later – stock unchanged",
-                      page(self.client.get(NEW_NOTE)).text())
-
     def test_an_item_in_the_url_fills_the_first_row(self) -> None:
         item = self.item()
-        root = page(self.client.get(f"{NEW_NOTE}?item={item.pk}"))
+        root = page(self.client.get(f"{HISTORICAL_NOTE}?item={item.pk}"))
         self.assertEqual(field_value(root, "item_0"), str(item.pk))
         self.assertIn(field_value(root, "item_1"), (None, ""))
 
@@ -613,18 +608,19 @@ class NoteFormTests(FormCase):
         first = self.item("CH-0001", quantity=5)
         second = self.item("CH-0002", quantity=3)
         prod = make_recipient("production", "Produktion")
-        done = self.client.post(NEW_NOTE, note_data(
+        done = self.client.post(HISTORICAL_NOTE, note_data(
             (first, 2), (second, 3), number="LS-117",
             recipient="production", note="Eilig"))
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
         self.assertEqual(
             (note.number, note.date, note.recipient, note.note,
              note.created_by, note.historical),
-            ("LS-117", TODAY, prod, "Eilig", self.kl, False))
+            ("LS-117", TODAY, prod, "Eilig", self.kl, True))
         self.assertEqual((fresh(first).quantity, fresh(second).quantity),
-                         (3, 0))
+                         (5, 3))
         self.assertEqual(note.lines.count(), 2)
         self.assertMessageNames(done, "LS-117")
 
@@ -636,14 +632,17 @@ class NoteFormTests(FormCase):
                      "batch_3": str(batch_for(first).pk),
                      "item_7": str(second.pk), "count_7": "2",
                      "batch_7": str(batch_for(second).pk)})
-        self.client.post(NEW_NOTE, data)
+        done = self.client.post(HISTORICAL_NOTE, data)
+        self.assertEqual(done.status_code, 302)
         self.assertEqual(DeliveryNote.objects.get().lines.count(), 2)
         self.assertEqual((fresh(first).quantity, fresh(second).quantity),
-                         (4, 3))
+                         (5, 5))
 
     def test_all_ten_rows_can_be_used(self) -> None:
         items = [self.item(f"CH-{n:04d}", quantity=5) for n in range(10)]
-        self.client.post(NEW_NOTE, note_data(*[(i, 1) for i in items]))
+        done = self.client.post(
+            HISTORICAL_NOTE, note_data(*[(i, 1) for i in items]))
+        self.assertEqual(done.status_code, 302)
         self.assertEqual(DeliveryNote.objects.get().lines.count(), 10)
 
     def test_the_note_number_is_required_and_must_match_the_format(
@@ -654,13 +653,14 @@ class NoteFormTests(FormCase):
         for number in ("", "ls-001"):
             with self.subTest(number=number), transaction.atomic():
                 response = self.client.post(
-                    NEW_NOTE, {**data, "number": number})
+                    HISTORICAL_NOTE, {**data, "number": number})
                 self.refused(response, "number")
                 if number:
                     self.assertIn("LS-001", page(response).text())
                 self.assertEqual(snapshot(), before)
 
-        done = self.client.post(NEW_NOTE, {**data, "number": "LS-1"})
+        done = self.client.post(HISTORICAL_NOTE, {**data, "number": "LS-1"})
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, note_url(note),
                              fetch_redirect_response=False)
@@ -668,19 +668,20 @@ class NoteFormTests(FormCase):
 
     def test_the_note_page_shows_the_message(self) -> None:
         item = self.item()
-        done = self.client.post(NEW_NOTE, note_data((item, 1), number="LS-1"),
-                                follow=True)
+        done = self.client.post(
+            HISTORICAL_NOTE, note_data((item, 1), number="LS-1"), follow=True)
+        self.assertEqual(done.status_code, 200)
         shown = [str(m) for m in done.context["messages"]]
         self.assertEqual(len(shown), 1)
         self.assertIn("LS-1", shown[0])
         self.assertIn(shown[0], page(done).text())
 
-    def test_one_line_too_many_refuses_the_note(self) -> None:
+    def test_one_line_too_many_refuses_the_open_booking(self) -> None:
         first = self.item("CH-0001", quantity=5)
         second = self.item("CH-0002", quantity=3)
-        data = note_data((first, 2), (second, 4))
+        data = open_data((first, 2), (second, 4))
         before = snapshot()
-        done = self.client.post(NEW_NOTE, data)
+        done = self.client.post(NEW_OPEN, data)
         self.refused(done, "count_1")
         self.assertNotIn("count_0", context_form(done).errors)
         self.assertEqual(snapshot(), before)
@@ -688,8 +689,9 @@ class NoteFormTests(FormCase):
 
     def test_a_historical_note_changes_no_quantity(self) -> None:
         item = self.item(quantity=5)
-        done = self.client.post(NEW_NOTE, note_data(
-            (item, 4), date="2025-03-12", historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, note_data(
+            (item, 4), date="2025-03-12"))
+        self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertTrue(note.historical)
         self.assertRedirects(done, note_url(note),
@@ -700,17 +702,18 @@ class NoteFormTests(FormCase):
 
     def test_a_historical_note_may_exceed_the_quantity(self) -> None:
         item = self.item(quantity=1)
-        self.client.post(NEW_NOTE, note_data(
-            (item, 4), date="2025-03-12", historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, note_data(
+            (item, 4), date="2025-03-12"))
+        self.assertEqual(done.status_code, 302)
         self.assertEqual(DeliveryNote.objects.count(), 1)
 
     def test_historical_note_in_a_quarter_with_an_entered_value(self) -> None:
         """Scenario: Historical note in a quarter with an entered value."""
         item = self.item(quantity=5)
         self.enter(item, 2025, 1, 6)
-        data = note_data((item, 4), date="2025-03-12", historical="on")
+        data = note_data((item, 4), date="2025-03-12")
         before = snapshot()
-        done = self.client.post(NEW_NOTE, data)
+        done = self.client.post(HISTORICAL_NOTE, data)
         self.refused(done, "count_0")
         self.assertEqual(snapshot(), before)
 
@@ -718,8 +721,8 @@ class NoteFormTests(FormCase):
         first = self.item("CH-0001")
         second = self.item("CH-0002")
         self.enter(second, 2025, 1, 6)
-        done = self.client.post(NEW_NOTE, note_data(
-            (first, 1), (second, 1), date="2025-03-12", historical="on"))
+        done = self.client.post(HISTORICAL_NOTE, note_data(
+            (first, 1), (second, 1), date="2025-03-12"))
         self.refused(done, "count_1")
         self.assertNotIn("count_0", context_form(done).errors)
 
@@ -751,19 +754,22 @@ class NoteFormTests(FormCase):
         before = snapshot()
         for name, data, field in cases:
             with self.subTest(name):
-                self.refused(self.client.post(NEW_NOTE, data), field)
+                self.refused(self.client.post(HISTORICAL_NOTE, data), field)
         self.assertEqual(snapshot(), before)
 
     def test_the_limits_are_accepted(self) -> None:
         item = self.item(quantity=5)
         number = "LS-" + "1" * 27
-        self.client.post(NEW_NOTE, note_data((item, 1), number=number))
+        done = self.client.post(
+            HISTORICAL_NOTE, note_data((item, 1), number=number))
+        self.assertEqual(done.status_code, 302)
         self.assertEqual(DeliveryNote.objects.get().number, number)
 
     def test_the_form_keeps_what_was_typed(self) -> None:
         make_recipient("production", "Produktion")
         item = self.item(quantity=1)
-        done = self.client.post(NEW_NOTE, note_data(
+        self.enter(item, TODAY.year, 4, 6)
+        done = self.client.post(HISTORICAL_NOTE, note_data(
             (item, 4), recipient="production", number="LS-1",
             note="Eilig"))
         self.refused(done)
@@ -858,9 +864,9 @@ class HistoricalReversalFormTests(FormCase):
     def setUp(self) -> None:
         super().setUp()
         self.stocked = self.item(quantity=5)
-        self.target = book_note(self.kl, date=date(2025, 3, 12),
-                                historical=True, number="ALT-1",
-                                lines=[historical_line(self.stocked, 4)])
+        self.target = historical_note(
+            self.kl, date=date(2025, 3, 12), number="ALT-1",
+            lines=[historical_line(self.stocked, 4)])
 
     def test_the_form_asks_for_a_note(self) -> None:
         root = page(self.client.get(note_url(self.target, "reverse")))
@@ -962,7 +968,7 @@ class NewBatchReturnTests(FormCase):
 
     def test_local_next_survives_validation_and_receives_the_save(
             self) -> None:
-        target = f"{NEW_NOTE}?item=1&item=2"
+        target = f"{NEW_OPEN}?item=1&item=2"
         url = self.batch_form_url(target)
         shown = self.client.get(url)
         with self.subTest(stage="get"):
@@ -1404,8 +1410,9 @@ class ConsumptionFormTests(FormCase):
         self.assertEqual(snapshot(), before)
 
     def test_a_quarter_with_historical_notes_is_refused(self) -> None:
-        book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                  lines=[historical_line(self.target, 4)])
+        historical_note(
+            self.kl, date=date(2025, 3, 12),
+            lines=[historical_line(self.target, 4)])
         before = snapshot()
         self.refused(self.client.post(self.url(), self.data(
             year="2025", quarter="1")))
@@ -1438,8 +1445,8 @@ class StaleEditTests(FormCase):
         from inventory.bookings import reverse_historical
         from inventory.forms import NoteEditForm
         item = self.item()
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         lines=[historical_line(item, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), lines=[historical_line(item, 4)])
         prod = make_recipient("production", "Produktion")
         form = NoteEditForm({"number": "LS-001", "recipient": "production",
                              "note": ""}, instance=fresh(note))

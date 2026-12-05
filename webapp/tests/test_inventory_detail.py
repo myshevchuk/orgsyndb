@@ -17,6 +17,7 @@ from . import (Element, berlin, make_category, make_place, page, table,
                ticking)
 from .inventory_support import (
     LIST,
+    NEW_OPEN,
     SUBSTANCE_PAGE,
     InventoryCase,
     has_amount,
@@ -600,7 +601,7 @@ class LinkTests(DetailCase):
         self.deliver(item, 1)
         self.client.force_login(self.kl)
         self.assertEqual(self.actions(item), {
-            "Abgabe buchen": f"/lab/inventory/deliveries/new/?item={item.pk}",
+            "Abgabe buchen": f"{NEW_OPEN}?item={item.pk}",
             "Bestand korrigieren": item_url(item, "correct"),
             "Verbrauch nachtragen": item_url(item, "consumption"),
             "Bearbeiten": item_url(item, "edit")})

@@ -5,7 +5,6 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import urlencode
 
-from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Count
 from django.http import HttpRequest, HttpResponse
@@ -20,8 +19,8 @@ from inventory import bookings
 from inventory.figures import (DeliveryPreview, DeliveryRowInput,
                                delivery_preview, delivery_reversals,
                                item_stock_states)
-from inventory.forms import (CollectForm, DeliveryRows, NoteEditForm,
-                             NoteForm, OpenForm, ReversalForm)
+from inventory.forms import (CollectForm, DeliveryRows, HistoricalNoteForm,
+                             NoteEditForm, OpenForm, ReversalForm)
 from inventory.history import history_entries
 from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
                               Movement, Recipient)
@@ -29,8 +28,9 @@ from inventory.numbering import next_note_number
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
                                     end_products, note_url)
-from orgsyndb_web.dialogs import (finish, form_page, form_view, render_form,
-                                  saved, saved_again, show_refusal)
+from orgsyndb_web.dialogs import (for_dialog, form_page, form_view,
+                                  is_subdialog, render_form, saved,
+                                  saved_again, show_refusal)
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -220,11 +220,6 @@ def _row_preview(form: DeliveryRows
                 _positive_int(form.data.get(f"batch_{row}")),
                 _count(form, row),
             ))
-        historical = (
-            bool(form.fields["historical"].widget.value_from_datadict(
-                form.data, form.files, form.add_prefix("historical")))
-            if "historical" in form.fields else False
-        )
     else:
         for row in form.row_indices:
             raw_rows.append((
@@ -233,7 +228,6 @@ def _row_preview(form: DeliveryRows
                 _positive_int(form.initial.get(f"batch_{row}")),
                 _positive_int(form.initial.get(f"count_{row}")),
             ))
-        historical = False
     item_ids = {item_id for _, item_id, _, _ in raw_rows
                 if item_id is not None}
     batch_ids = {batch_id for _, _, batch_id, _ in raw_rows
@@ -261,7 +255,8 @@ def _row_preview(form: DeliveryRows
         )
         for row, item_id, batch_id, count in raw_rows
     ]
-    preview = delivery_preview(row_inputs, stocks, historical=historical)
+    preview = delivery_preview(
+        row_inputs, stocks, historical=isinstance(form, HistoricalNoteForm))
     chosen = {row: items[item_id] for row, item_id, _, _ in raw_rows
               if item_id is not None and item_id in items}
     return preview, chosen
@@ -278,9 +273,10 @@ def _preview_summary(preview: DeliveryPreview) -> str:
     return f"{rows_text} · {containers_text}"
 
 
-def _note_form_context(form: DeliveryRows, context: dict[str, Any],
-                       action: str) -> dict[str, Any]:
-    """Add FORM's preview and batch links returning to ACTION to CONTEXT."""
+def _note_form_context(request: HttpRequest, form: DeliveryRows,
+                       context: dict[str, Any], action: str
+                       ) -> dict[str, Any]:
+    """Return CONTEXT with FORM's preview and auxiliary links."""
     preview, chosen = _row_preview(form)
     new_batch = reverse("batch_new")
     batch_urls = {
@@ -289,6 +285,12 @@ def _note_form_context(form: DeliveryRows, context: dict[str, Any],
         })
         for row, item in chosen.items()
     }
+    if isinstance(form, OpenForm) and not is_subdialog(request):
+        recipient = form.fields["recipient"]
+        recipient.subdialog_url = reverse(
+            "term_new", kwargs={"vocabulary": "recipients"},
+            query={"next": action})
+        recipient.subdialog_label = _("New recipient")
     return {
         **context,
         "action": action,
@@ -317,7 +319,7 @@ def _delivery_form(
         empty = unbound_form()
         return render_form(
             request, empty,
-            _note_form_context(empty, context, request.path),
+            _note_form_context(request, empty, context, request.path),
             "inventory/note_form.html")
 
     if request.method == "POST":
@@ -338,30 +340,32 @@ def _delivery_form(
         form = unbound_form(request.GET.getlist("item"))
     return render_form(
         request, form, _note_form_context(
-            form, context, request.get_full_path()),
+            request, form, context, request.get_full_path()),
         "inventory/note_form.html")
 
 
 @form_view
-def note_new(request: HttpRequest) -> HttpResponse:
-    """Book a delivery note made by the signed-in user; each ``item`` in
-    the query puts that item in a row of its own, in the order given, up
-    to 50, leaving out items the form does not offer and repeats."""
+def note_historical(request: HttpRequest) -> HttpResponse:
+    """Record a historical delivery note for the signed-in user.
+
+    On GET, each eligible ``item`` in the query prefills one row.
+    """
     def book(data: dict[str, Any], fresh: Callable[[], HttpResponse]
              ) -> HttpResponse:
-        note = bookings.book_note(
+        note = bookings.book_historical_note(
             request.user, date=data["date"], lines=data["lines"],
             number=data["number"], recipient=data["recipient"],
-            note=data["note"], historical=data["historical"])
+            note=data["note"])
         text = _("Delivery note %(note)s booked.") % {"note": note}
         if "again" in request.POST:
             return saved_again(request, text, fresh, note, created=True)
         return saved(request, text, note_url(note), note, created=True)
 
     return _delivery_form(
-        request, NoteForm, book,
-        {"title": _("New delivery note"), "cancel": DELIVERIES,
-         "width": "sheet"}, suggest_number=next_note_number)
+        request, HistoricalNoteForm, book,
+        {"title": _("Historical delivery note"),
+         "cancel": reverse("maintenance"), "width": "sheet"},
+        suggest_number=next_note_number)
 
 
 def open_list(request: HttpRequest) -> HttpResponse:
@@ -383,6 +387,7 @@ def open_list(request: HttpRequest) -> HttpResponse:
 
 
 @form_view
+@vary_on_headers("HX-Target")
 def open_new(request: HttpRequest) -> HttpResponse:
     """Book deliveries to a recipient or for own use.
 
@@ -411,22 +416,65 @@ def open_new(request: HttpRequest) -> HttpResponse:
 
     return _delivery_form(
         request, OpenForm, book,
-        {"title": _("Delivery without note"), "cancel": OPEN_DELIVERIES,
+        {"title": _("Book delivery"), "cancel": OPEN_DELIVERIES,
          "width": "sheet"})
 
 
+def _collect_start(request: HttpRequest, title: str,
+                   counts: dict[int, int],
+                   recipients: dict[int, Recipient]) -> HttpResponse:
+    """Answer REQUEST with the first state of the collection flow.
+
+    With RECIPIENTS, the recipients with open deliveries by ID, the
+    page lists each with its number of open deliveries from COUNTS and
+    a link to its collection form; without any, it says there are none
+    and links to the open-delivery form. Both are titled TITLE.
+    """
+    dialog = for_dialog(request)
+    choices = [
+        (recipient, counts[recipient.pk],
+         reverse("note_new", query={"recipient": recipient.key}))
+        for recipient in sorted(recipients.values(), key=label_order)]
+    return render(
+        request, "inventory/note_start.html#form" if dialog
+        else "inventory/note_start.html",
+        {"title": title, "dialog": dialog, "cancel": DELIVERIES,
+         "choices": choices})
+
+
 @form_view
-def note_collect(request: HttpRequest) -> HttpResponse:
-    """Collect open deliveries for the recipient named in the query."""
+def note_new(request: HttpRequest) -> HttpResponse:
+    """Make a delivery note from the open deliveries of one recipient.
+
+    The query's ``recipient`` names the recipient by key. A GET, or a
+    POST without ``recipient``, naming no recipient with open
+    deliveries shows the collection form of the only recipient that has
+    any, else a choice of those recipients, else a note that there are
+    none. A POST naming a recipient collects its chosen deliveries and
+    shows a refusal on the form when the recipient is unknown or a
+    chosen delivery is no longer open to it.
+    """
     key = request.GET.get("recipient", "")
-    recipient = Recipient.objects.filter(key=key).first() if key else None
-    posted = request.method == "POST"
+    posted = request.method == "POST" and bool(key)
+    title = _("New delivery note")
+    if posted:
+        recipient = Recipient.objects.filter(key=key).first()
+    else:
+        counts = dict(bookings.open_deliveries().filter(
+            recipient__isnull=False).values("recipient_id").annotate(
+                count=Count("pk")).values_list("recipient_id", "count"))
+        recipients = Recipient.objects.in_bulk(counts)
+        recipient = next((candidate for candidate in recipients.values()
+                          if candidate.key == key), None)
+        if recipient is None:
+            if len(recipients) != 1:
+                return _collect_start(request, title, counts, recipients)
+            (recipient,) = recipients.values()
+        key = recipient.key
+
     form = CollectForm(
         request.POST if posted else None, recipient=recipient,
         suggestion=None if posted else next_note_number())
-    if not posted and not form.initial["delivery"]:
-        messages.info(request, _("There are no open deliveries."))
-        return finish(request, OPEN_DELIVERIES)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         note = bookings.collect_note(
@@ -438,10 +486,10 @@ def note_collect(request: HttpRequest) -> HttpResponse:
 
     shown = recipient.shown_label if recipient is not None else key
     return form_page(request, form, book,
-                     {"title": _("Delivery note from open deliveries"),
+                     {"title": title,
                       "context_line": f"{_('Recipient')}: {shown}",
                       "width": "sheet",
-                      "action": reverse("note_collect",
+                      "action": reverse("note_new",
                                         query={"recipient": key}),
                       "cancel": OPEN_DELIVERIES},
                      "inventory/collect_form.html")

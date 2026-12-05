@@ -5,17 +5,18 @@ Item page, Inventory forms, Inventory in the admin)."""
 from datetime import date
 from typing import Any
 
-from inventory.bookings import Refused, book_note
+from inventory.bookings import Refused, book_open
 from inventory.models import Article, EnteredConsumption, Item
 
 from . import (field_value, make_article, make_category, make_item,
                make_substance, make_user, make_vessel, page, table)
 from .collection_support import accept
-from .inventory_support import (DELIVERIES, LIST, MICRO, NEW_ARTICLE, NEW_BATCH,
-                                NEW_ITEM, NEW_NOTE, FormCase,
-                                InventoryCase, fresh, has_amount,
-                                has_number, historical_line, item_data,
-                                item_url, note_data, snapshot)
+from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, LIST, MICRO,
+                                NEW_ARTICLE, NEW_BATCH, NEW_ITEM, FormCase,
+                                InventoryCase, fresh, has_amount, has_number,
+                                historical_line, historical_note, item_data,
+                                item_url, note_data, recipient_record,
+                                snapshot)
 from .main_lists_support import must_pane
 from .test_inventory_forms import (assert_editable_number,
                                    assert_suggested_number)
@@ -66,13 +67,20 @@ class ItemTests(InventoryCase):
         item = numberless(self.kl)
         lines = [historical_line(item, 2)]
         before = snapshot()
-        for historical in (False, True):
-            with self.subTest(historical=historical), \
-                    self.assertRaises(Refused) as refused:
-                book_note(self.kl, date=date(2026, 3, 12), lines=lines,
-                          historical=historical)
-            self.assertEqual(refused.exception.line, 0)
+        with self.assertRaises(Refused) as refused:
+            book_open(
+                self.kl, date=date(2026, 3, 12), lines=lines,
+                recipient=recipient_record("production"))
+        self.assertEqual(refused.exception.line, 0)
         self.assertUnchanged(before)
+        self.assertEqual(fresh(item).quantity, 4)
+
+    def test_a_historical_line_requires_an_article_number(self) -> None:
+        item = numberless(self.kl)
+        lines = [historical_line(item, 2)]
+        with self.refusing("item") as refused:
+            historical_note(self.kl, date=date(2026, 3, 12), lines=lines)
+        self.assertEqual(refused.exception.line, 0)
         self.assertEqual(fresh(item).quantity, 4)
 
     def test_an_entered_value_is_refused_zero_included(self) -> None:
@@ -318,7 +326,7 @@ class NoteFormTests(FormCase):
     def test_rows_offer_only_items_with_a_number(self) -> None:
         numbered = self.item("CH-0012")
         item = numberless(self.kl)
-        select = page(self.client.get(NEW_NOTE)).find("select",
+        select = page(self.client.get(HISTORICAL_NOTE)).find("select",
                                                       name="item_0")
         offered = {option.get("value") for option in
                    select.find_all("option")}
@@ -339,7 +347,7 @@ class NoteFormTests(FormCase):
         item = numberless(self.kl, quantity=5)
         data = note_data((item, 2))
         before = snapshot()
-        response = self.client.post(NEW_NOTE, data)
+        response = self.client.post(HISTORICAL_NOTE, data)
         self.refused(response, "item_0")
         self.assertUnchanged(before)
 

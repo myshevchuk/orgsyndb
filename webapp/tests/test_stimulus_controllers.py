@@ -17,7 +17,7 @@ from django.utils.translation import override
 
 from . import (REPO, make_batch, make_item, make_substance, make_task,
                make_user, make_vessel, page, parse, shell_scripts, test_shell)
-from .inventory_support import ARTICLES, NEW_ARTICLE, NEW_ITEM, NEW_NOTE
+from .inventory_support import ARTICLES, NEW_ARTICLE, HISTORICAL_NOTE, NEW_ITEM
 from .main_lists_support import must_outer_split
 from .planning_support import PLAN, PlanningCase
 
@@ -2931,7 +2931,7 @@ class TemplateWiringTests(PlanningCase):
     def test_batch_narrow_wiring_on_item_and_delivery_forms(self) -> None:
         make_substance("cinnamic-acid", "Cinnamic acid")
         make_batch(self.kl, "CH-0012", number="KL0412")
-        for path in (NEW_ITEM, NEW_NOTE):
+        for path in (HISTORICAL_NOTE, NEW_ITEM):
             with self.subTest(path=path):
                 root = self.check_page(path, signed_in=True)
                 selects = root.find_all(
@@ -3037,56 +3037,6 @@ process.stdout.write(JSON.stringify({opened, ...state()}));
         self.assertEqual(result, {
             "opened": True, "open": False, "prompt": False,
             "keepFocused": False, "count": None,
-        })
-
-    def test_a_save_answering_the_request_to_open_refreshes(self) -> None:
-        # A form with nothing left to offer answers the request for the
-        # dialog with lab-saved, which htmx fires on the request's source
-        # (web-app "Form dialogs", "Nothing left to collect").
-        result = run_node_test(r"""
-const fetched = [];
-let reloaded = false;
-const h = createHarness({
-  pathname: "/lab/inventory/deliveries/open/",
-  bodyHtml: `
-    <main><div id="open-deliveries" data-refresh>alt</div>
-      <a id="opener" data-dialog
-         href="/lab/inventory/deliveries/collect/?recipient=X">Erstellen</a>
-    </main>
-    <dialog id="lab-dialog" data-controller="dialog">
-      <div id="lab-dialog-body"></div>
-    </dialog>
-  `,
-  fetch: async (address) => {
-    fetched.push(address);
-    return {
-      ok: true, redirected: false,
-      async text() {
-        return '<div id="open-deliveries" data-refresh>neu</div>';
-      },
-    };
-  },
-});
-h.locationObj.reload = () => { reloaded = true; };
-await h.flush();
-const body = h.doc.getElementById("lab-dialog-body");
-const opener = h.doc.getElementById("opener");
-h.fire(opener, "click", {button: 0});
-const first = h.htmxCalls.filter((call) => call.kind === "ajax").at(-1);
-h.fireCustom(first.opts.source, "lab-saved", {});
-await h.flush();
-h.fire(opener, "click", {button: 0});
-process.stdout.write(JSON.stringify({
-  source: first.opts.source === body,
-  refreshed: fetched.length,
-  open: h.doc.getElementById("lab-dialog").open,
-  requests: h.htmxCalls.filter((call) => call.kind === "ajax").length,
-  reloaded,
-}));
-""")
-        self.assertEqual(result, {
-            "source": True, "refreshed": 1, "open": False, "requests": 2,
-            "reloaded": False,
         })
 
     def test_a_form_returned_by_a_post_asks_before_closing(self) -> None:
@@ -3968,7 +3918,7 @@ const row = (index, item, batch) => `
     </td>
   </tr>
 `;
-const action = "/lab/inventory/deliveries/new/?item=1&item=2";
+const action = "/lab/inventory/deliveries/open/new/?item=1&item=2";
 const previews = [];
 const h = createHarness({
   pathname: "/lab/inventory/deliveries/",
@@ -4059,7 +4009,7 @@ const cleared = link.hidden;
 await h.flush();
 process.stdout.write(JSON.stringify({empty, first, second, cleared}));
 """, with_tom_select=False)
-        action = "/lab/inventory/deliveries/new/?item=1&item=2"
+        action = "/lab/inventory/deliveries/open/new/?item=1&item=2"
         self.assertEqual(result, {
             "empty": True,
             "first": {

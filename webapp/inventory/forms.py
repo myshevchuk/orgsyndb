@@ -595,12 +595,9 @@ class DeliveryRows(DeliveryForm):
         return cleaned
 
 
-class NoteForm(DeliveryRows, NoteFields):
-    """A delivery note with rows of items, batches and counts."""
+class HistoricalNoteForm(DeliveryRows, NoteFields):
+    """A historical delivery note with rows of items, batches and counts."""
 
-    historical = forms.BooleanField(
-        label=_("entered later – stock unchanged"), required=False)
-    field_order = (*NoteFields.field_order, "historical")
     duplicate_row = _("The item and batch are already in the note.")
     empty_rows = _("A delivery note needs at least one line.")
 

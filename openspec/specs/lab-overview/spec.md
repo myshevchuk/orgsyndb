@@ -28,11 +28,11 @@ The figures and the stock are the page's summary, which `/lab/summary/` shows al
 - **THEN** the page's stock bar holds the links `level-low` reading 1 and `level-ok` reading 2, in this order, linking to `/lab/inventory/end-products/?stock=low` and `?stock=ok`, and the widget `Bestand` names both levels with their numbers
 
 #### Scenario: Figures and lists
-- **WHEN** on 2026-11-07 notes of 2026-03-02 deliver 3 containers of `CH-0012` to `AK Weber` and of 2026-10-01 2 of `CH-0010` without a recipient, notes of 2025-06-01 and 2025-12-01 deliver 4 and 5 of `CH-0012`, a current note of 2026-10-02 delivering 6 of `CH-0010` is reversed, one task is running and two are planned, and one vessel is open, and a test client requests `/lab/`
+- **WHEN** on 2026-11-07 a note of 2026-03-02 collects a delivery of that day of 3 containers of `CH-0012` to `AK Weber`, a historical note of 2026-10-01 without a recipient records 2 of `CH-0010`, notes of 2025-06-01 and 2025-12-01 collect deliveries of their days of 4 and 5 of `CH-0012`, the delivery of 6 of `CH-0010` collected by a note of 2026-10-02, and of that day, is reversed, one task is running and two are planned, and one vessel is open, and a test client requests `/lab/`
 - **THEN** the figures read 5 delivered in 2026, 4 to 07.11.2025, `1 laufend · 2 geplant` and 1 open vessel; the most requested are `CH-0012` with 3 and `CH-0010` with 2; the recipients `AK Weber` with 3 alone; and the latest notes are those of 2026-10-02, 2026-10-01, 2026-03-02, 2025-12-01 and 2025-06-01
 
 #### Scenario: Deliveries per month
-- **WHEN** on 2026-11-07 the notes of 2026-03-02 deliver 3 containers and of 2025-03-15 4, and a test client requests `/lab/`
+- **WHEN** on 2026-11-07 deliveries of 2026-03-02 of 3 containers and of 2025-03-15 of 4, and a test client requests `/lab/`
 - **THEN** the `svg` holds twelve bars and twelve bars `.previous`, the first pair titled for December 2025 and December 2024, the bar of March 2026 titled with 3 and the `.previous` bar beside it, for March 2025, with 4, and exactly two `text.chart-value`, reading 3 and 4, each lying wholly inside the drawing
 
 #### Scenario: Next syntheses

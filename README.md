@@ -535,7 +535,8 @@ A site built with `ORGSYNDB_LAB=true` adds three groups. **Lab**
 (**Labor**) comes first. **Overview** (**Übersicht**) opens `/lab/`.
 **Synthesis** (**Synthese**) opens the **Planning** (**Planung**) tab at
 `/lab/planning/`. Choose the **Tasks** (**Aufgaben**) tab to open
-`/lab/tasks/`.
+`/lab/tasks/`. **Maintenance** (**Wartung**) opens `/lab/maintenance/`,
+which collects actions for catching up records after the fact.
 
 **Stock** (**Bestand**) follows. **End products** (**Endprodukte**) opens
 the **Containers** (**Gebinde**) tab at `/lab/inventory/end-products/`.
@@ -2754,7 +2755,8 @@ Use the tabs at the top of **Endprodukte** to switch between four lists.
   counts articles. Use it to see when each was introduced and first
   delivered.
 - **Lieferungen** (**Deliveries**), `/lab/inventory/deliveries/`, counts
-  delivery notes. Use it to find a past delivery or book a new one.
+  delivery notes. Use it to find a past delivery or collect open
+  deliveries on a new note.
 
 Choose **Laborlager** (**Lab stock**) under **Bestand** to find other
 stock or trace its source. Its menu band has four tabs.
@@ -3183,33 +3185,44 @@ view switch and the note below the table stay on screen only.
 
 #### Book deliveries and correct counts
 
-Enter the item's article number before its first delivery. Delivery-note
-rows offer only items with an article number, for current and historical
-deliveries alike. A delivery note (`Lieferschein`) holds a date and can
-include a number, recipient and note. Each line, including one entered
-later on a historical note, needs an item, a batch of its substance and
-a container count. Use one line per item and batch. For example, use two
-lines to deliver two containers of `KL0412` and one of `KL0413` of the
-same item. The form refuses a line with a missing batch or a batch of
-another substance.
+Stock leaves the lab in two steps. First, book each delivery when you
+hand it out (`Abgabe`). Booking lowers stock at once. Later, collect one
+recipient's open deliveries on a delivery note (`Lieferschein`), which
+records them and leaves stock unchanged.
+
+Enter the item's article number before its first delivery. Delivery
+rows offer only items with an article number, on the delivery form and
+the historical delivery note form alike. Each row needs an item, a batch
+of its substance and a container count. Use one row per item and batch.
+For example, use two rows to deliver two containers of `KL0412` and one
+of `KL0413` of the same item. The form refuses a row with a missing
+batch or a batch of another substance.
 
 For one item, choose **Abgabe buchen** (**Book delivery**) in its details
-pane or on its page to open the note dialog with that item in the first
-row. To start an empty note, open **Lieferungen** under **Endprodukte**
-and choose **Neuer Lieferschein** (**New delivery note**) at the top right.
+pane or on its page to open the delivery dialog with that item in the
+first row. To hand out several items at once, tick their rows in the
+item list's **Artikelnr.** (**Article no.**) column. Only items with an
+article number have a check box. Choose **Auswahl abgeben** (**Deliver
+selection**) at the top right. The dialog opens with one row per
+selected item, in the list's order from top to bottom. If you select
+more than 50 items, the dialog shows the first 50. Book the rest in
+another round. To start with one empty row, go to **Lieferungen** under
+**Endprodukte** and follow **Offene Abgaben** (**Open deliveries**),
+which shows the number of open deliveries. Choose **Abgabe buchen**
+(**Book delivery**) there.
 Each item choice shows the article number, container size and name,
 followed by the storage path if recorded, for example
 `CH-0012 · 100 mg · (E)-Zimtsäure · Schrank › Fach 2 › Box 7`.
 
-Both delivery forms start with one empty row or one row per selected
-item. Choose **Zeile hinzufügen** (**Add row**) to add an empty row at
-the bottom of the form. Each form holds up to 50 rows. Choose
-**Zeile entfernen** (**Remove row**) to remove a row when the form has
-more than one.
+The delivery form and the historical delivery note form start with one
+empty row or one row per selected item. Choose **Zeile hinzufügen**
+(**Add row**) to add an empty row at the bottom of the form. Each form
+holds up to 50 rows. Choose **Zeile entfernen** (**Remove row**) to
+remove a row when the form has more than one.
 The forms ignore empty rows.
 
-The item and batch lists in each row are searchable on both delivery
-forms. Type any part of a label to filter its list.
+The item and batch lists in each row are searchable on both forms. Type
+any part of a label to filter its list.
 Choosing an item narrows that row's batch choices to the item's
 substance and clears a selected batch if it disappears from the list.
 
@@ -3220,8 +3233,8 @@ before and after that row, with the resulting stock level. Until then,
 it shows the stock before the row and its level. If the batch and the
 item's unknown stock together hold too few containers, the row shows
 the stock before it and **zu wenig** (**too few**). The preview skips
-that count when working out later rows. On a note entered later, each
-row with an item shows only its current stock and level.
+that count when working out later rows. On a historical delivery note,
+each row with an item shows only its current stock and level.
 
 Above the rows, the form counts rows with an item and a positive count
 and totals their containers. The stock preview and totals are marked
@@ -3232,30 +3245,17 @@ To book and start another, choose **Speichern und weitere** (**Save and
 add another**). The form resets to today's date and one empty row.
 If you opened it in a dialog, the dialog stays open.
 
-Use the delivery form without a note when you hand out stock before
-writing the note or take stock for use in the lab. Sign in and choose
-**Ohne Lieferschein abgeben** (**Deliver without note**) on the item
-page to open the dialog with that item in the first row.
-To hand out several items at once, tick their rows in the item list's
-**Artikelnr.** (**Article no.**) column. Only items with an article
-number have a check box. Choose **Auswahl abgeben** (**Deliver
-selection**) at the top right. The dialog opens with one row per
-selected item, in the list's order from top to bottom. If you select
-more than 50 items, the dialog shows the first 50. Book the rest in
-another round.
-To start with one empty row, go to **Lieferungen** and follow **Offene
-Abgaben** (**Open deliveries**), which shows the number of open
-deliveries. Choose **Abgabe ohne Lieferschein** (**Delivery without
-note**). In the dialog, use one row per delivery. Search for and choose
-the item and batch, then enter the container count. Set the delivery
-date, which defaults to today, and add a note if needed. These fields
-apply to every row in the booking.
+Set the delivery date, which defaults to today, and add a note if
+needed. These fields apply to every row in the booking.
 
 Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
 (**Own use**). This choice applies to every row. You pick the recipient
-from the recipients kept under **Stammdaten**; add a missing one there
-first. If you choose both or neither, the form shows an error at the
-recipient field.
+from the recipients kept under **Stammdaten**. If the recipient is
+missing, choose **Neuer Empfänger** (**New recipient**) beside the
+field. A small dialog opens over the form. Saving there adds the
+recipient to the choice and selects it, and your input in the form
+stays. If you choose both a recipient and **Eigener Bedarf**, or
+neither, the form shows an error at the recipient field.
 Saving lowers stock immediately. When you book with **Buchen** (**Book**),
 the dialog closes and the page where you started updates. On the full
 form page, **Buchen** opens **Offene Abgaben**.
@@ -3268,22 +3268,39 @@ recipients by name and shows each one's delivery count. Each recipient
 record is its own group, even when two share a name. If a delivery went
 to the wrong recipient, reverse it and book it again with the right one.
 
-Choose **Lieferschein erstellen** (**Make delivery note**) in the
-recipient's group. The dialog fixes the recipient and checks all that
-recipient's open deliveries. Leave at least one checked and clear the
-check boxes for any deliveries you want to leave open. The note date
-defaults to today and must fall between the newest checked delivery's
-date and today, inclusive. Saving creates one current note with one line
-per item and batch. Each line totals the container counts of its checked
-deliveries. The deliveries keep their dates and link to the note in the
-item ledger. The original bookings already lowered stock. Collecting
-the deliveries leaves stock unchanged.
+To write a delivery note, open **Lieferungen** and choose **Neuer
+Lieferschein** (**New delivery note**) at the top right. A note only
+collects open deliveries and never books stock. What the dialog shows
+depends on the open deliveries:
 
-If the recipient has no open deliveries when you choose **Lieferschein
-erstellen**, **Offene Abgaben** refreshes and shows a message. Opening the
-full form URL also takes you to **Offene Abgaben** in this case. If a
-delivery you checked has already been collected or reversed when you save,
-the form shows an error and the application saves nothing.
+- With no open deliveries, it says **Es gibt keine offenen Abgaben.**
+  (**There are no open deliveries.**) and offers **Abgabe buchen**
+  (**Book delivery**), which opens the delivery form in the same dialog.
+- With open deliveries to one recipient, it opens that recipient's
+  note form.
+- With open deliveries to several recipients, it lists them, each with
+  its number of open deliveries. Choose a recipient to open that
+  recipient's note form in the same dialog.
+
+You can also choose **Lieferschein erstellen** (**Make delivery note**)
+in a recipient's group in **Offene Abgaben** to open that recipient's
+note form directly.
+
+The note form fixes the recipient and checks all that recipient's open
+deliveries. Leave at least one checked and clear the check boxes for any
+deliveries you want to leave open. The number is filled in with a
+suggestion, which you can change. The note date defaults to today and
+must fall between the newest checked delivery's date and today,
+inclusive. Saving creates one current note with one line per item and
+batch. Each line totals the container counts of its checked deliveries.
+The deliveries keep their dates and link to the note in the item
+ledger. The original bookings already lowered stock. Collecting the
+deliveries leaves stock unchanged.
+
+If the recipient has no open deliveries left when you open its note
+form, the dialog starts as **Neuer Lieferschein** does. If a delivery
+you checked has already been collected or reversed when you save, the
+form shows an error and the application saves nothing.
 
 Old stock entered without a batch stays under **unbekannt** (**unknown**)
 until you deliver it. Use the batch number printed on the containers.
@@ -3292,17 +3309,16 @@ item's substance. Enter the batch number, clear the default date and
 leave the amount empty. Yearly stock-taking (**Inventur**) to assign
 batches outside a delivery is still pending.
 
-When you book a delivery, with or without a current note, the application
-uses containers already recorded under its batch first. If that share is
-too small, the application moves the shortfall from unknown stock into
-the named batch before booking the delivery.
+When you book a delivery, the application uses containers already
+recorded under its batch first. If that share is too small, the
+application moves the shortfall from unknown stock into the named batch
+before booking the delivery.
 The item's ledger shows this move as **Zuordnung** (**Assignment**).
-An assignment booked directly on a current note links to that note.
-For an assignment booked with a delivery without a note, the note column
-stays blank even if a note later collects the delivery. If any row asks
-for more containers than its batch and the item's unknown stock hold
-together, the application refuses the whole booking and changes
-nothing. A historical note records consumption without changing stock.
+Its note column stays blank, even after a note collects the delivery.
+If any row asks for more containers than its batch and the item's
+unknown stock hold together, the application refuses the whole booking
+and changes nothing. A historical note records consumption without
+changing stock.
 
 In **Lieferungen**, find the newest notes first. Filter by item or
 search by number or recipient. In both views, each row shows the note's
@@ -3401,9 +3417,13 @@ delivery note, has no such link. Every entry, change and removal of a
 quarter's value appears in the item's history under **Verbrauch Q3
 2026** and the like, with the old and new count.
 
-To record old paper delivery notes, tick **nachgetragen – Bestand bleibt
-unverändert** (**entered later – stock unchanged**) on the delivery form.
-These notes add consumption without changing stock. For each item and
+To record old paper delivery notes, open **Wartung** (**Maintenance**)
+in the sidebar's **Labor** (**Lab**) group and choose **Historischer
+Lieferschein** (**Historical delivery note**). The dialog takes a
+number, filled in with a suggestion you can change, a date, an optional
+recipient and note, and rows as on the delivery form. These notes add
+consumption on the note's date without changing stock, and the delivery
+list marks them **nachgetragen** (**entered later**). For each item and
 quarter, use either an entered consumption value or these old notes;
 the application refuses to combine them. Remove an entered value before
 entering the old notes behind it. You can reverse a note entered later

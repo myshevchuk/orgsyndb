@@ -1200,7 +1200,7 @@
         if (target.matches('select[name^="item_"]')) {
           this._updateBatchLink(target);
         }
-        if (ROW_FIELD_RE.test(name) || name === "historical") {
+        if (ROW_FIELD_RE.test(name)) {
           this._preview.schedule(0);
         }
       };

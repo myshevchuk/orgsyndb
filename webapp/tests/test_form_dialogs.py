@@ -15,8 +15,9 @@ from . import (
     make_task, page, task_form_data, task_url,
 )
 from .inventory_support import (
-    ARTICLES, BATCHES, COLLECT, DELIVERIES, LIST, NEW_ARTICLE, NEW_BATCH,
-    NEW_ITEM, NEW_NOTE, NEW_OPEN, OPEN_DELIVERIES, TODAY, VESSELS,
+    ARTICLES, BATCHES, DELIVERIES, HISTORICAL_NOTE, LIST, MAINTENANCE,
+    NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN, OPEN_DELIVERIES,
+    TODAY, VESSELS,
     FormCase, batch_data,
     batch_url, collect_data, collect_url, fill_data, fresh, item_data,
     item_url, note_data, note_url, open_data, still_open, vessel_url,
@@ -76,7 +77,7 @@ class FormDialogTests(FormCase):
         self.assertTrue(post, "form has no hx-post")
         self.assertEqual(form.get("hx-target"), "#lab-dialog-body")
         self.assertEqual(urlsplit(post).path, urlsplit(url).path)
-        if urlsplit(url).path == COLLECT:
+        if urlsplit(url).path == NEW_NOTE:
             self.assertEqual(urlsplit(post).query, urlsplit(url).query)
         return form
 
@@ -105,7 +106,7 @@ class FormDialogTests(FormCase):
             NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?step={self.step.pk}",
             batch_url(self.batch_record, "edit"),
             batch_url(self.batch_record, "vessels/new"),
-            NEW_NOTE, self.selected_items_url(), collect_url(),
+            HISTORICAL_NOTE, self.selected_items_url(), collect_url(),
             note_url(self.note, "edit"), note_url(self.note, "reverse"),
         ]
         for vocabulary, term in self.terms.items():
@@ -261,17 +262,14 @@ class FormDialogTests(FormCase):
             return []
         return [li.text() for li in messages.find_all("li")]
 
-    def test_collection_with_nothing_left_answers_like_a_save(self) -> None:
-        url = collect_url("Keine offenen Abgaben")
+    def test_a_stale_recipient_link_opens_the_current_form(self) -> None:
+        url = collect_url("unknown-recipient")
         response = self.client.get(url, **HTMX)
-        self.saved_event(response)
-        dialog_messages = self.messages_on(OPEN_DELIVERIES)
-        full = self.client.get(url, follow=True)
-        messages = page(full).find("ul", cls="lab-messages")
-        self.assertTrue(dialog_messages, "the dialog answer queued no message")
-        self.assertIsNotNone(messages, "the page answer queued no message")
-        self.assertEqual(dialog_messages,
-                         [li.text() for li in messages.find_all("li")])
+        form = self.assert_dialog_form(response, collect_url())
+        (delivery,) = form.find_all("input", name="delivery")
+        self.assertEqual(delivery.get("value"), str(self.open_movement.pk))
+        self.assertIn("checked", delivery.attrs)
+        self.assertNotIn("HX-Trigger", response)
 
     def test_created_records_name_their_main_list_selection(self) -> None:
         substance = make_substance("fresh-article")
@@ -287,8 +285,8 @@ class FormDialogTests(FormCase):
              Batch.objects.filter(number="KL0412"), "pk"),
             ("item", NEW_ITEM, item_data(size="50"),
              Item.objects.filter(article=self.first.article, size=50), "pk"),
-            ("note", NEW_NOTE, note_data((self.first, 1)),
-             DeliveryNote.objects.filter(historical=False), "pk"),
+            ("note", HISTORICAL_NOTE, note_data((self.first, 1)),
+             DeliveryNote.objects.filter(historical=True), "pk"),
         )
         for kind, url, data, records, attr in cases:
             with self.subTest(kind=kind):
@@ -385,7 +383,7 @@ class FormDialogTests(FormCase):
         chemical = self.vessel(substance=purchased, source="bought")
         task_edit = task_url(self.task, "edit")
         substance_edit = substance_url(self.cinnamic.key, "edit")
-        book = f"{NEW_NOTE}?item={self.first.pk}"
+        book = f"{NEW_OPEN}?item={self.first.pk}"
         batch_edit = batch_url(self.batch_record, "edit")
         new_vessel = batch_url(self.batch_record, "vessels/new")
         vessel_create = f"{VESSELS}new/"
@@ -427,13 +425,15 @@ class FormDialogTests(FormCase):
             f"{DELIVERIES}?selected={self.note.pk}": (NEW_NOTE,),
             note_url(self.note): (note_edit, note_reverse),
             OPEN_DELIVERIES: (NEW_OPEN, collect_url()),
+            MAINTENANCE: (HISTORICAL_NOTE,),
         }
         for vocabulary, term in self.terms.items():
             pages[term_url(vocabulary)] = (
                 term_url(vocabulary, "new"),
                 term_url(vocabulary, term.key, "edit"))
         labels = {record: "Charge erfassen", book: "Abgabe buchen",
-                  NEW_OPEN: "Abgabe ohne Lieferschein",
+                  NEW_OPEN: "Abgabe buchen",
+                  HISTORICAL_NOTE: "Historischer Lieferschein",
                   collect_url(): "Lieferschein erstellen"}
         form_routes = {
             "task_new", "task_edit", "substance_new", "substance_edit",
@@ -443,7 +443,7 @@ class FormDialogTests(FormCase):
             "batch_new", "batch_edit", "vessel_new", "vessel_edit",
             "vessel_create",
             "vessel_withdraw", "vessel_transfer", "vessel_correct",
-            "note_new", "open_new", "note_collect", "note_edit",
+            "note_new", "open_new", "note_historical", "note_edit",
             "note_reverse",
         }
         for url, expected in pages.items():
@@ -553,8 +553,9 @@ class FormDialogTests(FormCase):
         note = fresh(self.note)
         self.assertEqual(note.note, "Neu")
         self.assertTrue(note.reversed)
-        self.assertEqual(fresh(self.open_movement).delivery_note.number,
-                         "LS-2")
+        collected = fresh(self.open_movement).delivery_note
+        self.assertIsNotNone(collected, "the open delivery was not collected")
+        self.assertEqual(collected.number, "LS-2")
 
     def test_batch_from_a_step_batch_edit_and_new_vessel_answer_204(
             self) -> None:
@@ -608,7 +609,7 @@ class FormDialogTests(FormCase):
             self.assertEqual(fresh(term).label_de, "Neu")
 
     def test_sheet_width_for_delivery_and_consumption_forms(self) -> None:
-        for url in (NEW_NOTE, NEW_OPEN, item_url(self.first, "consumption")):
+        for url in (NEW_OPEN, item_url(self.first, "consumption")):
             with self.subTest(url=url):
                 response = self.client.get(url, **HTMX)
                 self.assert_dialog_form(response, url)

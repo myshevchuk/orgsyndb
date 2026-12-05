@@ -513,11 +513,12 @@ class YearListTests(OverviewCase):
                     [n for n in widget(root, title).walk()
                      if n.get("aria-hidden") == "true"], [])
 
-    def test_an_empty_recipient_reads_a_dash(self) -> None:
+    def test_a_historical_note_without_a_recipient_reads_a_dash(
+            self) -> None:
         self.scenario()
         _, found = self.grid("Letzte Lieferscheine")
         self.assertEqual([r["Empfänger"].text() for r in found],
-                         ["AK Weber", "–", "AK Weber", "–", "–"])
+                         ["AK Weber", "–", "AK Weber", "AK Weber", "AK Weber"])
         self.assertEqual([r["Gebinde"].text() for r in found],
                          ["6", "2", "3", "5", "4"])
 

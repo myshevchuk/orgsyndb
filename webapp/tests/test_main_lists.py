@@ -1229,7 +1229,7 @@ class TableClassesTests(MainListCase):
             "/lab/registry/substances/acetylsalicylic-acid/",
             "/lab/registry/substances/cinnamic-acid/",
             f"/lab/inventory/items/{item.pk}/consumption/",
-            "/lab/inventory/deliveries/new/",
+            "/lab/inventory/deliveries/historical/",
             "/lab/journal/",
             f"/lab/journal/{Notebook.objects.first().code}/",
             "/lab/collection/",

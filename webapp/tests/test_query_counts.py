@@ -7,13 +7,14 @@ from decimal import Decimal
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from inventory.bookings import book_note, enter_consumption, transfer, withdraw
+from inventory.bookings import enter_consumption, transfer, withdraw
 from tasks.models import TaskStep
 
 from . import (make_batch, make_place, make_recipient, make_task, make_user,
                make_vessel, task_url)
-from .inventory_support import (DELIVERIES, LIST, InventoryCase, delivery_line,
-                                item_url, vessel_url)
+from .inventory_support import (DELIVERIES, LIST, InventoryCase,
+                                book_collected_note, delivery_line, item_url,
+                                vessel_url)
 
 ARTICLES = ("CH-0101", "CH-0102", "CH-0103", "CH-0104")
 
@@ -23,9 +24,10 @@ class ReadPathQueryCountTests(InventoryCase):
     def _add_article(self, number: str, day: date) -> object:
         item = self.item(number, quantity=4, place=f"place-{number.lower()}")
         enter_consumption(self.kl, item, year=2025, quarter=1, count=4)
-        book_note(self.kl, number=f"LS-{number}", date=day,
-                  recipient=make_recipient("meyer", "AK Meyer"),
-                  lines=[delivery_line(item, 2)])
+        book_collected_note(
+            self.kl, number=f"LS-{number}", date=day,
+            recipient=make_recipient("meyer", "AK Meyer"),
+            lines=[delivery_line(item, 2)])
         make_vessel(self.kl, article=number)
         make_task(self.kl, substance=number)
         return item
@@ -61,16 +63,17 @@ class ReadPathQueryCountTests(InventoryCase):
 
     def test_note_list_constant_query_count(self) -> None:
         items = [self.item(number, quantity=10) for number in ARTICLES]
-        book_note(self.kl, number="LS-1", date=date(2026, 2, 1),
-                  recipient=make_recipient("ak-a", "AK A"),
-                  lines=[delivery_line(items[0], 1)])
+        book_collected_note(
+            self.kl, number="LS-1", date=date(2026, 2, 1),
+            recipient=make_recipient("ak-a", "AK A"),
+            lines=[delivery_line(items[0], 1)])
         one = self._query_count(DELIVERIES)
 
         for index, item in enumerate(items[1:], start=2):
-            book_note(self.kl, number=f"LS-{index}",
-                      date=date(2026, 2, index),
-                      recipient=make_recipient(f"ak-{index}", f"AK {index}"),
-                      lines=[delivery_line(item, 1)])
+            book_collected_note(
+                self.kl, number=f"LS-{index}", date=date(2026, 2, index),
+                recipient=make_recipient(f"ak-{index}", f"AK {index}"),
+                lines=[delivery_line(item, 1)])
         four = self._query_count(DELIVERIES)
         self.assertEqual(four, one)
 

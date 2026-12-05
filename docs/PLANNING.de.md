@@ -78,9 +78,9 @@ nach Größe sortieren, oder der Mittelwert der beiden mittleren Größen.
 Die Seite nennt außerdem die Zahl der Aufträge und den größten Auftrag.
 
 Sie können dem Modell mehr Historie geben, indem Sie alte
-Papierlieferscheine als **nachgetragen – Bestand bleibt unverändert**
-erfassen. Diese historischen Lieferscheine gehen in den Bedarf ein, ohne
-den heutigen Bestand zu ändern.
+Papierlieferscheine mit **Historischer Lieferschein** auf der Seite
+**Wartung** unter **Labor** erfassen. Diese historischen Lieferscheine
+gehen in den Bedarf ein, ohne den heutigen Bestand zu ändern.
 
 ### Wenn zu wenige einzelne Aufträge vorliegen
 

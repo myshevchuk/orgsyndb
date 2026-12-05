@@ -4,15 +4,15 @@ from datetime import date
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from inventory.bookings import book_note, reverse, reverse_historical
+from inventory.bookings import reverse, reverse_historical
 from inventory.models import Item
 
 from . import (Element, field_value, make_category, make_substance, make_task,
                page, past, table)
 from .collection_support import accept
 from .inventory_support import (ARTICLES, NEW_ARTICLE, NEW_ITEM,
-                                InventoryCase,
-                                historical_line, item_url, newest_movement,
+                                InventoryCase, historical_line,
+                                historical_note, item_url, newest_movement,
                                 vessel_url)
 from .main_lists_support import (band_actions, body_rows, marked, must_pane,
                                  pane_widgets, row_keys)
@@ -89,8 +89,9 @@ class ArticleListCase(InventoryCase):
         self.deliver(first, 1, date(2021, 2, 3))
         second = self.item("CH-0012", size="1", unit="g",
                            stocked_on=date(2026, 11, 4))
-        book_note(self.kl, date=date(2019, 6, 1), historical=True,
-                  lines=[historical_line(second, 1)])
+        historical_note(
+            self.kl, date=date(2019, 6, 1),
+            lines=[historical_line(second, 1)])
         return first, second
 
     def days(self, article: str = "CH-0012") -> tuple[str, str]:
@@ -166,9 +167,8 @@ class ArticleListTests(ArticleListCase):
         """Scenario: Deliveries that do not count."""
         item = self.item("CH-0012", quantity=10,
                          stocked_on=date(2026, 5, 1))
-        reversed_note = book_note(
-            self.kl, date=date(2026, 1, 5), historical=True,
-            lines=[historical_line(item, 1)])
+        reversed_note = historical_note(
+            self.kl, date=date(2026, 1, 5), lines=[historical_line(item, 1)])
         reverse_historical(self.kl, reversed_note, note="falsch")
         self.deliver(item, 1, date(2026, 2, 1))
         reverse(self.kl, newest_movement(item), note="falsch")

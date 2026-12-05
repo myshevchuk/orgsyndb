@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase
 
-from inventory.bookings import (Refused, book_note, enter_consumption,
+from inventory.bookings import (Refused, enter_consumption,
                                 reverse, reverse_historical)
 from inventory.figures import (ConsumptionBatch, counted_deliveries,
                                figures_of)
@@ -14,7 +14,7 @@ from inventory.models import EnteredConsumption
 
 from . import make_recipient
 from .inventory_support import (TODAY, InventoryCase, fresh, historical_line,
-                                note_url, snapshot)
+                                historical_note, note_url, snapshot)
 
 
 class QuarterTests(InventoryCase):
@@ -40,10 +40,10 @@ class QuarterTests(InventoryCase):
 
     def test_lines_of_historical_notes_count(self) -> None:
         item = self.item(quantity=5)
-        book_note(self.kl, date=date(2025, 8, 3), historical=True,
-                  lines=[historical_line(item, 4)])
-        book_note(self.kl, date=date(2025, 9, 30), historical=True,
-                  lines=[historical_line(item, 3)])
+        historical_note(
+            self.kl, date=date(2025, 8, 3), lines=[historical_line(item, 4)])
+        historical_note(
+            self.kl, date=date(2025, 9, 30), lines=[historical_line(item, 3)])
         self.assertEqual(self.consumption(item).quarters[(2025, 3)], 7)
 
     def test_each_item_has_its_own_consumption(self) -> None:
@@ -99,8 +99,8 @@ class MeanTests(InventoryCase):
         from inventory.bookings import reverse_historical
         item = self.item(quantity=5)
         self.enter_year(item, 2025, 8)
-        note = book_note(self.kl, date=date(2024, 5, 2), historical=True,
-                         lines=[historical_line(item, 1)])
+        note = historical_note(
+            self.kl, date=date(2024, 5, 2), lines=[historical_line(item, 1)])
         self.assertAlmostEqual(
             float(self.consumption(item).mean_year), 16.5)
         reverse_historical(self.kl, note, note="falsch")
@@ -464,16 +464,20 @@ class CountedDeliveriesTests(InventoryCase):
 
     def test_a_delivery_of_a_note_without_a_recipient_has_none(self) -> None:
         item = self.item("CH-0012", quantity=9)
-        self.deliver(item, 2, date(2026, 10, 30))
+        note = self.deliver(item, 2, date(2026, 10, 30), number="LS-001")
+        self.client.force_login(self.kl)
+        done = self.client.post(note_url(note, "edit"), {
+            "number": "LS-001", "recipient": "", "note": ""})
+        self.assertEqual(done.status_code, 302)
         (found,) = counted_deliveries(item)
         self.assertIsNone(found.recipient)
 
     def test_a_line_of_a_historical_note(self) -> None:
         item = self.item("CH-0012", quantity=9)
         altkunde = make_recipient("altkunde", "Altkunde")
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         recipient=altkunde,
-                         lines=[historical_line(item, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), recipient=altkunde,
+            lines=[historical_line(item, 4)])
         (found,) = counted_deliveries(item)
         self.assertEqual(
             (found.item_id, found.day, found.count, found.recipient,
@@ -483,11 +487,12 @@ class CountedDeliveriesTests(InventoryCase):
     def test_every_line_of_a_historical_note_is_a_record_of_its_note(
             self) -> None:
         item = self.item("CH-0012", quantity=9)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         lines=[historical_line(item, 4, self.batch(
-                             "CH-0012", number="KL0412")),
-                                historical_line(item, 1, self.batch(
-                                    "CH-0012", number="KL0413"))])
+        first = self.batch("CH-0012", number="KL0412")
+        second = self.batch("CH-0012", number="KL0413")
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12),
+            lines=[historical_line(item, 4, first),
+                   historical_line(item, 1, second)])
         found = counted_deliveries(item)
         self.assertEqual(sorted(e.count for e in found), [1, 4])
         self.assertEqual({e.note_id for e in found}, {note.pk})
@@ -507,8 +512,8 @@ class CountedDeliveriesTests(InventoryCase):
 
     def test_a_reversed_historical_note_is_left_out(self) -> None:
         item = self.item("CH-0012", quantity=9)
-        note = book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                         lines=[historical_line(item, 4)])
+        note = historical_note(
+            self.kl, date=date(2025, 3, 12), lines=[historical_line(item, 4)])
         reverse_historical(self.kl, note, note="falsch")
         self.assertEqual(counted_deliveries(item), [])
 
@@ -660,8 +665,8 @@ class OwnUseConsumptionTests(InventoryCase):
         self.open_delivery(mixed, 1, date(2026, 8, 3))
         self.collect([self.open_delivery(collected, 2, date(2026, 9, 29))],
                      date(2026, 10, 2))
-        book_note(self.kl, date=date(2025, 3, 12), historical=True,
-                  lines=[historical_line(old, 4)])
+        historical_note(
+            self.kl, date=date(2025, 3, 12), lines=[historical_line(old, 4)])
         items = [fresh(each) for each in (own, mixed, collected, old)]
         loaded = ConsumptionBatch.load(items)
         everyone = ConsumptionBatch.load()
