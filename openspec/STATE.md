@@ -220,6 +220,20 @@ leaves this file then.
   separate maintenance section (`Wartung`); similar catch-up actions
   gather there and are organized once there are several. Open: what
   else belongs there, and who may use it.
+- **Scroll to the record a dialog selects.** After a dialog save, a
+  main list selects the new record, such as the vessel `Neues Gefäß`
+  opens, but does not scroll it into view when it lies outside the
+  visible rows. Cosmetic; the owner deferred it on 2026-12-05.
+- **Goods receipt is bought only.** `Wareneingang` opens the batch
+  form with `gekauft` chosen but still offers `hergestellt`. The owner
+  wants it without `hergestellt` (2026-12-05); `Neue Charge` keeps the
+  choice.
+- **Visual anchors in dialogs.** Switching fields on and off in a
+  dialog, such as `gekauft` and `hergestellt` on the batch form,
+  changes the dialog's size, and nothing shows which fields stay and
+  which change. The owner wants one change for every modal dialog
+  (2026-12-05), after `stepwise-delivery-notes`. Open: whether the
+  dialog keeps its size, and how the switched fields are set apart.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
