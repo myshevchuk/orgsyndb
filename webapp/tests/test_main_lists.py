@@ -352,7 +352,7 @@ class SplitTests(MainListCase):
 # The links of a signed-in user's actions in the band, by list and text.
 ACTION_LINKS = {
     "item": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
-    "bulk": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "bulk": {"Neues Gefäß": "/lab/inventory/vessels/new/?scope=bulk"},
     "article": {"Neuer Artikel":
                 "/lab/inventory/end-products/new-article/"},
     "delivery": {"Neuer Lieferschein": "/lab/inventory/deliveries/new/"},
@@ -360,7 +360,7 @@ ACTION_LINKS = {
     "chemical": {"Wareneingang": "/lab/inventory/batches/new/"
                  "?source=bought"},
     "batch": {"Neue Charge": "/lab/inventory/batches/new/"},
-    "vessel": {"Neue Charge": "/lab/inventory/batches/new/"},
+    "vessel": {"Neues Gefäß": "/lab/inventory/vessels/new/"},
     "task": {"Neue Aufgabe": "/lab/tasks/new/"},
     "substance": {"Neue Substanz": "/lab/registry/substances/new/"},
 }

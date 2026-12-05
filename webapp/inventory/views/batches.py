@@ -24,7 +24,7 @@ from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, lab_stock)
 from journal.entries import entry_for
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 safe_next, saved)
+                                 is_subdialog, safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -215,14 +215,15 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     task step and fills in the form from it (``step_initial``); the
     amount is then its yield. An unknown step answers 404.
 
-    A safe local ``next`` path is the cancel link and the redirect after a
-    page save.
+    Scope bulk requires an article for the substance. The query
+    ``no_vessel=1`` omits the opening vessel outside task steps. A safe
+    local ``next`` path sets the page return URL.
     """
     step = chosen_step(request)
     return_to = safe_next(request)
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        amount = data["amount"]
+        amount = data.get("amount")
         with transaction.atomic():
             if step is not None:
                 Task.objects.select_for_update().get(pk=step.task_id)
@@ -236,11 +237,13 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                 supplier_article_number=data["supplier_article_number"],
                 supplier_batch=data["supplier_batch"], note=data["note"],
                 amount=amount, unit=data["unit"] if amount is not None
-                else "", location=data["location"])
+                else "", location=data.get("location"))
         return saved(
             request, _("Batch %(batch)s recorded.") % {"batch": batch},
             return_to or batch_url(batch), batch, created=True,
-            extra={"label": str(batch), "substance": batch.substance.key,
+            extra={"key": str(batch.pk), "label": str(batch),
+                   "option_label": f"{batch} · {batch.substance.shown_name}",
+                   "substance": batch.substance.key,
                    "substance_label": batch.substance.shown_name})
 
     if step is not None:
@@ -249,17 +252,35 @@ def batch_new(request: HttpRequest) -> HttpResponse:
         initial = {"substance": request.GET.get("substance", "")}
         if request.GET.get("source") == Source.BOUGHT:
             initial["source"] = Source.BOUGHT
-    title = _("New batch") if step is None else _(
-        "New batch of %(task)s, %(step)s") % {
-            "task": step.task.number, "step": step.label}
     posted = request.method == "POST"
+    source = request.POST.get("source") if posted else initial.get("source")
+    if step is not None:
+        title = _("New batch of %(task)s, %(step)s") % {
+            "task": step.task.number, "step": step.label}
+    elif source == Source.BOUGHT:
+        title = _("Goods receipt")
+    else:
+        title = _("New batch")
+    articles_only = request.GET.get("scope") == "bulk"
+    subdialogs = {}
+    if step is None and not is_subdialog(request):
+        query = urlencode({"next": request.get_full_path()})
+        subdialogs = {
+            "supplier_subdialog_url": f"/lab/registry/suppliers/new/?{query}",
+        }
+        if not articles_only:
+            subdialogs["substance_subdialog_url"] = (
+                f"/lab/registry/substances/new/?{query}")
     suggestion = (next_batch_number(request.user)
                   if not posted and initial.get("source") != Source.BOUGHT
                   else None)
     return form_page(
         request, BatchForm(request.POST if posted else None, initial=initial,
                            step=step, auto_id=dialog_auto_id(request),
-                           suggestion=suggestion, user=request.user), book,
+                           suggestion=suggestion, user=request.user,
+                           articles_only=articles_only,
+                           no_vessel=request.GET.get("no_vessel") == "1",
+                           **subdialogs), book,
         {"title": title, "cancel": return_to or BATCHES, "width": "wide"})
 
 

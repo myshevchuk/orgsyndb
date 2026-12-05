@@ -933,6 +933,24 @@ msgstr "Neue Charge"
 msgid "New vessel"
 msgstr "Neues Gefäß"
 
+msgid "Transfer from vessel / flask"
+msgstr "Aus Gefäß / Kolben umfüllen"
+
+msgid "New stock for existing batch"
+msgstr "Neuer Bestand zu bestehender Charge"
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "Source vessel"
+msgstr "Quellgefäß"
+
+msgid "New supplier"
+msgstr "Neuer Lieferant"
+
+msgid "This substance has no article."
+msgstr "Diese Substanz hat keinen Artikel."
+
 msgid "Location missing"
 msgstr "Ort fehlt"
 

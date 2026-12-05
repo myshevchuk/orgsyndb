@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -20,13 +21,15 @@ from inventory.bookings import Refused
 from inventory.figures import (PreviewLine, transfer_preview,
                                vessel_correction_preview, withdrawal_preview)
 from inventory.forms import (NewVesselForm, TransferForm,
-                             VesselCorrectionForm, VesselEditForm,
-                             WithdrawalForm, preview_clean)
+                             VesselCorrectionForm, VesselCreateForm,
+                             VesselEditForm, WithdrawalForm, preview_clean)
 from inventory.history import history_entries
 from inventory.models import Batch, Item, Vessel, VesselKind, VesselMovement
-from inventory.views.common import (VESSEL_COOKIE, VESSEL_SPLIT_COOKIE,
-                                    VESSELS, batch_url, lab_stock, vessel_url)
-from orgsyndb_web.dialogs import form_page, form_view, saved
+from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
+                                    VESSEL_SPLIT_COOKIE, VESSELS, batch_url,
+                                    lab_stock, vessel_url)
+from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
+                                 is_subdialog, safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
@@ -190,6 +193,62 @@ def vessel_ledger(vessel: Vessel, limit: int | None = None
             reversible=movement.kind == VesselMovement.Kind.WITHDRAWAL
             and not hasattr(movement, "reversal")))
     return rows
+
+
+@form_view
+@vary_on_headers("HX-Target")
+def vessel_create(request: HttpRequest) -> HttpResponse:
+    """Book a transfer into a new stored vessel or open new stock.
+
+    The bulk scope admits only substances with articles. A safe local
+    next path sets the cancel link and page redirect. A booking refusal
+    leaves the form open with the errors by their fields.
+    """
+    scope = request.GET.get("scope", "")
+    return_to = safe_next(request)
+    batch_subdialog_url = ""
+    if not is_subdialog(request):
+        params = {"no_vessel": "1", "next": request.get_full_path()}
+        if scope == "bulk":
+            params["scope"] = scope
+        batch_subdialog_url = f"{BATCHES}new/?{urlencode(params)}"
+
+    posted = request.method == "POST"
+    form = VesselCreateForm(
+        request.POST if posted else None, scope=scope,
+        mode=request.GET.get("mode", ""), auto_id=dialog_auto_id(request),
+        batch_subdialog_url=batch_subdialog_url)
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        fields = {name: data[name] for name in ("amount", "location", "note")}
+        if data["mode"] == VesselCreateForm.TRANSFER:
+            source = data["source"]
+            try:
+                _out, into = bookings.transfer(
+                    request.user, source, target=None, date=data["date"],
+                    **fields)
+            except Refused as refused:
+                errors = getattr(refused, "error_dict", {})
+                if "vessel" not in errors:
+                    raise
+                raise ValidationError({
+                    "source" if name == "vessel" else name: field_errors
+                    for name, field_errors in errors.items()
+                }) from refused
+            vessel = into.vessel
+            message = _("Transfer from %(vessel)s booked.") % {
+                "vessel": source}
+        else:
+            vessel = bookings.open_vessel(
+                request.user, data["batch"], unit=data["unit"], **fields)
+            message = _("Vessel %(vessel)s opened.") % {"vessel": vessel}
+        return saved(request, message, return_to or vessel_url(vessel),
+                     vessel, created=True)
+
+    return form_page(request, form, book, {
+        "title": _("New vessel"),
+        "cancel": return_to or (BULK if scope == "bulk" else VESSELS),
+    })
 
 
 @form_view

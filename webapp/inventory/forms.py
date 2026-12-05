@@ -7,12 +7,14 @@ the field it names by ``orgsyndb_web.dialogs.show_refusal``.
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 import re
 from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import F
 from django.forms import BaseForm
 from django.utils import timezone
 from django.utils.formats import date_format, localize_input, number_format
@@ -726,7 +728,7 @@ class FillForm(forms.Form):
 
 
 def vessel_label(vessel: Vessel) -> str:
-    """Return VESSEL's label for the filling form.
+    """Return VESSEL's label for a vessel choice.
 
     The label joins the vessel, its kind, the flask mark when applicable,
     its location where set, and its amount with `` · ``.
@@ -888,7 +890,9 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
     unless the source chosen says bought.
 
     The amount, in the unit chosen, opens the batch's first vessel at
-    the location given. For a batch made by the task STEP the form
+    the location given. NO_VESSEL omits the vessel fields for batches
+    without a step. ARTICLES_ONLY requires a substance with an article.
+    For a batch made by the task STEP the form
     holds the step as a hidden field and the step's journal entry, when
     the step names one, in a field that cannot be changed, and the
     amount, its yield, is required.
@@ -922,14 +926,29 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                     "flask."))
 
     def __init__(self, *args: Any, step: TaskStep | None = None,
-                 suggestion: str | None = None, **kwargs: Any) -> None:
+                 suggestion: str | None = None, articles_only: bool = False,
+                 no_vessel: bool = False, substance_subdialog_url: str = "",
+                 supplier_subdialog_url: str = "", **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        if articles_only:
+            self.fields["substance"] = SubstanceKeyField(articles_only=True)
         mark_suggested(self, "number", suggestion, clear_source="source",
                        clear_when=Source.BOUGHT)
         self.step = step
         self.fields["date"].initial = timezone.localdate()
         self.fields["unit"].initial = Unit.MG
+        for name in ("supplier", "supplier_article_number", "supplier_batch"):
+            self.fields[name].show_when = ("source", Source.BOUGHT)
         if step is None:
+            for name in ("number", "journal_entry"):
+                self.fields[name].show_when = ("source", Source.MADE)
+            if no_vessel:
+                for name in ("amount", "unit", "location"):
+                    del self.fields[name]
+            self.fields["substance"].subdialog_url = substance_subdialog_url
+            self.fields["substance"].subdialog_label = _("New substance")
+            self.fields["supplier"].subdialog_url = supplier_subdialog_url
+            self.fields["supplier"].subdialog_label = _("New supplier")
             return
         self.fields["step"] = forms.IntegerField(
             widget=forms.HiddenInput, required=False, initial=step.pk)
@@ -1118,6 +1137,145 @@ class NewVesselForm(forms.Form):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["unit"].initial = Unit.MG
+
+
+class VesselSourceSelect(forms.Select):
+    """A vessel select whose options carry their displayed units."""
+
+    def create_option(self, name: str, value: Any, label: Any,
+                      selected: bool, index: int, subindex: int | None = None,
+                      attrs: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Return the option with its vessel's unit as data-unit."""
+        option = super().create_option(name, value, label, selected, index,
+                                       subindex, attrs)
+        if value:
+            option["attrs"]["data-unit"] = value.instance.unit_label
+        return option
+
+
+class VesselSourceChoices(forms.models.ModelChoiceIterator):
+    """List source vessels by shown substance name, batch date and ID."""
+
+    def __iter__(self) -> Iterator[Any]:
+        if self.field.empty_label is not None:
+            yield "", self.field.empty_label
+        for vessel in sorted(self.queryset, key=lambda vessel: (
+                vessel.batch.substance.shown_name.casefold(),
+                vessel.batch.date is None, vessel.batch.date or date.min,
+                vessel.pk)):
+            yield self.choice(vessel)
+
+
+class VesselSourceField(forms.ModelChoiceField):
+    """A searchable choice of an open vessel by its ID."""
+
+    iterator = VesselSourceChoices
+
+    def label_from_instance(self, obj: Vessel) -> str:
+        """Return the substance name and vessel label for OBJ."""
+        return f"{obj.batch.substance.shown_name} · {vessel_label(obj)}"
+
+
+class VesselBatchField(forms.ModelChoiceField):
+    """A choice of a batch by its ID, with its substance in the label."""
+
+    def label_from_instance(self, obj: Batch) -> str:
+        """Return the batch label and substance name for OBJ."""
+        return f"{obj} · {obj.substance.shown_name}"
+
+
+class VesselCreateForm(forms.Form):
+    """A transfer into a new stored vessel or an opening of new stock.
+
+    SCOPE set to bulk requires an article for the source or batch.
+    MODE sets the initial mode when valid. Otherwise an open source
+    makes transfer the default. Only fields of the chosen mode are
+    validated.
+    """
+
+    TRANSFER = "transfer"
+    OPENING = "opening"
+    MODE_FIELDS = {TRANSFER: ("source", "date"), OPENING: ("batch", "unit")}
+
+    mode = forms.ChoiceField(label=_("Mode"), choices=[
+        (TRANSFER, _("Transfer from vessel / flask")),
+        (OPENING, _("New stock for existing batch")),
+    ])
+    source = VesselSourceField(
+        queryset=Vessel.objects.none(), label=_("Source vessel"),
+        required=False, empty_label="–",
+        widget=searchable(VesselSourceSelect()))
+    batch = VesselBatchField(
+        queryset=Batch.objects.none(), label=_("Batch"), required=False,
+        empty_label="–", widget=searchable())
+    amount = decimal_field(_("Amount"))
+    unit = forms.ChoiceField(label=_("Unit"), choices=Unit.choices,
+                             required=False, initial=Unit.MG)
+    unit_pairs = {"amount": "unit"}
+    has_vessel_unit = True
+    location = place_field(_("Location"))
+    date = forms.DateField(label=_("Date"), widget=DATE, required=False,
+                           validators=[not_in_future],
+                           initial=timezone.localdate)
+    note = forms.CharField(label=pgettext_lazy("inventory", "Note"),
+                           required=False, widget=NOTE)
+
+    def __init__(self, *args: Any, scope: str = "", mode: str = "",
+                 batch_subdialog_url: str = "", **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        sources = Vessel.objects.open().with_substance()
+        batches = Batch.objects.select_related("substance")
+        if scope == "bulk":
+            sources = sources.filter(batch__substance__article__isnull=False)
+            batches = batches.filter(substance__article__isnull=False)
+        self.fields["source"].queryset = sources
+        batch = self.fields["batch"]
+        batch.queryset = batches.order_by(F("date").desc(nulls_last=True),
+                                          "-pk")
+        batch.subdialog_url = batch_subdialog_url
+        batch.subdialog_label = _("New batch")
+        if not self.is_bound:
+            self.initial["mode"] = mode if mode in self.MODE_FIELDS else (
+                self.TRANSFER if sources.exists() else self.OPENING)
+        active = self.mode_value
+        for choice, names in self.MODE_FIELDS.items():
+            for name in names:
+                self.fields[name].show_when = ("mode", choice)
+            if (self.is_bound and active in self.MODE_FIELDS
+                    and active != choice):
+                self.data = self.data.copy()
+                for name in names:
+                    self.data.pop(self.add_prefix(name), None)
+
+    @property
+    def mode_value(self) -> str:
+        """Return the bound or initial mode as displayed by the form."""
+        return str(self["mode"].value() or "")
+
+    @property
+    def transfer_unit_label(self) -> str:
+        """Return the selected source's unit label, or an empty string."""
+        if self.mode_value != self.TRANSFER:
+            return ""
+        try:
+            source = self.fields["source"].to_python(self["source"].value())
+        except ValidationError:
+            return ""
+        return str(source.unit_label) if source is not None else ""
+
+    def clean(self) -> dict[str, Any]:
+        """Require the active mode's fields and a nonnegative opening."""
+        cleaned = super().clean()
+        mode = cleaned.get("mode")
+        for name in self.MODE_FIELDS.get(mode, ()):
+            if name in cleaned and not cleaned[name]:
+                self.add_error(name, ValidationError(
+                    self.fields[name].error_messages["required"],
+                    code="required"))
+        amount = cleaned.get("amount")
+        if mode == self.OPENING and amount is not None and amount < 0:
+            self.add_error("amount", _("The amount may not be negative."))
+        return cleaned
 
 
 class StepField(forms.ModelChoiceField):

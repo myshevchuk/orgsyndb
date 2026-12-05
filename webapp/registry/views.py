@@ -435,15 +435,32 @@ def vocabulary_page(request: HttpRequest, vocabulary: str) -> HttpResponse:
 
 
 @form_view
+@vary_on_headers("HX-Target")
 def term_new(request: HttpRequest, vocabulary: str) -> HttpResponse:
-    """Create a term of VOCABULARY; answer 404 for an unknown
-    vocabulary."""
+    """Create a term of VOCABULARY and return its choice to the dialog.
+
+    A safe local next path sets the page return URL. An unknown
+    vocabulary answers 404.
+    """
     model, heading = vocabulary_of(vocabulary)
-    page = f"{REGISTRY}{vocabulary}/"
-    return record_form(
-        request, term_form(model, data=request.POST or None),
-        _("New term: %(vocabulary)s") % {"vocabulary": heading}, page,
-        lambda term: page)
+    target = safe_next(request) or f"{REGISTRY}{vocabulary}/"
+    posted = request.method == "POST"
+    form = term_form(model, data=request.POST if posted else None,
+                     auto_id=dialog_auto_id(request))
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        record = form.save()
+        return saved(
+            request, _("%(record)s saved.") % {"record": record},
+            target, record,
+            extra={"key": record.key,
+                   "label": record.path if is_tree(model)
+                   else record.shown_label})
+
+    return form_page(request, form, book, {
+        "title": _("New term: %(vocabulary)s") % {"vocabulary": heading},
+        "cancel": target,
+    })
 
 
 @form_view

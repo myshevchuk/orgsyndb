@@ -759,6 +759,110 @@
     }
   }
 
+  class ConditionalFieldsController extends Stimulus.Controller {
+    connect() {
+      this._fields = [...this.element.querySelectorAll(
+        "[data-show-when-field]")];
+      this._initiallyDisabled = new WeakSet();
+      this._drivers = new Map();
+      for (const field of this._fields) {
+        const name = field.dataset.showWhenField;
+        this._drivers.set(name, this.element.elements.namedItem(name));
+        if (field.hidden) continue;
+        for (const control of this._controls(field)) {
+          if (control.disabled) this._initiallyDisabled.add(control);
+        }
+      }
+      this._onChange = () => this._sync();
+      for (const driver of this._drivers.values()) {
+        driver?.addEventListener("change", this._onChange);
+      }
+      this._sync(true);
+    }
+
+    disconnect() {
+      for (const driver of this._drivers.values()) {
+        driver?.removeEventListener("change", this._onChange);
+      }
+    }
+
+    _controls(field) {
+      return field.querySelectorAll("input, select, textarea, button");
+    }
+
+    _sync(keepErrors = false) {
+      for (const field of this._fields) {
+        const { showWhenField, showWhenValue } = field.dataset;
+        let value = this._drivers.get(showWhenField)?.value;
+        if (!value && showWhenField === "source") value = "made";
+        const visible = value === showWhenValue ||
+          (keepErrors && field.classList.contains("lab-field--error"));
+        field.hidden = !visible;
+        for (const control of this._controls(field)) {
+          if (this._initiallyDisabled.has(control)) continue;
+          control.disabled = !visible;
+          if (visible) control.tomselect?.enable();
+          else control.tomselect?.disable();
+        }
+      }
+    }
+  }
+
+  class VesselUnitController extends Stimulus.Controller {
+    static targets = ["unit"];
+
+    connect() {
+      this._source = this.element.elements.namedItem("source");
+      this._mode = this.element.elements.namedItem("mode");
+      this._onChange = () => this._sync();
+      this._source?.addEventListener("change", this._onChange);
+      this._mode?.addEventListener("change", this._onChange);
+      this._sync();
+    }
+
+    disconnect() {
+      this._source?.removeEventListener("change", this._onChange);
+      this._mode?.removeEventListener("change", this._onChange);
+    }
+
+    _sync() {
+      const option = this._source?.selectedOptions[0];
+      this.unitTarget.textContent = option?.dataset.unit || "";
+      // The badge class sets display, which would override hidden.
+      if (this._mode) {
+        this.unitTarget.classList.toggle(
+          "lab-input-unit__unit", this._mode.value === "transfer");
+      }
+    }
+  }
+
+  class SubstanceFilterController extends Stimulus.Controller {
+    static targets = ["select", "toggle"];
+
+    connect() {
+      this._onChange = () => this._sync();
+      this.selectTarget.addEventListener("change", this._onChange);
+      this.toggleTarget.addEventListener("change", this._onChange);
+      this._sync();
+    }
+
+    disconnect() {
+      this.selectTarget.removeEventListener("change", this._onChange);
+      this.toggleTarget.removeEventListener("change", this._onChange);
+    }
+
+    _sync() {
+      const select = this.selectTarget;
+      const selected = select.value;
+      for (const option of select.options) {
+        option.hidden = option.disabled = !this.toggleTarget.checked &&
+          option.value !== "" && option.value !== selected &&
+          option.dataset.labMade !== "1";
+      }
+      select.dispatchEvent(new CustomEvent("lab:options-changed"));
+    }
+  }
+
   // Enhances a select with Tom Select: literal case-insensitive
   // substring search in native order and groups, no free text, Escape
   // closing an open list before any enclosing dialog sees it, and
@@ -2326,9 +2430,10 @@
     }
 
     _selectSaved(detail) {
-      const { key, label, substance } = detail || {};
+      const { key, label, option_label, substance } = detail || {};
+      const text = typeof option_label === "string" ? option_label : label;
       const select = this.element.querySelector("select");
-      if (!select || !key || typeof label !== "string") return;
+      if (!select || !key || typeof text !== "string") return;
       const value = String(key);
       let option = [...select.options].find((opt) => opt.value === value);
       if (!option) {
@@ -2336,11 +2441,11 @@
         option.value = value;
         select.appendChild(option);
       }
-      option.textContent = label;
+      option.textContent = text;
       if (typeof substance === "string") option.dataset.substance = substance;
       const picker = select.tomselect;
       if (picker) {
-        picker.addOption({ value, text: label, $option: option });
+        picker.addOption({ value, text, $option: option });
         picker.setValue(value, true);
       } else {
         select.value = value;
@@ -2386,6 +2491,9 @@
   application.register("popover-anchor", PopoverAnchorController);
   application.register("batch-narrow", BatchNarrowController);
   application.register("suggested-number", SuggestedNumberController);
+  application.register("conditional-fields", ConditionalFieldsController);
+  application.register("vessel-unit", VesselUnitController);
+  application.register("substance-filter", SubstanceFilterController);
   application.register("searchable-choice", SearchableChoiceController);
   application.register("delivery-rows", DeliveryRowsController);
   application.register("booking-preview", BookingPreviewController);

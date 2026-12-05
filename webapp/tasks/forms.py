@@ -10,16 +10,37 @@ from django.utils import timezone
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
-from collection.models import Sequence
+from collection.models import EntrySubstance, Role, Sequence
 from inventory.bookings import write_off_flasks
+from inventory.models import Source
 from registry.forms import SubstanceKeyField
+from registry.models import Substance
 from tasks.closing import CLOSED
 from tasks.models import Task
 from tasks.steps import StepChange
 from vocabulary.forms import searchable
+from vocabulary.models import Group, descendants
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
+
+
+def lab_made_substance_keys() -> set[str]:
+    """Return keys of in-house substances for the default task choices.
+
+    This covers the synthesised group and its descendants, articles,
+    products of non-withdrawn entries and procedures, and substances
+    with made batches.
+    """
+    root = Group.objects.filter(key="synthesised").first()
+    groups = [root, *descendants(root)] if root is not None else []
+    products = EntrySubstance.objects.filter(
+        role=Role.PRODUCT, entry__withdrawn=False,
+        entry__procedure__withdrawn=False).values("substance_id")
+    return set(Substance.objects.filter(
+        Q(group__in=groups) | Q(article__isnull=False)
+        | Q(pk__in=products) | Q(batches__source=Source.MADE)
+    ).order_by().values_list("key", flat=True).distinct())
 
 
 class AssigneeField(forms.ModelChoiceField):
@@ -51,10 +72,12 @@ class SequenceField(forms.ModelChoiceField):
 class TaskForm(forms.ModelForm):
     """The fields of a new task, and the steps it has.
 
-    The substance is named by its key. The sequence is one of the
-    collection's sequences that are not withdrawn, or the one the task
-    already has. ``start_step`` is the sequence's step the task starts
-    at, 1 when left empty, and is stored as 1 without a sequence.
+    The substance is named by its key. When lab-made substances exist,
+    the picker starts with them and offers a toggle to show all choices.
+    The sequence is one of the collection's sequences that are not
+    withdrawn, or the one the task already has. ``start_step`` is the
+    sequence's step the task starts at, 1 when left empty, and is stored
+    as 1 without a sequence.
     ``steps_total`` sets the number of plain steps of a task without a
     sequence, and ``steps_done`` marks the first that
     many steps done; both are left empty as none. The rules of the
@@ -106,6 +129,9 @@ class TaskForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.user = user
         task = self.instance
+        lab_made = lab_made_substance_keys()
+        if lab_made:
+            self._set_up_substance_filter(lab_made)
         self.fields["sequence"].queryset = Sequence.objects.filter(
             Q(withdrawn=False) | Q(pk=task.sequence_id)).order_by("key")
         if task.sequence_id is not None:
@@ -115,6 +141,23 @@ class TaskForm(forms.ModelForm):
             self.initial.setdefault("steps_total", total or None)
             self.initial.setdefault("steps_done", done)
         self.steps: StepChange | None = None
+
+    def _set_up_substance_filter(self, lab_made: set[str]) -> None:
+        """Mark LAB_MADE choices and show all for a commercial selection."""
+        self.has_substance_filter = True
+        self.fields["substance"] = SubstanceKeyField(lab_made_keys=lab_made)
+        self.fields["show_all"] = forms.BooleanField(
+            label=_("Show all substances"), required=False,
+            widget=forms.CheckboxInput(
+                attrs={"data-substance-filter-target": "toggle"}))
+        self.order_fields(["substance", "show_all"])
+        substance = self["substance"].value()
+        if substance and substance not in lab_made:
+            if self.is_bound:
+                self.data = self.data.copy()
+                self.data[self.add_prefix("show_all")] = "on"
+            else:
+                self.initial["show_all"] = True
 
     def clean(self) -> dict[str, Any]:
         """Check the change of the steps the form makes, adding its

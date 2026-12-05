@@ -440,7 +440,7 @@ class PageTests(FormCase):
         self.assertNotIn("Artikelnr. eintragen", links)
         self.assertNotIn("Abgabe buchen", links)
         self.assertNotIn("Verbrauch nachtragen", links)
-        self.assertIn("Abfüllen", links)
+        self.assertNotIn("Abfüllen", links)
         self.assertFalse([a for a in root.find_all("a") if a.get(
             "href", "").startswith("/lab/inventory/batches/new/")])
 

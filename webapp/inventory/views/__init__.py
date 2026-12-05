@@ -19,8 +19,8 @@ from inventory.views.items import (item_consumption, item_correct,
 from inventory.views.notes import (note_collect, note_detail, note_edit,
                                    note_list, note_new, note_page,
                                    note_reverse, open_list, open_new)
-from inventory.views.vessels import (vessel_correct, vessel_detail,
-                                     vessel_edit, vessel_list,
+from inventory.views.vessels import (vessel_correct, vessel_create,
+                                     vessel_detail, vessel_edit, vessel_list,
                                      vessel_movement_reverse, vessel_new,
                                      vessel_page, vessel_transfer,
                                      vessel_withdraw)
@@ -65,6 +65,7 @@ __all__ = [
     "open_list",
     "open_new",
     "vessel_correct",
+    "vessel_create",
     "vessel_detail",
     "vessel_edit",
     "vessel_list",

@@ -18,9 +18,9 @@ from .collection_support import (accept, changed_collection,
                                  import_collection, without_ids)
 from .task_support import NEW, TaskCase, history_text, make_product_batch
 
-FIELDS = {"substance", "priority", "assignee", "started", "ended", "sequence",
-          "start_step", "steps_total", "steps_done", "report", "qc_list",
-          "note"}
+FIELDS = {"substance", "show_all", "priority", "assignee", "started", "ended",
+          "sequence", "start_step", "steps_total", "steps_done", "report",
+          "qc_list", "note"}
 
 
 class FormCase(TaskCase):

@@ -381,18 +381,20 @@ class BulkListTests(BulkCase):
         self.assertEqual(field_value(root, "source"), "made")
         self.assertEqual(field_value(root, "flask"), "on")
 
-    def test_new_batch_link_for_signed_in_user(self) -> None:
-        """Requirement: Bulk list ("A signed-in user sees a link `Neue
-        Charge` (`New batch`).")."""
+    def test_new_vessel_link_for_signed_in_user(self) -> None:
+        """Requirement: Bulk list ("A signed-in user sees a primary link
+        `Neues Gefäß` (`New vessel`) to
+        `/lab/inventory/vessels/new/?scope=bulk`.")."""
         self.item("CH-0012")
         self.vessel("CH-0012")
-        self.assertIsNone(self.listing().find("a", href=NEW_BATCH))
+        new_vessel = "/lab/inventory/vessels/new/?scope=bulk"
+        self.assertIsNone(self.listing().find("a", href=new_vessel))
         self.client.force_login(self.kl)
-        links = self.listing().find_all("a", href=NEW_BATCH)
-        self.assertEqual([a.text() for a in links], ["Neue Charge"])
+        links = self.listing().find_all("a", href=new_vessel)
+        self.assertEqual([a.text() for a in links], ["Neues Gefäß"])
         accept(language="en")
-        links = self.listing().find_all("a", href=NEW_BATCH)
-        self.assertEqual([a.text() for a in links], ["New batch"])
+        links = self.listing().find_all("a", href=new_vessel)
+        self.assertEqual([a.text() for a in links], ["New vessel"])
 
 
 class BulkDetailTests(BulkCase):

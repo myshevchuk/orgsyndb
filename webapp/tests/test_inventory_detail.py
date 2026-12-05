@@ -586,9 +586,11 @@ class LinkTests(DetailCase):
         item = self.item(None, "Neuverbindung 9")
         self.client.force_login(self.kl)
         self.assertEqual(self.actions(item), {
-            "Abfüllen": item_url(item, "fill"),
             "Bestand korrigieren": item_url(item, "correct"),
             "Bearbeiten": item_url(item, "edit")})
+        self.vessel(substance=item.article.substance)
+        self.assertEqual(self.actions(item).get("Abfüllen"),
+                         item_url(item, "fill"))
         self.client.logout()
         self.assertEqual(self.actions(item), {})
 
@@ -599,7 +601,6 @@ class LinkTests(DetailCase):
         self.client.force_login(self.kl)
         self.assertEqual(self.actions(item), {
             "Abgabe buchen": f"/lab/inventory/deliveries/new/?item={item.pk}",
-            "Abfüllen": item_url(item, "fill"),
             "Bestand korrigieren": item_url(item, "correct"),
             "Verbrauch nachtragen": item_url(item, "consumption"),
             "Bearbeiten": item_url(item, "edit")})

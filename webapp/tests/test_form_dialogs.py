@@ -333,7 +333,7 @@ class FormDialogTests(FormCase):
 
     def test_main_lists_name_only_their_own_created_record_kind(self) -> None:
         kinds = {"item": "item", "article": "article", "batch": "batch",
-                 "delivery": "note",
+                 "delivery": "note", "bulk": "vessel", "vessel": "vessel",
                  "task": "task", "substance": "substance"}
         attribute = "data-master-detail-kind-value"
         for name, spec in MAIN_LISTS.items():
@@ -388,6 +388,7 @@ class FormDialogTests(FormCase):
         book = f"{NEW_NOTE}?item={self.first.pk}"
         batch_edit = batch_url(self.batch_record, "edit")
         new_vessel = batch_url(self.batch_record, "vessels/new")
+        vessel_create = f"{VESSELS}new/"
         record = f"{NEW_BATCH}?step={self.step.pk}"
         withdraw = f"{vessel_url(self.source, 'withdraw')}?step={self.step.pk}"
         note_edit = note_url(self.note, "edit")
@@ -413,10 +414,10 @@ class FormDialogTests(FormCase):
                 (NEW_BATCH, new_vessel, batch_edit),
             batch_url(self.batch_record): (new_vessel, batch_edit),
             f'{MAIN_LISTS["bulk"].path}?selected={self.source.pk}':
-                (NEW_BATCH, f"{item_url(self.first, 'fill')}"
-                 f"?vessel={self.source.pk}"),
+                (f"{vessel_create}?scope=bulk",
+                 f"{item_url(self.first, 'fill')}?vessel={self.source.pk}"),
             f"{VESSELS}?selected={self.source.pk}":
-                (vessel_url(self.source, "edit"),),
+                (vessel_create, vessel_url(self.source, "edit")),
             f"{INTERMEDIATES}?selected={intermediate.batch.substance.key}":
                 (NEW_BATCH, f"{NEW_BATCH}?substance=acetophenone"),
             f"{CHEMICALS}?selected={chemical.batch.substance.key}":
@@ -440,6 +441,7 @@ class FormDialogTests(FormCase):
             "item_new", "item_edit", "item_fill", "item_correct",
             "item_consumption", "movement_reverse", "article_number",
             "batch_new", "batch_edit", "vessel_new", "vessel_edit",
+            "vessel_create",
             "vessel_withdraw", "vessel_transfer", "vessel_correct",
             "note_new", "open_new", "note_collect", "note_edit",
             "note_reverse",

@@ -18,14 +18,19 @@ from vocabulary.models import ChemicalClass, Group, german
 MOLFILE_LIMIT = 1_000_000
 
 
-def _substance_choices(exclude_articles: bool) -> list[tuple[str, str]]:
+def _substance_choices(
+    exclude_articles: bool, articles_only: bool,
+) -> list[tuple[str, str]]:
     """Return substance choices ordered by shown name, with an empty
-    choice first. With EXCLUDE_ARTICLES, omit substances with an article.
+    choice first. EXCLUDE_ARTICLES skips substances with an article.
+    ARTICLES_ONLY skips substances without one.
     """
     use_de = german()
     substances = Substance.objects.all()
     if exclude_articles:
         substances = substances.filter(article__isnull=True)
+    if articles_only:
+        substances = substances.filter(article__isnull=False)
     rows = [
         (key, name_de if use_de and name_de else name, article_number)
         for key, name, name_de, article_number in
@@ -40,7 +45,14 @@ def _substance_choices(exclude_articles: bool) -> list[tuple[str, str]]:
 
 class SubstanceSelect(forms.Select):
     """A drop-down list of substances whose non-empty options carry
-    their substance's key as ``data-substance``."""
+    their substance's key as ``data-substance``. LAB_MADE_KEYS also
+    gives the matching options a ``data-lab-made`` marker.
+    """
+
+    def __init__(self, *args: Any, lab_made_keys: set[str] | None = None,
+                 **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.lab_made_keys = frozenset(lab_made_keys or ())
 
     def use_required_attribute(self, initial: Any) -> bool:
         """Return whether ``required`` applies without evaluating the
@@ -51,12 +63,13 @@ class SubstanceSelect(forms.Select):
                       selected: bool, index: int, subindex: int | None = None,
                       attrs: dict[str, Any] | None = None
                       ) -> dict[str, Any]:
-        """Return the option as the base class does, with the key of a
-        non-empty option as ``data-substance``."""
+        """Return the option with its key and, where marked, its lab origin."""
         option = super().create_option(name, value, label, selected, index,
                                        subindex, attrs)
         if value:
             option["attrs"]["data-substance"] = str(value)
+            if str(value) in self.lab_made_keys:
+                option["attrs"]["data-lab-made"] = "1"
         return option
 
 
@@ -65,19 +78,28 @@ class SubstanceKeyField(forms.CharField):
 
     The choices are searchable and ordered by shown name regardless of
     case. With EXCLUDE_ARTICLES, the field omits and refuses substances
-    with an article. The cleaned value is the substance, or None for an
-    empty optional field. An unknown key is an error at the field.
+    with an article. With ARTICLES_ONLY, it requires one. LAB_MADE_KEYS
+    marks picker options for display without restricting validation.
+    The cleaned value is the substance, or None for an empty optional
+    field. An unknown key is an error at the field.
     """
 
     def __init__(self, *, exclude_articles: bool = False,
+                 articles_only: bool = False,
+                 lab_made_keys: set[str] | None = None,
                  **kwargs: Any) -> None:
         self.exclude_articles = exclude_articles
+        self.articles_only = articles_only
         kwargs.setdefault("label", _("Substance"))
         kwargs.setdefault("max_length", 100)
         kwargs.setdefault("widget", SubstanceSelect(
             attrs={"data-controller": "searchable-choice"},
-            choices=partial(_substance_choices, exclude_articles)))
+            choices=partial(_substance_choices, exclude_articles,
+                            articles_only),
+            lab_made_keys=lab_made_keys))
         super().__init__(**kwargs)
+        if lab_made_keys:
+            self.widget.attrs["data-substance-filter-target"] = "select"
 
     def prepare_value(self, value: Any) -> Any:
         """Return VALUE as the field shows it: a substance, or the ID of
@@ -104,6 +126,9 @@ class SubstanceKeyField(forms.CharField):
             raise forms.ValidationError(
                 _("This substance already has an article."),
                 code="invalid_choice")
+        if self.articles_only and not hasattr(found, "article"):
+            raise forms.ValidationError(
+                _("This substance has no article."), code="invalid_choice")
         return found
 
 

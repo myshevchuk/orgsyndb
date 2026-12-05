@@ -696,11 +696,15 @@ class LinksTests(DialogCase):
         return found
 
     def assert_dialog_links(self, scope: Element, item: Any,
-                            numbered: bool = True) -> None:
+                            numbered: bool = True,
+                            has_bulk: bool = True) -> None:
         by_text = self.links_in(scope)
-        wanted = {"Abfüllen": item_url(item, "fill"),
-                  "Bestand korrigieren": item_url(item, "correct"),
+        wanted = {"Bestand korrigieren": item_url(item, "correct"),
                   "Bearbeiten": item_url(item, "edit")}
+        if has_bulk:
+            wanted["Abfüllen"] = item_url(item, "fill")
+        else:
+            self.assertNotIn("Abfüllen", by_text)
         if numbered:
             wanted["Verbrauch nachtragen"] = item_url(item, "consumption")
             wanted["Abgabe buchen"] = f"{NEW_NOTE}?item={item.pk}"
@@ -732,7 +736,7 @@ class LinksTests(DialogCase):
         root = page(self.client.get(f"{LIST}?selected={bare.pk}"))
         pane = pane_of(root)
         self.assertEqual(pane.get("data-item"), str(bare.pk))
-        self.assert_dialog_links(pane, bare, numbered=False)
+        self.assert_dialog_links(pane, bare, numbered=False, has_bulk=False)
 
     def test_links_on_the_item_page(self) -> None:
         """Scenario: Item forms as dialogs (the page)."""
@@ -759,7 +763,8 @@ class LinksTests(DialogCase):
     def test_links_on_the_page_of_an_item_without_a_number(self) -> None:
         bare = self.item(None, "Neuverbindung 9")
         root = page(self.client.get(item_url(bare)))
-        self.assert_dialog_links(root.find("main"), bare, numbered=False)
+        self.assert_dialog_links(root.find("main"), bare, numbered=False,
+                                 has_bulk=False)
 
 
 class MarkupTests(DialogCase):

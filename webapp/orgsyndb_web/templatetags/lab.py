@@ -114,6 +114,35 @@ def has_required(form: BaseForm) -> bool:
     return any(field.field.required for field in form.visible_fields())
 
 
+@register.simple_tag
+def form_controllers(form: BaseForm, preview_template: str = "") -> str:
+    """Return the Stimulus controllers needed by FORM and its preview."""
+    controllers = []
+    if preview_template:
+        controllers.append("booking-preview")
+    if any(getattr(field.field, "show_when", None)
+           for field in form.visible_fields()):
+        controllers.append("conditional-fields")
+    if getattr(form, "has_substance_filter", False):
+        controllers.append("substance-filter")
+    if getattr(form, "has_vessel_unit", False):
+        controllers.append("vessel-unit")
+    return " ".join(controllers)
+
+
+@register.filter
+def hidden_by_mode(field: BoundField, form: BaseForm) -> bool:
+    """Tell whether FORM's driver hides FIELD, keeping errors visible."""
+    condition = getattr(field.field, "show_when", None)
+    if not condition or field.errors:
+        return False
+    driver, expected = condition
+    current = form[driver].value()
+    if driver == "source" and not current:
+        current = "made"
+    return str(current) != expected
+
+
 @register.filter
 def is_suggested_number(field: BoundField) -> bool:
     """Tell whether FIELD displays a locked number suggestion."""

@@ -61,6 +61,7 @@ urlpatterns = [
     path("batches/<int:pk>/vessels/new/", views.vessel_new,
          name="vessel_new"),
     path("vessels/", views.vessel_list, name="vessel_list"),
+    path("vessels/new/", views.vessel_create, name="vessel_create"),
     path("vessels/<int:pk>/", views.vessel_page, name="vessel"),
     path("vessels/<int:pk>/detail/", views.vessel_detail,
          name="vessel_detail"),

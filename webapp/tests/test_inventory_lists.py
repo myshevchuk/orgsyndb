@@ -917,12 +917,13 @@ class VesselListTests(InventoryCase):
                 self.assertEqual(flask.closest("label").text(), "Nur Kolben")
                 self.assertEqual("checked" in flask.attrs, checked)
 
-    def test_the_link_to_a_new_batch_is_for_signed_in_users(self) -> None:
+    def test_the_link_to_a_new_vessel_is_for_signed_in_users(self) -> None:
+        new_vessel = "/lab/inventory/vessels/new/"
         self.vessel()
-        self.assertIsNone(self.listing().find("a", href=NEW_BATCH))
+        self.assertIsNone(self.listing().find("a", href=new_vessel))
         self.client.force_login(self.kl)
-        links = self.listing().find_all("a", href=NEW_BATCH)
-        self.assertEqual([a.text() for a in links], ["Neue Charge"])
+        links = self.listing().find_all("a", href=new_vessel)
+        self.assertEqual([a.text() for a in links], ["Neues Gefäß"])
 
 
 class DeliveryListTests(InventoryCase):

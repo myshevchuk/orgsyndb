@@ -19,25 +19,25 @@ an amount.
 </div>
 {% elif form.number_warning %}<div class="lab-warning" role="alert"><p>{{ form.number_warning }}</p></div>
 <input type="hidden" name="confirm_number" value="{{ form.confirm_number_value }}">
-{% endif %}{% endpartialdef %}{% partialdef field %}{% unit_partner form field.name as partner %}{% if partner %}<div class="lab-field-group">
-<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+{% endif %}{% endpartialdef %}{% partialdef condition %}{% if field.field.show_when %} data-show-when-field="{{ field.field.show_when.0 }}" data-show-when-value="{{ field.field.show_when.1 }}"{% if field|hidden_by_mode:form %} hidden{% endif %}{% endif %}{% endpartialdef %}{% partialdef field %}{% unit_partner form field.name as partner %}{% if partner %}<div class="lab-field-group">
+<div class="lab-field{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>
 {% field_label field %}
-{{ field }}
+{% if form.has_vessel_unit and field.name == "amount" %}<div class="lab-input-unit">{{ field }}<span{% if form.mode_value == "transfer" %} class="lab-input-unit__unit"{% else %} hidden{% endif %} data-show-when-field="mode" data-show-when-value="transfer" data-vessel-unit-target="unit">{{ form.transfer_unit_label }}</span></div>{% else %}{{ field }}{% endif %}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
 </div>
-<div class="lab-field{% if partner.errors %} lab-field--error{% endif %}">
+<div class="lab-field{% if partner.errors %} lab-field--error{% endif %}"{% with field=partner %}{% partial condition %}{% endwith %}>
 {% field_label partner %}
 {{ partner }}
 {% if partner.help_text %}<p class="lab-help" id="{{ partner.auto_id }}_helptext">{{ partner.help_text }}</p>{% endif %}
 {{ partner.errors }}
 </div>
-</div>{% elif field.widget_type == "checkboxselectmultiple" %}<fieldset class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+</div>{% elif field.widget_type == "checkboxselectmultiple" %}<fieldset class="lab-field{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>
 <legend>{{ field.label }}{% if field.field.required %} <span aria-hidden="true" class="lab-required">*</span>{% endif %}</legend>
 {{ field }}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
-</fieldset>{% else %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}">
+</fieldset>{% else %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>
 {% if field.widget_type == "checkbox" %}{{ field }} {% field_label field %}{% elif unit and field.name == "amount" %}{% field_label field %}
 <div class="lab-input-unit">{{ field }}<span class="lab-input-unit__unit">{{ unit }}</span></div>{% elif propose and field.name == "amount" %}{% field_label field %}
 <div class="lab-input-action">{{ field }}<button type="submit" name="propose" value="1" class="lab-button">{% translate "Propose amount" %}</button></div>{% elif field|is_suggested_number %}{% field_label field %}

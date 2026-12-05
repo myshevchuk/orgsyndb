@@ -632,16 +632,16 @@ HEADINGS = {
 # German and in English; a list that has none is left out.
 ACTIONS = {
     "de": {"item": ["Auswahl abgeben", "Neues Gebinde"],
-           "bulk": ["Neue Charge"], "article": ["Neuer Artikel"],
+           "bulk": ["Neues Gefäß"], "article": ["Neuer Artikel"],
            "delivery": ["Neuer Lieferschein"],
            "intermediate": ["Neue Charge"], "chemical": ["Wareneingang"],
-           "batch": ["Neue Charge"], "vessel": ["Neue Charge"],
+           "batch": ["Neue Charge"], "vessel": ["Neues Gefäß"],
            "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"]},
     "en": {"item": ["Deliver selection", "New item"],
-           "bulk": ["New batch"], "article": ["New article"],
+           "bulk": ["New vessel"], "article": ["New article"],
            "delivery": ["New delivery note"],
            "intermediate": ["New batch"], "chemical": ["Goods receipt"],
-           "batch": ["New batch"], "vessel": ["New batch"],
+           "batch": ["New batch"], "vessel": ["New vessel"],
            "task": ["New task"], "substance": ["New substance"]},
 }
 # A request that narrows each list: it lists fewer rows than the list

@@ -42,6 +42,9 @@ EXPECTED_CONTROLLERS = [
     "delivery-rows",
     "booking-preview",
     "suggested-number",
+    "conditional-fields",
+    "vessel-unit",
+    "substance-filter",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and Idiomorph harness
@@ -647,6 +650,9 @@ function createHarness(options = {}) {
     }
     set selected(v) { this._selected = Boolean(v); }
     get options() { return this.querySelectorAll("option"); }
+    get selectedIndex() {
+      return this.options.indexOf(this.selectedOptions[0]);
+    }
     get selectedOptions() {
       if (this.tagName !== "SELECT") return [];
       const opts = this.options;
@@ -2885,8 +2891,10 @@ class TemplateWiringTests(PlanningCase):
         make_vessel(self.kl, article="NV-10", unit="mg", amount="5")
         kinds = {"/lab/inventory/end-products/": "item",
                  ARTICLES: "article",
+                 "/lab/inventory/end-products/bulk/": "vessel",
                  "/lab/inventory/deliveries/": "note",
                  "/lab/inventory/batches/": "batch",
+                 "/lab/inventory/vessels/": "vessel",
                  "/lab/tasks/": "task", "/lab/registry/": "substance"}
         for path in ("/lab/inventory/end-products/", ARTICLES,
                      "/lab/inventory/end-products/bulk/",
@@ -3302,6 +3310,22 @@ class CreatedRecordSelectionTests(SimpleTestCase):
                     initial="cinnamic-acid", created="fresh")
                 self.assert_selection(result, selected, filter_value,
                                       requested, pathname=ARTICLES)
+
+    def test_vessel_creation_selects_it_only_when_visible(self) -> None:
+        vessels = "/lab/inventory/vessels/"
+        bulk = "/lab/inventory/end-products/bulk/"
+        for path in (vessels, bulk):
+            for visible, flasks, selected, requested in (
+                    (["1", "2"], None, "2", ["2"]),
+                    (["1"], "1", "1", ["2", "1"])):
+                with self.subTest(path=path, flasks=flasks):
+                    result = self.refresh(
+                        visible, kind="vessel", listKind="vessel",
+                        pathname=path, formPath=f"{vessels}new/",
+                        filterName="flask", filter=flasks or "",
+                        initial="1", created="2")
+                    self.assert_selection(result, selected, flasks,
+                                          requested, pathname=path)
 
     def test_a_visible_new_task_is_selected_and_named_in_the_address(
             self) -> None:
@@ -4676,5 +4700,252 @@ process.stdout.write(JSON.stringify({ initial, afterSwitch, afterClear }));
                 "native": "b-ap",
                 "ts": "b-ap",
                 "offered": ["b-ap", "b-ca"],
+            },
+        })
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class ShortcutControllerTests(SimpleTestCase):
+
+    def test_conditional_fields_keep_an_error_visible_until_a_change(
+            self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  bodyHtml: `
+    <form data-controller="conditional-fields">
+      <select name="source">
+        <option value="made">Made</option>
+        <option value="bought" selected>Bought</option>
+      </select>
+      <div id="number-field" class="lab-field lab-field--error"
+           data-show-when-field="source" data-show-when-value="made">
+        <input name="number" value="KL0412">
+      </div>
+    </form>
+  `,
+});
+await h.flush();
+const field = h.doc.getElementById("number-field");
+const input = field.querySelector("input");
+const source = h.doc.querySelector('select[name="source"]');
+const state = () => [field.hidden, input.disabled];
+const initial = state();
+source.value = "made";
+h.fire(source, "change");
+const made = state();
+source.value = "bought";
+h.fire(source, "change");
+process.stdout.write(JSON.stringify({initial, made, bought: state()}));
+""")
+        self.assertEqual(result, {
+            "initial": [False, False], "made": [False, False],
+            "bought": [True, True],
+        })
+
+    def test_hidden_fields_and_the_disabled_step_journal_do_not_submit(
+            self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  beforeLabJs(context) {
+    context.FormData = class extends URLSearchParams {
+      constructor(form) {
+        super(form.elements.filter((field) => field.name && !field.disabled)
+          .map((field) => [field.name, field.value]));
+      }
+    };
+  },
+  bodyHtml: `
+    <form data-controller="conditional-fields">
+      <select name="source">
+        <option value="">Default</option>
+        <option value="made">Made</option>
+        <option value="bought">Bought</option>
+      </select>
+      <div data-show-when-field="source" data-show-when-value="made">
+        <input name="number" value="KL0412">
+        <input name="journal_entry" value="AE-1/9" disabled>
+      </div>
+      <div data-show-when-field="source" data-show-when-value="bought" hidden>
+        <input name="supplier_batch" value="LOT-123">
+      </div>
+    </form>
+  `,
+});
+await h.flush();
+const form = h.doc.querySelector("form");
+const source = form.elements.namedItem("source");
+const journal = form.elements.namedItem("journal_entry");
+const state = () => ({
+  fields: Object.fromEntries(new h.context.FormData(form)),
+  journalDisabled: journal.disabled,
+});
+const change = (value) => {
+  source.value = value;
+  h.fire(source, "change");
+  return state();
+};
+const initial = state();
+const bought = change("bought");
+const restored = change("made");
+process.stdout.write(JSON.stringify({initial, bought, restored}));
+""")
+        self.assertEqual(result, {
+            "initial": {"fields": {"source": "", "number": "KL0412"},
+                        "journalDisabled": True},
+            "bought": {"fields": {"source": "bought",
+                                  "supplier_batch": "LOT-123"},
+                       "journalDisabled": True},
+            "restored": {"fields": {"source": "made", "number": "KL0412"},
+                         "journalDisabled": True},
+        })
+
+    def test_conditional_fields_and_suggested_number_share_source_changes(
+            self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  bodyHtml: `
+    <form data-controller="conditional-fields">
+      <select name="source">
+        <option value="made">Made</option>
+        <option value="bought">Bought</option>
+      </select>
+      <div id="number-field" data-show-when-field="source"
+           data-show-when-value="made">
+        <div data-controller="suggested-number"
+             data-suggested-number-source-value="source"
+             data-suggested-number-clear-when-value="bought">
+          <input name="number" value="KL0412" readonly
+                 data-suggested-number-target="input">
+          <button type="button" data-lab-action="suggested-number#unlock"
+                  data-suggested-number-target="button">Change</button>
+        </div>
+      </div>
+    </form>
+  `,
+});
+await h.flush();
+const source = h.doc.querySelector('select[name="source"]');
+const field = h.doc.getElementById("number-field");
+const number = field.querySelector("input");
+const button = field.querySelector("button");
+const change = (value) => {
+  source.value = value;
+  h.fire(source, "change");
+  return {value: number.value, locked: number.readOnly,
+          hidden: field.hidden, disabled: number.disabled};
+};
+const lockedBought = change("bought");
+const lockedMade = change("made");
+number.select = () => {};
+h.fire(button, "click", {button: 0});
+number.value = "CUSTOM-1";
+h.fire(number, "input");
+const unlockedBought = change("bought");
+const unlockedMade = change("made");
+process.stdout.write(JSON.stringify({
+  lockedBought, lockedMade, unlockedBought, unlockedMade,
+}));
+""")
+        self.assertEqual(result, {
+            "lockedBought": {"value": "", "locked": True,
+                             "hidden": True, "disabled": True},
+            "lockedMade": {"value": "KL0412", "locked": True,
+                           "hidden": False, "disabled": False},
+            "unlockedBought": {"value": "CUSTOM-1", "locked": False,
+                               "hidden": True, "disabled": True},
+            "unlockedMade": {"value": "CUSTOM-1", "locked": False,
+                             "hidden": False, "disabled": False},
+        })
+
+    def test_vessel_unit_updates_when_the_source_changes(self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  bodyHtml: `
+    <form data-controller="vessel-unit">
+      <select name="source">
+        <option value="">Choose a vessel</option>
+        <option value="1" data-unit="g" selected>Flask</option>
+        <option value="2" data-unit="µmol">Vessel</option>
+      </select>
+      <span data-vessel-unit-target="unit">g</span>
+    </form>
+  `,
+});
+await h.flush();
+const source = h.doc.querySelector('select[name="source"]');
+const unit = h.doc.querySelector('[data-vessel-unit-target="unit"]');
+const change = (value) => {
+  source.value = value;
+  h.fire(source, "change");
+  return unit.textContent;
+};
+process.stdout.write(JSON.stringify({
+  initial: unit.textContent, switched: change("2"), cleared: change(""),
+}));
+""")
+        self.assertEqual(result, {"initial": "g", "switched": "µmol",
+                                  "cleared": ""})
+
+    def test_substance_filter_keeps_the_selected_commercial_option(
+            self) -> None:
+        result = run_node_test(TOM_SELECT_STUB_SCRIPT + r"""
+const h = createHarness({
+  beforeLabJs: installTomSelectStub,
+  bodyHtml: `
+    <form data-controller="substance-filter">
+      <select name="substance" data-controller="searchable-choice"
+              data-substance-filter-target="select">
+        <option value="">–</option>
+        <option value="cinnamic" data-lab-made="1">Cinnamic acid</option>
+        <option value="benzaldehyde">Benzaldehyde</option>
+        <option value="acetophenone">Acetophenone</option>
+      </select>
+      <input type="checkbox" name="show_all"
+             data-substance-filter-target="toggle">
+    </form>
+  `,
+});
+await h.flush();
+const select = h.doc.querySelector('select[name="substance"]');
+const toggle = h.doc.querySelector('input[name="show_all"]');
+const picker = select.tomselect;
+const state = () => ({
+  selected: select.value,
+  visible: select.options.filter((opt) => !opt.hidden).map((opt) => opt.value),
+  enabled: select.options.filter((opt) => !opt.disabled)
+    .map((opt) => opt.value),
+  offered: Object.keys(picker.options).filter(Boolean).sort(),
+});
+const showAll = (checked) => {
+  toggle.checked = checked;
+  h.fire(toggle, "change");
+  return state();
+};
+const initial = state();
+const all = showAll(true);
+picker.setValue("benzaldehyde");
+const kept = showAll(false);
+picker.setValue("cinnamic");
+const changed = state();
+const revealed = showAll(true);
+process.stdout.write(JSON.stringify({initial, all, kept, changed, revealed}));
+""")
+        narrow = ["", "cinnamic"]
+        kept = [*narrow, "benzaldehyde"]
+        all_choices = [*kept, "acetophenone"]
+        self.assertEqual(result, {
+            "initial": {"selected": "", "visible": narrow, "enabled": narrow,
+                        "offered": ["cinnamic"]},
+            "all": {"selected": "", "visible": all_choices,
+                    "enabled": all_choices,
+                    "offered": ["acetophenone", "benzaldehyde", "cinnamic"]},
+            "kept": {"selected": "benzaldehyde", "visible": kept,
+                     "enabled": kept, "offered": ["benzaldehyde", "cinnamic"]},
+            "changed": {"selected": "cinnamic", "visible": narrow,
+                        "enabled": narrow, "offered": ["cinnamic"]},
+            "revealed": {
+                "selected": "cinnamic", "visible": all_choices,
+                "enabled": all_choices,
+                "offered": ["acetophenone", "benzaldehyde", "cinnamic"],
             },
         })

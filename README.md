@@ -1987,9 +1987,10 @@ dialog open. If you have changed the form, the dialog asks you to choose
 
 A successful save closes the dialog and updates the page in place with a
 confirmation, keeping your filters, view and scroll position. When you
-create an item, batch, delivery note, task or substance from its own main
-list, the list selects the new record if it appears after the update.
-Otherwise it keeps the previous selection while that record is visible.
+create an item, batch, vessel, delivery note, task or substance from its
+own main list, the list selects the new record if it appears after the
+update. Otherwise it keeps the previous selection while that record is
+visible.
 
 Each task has a number such as `T-001`, the substance it makes, priority,
 assignee, start and end dates, ordered steps, calculated progress, report
@@ -2013,7 +2014,13 @@ the [substance registry](#substance-registry). The list shows each entry
 as `name · article number · key` and leaves out the article number when
 there is none. Type any part of the label to filter the list, then choose
 a match. The search ignores case and keeps matches in the order of the
-displayed names. Add a missing substance in the registry first. For example,
+displayed names. When the registry contains lab-made substances, the
+picker shows them by default when you create or edit a task. Tick
+**Show all substances** to see every registered substance. The box starts
+checked if the form opens with another substance selected. Clearing it
+keeps your current selection available.
+
+Add a missing substance in the registry first. For example,
 `/lab/tasks/new/?substance=cinnamic-acid` selects that substance. Search
 the task list by substance key, either language's name or the number of
 a batch its steps recorded.
@@ -2865,8 +2872,9 @@ vessel page open dialogs there.
 To [record a batch](#record-a-batch), use the button at the top right.
 Choose **Neue Charge** (**New batch**) on **Zwischenprodukte** or
 **Wareneingang** (**Goods receipt**) on **Handelschemikalien**.
-**Wareneingang** opens the new-batch form with **gekauft** (**bought**)
-selected. The buttons in **Details** also fill in the selected substance.
+**Wareneingang** opens the same form titled **Goods receipt** in English,
+with **gekauft** (**bought**) selected. The buttons in **Details** also
+fill in the selected substance.
 
 #### Enter items and find stock
 
@@ -3055,12 +3063,13 @@ quarterly mean and stock movements.
 
 When you sign in, **Abgabe buchen** (**Book delivery**) opens the delivery
 note dialog for a numbered item from its details pane or its item page.
-Both also offer dialogs for **Abfüllen** (**Fill**), **Bestand korrigieren**
-(**Correct count**), **Bearbeiten** (**Edit**) and, for numbered items,
-**Verbrauch nachtragen** (**Enter consumption**). In the pane, find these
-four actions under **Aktionen** (**Actions**). On the item page,
-**Stornieren** (**Reverse**) in the ledger also opens a dialog. Saving a
-dialog from the item list keeps your ticked rows.
+Both also offer dialogs for **Bestand korrigieren** (**Correct count**),
+**Bearbeiten** (**Edit**) and, for numbered items, **Verbrauch nachtragen**
+(**Enter consumption**). **Fill** appears when the item's substance has
+an open vessel. In the pane, find these actions under **Aktionen**
+(**Actions**). On the item page, **Stornieren** (**Reverse**) in the
+ledger also opens a dialog. Saving a dialog from the item list keeps
+your ticked rows.
 
 Under **Bestand & Lagerort** (**Stock and location**), read the stock
 count, stock level, coverage in quarters (of use, own use included), this year's consumption to
@@ -3494,11 +3503,14 @@ to put the yield in a flask. The yield stays on the batch record as
 material moves out of its vessels.
 
 For a purchase or material made without a recorded step, choose
-**Neue Charge** (**New batch**) at the top right of the batch or vessel
-list. In **Substance**, search by name, article number or key and choose a
+**Neue Charge** (**New batch**) at the top right of the batch list.
+In **Substance**, search by name, article number or key and choose a
 match. A substance can have made and bought batches. The form at
 `/lab/inventory/batches/new/` accepts `?substance=<key>` to select the
 substance, as the **New batch** link on a numbered item's page does.
+
+Choose **Source** to show the batch and journal fields for made stock or
+the supplier fields for bought stock.
 
 - For **hergestellt** (**made**), the default, enter a batch number of at
   most 30 characters. Made batch numbers are unique across substances
@@ -3507,6 +3519,10 @@ substance, as the **New batch** link on a numbered item's page does.
 - For **gekauft** (**bought**), you can pick the supplier from the
   suppliers kept under **Stammdaten** and enter the supplier's article
   number and the supplier's batch number.
+
+In the main batch dialog, choose **New substance** beside **Substance**
+or **New supplier** beside **Supplier** to add a missing record.
+Saving the record selects it in the batch form.
 
 The date defaults to today. You can add a note. To open the first stored
 vessel, enter an amount and choose its unit beside it. If you know where
@@ -3525,6 +3541,19 @@ unit, location and note. Choose the unit beside the opening amount
 and search by path in **Ort** to choose a storage place.
 
 #### Find and move material in vessels
+
+Choose **New vessel** at the top right of **Bulk** or **All vessels**
+to create a stored vessel. **Bulk** offers source vessels and batches
+only for substances with an article. The form starts in transfer mode
+when it has an open source vessel to offer, and in new stock mode
+otherwise.
+
+- Use **Transfer from vessel / flask** to move material from an open
+  vessel into the new one. Enter the amount in the source vessel's unit.
+  The booking deducts that amount from the source.
+- Use **New stock for existing batch** to record an opening amount and
+  unit for a batch. If the batch is missing, choose **New batch** beside
+  **Batch**. Saving there selects the batch in the vessel form.
 
 **Alle Gefäße** (**All vessels**) shows open vessels of every substance,
 including substances without an article. From left to right, the columns

@@ -363,3 +363,6 @@ msgstr "Aufgabendaten"
 
 msgid "Task data"
 msgstr "Aufgabendaten"
+
+msgid "Show all substances"
+msgstr "Alle Substanzen anzeigen"

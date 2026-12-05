@@ -109,9 +109,10 @@ class TermRecordField(forms.ModelChoiceField):
 
 
 def term_form(model: type[BaseTerm], instance: BaseTerm | None = None,
-              data: Any = None) -> forms.ModelForm:
+              data: Any = None, *,
+              auto_id: str | None = None) -> forms.ModelForm:
     """Return the form of a new term of MODEL, or of INSTANCE, bound to
-    DATA when given.
+    DATA when given. AUTO_ID overrides the field ID pattern when given.
 
     The key is entered on the new form only and is fixed afterwards. The
     parent of a tree's term is a choice of its vocabulary's terms, the
@@ -123,8 +124,9 @@ def term_form(model: type[BaseTerm], instance: BaseTerm | None = None,
     if is_tree(model):
         fields.append("parent")
 
+    options = {} if auto_id is None else {"auto_id": auto_id}
     form = forms.modelform_factory(model, fields=fields)(
-        data, instance=instance)
+        data, instance=instance, **options)
     if is_tree(model):
         terms = model.objects.all()
         if instance is not None:

@@ -32,6 +32,7 @@ SELECTION: dict[str, tuple[str, str]] = {
     "article": ("article", "key"),
     "item": ("item", "pk"),
     "batch": ("batch", "pk"),
+    "vessel": ("vessel", "pk"),
     "deliverynote": ("note", "pk"),
     "task": ("task", "number"),
     "substance": ("substance", "key"),
