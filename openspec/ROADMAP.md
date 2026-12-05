@@ -27,8 +27,9 @@ procedures in the database.
 - **Daily inventory work is complete.** Receipt, vessels, batches,
   delivery notes, consumption and planning are in place through
   `stepwise-delivery-notes` (2026-12-05). **Goods receipt is bought only.**
-  A finished task offers filling cancellation or closed-flask correction
-  only if the action can succeed.
+  **Flasks at the end of a task.** A finished task's fillings and flask
+  amounts can still be corrected, and the end of a task no longer
+  writes off what its flasks hold.
   **A new item's level in the delivery preview.**
   When an item's level is `never delivered`, the delivery dialog previews
   the level it will reach, as it does for green, yellow and red levels

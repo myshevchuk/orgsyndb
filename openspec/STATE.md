@@ -230,6 +230,18 @@ leaves this file then.
   main list selects the new record, such as the vessel `Neues Gefäß`
   opens, but does not scroll it into view when it lies outside the
   visible rows. Cosmetic; the owner deferred it on 2026-12-05.
+- **Flasks at the end of a task.** Ending, failing or cancelling a
+  task writes off what its flasks hold (`Restausbuchung`), and a closed
+  task's flask takes no booking: its fillings cannot be cancelled nor
+  its amount corrected. The owner decided on 2026-12-05 that
+  corrections after the end are allowed and that the write-off goes:
+  ending a task does not empty a real flask. Envisioned instead: a
+  flask that still holds a notable amount blocks finishing the task,
+  and a small remainder (about 5 %) may be written off on finishing.
+  To be discussed before a proposal. Open: where the flask's compound
+  goes before finishing, what the cut-off is a share of, whether
+  failing and cancelling block too, and which corrections a closed
+  task allows.
 - **Goods receipt is bought only.** `Wareneingang` opens the batch
   form with `gekauft` chosen but still offers `hergestellt`. The owner
   wants it without `hergestellt` (2026-12-05); `Neue Charge` keeps the
