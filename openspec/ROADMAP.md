@@ -34,7 +34,6 @@ procedures in the database.
   When an item's level is `never delivered`, the delivery dialog previews
   the level it will reach, as it does for green, yellow and red levels
   (C8, deferred from `stepwise-delivery-notes`).
-  `Artikel bearbeiten` lets the user change the article number.
   **Formula and molar mass from the structure.** A substance with a
   structure takes its formula and molar mass from it.
 - **Dialogs behave alike.** Every record opens for editing in a modal
@@ -64,8 +63,11 @@ procedures in the database.
 - Import the lab's existing data between the beta and `1.0`. Write
   tooling for the inventory spreadsheets, mostly Excel, and for
   procedures in PDF and Word. **More catch-up actions under `Wartung`.**
-  The import actions go on the maintenance page. Who may use the page
-  remains open.
+  The import actions go on the maintenance page, which moves into
+  settings only an administrator's account reaches.
+  **Correcting numbers under `Wartung`.** Typos in article and delivery
+  note numbers from the import are corrected there, with the delivery
+  notes that show them.
 - **Printing delivery notes.**
 - **A tutorial for the application.**
 - **Container labels.** Every vessel has a short label that is never

@@ -222,8 +222,22 @@ leaves this file then.
   2026-12-05 that the page also gathers the import of the lab's
   existing data, after the beta and before 1.0: the inventory, mostly
   from Excel, and procedures from PDF and Word, through import tooling
-  written for them. Open: who may use the page, and the formats of
-  the existing files.
+  written for them. Before 1.0 the page moves into settings only an
+  administrator's account reaches (owner, 2026-12-05). Open: the
+  formats of the existing files.
+- **Correcting numbers under `Wartung`.** Article numbers and
+  delivery-note numbers are assigned by the application; a correction
+  is needed only for a typo or a source error made when the lab's
+  existing data was entered or imported. The owner decided on
+  2026-12-05 that correcting either belongs on the maintenance page,
+  not on `Artikel bearbeiten` or the delivery note's edit form, which
+  then no longer offers the number. Correcting an article number lists
+  the delivery notes that show it and, once the user confirms,
+  corrects the number on them too, each note's history keeping the old
+  and the new number. Today a delivery note's rows refer to the item
+  and show the article's current number, keeping none of their own.
+  Open: whether notes keep the article number they were written with
+  (which printing delivery notes may want anyway), and when.
 - **A new item's level in the delivery preview.** While an item's
   level is `never delivered`, the delivery dialog's preview of a
   delivery from it does not show the level the delivery leads to.
