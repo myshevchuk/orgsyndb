@@ -215,7 +215,11 @@ leaves this file then.
   recurring action, yet both are offered in the main views (`Verbrauch
   nachtragen` among an item's actions, `nachgetragen` on the delivery
   note form). Wanted: move them into a maintenance section of their
-  own. Open: what else belongs there, and who may use it.
+  own. The owner set the direction on 2026-12-05: historical delivery
+  notes get a dedicated route of their own, collected for now under a
+  separate maintenance section (`Wartung`); similar catch-up actions
+  gather there and are organized once there are several. Open: what
+  else belongs there, and who may use it.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
