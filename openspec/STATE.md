@@ -244,6 +244,15 @@ leaves this file then.
   how starting materials are reclaimed from a cancelled task, and
   which corrections and bookings a closed task's flasks take (owner,
   2026-12-06).
+- **Mass conservation, before 1.0.** Records leak material: on
+  `Laborlager` / `Chargen`, a batch selected and `Neues Gefäß` in the
+  mode `Neuer Bestand zu bestehender Charge` creates a vessel with
+  material from nowhere, assigned to the batch, and the amount of the
+  closed task that made the batch grows by it (owner, 2026-12-06).
+  Every booking should conserve mass: material enters only through a
+  receipt or a task's yield and leaves only through a booking that
+  says where it went. Open: which bookings may still create material,
+  such as a correction or the import, and how they are marked.
 - **SMILES and duplicates from the structure.** Formula and molar mass
   follow a substance's molfile; its SMILES is still typed, and nothing
   warns of two substances with one structure (stack audit F8-2). Open:

@@ -75,6 +75,9 @@ procedures in the database.
 - **A tutorial for the application.**
 - **Container labels.** Every vessel has a short label that is never
   reused; an item's packages have none.
+- **Mass conservation, before 1.0.** Material enters the stock only
+  through a receipt or a task's yield and leaves only through a booking
+  that says where it went; no dialog creates material from nowhere.
 - Hazardous-substance data requirements. Establish the applicable
   register obligations and required fields with the responsible people
   at the institution.
