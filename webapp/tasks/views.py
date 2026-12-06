@@ -40,7 +40,7 @@ from planning.views import synthesis
 from tasks.closing import amounts, disposal_warning
 from tasks.forms import TaskEditForm, TaskForm
 from tasks.history import history_entries
-from tasks.models import Priority, State, Task, TaskStep
+from tasks.models import OPEN_STATES, Priority, State, Task, TaskStep
 from tasks.steps import finish
 
 TASKS_URL = "/lab/tasks/"
@@ -189,18 +189,18 @@ def _first_product_number(task: Task) -> str:
 
 
 def selected(tasks: list[Task], filters: Filters,
-             priorities: Mapping[int, TaskPriority], by_state: bool = True
-             ) -> list[Task]:
-    """Return the TASKS FILTERS selects, leaving out the state filter
-    unless BY_STATE; PRIORITIES maps each task's ID to its priority."""
+             priorities: Mapping[int, TaskPriority]) -> list[Task]:
+    """Return TASKS matching the person, priority and search filters.
+
+    PRIORITIES maps each task's ID to its displayed priority.
+    """
     words = filters.q.casefold()
     return [
         task for task in tasks
-        if (not by_state or STATE_TESTS[filters.state](task))
-        and (not filters.person
-             or (task.assignee is None if filters.person == "none"
-                 else task.assignee is not None
-                 and task.assignee.initials == filters.person))
+        if (not filters.person
+            or (task.assignee is None if filters.person == "none"
+                else task.assignee is not None
+                and task.assignee.initials == filters.person))
         and (not filters.priority
              or priorities[task.pk].priority == filters.priority)
         and (not words or words in searched_text(task))]
@@ -240,8 +240,9 @@ def task_list(request: HttpRequest) -> HttpResponse:
                  .prefetch_related("steps__batches"))
     plan = Plan(timezone.localdate())
     priorities = {task.pk: plan.task_priority(task) for task in tasks}
-    counted = selected(tasks, filters, priorities, by_state=False)
-    shown = sorted(selected(counted, filters, priorities),
+    counted = selected(tasks, filters, priorities)
+    state_test = STATE_TESTS[filters.state]
+    shown = sorted((task for task in counted if state_test(task)),
                    key=lambda task: task.sort_key(
                        priorities[task.pk].priority,
                        priorities[task.pk].slack))
@@ -455,8 +456,7 @@ def task_page(request: HttpRequest, number: str) -> HttpResponse:
             to_attr="prefetched_withdrawals",
         ),
     ).order_by("position"))
-    recording = request.user.is_authenticated and task.state in (
-        State.PLANNED, State.RUNNING)
+    recording = request.user.is_authenticated and task.state in OPEN_STATES
     offered = _offered_by_step(steps) if recording else {}
     shown_steps = [shown_step(step, recording, offered.get(step.pk))
                    for step in steps]

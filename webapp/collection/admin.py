@@ -6,49 +6,15 @@ rows, so the admin shows them read-only: it adds, changes and deletes
 none.
 """
 
-from typing import Any
-
 from django.contrib import admin
-from django.http import HttpRequest
 
 from collection.models import (Import, IssuedId, Procedure,
                                ProcedureAuthor, ScopeEntry, Sequence, Step)
-
-
-class ReadOnly(admin.ModelAdmin):
-    """An admin that shows its records and grants no permission to add,
-    change or delete one."""
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return False
-
-    def has_change_permission(self, request: HttpRequest,
-                              obj: Any = None) -> bool:
-        return False
-
-    def has_delete_permission(self, request: HttpRequest,
-                              obj: Any = None) -> bool:
-        return False
-
-
-class ReadOnlyInline(admin.TabularInline):
-    """An inline that shows its rows and grants no permission to add,
-    change or delete one."""
-
-    extra = 0
-    can_delete = False
-
-    def has_add_permission(self, request: HttpRequest,
-                           obj: Any = None) -> bool:
-        return False
-
-    def has_change_permission(self, request: HttpRequest,
-                              obj: Any = None) -> bool:
-        return False
+from orgsyndb_web.admin import ReadOnlyAdmin, ReadOnlyInline
 
 
 @admin.register(Import)
-class ImportAdmin(ReadOnly):
+class ImportAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("received_at", "short_commit", "trigger", "pushed_by",
                     "outcome", "release")
     list_filter = ("outcome", "trigger")
@@ -60,18 +26,18 @@ class ImportAdmin(ReadOnly):
         return record.commit[:10]
 
 
-class AuthorInline(ReadOnlyInline):
+class AuthorInline(ReadOnlyInline, admin.TabularInline):
     model = ProcedureAuthor
     fields = ("position", "user")
 
 
-class EntryInline(ReadOnlyInline):
+class EntryInline(ReadOnlyInline, admin.TabularInline):
     model = ScopeEntry
     fields = ("position", "signature", "withdrawn")
 
 
 @admin.register(Procedure)
-class ProcedureAdmin(ReadOnly):
+class ProcedureAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("key", "title", "source", "reaction_type", "withdrawn",
                     "last_import")
     list_filter = ("withdrawn", "source")
@@ -79,13 +45,13 @@ class ProcedureAdmin(ReadOnly):
     inlines = [AuthorInline, EntryInline]
 
 
-class StepInline(ReadOnlyInline):
+class StepInline(ReadOnlyInline, admin.TabularInline):
     model = Step
     fields = ("position", "entry")
 
 
 @admin.register(Sequence)
-class SequenceAdmin(ReadOnly):
+class SequenceAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("key", "title", "target", "withdrawn", "last_import")
     list_filter = ("withdrawn",)
     search_fields = ("key", "title", "title_de")
@@ -93,7 +59,7 @@ class SequenceAdmin(ReadOnly):
 
 
 @admin.register(IssuedId)
-class IssuedIdAdmin(ReadOnly):
+class IssuedIdAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("key", "user", "issued_at")
     list_select_related = ("user",)
     search_fields = ("key", "user__username")

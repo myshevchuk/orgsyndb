@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from demo import seed
+from orgsyndb_web.middleware import site_language
 from registry import snapshot
 
 
@@ -67,7 +68,7 @@ class Command(BaseCommand):
                             "The database holds lab records the demo data "
                             "did not write; --replace replaces only a demo "
                             "database.")
-                language = seed.language()
+                language = site_language()
                 if replace:
                     seed.clear()
                 summary = seed.write(today, language)

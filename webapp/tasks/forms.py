@@ -10,13 +10,13 @@ from django.utils import timezone
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
+from accounts.forms import AssigneeField
 from collection.models import EntrySubstance, Role, Sequence
 from inventory.bookings import close_flasks
 from inventory.models import Source
 from registry.forms import SubstanceKeyField
 from registry.models import Substance
-from tasks.closing import CLOSED
-from tasks.models import Task
+from tasks.models import CLOSED_STATES, Task
 from tasks.steps import StepChange
 from vocabulary.forms import searchable
 from vocabulary.models import Group, descendants
@@ -41,18 +41,6 @@ def lab_made_substance_keys() -> set[str]:
         Q(group__in=groups) | Q(article__isnull=False)
         | Q(pk__in=products) | Q(batches__source=Source.MADE)
     ).order_by().values_list("key", flat=True).distinct())
-
-
-class AssigneeField(forms.ModelChoiceField):
-    """A choice among every account, each shown as its initials and
-    display name, marked as a searchable choice."""
-
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(**kwargs)
-        searchable(self.widget)
-
-    def label_from_instance(self, obj: Any) -> str:
-        return f"{obj.initials} – {obj.display_name}"
 
 
 class SequenceField(forms.ModelChoiceField):
@@ -127,7 +115,8 @@ class TaskForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.user = user
         task = self.instance
-        self._was_open = task.pk is not None and task.state not in CLOSED
+        self._was_open = (task.pk is not None
+                          and task.state not in CLOSED_STATES)
         lab_made = lab_made_substance_keys()
         if lab_made:
             self._set_up_substance_filter(lab_made)
@@ -188,7 +177,7 @@ class TaskForm(forms.ModelForm):
         if not commit:
             return super().save(commit=False)
         with transaction.atomic():
-            if self._was_open and self.instance.state in CLOSED:
+            if self._was_open and self.instance.state in CLOSED_STATES:
                 close_flasks(
                     self.user, self.instance, self.instance.state,
                     self.data.get(self.add_prefix("confirm_flasks")))

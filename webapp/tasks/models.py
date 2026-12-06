@@ -52,6 +52,10 @@ class State(models.TextChoices):
     CANCELLED = "cancelled", _("Cancelled")
 
 
+OPEN_STATES = (State.PLANNED, State.RUNNING)
+CLOSED_STATES = (State.ENDED, State.FAILED, State.CANCELLED)
+
+
 PRIORITY_ORDER = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
 STATE_ORDER = {State.RUNNING: 0, State.PLANNED: 1, State.ENDED: 2,
                State.FAILED: 3, State.CANCELLED: 4}
@@ -160,8 +164,7 @@ class Task(models.Model):
     def active(self) -> bool:
         """Whether the task is planned, running, or ended and needing
         follow-up."""
-        return (self.state in (State.PLANNED, State.RUNNING)
-                or self.needs_follow_up)
+        return self.state in OPEN_STATES or self.needs_follow_up
 
     def batches(self) -> Any:
         """The batches the task's steps made, as a queryset."""
@@ -212,38 +215,23 @@ class Task(models.Model):
                 errors["ended"] = _(
                     "Record a batch of the product from a step before "
                     "ending the task.")
-        if self.substance_changed_off_target():
-            errors["substance"] = _(
-                "A task of the sequence %(key)s makes its target, "
-                "%(name)s.") % {"key": self.sequence.key,
-                                "name": self.sequence.target.shown_name}
-        elif self.substance_changed_after_batch():
-            errors["substance"] = _(
-                "The substance cannot change once a step has made a "
-                "batch.")
+        if self.pk is not None and self.substance_id is not None:
+            stored = Task.objects.filter(pk=self.pk).values_list(
+                "substance_id", flat=True).first()
+            if stored is not None and stored != self.substance_id:
+                if (self.sequence_id is not None
+                        and self.sequence.target_id != self.substance_id):
+                    errors["substance"] = _(
+                        "A task of the sequence %(key)s makes its target, "
+                        "%(name)s.") % {
+                            "key": self.sequence.key,
+                            "name": self.sequence.target.shown_name}
+                elif self.batches().exists():
+                    errors["substance"] = _(
+                        "The substance cannot change once a step has made a "
+                        "batch.")
         if errors:
             raise ValidationError(errors)
-
-    def substance_changed_after_batch(self) -> bool:
-        """Whether the task is saved, one of its steps made a batch, and
-        its substance differs from the stored one."""
-        if self.pk is None or self.substance_id is None:
-            return False
-        stored = Task.objects.filter(pk=self.pk).values_list(
-            "substance_id", flat=True).first()
-        return (stored is not None and stored != self.substance_id
-                and self.batches().exists())
-
-    def substance_changed_off_target(self) -> bool:
-        """Whether the task is saved, has a sequence, and has a substance
-        other than the stored one that is not the sequence's target."""
-        if self.pk is None or self.sequence_id is None \
-                or self.substance_id is None:
-            return False
-        stored = Task.objects.filter(pk=self.pk).values_list(
-            "substance_id", flat=True).first()
-        return (stored is not None and stored != self.substance_id
-                and self.sequence.target_id != self.substance_id)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Save the task, giving a new task the next number.

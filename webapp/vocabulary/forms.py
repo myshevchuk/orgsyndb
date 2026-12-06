@@ -7,7 +7,7 @@ from typing import Any
 from django import forms
 from django.forms.models import ModelChoiceIterator, ModelChoiceIteratorValue
 
-from vocabulary.models import (BaseTerm, descendants, is_tree, label_order,
+from vocabulary.models import (BaseTerm, descendant_ids, is_tree, label_order,
                                subtree_height, tree_order)
 
 # The indent of a term's label per level of depth in a choice.
@@ -130,8 +130,8 @@ def term_form(model: type[BaseTerm], instance: BaseTerm | None = None,
     if is_tree(model):
         terms = model.objects.all()
         if instance is not None:
-            terms = terms.exclude(pk__in=[
-                instance.pk, *(term.pk for term in descendants(instance))])
+            terms = terms.exclude(pk__in={
+                instance.pk, *descendant_ids(instance)})
         max_depth = getattr(model, "MAX_DEPTH", None)
         if max_depth is not None:
             height = subtree_height(instance) if instance is not None else 1

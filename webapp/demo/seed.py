@@ -37,7 +37,7 @@ from collection import importing
 from accounts.models import AccessToken
 from collection.models import (EntrySubstance, Import, IssuedId, Outcome,
                                Procedure, ScopeEntry, Sequence, Step,
-                               Trigger, latest_accepted)
+                               Trigger)
 from demo import data
 from demo.models import DemoMark
 from inventory import bookings
@@ -51,8 +51,7 @@ from orgsyndb_web import lock
 from planning.models import Parameters
 from registry import snapshot
 from registry.models import Substance, SubstanceClass
-from tasks.closing import CLOSED
-from tasks.models import Counter, Task, TaskStep
+from tasks.models import CLOSED_STATES, Counter, Task, TaskStep
 from tasks.steps import StepChange
 from vocabulary.models import ChemicalClass, Group, Project, ReactionType
 
@@ -65,7 +64,6 @@ MANIFEST = Path(__file__).resolve().parent / "manifest.json"
 # The commit the data set's import names, which no collection has.
 DEMO_COMMIT = "0" * 40
 DEMO_RELEASE = "demo"
-DEFAULT_LANGUAGE = "de"
 TERMS = (ChemicalClass, Group, Project, ReactionType)
 
 
@@ -100,13 +98,6 @@ def holds_records() -> bool:
         Item, DeliveryNote, Batch,
         EnteredConsumption, Parameters, Import, Procedure, Sequence,
         IssuedId, DemoMark, *histories()))
-
-
-def language() -> str:
-    """Return the language of the latest accepted import the database
-    holds, or ``de`` when it holds none."""
-    latest = latest_accepted()
-    return latest.language if latest is not None else DEFAULT_LANGUAGE
 
 
 def is_demo() -> bool:
@@ -454,7 +445,7 @@ class _Writer:
         stored = self.tasks.get(key)
         task = (Task.objects.select_for_update().get(pk=stored.pk)
                 if stored is not None else Task(created_by=user))
-        was_open = task.state not in CLOSED
+        was_open = task.state not in CLOSED_STATES
         done, total = task.step_counts
         sequence = task.sequence
         for name, value in fields.items():
@@ -480,7 +471,7 @@ class _Writer:
         task.sequence = sequence
         task.start_step = steps.start
         task._history_user = user
-        if stored is not None and was_open and task.state in CLOSED:
+        if stored is not None and was_open and task.state in CLOSED_STATES:
             bookings.close_flasks(user, task, task.state, None)
         task.save()
         steps.apply(timezone.localdate(), user)

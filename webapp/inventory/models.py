@@ -21,7 +21,7 @@ from django.utils.translation import pgettext_lazy
 
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
-from tasks.models import State
+from tasks.models import OPEN_STATES, State
 from vocabulary.models import BaseTerm, BaseTreeTerm
 
 class Unit(models.TextChoices):
@@ -621,8 +621,7 @@ class Vessel(models.Model):
         if not self.flask or self.amount <= 0:
             return False
         step = self.batch.task_step
-        return step is None or step.task.state in (State.PLANNED,
-                                                   State.RUNNING)
+        return step is None or step.task.state in OPEN_STATES
 
     @property
     def unit_label(self) -> str:

@@ -21,7 +21,7 @@ from django.utils.formats import date_format, localize_input, number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
-from inventory.bookings import (NOTE_NUMBER_TAKEN, OPEN, RECIPIENT_REQUIRED,
+from inventory.bookings import (NOTE_NUMBER_TAKEN, RECIPIENT_REQUIRED,
                                 open_deliveries)
 from inventory.figures import to_base
 from inventory.models import (FACTOR, Article, ArticleCategory, Batch,
@@ -33,7 +33,7 @@ from inventory.summaries import natural
 from journal.entries import entry_for, named
 from orgsyndb_web.lab_settings import get_setting
 from registry.forms import SubstanceKeyField, SubstanceSelect, decimal_field
-from tasks.models import TaskStep
+from tasks.models import OPEN_STATES, TaskStep
 from vocabulary.forms import TermChoiceField, TermRecordField, searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -1038,7 +1038,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                   "%(substance)s."), params={
                     "position": step.position, "number": step.task.number,
                     "substance": substance.key}))
-        if step.task.state not in OPEN:
+        if step.task.state not in OPEN_STATES:
             self.add_error("step", ValidationError(
                 _("Task %(number)s is neither planned nor running."),
                 params={"number": step.task.number}))
@@ -1065,7 +1065,29 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                 self.add_error("amount", error)
 
 
-class BatchEditForm(BatchNumberConfirmation, forms.ModelForm):
+class UniqueBatchNumber:
+    """Validate a batch number on a form bound to a batch."""
+
+    cleaned_data: dict[str, Any]
+    instance: Batch
+
+    def clean_number(self) -> str:
+        """Return the stripped number or raise ValidationError.
+
+        The error names the other made batch with the same number
+        regardless of case.
+        """
+        number = self.cleaned_data["number"].strip()
+        holder = number_holder(number, self.instance.pk)
+        if holder is not None:
+            raise ValidationError(
+                _("Batch %(batch)s has this number."),
+                params={"batch": holder})
+        return number
+
+
+class BatchEditForm(UniqueBatchNumber, BatchNumberConfirmation,
+                    forms.ModelForm):
     """The fields of a batch that may change: for a made batch its
     number, journal entry and yield, for a bought one the supplier, the
     supplier's article number and the supplier's batch, and for both the
@@ -1108,17 +1130,6 @@ class BatchEditForm(BatchNumberConfirmation, forms.ModelForm):
                 del self.fields[name]
             if batch.supplier_id is not None:
                 self.initial["supplier"] = batch.supplier.key
-
-    def clean_number(self) -> str:
-        """Return the number stripped; refuse one another made batch has
-        regardless of case, naming that batch."""
-        number = self.cleaned_data["number"].strip()
-        holder = number_holder(number, self.instance.pk)
-        if holder is not None:
-            raise forms.ValidationError(
-                _("Batch %(batch)s has this number."),
-                params={"batch": holder})
-        return number
 
     def clean(self) -> dict[str, Any]:
         """Set the yield of a made batch from the amount and unit

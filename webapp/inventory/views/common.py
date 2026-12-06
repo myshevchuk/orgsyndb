@@ -12,7 +12,7 @@ from django.utils.translation import pgettext_lazy
 from inventory.models import (Article, Batch, DeliveryNote, Item, Source,
                               StoragePlace, Vessel)
 from orgsyndb_web.lists import Section, section
-from vocabulary.models import KEY_PATTERN, descendants, tree_order
+from vocabulary.models import KEY_PATTERN, descendant_ids, tree_order
 
 LIST = "/lab/inventory/end-products/"
 INTERMEDIATES = "/lab/inventory/intermediates/"
@@ -173,8 +173,7 @@ def place_subtree_ids(key: str, *, root_only: bool = False) -> set[int]:
     if root_only:
         places = places.filter(parent__isnull=True)
     place = places.first()
-    return set() if place is None else {
-        place.pk, *(below.pk for below in descendants(place))}
+    return set() if place is None else {place.pk, *descendant_ids(place)}
 
 
 def offered_places(places: Iterable[StoragePlace], active: str = "", *,

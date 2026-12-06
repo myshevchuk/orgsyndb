@@ -4,7 +4,7 @@ from typing import Any
 
 from django.contrib import admin
 from django.contrib.admin.utils import unquote
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.forms import ModelForm
@@ -14,8 +14,9 @@ from simple_history.admin import SimpleHistoryAdmin
 
 from inventory.bookings import (FlaskRestRefused, Rest, book_flask_closure,
                                 check_flask_closure)
-from tasks.closing import CLOSED, amounts
-from tasks.models import State, Task, TaskStep
+from orgsyndb_web.admin import NoAddInline, NoRevertHistoryAdmin
+from tasks.closing import amounts
+from tasks.models import CLOSED_STATES, State, Task, TaskStep
 
 
 class TaskAdminForm(ModelForm):
@@ -30,14 +31,15 @@ class TaskAdminForm(ModelForm):
     def clean(self) -> dict[str, Any]:
         """Refuse a closure with large or unconfirmed flask rests."""
         cleaned = super().clean()
-        if self.instance.pk is not None and self.instance.state not in CLOSED:
+        if (self.instance.pk is not None
+                and self.instance.state not in CLOSED_STATES):
             outcome = Task(ended=cleaned.get("ended"),
                            failed=cleaned.get("failed", False),
                            cancelled=cleaned.get("cancelled", False)).state
             if outcome == State.ENDED:
                 self.closing_rests = check_flask_closure(
                     self.instance, outcome, None)
-            elif outcome in CLOSED:
+            elif outcome in CLOSED_STATES:
                 try:
                     self.closing_rests = check_flask_closure(
                         self.instance, outcome, None)
@@ -50,7 +52,7 @@ class TaskAdminForm(ModelForm):
         return cleaned
 
 
-class TaskStepInline(admin.TabularInline):
+class TaskStepInline(NoAddInline, admin.TabularInline):
     """A task's steps, by position, with the day each was done."""
 
     model = TaskStep
@@ -61,15 +63,9 @@ class TaskStepInline(admin.TabularInline):
     extra = 0
     can_delete = False
 
-    def has_add_permission(self, request: HttpRequest,
-                           obj: Task | None = None) -> bool:
-        """Refuse adding a step here: the task form keeps the steps in
-        line with the task's sequence."""
-        return False
-
 
 @admin.register(Task)
-class TaskAdmin(SimpleHistoryAdmin):
+class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     form = TaskAdminForm
     list_display = ("number", "substance", "priority", "assignee", "started",
                     "ended", "progress_shown", "report", "qc_list",
@@ -99,23 +95,6 @@ class TaskAdmin(SimpleHistoryAdmin):
         else:
             done = task._steps_done
         return f"{done}/{total}" if total else "–"
-
-    def revert_disabled(self, request: HttpRequest, obj: Any = None
-                        ) -> bool:
-        """Offer no revert: a past version would bring back its sequence
-        and start step without planning the steps."""
-        return True
-
-    def history_form_view(self, request: HttpRequest, object_id: str,
-                          version_id: str,
-                          extra_context: dict[str, Any] | None = None
-                          ) -> HttpResponse:
-        """Show a past version of a task; refuse a POST, which would
-        restore it, with PermissionDenied (403)."""
-        if request.method == "POST":
-            raise PermissionDenied
-        return super().history_form_view(request, object_id, version_id,
-                                         extra_context)
 
     def changeform_view(self, request: HttpRequest,
                         object_id: str | None = None, form_url: str = "",

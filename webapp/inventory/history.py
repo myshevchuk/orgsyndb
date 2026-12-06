@@ -2,7 +2,6 @@
 delivery note as its page shows it; an item's includes that of its
 entered consumption."""
 
-from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -15,6 +14,7 @@ from inventory.models import (ArticleCategory, EnteredConsumption, Item,
                               Recipient, StoragePlace, Supplier, Unit, plain)
 from inventory.models import shown as in_unit
 from journal.models import Entry as JournalEntry
+from orgsyndb_web.history import Change, Entry
 from vocabulary.models import BaseTerm, is_tree
 
 TERM_FIELDS: dict[str, type[BaseTerm]] = {
@@ -34,30 +34,6 @@ FIELDS = {
     "deliverynote": ["number", "recipient", "note", "reversed",
                      "reversal_note"],
 }
-
-
-@dataclass(frozen=True)
-class Change:
-    """A field's change: its label and its old and new values as
-    text."""
-
-    label: str
-    old: str
-    new: str
-
-
-@dataclass(frozen=True)
-class Entry:
-    """A record of the history: its TIME, the USER who made it, or None,
-    its HEADING, ``Consumption Q<n> <year>`` in the active language for
-    a record of entered consumption and empty for the others, whether it
-    CREATED the record, and the CHANGES it made otherwise."""
-
-    time: Any
-    user: Any
-    heading: str
-    created: bool
-    changes: list[Change]
 
 
 def shown(value: Any) -> str:

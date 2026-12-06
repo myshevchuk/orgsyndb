@@ -12,8 +12,8 @@ from django.contrib import admin
 from django.http import HttpRequest
 from simple_history.admin import SimpleHistoryAdmin
 
-from collection.admin import ReadOnly
 from journal.models import Entry, Notebook
+from orgsyndb_web.admin import ReadOnlyAdmin
 
 
 @admin.register(Notebook)
@@ -31,7 +31,7 @@ class NotebookAdmin(SimpleHistoryAdmin):
 
 
 @admin.register(Entry)
-class EntryAdmin(ReadOnly):
+class EntryAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("__str__", "notebook", "number")
     list_select_related = ("notebook",)
     list_filter = ("notebook",)

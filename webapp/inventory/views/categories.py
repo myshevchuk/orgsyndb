@@ -30,8 +30,8 @@ from orgsyndb_web.lists import (Order, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
                                 pick_selected, sort_value, split_major)
-from vocabulary.models import (KEY_PATTERN, ChemicalClass, Group, Term,
-                               descendants, tree_order)
+from vocabulary.models import (KEY_PATTERN, ChemicalClass, Group, filed_under,
+                               tree_order)
 
 
 @dataclass(frozen=True)
@@ -71,16 +71,6 @@ CONFIGS: dict[str, CategoryConfig] = {
         heading=gettext_lazy("Commercial chemicals"),
     ),
 }
-
-
-def filed_under(model: type[Term], key: str) -> set[Any]:
-    """Return the IDs of the term of MODEL whose key is KEY and of all
-    terms filed below it; empty when no term has KEY."""
-    if "\x00" in key:
-        return set()
-    term = model.objects.filter(key=key).first()
-    return set() if term is None else {
-        term.pk, *(below.pk for below in descendants(term))}
 
 
 def category_vessels(category: str) -> Any:

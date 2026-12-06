@@ -27,9 +27,8 @@ from inventory.models import BASE_UNIT, Article, Item, Level, Unit, Vessel
 from planning import forecast
 from planning.forecast import Model, Rhythm
 from planning.models import Parameters
-from tasks.models import Priority, State, Task
+from tasks.models import OPEN_STATES, Priority, State, Task
 
-ACTIVE = (State.PLANNED, State.RUNNING)
 # The levels of the items planning leaves out: they have no demand.
 UNPLANNED = (Level.DORMANT, Level.UNDELIVERED)
 
@@ -553,7 +552,7 @@ class Plan:
         running and matches an article with a forecast: the smallest,
         over those articles, of the runway less the buffer less its
         remaining time."""
-        if task.state not in ACTIVE:
+        if task.state not in OPEN_STATES:
             return None
         slacks = [found.runway - self.parameters.buffer_days
                   - self.remaining(task, found)
@@ -576,7 +575,7 @@ class Plan:
         FOUND, running first, then by number."""
         active = sorted(
             (task for task in self.tasks_by_substance.get(
-                found.substance.pk, ()) if task.state in ACTIVE),
+                found.substance.pk, ()) if task.state in OPEN_STATES),
             key=lambda task: (task.state != State.RUNNING, task.serial))
         lines = []
         for task in active:

@@ -1,4 +1,4 @@
-"""Task closure states and messages about flask rests."""
+"""Messages about flask rests when a task closes."""
 
 from __future__ import annotations
 
@@ -13,9 +13,6 @@ from tasks.models import State
 
 if TYPE_CHECKING:
     from inventory.bookings import Rest
-
-CLOSED = (State.ENDED, State.FAILED, State.CANCELLED)
-
 
 def amounts(entries: Iterable[VesselMovement | Rest]) -> str:
     """List each flask and its amount in the flask's unit."""

@@ -51,9 +51,8 @@ from orgsyndb_web import lock
 from orgsyndb_web.lab_settings import get_setting
 from registry.models import Substance
 from tasks.closing import amounts
-from tasks.models import State, Task, TaskStep
+from tasks.models import OPEN_STATES, State, Task, TaskStep
 
-OPEN = (State.PLANNED, State.RUNNING)
 RECIPIENT_REQUIRED = gettext_lazy("Enter a recipient or select own use.")
 
 
@@ -190,7 +189,8 @@ def takes_bookings(vessel: Vessel) -> bool:
     """Tell whether VESSEL takes bookings: it is no flask, or the flask
     of a task that is planned or running."""
     task_id = _flask_task(vessel)
-    return task_id is None or Task.objects.get(pk=task_id).state in OPEN
+    return (task_id is None
+            or Task.objects.get(pk=task_id).state in OPEN_STATES)
 
 
 def _closed(task: Task) -> Refused:
@@ -207,7 +207,7 @@ def _hold_flask(vessel: Vessel) -> None:
     task_id = _flask_task(vessel)
     if task_id is not None:
         task = _lock_tasks([task_id])[task_id]
-        if task.state not in OPEN:
+        if task.state not in OPEN_STATES:
             raise _closed(task)
 
 
@@ -585,10 +585,13 @@ def _delivery_rows(
     Refuse a row without a numbered item, a batch of its substance or
     a positive count. Refuse a repeated item and batch with DUPLICATE.
     """
+    numbers = dict(Article.objects.filter(
+        pk__in={item.article_id for item, _batch, _count in lines}
+    ).order_by().values_list("pk", "article_number"))
     checked = []
     seen: set[tuple[int, int]] = set()
     for position, (item, batch, count) in enumerate(lines):
-        if _stored_number(item.article_id) is None:
+        if numbers.get(item.article_id) is None:
             raise Refused({"item": _(
                 "Enter the item's article number before its first "
                 "delivery.")}, line=position)
@@ -658,14 +661,17 @@ def _deliver(user: Any, item: Item, batch: Batch, count: int, day: Date,
                      recipient=recipient, own_use=own_use, note=note)
 
 
-def _check_quarters(lines: Sequence[tuple[Item, Batch | None, int]],
+def _check_quarters(lines: Sequence[tuple[Item, Batch, int]],
                     day: Date) -> None:
-    """Refuse a historical note dated DAY when an item of LINES has an
-    entered consumption value for the quarter of DAY."""
+    """Refuse a historical note dated DAY at the first row of LINES whose
+    item has an entered consumption value for the quarter of DAY."""
     year, quarter = quarter_of(day)
+    held = set(EnteredConsumption.objects.filter(
+        item_id__in={item.pk for item, _batch, _count in lines},
+        year=year, quarter=quarter
+    ).order_by().values_list("item_id", flat=True))
     for position, (item, _batch, _count) in enumerate(lines):
-        if EnteredConsumption.objects.filter(
-                item=item, year=year, quarter=quarter).exists():
+        if item.pk in held:
             raise Refused({"count": _(
                 "%(item)s has an entered consumption value for Q%(quarter)s "
                 "%(year)s.") % {"item": item, "quarter": quarter,
@@ -1005,7 +1011,7 @@ def record_batch(user: Any, *, substance: Substance,
         with transaction.atomic():
             if task_step is not None:
                 task = _lock_tasks([task_step.task_id])[task_step.task_id]
-                if task.state not in OPEN:
+                if task.state not in OPEN_STATES:
                     raise Refused({"step": _(
                         "Task %(number)s is neither planned nor "
                         "running.") % {"number": task.number}})
@@ -1133,11 +1139,11 @@ def withdraw(user: Any, vessel: Vessel, *, task_step: TaskStep,
         tasks = _lock_tasks([task_step.task_id,
                              *([] if flask is None else [flask])])
         task = tasks[task_step.task_id]
-        if task.state not in OPEN:
+        if task.state not in OPEN_STATES:
             raise Refused({"step": _(
                 "Task %(number)s is neither planned nor running.")
                 % {"number": task.number}})
-        if flask is not None and tasks[flask].state not in OPEN:
+        if flask is not None and tasks[flask].state not in OPEN_STATES:
             raise _closed(tasks[flask])
         return _vessel_movement(
             user, vessel, VesselMovement.Kind.WITHDRAWAL, base,

@@ -4,8 +4,8 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.utils.translation import gettext_lazy as _
 
+from accounts.forms import AssigneeField
 from journal.models import Notebook
-from tasks.forms import AssigneeField
 
 
 class NotebookForm(forms.ModelForm):

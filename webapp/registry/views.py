@@ -30,7 +30,7 @@ from registry.models import Substance, SubstanceClass
 from tasks.models import Task
 from vocabulary.forms import term_form
 from vocabulary.models import (BaseTerm, ChemicalClass, Group, Project,
-                               ReactionType, Term, descendants, is_tree,
+                               ReactionType, filed_under, is_tree,
                                tree_order)
 
 REGISTRY = "/lab/registry/"
@@ -82,16 +82,6 @@ def searched(substance: Substance) -> str:
     number."""
     return "\n".join([substance.key, substance.name, substance.name_de,
                       substance.short_name, substance.cas]).casefold()
-
-
-def filed_under(model: type[Term], key: str) -> list[Any]:
-    """Return the IDs of the term of MODEL whose key is KEY and of the
-    terms filed below it, at any depth; none for a key no term has."""
-    if "\x00" in key:
-        return []
-    term = model.objects.filter(key=key).first()
-    return [] if term is None else [
-        term.pk, *(below.pk for below in descendants(term))]
 
 
 def _substance_detail_context(substance: Substance) -> dict[str, Any]:

@@ -107,7 +107,7 @@ class BaseTreeTerm(BaseTerm):
         if self.parent_id is None:
             return
         if self.pk is not None and self.parent_id in {
-                self.pk, *(term.pk for term in descendants(self))}:
+                self.pk, *descendant_ids(self)}:
             raise ValidationError({"parent": _(
                 "A term cannot be filed under itself or under a term "
                 "filed under it.")})
@@ -213,18 +213,33 @@ def label_order(term: BaseTerm) -> tuple[Any, str]:
     return sort_value(term.shown_label) or (), term.key
 
 
-def descendants(term: BaseTreeTerm) -> list[Any]:
-    """Return the terms filed under TERM, at any depth."""
-    model = type(term)
-    pairs = dict(model.objects.values_list("pk", "parent_id"))
-    found: list[Any] = []
+def descendant_ids(term: BaseTreeTerm) -> set[Any]:
+    """Return the IDs of terms filed under TERM at any depth."""
+    pairs = dict(type(term).objects.values_list("pk", "parent_id"))
+    found: set[Any] = set()
     frontier = {term.pk}
     while frontier:
         below = {pk for pk, parent in pairs.items() if parent in frontier
                  and pk not in found and pk != term.pk}
-        found += sorted(below)
+        found.update(below)
         frontier = below
-    return list(model.objects.filter(pk__in=found))
+    return found
+
+
+def descendants(term: BaseTreeTerm) -> list[Any]:
+    """Return the terms filed under TERM, at any depth."""
+    return list(type(term).objects.filter(pk__in=descendant_ids(term)))
+
+
+def filed_under(model: type[BaseTreeTerm], key: str) -> set[Any]:
+    """Return the IDs of MODEL's term with KEY and all its descendants.
+
+    Return an empty set when no term has KEY.
+    """
+    if "\x00" in key:
+        return set()
+    term = model.objects.filter(key=key).first()
+    return set() if term is None else {term.pk, *descendant_ids(term)}
 
 
 def term_depth(model: type[BaseTreeTerm], pk: Any) -> int:

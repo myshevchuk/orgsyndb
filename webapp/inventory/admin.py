@@ -16,18 +16,21 @@ from typing import Any
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Model, QuerySet
+from django.db.models import QuerySet
 from django.forms import ModelForm
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest
 from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 from simple_history.admin import SimpleHistoryAdmin
 
 from inventory import bookings
-from inventory.forms import number_holder
+from inventory.forms import UniqueBatchNumber
 from inventory.models import (Article, ArticleCategory, Batch, DeliveryLine,
                               DeliveryNote, Item, Movement, Recipient,
                               StoragePlace, Supplier, Vessel, VesselMovement)
+from orgsyndb_web.admin import (NoAddAdmin, NoDeleteAdmin,
+                                NoRevertHistoryAdmin, ReadOnlyAdmin,
+                                ReadOnlyInline)
 
 
 def deletable(record: Item | Vessel | Batch) -> bool:
@@ -45,25 +48,10 @@ def deletable(record: Item | Vessel | Batch) -> bool:
     return not (isinstance(record, Item) and record.delivery_lines.exists())
 
 
-class RecordAdmin(SimpleHistoryAdmin):
+class RecordAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     """The admin of a record whose counts, amounts and states change
     only by bookings: it shows the record's history but restores no
     version of it, and saves only the fields its form shows."""
-
-    def revert_disabled(self, request: HttpRequest,
-                        obj: Any = None) -> bool:
-        return True
-
-    def history_form_view(self, request: HttpRequest, object_id: str,
-                          version_id: str,
-                          extra_context: dict[str, Any] | None = None
-                          ) -> HttpResponse:
-        """Show an earlier version of the record; refuse a POST, which
-        would restore it."""
-        if request.method == "POST":
-            raise PermissionDenied
-        return super().history_form_view(request, object_id, version_id,
-                                         extra_context)
 
     def save_model(self, request: HttpRequest, obj: Any, form: ModelForm,
                    change: bool) -> None:
@@ -72,13 +60,10 @@ class RecordAdmin(SimpleHistoryAdmin):
         obj.save(update_fields=list(form.fields))
 
 
-class OpeningOnlyAdmin(RecordAdmin):
+class OpeningOnlyAdmin(NoAddAdmin, RecordAdmin):
     """The admin of a record that may be deleted only while it passes
     ``deletable``: with its opening movement as its one movement, for an
     item or a vessel."""
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return False
 
     def has_delete_permission(self, request: HttpRequest,
                               obj: Any = None) -> bool:
@@ -166,7 +151,7 @@ class StoragePlaceAdmin(FlatTermAdmin):
 
 
 @admin.register(Article)
-class ArticleAdmin(RecordAdmin):
+class ArticleAdmin(NoAddAdmin, RecordAdmin):
     """The articles, whose article number is editable only while an
     article has none and is then given by
     ``bookings.assign_article_number``, never by the form's own save. An
@@ -178,9 +163,6 @@ class ArticleAdmin(RecordAdmin):
     search_fields = ("article_number", "substance__key", "substance__name",
                      "substance__name_de")
     readonly_fields = ("substance",)
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return False
 
     def get_form(self, request: HttpRequest, obj: Any = None,
                  change: bool = False, **kwargs: Any) -> type[ModelForm]:
@@ -261,20 +243,9 @@ class ItemAdmin(OpeningOnlyAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
-class BatchAdminForm(ModelForm):
+class BatchAdminForm(UniqueBatchNumber, ModelForm):
     """The change form of a batch, which refuses a number another made
     batch has regardless of case."""
-
-    def clean_number(self) -> str:
-        """Return the number; refuse one another made batch has
-        regardless of case, naming that batch."""
-        number = self.cleaned_data["number"].strip()
-        holder = number_holder(number, self.instance.pk)
-        if holder is not None:
-            raise ValidationError(
-                _("Batch %(batch)s has this number."),
-                params={"batch": holder})
-        return number
 
 
 @admin.register(Batch)
@@ -327,24 +298,14 @@ class VesselAdmin(OpeningOnlyAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
-class DeliveryLineInline(admin.TabularInline):
+class DeliveryLineInline(ReadOnlyInline, admin.TabularInline):
     model = DeliveryLine
     fields = ("item", "batch", "count")
     readonly_fields = ("item", "batch", "count")
-    extra = 0
-    can_delete = False
-
-    def has_add_permission(self, request: HttpRequest,
-                           obj: Any = None) -> bool:
-        return False
-
-    def has_change_permission(self, request: HttpRequest,
-                              obj: Any = None) -> bool:
-        return False
 
 
 @admin.register(DeliveryNote)
-class DeliveryNoteAdmin(RecordAdmin):
+class DeliveryNoteAdmin(NoAddAdmin, NoDeleteAdmin, RecordAdmin):
     list_display = ("__str__", "date", "recipient", "historical",
                     "reversed", "created_by")
     list_filter = ("historical", "reversed")
@@ -356,31 +317,9 @@ class DeliveryNoteAdmin(RecordAdmin):
                        "created_by", "created_at")
     inlines = [DeliveryLineInline]
 
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return False
-
-    def has_delete_permission(self, request: HttpRequest,
-                              obj: Any = None) -> bool:
-        return False
-
-
-class ReadOnlyAdmin(admin.ModelAdmin):
-    """The admin of records that are shown and never changed."""
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return False
-
-    def has_change_permission(self, request: HttpRequest,
-                              obj: Model | None = None) -> bool:
-        return False
-
-    def has_delete_permission(self, request: HttpRequest,
-                              obj: Model | None = None) -> bool:
-        return False
-
 
 @admin.register(Movement)
-class MovementAdmin(ReadOnlyAdmin):
+class MovementAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("item", "kind", "batch", "count", "quantity_after",
                     "date", "booked_at", "user", "delivery_note")
     list_filter = ("kind",)
@@ -392,7 +331,7 @@ class MovementAdmin(ReadOnlyAdmin):
 
 
 @admin.register(VesselMovement)
-class VesselMovementAdmin(ReadOnlyAdmin):
+class VesselMovementAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("vessel", "kind", "amount", "amount_after", "date",
                     "booked_at", "user", "task_step")
     list_filter = ("kind",)

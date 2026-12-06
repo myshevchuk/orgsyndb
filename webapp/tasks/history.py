@@ -1,7 +1,6 @@
 """A task's change history as its page shows it: the task's records and
 its steps', newest first."""
 
-from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -11,6 +10,7 @@ from django.utils.translation import gettext as _
 
 from collection.models import Import, ScopeEntry, Sequence
 from journal.models import Entry as JournalEntry
+from orgsyndb_web.history import Change, Entry
 from registry.models import Substance
 from tasks.models import Priority, Task, TaskStep
 
@@ -19,30 +19,6 @@ FIELDS = ["substance", "priority", "assignee", "started", "ended",
           "cancelled", "failed", "note"]
 STEP_FIELDS = ["position", "entry", "planned_import", "done_on",
                "journal_entry"]
-
-
-@dataclass(frozen=True)
-class Change:
-    """A field's change: its label and its old and new values as
-    text."""
-
-    label: str
-    old: str
-    new: str
-
-
-@dataclass(frozen=True)
-class Entry:
-    """A record of the history: its TIME, the USER who made it, or None,
-    the HEADING of a step's record, ``Step <n>`` or ``Step <n>
-    removed`` in the active language, empty for the task's, whether it
-    CREATED the task or the step, and the CHANGES it made otherwise."""
-
-    time: Any
-    user: Any
-    heading: str
-    created: bool
-    changes: list[Change]
 
 
 def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
