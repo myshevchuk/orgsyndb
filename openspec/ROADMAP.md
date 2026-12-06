@@ -27,9 +27,12 @@ procedures in the database.
 - **Daily inventory work is complete.** Receipt, vessels, batches,
   delivery notes, consumption and planning are in place through
   `stepwise-delivery-notes` (2026-12-05). **Goods receipt is bought only.**
-  **Flasks at the end of a task.** A finished task's fillings and flask
-  amounts can still be corrected, and the end of a task no longer
-  writes off what its flasks hold.
+  **Flasks at the end of a task.** A flask that holds more than a
+  small share of its yield blocks ending the task; the rest up to that
+  share is written off, the share a lab setting (5 %). Failing or
+  cancelling a task discards what its flasks hold after a
+  confirmation, booked as `Verwerfen`, which also empties a flask
+  before the end.
   **A new item's level in the delivery preview.**
   When an item's level is `never delivered`, the delivery dialog previews
   the level it will reach, as it does for green, yellow and red levels
@@ -88,6 +91,9 @@ procedures in the database.
 These come after `1.0`; the list is not exhaustive.
 
 - **Stock-taking (Inventur).**
+- **A task system.** Which task states may make a flask, how starting
+  materials are reclaimed from a cancelled task, and corrections and
+  bookings on a closed task's flasks.
 - Barcodes and labels, built on the container labels of `1.0`.
 - Raw QC data and QC reports.
 - Detailed substance properties and a way to edit them.

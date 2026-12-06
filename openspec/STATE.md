@@ -244,18 +244,19 @@ leaves this file then.
   main list selects the new record, such as the vessel `Neues Gefäß`
   opens, but does not scroll it into view when it lies outside the
   visible rows. Cosmetic; the owner deferred it on 2026-12-05.
-- **Flasks at the end of a task.** Ending, failing or cancelling a
-  task writes off what its flasks hold (`Restausbuchung`), and a closed
-  task's flask takes no booking: its fillings cannot be cancelled nor
-  its amount corrected. The owner decided on 2026-12-05 that
-  corrections after the end are allowed and that the write-off goes:
-  ending a task does not empty a real flask. Envisioned instead: a
-  flask that still holds a notable amount blocks finishing the task,
-  and a small remainder (about 5 %) may be written off on finishing.
-  To be discussed before a proposal. Open: where the flask's compound
-  goes before finishing, what the cut-off is a share of, whether
-  failing and cancelling block too, and which corrections a closed
-  task allows.
+- **Flasks at the end of a task, in the beta.** Ending, failing or
+  cancelling a task writes off what its flasks hold (`Restausbuchung`).
+  The owner decided on 2026-12-06: ending a task is refused while a
+  flask holds more than a share of its yield, a lab setting of 5 %;
+  at or below it the rest is written off as today. Failing or
+  cancelling a task with a flask that holds something asks for
+  confirmation and then discards it. A new booking, `Verwerfen`, with
+  a required reason, discards part or all of a flask. A closed task's
+  flasks stay locked, as today.
+- **A task system, after 1.0.** Which task states may make a flask,
+  how starting materials are reclaimed from a cancelled task, and
+  which corrections and bookings a closed task's flasks take (owner,
+  2026-12-06).
 - **Visual anchors in dialogs.** Switching fields on and off in a
   dialog, such as `gekauft` and `hergestellt` on the batch form,
   changes the dialog's size, and nothing shows which fields stay and
