@@ -146,7 +146,6 @@ PUSH_LOG = "/var/lib/orgsyndb-pushes/pushes.log"
 PUSH_LINE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:"
                        r"[0-9]{2}Z ([0-9a-f]{40}) \S+ (\S+)")
 IMAGE_DIR = "deploy/docker"
-OUTPUTS = ("build", "public", "pdf")
 REGISTRY_URL = "http://app:8000/lab/registry/snapshot.json"
 MANIFEST_URL = "http://app:8000/lab/collection/manifest/"
 CHECK_URL = "http://app:8000/lab/collection/check/"
@@ -1147,11 +1146,10 @@ class Gate:
         return (process.returncode, out.decode("utf-8", "replace"),
                 err.decode("utf-8", "replace"))
 
-    def git(self, deadline: float, *args: str,
-            stdin: BinaryIO | None = None) -> str:
+    def git(self, deadline: float, *args: str) -> str:
         """Run ``git ARGS`` as a step and return its output. Raise
         Refusal 503, with Git's reason, when it exits non-zero."""
-        status, out, err = self.step(["git", *args], deadline, stdin)
+        status, out, err = self.step(["git", *args], deadline)
         if status != 0:
             reason = (err.strip().splitlines() or [f"exit {status}"])[-1]
             raise Refusal(503, f"git {' '.join(args)}: {reason}")
