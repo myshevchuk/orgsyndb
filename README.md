@@ -1346,6 +1346,24 @@ such as `uv run pytest tests/test_inventory_table.py`. The tests that
 write the demo data set run only on demand, with
 `uv run pytest -m demo_data`.
 
+To check interactions such as sorting lists and saving dialogs, run the
+tests marked `browser`. They use Playwright to drive the lab's pages in
+Chromium's headless shell. The default `uv run pytest` skips both
+`browser` and `demo_data` tests. From `webapp/`, run the install command
+below once to fetch the Chromium build required by the locked Playwright
+version, then run the tests. To run them in parallel, use
+`uv run pytest -m browser -n auto --dist=loadscope`, which keeps each test
+class on one worker. If a browser test fails, look in
+`webapp/test-results/<test id>/` for `screenshot.png` and the Playwright
+trace. Open the trace with `uv run playwright show-trace <path>/trace.zip`,
+replacing `<path>` with the test's results directory. The Lab application
+workflow runs these tests in the `browser` job alongside `postgres`.
+
+```sh
+uv run playwright install --only-shell chromium
+uv run pytest -m browser
+```
+
 The standalone [database diagram](webapp/docs/database-schema.html) shows
 the lab application's tables and their relationships, generated from the
 models. The suite runs `schema_diagram --check`, so a model change that

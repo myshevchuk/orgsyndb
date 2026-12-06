@@ -984,6 +984,10 @@
         if (event.key === "Escape" && this._ts && this._ts.isOpen) {
           event.preventDefault();
           event.stopPropagation();
+          // A search refresh still pending from typing would reopen
+          // the list after it closes.
+          clearTimeout(this._ts.refreshTimeout);
+          this._ts.refreshTimeout = null;
           this._ts.close();
           if (this._ts.control_input) this._ts.control_input.focus();
         }
@@ -2403,7 +2407,14 @@
         const rows = fresh.getElementById(created.rowsValue);
         const shown = rows && [...rows.querySelectorAll("tr[data-item]")]
           .some((row) => row.dataset.item === value);
-        if (!shown) fresh = await this._fetchPage(new Map());
+        if (!shown) {
+          // The first page took the save's message; carry it over.
+          const message = fresh.querySelector("ul.lab-messages");
+          fresh = await this._fetchPage(new Map());
+          if (message && !fresh.querySelector("ul.lab-messages")) {
+            fresh.body.append(fresh.adoptNode(message));
+          }
+        }
       } else {
         fresh = await this._fetchPage(new Map());
       }

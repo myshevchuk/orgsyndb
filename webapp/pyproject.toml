@@ -20,6 +20,7 @@ dev = [
     "pytest>=8",
     "pytest-django>=4.9",
     "pytest-xdist>=3.6",
+    "playwright>=1.65",
 ]
 
 [tool.uv]
@@ -33,8 +34,11 @@ testpaths = ["tests"]
 filterwarnings = ["ignore:No directory at:UserWarning"]
 # The demo data command's tests and the seeding-day checks write the
 # demo data set for real; they run on demand (`-m demo_data`) and in the
-# Demo data workflow.
-addopts = "-m 'not demo_data'"
+# Demo data workflow. The browser tests drive the pages in a headless
+# Chromium; they run on demand (`-m browser`) and in the browser job of
+# the Lab application workflow.
+addopts = "-m 'not demo_data and not browser'"
 markers = [
     "demo_data: writes the demo data set with the demo_data command",
+    "browser: drives the lab's pages in a headless Chromium (Playwright)",
 ]

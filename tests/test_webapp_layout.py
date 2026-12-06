@@ -1,11 +1,13 @@
 """Static checks of the Django application's place in the repository
 (web-app: Application project, Settings from the environment). They need
-neither Django nor a database.
+neither Django nor a database, but for the collection check of the
+browser marker, which runs the application's pytest through uv.
 """
 
 import ast
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -98,6 +100,29 @@ class RootSuiteTests(unittest.TestCase):
                             for line in collected), collected[:5])
         self.assertFalse([line for line in lines if "webapp/" in line],
                          "\n".join(lines[-20:]))
+
+    @unittest.skipUnless(shutil.which("uv") and (WEBAPP / ".venv").is_dir(),
+                         "application collection needs uv and a synced "
+                         "webapp/.venv")
+    def test_browser_tests_run_on_request(self) -> None:
+        """Scenario: Browser tests run on request."""
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("PYTEST_ADDOPTS", "PYTEST_CURRENT_TEST")}
+        collections = []
+        for flags in ([], ["-m", "browser"]):
+            done = subprocess.run(
+                ["uv", "run", "--no-sync", "pytest", "-p", "no:cacheprovider",
+                 "--collect-only", "-q", *flags],
+                cwd=WEBAPP, env=env, capture_output=True, text=True,
+                check=False, timeout=300)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            collections.append({
+                line for line in done.stdout.splitlines()
+                if line.startswith("tests/") and "::" in line})
+        default, browser = collections
+        self.assertTrue(default)
+        self.assertTrue(browser)
+        self.assertFalse(default & browser, sorted(default & browser))
 
     def test_the_program_does_not_import_the_application(self) -> None:
         forbidden = {"webapp", "orgsyndb_web", "accounts", "tasks",

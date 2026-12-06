@@ -8,6 +8,8 @@ __pycache__/
 /webapp/.venv/
 /webapp/staticfiles/
 /webapp/db.sqlite3
+# Screenshots and traces of failed browser tests.
+/webapp/test-results/
 # Local deployment settings and database dumps.
 /deploy/orgsyndb.env
 /deploy/backups/
