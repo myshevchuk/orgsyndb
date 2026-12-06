@@ -406,8 +406,11 @@ class NewBatchSubdialogTests(FormCase):
                              {field.get("name") for field in fields})
         for field in fields:
             with self.subTest(field=field.get("name")):
-                self.assertEqual(field.get("id"),
-                                 f"id_sub_{field.get('name')}")
+                expected = f"id_sub_{field.get('name')}"
+                if field.get("type") == "radio":
+                    index = ["made", "bought"].index(field.get("value"))
+                    expected += f"_{index}"
+                self.assertEqual(field.get("id"), expected)
 
     def test_a_save_names_the_batch_without_leaving_a_message(self) -> None:
         url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
@@ -581,6 +584,11 @@ class SignedOutTests(InventoryCase):
         self.assertEqual(len(query["next"]), 1)
         return query["next"][0]
 
+    def assert_session_expired(self, response: Any) -> None:
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.content, b"")
+        self.assertNotIn("HX-Redirect", response.headers)
+
     def test_a_page_is_led_to_sign_in_and_back(self) -> None:
         """Scenario: Signed out meanwhile."""
         origin = "/lab/inventory/end-products/?q=CH&selected=3"
@@ -590,10 +598,8 @@ class SignedOutTests(InventoryCase):
             with self.subTest(path=path, method="GET"):
                 self.assertEqual(
                     self.led_to(self.client.get(path, **headers)), origin)
-            with self.subTest(path=path, method="POST"):
-                self.assertEqual(
-                    self.led_to(self.client.post(path, data, **headers)),
-                    origin)
+            self.assert_session_expired(
+                self.client.post(path, data, **headers))
         self.assertEqual(snapshot(), before)
 
     def test_signing_in_leads_back_to_the_page(self) -> None:
@@ -614,9 +620,8 @@ class SignedOutTests(InventoryCase):
                     self.assertEqual(
                         self.led_to(self.client.get(path, **headers)),
                         path)
-                    self.assertEqual(
-                        self.led_to(self.client.post(path, data,
-                                                     **headers)), path)
+                self.assert_session_expired(
+                    self.client.post(path, data, **headers))
 
     def test_without_an_address_the_next_is_the_forms_path(self) -> None:
         for path in self.forms:
@@ -679,12 +684,10 @@ class SignedOutTests(InventoryCase):
         before = snapshot()
         origin = "/lab/inventory/end-products/?q=CH&selected=3"
         headers = current(origin)
-        for method, done in (
-                ("GET", self.client.get(HISTORICAL_NOTE, **headers)),
-                ("POST", self.client.post(
-                    HISTORICAL_NOTE, note_data((self.target, 1)), **headers))):
-            with self.subTest(method=method):
-                self.assertEqual(self.led_to(done), origin)
+        self.assertEqual(
+            self.led_to(self.client.get(HISTORICAL_NOTE, **headers)), origin)
+        self.assert_session_expired(self.client.post(
+            HISTORICAL_NOTE, note_data((self.target, 1)), **headers))
         self.assertEqual(snapshot(), before)
 
 

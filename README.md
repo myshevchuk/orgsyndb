@@ -1969,16 +1969,29 @@ includes lists, details panes, record pages, the planning list, task
 steps and the open-delivery list. Each form keeps its own URL. You get
 the full form page when you open the link in a new tab or reload the
 form URL. Sign-in, access-token and admin forms use full pages.
+If you open a form from a page while signed out, the lab takes you to
+the sign-in page.
 
 Fields that are always required carry `*`, with `* Pflichtfeld`
-(`* Required field`) in the footer. If the lab refuses a save, the form
-stays open. A summary above the fields lists the errors and links each
-field error to its field. Every drop-down choice among records is
-searchable, including substances, items, batches, vessels, task steps,
-accounts, synthesis sequences and vocabulary terms. Type any part of an
-entry to filter the list. Choices among a few fixed values, such as a
-unit or a priority, stay plain drop-downs. An optional choice's empty
-entry, such as `–` or `unbekannt`, can be chosen again.
+(`* Required field`) in the footer. If the lab finds errors in your input
+or refuses a booking, the form stays open. A summary above the fields
+lists the errors and links each field error to its field.
+
+If the server rejects a save request or gives no answer within 30 seconds,
+the dialog stays open with your input and shows **Speichern fehlgeschlagen**
+(**Saving failed**) at the top. If your session has ended when you try to
+save or open a sub-dialog, the dialog keeps your input and shows
+**Sitzung abgelaufen** (**Session expired**) at the top. Choose
+**In neuem Tab anmelden** (**Sign in in a new tab**). Once you sign in
+there, you can save your input in the original dialog.
+
+Every drop-down choice among records is searchable, including substances,
+items, batches, vessels, task steps, accounts, synthesis sequences and
+vocabulary terms. Type any part of an entry to filter the list. Fixed
+choices such as a unit or a priority stay plain drop-downs. An optional
+choice's empty entry, such as `–` or `unbekannt`, can be chosen again.
+Beside a field, an inline button such as **+ Neue Substanz** (**+ New
+substance**) follows **oder** (**or**) and opens a sub-dialog.
 To close without saving, choose **Abbrechen**
 (**Cancel**) or the close button, or press Escape. If focus is in an
 open searchable list, the first Escape closes the list and keeps the
@@ -1991,7 +2004,8 @@ confirmation, keeping your filters, view and scroll position. When you
 create an item, batch, vessel, delivery note, task or substance from its
 own main list, the list selects the new record if it appears after the
 update. Otherwise it keeps the previous selection while that record is
-visible.
+visible. If the selected record lies outside the visible rows, the list
+scrolls it into view without moving the page.
 
 Each task has a number such as `T-001`, the substance it makes, priority,
 assignee, start and end dates, ordered steps, calculated progress, report
@@ -3579,9 +3593,12 @@ match. A substance can have made and bought batches. The form at
 `/lab/inventory/batches/new/` accepts `?substance=<key>` to select the
 substance, as the **New batch** link on a numbered item's page does.
 
-Only **Neue Charge** offers **Herkunft** (**Source**). Use it to show the
-batch and journal fields for made stock or the supplier fields for bought
-stock.
+Only **Neue Charge** offers **Herkunft** (**Source**), a two-part switch
+between **hergestellt** (**made**) and **gekauft** (**bought**). It shows
+the batch and journal fields for made stock or the supplier fields for
+bought stock.
+The form hides the other source's fields and ignores them when you save.
+A step's batch form always records made stock and has no source choice.
 
 - For **hergestellt** (**made**), the default, enter a batch number of at
   most 30 characters. Made batch numbers are unique across substances
@@ -3613,18 +3630,21 @@ and search by path in **Ort** to choose a storage place.
 
 #### Find and move material in vessels
 
-Choose **New vessel** at the top right of **Bulk** or **All vessels**
-to create a stored vessel. **Bulk** offers source vessels and batches
-only for substances with an article. The form starts in transfer mode
-when it has an open source vessel to offer, and in new stock mode
-otherwise.
+Choose **Neues Gefäß** (**New vessel**) at the top right of **Bulk** or
+**Alle Gefäße** (**All vessels**) to create a stored vessel. **Bulk** offers
+source vessels and batches only for substances with an article. Use the
+**Modus** (**Mode**) switch to choose between transfer and new stock.
+The form starts in transfer mode when it has an open source vessel to
+offer, and in new stock mode otherwise.
 
-- Use **Transfer from vessel / flask** to move material from an open
-  vessel into the new one. Enter the amount in the source vessel's unit.
-  The booking deducts that amount from the source.
-- Use **New stock for existing batch** to record an opening amount and
-  unit for a batch. If the batch is missing, choose **New batch** beside
-  **Batch**. Saving there selects the batch in the vessel form.
+- Use **Aus Gefäß / Kolben umfüllen** (**Transfer from vessel / flask**)
+  to move material from an open vessel into the new one. Enter the amount
+  in the source vessel's unit. The booking deducts that amount from the
+  source.
+- Use **Neuer Bestand zu bestehender Charge** (**New stock for existing batch**)
+  to record an opening amount and unit for a batch. If the batch is missing,
+  choose **Neue Charge** (**New batch**) beside **Charge** (**Batch**).
+  Saving there selects the batch in the vessel form.
 
 **Alle Gefäße** (**All vessels**) shows open vessels of every substance,
 including substances without an article. From left to right, the columns

@@ -240,20 +240,10 @@ leaves this file then.
   they were written with, since they will be printed; a correction
   then changes a printed note, which has to be retracted and printed
   again. Open: how a retracted print is recorded, and when.
-- **Scroll to the record a dialog selects.** After a dialog save, a
-  main list selects the new record, such as the vessel `Neues Gefäß`
-  opens, but does not scroll it into view when it lies outside the
-  visible rows. Cosmetic; the owner deferred it on 2026-12-05.
 - **A task system, after 1.0.** Which task states may make a flask,
   how starting materials are reclaimed from a cancelled task, and
   which corrections and bookings a closed task's flasks take (owner,
   2026-12-06).
-- **Visual anchors in dialogs.** Switching fields on and off in a
-  dialog, such as `gekauft` and `hergestellt` on the batch form,
-  changes the dialog's size, and nothing shows which fields stay and
-  which change. The owner wants one change for every modal dialog
-  (2026-12-05), after `stepwise-delivery-notes`. Open: whether the
-  dialog keeps its size, and how the switched fields are set apart.
 - **SMILES and duplicates from the structure.** Formula and molar mass
   follow a substance's molfile; its SMILES is still typed, and nothing
   warns of two substances with one structure (stack audit F8-2). Open:

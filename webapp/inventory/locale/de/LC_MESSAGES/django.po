@@ -1406,3 +1406,12 @@ msgstr "Aufgabe %(number)s fehlgeschlagen"
 #, python-format
 msgid "Task %(number)s cancelled"
 msgstr "Aufgabe %(number)s verworfen"
+
+msgid "First vessel & notes"
+msgstr "Erstes Gefäß & Notizen"
+
+msgid "Size & opening count"
+msgstr "Größe & Anfangsbestand"
+
+msgid "Assignment & storage"
+msgstr "Zuordnung & Lagerung"

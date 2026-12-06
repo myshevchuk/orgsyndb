@@ -103,3 +103,21 @@ msgstr "Aktionen"
 msgctxt "suggested-number"
 msgid "Change"
 msgstr "Ändern"
+
+msgid "or"
+msgstr "oder"
+
+msgid "Saving failed"
+msgstr "Speichern fehlgeschlagen"
+
+msgid "The server could not be reached or rejected the request. Your input is kept."
+msgstr "Der Server war nicht erreichbar oder hat die Anfrage abgewiesen. Ihre Eingaben bleiben erhalten."
+
+msgid "Session expired"
+msgstr "Sitzung abgelaufen"
+
+msgid "Your input is kept. Sign in in a new tab, then save again."
+msgstr "Ihre Eingaben bleiben erhalten. Im neuen Tab anmelden, dann erneut speichern."
+
+msgid "Sign in in a new tab"
+msgstr "In neuem Tab anmelden"

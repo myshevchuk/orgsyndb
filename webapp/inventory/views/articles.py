@@ -144,7 +144,8 @@ def article_new(request: HttpRequest) -> HttpResponse:
                    "substance": article.key})
 
     return form_page(request, form, book, {
-        "title": _("New article"), "cancel": return_to or ARTICLES,
+        "title": _("New article"), "width": "wide",
+        "cancel": return_to or ARTICLES,
     })
 
 

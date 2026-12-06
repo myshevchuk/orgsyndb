@@ -17,6 +17,7 @@ class GoodsReceiptTests(FormCase):
         self.assertEqual(response.status_code, 200)
         root = page(response)
         self.assertEqual(root.find("h1").text(), "Wareneingang")
+        self.assertIsNone(root.find(cls="lab-mode-switch"))
         for name in ("source", "number", "journal_entry"):
             with self.subTest(field=name):
                 self.assertIsNone(root.find(
@@ -38,7 +39,13 @@ class GoodsReceiptTests(FormCase):
         self.assertEqual(step_form.status_code, 200)
         root = page(step_form)
         self.assertIn("Neue Charge", root.find("h1").text())
-        self.assertEqual(field_value(root, "source"), "made")
+        source = root.find("input", name="source", type="hidden")
+        self.assertIsNotNone(source)
+        self.assertEqual(source.get("value"), "made")
+        self.assertEqual(root.find_all(attrs={"name": "source"}), [source])
+        self.assertIsNone(root.find(cls="lab-mode-switch"))
+        for name in SUPPLIER_FIELDS:
+            self.assertIsNone(root.find(attrs={"name": name}))
         self.assertEqual(field_value(root, "step"), str(step.pk))
 
         self.assert_receipt(self.client.get(RECEIPT))
@@ -68,9 +75,15 @@ class GoodsReceiptTests(FormCase):
 
     def test_plain_batch_retry_keeps_its_bought_choice(self) -> None:
         response = self.client.post(NEW_BATCH, batch_data(
-            source="bought", number="KL0412"))
-        self.refused(response, "number")
+            source="bought", number="KL0412", substance=""))
+        self.refused(response, "substance")
         self.assertFalse(Batch.objects.exists())
         root = page(response)
-        self.assertEqual(field_value(root, "source"), "bought")
+        chosen = root.find("input", name="source", type="radio",
+                           checked=True)
+        self.assertIsNotNone(chosen)
+        self.assertEqual(chosen.get("value"), "bought")
         self.assertEqual(root.find("h1").text(), "Neue Charge")
+        saved = self.client.post(NEW_BATCH, batch_data())
+        self.assertEqual(saved.status_code, 302)
+        self.assertEqual(Batch.objects.get().source, "made")

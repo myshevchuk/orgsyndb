@@ -96,19 +96,23 @@ def form_view(view: Callable[..., HttpResponse]
 
     A request without a signed-in user is redirected to the sign-in page
     with ``next`` the path of the request. Where the request is for a
-    dialog, the answer is instead ``204 No Content`` with ``HX-Redirect``
-    to the sign-in page, whose ``next`` is the address of the page that
-    made the request (see ``sign_in_next``), which htmx makes the page
-    follow. Every answer varies with the headers ``HX-Request`` and
-    ``HX-History-Restore-Request``.
+    dialog, a POST or a sub-dialog request answers ``401 Unauthorized``
+    with an empty body so the open dialog keeps its input; any other
+    dialog GET answers ``204 No Content`` with ``HX-Redirect`` to the
+    sign-in page, whose ``next`` is the address of the page that made
+    the request (see ``sign_in_next``). Every answer varies with the
+    headers ``HX-Request``, ``HX-History-Restore-Request`` and
+    ``HX-Target``.
     """
     signed_in = login_required(view)
 
     @wraps(view)
-    @vary_on_headers("HX-Request", "HX-History-Restore-Request")
+    @vary_on_headers("HX-Request", "HX-History-Restore-Request", "HX-Target")
     def wrapper(request: HttpRequest, *args: Any, **kwargs: Any
                 ) -> HttpResponse:
         if for_dialog(request) and not request.user.is_authenticated:
+            if request.method == "POST" or is_subdialog(request):
+                return HttpResponse(status=401)
             return HttpResponseClientRedirect(
                 redirect_to_login(sign_in_next(request)).url, status=204)
         return signed_in(request, *args, **kwargs)

@@ -761,49 +761,73 @@
 
   class ConditionalFieldsController extends Stimulus.Controller {
     connect() {
+      this._branches = [...this.element.querySelectorAll(
+        "[data-mode-field] [data-mode-branch]")];
       this._fields = [...this.element.querySelectorAll(
         "[data-show-when-field]")];
       this._initiallyDisabled = new WeakSet();
-      this._drivers = new Map();
+      this._drivers = new Set();
+      for (const branch of this._branches) {
+        const section = branch.closest("[data-mode-field]");
+        this._drivers.add(section.dataset.modeField);
+        if (branch.inert) continue;
+        for (const control of this._controls(branch)) {
+          if (control.disabled) this._initiallyDisabled.add(control);
+        }
+      }
       for (const field of this._fields) {
-        const name = field.dataset.showWhenField;
-        this._drivers.set(name, this.element.elements.namedItem(name));
+        this._drivers.add(field.dataset.showWhenField);
         if (field.hidden) continue;
         for (const control of this._controls(field)) {
           if (control.disabled) this._initiallyDisabled.add(control);
         }
       }
-      this._onChange = () => this._sync();
-      for (const driver of this._drivers.values()) {
-        driver?.addEventListener("change", this._onChange);
-      }
-      this._sync(true);
+      this._onChange = (event) => {
+        if (event.target instanceof Element
+            && this._drivers.has(event.target.name)) {
+          this._sync();
+        }
+      };
+      this.element.addEventListener("change", this._onChange);
+      this._sync();
     }
 
     disconnect() {
-      for (const driver of this._drivers.values()) {
-        driver?.removeEventListener("change", this._onChange);
+      this.element.removeEventListener("change", this._onChange);
+    }
+
+    _controls(container) {
+      return container.querySelectorAll("input, select, textarea, button");
+    }
+
+    _value(name) {
+      const value = this.element.elements.namedItem(name)?.value || "";
+      return !value && name === "source" ? "made" : value;
+    }
+
+    _toggleControls(container, active) {
+      for (const control of this._controls(container)) {
+        if (this._initiallyDisabled.has(control)) continue;
+        control.disabled = !active;
+        if (active) control.tomselect?.enable();
+        else control.tomselect?.disable();
       }
     }
 
-    _controls(field) {
-      return field.querySelectorAll("input, select, textarea, button");
-    }
-
-    _sync(keepErrors = false) {
+    _sync() {
+      for (const branch of this._branches) {
+        const driver = branch.closest("[data-mode-field]").dataset.modeField;
+        const active = this._value(driver) === branch.dataset.modeBranch;
+        branch.inert = !active;
+        if (active) branch.removeAttribute("aria-hidden");
+        else branch.setAttribute("aria-hidden", "true");
+        this._toggleControls(branch, active);
+      }
       for (const field of this._fields) {
         const { showWhenField, showWhenValue } = field.dataset;
-        let value = this._drivers.get(showWhenField)?.value;
-        if (!value && showWhenField === "source") value = "made";
-        const visible = value === showWhenValue ||
-          (keepErrors && field.classList.contains("lab-field--error"));
+        const visible = this._value(showWhenField) === showWhenValue;
         field.hidden = !visible;
-        for (const control of this._controls(field)) {
-          if (this._initiallyDisabled.has(control)) continue;
-          control.disabled = !visible;
-          if (visible) control.tomselect?.enable();
-          else control.tomselect?.disable();
-        }
+        this._toggleControls(field, visible);
       }
     }
   }
@@ -812,26 +836,27 @@
     static targets = ["unit"];
 
     connect() {
-      this._source = this.element.elements.namedItem("source");
-      this._mode = this.element.elements.namedItem("mode");
-      this._onChange = () => this._sync();
-      this._source?.addEventListener("change", this._onChange);
-      this._mode?.addEventListener("change", this._onChange);
+      this._onChange = (event) => {
+        const name = event.target instanceof Element ? event.target.name : "";
+        if (name === "source" || name === "mode") this._sync();
+      };
+      this.element.addEventListener("change", this._onChange);
       this._sync();
     }
 
     disconnect() {
-      this._source?.removeEventListener("change", this._onChange);
-      this._mode?.removeEventListener("change", this._onChange);
+      this.element.removeEventListener("change", this._onChange);
     }
 
     _sync() {
-      const option = this._source?.selectedOptions[0];
+      const source = this.element.elements.namedItem("source");
+      const option = source?.selectedOptions?.[0];
       this.unitTarget.textContent = option?.dataset.unit || "";
       // The badge class sets display, which would override hidden.
-      if (this._mode) {
+      const mode = this.element.elements.namedItem("mode");
+      if (mode) {
         this.unitTarget.classList.toggle(
-          "lab-input-unit__unit", this._mode.value === "transfer");
+          "lab-input-unit__unit", mode.value === "transfer");
       }
     }
   }
@@ -879,6 +904,9 @@
         emptyOpt && emptyOpt.textContent.trim() !== "");
       this._dropdownOpen = false;
       this._onReposition = () => this._positionDropdown();
+      const hasInitialValue = this.element.multiple
+        ? [...this.element.selectedOptions].some((opt) => opt.value !== "")
+        : this.element.value !== "";
       const config = {
         create: false,
         maxOptions: null,
@@ -898,6 +926,9 @@
         onDropdownOpen: () => this._openDropdown(),
         onDropdownClose: () => this._closeDropdown(),
       };
+      if (hasInitialValue) {
+        config.openOnFocus = false;
+      }
       if (this._allowEmpty) {
         config.allowEmptyOption = true;
       }
@@ -920,6 +951,34 @@
           prepared.query = String(query || "").toLowerCase();
           return prepared;
         };
+      }
+      this._wasOpenOnMousedown = false;
+      this._onControlMousedown = () => {
+        this._wasOpenOnMousedown = Boolean(this._ts && this._ts.isOpen);
+      };
+      this._onControlClick = (event) => {
+        const wasOpen = this._wasOpenOnMousedown;
+        this._wasOpenOnMousedown = false;
+        if (wasOpen || !plain(event) || !this._ts || this._ts.isOpen) return;
+        if (event.target instanceof Element
+            && event.target.closest(".remove")) {
+          return;
+        }
+        if (this.element.disabled) return;
+        this._ts.open();
+      };
+      this._onControlInput = () => {
+        if (!this._ts || this._ts.isOpen || this.element.disabled) return;
+        if (this._ts.control_input && this._ts.control_input.value) {
+          this._ts.open();
+        }
+      };
+      if (hasInitialValue && this._ts.control) {
+        this._ts.control.addEventListener(
+          "mousedown", this._onControlMousedown, true);
+        this._ts.control.addEventListener("click", this._onControlClick);
+        this._ts.control_input?.addEventListener(
+          "input", this._onControlInput);
       }
       this._onWrapperKeydown = (event) => {
         if (event.key === "Escape" && this._ts && this._ts.isOpen) {
@@ -972,10 +1031,20 @@
           this._ts.wrapper.removeEventListener(
             "keydown", this._onWrapperKeydown, true);
         }
+        if (this._onControlMousedown && this._ts.control) {
+          this._ts.control.removeEventListener(
+            "mousedown", this._onControlMousedown, true);
+          this._ts.control.removeEventListener("click", this._onControlClick);
+          this._ts.control_input?.removeEventListener(
+            "input", this._onControlInput);
+        }
         this._ts.destroy();
         this._ts = null;
       }
       this._onWrapperKeydown = null;
+      this._onControlMousedown = null;
+      this._onControlClick = null;
+      this._onControlInput = null;
       this._onReposition = null;
     }
 
@@ -1323,8 +1392,9 @@
     _updateBatchLink(item) {
       const link = item.closest("tr")?.querySelector(".note-line-new-batch");
       if (!link) return;
+      const group = link.closest(".lab-action-new") || link;
       const substance = substanceOf(item);
-      link.hidden = !substance;
+      group.hidden = !substance;
       if (!substance) {
         link.removeAttribute("href");
         return;
@@ -1578,6 +1648,30 @@
         }
       }
       this._follow(this._paneItem());
+      this._scrollActiveIntoView();
+    }
+
+    _scrollActiveIntoView() {
+      const active = this._rows().find(
+        (row) => row.getAttribute("aria-current") === "true");
+      const box = active && active.closest(".table-scroll");
+      if (!box) return;
+      const boxRect = box.getBoundingClientRect();
+      const head = box.querySelector("thead");
+      const headRect = head ? head.getBoundingClientRect() : null;
+      const visibleTop = headRect
+        ? Math.max(boxRect.top, headRect.bottom) : boxRect.top;
+      const visibleBottom = box.clientHeight > 0
+        ? Math.min(boxRect.bottom, boxRect.top + box.clientHeight)
+        : boxRect.bottom;
+      const rowRect = active.getBoundingClientRect();
+      if (rowRect.height <= 0 || visibleBottom <= visibleTop) return;
+      if (rowRect.top < visibleTop) {
+        box.scrollTop = Math.max(
+          0, box.scrollTop - (visibleTop - rowRect.top));
+      } else if (rowRect.bottom > visibleBottom) {
+        box.scrollTop += rowRect.bottom - visibleBottom;
+      }
     }
 
     connect() {
@@ -1787,12 +1881,59 @@
     return params.toString();
   };
 
+  const DIALOG_TIMEOUT_MS = 30000;
+
+  const cookieValue = (name) => {
+    for (const part of String(document.cookie || "").split(";")) {
+      const eq = part.indexOf("=");
+      if (eq < 0) continue;
+      if (part.slice(0, eq).trim() === name) {
+        try {
+          return decodeURIComponent(part.slice(eq + 1).trim());
+        } catch {
+          return part.slice(eq + 1).trim();
+        }
+      }
+    }
+    return "";
+  };
+
   class FormDialogController extends Stimulus.Controller {
     _resetInput() {
       this._changed = false;
       this._prompt = null;
       this._proceed = null;
       this._returnFocus = null;
+    }
+
+    _configRequest(event) {
+      const detail = event.detail;
+      if (!detail || detail.target !== this._body) return;
+      detail.timeout = DIALOG_TIMEOUT_MS;
+      if (String(detail.verb).toLowerCase() === "post" && detail.parameters) {
+        const token = cookieValue("csrftoken");
+        if (token) detail.parameters.csrfmiddlewaretoken = token;
+      }
+    }
+
+    _clearNotice() {
+      this._body?.querySelector(".lab-dialog-notice")?.remove();
+    }
+
+    showNotice(kind) {
+      this._clearNotice();
+      const template = document.getElementById(`lab-dialog-notice-${kind}`);
+      if (!template) return;
+      const notice = document.importNode(template.content, true).children[0];
+      if (!notice) return;
+      const head = this._body.querySelector(".lab-dialog-head");
+      if (head) head.after(notice);
+      else this._body.prepend(notice);
+    }
+
+    _noticeKind(event) {
+      return event.type === "htmx:responseError"
+        && event.detail?.xhr?.status === 401 ? "session" : "failed";
     }
 
     _requestClose() {
@@ -2014,18 +2155,24 @@
       this._onCancel = (event) => this._cancel(event);
       this._onDialogKeydown = (event) => this._escape(event);
 
+      this._onConfigRequest = (event) => this._configRequest(event);
+
       this._onBeforeRequest = (event) => {
         const config = event.detail && event.detail.requestConfig;
         if (!config || String(config.verb).toLowerCase() !== "post") return;
+        this._clearNotice();
         this._posting = true;
         this._savedAgain = false;
         this._guardBody();
       };
 
-      this._onDialogResponseError = () => {
+      this._onSaveError = (event) => {
+        if (!this.element.open || event.detail?.target !== this._body) return;
         this._posting = false;
         this._savedAgain = false;
-        location.reload();
+        this._guardBody();
+        this._changed = true;
+        this.showNotice(this._noticeKind(event));
       };
 
       this._onAfterRequest = (event) => {
@@ -2074,6 +2221,7 @@
       document.addEventListener("submit", this._onDocSubmit);
       document.addEventListener("htmx:responseError", this._onUnopened);
       document.addEventListener("htmx:sendError", this._onUnopened);
+      document.addEventListener("htmx:timeout", this._onUnopened);
       document.addEventListener("lab-saved", this._onSaved);
       this._body.addEventListener("htmx:afterSwap", this._onBodyAfterSwap);
       this._body.addEventListener("input", this._onInput);
@@ -2083,9 +2231,12 @@
       this.element.addEventListener("keydown", this._onDialogKeydown);
       this.element.addEventListener("htmx:confirm", this._onConfirm);
       this.element.addEventListener(
-        "htmx:beforeRequest", this._onBeforeRequest);
+        "htmx:configRequest", this._onConfigRequest);
       this.element.addEventListener(
-        "htmx:responseError", this._onDialogResponseError);
+        "htmx:beforeRequest", this._onBeforeRequest);
+      this.element.addEventListener("htmx:responseError", this._onSaveError);
+      this.element.addEventListener("htmx:sendError", this._onSaveError);
+      this.element.addEventListener("htmx:timeout", this._onSaveError);
       this.element.addEventListener("htmx:afterRequest", this._onAfterRequest);
     }
 
@@ -2095,6 +2246,7 @@
       document.removeEventListener("submit", this._onDocSubmit);
       document.removeEventListener("htmx:responseError", this._onUnopened);
       document.removeEventListener("htmx:sendError", this._onUnopened);
+      document.removeEventListener("htmx:timeout", this._onUnopened);
       document.removeEventListener("lab-saved", this._onSaved);
       this._body.removeEventListener("htmx:afterSwap", this._onBodyAfterSwap);
       this._body.removeEventListener("input", this._onInput);
@@ -2104,9 +2256,13 @@
       this.element.removeEventListener("keydown", this._onDialogKeydown);
       this.element.removeEventListener("htmx:confirm", this._onConfirm);
       this.element.removeEventListener(
+        "htmx:configRequest", this._onConfigRequest);
+      this.element.removeEventListener(
         "htmx:beforeRequest", this._onBeforeRequest);
       this.element.removeEventListener(
-        "htmx:responseError", this._onDialogResponseError);
+        "htmx:responseError", this._onSaveError);
+      this.element.removeEventListener("htmx:sendError", this._onSaveError);
+      this.element.removeEventListener("htmx:timeout", this._onSaveError);
       this.element.removeEventListener(
         "htmx:afterRequest", this._onAfterRequest);
       this._body = null;
@@ -2344,8 +2500,11 @@
         [this._body, "input", (event) => this._markChanged(event)],
         [this._body, "change", (event) => this._markChanged(event)],
         [this._body, "htmx:afterSwap", () => this._afterSwap()],
+        [this.element, "htmx:configRequest",
+          (event) => this._configRequest(event)],
         [this.element, "htmx:beforeRequest", (event) => {
           if (!this._isPost(event)) return;
+          this._clearNotice();
           this._posting = true;
           this._guardBody();
         }],
@@ -2356,6 +2515,7 @@
         }],
         [this.element, "htmx:responseError", (event) => this._failed(event)],
         [this.element, "htmx:sendError", (event) => this._failed(event)],
+        [this.element, "htmx:timeout", (event) => this._failed(event)],
         [this.element, "lab-saved", (event) => this._saved(event)],
       ];
       for (const [node, type, listener] of this._listeners) {
@@ -2416,8 +2576,28 @@
 
     _failed(event) {
       if (event.detail?.target !== this._body) return;
-      if (this._loading && !this.element.open) this._fallback();
-      else if (this._isPost(event)) this._unlockPost();
+      if (this._loading && !this.element.open) {
+        const kind = this._noticeKind(event);
+        const host = this._opener?.closest("dialog");
+        const ctrl = host && this.application
+          .getControllerForElementAndIdentifier(host, "dialog");
+        if (ctrl) {
+          this._loading = this._opener = null;
+          ctrl.showNotice(kind);
+          ctrl._changed = true;
+          return;
+        }
+        if (kind === "session") {
+          this._loading = this._opener = null;
+          location.assign("/lab/accounts/login/?next="
+            + encodeURIComponent(location.pathname + location.search));
+          return;
+        }
+        this._fallback();
+      } else if (this._isPost(event)) {
+        this._unlockPost();
+        this.showNotice(this._noticeKind(event));
+      }
     }
 
     _fallback() {

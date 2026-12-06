@@ -75,6 +75,20 @@ class ShortcutFormCase(FormCase):
         self.assertEqual("hidden" in wrapper.attrs, hidden, field)
         return wrapper
 
+    def assert_branch(self, form: Element, driver: str, mode: str,
+                      fields: tuple[str, ...], *, active: bool) -> Element:
+        section = form.find("div", cls="lab-section--mode",
+                            attrs={"data-mode-field": driver})
+        self.assertIsNotNone(section)
+        self.assertIn("lab-section", section.classes)
+        branch = section.find("div", attrs={"data-mode-branch": mode})
+        self.assertIsNotNone(branch)
+        self.assertEqual("inert" in branch.attrs, not active)
+        self.assertEqual(branch.get("aria-hidden") == "true", not active)
+        for field in fields:
+            self.assertIsNotNone(branch.find(CONTROLS, name=field), field)
+        return branch
+
     def saved_event(self, response: HttpResponse) -> dict:
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response.content, b"")
@@ -89,14 +103,22 @@ class VesselShortcutTests(ShortcutFormCase):
         self.batch_record = self.batch("CH-0012", number="KL0412")
 
     def assert_mode(self, form: Element, mode: str) -> None:
-        self.assertEqual(field_value(form, "mode"), mode)
+        switch = form.find(cls="lab-mode-switch")
+        self.assertIsNotNone(switch)
+        radios = switch.find_all("input", name="mode", type="radio")
+        self.assertEqual(len(radios), 2)
+        self.assertEqual(form.find_all(attrs={"name": "mode"}), radios)
+        self.assertEqual([r.get("value") for r in radios
+                          if "checked" in r.attrs], [mode])
         self.assertIn("conditional-fields",
                       form.attrs["data-controller"].split())
         for value, fields in (("transfer", ("source", "date")),
-                              ("opening", ("batch", "unit"))):
-            for field in fields:
-                self.assert_condition(form, field, "mode", value,
-                                      hidden=mode != value)
+                              ("opening", ("batch",))):
+            branch = self.assert_branch(form, "mode", value, fields,
+                                        active=mode == value)
+            self.assertIsNone(branch.find(CONTROLS, name="unit"))
+        self.assert_condition(form, "unit", "mode", "opening",
+                              hidden=mode != "opening")
         for field in ("amount", "location", "note"):
             self.assertIsNotNone(form.find(CONTROLS, name=field))
 
@@ -107,7 +129,10 @@ class VesselShortcutTests(ShortcutFormCase):
         other = self.vessel(substance=make_substance("acetophenone"))
         form = self.get_form(f"{NEW_VESSEL}?scope=bulk")
         self.assert_mode(form, "transfer")
-        modes = options(form, "mode")
+        radios = form.find_all("input", name="mode", type="radio")
+        modes = {radio.get("value"): radio.closest("label")
+                 for radio in radios}
+        self.assertEqual(set(modes), {"transfer", "opening"})
         self.assertEqual(modes["transfer"].text(),
                          "Aus Gefäß / Kolben umfüllen")
         self.assertEqual(modes["opening"].text(),
@@ -318,10 +343,9 @@ class ReceiptFormTests(ShortcutFormCase):
         form = main.find("form", method="post")
         self.assertIn("conditional-fields",
                       form.attrs["data-controller"].split())
-        for field in BOUGHT_FIELDS:
-            self.assert_condition(form, field, "source", "bought", hidden=True)
-        for field in MADE_FIELDS:
-            self.assert_condition(form, field, "source", "made", hidden=False)
+        self.assert_branch(form, "source", "bought", BOUGHT_FIELDS,
+                           active=False)
+        self.assert_branch(form, "source", "made", MADE_FIELDS, active=True)
         links = form.find_all("a", attrs={"data-subdialog": True})
         self.assertEqual({link.text(): urlsplit(link.attrs["href"]).path
                           for link in links}, {
@@ -351,17 +375,17 @@ class ReceiptFormTests(ShortcutFormCase):
                 for field in BOUGHT_FIELDS:
                     self.assertIsNotNone(main.find(attrs={"name": field}))
 
-    def test_new_batch_keeps_an_errored_inactive_field_visible(
-            self) -> None:
-        response = self.client.post(NEW_BATCH, batch_data(source="bought"))
-        self.refused(response, "number")
+    def test_retry_shows_only_errors_in_the_chosen_source(self) -> None:
+        response = self.client.post(NEW_BATCH, batch_data(
+            source="bought", supplier="unknown", number="x" * 31,
+            journal_entry="no-such-entry"))
+        self.refused(response, "supplier")
+        self.assertEqual(set(context_form(response).errors), {"supplier"})
         main = page(response).find("main")
         self.assertEqual(heading_of(main), "Neue Charge")
-        number = self.assert_condition(main, "number", "source", "made",
-                                       hidden=False)
-        self.assertIn("lab-field--error", number.classes)
-        self.assert_condition(main, "journal_entry", "source", "made",
-                              hidden=True)
+        made = self.assert_branch(main, "source", "made", MADE_FIELDS,
+                                  active=False)
+        self.assertIsNone(made.find(cls="lab-field--error"))
         self.assertFalse(Batch.objects.exists())
 
     def test_bulk_batch_subdialog_saves_only_a_batch_and_sends_its_key(
@@ -404,13 +428,16 @@ class ReceiptFormTests(ShortcutFormCase):
         step.save()
         url = f"{NEW_BATCH}?step={step.pk}&no_vessel=1"
         form = self.get_form(url)
-        self.assertEqual(field_value(form, "source"), "made")
+        source = form.find("input", name="source", type="hidden")
+        self.assertIsNotNone(source)
+        self.assertEqual(source.get("value"), "made")
+        self.assertEqual(form.find_all(attrs={"name": "source"}), [source])
         journal = form.find(CONTROLS, name="journal_entry")
         self.assertIsNotNone(journal)
         self.assertIn("disabled", journal.attrs)
         self.assertEqual(field_value(form, "journal_entry"), "AE-1/9")
         for field in BOUGHT_FIELDS:
-            self.assert_condition(form, field, "source", "bought", hidden=True)
+            self.assertIsNone(form.find(CONTROLS, name=field))
         self.assertFalse(form.find_all("a", attrs={"data-subdialog": True}))
         self.assertIsNotNone(form.find("input", name="amount"))
         self.refused(self.client.post(url, batch_data()), "amount")

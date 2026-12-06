@@ -12,8 +12,7 @@ the form alone, for the lab's dialog.
 <h1>{{ title }}</h1>
 {% partialdef form inline %}<div class="lab-form-root lab-dialog--{{ width|default:"narrow" }}">
 {% include "orgsyndb_web/form_parts.html#head" %}{% form_controllers form preview_template as controllers %}<form class="lab-form" method="post"{% if controllers %} data-controller="{{ controllers }}"{% endif %}{% if form.has_stored_structure %} data-structure-values-kept-value="true"{% endif %}{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id|default:'lab-dialog' }}-body" hx-swap="innerHTML" hx-disabled-elt="#{{ dialog_id|default:'lab-dialog' }} button"{% endif %}>{% csrf_token %}{% if propose %}<button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>{% endif %}
-{% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% elif not form|is_paired_unit:field.name %}{% include "orgsyndb_web/form_parts.html#field" %}
-{% endif %}{% endfor %}{% if compartments %}<datalist id="compartments">
+{% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% include "orgsyndb_web/form_parts.html#layout" %}{% if compartments %}<datalist id="compartments">
 {% for value in compartments %}<option value="{{ value }}"></option>
 {% endfor %}</datalist>
 {% endif %}{% if boxes %}<datalist id="boxes">

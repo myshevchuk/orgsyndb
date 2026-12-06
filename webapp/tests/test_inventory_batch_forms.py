@@ -91,10 +91,15 @@ class NewBatchFormTests(BatchFormCase):
 
     def test_the_source_is_made_by_default(self) -> None:
         root = page(self.client.get(NEW_BATCH))
-        self.assertEqual(field_value(root, "source"), "made")
-        options = root.find("select", name="source").find_all("option")
+        switch = root.find(cls="lab-mode-switch")
+        self.assertIsNotNone(switch)
+        radios = switch.find_all("input", name="source", type="radio")
+        self.assertEqual(len(radios), 2)
+        self.assertEqual(root.find_all(attrs={"name": "source"}), radios)
+        self.assertEqual([r.get("value") for r in radios
+                          if "checked" in r.attrs], ["made"])
         self.assertEqual(
-            {o.get("value"): o.text() for o in options if o.get("value")},
+            {r.get("value"): r.closest("label").text() for r in radios},
             {"made": "hergestellt", "bought": "gekauft"})
 
     def test_the_date_is_today_by_default(self) -> None:
@@ -259,6 +264,8 @@ class NewBatchFormTests(BatchFormCase):
                 with self.subTest(field=field, value=value):
                     extra = {"amount": "5"} if field in (
                         "unit", "location") else {}
+                    if field == "supplier":
+                        extra = {"source": "bought", "number": ""}
                     self.refused(self.client.post(NEW_BATCH, batch_data(
                         **{**extra, field: value})), field)
         self.assertEqual(Batch.objects.count(), 0)
@@ -273,11 +280,27 @@ class NewBatchFormTests(BatchFormCase):
                     field)
         self.assertEqual(Batch.objects.count(), 0)
 
-    def test_a_bought_batch_with_a_number_is_refused(self) -> None:
-        make_supplier("sigma", "Sigma")
-        self.refused(self.client.post(NEW_BATCH, batch_data(
-            source="bought", number="KL1", supplier="sigma")), "number")
-        self.assertEqual(Batch.objects.count(), 0)
+    def test_the_other_sources_fields_are_ignored(self) -> None:
+        """Scenario: The other source's fields are ignored."""
+        substance = make_substance("benzaldehyde")
+        supplier = make_supplier("sigma", "Sigma-Aldrich")
+        bought = self.client.post(NEW_BATCH, batch_data(
+            substance=substance.key, source="bought", number="KL0500",
+            supplier=supplier.key, journal_entry="no-such-entry"))
+        self.assertEqual(bought.status_code, 302)
+        batch = Batch.objects.get(source="bought", substance=substance)
+        self.assertEqual((batch.number, batch.supplier, batch.journal_entry),
+                         ("", supplier, None))
+        made = self.client.post(NEW_BATCH, batch_data(
+            substance=substance.key, source="made", number="KL0501",
+            supplier=supplier.key, supplier_article_number="x" * 51,
+            supplier_batch="x" * 51))
+        self.assertEqual(made.status_code, 302)
+        batch = Batch.objects.get(source="made", substance=substance)
+        self.assertEqual((batch.number, batch.supplier,
+                          batch.supplier_article_number, batch.supplier_batch),
+                         ("KL0501", None, "", ""))
+        self.assertEqual(Batch.objects.count(), 2)
 
     def test_numbers_unique_regardless_of_case(self) -> None:
         """Scenario: Numbers unique regardless of case."""

@@ -533,7 +533,6 @@ function createHarness(options = {}) {
       this.localName = tagName.toLowerCase();
       this._attrs = new Map();
       this.style = {};
-      this.inert = false;
       this.tabIndex = -1;
       this._checked = false;
       this._selected = undefined;
@@ -628,6 +627,8 @@ function createHarness(options = {}) {
       if (v) this.setAttribute("multiple", "");
       else this.removeAttribute("multiple");
     }
+    get inert() { return this.hasAttribute("inert"); }
+    set inert(value) { this.toggleAttribute("inert", Boolean(value)); }
     get hidden() { return this.hasAttribute("hidden"); }
     set hidden(v) {
       if (v) this.setAttribute("hidden", "");
@@ -699,8 +700,15 @@ function createHarness(options = {}) {
       const controls = this.ownerDocument
         .querySelectorAll("input, select, textarea, button")
         .filter((control) => control.form === this);
-      controls.namedItem = (name) => controls.find(
-        (c) => c.name === name) || null;
+      controls.namedItem = (name) => {
+        const matches = controls.filter(
+          (control) => control.name === name || control.id === name);
+        if (matches.length < 2) return matches[0] || null;
+        return Object.defineProperty(matches, "value", {
+          get: () => matches.find((c) => c.type === "radio" && c.checked)
+            ?.value || "",
+        });
+      };
       return controls;
     }
     get method() {
@@ -762,6 +770,11 @@ function createHarness(options = {}) {
       return this._attrs.has(name) ? this._attrs.get(name) : null;
     }
     hasAttribute(name) { return this._attrs.has(name); }
+    toggleAttribute(name, force = !this.hasAttribute(name)) {
+      if (force) this.setAttribute(name, "");
+      else this.removeAttribute(name);
+      return Boolean(force);
+    }
     getAttributeNames() { return [...this._attrs.keys()]; }
     setAttribute(name, value) {
       const oldValue = this._attrs.has(name) ? this._attrs.get(name) : null;
@@ -1518,10 +1531,8 @@ process.stdout.write(JSON.stringify({
 const h = createHarness({
   bodyHtml: `
     <form>
-      <select name="source">
-        <option value="made">hergestellt</option>
-        <option value="bought">gekauft</option>
-      </select>
+      <input type="radio" name="source" value="made" checked>
+      <input type="radio" name="source" value="bought">
       <div data-controller="suggested-number"
            data-suggested-number-source-value="source"
            data-suggested-number-clear-when-value="bought">
@@ -1534,15 +1545,15 @@ const h = createHarness({
   `,
 });
 await h.flush();
-const source = h.doc.querySelector('select[name="source"]');
+const sources = h.doc.querySelectorAll('input[name="source"]');
 const number = h.doc.querySelector('input[name="number"]');
 const button = h.doc.querySelector('[data-suggested-number-target="button"]');
 const state = () => ({
   value: number.value, locked: number.readOnly, hidden: button.hidden,
 });
 const changeSource = (value) => {
-  source.value = value;
-  h.fire(source, "change");
+  for (const radio of sources) radio.checked = radio.value === value;
+  h.fire(sources.find((radio) => radio.checked), "change");
   return state();
 };
 
@@ -3314,6 +3325,7 @@ const installTomSelectStub = (context, win, doc) => {
       this.items = [];
       this.isOpen = false;
       this.destroyed = false;
+      this.openCalls = 0;
       this.closeCalls = 0;
       this.destroyCalls = 0;
       this.clearCalls = 0;
@@ -3328,6 +3340,15 @@ const installTomSelectStub = (context, win, doc) => {
       this.wrapper.appendChild(this.control);
       if (element.parentNode) element.after(this.wrapper);
       this._loadFromSelect();
+      this.control.addEventListener("click", () => this.focus());
+      this.control_input.addEventListener("input", () => {
+        if (this.control_input.value) this.open();
+      });
+      this.control.addEventListener("keydown", (event) => {
+        if (event.keyCode === 40 && Object.keys(this.options).length) {
+          this.open();
+        }
+      });
       element.tomselect = this;
       created.push({ element, settings, instance: this });
     }
@@ -3361,12 +3382,20 @@ const installTomSelectStub = (context, win, doc) => {
         .filter((val) => val !== ""
           && Object.prototype.hasOwnProperty.call(this.options, val));
     }
-    open() { this.isOpen = true; }
+    open() {
+      if (this.isOpen) return;
+      this.openCalls += 1;
+      this.isOpen = true;
+    }
     close() {
       this.closeCalls += 1;
       this.isOpen = false;
     }
-    focus() { this.control_input.focus(); }
+    focus() {
+      if (doc.activeElement === this.control_input) return;
+      this.control_input.focus();
+      if (this.settings.openOnFocus !== false) this.open();
+    }
     sync() {
       this.syncCalls += 1;
       this._loadFromSelect();
@@ -3421,7 +3450,24 @@ const installTomSelectStub = (context, win, doc) => {
 };
 """
 
-SUBDIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + r"""
+NOTICE_TEMPLATES = """
+<template id="lab-dialog-notice-failed">
+  <div class="lab-dialog-notice" role="alert">
+    <strong>Speichern fehlgeschlagen</strong><p>Die Eingaben bleiben.</p>
+  </div>
+</template>
+<template id="lab-dialog-notice-session">
+  <div class="lab-dialog-notice" role="alert">
+    <strong>Sitzung abgelaufen</strong><p>Die Eingaben bleiben.</p>
+    <a href="/lab/accounts/login/?next=/lab/" target="_blank">
+      In neuem Tab anmelden</a>
+  </div>
+</template>
+"""
+
+SUBDIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + (
+    "const noticeTemplates = " + json.dumps(NOTICE_TEMPLATES) + ";\n"
+) + r"""
 const requests = [];
 const navigation = [];
 const h = createHarness({
@@ -3434,7 +3480,8 @@ const h = createHarness({
   bodyHtml: `
     <dialog id="lab-dialog" data-controller="dialog" open>
       <div id="lab-dialog-body">
-        <form>
+        <div class="lab-dialog-head"><h2 id="lab-dialog-title">Batch</h2></div>
+        <form method="post">
           <input id="id_date" name="date" value="2026-11-04">
           <div data-controller="suggested-number">
             <input id="id_number" name="number" value="LS-001" readonly
@@ -3446,6 +3493,7 @@ const h = createHarness({
           <a id="batch-link" data-subdialog="batch"
              href="/lab/inventory/batches/new/?substance=cinnamic-acid">
              Neue Charge</a>
+          <p class="lab-buttons"><button type="submit">Speichern</button></p>
         </form>
       </div>
     </dialog>
@@ -3454,6 +3502,7 @@ const h = createHarness({
       <div id="lab-subdialog-body"></div>
       <button class="lab-dialog-close" type="button">Schließen</button>
     </dialog>
+    ${noticeTemplates}
     <template id="lab-dialog-discard">
       <div class="lab-discard" role="alert">
         <button class="lab-discard__keep">Weiter bearbeiten</button>
@@ -3481,6 +3530,7 @@ const click = (node) => h.fire(node, "click", {button: 0});
 const openBatch = async (beforeFields = "") => {
   click(opener);
   const parsed = new h.context.DOMParser().parseFromString(`
+    <div class="lab-dialog-head"><h2 id="lab-subdialog-title">Batch</h2></div>
     <form method="post" action="${opener.href}"
           hx-post="${opener.href}" hx-target="#lab-subdialog-body"
           hx-disabled-elt="#lab-subdialog button">
@@ -3496,7 +3546,8 @@ const openBatch = async (beforeFields = "") => {
       </p>
     </form>
   `, "text/html");
-  body.replaceChildren(h.doc.adoptNode(parsed.body.querySelector("form")));
+  body.replaceChildren(...[...parsed.body.childNodes].map(
+    (node) => h.doc.adoptNode(node)));
   h.fireCustom(body, "htmx:afterSwap", {target: body});
   await h.flush();
   return body.querySelector("form");
@@ -3651,11 +3702,14 @@ h.fireCustom(body, error, {
 await h.flush();
 process.stdout.write(JSON.stringify({
   closed: !dialog.open, parentIntact: parentIntact(),
-  fallback: navigation.length === 1 && navigation[0] === opener.href,
+  navigation,
+  notice: parentBody.querySelector(".lab-dialog-notice strong")
+    ?.textContent ?? null,
 }));
 """)
                 self.assertEqual(result, {
-                    "closed": True, "parentIntact": True, "fallback": True,
+                    "closed": True, "parentIntact": True, "navigation": [],
+                    "notice": "Speichern fehlgeschlagen",
                 })
 
     def test_a_failed_post_leaves_the_parent_and_allows_cancelling(
@@ -3913,9 +3967,11 @@ const row = (index, item, batch) => `
           <option value="11" ${batch ? "selected" : ""}>AP1</option>
         </optgroup>
       </select>
-      <a class="note-line-new-batch" data-subdialog="batch"
-         ${item ? 'href="/lab/inventory/batches/new/"' : "hidden"}>
-         Neue Charge</a>
+      <span class="lab-action-new" ${item ? "" : "hidden"}>
+        <span class="lab-action-or">oder</span>
+        <a class="note-line-new-batch lab-button--new" data-subdialog="batch"
+           ${item ? 'href="/lab/inventory/batches/new/"' : ""}>Neue Charge</a>
+      </span>
     </td>
   </tr>
 `;
@@ -3993,20 +4049,21 @@ class DeliveryRowBatchControllerTests(SimpleTestCase):
     def test_selecting_an_item_updates_the_link_to_the_forms_action(
             self) -> None:
         result = self.batch_flow(r"""
+const actionGroup = link.closest(".lab-action-new");
 const linkState = () => ({
-  hidden: link.hidden,
+  hidden: actionGroup.hidden,
   path: link.href ? new URL(link.href).pathname : null,
   params: link.href ? Object.fromEntries(new URL(link.href).searchParams)
     : null,
 });
 choose(item0, "");
-const empty = link.hidden;
+const empty = actionGroup.hidden;
 choose(item0, "1");
 const first = linkState();
 choose(item0, "2");
 const second = linkState();
 choose(item0, "");
-const cleared = link.hidden;
+const cleared = actionGroup.hidden;
 await h.flush();
 process.stdout.write(JSON.stringify({empty, first, second, cleared}));
 """, with_tom_select=False)
@@ -4190,6 +4247,54 @@ class SearchableChoiceControllerTests(SimpleTestCase):
         return run_node_test(
             f"const shell = {json.dumps(shell)};\n"
             + PICKER_DIALOG_SCRIPT + script)
+
+    def test_a_chosen_article_picker_starts_closed(self) -> None:
+        """Scenario: A chosen picker starts closed."""
+        result = self.picker_flow(r"""
+const article = `
+  <form><select name="article" data-controller="searchable-choice">
+    <option value=""></option>
+    <option value="cinnamic-acid" selected>CH-0012 · Zimtsäure</option>
+    <option value="aspirin">Aspirin</option>
+  </select></form>`;
+const states = {};
+for (const action of ["click", "type", "down"]) {
+  await openForm(article);
+  const select = body.querySelector("select");
+  const ts = select.tomselect;
+  const initial = ts.openCalls;
+  // The dialog puts its first focus on the select.
+  select.focus();
+  h.fire(select, "focus", {bubbles: false});
+  const focused = ts.openCalls;
+  if (action === "click") {
+    h.fire(ts.control, "mousedown", {button: 0});
+    h.fire(ts.control, "mouseup", {button: 0});
+    h.fire(ts.control, "click", {button: 0});
+  }
+  if (action === "type") {
+    ts.control_input.value = "aspirin";
+    h.fire(ts.control_input, "input");
+  }
+  if (action === "down") {
+    h.fire(ts.control_input, "keydown", {key: "ArrowDown", keyCode: 40});
+  }
+  states[action] = [ts.settings.openOnFocus ?? null, ts.getValue(),
+                    initial, focused, ts.openCalls, ts.isOpen];
+}
+await openForm(article.replace(" selected", ""));
+const empty = body.querySelector("select");
+empty.focus();
+h.fire(empty, "focus", {bubbles: false});
+process.stdout.write(JSON.stringify({
+  states, emptyOpensOnFocus: empty.tomselect.isOpen,
+}));
+""")
+        interaction = [False, "cinnamic-acid", 0, 0, 1, True]
+        self.assertEqual(result, {
+            "states": dict.fromkeys(("click", "type", "down"), interaction),
+            "emptyOpensOnFocus": True,
+        })
 
     def test_lifecycle_connect_disconnect_and_multiple_removable_items(
             self) -> None:
@@ -4658,97 +4763,80 @@ process.stdout.write(JSON.stringify({ initial, afterSwitch, afterClear }));
 @skipUnless(NODE, "Node is required for the Stimulus controller harness")
 class ShortcutControllerTests(SimpleTestCase):
 
-    def test_conditional_fields_keep_an_error_visible_until_a_change(
+    def test_radio_branches_exclude_inactive_fields_from_submission(
             self) -> None:
-        result = run_node_test(r"""
+        actual = {}
+        expected = {}
+        for driver, first, second, first_name, second_name in (
+                ("source", "made", "bought", "number", "supplier_batch"),
+                ("mode", "transfer", "opening", "source", "batch")):
+            config = json.dumps(
+                [driver, first, second, first_name, second_name])
+            result = run_node_test(
+                f"const [driver, first, second, firstName, secondName] "
+                f"= {config};\n" + r"""
 const h = createHarness({
   bodyHtml: `
     <form data-controller="conditional-fields">
-      <select name="source">
-        <option value="made">Made</option>
-        <option value="bought" selected>Bought</option>
-      </select>
-      <div id="number-field" class="lab-field lab-field--error"
-           data-show-when-field="source" data-show-when-value="made">
-        <input name="number" value="KL0412">
+      <div class="lab-mode-switch">
+        <input type="radio" name="${driver}" value="${first}" checked>
+        <input type="radio" name="${driver}" value="${second}">
       </div>
-    </form>
-  `,
-});
-await h.flush();
-const field = h.doc.getElementById("number-field");
-const input = field.querySelector("input");
-const source = h.doc.querySelector('select[name="source"]');
-const state = () => [field.hidden, input.disabled];
-const initial = state();
-source.value = "made";
-h.fire(source, "change");
-const made = state();
-source.value = "bought";
-h.fire(source, "change");
-process.stdout.write(JSON.stringify({initial, made, bought: state()}));
-""")
-        self.assertEqual(result, {
-            "initial": [False, False], "made": [False, False],
-            "bought": [True, True],
-        })
-
-    def test_hidden_fields_and_the_disabled_step_journal_do_not_submit(
-            self) -> None:
-        result = run_node_test(r"""
-const h = createHarness({
-  beforeLabJs(context) {
-    context.FormData = class extends URLSearchParams {
-      constructor(form) {
-        super(form.elements.filter((field) => field.name && !field.disabled)
-          .map((field) => [field.name, field.value]));
-      }
-    };
-  },
-  bodyHtml: `
-    <form data-controller="conditional-fields">
-      <select name="source">
-        <option value="">Default</option>
-        <option value="made">Made</option>
-        <option value="bought">Bought</option>
-      </select>
-      <div data-show-when-field="source" data-show-when-value="made">
-        <input name="number" value="KL0412">
-        <input name="journal_entry" value="AE-1/9" disabled>
-      </div>
-      <div data-show-when-field="source" data-show-when-value="bought" hidden>
-        <input name="supplier_batch" value="LOT-123">
+      <div class="lab-section lab-section--mode" data-mode-field="${driver}">
+        <div id="first" data-mode-branch="${first}">
+          <input name="${firstName}" value="first">
+          <input name="journal_entry" value="AE-1/9" disabled>
+        </div>
+        <div id="second" data-mode-branch="${second}" inert aria-hidden="true">
+          <input name="${secondName}" value="second" disabled>
+        </div>
       </div>
     </form>
   `,
 });
 await h.flush();
 const form = h.doc.querySelector("form");
-const source = form.elements.namedItem("source");
+const radios = form.elements.namedItem(driver);
+const branches = ["first", "second"].map(
+  (id) => h.doc.getElementById(id));
 const journal = form.elements.namedItem("journal_entry");
 const state = () => ({
-  fields: Object.fromEntries(new h.context.FormData(form)),
+  fields: Object.fromEntries([...form.elements].filter((field) =>
+    field.name && !field.disabled && (field.type !== "radio" || field.checked)
+  ).map((field) => [field.name, field.value])),
   journalDisabled: journal.disabled,
+  inert: branches.map((branch) => branch.inert),
+  ariaHidden: branches.map(
+    (branch) => branch.getAttribute("aria-hidden") === "true"),
 });
 const change = (value) => {
-  source.value = value;
-  h.fire(source, "change");
+  for (const radio of radios) radio.checked = radio.value === value;
+  h.fire(radios.find((radio) => radio.checked), "change");
   return state();
 };
 const initial = state();
-const bought = change("bought");
-const restored = change("made");
-process.stdout.write(JSON.stringify({initial, bought, restored}));
+const switched = change(second);
+const restored = change(first);
+process.stdout.write(JSON.stringify({initial, switched, restored}));
 """)
-        self.assertEqual(result, {
-            "initial": {"fields": {"source": "", "number": "KL0412"},
-                        "journalDisabled": True},
-            "bought": {"fields": {"source": "bought",
-                                  "supplier_batch": "LOT-123"},
-                       "journalDisabled": True},
-            "restored": {"fields": {"source": "made", "number": "KL0412"},
-                         "journalDisabled": True},
-        })
+            initial = {
+                "fields": {driver: first, first_name: "first"},
+                "journalDisabled": True,
+                "inert": [False, True],
+                "ariaHidden": [False, True],
+            }
+            actual[driver] = result
+            expected[driver] = {
+                "initial": initial,
+                "switched": {
+                    "fields": {driver: second, second_name: "second"},
+                    "journalDisabled": True,
+                    "inert": [True, False],
+                    "ariaHidden": [True, False],
+                },
+                "restored": initial,
+            }
+        self.assertEqual(actual, expected)
 
     def test_conditional_fields_and_suggested_number_share_source_changes(
             self) -> None:
@@ -4756,34 +4844,34 @@ process.stdout.write(JSON.stringify({initial, bought, restored}));
 const h = createHarness({
   bodyHtml: `
     <form data-controller="conditional-fields">
-      <select name="source">
-        <option value="made">Made</option>
-        <option value="bought">Bought</option>
-      </select>
-      <div id="number-field" data-show-when-field="source"
-           data-show-when-value="made">
-        <div data-controller="suggested-number"
-             data-suggested-number-source-value="source"
-             data-suggested-number-clear-when-value="bought">
-          <input name="number" value="KL0412" readonly
-                 data-suggested-number-target="input">
-          <button type="button" data-lab-action="suggested-number#unlock"
-                  data-suggested-number-target="button">Change</button>
+      <input type="radio" name="source" value="made" checked>
+      <input type="radio" name="source" value="bought">
+      <div class="lab-section lab-section--mode" data-mode-field="source">
+        <div id="number-field" data-mode-branch="made">
+          <div data-controller="suggested-number"
+               data-suggested-number-source-value="source"
+               data-suggested-number-clear-when-value="bought">
+            <input name="number" value="KL0412" readonly
+                   data-suggested-number-target="input">
+            <button type="button" data-lab-action="suggested-number#unlock"
+                    data-suggested-number-target="button">Change</button>
+          </div>
         </div>
+        <div data-mode-branch="bought" inert aria-hidden="true"></div>
       </div>
     </form>
   `,
 });
 await h.flush();
-const source = h.doc.querySelector('select[name="source"]');
+const sources = h.doc.querySelectorAll('input[name="source"]');
 const field = h.doc.getElementById("number-field");
 const number = field.querySelector("input");
 const button = field.querySelector("button");
 const change = (value) => {
-  source.value = value;
-  h.fire(source, "change");
+  for (const radio of sources) radio.checked = radio.value === value;
+  h.fire(sources.find((radio) => radio.checked), "change");
   return {value: number.value, locked: number.readOnly,
-          hidden: field.hidden, disabled: number.disabled};
+          hidden: field.inert, disabled: number.disabled};
 };
 const lockedBought = change("bought");
 const lockedMade = change("made");
@@ -4900,3 +4988,385 @@ process.stdout.write(JSON.stringify({initial, all, kept, changed, revealed}));
                 "offered": ["acetophenone", "benzaldehyde", "cinnamic"],
             },
         })
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class VesselModeControllerTests(SimpleTestCase):
+
+    def test_vessel_unit_badge_and_choice_follow_the_mode_radios(self) -> None:
+        actual = {}
+        expected = {}
+        for initial in ("transfer", "opening"):
+            result = run_node_test(
+                f"const initial = {json.dumps(initial)};\n" + r"""
+const checked = (mode) => mode === initial ? "checked" : "";
+const h = createHarness({
+  bodyHtml: `
+    <form data-controller="vessel-unit conditional-fields">
+      <input type="radio" name="mode" value="transfer" ${checked("transfer")}>
+      <input type="radio" name="mode" value="opening" ${checked("opening")}>
+      <div class="lab-section lab-section--mode" data-mode-field="mode">
+        <div data-mode-branch="transfer">
+          <select name="source">
+        <option value="1" data-unit="g" selected>Flask</option>
+        <option value="2" data-unit="µmol">Vessel</option>
+          </select>
+        </div>
+        <div data-mode-branch="opening"><select name="batch"></select></div>
+      </div>
+      <section>
+        <input name="amount">
+        <span data-vessel-unit-target="unit" data-show-when-field="mode"
+          data-show-when-value="transfer">stale unit</span>
+        <div data-show-when-field="mode" data-show-when-value="opening">
+          <select name="unit"><option value="mg">mg</option></select>
+        </div>
+      </section>
+    </form>
+  `,
+});
+const errors = [];
+h.startedApps[0].handleError = (error) => errors.push(error.message);
+await h.flush();
+const form = h.doc.querySelector("form");
+const radios = form.elements.namedItem("mode");
+const badge = form.querySelector('[data-vessel-unit-target="unit"]');
+const choice = form.elements.namedItem("unit");
+const state = () => ({
+  badgeHidden: badge.hidden,
+  unit: badge.hidden ? null : badge.textContent,
+  choiceHidden: Boolean(choice.closest("[hidden]")),
+  choiceDisabled: choice.disabled,
+});
+const first = state();
+const change = (mode) => {
+  for (const radio of radios) radio.checked = radio.value === mode;
+  h.fire(radios.find((radio) => radio.checked), "change");
+  return state();
+};
+const opening = change("opening");
+const transfer = change("transfer");
+form.elements.namedItem("source").value = "2";
+h.fire(form.elements.namedItem("source"), "change");
+process.stdout.write(JSON.stringify({first, opening, transfer,
+                                 updated: state(), errors}));
+""")
+            transfer = {"badgeHidden": False, "unit": "g",
+                        "choiceHidden": True, "choiceDisabled": True}
+            opening = {"badgeHidden": True, "unit": None,
+                       "choiceHidden": False, "choiceDisabled": False}
+            actual[initial] = result
+            expected[initial] = {
+                "first": transfer if initial == "transfer" else opening,
+                "opening": opening, "transfer": transfer,
+                "updated": {**transfer, "unit": "µmol"}, "errors": [],
+            }
+        self.assertEqual(actual, expected)
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class DialogSaveNoticeTests(SimpleTestCase):
+
+    def test_failed_saves_keep_the_draft_and_allow_a_retry(self) -> None:
+        """Scenarios: A save that fails and Signed out before saving."""
+        actual = {}
+        expected = {}
+        for child in (False, True):
+            for error_event, status in (
+                    ("htmx:responseError", 401),
+                    ("htmx:responseError", 403),
+                    ("htmx:responseError", 500),
+                    ("htmx:sendError", 0),
+                    ("htmx:timeout", 0)):
+                args = json.dumps([child, error_event, status])
+                result = run_node_test(
+                    f"const [child, error, status] = {args};\n"
+                    + SUBDIALOG_SCRIPT + r"""
+if (child) await openBatch();
+const active = child ? dialog : parent;
+const activeBody = child ? body : parentBody;
+const form = activeBody.querySelector("form");
+const field = child ? form.querySelector("#id_sub_date") : draft;
+const button = form.querySelector('button[type="submit"]');
+field.value = "typed value";
+h.fire(field, "input");
+const request = {
+  elt: form, target: activeBody, requestConfig: {verb: "post"},
+  xhr: {status}, failed: true, successful: false,
+};
+h.fireCustom(form, "htmx:beforeRequest", request);
+const wasLocked = activeBody.inert;
+if (error === "htmx:responseError") h.fireCustom(form, error, request);
+h.fireCustom(form, "htmx:afterRequest", request);
+if (error !== "htmx:responseError") h.fireCustom(form, error, request);
+const notice = activeBody.querySelector(".lab-dialog-notice");
+const title = activeBody.querySelector("h2");
+const sequence = activeBody.querySelectorAll("h2, .lab-dialog-notice, input");
+const link = notice?.querySelector("a");
+const afterError = {
+  wasLocked, open: active.open,
+  originalForm: activeBody.querySelector("form") === form,
+  input: field.value, unlocked: !activeBody.inert && !button.disabled,
+  alert: notice?.getAttribute("role") ?? null,
+  text: notice?.querySelector("strong")?.textContent ?? null,
+  retained: notice?.querySelector("p")?.textContent ?? null,
+  beforeFields: Boolean(notice)
+    && sequence.indexOf(title) < sequence.indexOf(notice)
+    && sequence.indexOf(notice) < sequence.indexOf(
+      activeBody.querySelector("input")),
+  login: link ? [link.textContent.trim(), link.getAttribute("href"),
+             link.getAttribute("target")] : null,
+};
+const cancel = h.fire(active, "cancel", {bubbles: false});
+const asks = cancel.defaultPrevented
+  && Boolean(activeBody.querySelector(".lab-discard"));
+const keep = activeBody.querySelector(".lab-discard__keep");
+if (keep) click(keep);
+h.fireCustom(form, "htmx:beforeRequest", request);
+const clearedOnRetry = !activeBody.querySelector(".lab-dialog-notice");
+h.fireCustom(form, "lab-saved", {});
+h.fireCustom(form, "htmx:afterRequest", {
+  ...request, xhr: {status: 204}, failed: false, successful: true,
+});
+await h.flush();
+process.stdout.write(JSON.stringify({
+  afterError, asks, clearedOnRetry, closed: !active.open, navigation,
+  parentIntact: !child || parentIntact(),
+}));
+""")
+                actual[(child, error_event, status)] = result
+                expected[(child, error_event, status)] = {
+                    "afterError": {
+                        "wasLocked": True, "open": True,
+                        "originalForm": True, "input": "typed value",
+                        "unlocked": True, "alert": "alert",
+                        "text": ("Sitzung abgelaufen" if status == 401
+                                 else "Speichern fehlgeschlagen"),
+                        "retained": "Die Eingaben bleiben.",
+                        "beforeFields": True,
+                        "login": (["In neuem Tab anmelden",
+                                   "/lab/accounts/login/?next=/lab/",
+                                   "_blank"] if status == 401 else None),
+                    },
+                    "asks": True, "clearedOnRetry": True, "closed": True,
+                    "navigation": [], "parentIntact": True,
+                }
+        self.assertEqual(actual, expected)
+
+    def test_expired_subdialog_get_keeps_the_parent_form(self) -> None:
+        """Scenario: Signed out before opening a sub-dialog."""
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+h.context.htmx.ajax = () => Promise.reject(new Error("401"));
+const form = parentBody.querySelector("form");
+const category = h.doc.createElement("select");
+category.name = "category";
+category.innerHTML = '<option value="reference">Reference</option>';
+form.appendChild(category);
+h.fire(category, "change");
+click(opener);
+h.fireCustom(body, "htmx:responseError", {
+  elt: body, target: body, requestConfig: {verb: "get"},
+  xhr: {status: 401}, failed: true, successful: false,
+});
+await h.flush();
+const notice = parentBody.querySelector(".lab-dialog-notice");
+process.stdout.write(JSON.stringify({
+  open: dialog.open, parentIntact: parentIntact(), navigation,
+  category: parentBody.contains(category) ? category.value : null,
+  text: notice?.querySelector("strong")?.textContent ?? null,
+  childNotice: Boolean(body.querySelector(".lab-dialog-notice")),
+}));
+""")
+        self.assertEqual(result, {
+            "open": False, "parentIntact": True, "navigation": [],
+            "category": "reference", "text": "Sitzung abgelaufen",
+            "childNotice": False,
+        })
+
+    def test_a_failed_subdialog_get_keeps_the_parent_form(self) -> None:
+        """A sub-dialog that fails to open leaves its parent with a notice."""
+        actual = {}
+        for case, fire in (
+                ("500", 'h.fireCustom(body, "htmx:responseError", {elt: body,'
+                        ' target: body, requestConfig: {verb: "get"},'
+                        ' xhr: {status: 500}});'),
+                ("timeout", 'h.fireCustom(body, "htmx:timeout", {elt: body,'
+                            ' target: body, requestConfig: {verb: "get"}});'),
+                ("untouched 401", None)):
+            script = SUBDIALOG_SCRIPT + r"""
+h.context.htmx.ajax = () => new Promise(() => {});
+const untouched = CASE === "untouched 401";
+if (untouched) {
+  draft.value = draft.defaultValue = "1";
+  h.startedApps[0].getControllerForElementAndIdentifier(
+    parent, "dialog")._changed = false;
+}
+click(opener);
+FIRE
+await h.flush();
+const notice = parentBody.querySelector(".lab-dialog-notice");
+process.stdout.write(JSON.stringify({
+  open: dialog.open, navigation,
+  text: notice?.querySelector("strong")?.textContent ?? null,
+  changed: h.startedApps[0].getControllerForElementAndIdentifier(
+    parent, "dialog")._changed,
+}));
+""".replace("CASE", f'"{case}"').replace("FIRE", fire or (
+                'h.fireCustom(body, "htmx:responseError", {elt: body,'
+                ' target: body, requestConfig: {verb: "get"},'
+                ' xhr: {status: 401}});'))
+            actual[case] = run_node_test(script)
+        self.assertEqual(actual, {
+            "500": {"open": False, "navigation": [],
+                    "text": "Speichern fehlgeschlagen", "changed": True},
+            "timeout": {"open": False, "navigation": [],
+                        "text": "Speichern fehlgeschlagen", "changed": True},
+            "untouched 401": {"open": False, "navigation": [],
+                              "text": "Sitzung abgelaufen", "changed": True},
+        })
+
+    def test_an_expired_subdialog_get_from_a_page_signs_in_for_the_page(
+            self) -> None:
+        """A page's sub-dialog link leads to sign-in with the page's next."""
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+h.context.htmx.ajax = () => new Promise(() => {});
+h.doc.body.appendChild(opener);
+parent.close?.();
+click(opener);
+h.fireCustom(body, "htmx:responseError", {
+  elt: body, target: body, requestConfig: {verb: "get"},
+  xhr: {status: 401},
+});
+await h.flush();
+process.stdout.write(JSON.stringify({open: dialog.open, navigation}));
+""")
+        self.assertEqual(result, {
+            "open": False,
+            "navigation": ["/lab/accounts/login/?next=%2Flab%2Finventory"
+                           "%2Fdeliveries%2F"],
+        })
+
+    def test_dialog_requests_have_a_timeout_and_posts_use_the_cookie(
+            self) -> None:
+        result = run_node_test(SUBDIALOG_SCRIPT + r"""
+await openBatch();
+const getConfig = (source, target, verb) => {
+  const detail = {
+    elt: source, target, verb, timeout: 0,
+    parameters: {csrfmiddlewaretoken: "stale", note: "typed value"},
+  };
+  h.fireCustom(source, "htmx:configRequest", detail);
+  return [detail.timeout, detail.parameters.csrfmiddlewaretoken,
+          detail.parameters.note];
+};
+const mainForm = parentBody.querySelector("form");
+const subForm = body.querySelector("form");
+h.doc.cookie = "other=unrelated; csrftoken=rotated; trailing=other";
+process.stdout.write(JSON.stringify({
+  dialogPost: getConfig(mainForm, parentBody, "post"),
+  subdialogPost: getConfig(subForm, body, "post"),
+  dialogGet: getConfig(parentBody, parentBody, "get"),
+  subdialogGet: getConfig(body, body, "get"),
+  pagePost: getConfig(h.doc.body, h.doc.body, "post"),
+}));
+""")
+        self.assertEqual(result, {
+            "dialogPost": [30000, "rotated", "typed value"],
+            "subdialogPost": [30000, "rotated", "typed value"],
+            "dialogGet": [30000, "stale", "typed value"],
+            "subdialogGet": [30000, "stale", "typed value"],
+            "pagePost": [0, "stale", "typed value"],
+        })
+
+
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class SavedRecordScrollTests(SimpleTestCase):
+
+    def test_a_save_brings_the_selected_batch_below_the_sticky_header(
+            self) -> None:
+        """Scenario: The selected record brought into view."""
+        actual = {}
+        expected = {}
+        for position, initial_top in (("below", 250), ("visible", 180),
+                                      ("under header", 105)):
+            result = run_node_test(
+                f"const initialTop = {initial_top};\n" + r"""
+const rows = (items) => `<tbody id="item-rows" data-refresh>
+  ${items.map((item) => `<tr data-item="${item}"><td>${item}</td></tr>`)
+    .join("")}
+</tbody>`;
+const pane = (item) =>
+  `<aside id="item-detail" data-refresh data-item="${item}"></aside>`;
+const h = createHarness({
+  pathname: "/lab/inventory/batches/",
+  search: "?selected=1",
+  bodyHtml: `
+    <a id="opener" data-dialog href="/lab/inventory/batches/new/">
+      Neue Charge</a>
+    <div data-controller="master-detail"
+         data-master-detail-level-value="outer"
+         data-master-detail-kind-value="batch"
+         data-master-detail-rows-value="item-rows"
+         data-master-detail-pane-value="item-detail"
+         data-master-detail-param-value="selected">
+      <div class="table-scroll" id="scroller">
+        <table><thead><tr><th>Charge</th></tr></thead>${rows(["1"])}</table>
+      </div>
+      ${pane("1")}
+    </div>
+    <dialog id="lab-dialog" data-controller="dialog">
+      <div id="lab-dialog-body"></div>
+    </dialog>
+  `,
+  async fetch() {
+    return {ok: true, text: async () => rows(["1", "2"]) + pane("2")};
+  },
+});
+await h.flush();
+const box = h.doc.getElementById("scroller");
+const header = box.querySelector("thead");
+const savedTop = 90;
+box.scrollTop = savedTop;
+box.scrollLeft = 15;
+box.clientHeight = 120;
+box._rect = {top: 100, bottom: 220, height: 120};
+header._rect = {top: 100, bottom: 125, height: 25};
+header.querySelector("th")._rect = header._rect;
+h.win.scrollY = 480;
+let reloaded = false;
+h.locationObj.reload = () => { reloaded = true; };
+const geometry = function () {
+  const top = initialTop + savedTop - box.scrollTop;
+  return {top, bottom: top + 20, height: 20};
+};
+const proto = h.context.Element.prototype;
+const defaultRect = proto.getBoundingClientRect;
+proto.getBoundingClientRect = function () {
+  return this.dataset.item === "2" && this.tagName === "TR"
+    ? geometry() : defaultRect.call(this);
+};
+proto.scrollIntoView = () => { h.win.scrollY = 900; };
+h.fire(h.doc.getElementById("opener"), "click", {button: 0});
+const body = h.doc.getElementById("lab-dialog-body");
+const form = h.doc.createElement("form");
+body.appendChild(form);
+h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.fireCustom(form, "lab-saved", {select: {kind: "batch", value: "2"}});
+await h.flush();
+const row = box.querySelector('tr[data-item="2"]');
+const rect = row.getBoundingClientRect();
+process.stdout.write(JSON.stringify({
+  selected: row.getAttribute("aria-current") === "true",
+  address: new URLSearchParams(h.locationObj.search).get("selected"),
+  visible: rect.top >= header._rect.bottom && rect.bottom <= box._rect.bottom,
+  scrollChanged: box.scrollTop !== savedTop,
+  left: box.scrollLeft, page: h.win.scrollY, reloaded,
+}));
+""")
+            actual[position] = result
+            expected[position] = {
+                "selected": True, "address": "2", "visible": True,
+                "scrollChanged": position != "visible",
+                "left": 15, "page": 480, "reloaded": False,
+            }
+        self.assertEqual(actual, expected)

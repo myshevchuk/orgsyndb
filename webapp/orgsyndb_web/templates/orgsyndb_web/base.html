@@ -68,5 +68,12 @@
 <p class="lab-discard__actions"><button type="button" class="lab-button lab-button--primary lab-discard__keep">{% translate "Keep editing" %}</button>
 <button type="button" class="lab-button lab-discard__discard">{% translate "Discard changes" %}</button></p>
 </div></template>
+<template id="lab-dialog-notice-failed"><div class="lab-dialog-notice lab-dialog-notice--failed" role="alert">
+<div class="lab-dialog-notice__text"><strong>{% translate "Saving failed" %}</strong><p>{% translate "The server could not be reached or rejected the request. Your input is kept." %}</p></div>
+</div></template>
+<template id="lab-dialog-notice-session"><div class="lab-dialog-notice lab-dialog-notice--session" role="alert">
+<div class="lab-dialog-notice__text"><strong>{% translate "Session expired" %}</strong><p>{% translate "Your input is kept. Sign in in a new tab, then save again." %}</p></div>
+<p class="lab-dialog-notice__actions"><a class="lab-button lab-dialog-notice__link" href="/lab/accounts/login/?next=/lab/" target="_blank" rel="noopener">{% translate "Sign in in a new tab" %}</a></p>
+</div></template>
 </body>
 </html>

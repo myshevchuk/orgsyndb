@@ -237,9 +237,11 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                 source=data["source"], number=data.get("number", ""),
                 journal_entry=entry_for(text) if text else None,
                 task_step=step, date=data["date"],
-                supplier=data["supplier"],
-                supplier_article_number=data["supplier_article_number"],
-                supplier_batch=data["supplier_batch"], note=data["note"],
+                supplier=data.get("supplier"),
+                supplier_article_number=data.get(
+                    "supplier_article_number", ""),
+                supplier_batch=data.get("supplier_batch", ""),
+                note=data["note"],
                 amount=amount, unit=data["unit"] if amount is not None
                 else "", location=data.get("location"))
         return saved(

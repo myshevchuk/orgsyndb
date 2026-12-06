@@ -289,9 +289,15 @@ class ItemForm(forms.ModelForm):
         }
         help_texts = {"stocked_on": STOCKED_ON_HELP}
 
-    field_order = ["article", "size", "unit", "quantity", "batch",
-                   "stocked_on", "place", "note"]
+    field_order = ["article", "size", "unit", "quantity", "stocked_on",
+                   "batch", "place", "note"]
     unit_pairs = {"size": "unit"}
+    sections = (
+        (_("Size & opening count"), ("size", "unit", "quantity",
+                                     "stocked_on")),
+        (_("Assignment & storage"), ("batch", "place", "note")),
+    )
+    rows = (("size", "unit", "quantity"),)
 
     def __init__(self, *args: Any, subdialog_url: str | None = None,
                  **kwargs: Any) -> None:
@@ -895,12 +901,34 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
     For a batch made by the task STEP the form
     holds the step as a hidden field and the step's journal entry, when
     the step names one, in a field that cannot be changed, and the
-    amount, its yield, is required.
+    amount, its yield, is required; its source is a hidden ``made`` and
+    it has no bought-only fields.
+
+    A bound form ignores the posted fields of the source not chosen
+    (SOURCE_FIELDS), so they are neither validated nor saved.
     """
+
+    SOURCE_FIELDS = {
+        Source.MADE: ("number", "journal_entry"),
+        Source.BOUGHT: ("supplier", "supplier_article_number",
+                        "supplier_batch"),
+    }
+    mode_field = "source"
+    mode_branches = tuple(SOURCE_FIELDS.items())
+    sections = (
+        (_("First vessel & notes"), ("date", "amount", "unit", "location",
+                                     "note")),
+    )
+    rows = (
+        ("number", "journal_entry"),
+        ("supplier_article_number", "supplier_batch"),
+        ("date", "amount", "unit"),
+    )
 
     substance = SubstanceKeyField()
     source = forms.ChoiceField(label=_("Source"), choices=Source.choices,
-                               required=False)
+                               required=False, initial=Source.MADE,
+                               widget=forms.RadioSelect)
     number = forms.CharField(label=_("Batch"), max_length=30,
                              required=False)
     journal_entry = EntryField()
@@ -937,15 +965,25 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
         if goods_receipt:
             for name in ("source", "number", "journal_entry"):
                 del self.fields[name]
+        elif step is not None:
+            self.fields["source"].widget = forms.HiddenInput()
+            self.fields["number"].width_hint = "code"
+            mark_suggested(self, "number", suggestion)
+            for name in self.SOURCE_FIELDS[Source.BOUGHT]:
+                del self.fields[name]
         else:
+            self.fields["number"].width_hint = "code"
             mark_suggested(self, "number", suggestion, clear_source="source",
                            clear_when=Source.BOUGHT)
-            for name in ("supplier", "supplier_article_number",
-                         "supplier_batch"):
-                self.fields[name].show_when = ("source", Source.BOUGHT)
-            if step is None:
-                for name in ("number", "journal_entry"):
-                    self.fields[name].show_when = ("source", Source.MADE)
+            if self.is_bound:
+                active = (self.data.get(self.add_prefix("source"))
+                          or Source.MADE)
+                if active in self.SOURCE_FIELDS:
+                    for choice, names in self.SOURCE_FIELDS.items():
+                        if choice != active:
+                            self.data = self.data.copy()
+                            for name in names:
+                                self.data.pop(self.add_prefix(name), None)
         self.step = step
         self.fields["date"].initial = timezone.localdate()
         self.fields["unit"].initial = Unit.MG
@@ -953,6 +991,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
             if no_vessel:
                 for name in ("amount", "unit", "location"):
                     del self.fields[name]
+                self.sections = (("", ("date", "note")),)
             self.fields["substance"].subdialog_url = substance_subdialog_url
             self.fields["substance"].subdialog_label = _("New substance")
             self.fields["supplier"].subdialog_url = supplier_subdialog_url
@@ -986,10 +1025,6 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                 self.add_error("number", ValidationError(
                     _("Batch %(batch)s has this number."),
                     params={"batch": holder}))
-            for name in ("supplier", "supplier_article_number",
-                         "supplier_batch"):
-                if cleaned.get(name):
-                    self.add_error(name, _("A made batch has none."))
         if self.step is not None:
             self._check_step(self.step, cleaned)
         self._check_amount(cleaned.get("amount"), cleaned.get("unit"))
@@ -1206,11 +1241,20 @@ class VesselCreateForm(forms.Form):
     TRANSFER = "transfer"
     OPENING = "opening"
     MODE_FIELDS = {TRANSFER: ("source", "date"), OPENING: ("batch", "unit")}
+    mode_field = "mode"
+    mode_branches = (
+        (TRANSFER, ("source", "date")),
+        (OPENING, ("batch",)),
+    )
+    sections = (
+        (_("Target vessel"), ("amount", "unit", "location", "note")),
+    )
+    rows = (("amount", "location"),)
 
     mode = forms.ChoiceField(label=_("Mode"), choices=[
         (TRANSFER, _("Transfer from vessel / flask")),
         (OPENING, _("New stock for existing batch")),
-    ])
+    ], widget=forms.RadioSelect)
     source = VesselSourceField(
         queryset=Vessel.objects.none(), label=_("Source vessel"),
         required=False, empty_label="–",
@@ -1247,10 +1291,9 @@ class VesselCreateForm(forms.Form):
         if not self.is_bound:
             self.initial["mode"] = mode if mode in self.MODE_FIELDS else (
                 self.TRANSFER if sources.exists() else self.OPENING)
+        self.fields["unit"].show_when = ("mode", self.OPENING)
         active = self.mode_value
         for choice, names in self.MODE_FIELDS.items():
-            for name in names:
-                self.fields[name].show_when = ("mode", choice)
             if (self.is_bound and active in self.MODE_FIELDS
                     and active != choice):
                 self.data = self.data.copy()

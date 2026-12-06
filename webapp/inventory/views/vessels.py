@@ -247,7 +247,7 @@ def vessel_create(request: HttpRequest) -> HttpResponse:
                      vessel, created=True)
 
     return form_page(request, form, book, {
-        "title": _("New vessel"),
+        "title": _("New vessel"), "width": "wide",
         "cancel": return_to or (BULK if scope == "bulk" else VESSELS),
     })
 

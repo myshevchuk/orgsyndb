@@ -908,7 +908,10 @@ class NewBatchNumberTests(FormCase):
     def test_the_first_batch_number_is_suggested(self) -> None:
         root = page(self.client.get(NEW_BATCH))
         wrapper = assert_suggested_number(self, root, "KL0001")
-        self.assertEqual(field_value(root, "source"), "made")
+        chosen = root.find("input", name="source", type="radio",
+                           checked=True)
+        self.assertIsNotNone(chosen)
+        self.assertEqual(chosen.get("value"), "made")
         self.assertEqual(wrapper.get("data-suggested-number-source-value"),
                          "source")
         self.assertEqual(

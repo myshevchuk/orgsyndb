@@ -166,10 +166,14 @@ class NewBatchLinkTests(FormCase):
     def assert_hidden_batch_links(self, form: Element) -> None:
         row = form.find("select", name="item_0").closest("tr")
         for scope in (row, form.find("template")):
-            with self.subTest(template=scope.tag == "template"):
-                link = scope.find("a", cls="note-line-new-batch")
-                self.assertIsNotNone(link)
-                self.assertIn("hidden", link.attrs)
+            link = scope.find("a", cls="note-line-new-batch")
+            self.assertIsNotNone(link, scope.tag)
+            wrapper = link.parent
+            self.assertIn("lab-action-new", wrapper.classes, scope.tag)
+            self.assertIn("hidden", wrapper.attrs, scope.tag)
+            label = wrapper.find("span", cls="lab-action-or")
+            self.assertIsNotNone(label, scope.tag)
+            self.assertEqual(label.text(), "oder", scope.tag)
 
     def test_selected_row_links_to_the_batch_form_with_its_return_url(
             self) -> None:
@@ -189,10 +193,9 @@ class NewBatchLinkTests(FormCase):
 
     def test_empty_row_and_template_hide_the_new_batch_link(self) -> None:
         for url in FORMS:
-            with self.subTest(url=url):
-                shown = self.client.get(url, **HTMX)
-                self.assertEqual(shown.status_code, 200)
-                self.assert_hidden_batch_links(page_form(page(shown)))
+            shown = self.client.get(url, **HTMX)
+            self.assertEqual(shown.status_code, 200)
+            self.assert_hidden_batch_links(page_form(page(shown)))
 
     def test_the_form_started_again_uses_its_query_free_action(
             self) -> None:

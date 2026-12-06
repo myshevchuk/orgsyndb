@@ -19,14 +19,14 @@ an amount.
 </div>
 {% elif form.number_warning %}<div class="lab-warning" role="alert"><p>{{ form.number_warning }}</p></div>
 <input type="hidden" name="confirm_number" value="{{ form.confirm_number_value }}">
-{% endif %}{% endpartialdef %}{% partialdef condition %}{% if field.field.show_when %} data-show-when-field="{{ field.field.show_when.0 }}" data-show-when-value="{{ field.field.show_when.1 }}"{% if field|hidden_by_mode:form %} hidden{% endif %}{% endif %}{% endpartialdef %}{% partialdef field %}{% unit_partner form field.name as partner %}{% if partner %}<div class="lab-field-group">
-<div class="lab-field{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>
+{% endif %}{% endpartialdef %}{% partialdef condition %}{% if field.field.show_when %} data-show-when-field="{{ field.field.show_when.0 }}" data-show-when-value="{{ field.field.show_when.1 }}"{% if field|hidden_by_mode:form %} hidden{% endif %}{% endif %}{% endpartialdef %}{% partialdef field_cell %}{% if partner %}<div class="lab-field-group">
+<div class="lab-field{% with w=field|field_width_class %}{% if w %} {{ w }}{% endif %}{% endwith %}{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>
 {% field_label field %}
 {% if form.has_vessel_unit and field.name == "amount" %}<div class="lab-input-unit">{{ field }}<span{% if form.mode_value == "transfer" %} class="lab-input-unit__unit"{% else %} hidden{% endif %} data-show-when-field="mode" data-show-when-value="transfer" data-vessel-unit-target="unit">{{ form.transfer_unit_label }}</span></div>{% else %}{{ field }}{% endif %}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
 </div>
-<div class="lab-field{% if partner.errors %} lab-field--error{% endif %}"{% with field=partner %}{% partial condition %}{% endwith %}>
+<div class="lab-field{% with w=partner|field_width_class %}{% if w %} {{ w }}{% endif %}{% endwith %}{% if partner.errors %} lab-field--error{% endif %}"{% with field=partner %}{% partial condition %}{% endwith %}>
 {% field_label partner %}
 {{ partner }}
 {% if partner.help_text %}<p class="lab-help" id="{{ partner.auto_id }}_helptext">{{ partner.help_text }}</p>{% endif %}
@@ -37,17 +37,39 @@ an amount.
 {{ field }}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
-</fieldset>{% else %}<div class="lab-field{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}{% if form.tracks_structure and field.name == "mw_override" %} data-structure-values-target="overrideRow"{% if field.field.disabled %} hidden{% endif %}{% endif %}>
+</fieldset>{% else %}<div class="lab-field{% with w=field|field_width_class %}{% if w %} {{ w }}{% endif %}{% endwith %}{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}{% if form.tracks_structure and field.name == "mw_override" %} data-structure-values-target="overrideRow"{% if field.field.disabled %} hidden{% endif %}{% endif %}>
 {% if field.widget_type == "checkbox" %}{{ field }} {% field_label field %}{% elif unit and field.name == "amount" %}{% field_label field %}
 <div class="lab-input-unit">{{ field }}<span class="lab-input-unit__unit">{{ unit }}</span></div>{% elif propose and field.name == "amount" %}{% field_label field %}
 <div class="lab-input-action">{{ field }}<button type="submit" name="propose" value="1" class="lab-button">{% translate "Propose amount" %}</button></div>{% elif field|is_suggested_number %}{% field_label field %}
 <div class="lab-input-action lab-suggested-number" data-controller="suggested-number"{% if field.field.suggested_source %} data-suggested-number-source-value="{{ field.field.suggested_source }}" data-suggested-number-clear-when-value="{{ field.field.suggested_clear_when }}"{% endif %}>{{ field }}<button type="button" class="lab-button" data-lab-action="suggested-number#unlock" data-suggested-number-target="button">{% translate "Change" context "suggested-number" %}</button></div>{% elif field.field.subdialog_url %}{% field_label field %}
-<div class="lab-input-action" data-controller="subdialog-select">{{ field }}<a class="lab-button" href="{{ field.field.subdialog_url }}" data-subdialog>{{ field.field.subdialog_label }}</a></div>{% else %}{% field_label field %}
+<div class="lab-input-action" data-controller="subdialog-select">{{ field }}<span class="lab-action-new"><span class="lab-action-or">{% translate "or" %}</span><a class="lab-button lab-button--new" href="{{ field.field.subdialog_url }}" data-subdialog>{{ field.field.subdialog_label }}</a></span></div>{% else %}{% field_label field %}
 {{ field }}{% endif %}
 {% if field.field.structure_help %}<p class="lab-help" data-structure-values-target="{{ field.name }}Help"{% if not field.field.disabled %} hidden{% endif %}>{{ field.field.structure_help }}</p>{% endif %}
 {% if field.help_text %}<p class="lab-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 {{ field.errors }}
-</div>{% endif %}{% endpartialdef %}{% partialdef foot %}<div class="lab-dialog-foot">
+</div>{% endif %}{% endpartialdef %}{% partialdef field %}{% unit_partner form field.name as partner %}{% partial field_cell %}{% endpartialdef %}{% partialdef items %}{% for item in items %}{% if item.kind == "row" %}<div class="lab-row">
+{% for cell in item.cells %}{% with field=cell.field partner=cell.partner %}{% partial field_cell %}{% endwith %}
+{% endfor %}</div>
+{% else %}{% with field=item.cell.field partner=item.cell.partner %}{% partial field_cell %}{% endwith %}
+{% endif %}{% endfor %}{% endpartialdef %}{% partialdef layout %}{% form_layout form as layout %}{% for field in layout.hidden %}{{ field }}{{ field.errors }}{% endfor %}{% for block in layout.blocks %}{% if block.kind == "mode" %}<div class="lab-section lab-section--mode{% if block.first %} lab-section--first{% endif %}" data-mode-field="{{ block.driver }}">
+<fieldset class="lab-mode-switch">
+<legend class="lab-section__title">{{ block.field.label }}</legend>
+<div class="lab-mode-tabs">
+{% for choice in block.field %}<label class="lab-mode-tab"><input type="radio" class="visually-hidden" name="{{ choice.data.name }}" value="{{ choice.data.value }}" id="{{ choice.id_for_label }}"{% if choice.data.selected %} checked{% endif %}><span>{{ choice.choice_label }}</span></label>
+{% endfor %}</div>
+{{ block.field.errors }}
+</fieldset>
+<div class="lab-mode-body">
+<div class="lab-mode-stack">
+{% for branch in block.branches %}<div class="lab-mode-branch" data-mode-branch="{{ branch.value }}"{% if not branch.active %} inert aria-hidden="true"{% endif %}>
+{% with items=branch.items %}{% partial items %}{% endwith %}</div>
+{% endfor %}</div>
+</div>
+</div>
+{% elif block.kind == "section" %}<div class="lab-section{% if block.first %} lab-section--first{% endif %}">
+{% if block.label %}<div class="lab-section__head"><h3 class="lab-section__title">{{ block.label }}</h3></div>
+{% endif %}{% with items=block.items %}{% partial items %}{% endwith %}</div>
+{% else %}{% with items=block.items %}{% partial items %}{% endwith %}{% endif %}{% endfor %}{% endpartialdef %}{% partialdef foot %}<div class="lab-dialog-foot">
 {% if form|has_required %}<p class="lab-required-note">* {% translate "Required field" %}</p>
 {% endif %}<p class="lab-buttons"><button type="submit" class="lab-button lab-button--primary">{{ submit }}</button>
 <a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>

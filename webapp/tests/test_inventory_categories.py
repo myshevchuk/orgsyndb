@@ -1408,6 +1408,10 @@ class VesselDialogTests(FormCase):
                     ("POST", self.client.post(
                         url, self.valid_posts()[name], **current(origin)))):
                 with self.subTest(form=name, method=method):
+                    if method == "POST":
+                        self.assertEqual(res.status_code, 401)
+                        self.assertNotIn("HX-Redirect", res.headers)
+                        continue
                     self.assertEqual(res.status_code, 204)
                     target = urlsplit(res["HX-Redirect"])
                     self.assertEqual(target.path, LOGIN)
