@@ -251,8 +251,22 @@ leaves this file then.
   closed task that made the batch grows by it (owner, 2026-12-06).
   Every booking should conserve mass: material enters only through a
   receipt or a task's yield and leaves only through a booking that
-  says where it went. Open: which bookings may still create material,
-  such as a correction or the import, and how they are marked.
+  says where it went.
+  Proposed approach (owner, 2026-12-06): double-entry bookkeeping. Each
+  booking is an entry of legs that sum to zero, per substance in one
+  base unit (moles and mass converted by molar mass). Accounts are the
+  vessels and the places outside the shelves: supplier (receipts), a
+  task's yield (made material, up to the recorded yield), a task's
+  consumption (starting materials), recipients (deliveries), disposal
+  (`Entsorgt`, `Restausbuchung`), correction (counting differences)
+  and an opening balance (the import). Balances are derived from the
+  legs, never stored; `Storno` is a reversing entry and the history is
+  append-only. A task converts one substance into another, like a
+  currency exchange, and filling bulk into counted items converts mass
+  into a count. Weighing differences need an account of their own.
+  Open: which bookings may still create material, such as a
+  correction or the import, who may post them, and how they are
+  marked.
 - **SMILES and duplicates from the structure.** Formula and molar mass
   follow a substance's molfile; its SMILES is still typed, and nothing
   warns of two substances with one structure (stack audit F8-2). Open:
