@@ -21,8 +21,8 @@ from seed data and no data is converted.
 
 Work starts by verifying the open checks and then auditing the stack.
 The behaviour fixes and the dialog change come next, together. Then come
-the code-audit cleanup and the move to htmx 4, and finally procedures
-in the database.
+the code-audit cleanup, browser tests and the move to htmx 4, and finally
+procedures in the database.
 
 - **Daily inventory work is complete.** Receipt, vessels, batches,
   delivery notes, consumption and planning are in place through
@@ -51,8 +51,9 @@ in the database.
   and widgets, dialogs, CSRF and CSP, history, RDKit, lists, the data
   model, deployment and tests. The changes that follow fix every
   critical and high finding.
-- **The front end runs on htmx 4.** The move from htmx 2 is done before
-  the first production release.
+- **The front end runs on htmx 4.** Playwright browser tests cover dialogs,
+  pickers and morph swaps before the move from htmx 2. The move is done
+  before the first production release.
 - **The November code audit is addressed in the web application.** The
   dead code and duplicate helpers it identified there are gone.
 - **Procedures in the database, before 1.0.** This is done before the
@@ -70,8 +71,6 @@ in the database.
   **Correcting numbers under `Wartung`.** Typos in article and delivery
   note numbers from the import are corrected there, with the delivery
   notes that show them.
-- **Browser tests.** Playwright browser tests cover dialogs, pickers
-  and morph swaps.
 - **Printing delivery notes.**
 - **A tutorial for the application.**
 - **Container labels.** Every vessel has a short label that is never
