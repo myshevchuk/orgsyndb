@@ -17,9 +17,9 @@ from tasks.models import TaskStep
 JOURNAL = "/lab/journal/"
 
 
-def notebook_url(notebook: Notebook, action: str = "") -> str:
-    """Return the path of NOTEBOOK's page, or of its form ACTION."""
-    return f"{JOURNAL}{notebook.code}/" + (f"{action}/" if action else "")
+def notebook_url(notebook: Notebook) -> str:
+    """Return the path of NOTEBOOK's page."""
+    return f"{JOURNAL}{notebook.code}/"
 
 
 def notebook_list(request: HttpRequest) -> HttpResponse:

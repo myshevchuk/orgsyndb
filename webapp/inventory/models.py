@@ -51,9 +51,6 @@ class Level(models.TextChoices):
 
 # The levels from the most urgent on.
 LEVEL_ORDER = {level: rank for rank, level in enumerate(Level)}
-# The levels the list's level filter takes, each with the more urgent
-# ones.
-URGENT = (Level.OUT, Level.CRITICAL, Level.LOW, Level.WATCH)
 
 
 class Status(models.TextChoices):
@@ -471,14 +468,6 @@ class Batch(models.Model):
     def article_number(self) -> str | None:
         """The article number of the batch's substance, or None."""
         return self.substance.article_number
-
-    @property
-    def origin(self) -> str:
-        """The source as the active language names it, followed by the
-        supplier when there is one, as ``gekauft · Sigma``."""
-        shown_source = str(Source(self.source).label)
-        return f"{shown_source} · {self.supplier.shown_label}" \
-            if self.supplier else shown_source
 
     @property
     def shown_yield(self) -> Decimal | None:

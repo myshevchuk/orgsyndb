@@ -785,11 +785,6 @@ fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-we
   cursor: pointer;
 }
 
-.lab-history { font-family: var(--font-ui); padding-left: var(--space-4); }
-.lab-history > li + li { margin-top: var(--space-2); }
-.lab-history ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
-.lab-history__time { color: var(--muted); }
-
 /* Chemical class and record classification badge, and the substance
    page's route tree as nested lists connected by branch lines. */
 .badge--class { background: var(--bg); color: var(--muted); border-color: var(--border); }

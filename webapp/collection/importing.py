@@ -61,14 +61,16 @@ def signature(substrates: Iterable[str], products: Iterable[str]) -> str:
 
 
 def _text(table: dict[str, Any], key: str, where: str,
-          limit: int | None = None, empty: bool = False) -> str:
-    """Return the string under KEY of TABLE, the part of the manifest
-    WHERE names; raise Malformed when it is missing, not a string, empty
-    unless EMPTY allows it, or longer than LIMIT."""
+          limit: int | None = None) -> str:
+    """Return the nonempty string under KEY in TABLE.
+
+    WHERE identifies the part of the manifest. Raise Malformed when KEY
+    has no nonempty string or its string exceeds LIMIT, if given.
+    """
     value = table.get(key)
     if not isinstance(value, str):
         raise Malformed(f"{where}{key}: not a string")
-    if not value and not empty:
+    if not value:
         raise Malformed(f"{where}{key}: empty")
     if limit is not None and len(value) > limit:
         raise Malformed(f"{where}{key}: longer than {limit} characters")
@@ -545,18 +547,18 @@ def _apply_entries(row: Procedure, entries: list[dict[str, Any]],
     return changed, found
 
 
-def _release_journal_entries(manifest: dict[str, Any], record: Import,
-                             held: dict[str, Procedure],
+def _release_journal_entries(record: Import, held: dict[str, Procedure],
                              named: dict[str, JournalEntry | None]
                              ) -> None:
-    """Free the journal entries the read MANIFEST, accepted as the
-    import RECORD, passes on: withdraw the procedures of HELD, the rows
-    by ID, that MANIFEST lacks, each keeping its entry, and clear the
-    entry of each procedure of MANIFEST whose entry differs from the
-    one NAMED gives it by ID. Afterwards no procedure that is not
-    withdrawn names an entry that NAMED gives another one. A cleared
-    entry is cleared in the database alone: the row of HELD still holds
-    it, so that applying the manifest sees the change."""
+    """Free journal entries reassigned by the accepted import RECORD.
+
+    HELD maps existing procedure IDs to their rows. NAMED maps the
+    imported procedure IDs to their journal entries or None. Procedures
+    absent from NAMED are withdrawn and keep their entries. Procedures
+    with a different entry in NAMED have their entries cleared in the
+    database. The corresponding rows in HELD retain their original
+    entries for comparison.
+    """
     for key, row in held.items():
         if key not in named and not row.withdrawn:
             row.withdrawn = True
@@ -591,7 +593,7 @@ def _apply_procedures(manifest: dict[str, Any], record: Import,
     named = {procedure["id"]: None if procedure["notebook"] is None
              else entry_for(procedure["notebook"])
              for procedure in manifest["procedures"]}
-    _release_journal_entries(manifest, record, held, named)
+    _release_journal_entries(record, held, named)
     entries: dict[str, list[ScopeEntry]] = {}
     for procedure in manifest["procedures"]:
         values = {"source": procedure["source"],

@@ -584,7 +584,6 @@ class _Placement:
     boxes: dict[str, Box]
     where: dict[str, tuple[int, int]]
     stacks: dict[int, list[str]]
-    tops: tuple[float, ...]
     bottoms: tuple[float, ...]
     columns: int
     width: int
@@ -629,7 +628,7 @@ def _place(tables: Sequence[Table], grid: Grid, gaps: dict[int, int],
     boxes: dict[str, Box] = {}
     where: dict[str, tuple[int, int]] = {}
     stacks: dict[int, list[str]] = {}
-    tops, bottoms = [], []
+    bottoms = []
     top = TOP
     for band_index, band in enumerate(grid):
         bottom = top
@@ -647,13 +646,12 @@ def _place(tables: Sequence[Table], grid: Grid, gaps: dict[int, int],
                 stacks.setdefault(column_index, []).append(name)
                 y = box.bottom + SLOT_GAP
                 bottom = max(bottom, box.bottom)
-        tops.append(top)
         bottoms.append(bottom)
         top = bottom + BAND_GAP + corridors.get(band_index, 0)
     missing = sorted(set(by_name) - set(boxes))
     if missing:
         raise LayoutError(f"the grid misses {', '.join(missing)}")
-    return _Placement(boxes, where, stacks, tuple(tops), tuple(bottoms),
+    return _Placement(boxes, where, stacks, tuple(bottoms),
                       count, width, dict(gaps), dict(corridors))
 
 

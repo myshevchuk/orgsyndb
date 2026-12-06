@@ -327,11 +327,6 @@ class TaskStep(models.Model):
             return shown
         return f"{shown} · {self.entry.procedure.key}"
 
-    @property
-    def open(self) -> bool:
-        """Whether the step's task is planned or running."""
-        return self.task.state in (State.PLANNED, State.RUNNING)
-
     def products(self) -> list[Any]:
         """Return the substances the step makes: its entry's products in
         their order, or, for a step without an entry, its task's

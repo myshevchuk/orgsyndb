@@ -89,7 +89,7 @@ class AccessTokenAdmin(admin.ModelAdmin):
     fields = ("user", "name", "created_at", "last_used_at")
     readonly_fields = fields
 
-    def has_add_permission(self, request: Any, obj: Any = None) -> bool:
+    def has_add_permission(self, request: Any) -> bool:
         return False
 
     def has_change_permission(self, request: Any, obj: Any = None

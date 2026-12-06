@@ -27,7 +27,7 @@ from inventory.figures import to_base
 from inventory.models import (FACTOR, Article, ArticleCategory, Batch,
                               BatchStock, DeliveryNote, Item, Movement,
                               Recipient, Source, StoragePlace, Supplier, Unit,
-                              Vessel)
+                              Vessel, not_in_future)
 from inventory.numbering import format_example, matches_number_format
 from inventory.summaries import natural
 from journal.entries import entry_for, named
@@ -86,12 +86,6 @@ def place_field(label: Any, *, help_text: Any = "") -> TermChoiceField:
     return TermChoiceField(
         queryset=StoragePlace.objects.all(), required=False, empty_label="–",
         label=label, help_text=help_text)
-
-
-def not_in_future(day: Any) -> None:
-    """Refuse a DAY after today."""
-    if day and day > timezone.localdate():
-        raise forms.ValidationError(_("The date may not lie in the future."))
 
 
 def _validate_number_format(number: str, setting: str) -> None:
@@ -338,7 +332,9 @@ class MetadataForm(forms.ModelForm):
         the form's fields of it and no other."""
         record = super().save(commit=False)
         if commit:
-            record.save(update_fields=self._meta.fields)
+            record.save(update_fields=[
+                field for field in self._meta.fields if field in self.fields
+            ])
         return record
 
 
@@ -1438,14 +1434,6 @@ class VesselEditForm(MetadataForm):
             del self.fields["opened_on"]
         else:
             self.fields["opened_on"].validators.append(not_in_future)
-
-    def save(self, commit: bool = True) -> Any:
-        """Return the vessel with the form's values; with COMMIT, save
-        the fields the form offers and no other."""
-        vessel = forms.ModelForm.save(self, commit=False)
-        if commit:
-            vessel.save(update_fields=list(self.fields))
-        return vessel
 
 
 class VesselCorrectionForm(forms.Form):

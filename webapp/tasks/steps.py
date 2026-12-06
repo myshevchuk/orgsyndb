@@ -139,17 +139,15 @@ class StepChange:
                 "The steps total may not be below the %(done)s steps "
                 "done.") % {"done": done_before}
         count = len(self.planned())
-        removed = self.stored[count:]
-        if not errors:
-            field = "sequence" if self.changes_sequence else (
-                "start_step" if self.replaces else "steps_total")
+        if not errors and not self.replaces:
+            removed = self.stored[count:]
             if any(step.batches.exists() or step.vessel_movements.exists()
                    for step in removed):
-                errors[field] = _(
+                errors["steps_total"] = _(
                     "A step that made a batch or took a withdrawal cannot "
                     "be removed.")
             elif any(step.journal_entry_id is not None for step in removed):
-                errors[field] = _(
+                errors["steps_total"] = _(
                     "A step that names a lab notebook entry cannot be "
                     "removed.")
         if self.done > count:

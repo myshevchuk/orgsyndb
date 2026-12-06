@@ -159,11 +159,6 @@ class ArticleForecast:
                     if entry.rhythm.last), default=None)
 
     @property
-    def demand_count(self) -> int:
-        """The number of its items with demand."""
-        return sum(entry.model is not None for entry in self.items)
-
-    @property
     def lacking_items(self) -> list[tuple[Item, int]]:
         """The items of LACKING with the containers each lacks, in the
         item list's order."""
@@ -178,12 +173,12 @@ class ArticleForecast:
 
 @dataclass(frozen=True)
 class TaskLine:
-    """A planned or running task of an article: when it is expected to
-    end, today plus its REMAINING days, and whether it is LATE, its
-    slack being below zero."""
+    """A planned or running task of an article with its expected end date.
+
+    The task is LATE when its slack is below zero.
+    """
 
     task: Task
-    remaining: int
     end: date
     late: bool
 
@@ -588,7 +583,7 @@ class Plan:
             remaining = self.remaining(task, found)
             slack = self.task_slack(task)
             lines.append(TaskLine(
-                task=task, remaining=remaining,
+                task=task,
                 end=self.today + timedelta(days=remaining),
                 late=slack is not None and slack < 0))
         return lines

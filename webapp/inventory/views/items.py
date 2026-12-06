@@ -781,7 +781,7 @@ def fill_context(item: Item, preview_lines: list[PreviewLine]
     """Return the context of the filling form of ITEM with its booking
     PREVIEW_LINES, or a callable the template calls for them."""
     return {"title": _("Fill"), "context_line": str(item),
-            "cancel": item_url(item), "item": item, "propose": True,
+            "cancel": item_url(item), "propose": True,
             "preview_template": PREVIEW_TEMPLATE,
             "preview_lines": preview_lines}
 

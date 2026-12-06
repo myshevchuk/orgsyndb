@@ -71,10 +71,9 @@ VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
 }
 
 
-def substance_url(substance: Substance, action: str = "") -> str:
-    """Return the path of SUBSTANCE's page, or of its form ACTION."""
-    return f"{REGISTRY}substances/{substance.key}/" + (
-        f"{action}/" if action else "")
+def substance_url(substance: Substance) -> str:
+    """Return the path of SUBSTANCE's page."""
+    return f"{REGISTRY}substances/{substance.key}/"
 
 
 def searched(substance: Substance) -> str:
@@ -471,7 +470,7 @@ def term_edit(request: HttpRequest, vocabulary: str, key: str
               ) -> HttpResponse:
     """Change the term KEY of VOCABULARY, its key excepted; answer 404
     for an unknown vocabulary or key."""
-    model, heading = vocabulary_of(vocabulary)
+    model = vocabulary_of(vocabulary)[0]
     term = get_object_or_404(model, key=key)
     page = f"{REGISTRY}{vocabulary}/"
     return record_form(

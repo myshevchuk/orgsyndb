@@ -431,11 +431,11 @@ class _Synthesis:
     """A task of a substance, its days counted from the opening.
 
     A synthesis follows the sequence SEQUENCE, by its key, or none when
-    it is empty, from its step START_STEP on; STEPS names the procedures
-    of its steps, in order, and
-    STEPS_DONE the days on which a number of them is done; its steps
-    make the STEP_BATCHES, and the JOURNAL entries are named by its steps,
-    each a day, a step's position and an entry ``<code>/<number>``. A
+    it is empty, from its step START_STEP on. STEP_COUNT gives the
+    number of steps from there, and STEPS_DONE gives the days on which
+    a number of them is done. The steps make the STEP_BATCHES and name
+    the JOURNAL entries, each given by day, step position and entry
+    ``<code>/<number>``. A
     synthesis that ends has a step to end with, a plain one when it
     follows no sequence, and records its product batch from its last
     step on the day RECORDED, the day it ends by default: its yield
@@ -458,7 +458,7 @@ class _Synthesis:
     failed: int | None = None
     sequence: str = ""
     start_step: int = 1
-    steps: tuple[str, ...] = ()
+    step_count: int = 0
     steps_done: tuple[tuple[int, int], ...] = ()
     step_batches: tuple[_StepBatch, ...] = ()
     journal: tuple[tuple[int, int, str], ...] = ()
@@ -494,8 +494,6 @@ class _Article:
         return self.number if self.numbered else None
 
 
-SEQ_1 = ("OSDB-0001", "OSDB-0002")
-SEQ_2 = ("OSDB-0004", "OSDB-0009")
 FRIDGE = "fridge-2-shelf-1"
 DESICCATOR = "desiccator-1"
 
@@ -568,16 +566,16 @@ ARTICLES = (
                set_aside=200)),
         (_Synthesis("klehmann", 35, "jkoch", started=40,
                     ended=66, report=70, qc=74, sequence="SEQ-0001",
-                    steps=SEQ_1, steps_done=((52, 1),),
+                    step_count=2, steps_done=((52, 1),),
                     fills=(67, 120, 180), location=DESICCATOR),
          _Synthesis("klehmann", 225, "jkoch", started=230,
                     ended=261, report=266, qc=270, sequence="SEQ-0001",
-                    steps=SEQ_1, steps_done=((245, 1),),
+                    step_count=2, steps_done=((245, 1),),
                     step_batches=(_StepBatch("salicylic-acid", "g", "5", 1,
                                         245, stored=True),),
                     fills=(262, 310, 350), location=DESICCATOR),
          _Synthesis("aschmidt", 380, "aschmidt",
-                    sequence="SEQ-0001", start_step=2, steps=SEQ_1[1:],
+                    sequence="SEQ-0001", start_step=2, step_count=1,
                     note=("Ölbad vorher prüfen.",
                           "Check the oil bath first.")))),
     _Article(
@@ -625,10 +623,10 @@ ARTICLES = (
          _Size("50", "umol", final=5, gap=35, sizes=(1, 1, 2), phase=15)),
         (_Synthesis("klehmann", 75, "jkoch", started=80,
                     ended=110, report=115, qc=121, sequence="SEQ-0002",
-                    steps=SEQ_2, steps_done=((95, 1),),
+                    step_count=2, steps_done=((95, 1),),
                     fills=(111, 200, 300), rest="150"),
          _Synthesis("klehmann", 380, "jkoch", started=388,
-                    sequence="SEQ-0002", steps=SEQ_2,
+                    sequence="SEQ-0002", step_count=2,
                     steps_done=((396, 1),), journal=((396, 1, "CE-3/2"),),
                     step_batches=(_StepBatch("4-acetylbiphenyl", "g", "3", 1,
                                         396, ((398, 2, "2"),),
@@ -676,8 +674,7 @@ ARTICLES += (
          _Size("1", "g", final=2, rate=1, filled=False)),
         (_Synthesis("jkoch", 370, "jkoch", started=375,
                     sequence="SEQ-0004",
-                    steps=("OSDB-0010", "OSDB-0011", "OSDB-0013",
-                           "OSDB-0014"),
+                    step_count=4,
                     steps_done=((384, 1), (392, 2)),
                     journal=((384, 1, "CE-3/40"),
                              (392, 2, "CE-3/41")),
@@ -1237,7 +1234,7 @@ def _initials(user: str) -> str:
 def _last(synthesis: _Synthesis) -> int:
     """The position of the last step of SYNTHESIS, a task with one
     plain step when it follows no sequence."""
-    return len(synthesis.steps) or 1
+    return synthesis.step_count or 1
 
 
 def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
@@ -1711,8 +1708,8 @@ def _task(line: _Timeline, key: str, substance: str,
     journal entries its steps name, each after the day's other changes
     of the task; an end comes after the day's batches. A task that ends
     without a sequence has one plain step."""
-    total = len(synthesis.steps) or (1 if synthesis.ended is not None
-                                     else None)
+    total = synthesis.step_count or (1 if synthesis.ended is not None
+                                    else None)
     fields: dict[str, Any] = {
         "substance": substance, "assignee": synthesis.assignee,
         "priority": synthesis.priority, "note": line.text(synthesis.note),
