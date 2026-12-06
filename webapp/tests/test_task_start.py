@@ -635,45 +635,59 @@ class AdminClosingTests(AdminBase):
 
         from django.utils import timezone
 
-        from . import make_batch, substance_for
-        task = self.running()
-        intermediate = make_batch(
-            self.kl, substance=substance_for("4-acetylbiphenyl"),
-            task_step=task.steps.get(position=1))
-        flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
-                            flask=True)
-        done = self.post(task, ended="2025-03-04", failed="on")
-        self.assertEqual(done.status_code, 302)
-        task.refresh_from_db()
-        self.assertEqual((task.state, task.ended),
-                         ("failed", date(2025, 3, 4)))
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        latest = self.newest(flask)
-        self.assertEqual((latest.kind, latest.amount, latest.date),
-                         ("remainder", Decimal("300"),
-                          timezone.localdate()))
+        from inventory.bookings import transfer
 
-    def test_ending_with_a_product_batch_writes_the_flask_off(self) -> None:
+        from . import make_place
         from .task_support import make_product_batch
         task = self.running()
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
+        done = self.post(task, ended="2025-03-04")
+        self.assertEqual(done.status_code, 302)
+        task.refresh_from_db()
+        self.assertEqual((task.state, task.ended),
+                         ("ended", date(2025, 3, 4)))
+        flask.refresh_from_db()
+        self.assertEqual(flask.amount, 0)
+        latest = self.newest(flask)
+        self.assertEqual((latest.kind, latest.amount, latest.date),
+                         ("remainder", Decimal("50"),
+                          timezone.localdate()))
+
+    def test_ending_with_a_product_batch_writes_the_flask_off(self) -> None:
+        from decimal import Decimal
+
+        from inventory.bookings import transfer
+
+        from . import make_place
+        from .task_support import make_product_batch
+        task = self.running()
+        flask = make_product_batch(task, "2", "g", flask=True
+                                   ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         done = self.post(task, ended="2025-03-04")
         self.assertEqual(done.status_code, 302)
         flask.refresh_from_db()
         self.assertEqual(flask.amount, 0)
         self.assertEqual(self.newest(flask).kind, "remainder")
 
-    def test_cancelling_writes_the_flasks_off(self) -> None:
+    def test_cancelling_with_a_rest_is_refused_in_the_admin(self) -> None:
+        from decimal import Decimal
+
         from .task_support import make_product_batch
         task = self.running()
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
         done = self.post(task, cancelled="on")
-        self.assertEqual(done.status_code, 302)
+        self.assertEqual(done.status_code, 200)
+        self.assertTrue(done.context["adminform"].form.errors)
+        task.refresh_from_db()
+        self.assertEqual(task.state, "running")
         flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
+        self.assertEqual(flask.amount, Decimal("2000"))
 
     def test_an_end_without_a_product_batch_is_an_error_at_the_end(
             self) -> None:

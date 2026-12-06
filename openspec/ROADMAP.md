@@ -28,10 +28,10 @@ procedures in the database.
   delivery notes, consumption and planning are in place through
   `stepwise-delivery-notes` (2026-12-05). **Goods receipt is bought only.**
   **Flasks at the end of a task.** A flask that holds more than a
-  small share of its yield blocks ending the task; the rest up to that
+  small share of its opening amount blocks ending the task; the rest up to that
   share is written off, the share a lab setting (5 %). Failing or
-  cancelling a task discards what its flasks hold after a
-  confirmation, booked as `Verwerfen`, which also empties a flask
+  cancelling a task disposes of what its flasks hold after a
+  confirmation, booked as `Entsorgt`, which also empties a flask
   before the end.
   **A new item's level in the delivery preview.**
   When an item's level is `never delivered`, the delivery dialog previews

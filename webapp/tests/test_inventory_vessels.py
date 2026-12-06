@@ -9,7 +9,7 @@ from django.utils import translation
 
 from inventory.bookings import (correct_vessel, fill, open_vessel,
                                 record_batch, reverse, reverse_withdrawal,
-                                transfer, withdraw, write_off_flasks)
+                                transfer, withdraw)
 from inventory.figures import convert
 from inventory.models import (Batch, Movement, Vessel, VesselKind,
                               VesselMovement)
@@ -213,7 +213,7 @@ class MovementKindTests(SimpleTestCase):
                 "transfer_out": "Umfüllung (Abgang)",
                 "transfer_in": "Umfüllung (Zugang)",
                 "correction": "Korrektur", "remainder": "Restausbuchung",
-                "reversal": "Storno"}
+                "disposal": "Entsorgt", "reversal": "Storno"}
         self.assertEqual({value for value, _ in
                           VesselMovement.Kind.choices}, set(want))
         with translation.override("de"):
@@ -226,7 +226,7 @@ class MovementKindTests(SimpleTestCase):
                 "withdrawal": "Withdrawal", "transfer_out": "Transfer out",
                 "transfer_in": "Transfer in", "correction": "Correction",
                 "remainder": "Remainder written off",
-                "reversal": "Reversal"}
+                "disposal": "Disposed", "reversal": "Reversal"}
         with translation.override("en"):
             self.assertEqual(
                 {value: str(label) for value, label in
@@ -414,13 +414,23 @@ class ClosedFlaskCase(InventoryCase):
                                  quantity=0)
 
     def close(self, how: str = "ended") -> None:
-        """Close the task the way ``how`` says, and write off its
-        flasks."""
+        """Close the task the way ``how`` says, and close its flasks."""
+        from inventory.bookings import close_flasks, confirmation, flask_rests
+        if how == "ended":
+            left = fresh(self.flask).amount
+            if left > Decimal("100"):
+                transfer(
+                    self.kl, fresh(self.flask),
+                    amount=(left - Decimal("50")) / Decimal("1000"),
+                    location=make_place("close-shelf"))
         fields = {"ended": {"ended": past(1)},
                   "failed": {"ended": past(1), "failed": True},
                   "cancelled": {"cancelled": True}}[how]
         Task.objects.filter(pk=self.task.pk).update(**fields)
-        write_off_flasks(self.kl, Task.objects.get(pk=self.task.pk))
+        task = Task.objects.get(pk=self.task.pk)
+        confirmed = (None if how == "ended"
+                     else confirmation(task, how, flask_rests(task)))
+        close_flasks(self.kl, task, how, confirmed)
 
 
 class ClosedFlaskTests(ClosedFlaskCase):
@@ -483,10 +493,19 @@ class ClosedFlaskTests(ClosedFlaskCase):
 
 
 class WriteOffTests(ClosedFlaskCase):
-    """The service ``write_off_flasks`` (Vessels: `remainder`)."""
+    """The service ``close_flasks`` (Vessels: `remainder`, `disposal`)."""
 
-    def test_the_flask_is_written_off_whole(self) -> None:
-        booked = write_off_flasks(self.kl, self.task)
+    def test_a_large_rest_is_refused_on_ending(self) -> None:
+        from inventory.bookings import FlaskRestRefused, close_flasks
+        with self.assertRaises(FlaskRestRefused):
+            close_flasks(self.kl, self.task, "ended", None)
+        self.assertEqual(fresh(self.flask).amount, Decimal("2000"))
+
+    def test_a_small_rest_is_written_off_on_ending(self) -> None:
+        from inventory.bookings import close_flasks
+        correct_vessel(self.kl, self.flask, amount=Decimal("0.1"),
+                       note="Rest")
+        booked = close_flasks(self.kl, self.task, "ended", None)
         self.assertEqual(len(booked), 1)
         self.assertEqual(fresh(self.flask).amount, 0)
         remainder = newest(self.flask)
@@ -494,60 +513,78 @@ class WriteOffTests(ClosedFlaskCase):
         self.assertEqual(
             (remainder.kind, remainder.amount, remainder.amount_after,
              remainder.user, remainder.date),
-            ("remainder", Decimal("2000"), Decimal("0"), self.kl, TODAY))
+            ("remainder", Decimal("100"), Decimal("0"), self.kl, TODAY))
 
     def test_it_also_writes_off_what_is_left_after_a_transfer(self) -> None:
-        """Scenario: Ending writes off the flask (the service)."""
-        transfer(self.kl, self.flask, amount=Decimal("1.5"),
+        """Scenario: Ending writes off a small rest (the service)."""
+        from inventory.bookings import close_flasks
+        transfer(self.kl, self.flask, amount=Decimal("1.95"),
                  location=make_place("fridge-2"))
         stored = self.batch.vessels.get(flask=False)
-        write_off_flasks(self.kl, self.task)
+        close_flasks(self.kl, self.task, "ended", None)
         self.assertEqual(fresh(self.flask).amount, 0)
         self.assertEqual(
             (newest(self.flask).kind, newest(self.flask).amount),
-            ("remainder", Decimal("500")))
-        self.assertEqual(fresh(stored).amount, Decimal("1500"))
+            ("remainder", Decimal("50")))
+        self.assertEqual(fresh(stored).amount, Decimal("1950"))
 
     def test_a_flask_without_an_amount_books_nothing(self) -> None:
+        from inventory.bookings import close_flasks
         correct_vessel(self.kl, self.flask, amount=Decimal("0"), note="leer")
         count = self.flask.movements.count()
-        self.assertEqual(write_off_flasks(self.kl, self.task), [])
+        self.assertEqual(close_flasks(self.kl, self.task, "ended", None), [])
         self.assertEqual(self.flask.movements.count(), count)
 
     def test_stored_vessels_and_other_tasks_flasks_are_left(self) -> None:
+        from inventory.bookings import close_flasks
+        transfer(self.kl, self.flask, amount=Decimal("1.95"),
+                 location=make_place("close-shelf"))
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
                              location="shelf")
         other = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         other_flask = make_product_batch(other, "3", "g",
                                          flask=True).vessels.get()
-        write_off_flasks(self.kl, self.task)
+        close_flasks(self.kl, self.task, "ended", None)
         self.assertEqual(fresh(stored).amount, Decimal("1000"))
         self.assertEqual(fresh(other_flask).amount, Decimal("3000"))
 
     def test_a_batch_recorded_without_a_step_has_no_flask_to_write_off(
             self) -> None:
+        from inventory.bookings import close_flasks
+        transfer(self.kl, self.flask, amount=Decimal("1.95"),
+                 location=make_place("close-shelf"))
         plain = make_batch(self.kl, "CH-0012", number="OLD1")
         vessel = make_vessel(self.kl, plain, location="shelf")
-        write_off_flasks(self.kl, self.task)
+        close_flasks(self.kl, self.task, "ended", None)
         self.assertEqual(fresh(vessel).amount, Decimal("50"))
 
     def test_each_flask_of_the_tasks_batches_is_written_off(self) -> None:
+        from inventory.bookings import close_flasks
         both = make_task(self.kl, "CH-0012", steps=2, started=past(1))
         first = make_product_batch(both, "1", "g", flask=True,
                                    number="K-A")
+        first_flask = first.vessels.get()
+        transfer(self.kl, first_flask, amount=Decimal("0.95"),
+                 location=make_place("close-shelf"))
         second = make_batch(
             self.kl, "acetophenone", number="K-B",
             task_step=both.steps.get(position=1))
         other_flask = make_vessel(self.kl, second, unit="mg", amount="300",
                                   flask=True)
-        booked = write_off_flasks(self.kl, both)
+        correct_vessel(self.kl, other_flask, amount=Decimal("15"),
+                       note="Rest")
+        booked = close_flasks(self.kl, both, "ended", None)
         self.assertEqual(len(booked), 2)
-        self.assertEqual(fresh(first.vessels.get()).amount, 0)
+        self.assertEqual(fresh(first_flask).amount, 0)
         self.assertEqual(fresh(other_flask).amount, 0)
 
     def test_it_runs_on_a_task_that_is_already_closed(self) -> None:
+        from inventory.bookings import close_flasks
+        transfer(self.kl, self.flask, amount=Decimal("1.95"),
+                 location=make_place("close-shelf"))
         Task.objects.filter(pk=self.task.pk).update(ended=past(1))
-        write_off_flasks(self.kl, Task.objects.get(pk=self.task.pk))
+        close_flasks(self.kl, Task.objects.get(pk=self.task.pk), "ended",
+                     None)
         self.assertEqual(fresh(self.flask).amount, 0)
 
 

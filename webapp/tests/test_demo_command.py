@@ -157,8 +157,7 @@ class ReplaceTests(TestCase):
         from decimal import Decimal
 
         from collection.models import Import, Procedure, Sequence
-        from inventory.bookings import create_item, transfer, \
-            write_off_flasks
+        from inventory.bookings import close_flasks, create_item, transfer
         from inventory.models import (Article, Batch, BatchStock, Item, Vessel,
                                       VesselMovement)
         from journal.models import Entry, Notebook
@@ -196,8 +195,8 @@ class ReplaceTests(TestCase):
         task = make_task(kl, "CH-0012", steps=1, started=past(1))
         product = make_product_batch(task, "2", "g", flask=True)
         flask = product.vessels.get()
-        transfer(kl, flask, amount=Decimal("1.5"), location=shelf)
-        write_off_flasks(kl, task)
+        transfer(kl, flask, amount=Decimal("1.95"), location=shelf)
+        close_flasks(kl, task, "ended", None)
         self.assertEqual(VesselMovement.objects.filter(
             vessel__batch=product).count(), 4)
         # A later import, issued IDs and access tokens.

@@ -12,29 +12,32 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
+from django.forms import Form
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, pgettext_lazy
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import (require_GET, require_POST,
+                                          require_http_methods)
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from collection.models import EntrySubstance
-from inventory.bookings import write_off_flasks
+from inventory.bookings import (FlaskRestRefused, Rest, close_flasks,
+                                confirmation, flask_rests)
 from inventory.figures import stock_of
 from inventory.models import Batch, Vessel, VesselMovement, shown
 from journal.entries import entry_for
 from orgsyndb_web import lock
-from orgsyndb_web.dialogs import form_view, render_form, saved
+from orgsyndb_web.dialogs import FORM_TEMPLATE, form_view, render_form, saved
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
                                 split_major)
 from planning.plan import Plan, TaskPriority
 from planning.views import synthesis
-from tasks.closing import amounts
+from tasks.closing import amounts, disposal_warning
 from tasks.forms import TaskEditForm, TaskForm
 from tasks.history import history_entries
 from tasks.models import Priority, State, Task, TaskStep
@@ -455,17 +458,21 @@ def task_page(request: HttpRequest, number: str) -> HttpResponse:
     recording = request.user.is_authenticated and task.state in (
         State.PLANNED, State.RUNNING)
     offered = _offered_by_step(steps) if recording else {}
+    shown_steps = [shown_step(step, recording, offered.get(step.pk))
+                   for step in steps]
+    actions = ([(name, action.label) for name, action in ACTIONS.items()
+                if action.applies(task)] if request.user.is_authenticated
+               else [])
     return render(request, "tasks/page.html", {
         "task": task,
-        "steps": [shown_step(step, recording, offered.get(step.pk))
-                  for step in steps],
+        "steps": shown_steps,
         "recording": recording,
         "sequence_known": task.sequence is not None
         and not task.sequence.withdrawn,
-        "actions": [(name, action.label)
-                    for name, action in ACTIONS.items()
-                    if action.applies(task)]
-        if request.user.is_authenticated else [],
+        "actions": actions,
+        "confirm_failure": any(name == "fail" for name, _ in actions)
+        and any(batch.flask is not None for step in shown_steps
+                for batch in step.batches),
         "history": history_entries(task),
         "shown": plan.task_priority(task),
         "articles": plan.articles_of(task),
@@ -490,6 +497,7 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
                "context_line": "" if created else task.number,
                "cancel": TASKS_URL if created
                else reverse("task", kwargs={"number": task.number})}
+    template = FORM_TEMPLATE
     if request.method == "POST":
         with transaction.atomic():
             lock.hold()
@@ -500,7 +508,15 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
             stored = None
             if form.is_valid():
                 changed = set(form.changed_data) - {"show_all"}
-                stored = form.save() if created or changed else task
+                try:
+                    stored = form.save() if created or changed else task
+                except FlaskRestRefused as refused:
+                    if task.state == State.ENDED:
+                        form.add_error("ended", refused)
+                    else:
+                        context.update(_flask_warning(
+                            task, task.state, refused.rests))
+                        template = "tasks/closing_form.html"
         if stored is not None:
             return saved(request, _("Task %(number)s saved.")
                          % {"number": stored.number},
@@ -508,7 +524,7 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
                          stored, created=created)
     else:
         form = form_class(instance=task, initial=initial, user=request.user)
-    return render_form(request, form, context)
+    return render_form(request, form, context, template)
 
 
 @form_view
@@ -569,15 +585,14 @@ class Action:
     change and saves the steps it marks done, the REFUSAL shown when it
     does not apply, and the FIELDS of the task the change sets, the
     only ones it saves; a change that sets none saves no task record.
-    CLOSES tells whether the change closes the task, so that the flasks
-    of its batches are written off in the same transaction."""
+    CLOSURE gives the resulting state when the action closes the task."""
 
     label: Any
     applies: Callable[[Task], bool]
     change: Callable[[Task], str]
     refusal: Any
     fields: tuple[str, ...]
-    closes: bool = False
+    closure: State | None = None
 
 
 ACTIONS = {
@@ -595,13 +610,13 @@ ACTIONS = {
         lambda t: t.state == State.RUNNING and t.has_product_batch, _end,
         gettext_lazy("Only a running task with a product batch, a batch "
                      "of its substance made by one of its steps, can be "
-                     "ended."), ("ended",), closes=True),
+                     "ended."), ("ended",), closure=State.ENDED),
     "fail": Action(
         gettext_lazy("Failed"),
         lambda t: t.state == State.RUNNING and not t.has_product_batch,
         _fail,
         gettext_lazy("Only a running task without a product batch can "
-                     "fail."), ("failed", "ended"), closes=True),
+                     "fail."), ("failed", "ended"), closure=State.FAILED),
     "report": Action(
         gettext_lazy("Report done"),
         lambda t: t.state == State.ENDED and not t.report, _report,
@@ -615,6 +630,28 @@ ACTIONS = {
 }
 
 
+def _apply_action(user: Any, task: Task, action: Action,
+                  confirmed: str | None = None) -> str:
+    """Apply ACTION to the locked TASK and return its success message.
+
+    Raise FlaskRestRefused, changing nothing, when the closure ACTION
+    makes is refused for the rests of the task's flasks (CONFIRMED being
+    the posted ``confirm_flasks``)."""
+    movements = (close_flasks(user, task, action.closure, confirmed)
+                 if action.closure is not None else [])
+    text = action.change(task)
+    if action.fields:
+        task.save(update_fields=action.fields)
+    done, total = task.step_counts
+    text = text % {"number": task.number, "done": done, "total": total}
+    if movements:
+        message = (_("Written off: %(amounts)s.")
+                   if action.closure == State.ENDED
+                   else _("Disposed: %(amounts)s."))
+        text += " " + message % {"amounts": amounts(movements)}
+    return text
+
+
 @login_required
 @require_POST
 def task_action(request: HttpRequest, number: str, action: str
@@ -625,35 +662,76 @@ def task_action(request: HttpRequest, number: str, action: str
     The task is read, checked and saved in one transaction, locked on
     PostgreSQL, and only the fields the action sets are written, so
     actions on one task at once neither act on a stale state nor undo
-    each other. An action that closes the task, ``end`` and ``fail``,
-    writes off what its flasks hold in that transaction, and its message
-    names the amounts. An action that does not apply to the task's state
-    changes nothing and leaves an error message. Answer 404 for an
-    unknown task or action, and 405 for a request other than POST.
+    each other. An end can write off small flask rests. A refusal of
+    the action or closure changes nothing and leaves an error message.
+    Answer 404 for an unknown task or action, and 405 for other methods.
     """
     if action not in ACTIONS:
         raise Http404
     chosen = ACTIONS[action]
-    with transaction.atomic():
-        task = get_object_or_404(Task.objects.select_for_update(),
-                                 number=number)
-        applies = chosen.applies(task)
-        if applies:
-            text = chosen.change(task)
-            if chosen.fields:
-                task.save(update_fields=chosen.fields)
-            written = write_off_flasks(request.user, task) \
-                if chosen.closes else []
-            done, total = task.step_counts
-    if applies:
-        text = text % {"number": task.number, "done": done, "total": total}
-        if written:
-            text += " " + _("Written off: %(amounts)s.") % {
-                "amounts": amounts(written)}
-        messages.success(request, text)
+    try:
+        with transaction.atomic():
+            task = get_object_or_404(Task.objects.select_for_update(),
+                                     number=number)
+            if not chosen.applies(task):
+                messages.error(request, chosen.refusal)
+                return redirect("task", number=number)
+            text = _apply_action(request.user, task, chosen)
+    except FlaskRestRefused as refused:
+        messages.error(request, " ".join(refused.messages))
     else:
-        messages.error(request, chosen.refusal)
-    return redirect("task", number=task.number)
+        messages.success(request, text)
+    return redirect("task", number=number)
+
+
+def _flask_warning(task: Task, state: str, rests: list[Rest]
+                   ) -> dict[str, str]:
+    """Return the warning and confirmation value for the displayed rests."""
+    return {
+        "flask_warning": disposal_warning(state, rests),
+        "confirm_flasks": confirmation(task, state, rests),
+    }
+
+
+@form_view
+@require_http_methods(["GET", "POST"])
+def task_fail_confirm(request: HttpRequest, number: str) -> HttpResponse:
+    """Show or accept disposal confirmation for failure of task NUMBER.
+
+    A stale confirmation shows the current rests. A task ineligible for
+    failure shows a refusal without a submit button.
+    """
+    action = ACTIONS["fail"]
+    target = reverse("task", kwargs={"number": number})
+    context = {
+        "title": action.label, "context_line": number, "cancel": target,
+        "submit": _("Dispose and mark failed"),
+    }
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                task = get_object_or_404(Task.objects.select_for_update(),
+                                         number=number)
+                if action.applies(task):
+                    success = _apply_action(
+                        request.user, task, action,
+                        request.POST.get("confirm_flasks"))
+                else:
+                    context["refusal"] = action.refusal
+        except FlaskRestRefused as refused:
+            context.update(_flask_warning(task, State.FAILED, refused.rests))
+        else:
+            if "refusal" not in context:
+                return saved(request, success, target, task)
+    else:
+        task = get_object_or_404(Task, number=number)
+        if not action.applies(task):
+            context["refusal"] = action.refusal
+        else:
+            rests = flask_rests(task)
+            if rests:
+                context.update(_flask_warning(task, State.FAILED, rests))
+    return render_form(request, Form(), context, "tasks/closing_form.html")
 
 
 @login_required

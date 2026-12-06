@@ -71,6 +71,8 @@ urlpatterns = [
          name="vessel_correct"),
     path("vessels/<int:pk>/withdraw/", views.vessel_withdraw,
          name="vessel_withdraw"),
+    path("vessels/<int:pk>/dispose/", views.vessel_dispose,
+         name="vessel_dispose"),
     path("vessels/<int:pk>/transfer/", views.vessel_transfer,
          name="vessel_transfer"),
     path("vessels/movements/<int:pk>/reverse/",

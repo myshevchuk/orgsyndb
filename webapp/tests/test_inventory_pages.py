@@ -391,15 +391,17 @@ class VesselPageTests(PageCase):
         self.assertIn("Entnahme", rows[0][1].text())
 
     def test_a_remainder_is_listed(self) -> None:
-        from inventory.bookings import write_off_flasks
+        from inventory.bookings import close_flasks, transfer
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         from .task_support import make_product_batch
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
-        write_off_flasks(self.kl, task)
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
+        close_flasks(self.kl, task, "ended", None)
         rows = vessel_ledger(self.show(vessel_url(flask)))
         self.assertEqual([kind for kind, _ in rows],
-                         ["remainder", "opening"])
+                         ["remainder", "transfer_out", "opening"])
         self.assertIn("aufgebraucht", self.show(vessel_url(flask)).text())
 
     def test_a_used_up_vessel_is_marked(self) -> None:

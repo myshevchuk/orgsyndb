@@ -1,24 +1,31 @@
-"""What closing a task writes off: the states that close a task and the
-text that names the amounts written off."""
+"""Task closure states and messages about flask rests."""
+
+from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from django.utils.formats import number_format
+from django.utils.translation import gettext as _
 
 from inventory.models import VesselMovement, shown
 from tasks.models import State
 
-# The states in which a task is closed: its flasks are written off and
-# take no booking.
+if TYPE_CHECKING:
+    from inventory.bookings import Rest
+
 CLOSED = (State.ENDED, State.FAILED, State.CANCELLED)
 
 
-def amounts(movements: Iterable[VesselMovement]) -> str:
-    """Return the amounts the ``remainder`` MOVEMENTS wrote off, each as
-    its batch and the amount in its vessel's unit, such as ``KL0412 2 g``
-    for a flask of the batch ``KL0412``, joined by ``, ``; empty for no
-    movement."""
+def amounts(entries: Iterable[VesselMovement | Rest]) -> str:
+    """List each flask and its amount in the flask's unit."""
     return ", ".join(
-        f"{movement.vessel.batch} "
-        f"{number_format(shown(movement.amount, movement.vessel.unit))} "
-        f"{movement.vessel.unit_label}" for movement in movements)
+        f"{entry.vessel} "
+        f"{number_format(shown(entry.amount, entry.vessel.unit))} "
+        f"{entry.vessel.unit_label}" for entry in entries)
+
+
+def disposal_warning(state: str, rests: Iterable[Rest]) -> str:
+    """Name the resulting task STATE and the RESTS it will dispose of."""
+    return _("Closing as %(state)s will dispose of %(amounts)s.") % {
+        "state": State(state).label, "amounts": amounts(rests)}

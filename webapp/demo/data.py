@@ -300,6 +300,15 @@ class Transfer(Change):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Dispose(Change):
+    """Dispose of AMOUNT from the first vessel of batch VESSEL for NOTE."""
+
+    vessel: str
+    amount: Decimal
+    note: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class SetStatus(Change):
     """Set the state of ITEM to STATUS, as its edit form does."""
 
@@ -433,8 +442,8 @@ class _Synthesis:
     fills its article's items on the days FILLS, keeps REST, in the
     vessel's unit, and, with MOVED, a day and an amount, passes that
     amount on that day from the flask into a stored vessel. The batch
-    waits in its flask when FLASK and is stored at LOCATION otherwise;
-    ending the task writes off what the flask holds. A synthesis that
+    waits in its flask when FLASK and is stored at LOCATION otherwise.
+    A flask's REST is disposed of before its task ends. A synthesis that
     FAILED ends that day as failed, with no batch.
     """
 
@@ -1087,9 +1096,9 @@ class _Timeline:
 
 # Ranks of the changes of one day: a task ends after its product batch
 # is recorded and its flask emptied.
-ACCOUNT, REGISTRY, PARAMETERS, ITEM, TASK, BATCH, END, FILL, WITHDRAWAL, \
-    TRANSFER, NOTE, DELIVERY, REVERSAL, CORRECTION, ENTRY, HISTORICAL, \
-    VESSEL_CORRECTION, STATUS = range(18)
+(ACCOUNT, REGISTRY, PARAMETERS, ITEM, TASK, BATCH, DISPOSAL, END, FILL,
+ WITHDRAWAL, TRANSFER, NOTE, DELIVERY, REVERSAL, CORRECTION, ENTRY,
+ HISTORICAL, VESSEL_CORRECTION, STATUS) = range(19)
 
 
 def staff(offset: int, turn: int = 0) -> str:
@@ -1309,14 +1318,21 @@ def _article(line: _Timeline, article: _Article,
         synthesis = article.syntheses[position]
         key = f"{article.number}#{position}"
         moved = Decimal(synthesis.moved[1]) if synthesis.moved else 0
+        rest = Decimal(synthesis.rest)
         _product(line, key, article.substance, article.vessel_unit,
-                 taken[position] + moved + Decimal(synthesis.rest),
+                 taken[position] + moved + rest,
                  synthesis, numbers[(article.number, position)])
         if synthesis.moved:
             offset, _amount = synthesis.moved
             line.add(line.day(offset), TRANSFER, Transfer,
                      user=staff(offset), vessel=key, amount=moved,
                      location=synthesis.location)
+        if synthesis.flask and rest and synthesis.ended is not None:
+            line.add(line.day(synthesis.ended), DISPOSAL, Dispose,
+                     user=synthesis.assignee or synthesis.by, vessel=key,
+                     amount=rest, note=line.text((
+                         "Rückstand bei der Aufarbeitung entsorgt.",
+                         "Residue discarded during work-up.")))
     if article.number == CORRECTED_VESSEL[0]:
         _, position, offset, less = CORRECTED_VESSEL
         rest = Decimal(article.syntheses[position].rest)

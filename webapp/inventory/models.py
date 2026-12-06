@@ -21,6 +21,7 @@ from django.utils.translation import pgettext_lazy
 
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
+from tasks.models import State
 from vocabulary.models import BaseTerm, BaseTreeTerm
 
 class Unit(models.TextChoices):
@@ -626,6 +627,15 @@ class Vessel(models.Model):
         return shown(self.amount, self.unit)
 
     @property
+    def can_dispose(self) -> bool:
+        """Tell whether this flask holds an amount and takes disposals."""
+        if not self.flask or self.amount <= 0:
+            return False
+        step = self.batch.task_step
+        return step is None or step.task.state in (State.PLANNED,
+                                                   State.RUNNING)
+
+    @property
     def unit_label(self) -> str:
         """The vessel's unit as it is shown, such as ``µmol``."""
         return str(Unit(self.unit).label)
@@ -650,6 +660,7 @@ class VesselMovement(models.Model):
         TRANSFER_IN = "transfer_in", _("Transfer in")
         CORRECTION = "correction", _("Correction")
         REMAINDER = "remainder", _("Remainder written off")
+        DISPOSAL = "disposal", _("Disposed")
         REVERSAL = "reversal", _("Reversal")
 
     vessel = models.ForeignKey(Vessel, on_delete=models.CASCADE,

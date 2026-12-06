@@ -1371,3 +1371,38 @@ msgstr "Vorschlag"
 
 msgid "Availability is checked again on saving"
 msgstr "Verfügbarkeit wird beim Speichern erneut geprüft"
+
+msgid "Dispose"
+msgstr "Entsorgen"
+
+msgid "Disposed"
+msgstr "Entsorgt"
+
+msgid "Reason"
+msgstr "Grund"
+
+msgid "Disposal requires a flask."
+msgstr "Nur der Inhalt eines Kolbens kann entsorgt werden."
+
+msgid "Disposal requires a nonempty flask that takes bookings."
+msgstr "Entsorgen ist nur bei einem offenen Kolben möglich, der Buchungen zulässt."
+
+#, python-format
+msgid "Disposal from %(vessel)s booked."
+msgstr "Entsorgung aus %(vessel)s gebucht."
+
+#, python-format
+msgid "The task cannot end while these flasks hold large rests: %(amounts)s."
+msgstr "Die Aufgabe kann nicht abgeschlossen werden, solange diese Kolben noch größere Reste enthalten: %(amounts)s."
+
+#, python-format
+msgid "Confirm disposal of %(amounts)s before closing the task."
+msgstr "Bestätigen Sie die Entsorgung von %(amounts)s, bevor Sie die Aufgabe schließen."
+
+#, python-format
+msgid "Task %(number)s failed"
+msgstr "Aufgabe %(number)s fehlgeschlagen"
+
+#, python-format
+msgid "Task %(number)s cancelled"
+msgstr "Aufgabe %(number)s verworfen"

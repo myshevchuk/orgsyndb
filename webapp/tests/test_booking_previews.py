@@ -4,9 +4,10 @@ forms; web-app: Form dialogs).
 """
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
-from inventory.bookings import write_off_flasks
+from inventory.bookings import transfer
 from tasks.models import Task
 
 from . import Element, make_place, make_task, make_vessel, page, past
@@ -383,11 +384,14 @@ class VesselPreviewTests(FormCase):
     def test_a_closed_flask_previews_no_correction(self) -> None:
         """A closed task's flask, which takes no booking, previews its
         amount alone."""
+        from inventory.bookings import close_flasks
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         Task.objects.filter(pk=task.pk).update(ended=past(1))
-        write_off_flasks(self.kl, Task.objects.get(pk=task.pk))
+        close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
         done = self.client.post(
             vessel_url(flask, "correct"),
             self.correct_post(amount="1", preview="1"))
@@ -628,6 +632,14 @@ class DialogPreviewTests(FormCase):
                 vessel_url(vessel, "correct"),
                 {
                     "amount": "1.8",
+                    "date": today,
+                    "note": "",
+                },
+            ),
+            (
+                vessel_url(vessel, "dispose"),
+                {
+                    "amount": "0.5",
                     "date": today,
                     "note": "",
                 },

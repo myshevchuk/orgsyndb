@@ -11,7 +11,7 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from collection.models import EntrySubstance, Role, Sequence
-from inventory.bookings import write_off_flasks
+from inventory.bookings import close_flasks
 from inventory.models import Source
 from registry.forms import SubstanceKeyField
 from registry.models import Substance
@@ -84,9 +84,7 @@ class TaskForm(forms.ModelForm):
     steps are those of ``tasks.steps.StepChange``, whose errors the
     form shows at their fields.
 
-    USER is the account that makes the save: a save that leaves the task
-    ended, failed or cancelled writes off the flasks of its batches as
-    USER's booking.
+    USER is the account that makes the save and books any flask rests.
     """
 
     substance = SubstanceKeyField()
@@ -129,6 +127,7 @@ class TaskForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.user = user
         task = self.instance
+        self._was_open = task.pk is not None and task.state not in CLOSED
         lab_made = lab_made_substance_keys()
         if lab_made:
             self._set_up_substance_filter(lab_made)
@@ -181,17 +180,20 @@ class TaskForm(forms.ModelForm):
 
     def save(self, commit: bool = True) -> Task:
         """Save the task and, when COMMIT, give it its steps, both in one
-        transaction; the steps done the form marks newly take today. A
-        task left ended, failed or cancelled has the flasks of its
-        batches written off in that transaction
-        (``inventory.bookings.write_off_flasks``)."""
+        transaction; the steps done the form marks newly take today.
+
+        For an existing task the caller holds its row lock from validation
+        through save. A closure books the flask rests or raises
+        FlaskRestRefused without saving."""
         if not commit:
             return super().save(commit=False)
         with transaction.atomic():
+            if self._was_open and self.instance.state in CLOSED:
+                close_flasks(
+                    self.user, self.instance, self.instance.state,
+                    self.data.get(self.add_prefix("confirm_flasks")))
             task = super().save()
             self.steps.apply(timezone.localdate())
-            if task.state in CLOSED:
-                write_off_flasks(self.user, task)
         return task
 
 

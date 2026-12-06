@@ -366,3 +366,21 @@ msgstr "Aufgabendaten"
 
 msgid "Show all substances"
 msgstr "Alle Substanzen anzeigen"
+
+msgid "Dispose and mark failed"
+msgstr "Entsorgen und als fehlgeschlagen markieren"
+
+#, python-format
+msgid "Disposed: %(amounts)s."
+msgstr "Entsorgt: %(amounts)s."
+
+#, python-format
+msgid "Closing as %(state)s will dispose of %(amounts)s."
+msgstr "Beim Schließen mit Status „%(state)s“ wird entsorgt: %(amounts)s."
+
+msgid ""
+"Dispose of what these flasks hold with Entsorgen before closing the task: "
+"%(amounts)s."
+msgstr ""
+"Vor dem Abschluss der Aufgabe den Inhalt dieser Kolben mit Entsorgen "
+"ausbuchen: %(amounts)s."

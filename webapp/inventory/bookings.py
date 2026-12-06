@@ -26,13 +26,14 @@ same lock.
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import F, QuerySet
+from django.db.models import F, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Round
 from django.utils import timezone
 from django.utils.formats import number_format
@@ -47,7 +48,9 @@ from inventory.models import (BASE_UNIT, Article, ArticleCategory, Batch,
                               Source, StoragePlace, Supplier, Unit, Vessel,
                               VesselMovement, shown)
 from orgsyndb_web import lock
+from orgsyndb_web.lab_settings import get_setting
 from registry.models import Substance
+from tasks.closing import amounts
 from tasks.models import State, Task, TaskStep
 
 OPEN = (State.PLANNED, State.RUNNING)
@@ -1141,6 +1144,27 @@ def withdraw(user: Any, vessel: Vessel, *, task_step: TaskStep,
             _vessel_change(vessel, -base), day, note, task_step=task_step)
 
 
+def dispose(user: Any, vessel: Vessel, amount: Decimal, day: Date | None,
+            note: str) -> VesselMovement:
+    """Book a disposal of AMOUNT in the flask's unit by USER and return it.
+
+    The flask must take bookings and hold at least the positive AMOUNT.
+    DAY defaults to today. Refuse a non-flask, an invalid amount or date,
+    a closed task's flask, or a missing NOTE without changing stock.
+    """
+    day = _day(day)
+    note = _required(note)
+    if not vessel.flask:
+        raise Refused(_("Disposal requires a flask."))
+    base = _passed(amount, vessel.unit,
+                   _("The amount taken must be above zero."))
+    with transaction.atomic():
+        _hold_flask(vessel)
+        return _vessel_movement(
+            user, vessel, VesselMovement.Kind.DISPOSAL, base,
+            _vessel_change(vessel, -base), day, note)
+
+
 def reverse_withdrawal(user: Any, movement: VesselMovement
                        ) -> VesselMovement:
     """Reverse the withdrawal MOVEMENT by USER, dated today: its amount
@@ -1235,25 +1259,99 @@ def transfer(user: Any, source: Vessel, *, amount: Decimal,
     return out, into
 
 
-def write_off_flasks(user: Any, task: Task) -> list[VesselMovement]:
-    """Empty each flask of the batches the steps of TASK made that still
-    holds an amount, by a ``remainder`` movement of USER dated today,
-    and return the movements; a flask without an amount books nothing.
+@dataclass(frozen=True)
+class Rest:
+    """A flask's remaining amount in base units and its classification."""
 
-    The row of TASK is locked, and the write-off belongs to the
-    transaction that closes the task: callers that end, fail or cancel a
-    task call it inside that transaction.
+    vessel: Vessel
+    amount: Decimal
+    small: bool
+
+
+class FlaskRestRefused(ValidationError):
+    """A closure refused because of the named flask rests."""
+
+    def __init__(self, message: str, rests: list[Rest]) -> None:
+        super().__init__(message)
+        self.rests = rests
+
+
+def flask_rests(task: Task) -> list[Rest]:
+    """Return the nonempty flasks of TASK by ID with their classified rests.
+
+    A rest is small up to the configured share of its opening movement.
+    The caller holds the task lock when closing TASK.
+    """
+    opening = VesselMovement.objects.filter(
+        vessel_id=OuterRef("pk"), kind=VesselMovement.Kind.OPENING
+    ).order_by("pk").values("amount")[:1]
+    vessels = Vessel.objects.filter(
+        flask=True, amount__gt=0, batch__task_step__task_id=task.pk
+    ).select_related("batch").annotate(
+        opening=Subquery(opening)).order_by("pk")
+    share = Decimal(get_setting("flask_remainder_percent")) / 100
+    return [Rest(v, v.amount, v.amount <= (v.opening or 0) * share)
+            for v in vessels]
+
+
+def confirmation(task: Task, state: str, rests: Iterable[Rest]) -> str:
+    """Encode the task ID, outcome and visible flask amounts."""
+    pairs = [f"{rest.vessel.pk}:{rest.amount:f}" for rest in rests]
+    return "|".join([str(task.pk), state, *pairs])
+
+
+def check_flask_closure(task: Task, state: str,
+                        confirmed: str | None) -> list[Rest]:
+    """Return the rests of TASK approved for its closure to STATE; the
+    caller holds the task's lock in the closing transaction.
+
+    Raise FlaskRestRefused for a large rest on ending or for unconfirmed
+    rests on failing or cancelling.
+    """
+    rests = flask_rests(task)
+    if state == State.ENDED:
+        large = [rest for rest in rests if not rest.small]
+        if large:
+            raise FlaskRestRefused(
+                _("The task cannot end while these flasks hold large "
+                  "rests: %(amounts)s.") % {"amounts": amounts(large)}, large)
+    elif rests and confirmed != confirmation(task, state, rests):
+        raise FlaskRestRefused(
+            _("Confirm disposal of %(amounts)s before closing the task.")
+            % {"amounts": amounts(rests)}, rests)
+    return rests
+
+
+def book_flask_closure(user: Any, task: Task, state: str,
+                       rests: list[Rest]) -> list[VesselMovement]:
+    """Book approved RESTS for STATE and return today's movements.
+
+    Approval and booking share a transaction that holds the TASK lock.
     """
     day = timezone.localdate()
-    booked = []
-    with transaction.atomic():
-        _lock_tasks([task.pk])
-        for flask in Vessel.objects.select_for_update().filter(
-                flask=True, batch__task_step__task_id=task.pk
-                ).order_by("pk"):
-            if flask.amount > 0:
-                left = flask.amount
-                booked.append(_vessel_movement(
-                    user, flask, VesselMovement.Kind.REMAINDER, left,
-                    _vessel_change(flask, -left), day))
-    return booked
+    kind, note = VesselMovement.Kind.REMAINDER, ""
+    if state in (State.FAILED, State.CANCELLED):
+        kind = VesselMovement.Kind.DISPOSAL
+        note = (_("Task %(number)s failed") if state == State.FAILED
+                else _("Task %(number)s cancelled")) % {"number": task.number}
+    return [
+        _vessel_movement(
+            user, rest.vessel, kind, rest.amount,
+            _vessel_change(rest.vessel, -rest.amount), day, note)
+        for rest in rests
+    ]
+
+
+@transaction.atomic
+def close_flasks(user: Any, task: Task, state: str,
+                 confirmed: str | None) -> list[VesselMovement]:
+    """Book the flask rests for TASK's closure and return the movements.
+
+    The caller holds the TASK lock in the closing transaction. An end
+    writes off small rests and refuses large ones. A failure or
+    cancellation disposes of rests with matching CONFIRMED. A refusal
+    raises FlaskRestRefused and books nothing.
+    """
+    _lock_tasks([task.pk])
+    rests = check_flask_closure(task, state, confirmed)
+    return book_flask_closure(user, task, state, rests)

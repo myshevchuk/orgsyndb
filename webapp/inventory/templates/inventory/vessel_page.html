@@ -8,6 +8,8 @@
 {% if user.is_authenticated %}<div class="lab-actions">
 {% if vessel.amount %}<a class="lab-button lab-button--primary" href="/lab/inventory/vessels/{{ vessel.pk }}/withdraw/" data-dialog>{% translate "Withdraw" %}</a>
 <a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/transfer/" data-dialog>{% translate "Transfer" %}</a>
+{% if vessel.batch.task_step_id and vessel.can_dispose %}<a class="lab-button" href="{% url 'vessel_dispose' vessel.pk %}" data-dialog>{% translate "Dispose" %}</a>
+{% endif %}
 {% endif %}<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/correct/" data-dialog>{% translate "Correct" %}</a>
 <a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>

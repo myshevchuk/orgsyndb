@@ -4,6 +4,8 @@
 {% if not lot_pane %}<c-slot name="meta">{% substance batch.substance %}{% if vessel.article_number %} · {{ vessel.article_number }}{% endif %}</c-slot>{% endif %}
 {% if user.is_authenticated %}{% if vessel.amount %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/vessels/{{ vessel.pk }}/withdraw/" data-dialog>{% translate "Withdraw" %}</a></c-slot>{% endif %}
 <c-slot name="menu">{% if vessel.amount %}<a href="/lab/inventory/vessels/{{ vessel.pk }}/transfer/" data-dialog>{% translate "Transfer" %}</a>
+{% if vessel.batch.task_step_id and vessel.can_dispose %}<a href="{% url 'vessel_dispose' vessel.pk %}" data-dialog>{% translate "Dispose" %}</a>
+{% endif %}
 {% endif %}<a href="/lab/inventory/vessels/{{ vessel.pk }}/correct/" data-dialog>{% translate "Correct" %}</a>
 <a href="/lab/inventory/vessels/{{ vessel.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>

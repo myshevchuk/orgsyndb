@@ -20,16 +20,17 @@ from inventory import bookings
 from inventory.bookings import Refused
 from inventory.figures import (PreviewLine, transfer_preview,
                                vessel_correction_preview, withdrawal_preview)
-from inventory.forms import (NewVesselForm, TransferForm,
+from inventory.forms import (DisposalForm, NewVesselForm, TransferForm,
                              VesselCorrectionForm, VesselCreateForm,
                              VesselEditForm, WithdrawalForm, preview_clean)
 from inventory.history import history_entries
-from inventory.models import Batch, Item, Vessel, VesselKind, VesselMovement
+from inventory.models import (FACTOR, Batch, Item, Vessel, VesselKind,
+                              VesselMovement, plain)
 from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
                                     VESSEL_SPLIT_COOKIE, VESSELS, batch_url,
                                     lab_stock, vessel_url)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 is_subdialog, safe_next, saved)
+                                 is_subdialog, render_form, safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
@@ -156,8 +157,8 @@ def vessel_page(request: HttpRequest, pk: int) -> HttpResponse:
     """Show the vessel PK with its batch, its movements and its history;
     answer 404 for an unknown ID."""
     vessel = get_object_or_404(
-        Vessel.objects.with_substance().select_related("batch__supplier"),
-        pk=pk)
+        Vessel.objects.with_substance().select_related(
+            "batch__supplier", "batch__task_step__task"), pk=pk)
     return render(request, "inventory/vessel_page.html", {
         "vessel": vessel,
         "ledger": vessel_ledger(vessel),
@@ -271,9 +272,11 @@ def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
 PREVIEW_TEMPLATE = "inventory/booking_preview.html"
 
 
-def _withdraw_preview_lines(vessel: Vessel, form: WithdrawalForm
-                            ) -> list[PreviewLine]:
-    """Return the booking preview lines for withdrawing from VESSEL."""
+def _taking_preview_lines(vessel: Vessel, form: WithdrawalForm | DisposalForm,
+                          *, available: bool = True) -> list[PreviewLine]:
+    """Return the preview for taking an amount from VESSEL."""
+    if not available:
+        return withdrawal_preview(vessel, amount=None)
     cleaned, errors = preview_clean(form)
     amount = cleaned.get("amount") if "amount" not in errors else None
     return withdrawal_preview(vessel, amount=amount)
@@ -318,7 +321,7 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
         "step": request.GET.get("step", "")})
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
-            "preview_lines": _withdraw_preview_lines(vessel, form),
+            "preview_lines": _taking_preview_lines(vessel, form),
             "oob": True,
         })
 
@@ -333,7 +336,46 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
         {"title": _("Withdraw"), "context_line": str(vessel),
          "cancel": vessel_url(vessel), "unit": vessel.unit_label,
          "preview_template": PREVIEW_TEMPLATE,
-         "preview_lines": partial(_withdraw_preview_lines, vessel, form)})
+         "preview_lines": partial(_taking_preview_lines, vessel, form)})
+
+
+@form_view
+def vessel_dispose(request: HttpRequest, pk: int) -> HttpResponse:
+    """Book a disposal from flask PK or render its form or preview.
+
+    A refusal appears on the form. An unknown vessel returns 404.
+    """
+    vessel = get_object_or_404(
+        Vessel.objects.select_related("batch__task_step__task"), pk=pk)
+    form = DisposalForm(
+        request.POST if request.method == "POST" else None,
+        initial={"amount": plain(vessel.amount / FACTOR[vessel.unit])})
+    available = vessel.can_dispose
+    preview_lines = partial(_taking_preview_lines, vessel, form,
+                            available=available)
+    if request.method == "POST" and "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": preview_lines(), "oob": True})
+
+    target = vessel_url(vessel)
+    context = {
+        "title": _("Dispose"), "context_line": str(vessel),
+        "cancel": target, "unit": vessel.unit_label,
+        "preview_template": PREVIEW_TEMPLATE, "preview_lines": preview_lines,
+    }
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        bookings.dispose(request.user, vessel, data["amount"], data["date"],
+                         data["note"])
+        return saved(request, _("Disposal from %(vessel)s booked.")
+                     % {"vessel": vessel}, target, vessel)
+
+    if not form.is_bound and not available:
+        form.cleaned_data = {}
+        form.add_error(None, _(
+            "Disposal requires a nonempty flask that takes bookings."))
+        return render_form(request, form, context)
+    return form_page(request, form, book, context)
 
 
 @login_required

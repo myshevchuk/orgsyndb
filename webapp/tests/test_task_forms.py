@@ -6,14 +6,14 @@ from decimal import Decimal
 from django.utils import timezone
 
 from collection.models import Sequence
-from inventory.bookings import record_batch
+from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
 from tasks.models import Task
 
 from . import (berlin, context_form, done_days, edit_data, field_value,
-               frozen, make_batch, make_task, make_vessel, make_withdrawal,
-               page, past, sent_messages, substance_for, task_form_data,
-               task_steps, task_url)
+               frozen, make_batch, make_place, make_task, make_vessel,
+               make_withdrawal, page, past, sent_messages, substance_for,
+               task_form_data, task_steps, task_url)
 from .collection_support import (accept, changed_collection,
                                  import_collection, without_ids)
 from .task_support import NEW, TaskCase, history_text, make_product_batch
@@ -671,9 +671,11 @@ class ProductBatchTests(FormCase):
         task.refresh_from_db()
         self.assertIsNone(task.ended)
         self.assertEqual(task.history.count(), 1)
-        record_batch(self.kl, substance=task.substance, number="KL1",
-                     task_step=task.steps.get(position=2),
-                     amount=Decimal("2"), unit="g")
+        batch = record_batch(self.kl, substance=task.substance, number="KL1",
+                             task_step=task.steps.get(position=2),
+                             amount=Decimal("2"), unit="g")
+        transfer(self.kl, batch.vessels.get(), amount=Decimal("2"),
+                 location=make_place("shelf"))
         done = self.change(task, ended="2025-03-04")
         self.assertRedirects(done, task_url(task),
                              fetch_redirect_response=False)
@@ -735,6 +737,8 @@ class WriteOffTests(FormCase):
         task = self.running()
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         done = self.change(task, ended="2025-03-04")
         self.assertEqual(done.status_code, 302)
         task.refresh_from_db()
@@ -743,7 +747,7 @@ class WriteOffTests(FormCase):
         self.assertEqual(flask.amount, 0)
         latest = self.newest(flask)
         self.assertEqual((latest.kind, latest.amount, latest.date),
-                         ("remainder", Decimal("2000"),
+                         ("remainder", Decimal("50"),
                           timezone.localdate()))
 
     def test_a_failure_writes_off_an_intermediates_flask(self) -> None:
@@ -753,28 +757,43 @@ class WriteOffTests(FormCase):
             task_step=task.steps.get(position=1))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
-        done = self.change(task, ended="2025-03-04", failed="on")
+        warned = self.change(task, ended="2025-03-04", failed="on")
+        self.assertEqual(warned.status_code, 200)
+        confirm = page(warned).find(
+            "input", name="confirm_flasks").get("value")
+        done = self.change(task, ended="2025-03-04", failed="on",
+                           confirm_flasks=confirm)
         self.assertEqual(done.status_code, 302)
         flask.refresh_from_db()
         self.assertEqual(flask.amount, 0)
         latest = self.newest(flask)
-        self.assertEqual((latest.kind, latest.amount, latest.date),
-                         ("remainder", Decimal("300"),
-                          timezone.localdate()))
+        self.assertEqual((latest.kind, latest.amount, latest.date,
+                          latest.note),
+                         ("disposal", Decimal("300"),
+                          timezone.localdate(),
+                          f"Aufgabe {task.number} fehlgeschlagen"))
 
     def test_cancelling_writes_off_the_flasks(self) -> None:
         task = self.running()
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
-        done = self.change(task, cancelled="on")
+        warned = self.change(task, cancelled="on")
+        self.assertEqual(warned.status_code, 200)
+        confirm = page(warned).find(
+            "input", name="confirm_flasks").get("value")
+        done = self.change(task, cancelled="on", confirm_flasks=confirm)
         self.assertEqual(done.status_code, 302)
         flask.refresh_from_db()
         self.assertEqual(flask.amount, 0)
-        self.assertEqual(self.newest(flask).kind, "remainder")
+        latest = self.newest(flask)
+        self.assertEqual((latest.kind, latest.note),
+                         ("disposal", f"Aufgabe {task.number} verworfen"))
 
     def test_stored_vessels_are_left(self) -> None:
         task = self.running()
         batch = make_product_batch(task, "2", "g", flask=True)
+        transfer(self.kl, batch.vessels.get(), amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
                              location="shelf")
         self.change(task, ended="2025-03-04")

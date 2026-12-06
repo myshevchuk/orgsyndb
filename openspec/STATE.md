@@ -244,15 +244,6 @@ leaves this file then.
   main list selects the new record, such as the vessel `Neues Gefäß`
   opens, but does not scroll it into view when it lies outside the
   visible rows. Cosmetic; the owner deferred it on 2026-12-05.
-- **Flasks at the end of a task, in the beta.** Ending, failing or
-  cancelling a task writes off what its flasks hold (`Restausbuchung`).
-  The owner decided on 2026-12-06: ending a task is refused while a
-  flask holds more than a share of its yield, a lab setting of 5 %;
-  at or below it the rest is written off as today. Failing or
-  cancelling a task with a flask that holds something asks for
-  confirmation and then discards it. A new booking, `Verwerfen`, with
-  a required reason, discards part or all of a flask. A closed task's
-  flasks stay locked, as today.
 - **A task system, after 1.0.** Which task states may make a flask,
   how starting materials are reclaimed from a cancelled task, and
   which corrections and bookings a closed task's flasks take (owner,

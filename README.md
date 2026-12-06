@@ -2075,30 +2075,59 @@ no progress value.
 
 Use **Beginnen** (**Start**) on the task page to start a planned task.
 On a running task, **Stufe erledigt** (**Step done**) marks the first open
-step done today. Record at least one product batch from a step before
-ending the task. **Abschließen** (**End**) appears on a running task once
-it has a product batch. It sets the end date to today and marks every
-open step done on that date. On an ended task, the report and QC-list
-buttons set those flags. These buttons act as soon as you choose them.
+step done today. On an ended task, the report and QC-list buttons set
+those flags as soon as you choose them.
+
+Record at least one product batch from a step before ending the task.
+**Abschließen** (**End**) appears on a running task once it has a product
+batch. On success, it sets the end date to today and marks every open
+step done on that date.
+
+A flask holds the step's yield when you record a batch without a storage
+location. Before ending the task, the app checks each flask of its
+batches, including intermediate batches. The limit is a percentage of
+the flask's original **Anfangsmenge** (**Opening amount**) in the ledger.
+Later corrections and changes to the batch yield leave that reference
+amount fixed. The lab-wide setting `flask_remainder_percent` has a
+registered default of 5 % and no settings page yet.
+
+If any flask holds more than the limit, the app refuses to end the task
+and lists each flask over the limit with its amount. To keep material,
+fill containers or transfer it to a stored vessel before you close the
+task. To discard material, use **Entsorgen** (**Dispose**) on the flask.
+When the task ends, the app clears each nonzero amount at or below the
+limit and records it in the flask's ledger as **Restausbuchung**
+(**Remainder written off**).
 
 If a running synthesis fails and has no product batch, choose
-**Fehlgeschlagen** (**Failed**). This sets the end date to today and
-keeps the steps as they are.
+**Fehlgeschlagen** (**Failed**). If its flasks are empty or it has none,
+the button marks the task failed immediately. Otherwise it opens a
+dialog listing each flask that still holds material and its amount.
+Choose **Entsorgen und als fehlgeschlagen markieren** (**Dispose and mark
+failed**) to proceed. The action sets the end date to today and keeps
+the steps as they are.
 
 Choose **Bearbeiten** (**Edit**) in the task's details pane or on its page
-to open the dialog for changing its fields, including the **Cancelled**
-and **Failed** flags. The form refuses the **Failed** flag on a task with
-a product batch. Unless the task is cancelled or failed, saving an end
-date requires a product batch.
+to open the dialog for changing its fields, including **Verworfen**
+(**Cancelled**) and **Fehlgeschlagen** (**Failed**). The form refuses the
+**Failed** flag on a task with a product batch. Unless the task is
+cancelled or failed, saving an end date requires a product batch and
+applies the same flask limit as **Abschließen**. If saving would cancel
+the task or mark it failed while a flask holds anything, the form shows
+the proposed state and lists each flask that holds material with its
+amount. Choose **Speichern** (**Save**) again to confirm.
+
+On confirmed failure or cancellation, each remaining amount is booked as
+**Entsorgt** (**Disposed**). In German, the ledger note is
+`Aufgabe <number> fehlgeschlagen` for failure or `Aufgabe <number> verworfen`
+for cancellation. If the list changes and material still remains, review
+the updated amounts and confirm again. In the admin, a flask over the
+limit blocks ending the task, and any remaining amount blocks failing or
+cancelling it. The app dates the write-offs and disposals from task
+closure on the day it books them, even if you enter an earlier end date.
 
 To enter a successful synthesis after the fact, save the task as running,
 record its product batch from a step, then save the end date.
-
-Ending, failing or cancelling a task writes off any material left in
-its batches' flasks. A flask is the vessel that holds the step's yield
-when you record a batch without a storage location. Fill containers or
-transfer the material to a stored vessel before you close the task if
-you want to keep it. The flask's ledger records the write-off.
 
 The task page links its sequence and adds **ab Stufe &lt;k&gt;**
 (**from step &lt;k&gt;**) after its ID when the task starts after step 1.
@@ -2235,9 +2264,9 @@ lab registry. Conversions between mg and µmol use those molar masses.
 There is also an item **1-Phenylethanol** without an article number. It
 enters stock later and is never delivered. Its task fills the item from
 the product batch's flask 89 days before seeding and transfers some of
-the yield to a stored vessel. The task ends the next day and writes off
-the remainder in the flask. The item links to its substance and has no
-forecast.
+the yield to a stored vessel. The next day, the demo books the remaining
+150 mg as **Entsorgt** (**Disposed**) before ending the task. The item
+links to its substance and has no forecast.
 
 The batch list shows made batches of `ethyl-cinnamate` beside one bought
 from **ChemPur GmbH**, supplier article `CP-4471`, batch `CP240917`.
@@ -2879,9 +2908,10 @@ Choose **Gefäßseite öffnen** (**Open vessel page**) for the full ledger.
 
 When you sign in, the lot header offers **Entnahme** (**Withdraw**).
 Open **Aktionen** (**Actions**) for **Umfüllen** (**Transfer**),
-**Korrigieren** (**Correct**) or **Bearbeiten** (**Edit**). Each opens a
-dialog and updates the list when you save. The same actions on the
-vessel page open dialogs there.
+**Korrigieren** (**Correct**) or **Bearbeiten** (**Edit**). The menu also
+offers **Entsorgen** (**Dispose**) for a flask that holds material and
+belongs to a planned or running task. Each action opens a dialog and
+updates the list when you save. The vessel page offers the same dialogs.
 
 To [record a batch](#record-a-batch), use the button at the top right.
 Choose **Neue Charge** (**New batch**) on **Zwischenprodukte** or
@@ -3382,10 +3412,10 @@ recorded count. Enter the actual count for that share and a note
 explaining the correction. The item's total changes by the difference.
 
 The preview shows the share's count and the item's total before and
-after the correction, with the resulting stock level. On this form and
-the vessel correction, withdrawal, transfer and filling forms, the
-preview appears above the buttons, marked **Noch nicht gebucht** (**Not
-yet booked**). It says **Verfügbarkeit wird beim Speichern erneut geprüft**
+after the correction, with the resulting stock level. This form and the
+vessel correction, withdrawal, disposal, transfer and filling forms show
+the preview above the buttons, marked **Noch nicht gebucht** (**Not yet
+booked**). It says **Verfügbarkeit wird beim Speichern erneut geprüft**
 (**Availability is checked again on saving**). The preview updates as
 you change the fields. If the application refuses the booking, the
 preview still reflects your input.
@@ -3631,6 +3661,23 @@ and unit and stays a flask or a stored vessel.
 
 The correction preview shows the vessel's amount before and after,
 with the difference and its sign.
+
+To record material you discard, choose **Entsorgen** (**Dispose**) on
+the vessel page or under **Aktionen** (**Actions**) in the vessel's
+details. The action is available on a flask that holds material and
+belongs to a planned or running task. The form starts with the flask's
+full amount in its unit and today's date. To discard only part, enter a
+positive amount up to what the flask holds. Use today or an earlier date
+and enter the required **Grund** (**Reason**).
+
+Like a withdrawal, the disposal preview shows the amount before and
+after. If you enter more than the flask holds, it shows **zu wenig**
+(**too few**) in place of the amount after. Saving deducts the amount and
+records it in the flask's ledger as **Entsorgt** (**Disposed**) with the
+date and reason. To fix the recorded amount after a mistaken disposal,
+use **Korrigieren** (**Correct**) while the task is still planned or
+running. Once a task ends, fails or is cancelled, its flasks stay empty
+and locked for bookings.
 
 For a vessel of a bought batch, choose **Details** in **Alle Gefäße**
 and select its row. Read the opening date or **versiegelt** (**sealed**)

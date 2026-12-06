@@ -4,7 +4,7 @@ from typing import Any
 
 from django.contrib import admin
 from django.contrib.admin.utils import unquote
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.forms import ModelForm
@@ -12,9 +12,42 @@ from django.http import HttpRequest, HttpResponse
 from django.utils.translation import gettext_lazy as _
 from simple_history.admin import SimpleHistoryAdmin
 
-from inventory.bookings import write_off_flasks
-from tasks.closing import CLOSED
-from tasks.models import Task, TaskStep
+from inventory.bookings import (FlaskRestRefused, Rest, book_flask_closure,
+                                check_flask_closure)
+from tasks.closing import CLOSED, amounts
+from tasks.models import State, Task, TaskStep
+
+
+class TaskAdminForm(ModelForm):
+    """Validate an admin closure while the task row is locked."""
+
+    closing_rests: list[Rest] | None = None
+
+    class Meta:
+        model = Task
+        fields = "__all__"
+
+    def clean(self) -> dict[str, Any]:
+        """Refuse a closure with large or unconfirmed flask rests."""
+        cleaned = super().clean()
+        if self.instance.pk is not None and self.instance.state not in CLOSED:
+            outcome = Task(ended=cleaned.get("ended"),
+                           failed=cleaned.get("failed", False),
+                           cancelled=cleaned.get("cancelled", False)).state
+            if outcome == State.ENDED:
+                self.closing_rests = check_flask_closure(
+                    self.instance, outcome, None)
+            elif outcome in CLOSED:
+                try:
+                    self.closing_rests = check_flask_closure(
+                        self.instance, outcome, None)
+                except FlaskRestRefused as refused:
+                    raise ValidationError(
+                        _("Dispose of what these flasks hold with "
+                          "Entsorgen before closing the task: "
+                          "%(amounts)s.")
+                        % {"amounts": amounts(refused.rests)}) from None
+        return cleaned
 
 
 class TaskStepInline(admin.TabularInline):
@@ -37,6 +70,7 @@ class TaskStepInline(admin.TabularInline):
 
 @admin.register(Task)
 class TaskAdmin(SimpleHistoryAdmin):
+    form = TaskAdminForm
     list_display = ("number", "substance", "priority", "assignee", "started",
                     "ended", "progress_shown", "report", "qc_list",
                     "cancelled", "failed")
@@ -105,13 +139,12 @@ class TaskAdmin(SimpleHistoryAdmin):
             return super().changeform_view(request, object_id, form_url,
                                            extra_context)
 
-    def save_model(self, request: HttpRequest, obj: Task, form: ModelForm,
+    def save_model(self, request: HttpRequest, obj: Task, form: TaskAdminForm,
                    change: bool) -> None:
-        """Save OBJ, made by the signed-in user when it is new, and write
-        off what the flasks of its batches hold when it is ended, failed
-        or cancelled, in the same transaction."""
+        """Save OBJ and book the flask rests approved by FORM."""
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
-        if obj.state in CLOSED:
-            write_off_flasks(request.user, obj)
+        if form.closing_rests:
+            book_flask_closure(request.user, obj, obj.state,
+                               form.closing_rests)

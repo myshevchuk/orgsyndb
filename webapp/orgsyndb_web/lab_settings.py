@@ -3,6 +3,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from functools import partial
 from typing import Any, Literal
 from unicodedata import category
@@ -66,6 +67,18 @@ def validate_number_format(template: str, *, allow_initials: bool = False,
                         max_length=max_length)
 
 
+def validate_flask_remainder_percent(value: str) -> None:
+    """Raise ValidationError unless VALUE is a percentage from 0 to 100.
+
+    The value may have up to two decimal places.
+    """
+    if not re.fullmatch(r"(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})",
+                        value) or Decimal(value) > 100:
+        raise ValidationError(
+            "Enter a percentage from 0 to 100 with up to two decimal "
+            "places.")
+
+
 SETTINGS: dict[str, SettingSpec] = {
     "article_number_format": SettingSpec(
         "article_number_format", "CH-{n:04d}", validate_number_format,
@@ -77,6 +90,9 @@ SETTINGS: dict[str, SettingSpec] = {
         "batch_number_format", "{initials}{n:04d}",
         partial(validate_number_format, allow_initials=True),
         "The format for lab-made batch numbers.", scope="user"),
+    "flask_remainder_percent": SettingSpec(
+        "flask_remainder_percent", "5", validate_flask_remainder_percent,
+        "The percentage of a flask's opening amount that can be written off."),
 }
 
 

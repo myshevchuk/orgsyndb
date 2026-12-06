@@ -22,7 +22,7 @@ from inventory.models import Batch, Item, Vessel, VesselMovement
 from tasks.models import Task, TaskStep
 
 from . import (make_item, make_place, make_task, make_user, past,
-               substance_for, task_url)
+               sent_messages, substance_for, task_url)
 from .inventory_support import NEW_BATCH, TODAY, InventoryCase, batch_data
 from .inventory_support import snapshot as inventory_snapshot
 from .task_support import make_product_batch
@@ -238,11 +238,12 @@ class OverlapTests(TransactionTestCase):
         self.assertNotIn("error", closed, closed.get("error"))
         self.assertEqual(closed["result"].status_code, 302)
         task = Task.objects.get(pk=self.task.pk)
-        self.assertEqual(task.state, "ended")
+        self.assertEqual(task.state, "running")
         flask = Batch.objects.get(number="KL0412").vessels.get()
-        self.assertEqual(flask.amount, 0)
-        self.assertEqual(flask.movements.order_by("-pk").first().kind,
-                         "remainder")
+        self.assertEqual(flask.amount, Decimal("2000"))
+        self.assertEqual(flask.movements.count(), 1)
+        text = " ".join(m.message for m in sent_messages(closed["result"]))
+        self.assertIn("KL0412", text)
 
     def test_a_flask_booking_committed_first_leaves_the_closure_the_rest(
             self) -> None:
@@ -252,7 +253,7 @@ class OverlapTests(TransactionTestCase):
                          quantity=0)
         held, release, booker, booked = self.holding(
             lambda: fill(self.kl, item, count=1, vessel=flask,
-                         amount=Decimal("0.5")))
+                         amount=Decimal("1.95")))
         self.assertTrue(held.wait(self.TIMEOUT))
         closer, closed = self.run_in_thread(lambda: self.end(self.task))
         self.assertTrue(self.blocked(closed), "the closure did not wait")
@@ -265,7 +266,7 @@ class OverlapTests(TransactionTestCase):
         self.assertEqual(Item.objects.get(pk=item.pk).quantity, 1)
         remainder = VesselMovement.objects.get(vessel=flask,
                                                kind="remainder")
-        self.assertEqual(remainder.amount, Decimal("1500"))
+        self.assertEqual(remainder.amount, Decimal("50"))
         self.assertEqual(Vessel.objects.get(pk=flask.pk).amount, 0)
 
     # -- the closure first, the booking second --------------------------
@@ -294,7 +295,10 @@ class OverlapTests(TransactionTestCase):
         return held, release, thread, outcome
 
     def test_a_batch_recording_after_the_closure_is_refused(self) -> None:
-        make_product_batch(self.task, "2", "g", flask=True)
+        flask = make_product_batch(self.task, "2", "g", flask=True
+                                   ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         held, release, closer, closed = self.hold_closure(self.task)
         self.assertTrue(held.wait(self.TIMEOUT))
         before = Batch.objects.count()
@@ -315,12 +319,14 @@ class OverlapTests(TransactionTestCase):
     def test_a_flask_booking_after_the_closure_is_refused(self) -> None:
         flask = make_product_batch(self.task, "2", "g", flask=True
                                    ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         item = make_item(self.kl, "CH-0012", size="10", unit="umol",
                          quantity=0)
         held, release, closer, closed = self.hold_closure(self.task)
         self.assertTrue(held.wait(self.TIMEOUT))
         booker, booked = self.run_in_thread(lambda: fill(
-            self.kl, item, count=1, vessel=flask, amount=Decimal("0.5")))
+            self.kl, item, count=1, vessel=flask, amount=Decimal("0.01")))
         self.assertTrue(self.blocked(booked), "the booking did not wait")
         release.set()
         closer.join(self.TIMEOUT)
@@ -333,6 +339,8 @@ class OverlapTests(TransactionTestCase):
     def test_a_flask_correction_after_the_closure_is_refused(self) -> None:
         flask = make_product_batch(self.task, "2", "g", flask=True
                                    ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         held, release, closer, closed = self.hold_closure(self.task)
         self.assertTrue(held.wait(self.TIMEOUT))
         booker, booked = self.run_in_thread(lambda: correct_vessel(

@@ -5,7 +5,7 @@ Vessels, Vessel page)."""
 from datetime import date
 from decimal import Decimal
 
-from inventory.bookings import fill, write_off_flasks
+from inventory.bookings import fill, transfer
 from inventory.models import Vessel, VesselMovement
 from tasks.models import Task, TaskStep
 
@@ -256,12 +256,15 @@ class ReversalViewTests(WithdrawalCase):
     def test_a_flask_of_a_closed_task_takes_no_reversal(self) -> None:
         """Requirement: Vessels (the reversal of a withdrawal from a
         closed task's flask is refused)."""
+        from inventory.bookings import close_flasks
         task = make_task(self.kl, "CH-0012", steps=2, started=past(1))
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
         withdrawal = make_withdrawal(self.kl, flask, self.second, "0.5")
+        transfer(self.kl, flask, amount=Decimal("1.45"),
+                 location=make_place("shelf"))
         Task.objects.filter(pk=task.pk).update(ended=past(1))
-        write_off_flasks(self.kl, Task.objects.get(pk=task.pk))
+        close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
         before = snapshot()
         self.client.post(vessel_movement_url(withdrawal))
         self.assertEqual(snapshot(), before)
@@ -563,11 +566,14 @@ class VesselCorrectionFormTests(VesselFormCase):
 
     def test_a_closed_tasks_flask_takes_no_correction(self) -> None:
         """Scenario: A closed task's flask stays empty (the form)."""
+        from inventory.bookings import close_flasks
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         Task.objects.filter(pk=task.pk).update(ended=past(1))
-        write_off_flasks(self.kl, Task.objects.get(pk=task.pk))
+        close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
         before = snapshot()
         response = self.client.post(self.url(flask), self.data(
             amount="1000"))

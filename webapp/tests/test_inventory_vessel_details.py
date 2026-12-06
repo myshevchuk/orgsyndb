@@ -254,6 +254,24 @@ class DetailsOfAVesselTests(VesselDetailsCase):
         self.assertEqual([cells(row)[0].get("data-sort") for row in rows],
                          ["2026-03-06", "2026-03-05", "2026-11-04"])
 
+    def test_entsorgen_in_the_details(self) -> None:
+        """Scenario: Entsorgen in the details."""
+        task = make_task(self.kl, "CH-0012", steps=1,
+                         started=date(2026, 3, 1))
+        flask = make_vessel(self.kl, article="CH-0012", unit="g", amount="2",
+                            flask=True, task_step=task.steps.get())
+        stored = self.bought()
+        flask_links = {a.text(): a for a in self.details(
+            flask, signed_in=True).find_all("a")}
+        self.assertIn("Entsorgen", flask_links)
+        self.assertEqual(flask_links["Entsorgen"].get("href"),
+                         vessel_url(flask, "dispose"))
+        self.assertIn("data-dialog", flask_links["Entsorgen"].attrs)
+        stored_links = texts_of_links(self.details(stored, signed_in=True))
+        self.assertNotIn("Entsorgen", stored_links)
+        self.client.logout()
+        self.assertNotIn("Entsorgen", texts_of_links(self.details(flask)))
+
 
 class UsedUpVesselTests(VesselDetailsCase):
 

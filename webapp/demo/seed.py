@@ -384,6 +384,9 @@ class _Writer:
                     location=(self.places[change.location]
                               if change.location else None),
                     date=day)
+            case data.Dispose():
+                bookings.dispose(user, self.vessels[change.vessel],
+                                 change.amount, day, change.note)
             case data.SetStatus():
                 item = Item.objects.get(pk=self.items[change.item].pk)
                 item.status = change.status
@@ -446,10 +449,12 @@ class _Writer:
                   ) -> None:
         """Create the task KEY, made by USER, or change it, after the
         validation the task form applies, and give it its steps; its
-        number is assigned on creation. A task left ended, failed or
-        cancelled has the flasks of its batches written off. Raise
-        ValidationError when the task or its steps are refused."""
-        task = self.tasks.get(key) or Task(created_by=user)
+        number is assigned on creation. Raise ValidationError when the
+        task, its steps or its closure is refused."""
+        stored = self.tasks.get(key)
+        task = (Task.objects.select_for_update().get(pk=stored.pk)
+                if stored is not None else Task(created_by=user))
+        was_open = task.state not in CLOSED
         done, total = task.step_counts
         sequence = task.sequence
         for name, value in fields.items():
@@ -475,10 +480,10 @@ class _Writer:
         task.sequence = sequence
         task.start_step = steps.start
         task._history_user = user
+        if stored is not None and was_open and task.state in CLOSED:
+            bookings.close_flasks(user, task, task.state, None)
         task.save()
         steps.apply(timezone.localdate(), user)
-        if task.state in CLOSED:
-            bookings.write_off_flasks(user, task)
         self.tasks[key] = task
 
 

@@ -87,14 +87,18 @@ class LabSettingsTests(TestCase):
         from orgsyndb_web.models import Setting
 
         kl = make_user("kl", "KL")
-        for key in ("article_number_format", "delivery_note_number_format"):
+        for key, value, personal in (
+                ("article_number_format", "LAB-{n:04d}", "KL-{n:03d}"),
+                ("delivery_note_number_format", "LAB-{n:04d}",
+                 "KL-{n:03d}"),
+                ("flask_remainder_percent", "7.5", "2")):
             with self.subTest(key=key):
-                global_setting = set_setting(key, "LAB-{n:04d}")
+                global_setting = set_setting(key, value)
                 with self.assertRaises(ValueError):
-                    set_setting(key, "KL-{n:03d}", target_user=kl)
+                    set_setting(key, personal, target_user=kl)
                 self.assertEqual(list(Setting.objects.filter(key=key)),
                                  [global_setting])
-                self.assertEqual(get_setting(key, user=kl), "LAB-{n:04d}")
+                self.assertEqual(get_setting(key, user=kl), value)
 
     def test_setting_keys_are_unique_within_each_scope(self) -> None:
         from orgsyndb_web.models import Setting
@@ -183,6 +187,39 @@ class LabSettingsTests(TestCase):
         template = "A" * 20 + "{n:010d}"
         set_setting(key, template)
         self.assertEqual(get_setting(key), template)
+
+    def test_flask_remainder_percent_default_override_and_validation(
+            self) -> None:
+        """Scenario: The flask remainder share, plus boundary and
+        decimal-place checks."""
+        from orgsyndb_web.lab_settings import get_setting, set_setting
+        from orgsyndb_web.models import Setting
+
+        key = "flask_remainder_percent"
+        self.assertEqual(get_setting(key), "5")
+
+        kl = make_user("kl", "KL")
+        set_setting(key, "2.5", user=kl)
+        self.assertEqual(get_setting(key), "2.5")
+        stored = Setting.objects.get(key=key)
+        self.assertCountEqual(
+            stored.history.values_list("history_type", "value",
+                                       "history_user_id"),
+            [("+", "2.5", kl.pk)],
+        )
+
+        for valid in ("0", "100", "0.00", "12.34", "100.0"):
+            with self.subTest(valid=valid):
+                set_setting(key, valid, user=kl)
+                self.assertEqual(get_setting(key), valid)
+
+        set_setting(key, "2.5", user=kl)
+        for invalid in ("-1", "101", "fünf", "1.234", "-0.01", "100.01", "",
+                        " 5", "NaN", "inf"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValidationError):
+                    set_setting(key, invalid)
+                self.assertEqual(get_setting(key), "2.5")
 
 
 class ConcurrentSettingsTests(TransactionTestCase):

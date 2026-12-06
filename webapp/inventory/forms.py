@@ -1322,6 +1322,19 @@ class WithdrawalForm(forms.Form):
         self.fields["date"].initial = timezone.localdate()
 
 
+class DisposalForm(forms.Form):
+    """An amount to dispose of in the flask's unit, with a date and reason."""
+
+    amount = decimal_field(_("Amount"))
+    date = forms.DateField(label=_("Date"), widget=DATE,
+                           validators=[not_in_future])
+    note = forms.CharField(label=_("Reason"), widget=NOTE)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["date"].initial = timezone.localdate()
+
+
 class TransferForm(forms.Form):
     """A transfer of an amount, in the unit of the source vessel, into a
     stored vessel of the same batch chosen in TARGET, or into a new

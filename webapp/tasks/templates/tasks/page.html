@@ -8,7 +8,9 @@
 <c-slot name="badges">{% include "tasks/state.html" %}{% if shown.computed and shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
 <a class="lab-button" href="/lab/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a>
-{% for name, label in actions %}<form method="post" action="/lab/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
+{% for name, label in actions %}{% if name == 'fail' and confirm_failure %}<a class="lab-button lab-button--danger" href="{% url 'task_fail_confirm' task.number %}" data-dialog>{{ label }}</a>
+{% else %}<form method="post" action="/lab/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
+{% endif %}
 {% endfor %}</div>
 {% endif %}</c-record-band>{% endwith %}
 <div class="record-body">

@@ -241,7 +241,8 @@ class EndTests(ActionCase):
         with frozen(berlin(2026, 11, 5, 16)):
             record_batch(self.kl, substance=task.substance, number="KL1",
                          task_step=task.steps.get(position=2),
-                         amount=Decimal("2"), unit="g")
+                         amount=Decimal("2"), unit="g",
+                         location=make_place("shelf"))
         self.act(task, "end", berlin(2026, 11, 6))
         task.refresh_from_db()
         self.assertEqual(task.started, date(2026, 11, 4))
@@ -286,9 +287,11 @@ class ProductBatchTests(ActionCase):
         self.assertEqual(task.history.count(), 1)
         self.assertEqual([m.level for m in sent_messages(done)],
                          [messages.ERROR])
-        record_batch(self.kl, substance=task.substance, number="KL1",
-                     task_step=task.steps.get(position=2),
-                     amount=Decimal("2"), unit="g")
+        batch = record_batch(self.kl, substance=task.substance, number="KL1",
+                             task_step=task.steps.get(position=2),
+                             amount=Decimal("2"), unit="g")
+        transfer(self.kl, batch.vessels.get(), amount=Decimal("2"),
+                 location=make_place("shelf"))
         self.act(task, "end")
         task.refresh_from_db()
         self.assertEqual(task.ended, TODAY)
@@ -340,11 +343,11 @@ class WriteOffTests(ActionCase):
                          **fields)
 
     def test_ending_writes_off_the_flask(self) -> None:
-        """Scenario: Ending writes off the flask."""
+        """Scenario: Ending writes off a small rest."""
         task = self.running()
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.5"),
+        transfer(self.kl, flask, amount=Decimal("1.95"),
                  location=make_place("shelf"))
         stored = batch.vessels.get(flask=False)
         self.act(task, "end")
@@ -355,29 +358,38 @@ class WriteOffTests(ActionCase):
         latest = flask.movements.order_by("-pk").first()
         self.assertEqual((latest.kind, latest.amount, latest.amount_after,
                           latest.date, latest.user),
-                         ("remainder", Decimal("500"), Decimal("0"), TODAY,
+                         ("remainder", Decimal("50"), Decimal("0"), TODAY,
                           self.kl))
         stored.refresh_from_db()
-        self.assertEqual(stored.amount, Decimal("1500"))
+        self.assertEqual(stored.amount, Decimal("1950"))
 
     def test_the_message_names_each_amount_written_off(self) -> None:
         task = self.running()
-        make_product_batch(task, "2", "g", flask=True)
+        flask = make_product_batch(task, "2", "g", flask=True
+                                   ).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         done = self.act(task, "end")
         text = " ".join(m.message for m in sent_messages(done))
-        self.assertTrue(has_amount(text, "2", "g"), text)
+        self.assertTrue(has_amount(text, "0,05", "g"), text)
 
     def test_the_message_names_the_amounts_of_several_flasks(self) -> None:
         task = self.running()
-        make_product_batch(task, "2", "g", flask=True, number="K-A")
+        first = make_product_batch(task, "2", "g", flask=True,
+                                   number="K-A").vessels.get()
+        transfer(self.kl, first, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
         second = make_batch(self.kl, substance=substance_for("Probe"),
                             number="K-B",
                             task_step=task.steps.get(position=1))
-        make_vessel(self.kl, second, unit="mg", amount="300", flask=True)
+        second_flask = make_vessel(self.kl, second, unit="mg", amount="300",
+                                   flask=True)
+        transfer(self.kl, second_flask, amount=Decimal("290"),
+                 location=make_place("shelf"))
         done = self.act(task, "end")
         text = " ".join(m.message for m in sent_messages(done))
-        self.assertTrue(has_amount(text, "2", "g"), text)
-        self.assertTrue(has_amount(text, "300", "mg"), text)
+        self.assertTrue(has_amount(text, "0,05", "g"), text)
+        self.assertTrue(has_amount(text, "10", "mg"), text)
 
     def test_ending_with_an_empty_flask_writes_nothing_off(self) -> None:
         task = self.running()
@@ -390,21 +402,27 @@ class WriteOffTests(ActionCase):
         self.assertEqual(flask.movements.count(), count)
 
     def test_failing_writes_off_an_intermediates_flask(self) -> None:
-        """Scenario: Ending through the admin (the action)."""
+        """Scenario: Failing disposes after a confirmation."""
         task = self.running()
         intermediate = make_batch(
             self.kl, substance=substance_for("acetophenone"),
             task_step=task.steps.get(position=1))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
-        done = self.act(task, "fail")
+        confirm_url = task_url(task, "fail/confirm")
+        confirm = page(self.client.get(confirm_url)).find(
+            "input", name="confirm_flasks").get("value")
+        with frozen(berlin(2026, 11, 4)):
+            done = self.client.post(confirm_url, {"confirm_flasks": confirm})
         task.refresh_from_db()
         self.assertEqual(task.state, "failed")
         flask.refresh_from_db()
         self.assertEqual(flask.amount, 0)
         latest = flask.movements.order_by("-pk").first()
-        self.assertEqual((latest.kind, latest.amount, latest.date),
-                         ("remainder", Decimal("300"), TODAY))
+        self.assertEqual((latest.kind, latest.amount, latest.date,
+                          latest.note),
+                         ("disposal", Decimal("300"), TODAY,
+                          f"Aufgabe {task.number} fehlgeschlagen"))
         text = " ".join(m.message for m in sent_messages(done))
         self.assertIn("300", text)
 
@@ -423,8 +441,11 @@ class WriteOffTests(ActionCase):
         both ends the task and writes off."""
         task = self.running()
         batch = make_product_batch(task, "2", "g", flask=True)
-        self.act(task, "end")
         flask = batch.vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("shelf"))
+        self.act(task, "end")
+        flask.refresh_from_db()
         self.assertEqual(flask.amount, 0)
         task.refresh_from_db()
         self.assertEqual(task.ended, TODAY)
