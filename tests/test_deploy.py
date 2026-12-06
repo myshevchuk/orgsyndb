@@ -1498,6 +1498,32 @@ class FileTests(unittest.TestCase):
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_caddyfile_logs_to_the_configured_output(self) -> None:
+        """Scenario: Caddyfile (logs the site's requests to
+        `{$ORGSYNDB_ACCESS_LOG:discard}`)."""
+        text = (DOCKER / "Caddyfile").read_text()
+        self.assertRegex(
+            text, r"\blog\s*\{[^}]*output\s+\{\$ORGSYNDB_ACCESS_LOG:discard\}")
+        # Inside the site block, so that it logs the site's requests.
+        self.assertGreater(text.index("output {$ORGSYNDB_ACCESS_LOG"),
+                           text.index("{$ORGSYNDB_ADDRESS"))
+
+    def test_env_example_lists_the_access_log(self) -> None:
+        """Requirement: Web server and Compose file (`orgsyndb.env.example`
+        lists `ORGSYNDB_ACCESS_LOG`, with its three forms)."""
+        lines = ENV_EXAMPLE.read_text().splitlines()
+        (index,) = [number for number, line in enumerate(lines)
+                    if line.startswith("#ORGSYNDB_ACCESS_LOG=")
+                    or line.startswith("ORGSYNDB_ACCESS_LOG=")]
+        comment = []
+        for line in reversed(lines[:index]):
+            if not line.startswith("#"):
+                break
+            comment.insert(0, line)
+        text = "\n".join(comment)
+        for form in ("discard", "stdout", "file "):
+            self.assertIn(form, text)
+
     def test_caddyfile_forwards_the_application(self) -> None:
         """Scenario: Caddyfile (application)."""
         text = (DOCKER / "Caddyfile").read_text()

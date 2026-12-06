@@ -13,6 +13,11 @@
 }
 
 {$ORGSYNDB_ADDRESS::8080} {
+	# The access log goes where ORGSYNDB_ACCESS_LOG says: discard (no
+	# log, the default), stdout (the service's output) or file <path>.
+	log {
+		output {$ORGSYNDB_ACCESS_LOG:discard}
+	}
 	@cached not path /git /git/*
 	header @cached Cache-Control "no-cache"
 	# The builder posts its manifests and checks to the application
