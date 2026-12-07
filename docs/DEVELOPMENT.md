@@ -1,6 +1,6 @@
 # Development notes
 
-The lab application tests live in `webapp/tests/`. For local setup and
+The lab application tests live in `tests/`. For local setup and
 test commands, see the [README](../README.md#local-development).
 The repository's test workflow is described in [AGENTS.md](../AGENTS.md#tests).
 
@@ -9,12 +9,12 @@ The repository's test workflow is described in [AGENTS.md](../AGENTS.md#tests).
 While working, run the tests for the area the change touches, serially.
 Use `gh run list --commit <sha>` to check the CI result of the commit
 the branch started from. If CI has no result or the run failed, run the
-full suite locally with `uv run pytest -n auto` from `webapp/`.
+full suite locally with `uv run pytest -n auto` at the repository root.
 
 | Workflow | Runs | Pushes that trigger it |
 |---|---|---|
-| [Lab application](../.github/workflows/webapp.yml) | Default suite and browser tests in separate jobs, both on PostgreSQL 18 | Changes under `webapp/` or `deploy/`, or to the workflow file |
-| [Demo data (informational)](../.github/workflows/demo-data.yml) | Tests marked `demo_data` on PostgreSQL 18 | Python changes under `webapp/`, changes under `webapp/demo/`, or changes to `webapp/pyproject.toml`, `webapp/uv.lock` or the workflow file |
+| [Lab application](../.github/workflows/webapp.yml) | Default suite and browser tests in separate jobs, both on PostgreSQL 18 | Every change except those only to `openspec/`, `ideas/` or Markdown files |
+| [Demo data (informational)](../.github/workflows/demo-data.yml) | Tests marked `demo_data` on PostgreSQL 18 | Python changes, changes under `demo/`, or changes to `pyproject.toml`, `uv.lock` or the workflow file |
 
 Both workflows can also run on demand. New pushes cancel superseded runs
 on change branches. A change branch needs a green **Lab application** run
@@ -25,15 +25,15 @@ CI runs the default suite with `uv run pytest -n auto`. The
 pytest-xdist plugin distributes tests across multiple processes.
 pytest-django gives each process its own test database. The default
 selection excludes `browser` and `demo_data` through
-`webapp/pyproject.toml`. The browser job installs Chromium's headless
+`pyproject.toml`. The browser job installs Chromium's headless
 shell and runs `uv run pytest -m browser -n auto --dist=loadscope`,
 keeping each test class in one process. It uploads
-`webapp/test-results/` if the tests fail and the directory exists.
+`test-results/` if the tests fail and the directory exists.
 
 ## Reuse the demo data in tests
 
 Many test classes need the demo data set. In
-`webapp/tests/demo_support.py`, `seed(day)` runs the `demo_data` command
+`tests/demo_support.py`, `seed(day)` runs the `demo_data` command
 with the date fixed for the test. `SeededCase` uses `seed_once(day)` to
 avoid repeating that work for every class.
 
