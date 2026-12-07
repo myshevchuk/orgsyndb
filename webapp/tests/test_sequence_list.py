@@ -7,6 +7,7 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
+from collection.models import Sequence
 from registry.models import Substance
 
 from . import berlin, field_value, page, table, ticking
@@ -161,6 +162,8 @@ class SequenceListTests(SequenceListCase):
         self.usable_sequence("SEQ-0001", target="cinnamic-acid",
                              title="Alpha")
         make_sequence("SEQ-0002", target="acetophenone", title="Beta")
+        make_sequence("SEQ-0003", target="acetophenone", title="Gamma",
+                      withdrawn=True)
 
         for query in ("seq-0001", "ALPHA", "cinnamic-ac", "(E)-Cinnamic",
                       "zimts\u00e4ure", "ZS", "140-10-3", "osdb-0001"):
@@ -188,6 +191,15 @@ class SequenceListTests(SequenceListCase):
             en_form = self.listing().find("form", id="filters")
         self.assertIn("Search sequences",
                       en_form.find("input", name="q").parent.text())
+
+    def test_sorting_by_title_both_ways(self) -> None:
+        make_sequence("SEQ-0001", target="cinnamic-acid", title="Cäsium")
+        make_sequence("SEQ-0002", target="cinnamic-acid", title="Brom")
+        make_sequence("SEQ-0003", target="cinnamic-acid", title="Arsen")
+        self.assertEqual(self.shown("?sort=title"),
+                         ["SEQ-0003", "SEQ-0002", "SEQ-0001"])
+        self.assertEqual(self.shown("?sort=title&dir=desc"),
+                         ["SEQ-0001", "SEQ-0002", "SEQ-0003"])
 
     def test_no_paging_and_default_order_by_id(self) -> None:
         keys = [f"SEQ-{index:04d}" for index in range(1, 56)]
@@ -307,8 +319,9 @@ class DemoSequenceListAndDetailsTests(SeededCase):
         self.assertIsNotNone(head)
         title = head.find("h2", id="item-detail-title")
         self.assertIsNotNone(title)
-        self.assertIn("SEQ-0002", title.text())
-        self.assertIn("1-(Biphenyl-4-yl)ethanol", title.text())
+        self.assertEqual(
+            title.text(),
+            f"SEQ-0002 {Sequence.objects.get(key='SEQ-0002').title}")
         self.assertEqual(title.find("a").get("href"),
                          "/lab/sequences/SEQ-0002/")
         self.assertIn(substance_url("1-biphenyl-4-yl-ethanol"),

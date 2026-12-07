@@ -182,6 +182,15 @@ class DefaultListAndColumnsTests(ProcedureListCase):
             make_procedure(key, title=key)
         self.assertEqual(self.shown(), keys)
 
+    def test_sorting_by_title_both_ways(self) -> None:
+        make_procedure("OSDB-0001", title="Cäsium")
+        make_procedure("OSDB-0002", title="Brom")
+        make_procedure("OSDB-0003", title="Arsen")
+        self.assertEqual(self.shown("?sort=title"),
+                         ["OSDB-0003", "OSDB-0002", "OSDB-0001"])
+        self.assertEqual(self.shown("?sort=title&dir=desc"),
+                         ["OSDB-0001", "OSDB-0002", "OSDB-0003"])
+
     def test_tabs_and_new_procedure_link_from_list(self) -> None:
         make_procedure("OSDB-0001", title="Eins")
         self.client.force_login(self.kl)
@@ -252,6 +261,8 @@ class FilterAndSearchTests(ProcedureListCase):
         self.assertEqual(field_value(root, "project"), "biaryls")
         self.assertEqual(field_value(root, "state"), "checked")
         self.assertEqual(field_value(root, "kind"), "general")
+        self.assertEqual(self.shown("?kind=specific&state=all"),
+                         ["OSDB-0003"])
 
         # Parent project (`research`) matches procedures below it too.
         self.assertEqual(
