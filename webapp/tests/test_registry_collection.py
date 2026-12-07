@@ -71,7 +71,8 @@ class SectionsTests(SeededCase):
                       "Herstellungswege").find("ul", cls="route-tree")
         self.assertEqual(
             [a.get("href") for a in tree.find_all("a")
-             if a.get("href", "").startswith("/procedures/")], [])
+             if a.get("href", "").startswith("/procedures/")],
+            ["/procedures/OSDB-0002/", "/procedures/OSDB-0001/"])
         (top,) = [li for li in tree.children
                   if isinstance(li, Element) and li.tag == "li"]
         self.assertIn("route-step", top.classes)
