@@ -8,9 +8,10 @@ from decimal import Decimal
 from inventory.bookings import (correct, correct_vessel, reverse,
                                 reverse_historical, transfer, withdraw)
 
+from django.test import override_settings
+
 from . import (make_batch, make_category, make_place, make_recipient,
                make_task, make_vessel, page, past)
-from .collection_support import accept
 from .inventory_support import (MICRO, NEW_OPEN, InventoryCase, batch_url,
                                 book_collected_note, delivery_line,
                                 has_amount, has_number, historical_line,
@@ -57,7 +58,7 @@ class ItemHeadTests(PageCase):
     def test_the_substance_is_named_by_language(self) -> None:
         item = self.item("CH-0012")
         self.assertIn("(E)-Zimtsäure", self.show(item_url(item)).text())
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertIn("(E)-Cinnamic acid",
                       self.show(item_url(item)).text())
 
@@ -70,7 +71,7 @@ class ItemHeadTests(PageCase):
         self.assertTrue(has_number(text, "13"), text)
 
     def test_the_english_page(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.means_item("CH-0012")
         text = self.show(item_url(item)).text()
         self.assertIn("4.5", text)
@@ -235,7 +236,7 @@ class LedgerTests(PageCase):
         self.assertEqual(self.reversals(item), [movement_url(filling)])
 
     def test_english_links(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item, *_ = self.booked()
         self.client.force_login(self.kl)
         self.assertEqual(
@@ -752,7 +753,7 @@ class OpenDeliveryItemPageTests(PageCase):
                          f"{self.NEW_OPEN}?item={item.pk}")
 
     def test_the_ledger_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.item("CH-0012", quantity=10)
         open_ = self.open_delivery(item, 2, date(2026, 10, 28),
                                    recipient=make_recipient("weber",
@@ -819,7 +820,7 @@ class OpenDeliveryItemPageTests(PageCase):
                          f"{NEW_OPEN}?item={item.pk}")
 
     def test_the_english_link(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.item("CH-0012", quantity=10)
         self.client.force_login(self.kl)
         self.assertEqual(self.links(item)["Book delivery"],

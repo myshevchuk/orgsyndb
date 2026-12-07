@@ -4,7 +4,6 @@ database)."""
 from django.test import TestCase, override_settings
 
 from . import frozen, make_task, make_user, page
-from .collection_support import accept
 from .demo_support import (ACCOUNTS, DAY, LOGIN, SIGNING_IN, SeededCase,
                            noon, seed)
 
@@ -37,8 +36,8 @@ class BannerTests(SeededCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(page(response).find(cls="lab-demo"))
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_banner_in_english(self) -> None:
-        accept(language="en")
         banner = self.get("/lab/tasks/").find("p", cls="lab-demo")
         self.assertIsNotNone(banner)
         self.assertEqual(banner.text(), BANNER_EN)
@@ -68,8 +67,8 @@ class SignInNoteTests(SeededCase):
         self.assertNotIn(ACCOUNTS["mwolf"][0], text)
         self.assertIn("Passwort für alle: demo", text)
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_sign_in_note_in_english(self) -> None:
-        accept(language="en")
         note = self.get(LOGIN).find(cls="lab-demo-accounts")
         self.assertIn("Password for all: demo", note.text())
 

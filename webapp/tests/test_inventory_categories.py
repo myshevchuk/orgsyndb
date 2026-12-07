@@ -13,6 +13,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 from inventory.bookings import correct_vessel, withdraw
 from inventory.models import Vessel
 
+from django.test import override_settings
+
 from . import (
     PASSWORD,
     Element,
@@ -34,7 +36,6 @@ from . import (
     table,
     ticking,
 )
-from .collection_support import accept
 from .inventory_support import (
     LIST,
     NEW_BATCH,
@@ -297,7 +298,7 @@ class IntermediateListTests(InventoryCase):
         self.assertEqual(band_tabs(filtered)[0][:3],
                          ("Zwischenprodukte", INTERMEDIATES, 3))
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = self.listing()
         self.assertEqual(en_root.find("main").find("h1").text(),
                          "Intermediates")
@@ -315,7 +316,7 @@ class IntermediateListTests(InventoryCase):
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_BATCH)
         self.assertEqual([a.text() for a in links], ["Neue Charge"])
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         links = self.listing().find_all("a", href=NEW_BATCH)
         self.assertEqual([a.text() for a in links], ["New batch"])
 
@@ -342,7 +343,7 @@ class IntermediateListTests(InventoryCase):
         self.assertLess(text.index("Carbonsäuren"), text.index("Ketone"))
         self.assertIn("+gekauft", text)
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_text = row_map(self.listing("?flask=1"))["sub-1"]["Substance"].text()
         self.assertIn("Acids", en_text)
         self.assertIn("Ketones", en_text)
@@ -350,7 +351,7 @@ class IntermediateListTests(InventoryCase):
         self.assertIn("+bought", en_text)
 
         Vessel.objects.filter(pk=bought.pk).update(amount=0)
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertNotIn(
             "+gekauft", row_map(self.listing())["sub-1"]["Substanz"].text())
 
@@ -387,7 +388,7 @@ class IntermediateListTests(InventoryCase):
         self.assertIn("1 Kolben", rows["both"]["Gefäße"].text())
         self.assertEqual(rows["stored-only"]["Gefäße"].text(), "1")
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
         self.assertIn("1 in flask", en_rows["both"]["Vessels"].text())
 
@@ -421,7 +422,7 @@ class IntermediateListTests(InventoryCase):
         self.assertEqual(rows["d-flask"]["Ort"].text(), "im Kolben")
         self.assertNotIn("Geheim", rows["d-flask"]["Ort"].text())
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
         self.assertEqual(en_rows["c-none"]["Location"].text(),
                          "not recorded")
@@ -460,7 +461,7 @@ class IntermediateListTests(InventoryCase):
         self.assertIn("ohne Auftrag", cell.text())
         self.assertEqual(rows["b-none"]["Herkunft"].text(), "ohne Auftrag")
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
         self.assertIn("no task", en_rows["a-many"]["Source"].text())
         self.assertEqual(en_rows["b-none"]["Source"].text(), "no task")
@@ -777,7 +778,7 @@ class CommercialListTests(InventoryCase):
         self.assertRegex(band_part(narrowed, "summary").text(),
                          r"\b1\s+Substanz\b")
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = self.listing()
         self.assertEqual(en_root.find("main").find("h1").text(),
                          "Commercial chemicals")
@@ -796,7 +797,7 @@ class CommercialListTests(InventoryCase):
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=href)
         self.assertEqual([a.text() for a in links], ["Wareneingang"])
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         links = self.listing().find_all("a", href=href)
         self.assertEqual([a.text() for a in links], ["Goods receipt"])
 
@@ -820,14 +821,14 @@ class CommercialListTests(InventoryCase):
         self.assertIn("100-52-7", text)
         self.assertIn("+hergestellt", text)
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertIn(
             "+made",
             row_map(self.listing("?sealed=1"))["benzaldehyde"]["Substance"]
             .text())
 
         Vessel.objects.filter(pk=made.pk).update(amount=0)
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertNotIn(
             "+hergestellt",
             row_map(self.listing())["benzaldehyde"]["Substanz"].text())
@@ -861,7 +862,7 @@ class CommercialListTests(InventoryCase):
         self.assertEqual(r2["Lieferanten"].text(), "unbekannt")
         self.assertEqual(r2["Angebrochen"].text(), "versiegelt")
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
         self.assertEqual(en_rows["a-mixed"]["Group"].text(), "Reagents")
         self.assertEqual(en_rows["a-mixed"]["Vessels"].text(), "3 (1 sealed)")
@@ -1157,7 +1158,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
             detail_url(INTERMEDIATES, "acetophenone", "?flask=1"), **HTMX)
         self.assertEqual(hidden.status_code, 200)
         self.assertIn("Keine Gefäße", page(hidden).text())
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         hidden_en = self.client.get(
             detail_url(INTERMEDIATES, "acetophenone", "?flask=1"), **HTMX)
         self.assertIn("No vessels", page(hidden_en).text())
@@ -1257,7 +1258,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         self.assertIn("kühl", lot_pane(chem_root).text())
         self.assertIsNotNone(rc["Gefäß"].find("a", href=vessel_url(v_chem)))
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(
             detail_table(pane_of(page(self.client.get(INTERMEDIATES))))[0],
             DETAIL_COLS_INT_EN)
@@ -1700,11 +1701,11 @@ class LotSplitTests(LotCase):
                 (CHEMICALS, "benzaldehyde", DETAIL_COLS_CHEM_DE,
                  DETAIL_COLS_CHEM_EN)):
             with self.subTest(base=base):
-                accept(language="de")
+                self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
                 header, _ = detail_table(
                     pane_of(self.listing(base, f"?selected={key}")))
                 self.assertEqual(header, german)
-                accept(language="en")
+                self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
                 header, _ = detail_table(
                     pane_of(self.listing(base, f"?selected={key}")))
                 self.assertEqual(header, english)

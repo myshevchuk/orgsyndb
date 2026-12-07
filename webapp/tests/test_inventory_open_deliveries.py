@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
 from inventory import bookings
@@ -27,7 +27,6 @@ from inventory.models import DeliveryLine, DeliveryNote, Item, Movement
 
 from . import (Element, context_form, field_value, make_batch,
                make_item, make_recipient, make_user, page, sent_messages)
-from .collection_support import accept
 from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, NEW_NOTE,
                                 NEW_OPEN, OPEN_DELIVERIES, RECIPIENT, TODAY,
                                 FormCase, InventoryCase, batch_for, batch_url,
@@ -1067,7 +1066,7 @@ class OpenListTests(OpenCase):
         self.assertNotIn("Lieferschein erstellen", hrefs)
 
     def test_the_english_links(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.stocked("CH-0012", (self.a, 9))
         (movement,) = self.book((item, self.a, 1))
         root = self.show()
@@ -1392,7 +1391,7 @@ class OpenFormTests(FormCase):
                         labels)
 
     def test_own_use_is_in_english_too(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         labels = [label.text() for label in
                   page(self.client.get(NEW_OPEN)).find_all("label")]
         self.assertTrue(any("Own use" in text for text in labels), labels)

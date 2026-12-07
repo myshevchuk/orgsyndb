@@ -1,19 +1,14 @@
 """Tests of the structure images (lab-registry: Structure images) and of
 the drawing's place in the change history (web-app: Change history)."""
 
-import tempfile
-from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from registry import snapshot
 from registry.models import Substance
 
 from . import make_substance
 from .demo_support import SeededCase
-from .registry_support import (RegistryCase, load, small_snapshot,
-                               substance_url, wipe_registry, without_digest,
-                               write_json)
+from .registry_support import RegistryCase, substance_url
 from .structure_support import (ACETONE, ACETONE_WITH_AN_ALIAS, ALIAS,
                                 ETHANOL, ETHANOL_AT_THE_ORIGIN,
                                 ETHANOL_IN_A_COLUMN, HEADERS, PLAIN, SVG,
@@ -236,37 +231,6 @@ class AdminStructureTests(RegistryCase):
         text = self.client.get(
             f"{SUBSTANCES}{found.pk}/change/").content.decode("utf-8")
         self.assertNotIn('name="structure_svg"', text)
-
-
-class LoadedStructureTests(RegistryCase):
-    """``registry_load`` draws the structures it loads."""
-
-    def test_a_loaded_molfile_is_drawn(self) -> None:
-        wipe_registry()
-        data = small_snapshot()
-        data["substances"][0]["molfile"] = ACETONE
-        with tempfile.TemporaryDirectory() as directory:
-            path = write_json(Path(directory), data)
-            with drawn() as draw:
-                load(path)
-        self.assertEqual(draw.call_count, 1)
-        self.assertEqual(Substance.objects.get(key="acetone").molfile,
-                         ACETONE)
-        self.assertEqual(
-            self.client.get(image_path("acetone")).status_code, 200)
-        self.assertEqual(
-            self.client.get(image_path("mystery")).status_code, 404)
-
-
-    def test_a_loaded_molfile_is_in_the_snapshot_again(self) -> None:
-        wipe_registry()
-        data = small_snapshot()
-        data["substances"][0]["molfile"] = ACETONE
-        with tempfile.TemporaryDirectory() as directory:
-            load(write_json(Path(directory), data))
-        self.assertEqual(
-            without_digest(snapshot.build(), "accounts", "notebooks"),
-            data)
 
 
 class DemoStructureTests(SeededCase):

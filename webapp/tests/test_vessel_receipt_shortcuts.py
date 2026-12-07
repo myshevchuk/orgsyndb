@@ -16,12 +16,14 @@ from inventory.models import (
 from tasks.models import Task
 from vocabulary.models import ReactionType
 
+from django.test import override_settings
+
 from . import (
     Element, context_form, field_value, make_article, make_group, make_place,
     make_substance, make_task, page, sent_messages, task_form_data, task_url,
 )
 from .collection_support import (
-    accept, make_entry, make_entry_substance, make_import, make_procedure,
+    make_entry, make_entry_substance, make_procedure,
 )
 from .inventory_support import (
     LIST, NEW_BATCH, TODAY, VESSELS, FormCase, batch_data, item_url,
@@ -362,7 +364,8 @@ class ReceiptFormTests(ShortcutFormCase):
         for language, title in (("de", "Wareneingang"),
                                 ("en", "Goods receipt")):
             with self.subTest(language=language):
-                accept(language=language)
+                self.enterContext(
+                    override_settings(ORGSYNDB_LANGUAGE=language))
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 main = page(response).find("main")
@@ -547,9 +550,8 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
                    source="bought")
         ReactionType.objects.get_or_create(key="acylation",
                                            defaults={"label": "Acylation"})
-        imported = make_import()
-        current = make_procedure(imported)
-        withdrawn = make_procedure(imported, "OSDB-0003", withdrawn=True)
+        current = make_procedure()
+        withdrawn = make_procedure("OSDB-0003", withdrawn=True)
         live_entry = make_entry(current)
         removed_entry = make_entry(current, "c >> d", 2, withdrawn=True)
         for key, entry, role in (

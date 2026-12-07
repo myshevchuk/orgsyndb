@@ -12,18 +12,16 @@ from unittest import mock
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import translation
 
 from orgsyndb_web import schema_diagram as sd
-from registry import snapshot
 from vocabulary.models import (ChemicalClass, Group, Project, ReactionType,
                                Term)
 
 from . import (field_value, make_article, make_category, make_substance,
                make_user, page, table)
 from . import navigation_support as ns
-from .collection_support import accept
 from .inventory_support import (ARTICLES, LIST, NEW_ARTICLE, NEW_ITEM,
                                 FormCase, InventoryCase, fresh, item_data)
 from .registry_support import REGISTRY, term_url
@@ -152,13 +150,6 @@ class ModelTests(TestCase):
         unused.delete()
         self.assertFalse(ArticleCategory.objects.filter(key="unused").exists())
 
-    def test_not_in_registry_snapshot(self) -> None:
-        make_category("esters", "Esters", label_de="Ester")
-        built = snapshot.build()
-        self.assertEqual(set(built["vocabularies"]), {
-            "chemical-classes", "inventory-groups", "projects",
-            "reaction-types"})
-
 
 class LockTests(TransactionTestCase):
     """Saving or deleting ``ArticleCategory`` takes no snapshot lock."""
@@ -224,7 +215,7 @@ class RegistryPageAndFormTests(FormCase):
                 [a.get("href") for a in row["Schlüssel"].find_all("a")],
                 [term_url(VOCABULARY, key, "edit")])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(VOCABULARY)))
         self.assertEqual(en_root.find("h1").text(), "Article categories")
         en_header, _ = table(en_root)
@@ -293,7 +284,7 @@ class RegistryPageAndFormTests(FormCase):
         make_category("esters", "Esters", label_de="Ester")
         for language, group_name in (("de", "Stammdaten"),
                                      ("en", "Master data")):
-            accept(language=language)
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             root = page(self.client.get(term_url(VOCABULARY)))
             groups = dict(ns.shown(root))
             entries = [href for href, _ in groups[group_name]]
@@ -301,7 +292,7 @@ class RegistryPageAndFormTests(FormCase):
             self.assertGreater(entries.index(term_url(VOCABULARY)),
                                entries.index("/lab/registry/reaction-types/"))
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertEqual(
             ns.marks(self.client.get(term_url(VOCABULARY))),
             {term_url(VOCABULARY): "page"})
@@ -386,7 +377,7 @@ class ArticleFormCategoryTests(FormCase):
         self.assertEqual(_select_options(root, "category"),
                          [("", "–"), ("esters", "Ester"), ("acids", "Säuren")])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(NEW_ARTICLE))
         self.assertEqual(_select_options(en_root, "category"),
                          [("", "–"), ("acids", "Acids"), ("esters", "Esters")])
@@ -475,7 +466,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
         self.assertEqual([r["Artikelnr."].text() for r in article_filtered],
                          ["CH-0012"])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = table(page(self.client.get(LIST)))
         self.assertEqual(
             {r["Article no."].text(): r["Category"].text() for r in en_rows},
@@ -520,7 +511,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
         self.assertLess(offered.index(("esters", "Ester")),
                         offered.index(("acids", "Säuren")))
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(articles(),
                          ["A-1", "A-6", "A-5", "A-2", "A-3", "A-4"])
         self.assertEqual(articles("?sort=category&dir=desc"),
@@ -582,7 +573,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
         self.assertLess(first[0].changes[0].index("Ester (alt)"),
                         first[0].changes[0].index("Säuren"))
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_first = history_entries(page(self.client.get(
             "/lab/inventory/articles/cinnamic-acid/")))
         self.assertIn("Esters", en_first[0].changes[0])
@@ -591,7 +582,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
                         en_first[0].changes[0].index("Acids"))
 
         esters.delete()
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         second = history_entries(page(self.client.get(
             "/lab/inventory/articles/cinnamic-acid/")))
         self.assertIn("–", second[0].changes[0])

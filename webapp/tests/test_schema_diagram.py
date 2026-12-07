@@ -27,10 +27,9 @@ APP_TABLES = {
     "inventory_enteredconsumption",
     "tasks_task", "tasks_taskstep", "tasks_counter", "planning_parameters",
     "demo_demomark", "orgsyndb_web_setting",
-    "collection_import", "collection_procedure", "collection_scopeentry",
+    "collection_procedure", "collection_scopeentry",
     "collection_entrysubstance", "collection_sequence", "collection_step",
-    "collection_procedureauthor", "collection_issuedid",
-    "accounts_accesstoken", "journal_notebook", "journal_entry"}
+    "collection_procedureauthor", "journal_notebook", "journal_entry"}
 
 
 def by_name(items: tuple, name: str):
@@ -211,12 +210,11 @@ class CollectionTests(unittest.TestCase):
                          ("FK", "collection_sequence", True))
         self.assertEqual(
             {c.name for c in self.table("tasks_taskstep").columns},
-            {"id", "task_id", "position", "entry_id", "planned_import_id",
+            {"id", "task_id", "position", "entry_id",
              "done_on", "journal_entry_id"})
         for column, ref, nullable in (
                 ("task_id", "tasks_task", False),
                 ("entry_id", "collection_scopeentry", True),
-                ("planned_import_id", "collection_import", True),
                 ("journal_entry_id", "journal_entry", True)):
             with self.subTest(column=column):
                 found = self.column("tasks_taskstep", column)
@@ -816,9 +814,6 @@ class PageTests(unittest.TestCase):
                     ("tasks_task", "assignee_id"),
                     ("tasks_task", "created_by_id"),
                     ("collection_procedureauthor", "user_id"),
-                    ("collection_issuedid", "user_id"),
-                    ("collection_import", "pushed_by_id"),
-                    ("accounts_accesstoken", "user_id"),
                     ("journal_notebook", "user_id"),
                     ("orgsyndb_web_setting", "user_id"),
                     (sd.HISTORY, "history_user_id")]))
@@ -906,7 +901,6 @@ class PageTests(unittest.TestCase):
         for source, column, target in (
                 ("tasks_taskstep", "task_id", "tasks_task"),
                 ("tasks_taskstep", "entry_id", "collection_scopeentry"),
-                ("tasks_taskstep", "planned_import_id", "collection_import"),
                 ("tasks_task", "sequence_id", "collection_sequence")):
             with self.subTest(column=f"{source}.{column}"):
                 edge = self.edge(source, column)

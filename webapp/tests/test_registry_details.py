@@ -6,6 +6,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.test import override_settings
+
 from . import (Element, make_batch, make_class, make_group, make_item,
                make_substance, make_task, make_vessel, page)
 from .demo_support import SeededCase
@@ -130,8 +132,7 @@ class FieldsTests(SubstanceDetailsCase):
         self.assertGreaterEqual(text.count("–"), 5)
 
     def test_the_heading_in_english(self) -> None:
-        from .collection_support import accept
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.acid()
         self.assertEqual(self.details("cinnamic-acid")
                          .find(("h2", "h3")).text(), "(E)-Cinnamic acid")

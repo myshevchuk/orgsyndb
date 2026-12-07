@@ -5,10 +5,10 @@ from datetime import date
 from typing import Any
 
 from django.utils import translation
+from django.test import override_settings
 
 from . import (Element, make_article, make_category, make_place, make_substance,
                make_task, parse)
-from .collection_support import accept
 from .inventory_support import (LEVELS, has_amount, has_number, item_url,
                                 vessel_url)
 from .planning_support import PlanningCase, has_date, has_days, metadata
@@ -71,7 +71,7 @@ class HeadingTests(ArticleCase):
         self.assertEqual(root.find("h1").text(), "CH-0012 · (E)-Zimtsäure")
 
     def test_the_heading_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("CH-0012")
         root = self.show("cinnamic-acid")
         self.assertEqual(root.find("h1").text(),
@@ -120,7 +120,7 @@ class HeadingTests(ArticleCase):
         self.assertEqual(len(found), len(set(found)), found)
 
     def test_the_widgets_have_their_english_titles(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("CH-0012")
         found = [title_of(w) for w in widgets(self.show("cinnamic-acid"))]
         for title in TITLES_EN:
@@ -231,7 +231,7 @@ class SizesTests(ArticleCase):
         self.assertIn(NO_FORECAST, widget(root, "Prognose").text())
 
     def test_an_article_without_items_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_article(make_substance("nv-5", "Neuverbindung 5"), "NV-5",
                      user=self.kl)
         self.assertIn("None", widget(self.show("nv-5"),
@@ -268,7 +268,7 @@ class BackLinkTests(ArticleCase):
         self.assertEqual(link.get("href"), f"{LIST}?selected=nv-5")
 
     def test_the_link_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("CH-0012")
         link = self.back(self.show("cinnamic-acid"))
         self.assertEqual(link.get("href"), f"{LIST}?selected=cinnamic-acid")
@@ -477,13 +477,13 @@ class ForecastTests(ArticleCase):
         self.assertEqual(kv_rows(found), [])
 
     def test_an_article_without_demand_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("NV-1", "NV-1", "1", "mg", 10)
         self.assertIn("No consumption, no forecast.",
                       widget(self.show("nv-1"), "Forecast").text())
 
     def test_the_figures_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         keys = [key for key, _ in kv_rows(widget(self.show("nv-1"),
                                                  "Forecast"))]

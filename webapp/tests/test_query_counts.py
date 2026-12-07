@@ -45,7 +45,6 @@ class ReadPathQueryCountTests(InventoryCase):
             LIST,
             "/lab/planning/",
             "/lab/",
-            "/lab/summary/",
             item_url(first),
         ]
         one_article = {path: self._query_count(path) for path in paths}

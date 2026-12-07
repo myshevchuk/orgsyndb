@@ -9,11 +9,11 @@ from django.test import SimpleTestCase, TestCase
 
 from tasks.models import State, Task
 
+from django.test import override_settings
+
 from . import (berlin, done_days, frozen, make_task, make_user, past,
                substance_for, task_steps, task_url)
-from .collection_support import (accepts, changed_collection,
-                                 import_collection, latest_import,
-                                 make_import, refuses, without_ids)
+from .collection_support import accepts, change_entry, refuses, withdraw
 from .task_support import TaskCase
 
 
@@ -291,30 +291,28 @@ class StepRecordTests(TaskCase):
                                       position=position)
 
     def test_a_step_holds_its_fields(self) -> None:
-        """Requirement: Task record (a step's position, entry, planned
-        import and day done)."""
+        """Requirement: Task record (a step's position, entry and day
+        done)."""
         from tasks.models import TaskStep
         task = make_task(self.kl)
         made = TaskStep.objects.create(
             task=task, position=1, entry=self.entry("OSDB-0009", 2),
-            planned_import=self.first, done_on=past(3))
+            done_on=past(3))
         found = TaskStep.objects.get(pk=made.pk)
-        self.assertEqual((found.task, found.position, found.entry,
-                          found.planned_import, found.done_on),
-                         (task, 1, self.entry("OSDB-0009", 2), self.first,
-                          past(3)))
+        self.assertEqual(
+            (found.task, found.position, found.entry, found.done_on),
+            (task, 1, self.entry("OSDB-0009", 2), past(3)))
 
-    def test_entry_import_and_day_may_be_none(self) -> None:
+    def test_entry_and_day_may_be_none(self) -> None:
         """Requirement: Task record (a step not written down as an
-        entry; no import; not done)."""
+        entry; not done)."""
         from tasks.models import TaskStep
         task = make_task(self.kl)
         made = TaskStep(task=task, position=1)
         made.full_clean()
         made.save()
         found = TaskStep.objects.get(pk=made.pk)
-        self.assertEqual((found.entry, found.planned_import,
-                          found.done_on), (None, None, None))
+        self.assertEqual((found.entry, found.done_on), (None, None))
 
     def test_the_steps_come_in_order_of_their_position(self) -> None:
         """Requirement: Task record (its steps, in order)."""
@@ -372,18 +370,6 @@ class StepRecordTests(TaskCase):
         with self.assertRaises(ProtectedError):
             entry.delete()
 
-    def test_an_import_a_step_names_cannot_be_deleted(self) -> None:
-        """Design: Steps are rows (the import is protected)."""
-        from collection.models import Import
-        from tasks.models import TaskStep
-        planned = make_import()
-        task = make_task(self.kl)
-        TaskStep.objects.create(task=task, position=1,
-                                planned_import=planned)
-        with self.assertRaises(ProtectedError):
-            planned.delete()
-        self.assertTrue(Import.objects.filter(pk=planned.pk).exists())
-
     def test_a_task_names_a_sequence_row(self) -> None:
         """Requirement: Task record (`sequence`, a synthesis sequence of
         the collection)."""
@@ -420,7 +406,7 @@ class StepsFromASequenceTests(TaskCase):
     """The steps a save gives the task (task-tracker: Task record)."""
 
     def entries(self, task) -> list[tuple[str, int]]:
-        return [entry for entry, _import, _done in task_steps(task)]
+        return [entry for entry, _done in task_steps(task)]
 
     def test_steps_from_a_sequence(self) -> None:
         """Scenario: Steps from a sequence."""
@@ -430,18 +416,8 @@ class StepsFromASequenceTests(TaskCase):
         self.assertEqual(task.sequence.key, "SEQ-0002")
         self.assertEqual(task.steps.count(), 2)
         self.assertEqual(task_steps(task), [
-            (("OSDB-0004", 1), self.first, None),
-            (("OSDB-0009", 1), self.first, None)])
-
-    def test_the_steps_take_the_latest_accepted_import(self) -> None:
-        """Requirement: Task record (the latest accepted import)."""
-        later = import_collection()
-        make_import(outcome="refused")
-        self.assertNotEqual(later, self.first)
-        self.create(sequence="SEQ-0001")
-        task = self.only_task()
-        self.assertEqual({i for _e, i, _d in task_steps(task)}, {later})
-        self.assertEqual(latest_import(), later)
+            (("OSDB-0004", 1), None),
+            (("OSDB-0009", 1), None)])
 
     def test_the_steps_follow_the_sequence_in_its_order(self) -> None:
         """Requirement: Task record (one per step of the sequence, in
@@ -456,20 +432,20 @@ class StepsFromASequenceTests(TaskCase):
         self.create(sequence="SEQ-0002")
         task = self.only_task()
         before = [step.pk for step in task.steps.order_by("position")]
-        import_collection(changed_collection("OSDB-0009"))
+        change_entry("OSDB-0009")
         self.change(task, note="Only a note")
         task = self.only_task()
         self.assertEqual(
             [step.pk for step in task.steps.order_by("position")], before)
         self.assertEqual(task_steps(task), [
-            (("OSDB-0004", 1), self.first, None),
-            (("OSDB-0009", 1), self.first, None)])
+            (("OSDB-0004", 1), None),
+            (("OSDB-0009", 1), None)])
 
     def test_sequence_gone_from_the_collection(self) -> None:
         """Scenario: Sequence gone from the collection."""
         self.create(sequence="SEQ-0001")
         task = self.only_task()
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         from collection.models import Sequence
         self.assertTrue(Sequence.objects.get(key="SEQ-0001").withdrawn)
         done = self.change(task, report="on")
@@ -478,24 +454,24 @@ class StepsFromASequenceTests(TaskCase):
         self.assertTrue(task.report)
         self.assertEqual(task.sequence.key, "SEQ-0001")
         self.assertEqual(task_steps(task), [
-            (("OSDB-0001", 1), self.first, None),
-            (("OSDB-0002", 1), self.first, None)])
+            (("OSDB-0001", 1), None),
+            (("OSDB-0002", 1), None)])
 
     def test_a_withdrawn_sequence_cannot_be_set(self) -> None:
         """Requirement: Task record (a sequence that is not withdrawn
         when a save sets or changes it)."""
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         self.create(sequence="SEQ-0001")
         from tasks.models import Task
         self.assertEqual(Task.objects.count(), 0)
 
     def test_without_a_sequence_the_steps_carry_no_entry(self) -> None:
         """Requirement: Task record (without a sequence the steps carry
-        no entry and no import)."""
+        no entry)."""
         self.create(steps_total="3")
         task = self.only_task()
         self.assertIsNone(task.sequence)
-        self.assertEqual(task_steps(task), [(None, None, None)] * 3)
+        self.assertEqual(task_steps(task), [(None, None)] * 3)
         self.assertEqual([s.position for s in task.steps.all()],
                          [1, 2, 3])
 
@@ -508,20 +484,19 @@ class StepsFromASequenceTests(TaskCase):
         self.change(task, sequence="", steps_total="3")
         task = self.only_task()
         self.assertIsNone(task.sequence)
-        self.assertEqual(task_steps(task), [(None, None, None)] * 3)
+        self.assertEqual(task_steps(task), [(None, None)] * 3)
 
     def test_changing_the_sequence_replaces_the_steps(self) -> None:
         """Requirement: Task record (when it sets or changes the
         sequence, the steps become one per step of the sequence)."""
         self.create(sequence="SEQ-0001")
         task = self.only_task()
-        later = import_collection()
         self.change(task, sequence="SEQ-0002")
         task = self.only_task()
         self.assertEqual(task.sequence.key, "SEQ-0002")
         self.assertEqual(task_steps(task), [
-            (("OSDB-0004", 1), later, None),
-            (("OSDB-0009", 1), later, None)])
+            (("OSDB-0004", 1), None),
+            (("OSDB-0009", 1), None)])
         self.assertEqual([s.position for s in task.steps.all()], [1, 2])
 
     def test_setting_a_sequence_on_a_task_with_plain_steps(self) -> None:
@@ -541,7 +516,7 @@ class StepsFromASequenceTests(TaskCase):
         self.change(task, steps_done="1")
         task = self.only_task()
         before = task_steps(task)
-        self.assertIsNotNone(before[0][2])
+        self.assertIsNotNone(before[0][1])
         for sequence in ("SEQ-0001", ""):
             with self.subTest(sequence=sequence):
                 self.change(task, sequence=sequence)

@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.db import transaction
+from django.test import override_settings
 
 from inventory.models import (
     Article, Batch, DeliveryNote, EnteredConsumption, Item, Movement,
@@ -17,7 +18,6 @@ from orgsyndb_web.lab_settings import set_setting
 from . import (Element, context_form, field_value, make_article, make_category,
                make_place, make_recipient, make_substance, make_user, page,
                sent_messages)
-from .collection_support import accept
 from .inventory_support import (BATCHES, HISTORICAL_NOTE, LIST, MICRO,
                                 NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_OPEN,
                                 TODAY, VESSELS, FormCase, InventoryCase,
@@ -1020,7 +1020,7 @@ class FillFormTests(FormCase):
         self.assertEqual(shown, "Menge vorschlagen")
 
     def test_the_english_button(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = page(self.client.get(self.url()))
         button = root.find(("button", "input"), name="propose")
         self.assertEqual(button.text() or button.get("value"),

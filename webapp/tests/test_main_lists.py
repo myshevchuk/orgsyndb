@@ -14,10 +14,10 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 
 from . import (Element, make_batch, make_category, make_task, make_vessel,
                page, past, substance_for)
-from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase
 from .main_lists_support import (ACTIONS, HEADINGS, HTMX, LOT_TABLE,
@@ -550,7 +550,7 @@ class EnglishMenuBandTests(InventoryCase):
 
     def setUp(self) -> None:
         super().setUp()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
 
     @per_list
     def test_the_section_the_tabs_and_the_heading(
@@ -1140,9 +1140,7 @@ class TableClassesTests(MainListCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        from accounts.models import AccessToken
         cls.user = get_user_model().objects.get(username="klehmann")
-        AccessToken.create_for(cls.user, "Laptop")
 
     def setUp(self) -> None:
         super().setUp()
@@ -1207,7 +1205,6 @@ class TableClassesTests(MainListCase):
 
     def test_the_other_pages_hold_auxiliary_tables(self) -> None:
         """Scenario: Two table classes (the pages other than lists)."""
-        from collection.models import Import
         from inventory.models import (Batch, DeliveryLine, DeliveryNote,
                                       Item, Vessel)
         from journal.models import Notebook
@@ -1232,11 +1229,8 @@ class TableClassesTests(MainListCase):
             "/lab/inventory/deliveries/historical/",
             "/lab/journal/",
             f"/lab/journal/{Notebook.objects.first().code}/",
-            "/lab/collection/",
             "/lab/registry/groups/",
-            "/lab/accounts/tokens/",
         ]
-        self.assertTrue(Import.objects.exists())
         self.assertTrue(Vessel.objects.exists())
         for path in paths:
             with self.subTest(path=path):

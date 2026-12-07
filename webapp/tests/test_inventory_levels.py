@@ -2,12 +2,11 @@
 
 from decimal import Decimal
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from inventory.figures import level
 
 from . import page, table
-from .collection_support import accept
 from .inventory_support import (LEVELS, LIST, InventoryCase, item_url,
                                 num, visible_text)
 
@@ -181,7 +180,7 @@ class LevelCellTests(InventoryCase):
                          ["level-low"])
 
     def test_english_labels(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         for quantity in (0, 1, 2, 4):
             self.with_mean_quarter(
                 self.item(f"L-{quantity}", quantity=quantity), 4)

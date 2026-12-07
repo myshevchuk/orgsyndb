@@ -3,7 +3,7 @@ Substance links)."""
 
 import re
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from inventory.models import Article
 from tasks.models import Task
@@ -11,7 +11,6 @@ from tasks.models import Task
 from . import (context_form, field_value, make_article, make_item,
                make_substance, make_task, make_user, make_vessel, page,
                substance_for, table, task_url)
-from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import NEW_ARTICLE
 
@@ -57,13 +56,13 @@ class TaskLinkTests(LinkCase):
     def test_no_substance_is_marked_as_outside_the_collection(self) -> None:
         for language, mark in (("de", "nicht in der Sammlung"),
                                ("en", "not in the collection")):
-            accept(language=language)
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             with self.subTest(language=language):
                 for cell in self.product_cells().values():
                     self.assertNotIn(mark, cell.text())
 
     def test_the_name_follows_the_language_of_the_site(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         cells = {row["No."].text(): row["Product"] for row in
                  table(page(self.client.get("/lab/tasks/")))[1]}
         known = cells[self.known.number]
@@ -73,7 +72,8 @@ class TaskLinkTests(LinkCase):
     def test_the_link_does_not_depend_on_an_import(self) -> None:
         for language in (None, "de"):
             if language:
-                accept(language=language)
+                self.enterContext(
+                    override_settings(ORGSYNDB_LANGUAGE=language))
             with self.subTest(language=language):
                 known = self.product_cells()[self.known.number]
                 self.assertEqual(
@@ -144,7 +144,7 @@ class SubstanceChoiceTests(TestCase):
                          "cinnamic-acid")
 
     def test_labels_are_in_the_language_of_the_site(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(self.options("/lab/tasks/new/"), {
             "cinnamic-acid": "(E)-Cinnamic acid · CH-0012 · cinnamic-acid",
             "acetophenone": "Acetophenone · acetophenone"})

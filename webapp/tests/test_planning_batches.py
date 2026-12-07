@@ -8,9 +8,10 @@ from urllib.parse import parse_qs, urlsplit
 
 from inventory.models import Batch
 
+from django.test import override_settings
+
 from . import (field_value, make_batch, make_task, make_vessel, past,
                task_url)
-from .collection_support import accept
 from .inventory_support import NEW_BATCH, batch_data, batch_url
 from .planning_support import PlanningCase
 
@@ -135,7 +136,7 @@ class RecordLinkTests(BatchCase):
         self.assertEqual(len(self.record_links(task)), 1)
 
     def test_the_english_label(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         links = self.record_links(self.running())
         self.assertEqual({a.text() for a in links}, {RECORD_EN})
 

@@ -13,8 +13,9 @@ from urllib.parse import parse_qs, urlsplit
 from inventory.bookings import (enter_consumption,
                                 reverse_historical)
 
+from django.test import override_settings
+
 from . import (Element, berlin, field_value, frozen, page)
-from .collection_support import accept
 from .inventory_support import (LIST, FormCase, cells, has_number,
                                 historical_line, historical_note, item_url,
                                 num)
@@ -341,7 +342,7 @@ class ItemPageHistoryTests(WidgetCase):
     def test_the_english_heading(self) -> None:
         item = self.item("CH-0012")
         self.enter(item, 2026, 3, 400)
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         shown = self.entries(item)
         self.assertIn("Consumption Q3 2026", shown[0])
         self.assertTrue(changed(shown[0], "–", "400"), shown[0])
@@ -449,7 +450,7 @@ class ItemPageLinkTests(WidgetCase):
 
     def test_the_english_links(self) -> None:
         item = self.scenario_item()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         rows = self.rows(item)
         for quarter, text in (((2026, 3), "Change"), ((2026, 2), "Enter")):
             with self.subTest(quarter=quarter):
@@ -671,7 +672,7 @@ class QuarterFormTests(QuarterFormCase):
             year=2026, quarter=3).exists())
 
     def test_the_english_form(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         scope = self.get("?year=2026&quarter=3", HTMX)
         self.assert_fixed(scope, "Q3 2026")
         self.assertTrue(has_number(outside_table(scope), "400"))

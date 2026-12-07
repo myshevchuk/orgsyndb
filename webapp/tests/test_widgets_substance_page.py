@@ -7,9 +7,10 @@ import re
 from datetime import date
 from decimal import Decimal
 
+from django.test import override_settings
+
 from . import (Element, make_batch, make_item, make_substance, make_task,
                make_vessel)
-from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import has_amount, has_number
 from .main_lists_support import (lists_records, key_number, unsorted_reasons)
@@ -142,7 +143,7 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertFalse(main.find_all("dl", cls="metadata"))
 
     def test_the_labels_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = self.compound()
         self.assertEqual(title_of(found), "Compound")
         shown = kv(found)
@@ -176,7 +177,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
                 self.assertFalse(found.find_all("a"))
 
     def test_empty_widgets_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.show("acetophenone")
         for title in ("Containers", "Batches", "Tasks"):
             with self.subTest(title=title):
@@ -222,7 +223,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
                            "/lab/inventory/articles/cinnamic-acid/")])
 
     def test_the_article_page_link_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_item(self.kl, "CH-0012", size="10", quantity=3,
                   substance=self.records["cinnamic"])
         links = self.article_links("Containers")
@@ -248,7 +249,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(count_of(self.widget_of("Gebinde")), 2)
 
     def test_the_containers_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_item(self.kl, "CH-0012", size="10", quantity=3,
                   substance=self.records["cinnamic"])
         make_item(self.kl, "CH-0012", size="50", quantity=1,
@@ -295,7 +296,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(row["Bestand"].text(), "–")
 
     def test_the_batches_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_batch(self.kl, substance=self.records["cinnamic"],
                    number="B-1")
         header, rows = widget_grid(self.widget_of("Batches"))
@@ -319,7 +320,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertNotIn("Keine", found.text())
 
     def test_the_tasks_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_task(self.kl, self.records["cinnamic"])
         header, rows = widget_grid(self.widget_of("Tasks"))
         self.assertEqual(header, ["Task", "Status"])
@@ -395,7 +396,7 @@ class EmptyWidgetsTests(SubstanceCase):
                     self.assertIn("Keine", widget(root, title).text())
 
     def test_the_optional_widgets_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.show("acetophenone")
         self.assertIn("Compound", titles(root))
         for title in ("Made by", "Used in", "Sequences", "Routes"):
@@ -416,9 +417,8 @@ class ProcedureTablesTests(SeededCase):
         self.assertEqual(header,
                          ["Vorschrift", "Eintrag", "Ausbeute", "Status"])
         (row,) = rows
-        link = link_of(row["Vorschrift"])
-        self.assertEqual(link.get("href"), "/procedures/osdb-0002/")
-        self.assertEqual(link.text(),
+        self.assertEqual(row["Vorschrift"].find_all("a"), [])
+        self.assertEqual(row["Vorschrift"].text(),
                          "OSDB-0002 Aspirin (Acetylsalicylsäure)")
         self.assertEqual(row["Eintrag"].text(), "–")
         self.assertEqual(row["Ausbeute"].text(), "75 %")
@@ -431,9 +431,12 @@ class ProcedureTablesTests(SeededCase):
         found = widget(self.show("1-biphenyl-4-yl-ethanol"),
                        "Hergestellt nach")
         _header, rows = widget_grid(found)
-        self.assertEqual(
-            [link_of(row["Vorschrift"]).get("href") for row in rows],
-            ["/procedures/osdb-0005/", "/procedures/osdb-0009/"])
+        self.assertEqual([row["Vorschrift"].find_all("a") for row in rows],
+                         [[], []])
+        self.assertTrue(
+            rows[0]["Vorschrift"].text().startswith("OSDB-0005 "))
+        self.assertTrue(
+            rows[1]["Vorschrift"].text().startswith("OSDB-0009 "))
         self.assertEqual([row["Eintrag"].text() for row in rows],
                          ["–", "Eintrag 1"])
         self.assertEqual([row["Ausbeute"].text() for row in rows],
@@ -487,8 +490,8 @@ class ProcedureTablesTests(SeededCase):
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Vorschrift", "Status"])
         (row,) = rows
-        self.assertEqual(link_of(row["Vorschrift"]).get("href"),
-                         "/procedures/osdb-0002/")
+        self.assertEqual(row["Vorschrift"].find_all("a"), [])
+        self.assertTrue(row["Vorschrift"].text().startswith("OSDB-0002 "))
         self.assertEqual(row["Status"].find("span", cls="badge").text(),
                          "Entwurf")
         self.assertEqual(count_of(found), 1)
@@ -505,14 +508,14 @@ class ProcedureTablesTests(SeededCase):
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Syntheseweg"])
         (row,) = rows
-        link = link_of(row["Syntheseweg"])
-        self.assertEqual(link.get("href"), "/sequences/seq-0001/")
-        self.assertTrue(link.text().startswith("SEQ-0001 "), link.text())
-        self.assertIn("Aspirin", link.text())
+        cell = row["Syntheseweg"]
+        self.assertEqual(cell.find_all("a"), [])
+        self.assertTrue(cell.text().startswith("SEQ-0001 "), cell.text())
+        self.assertIn("Aspirin", cell.text())
         self.assertEqual(count_of(found), 1)
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_columns(self) -> None:
-        accept(language="en")
         root = self.show("1-biphenyl-4-yl-ethanol")
         header, rows = widget_grid(widget(root, "Made by"))
         self.assertEqual(header, ["Procedure", "Entry", "Yield", "Status"])
@@ -560,10 +563,13 @@ class RouteWidgetTests(SeededCase):
     def test_it_holds_the_tree(self) -> None:
         tree = self.route().find("ul", cls="route-tree")
         self.assertIsNotNone(tree)
+        self.assertEqual(
+            [a.get("href") for a in tree.find_all("a")
+             if a.get("href", "").startswith("/procedures/")], [])
         (top,) = [li for li in tree.children
                   if isinstance(li, Element) and li.tag == "li"]
         self.assertIn("route-step", top.classes)
-        self.assertEqual(link_of(top).get("href"), "/procedures/osdb-0002/")
+        self.assertIn("OSDB-0002", top.text())
         self.assertEqual(
             [link_of(li).get("href") for li in top.find_all("li")
              if "route-compound" in li.classes and li.parent.parent is top],
@@ -572,8 +578,7 @@ class RouteWidgetTests(SeededCase):
         inner = [li for li in top.find_all("li")
                  if "route-step" in li.classes]
         self.assertEqual(len(inner), 1)
-        self.assertEqual(link_of(inner[0]).get("href"),
-                         "/procedures/osdb-0001/")
+        self.assertIn("OSDB-0001", inner[0].text())
         self.assertIn(" · 80 % · ", inner[0].text())
 
     def test_it_is_not_a_table(self) -> None:
@@ -586,8 +591,8 @@ class RouteWidgetTests(SeededCase):
                 self.assertIn("Verbindung", titles(root))
                 self.assertNotIn("Herstellungswege", titles(root))
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_title_in_english(self) -> None:
-        accept(language="en")
         found = widget(self.get(substance_url("acetylsalicylic-acid")),
                        "Routes")
         self.assertEqual(found.tag, "details")

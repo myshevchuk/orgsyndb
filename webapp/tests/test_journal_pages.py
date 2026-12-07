@@ -2,8 +2,10 @@
 
 from typing import Any
 
+from django.test import override_settings
+
 from . import NOT_IN_COLLECTION, make_user, table, task_url
-from .collection_support import accept, import_collection, without_ids
+from .collection_support import withdraw
 from .demo_support import SeededCase
 from .journal_support import (JOURNAL, NEW_NOTEBOOK, JournalCase,
                               entry_of, make_notebook, notebook_url)
@@ -65,7 +67,7 @@ class NotebookListTests(DemoJournalCase):
     def test_the_heading_and_the_columns_in_english(self) -> None:
         """Requirement: Journal pages (`Lab notebooks`, `Notebook`,
         `Owner`, `Entries` and `Note`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.anonymous(JOURNAL)
         self.assertEqual(root.find("h1").text(), "Lab notebooks")
         self.assertEqual(table(root)[0], LIST_EN)
@@ -136,7 +138,7 @@ class NotebookListTests(DemoJournalCase):
 
     def test_the_new_link_in_english(self) -> None:
         """Requirement: Journal pages (`New lab notebook`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.signed_in(JOURNAL)
         links = [a for a in root.find_all("a")
                  if a.text() == "New lab notebook"]
@@ -173,8 +175,7 @@ class NotebookPageTests(DemoJournalCase):
                                      "OSDB-0003")):
             with self.subTest(ident=ident):
                 self.assertEqual(row["Vorschrift"].text(), ident)
-                self.assertEqual(hrefs(row["Vorschrift"]),
-                                 [f"/procedures/{ident.lower()}/"])
+                self.assertEqual(row["Vorschrift"].find_all("a"), [])
 
     def test_the_heading_the_owner_and_the_note(self) -> None:
         """Requirement: Journal pages (the code as heading, the owner
@@ -195,10 +196,10 @@ class NotebookPageTests(DemoJournalCase):
         self.assertEqual(table(self.anonymous(notebook_url("AE-1")))[0],
                          ENTRIES_DE)
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_columns_in_english(self) -> None:
         """Requirement: Journal pages (`Entry`, `Procedure` and `Task
         steps`)."""
-        accept(language="en")
         self.assertEqual(table(self.anonymous(notebook_url("AE-1")))[0],
                          ENTRIES_EN)
 
@@ -229,9 +230,9 @@ class NotebookPageTests(DemoJournalCase):
         self.assertEqual(rows["CE-3/1"]["Vorschrift"].text(), "OSDB-0009")
         self.assertEqual(rows["CE-3/1"]["Aufgabenschritte"].text(), "")
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_steps_in_english(self) -> None:
         """Requirement: Journal pages (`Step <n>`)."""
-        accept(language="en")
         rows = rows_of(self.anonymous(notebook_url("CE-3")))
         self.assertRegex(rows["CE-3/2"]["Task steps"].text(),
                          r"T-\d+\W+Step 1")
@@ -265,7 +266,7 @@ class NotebookPageTests(DemoJournalCase):
     def test_a_withdrawn_procedure_is_marked(self) -> None:
         """Requirement: Journal pages (a withdrawn procedure with the
         mark `nicht in der Sammlung` and no link)."""
-        import_collection(without_ids("OSDB-0002", "SEQ-0001"))
+        withdraw("OSDB-0002", "SEQ-0001")
         rows = rows_of(self.anonymous(notebook_url("AE-1")))
         gone = rows["AE-1/2"]["Vorschrift"]
         self.assertIn("OSDB-0002", gone.text())
@@ -273,14 +274,14 @@ class NotebookPageTests(DemoJournalCase):
         self.assertEqual(gone.find_all("a"), [])
         kept = rows["AE-1/3"]["Vorschrift"]
         self.assertNotIn(NOT_IN_COLLECTION["de"], kept.text())
-        self.assertEqual(hrefs(kept), ["/procedures/osdb-0003/"])
+        self.assertEqual(kept.find_all("a"), [])
 
     def test_a_withdrawn_procedure_in_english(self) -> None:
         """Requirement: Journal pages (the mark in English)."""
-        import_collection(without_ids("OSDB-0002", "SEQ-0001"))
-        accept(language="en")
-        gone = rows_of(self.anonymous(notebook_url("AE-1")))[
-            "AE-1/2"]["Procedure"]
+        withdraw("OSDB-0002", "SEQ-0001")
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            gone = rows_of(self.anonymous(notebook_url("AE-1")))[
+                "AE-1/2"]["Procedure"]
         self.assertIn(NOT_IN_COLLECTION["en"], gone.text())
         self.assertEqual(gone.find_all("a"), [])
 
@@ -333,7 +334,7 @@ class NotebookPageTests(DemoJournalCase):
 
     def test_the_edit_link_in_english(self) -> None:
         """Requirement: Journal pages (`Edit`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         links = [a for a in self.signed_in(notebook_url("AE-1")
                                            ).find_all("a")
                  if a.text() == "Edit"]
@@ -407,7 +408,7 @@ class BatchesOfAnEntryTests(JournalCase):
                          [f"/lab/inventory/batches/{batch.pk}/"])
 
     def test_the_header_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         entry_of("AE-1/9")
         self.assertEqual(table(self.get(notebook_url("AE-1")))[0],
                          ENTRIES_EN)
@@ -424,7 +425,7 @@ class EmptyNotebookTests(JournalCase):
 
     def test_a_notebook_without_entries_in_english(self) -> None:
         """Requirement: Journal pages (`No entries.`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertIn("No entries.", self.get(notebook_url("AE-1")).text())
 
     def test_a_notebook_with_entries_shows_no_such_text(self) -> None:

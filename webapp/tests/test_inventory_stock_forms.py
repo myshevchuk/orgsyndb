@@ -7,9 +7,10 @@ from typing import Any
 
 from inventory.models import Batch, DeliveryNote, Item, Movement
 
+from django.test import override_settings
+
 from . import (Element, context_form, field_value, make_article,
                make_batch, make_substance, page)
-from .collection_support import accept
 from .inventory_support import (HISTORICAL_NOTE, NEW_ITEM, NEW_OPEN,
                                 OPEN_DELIVERIES, TODAY, FormCase,
                                 expected, fresh, item_data, item_url,
@@ -403,7 +404,7 @@ class CorrectionShareFormTests(BatchFormCase):
         self.assertNotIn(str(self.other.pk), self.options())
 
     def test_the_choice_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = self.options()
         self.assertIn("unknown", found[""])
         self.assertNotIn("unbekannt", found[""])

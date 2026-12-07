@@ -92,8 +92,8 @@ class DetailsOfATaskTests(TaskDetailsCase):
             ["1", "OSDB-0004", "03.11.2026"],
             ["2", "OSDB-0009 Eintrag 1", ""]])
         links = texts_of_links(found)
-        self.assertEqual(links["OSDB-0004"], "/procedures/osdb-0004/")
-        self.assertEqual(links["OSDB-0009"], "/procedures/osdb-0009/")
+        self.assertNotIn("OSDB-0004", links)
+        self.assertNotIn("OSDB-0009", links)
         self.assertEqual(links[OPEN_PAGE], f"{TASKS}{task.number}/")
         self.assertNotIn("Bearbeiten", links)
 

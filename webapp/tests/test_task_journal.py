@@ -3,14 +3,12 @@ page, Task forms)."""
 
 from typing import Any
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from tasks.models import Task, TaskStep
 
 from . import (context_form, field_value, make_task, page, past,
                sent_messages, task_url)
-from .collection_support import (accept, by_id, demo_collection,
-                                 import_collection)
 from .demo_support import SeededCase
 from .journal_support import entries_named, entry_of, step_journal_url
 from .task_support import TaskCase, history_text, steps_of
@@ -104,7 +102,7 @@ class SetByPostTests(StepJournalCase):
 
     def test_the_message_in_english(self) -> None:
         """Requirement: Task page (`Lab notebook of step <n> saved.`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         done = self.post(self.first, "CE-3/5")
         self.assertEqual([str(m) for m in sent_messages(done)],
                          ["Lab notebook of step 1 saved."])
@@ -143,7 +141,7 @@ class SetByPostTests(StepJournalCase):
     def test_the_entry_in_english(self) -> None:
         """Requirement: Task page (`Lab notebook <entry>`)."""
         self.post(self.second, "CE-3/5")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         second = step_items(page(self.client.get(task_url(self.task))))[1]
         self.assertEqual([a.text() for a in journal_links(second)],
                          ["Lab notebook CE-3/5"])
@@ -275,7 +273,7 @@ class StepFormOnThePageTests(StepJournalCase):
 
     def test_the_field_and_the_button_in_english(self) -> None:
         """Requirement: Task page (`Lab notebook` and `Save`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = step_items(page(self.client.get(task_url(self.task))))[0]
         form = self.form_of(item)
         self.assertIn("Lab notebook", form.text())
@@ -437,33 +435,6 @@ class StepSequenceTests(StepJournalCase):
         self.assertEqual(done.status_code, 302)
         self.assertEqual(
             Task.objects.get(pk=self.task.pk).sequence.key, "SEQ-0001")
-
-
-class ImportAndStepTests(StepJournalCase):
-    """Requirement: Notebooks and entries (an import and a task step that
-    name a new entry make one entry and both name it)."""
-
-    def test_a_step_names_an_entry_an_import_names_next(self) -> None:
-        from collection.models import Procedure
-        self.post(self.second, "AE-2/30")
-        data = demo_collection()
-        by_id(data["procedures"], "OSDB-0001")["notebook"] = "AE-2/30"
-        import_collection(data)
-        self.assertEqual(entries_named("AE-2/30"), 1)
-        self.assertEqual(
-            Procedure.objects.get(key="OSDB-0001").journal_entry_id,
-            TaskStep.objects.get(pk=self.second.pk).journal_entry_id)
-
-    def test_an_import_names_an_entry_a_step_names_next(self) -> None:
-        from collection.models import Procedure
-        data = demo_collection()
-        by_id(data["procedures"], "OSDB-0001")["notebook"] = "AE-2/31"
-        import_collection(data)
-        self.post(self.second, "AE-2/31")
-        self.assertEqual(entries_named("AE-2/31"), 1)
-        self.assertEqual(
-            Procedure.objects.get(key="OSDB-0001").journal_entry_id,
-            TaskStep.objects.get(pk=self.second.pk).journal_entry_id)
 
 
 class DemoStepTests(SeededCase):

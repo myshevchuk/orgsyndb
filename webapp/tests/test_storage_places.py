@@ -18,12 +18,11 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import translation
 
 from inventory.models import Batch, Item, Vessel
 from orgsyndb_web import schema_diagram as sd
-from registry import snapshot
 from vocabulary.models import ChemicalClass, Group, Project, Term
 
 from . import (
@@ -39,7 +38,6 @@ from . import (
     table,
 )
 from . import navigation_support as ns
-from .collection_support import accept
 from .demo_support import DAY, lab_records, noon, run, seed_once
 from .inventory_support import (
     HISTORICAL_NOTE,
@@ -121,7 +119,6 @@ class ModelTests(TestCase):
         self.assertEqual(StoragePlace._meta.db_table,
                          "inventory_storageplace")
         self.assertEqual(StoragePlace.MAX_DEPTH, 3)
-        self.assertNotIn("storage-places", snapshot.build())
 
     def test_path_in_both_languages_and_tree_order(self) -> None:
         from vocabulary.models import tree_order
@@ -329,7 +326,7 @@ class RegistryPageAndFormTests(FormCase):
                 [a.get("href") for a in row["Schl\u00fcssel"].find_all("a")],
                 [term_url(VOCABULARY, key, "edit")])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(VOCABULARY)))
         self.assertEqual(en_root.find("h1").text(), "Storage places")
         en_header, en_rows = table(en_root)
@@ -399,13 +396,13 @@ class RegistryPageAndFormTests(FormCase):
 
         for language, group_name in (("de", "Stammdaten"),
                                      ("en", "Master data")):
-            accept(language=language)
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             root = page(self.client.get(term_url(VOCABULARY)))
             groups = dict(ns.shown(root))
             entries = [href for href, _ in groups[group_name]]
             self.assertIn(term_url(VOCABULARY), entries)
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertEqual(
             ns.marks(self.client.get(term_url(VOCABULARY))),
             {term_url(VOCABULARY): "page"})
@@ -545,7 +542,7 @@ class FormPickerTests(FormCase):
         self.assertEqual(item.place, shelf)
 
         self.assert_place_picker(item_url(item, "edit"), "place", "shelf-1")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(item_url(item, "edit")))
         self.assertEqual(_select_options(en_root, "place"), [
             ("", "\u2013"),
@@ -634,7 +631,7 @@ class FormPickerTests(FormCase):
         self.assertIn("Lagerort", header)
         self.assertEqual(rows[0]["Lagerort"].text(), "Raum A \u203a Fach 1")
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_note = page(self.client.get(note_url(note)))
         en_header, en_rows = table(en_note)
         self.assertIn("Storage place", en_header)
@@ -866,7 +863,7 @@ class ItemListAndDetailsTests(InventoryCase):
             id="item-detail")
         self.assertIn("nicht hinterlegt", u_pane.text())
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_page = page(self.client.get(item_url(unplaced)))
         self.assertEqual(kv(en_page)["Storage place"].text(), "\u2013")
         en_pane = page(self.client.get(f"{LIST}?selected={unplaced.pk}")).find(
@@ -1151,7 +1148,7 @@ class DemoDataTests(TestCase):
             self.assertIsNotNone(history.history_user)
             self.assertLessEqual(history.history_date.date(), DAY)
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_place("obsolete", "Obsolete", label_de="Veraltet")
         with frozen(noon(DAY)):
             run("--replace")

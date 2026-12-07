@@ -10,10 +10,11 @@ from inventory.bookings import correct_vessel, reverse_withdrawal, transfer
 from inventory.models import Vessel
 from tasks.models import Task
 
+from django.test import override_settings
+
 from . import (Element, field_value, make_batch, make_place,
                make_substance, make_task, make_vessel, page, past,
                substance_for)
-from .collection_support import accept
 from .inventory_support import (TODAY, FormCase, InventoryCase, fresh,
                                 has_amount, snapshot, vessel_movement_url,
                                 vessel_url)
@@ -400,7 +401,7 @@ class DisposalLinksAndLedgerTests(FormCase):
         self.assertIn("zersetzt", table.text())
         self.assertEqual(table.find_all("button"), [])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root_en = page(self.client.get(vessel_url(flask)))
         self.assertIn("Disposed",
                       root_en.find("table", id="vessel-movements").text())

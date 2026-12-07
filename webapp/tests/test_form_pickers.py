@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.contrib.staticfiles import finders
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from inventory.models import Batch, DeliveryNote, Item, Vessel
 from registry.models import Substance
@@ -19,7 +19,6 @@ from . import (Element, context_form, edit_data, field_value, make_article,
                make_batch, make_class, make_item, make_place,
                make_substance, make_task, make_vessel, page, task_form_data,
                task_url)
-from .collection_support import accept
 from .inventory_support import (HISTORICAL_NOTE, LIST, NEW_ARTICLE,
                                 NEW_BATCH, NEW_ITEM, NEW_OPEN,
                                 OPEN_DELIVERIES, TODAY, FormCase, batch_data,
@@ -294,7 +293,7 @@ class SearchableChoiceMarkupTests(FormCase):
                 root = page(self.client.get(url))
                 self.assert_empty_option(root, name, label)
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         with self.subTest(language="en", field="batch"):
             root = page(self.client.get(
                 item_url(self.stocked_item, "correct")))
@@ -328,7 +327,7 @@ class SubstanceChoiceTests(FormCase):
         for language, expected in (
                 ("de", ["a-sub", "m-sub", "z-sub"]),
                 ("en", ["m-sub", "z-sub", "a-sub"])):
-            accept(language=language)
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             for url in (NEW_ARTICLE, NEW_BATCH, NEW_TASK):
                 with self.subTest(language=language, url=url):
                     root = page(self.client.get(url))
@@ -440,7 +439,7 @@ class ChemicalClassPickerTests(FormCase):
         self.assertEqual([o for o in select.find_all("option")
                           if "selected" in o.attrs], [])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(NEW_SUBSTANCE))
         en_options = {o.get("value"): o.text()
                       for o in _non_empty_options(en_root, "chemical_classes")}
@@ -525,7 +524,7 @@ class AmountFieldsTests(FormCase):
                 ("de", "2,5", Decimal("2.5")),
                 ("de", "3.5", Decimal("3.5")),
                 ("en", "4.5", Decimal("4.5"))):
-            accept(language=language)
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             with self.subTest(language=language, size=size):
                 done = self.client.post(NEW_ITEM, item_data(size=size))
                 self.assertEqual(done.status_code, 302)

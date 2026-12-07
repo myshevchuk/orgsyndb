@@ -3,16 +3,13 @@
 from decimal import Decimal
 from unittest import TestCase
 
-from registry import snapshot, structures
+from registry import structures
 from registry.models import Substance
 
 from . import context_form, make_substance, page, test_registry_structures
-from .registry_support import (NEW_SUBSTANCE, demo_registry, load,
-                               load_refused, small_snapshot, substance_url,
-                               wipe_registry)
+from .registry_support import NEW_SUBSTANCE, demo_registry, substance_url
 from .structure_support import upload, v2000
 from .test_registry_forms import FormCase, substance_data
-from .test_registry_load import LoadCase
 from .test_registry_structures import SUBSTANCES
 
 CINNAMIC = next(row["molfile"] for row in demo_registry()["substances"]
@@ -182,49 +179,3 @@ class AdminSubstanceDerivationTests(FormCase):
                     (substance.formula, substance.mw),
                     (FORMULA, TYPED_MW if override else DERIVED_MW))
                 self.assertIs(substance.mw_override, override)
-
-
-class SnapshotSubstanceDerivationTests(LoadCase):
-
-    def snapshot_with(self, molfile: str, override: bool) -> dict:
-        data = small_snapshot()
-        data["substances"][0].update(
-            molfile=molfile, formula=TYPED_FORMULA, mw=150,
-            mw_override=override)
-        return data
-
-    def test_snapshot_load_derives_values_from_the_molfile(self) -> None:
-        load(self.file(self.snapshot_with(CINNAMIC, False)))
-        substance = Substance.objects.get(key="acetone")
-        self.assertEqual((substance.formula, substance.mw),
-                         (FORMULA, DERIVED_MW))
-        self.assertFalse(substance.mw_override)
-
-    def assert_override_round_trip(self, molfile: str) -> None:
-        load(self.file(self.snapshot_with(molfile, True)))
-        first = snapshot.build()
-        row = next(row for row in first["substances"]
-                   if row["key"] == "acetone")
-        self.assertIs(row.get("mw_override"), True)
-        mystery = next(row for row in first["substances"]
-                       if row["key"] == "mystery")
-        self.assertIs(mystery.get("mw_override"), False)
-        wipe_registry()
-        load(self.file(first))
-        substance = Substance.objects.get(key="acetone")
-        self.assertTrue(substance.mw_override)
-        self.assertEqual((substance.molfile, substance.mw),
-                         (molfile, TYPED_MW))
-        self.assertEqual(snapshot.build(), first)
-
-    def test_snapshot_round_trip_keeps_the_override(self) -> None:
-        self.assert_override_round_trip(CINNAMIC)
-        self.assertEqual(Substance.objects.get(key="acetone").formula, FORMULA)
-
-    def test_snapshot_round_trip_accepts_wildcard_with_override(self) -> None:
-        self.assert_override_round_trip(WILDCARD)
-
-    def test_snapshot_load_refuses_wildcard_without_override(self) -> None:
-        error = load_refused(self.file(self.snapshot_with(WILDCARD, False)))
-        self.assertIn("acetone", str(error))
-        self.assertFalse(Substance.objects.exists())

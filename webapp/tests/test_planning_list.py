@@ -8,8 +8,9 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from tasks.models import Task
 
+from django.test import override_settings
+
 from . import Element, field_value, make_task, page, task_form_data
-from .collection_support import accept
 from .inventory_support import (VESSELS, TODAY, has_number,
                                 item_url, num)
 from .main_lists_support import (band_part, band_tabs, head_of,
@@ -171,7 +172,7 @@ class MainTableTests(LiveListAssertions, ListCase):
         self.assertEqual(header, COLUMNS_DE)
 
     def test_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         header, _ = grid(list_table(self.get(PLAN)))
         self.assertEqual(header, COLUMNS_EN)
 
@@ -249,7 +250,7 @@ class FilterFormTests(LiveListAssertions, ListCase):
         self.assertIn("Anzeigen", label.text())
 
     def test_the_choice_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, form = self.form()
         select = form.find("select", name="show")
         self.assertEqual([o.text() for o in select.find_all("option")],
@@ -551,7 +552,7 @@ class ArticleCellTests(ListCase):
                             "(E)-Zimtsäure")
         self.assertEqual(link.get("href"),
                          "/lab/inventory/articles/cinnamic-acid/")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.link_of(self.articles()["CH-0012"]["Article"],
                      "(E)-Cinnamic acid")
 
@@ -750,7 +751,7 @@ class RowValueTests(ListCase):
         self.assertIn("hoch", row["Priorität"].text())
 
     def test_the_english_numbers(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         row = self.articles()["NV-1"]
         self.assertEqual(num(row["Runway"]), 60)
@@ -801,7 +802,7 @@ class RowValueTests(ListCase):
         self.assertFalse(has_word(rows["NV-2"]["Reichweite"].text(), "grob"))
 
     def test_the_english_mark(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         text = self.articles()["NV-1"]["Runway"].text()
         self.assertTrue(has_word(text, "rough"), text)
@@ -835,7 +836,7 @@ class ParametersWidgetTests(ListCase):
         self.assertIs(head.parent, found)
 
     def test_the_title_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(title_of(self.found()), "Planning parameters")
 
     def test_the_default_parameters_are_in_the_body(self) -> None:
@@ -946,7 +947,7 @@ class TasksColumnTests(ListCase):
         self.assertNotIn("verspätet", parts[running.number])
 
     def test_the_english_mark(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-5", quantity=5)
         self.running("NV-5", 3)
         row = self.articles("?all=1")["NV-5"]
@@ -1160,7 +1161,7 @@ class ActionTests(ListCase):
         self.assertEqual(self.shown(), ["NV-2"])
 
     def test_the_english_texts(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=1)
         self.vessel("NV-1", "mg", "20")
         self.planned_item("NV-2", quantity=10)
@@ -1268,7 +1269,7 @@ class EmptyListTests(ListCase):
                     self.assertNotIn(message, text)
 
     def test_the_english_messages(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertMessage(
             "", "No article needs a synthesis or another action.")
         self.assertMessage("?all=1", "No article has a forecast.")
@@ -1285,6 +1286,6 @@ class PageTests(ListCase):
     def test_the_page_is_German_or_English_by_the_index(self) -> None:
         self.assertEqual(
             page(self.client.get(PLAN)).find("html").get("lang"), "de")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(
             page(self.client.get(PLAN)).find("html").get("lang"), "en")

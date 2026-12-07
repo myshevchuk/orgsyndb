@@ -6,8 +6,9 @@ deliveries)."""
 from datetime import date
 from typing import Any
 
+from django.test import override_settings
+
 from . import Element, make_recipient, page, table
-from .collection_support import accept
 from .inventory_support import (LEVELS, LIST, OPEN_DELIVERIES, FormCase,
                                 fresh, has_number, item_url, movement_url)
 from .test_inventory_consumption_widget import (bars_of, figures_of,
@@ -64,7 +65,7 @@ class QuarterTableTests(OwnUseCase):
     def test_the_column_is_headed_as_the_spec_says(self) -> None:
         item = self.scenario()
         for language, label in OWN_USE.items():
-            accept(language=language)
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             with self.subTest(language=language):
                 root = self.show(item_url(item))
                 heads = [th.text() for th in root.find_all("th")

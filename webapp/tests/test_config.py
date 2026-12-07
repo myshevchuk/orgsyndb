@@ -2,13 +2,15 @@
 environment, Paths under /lab/)."""
 
 
+import tomllib
+
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import Client, SimpleTestCase, TestCase
 
 from orgsyndb_web.config import settings_from
 
-from . import PASSWORD, field_value, make_user, page
+from . import PASSWORD, REPO, field_value, make_user, page
 
 BASE = {"ORGSYNDB_SECRET_KEY": "k", "ORGSYNDB_ALLOWED_HOSTS": "lab.test"}
 
@@ -143,50 +145,38 @@ class DemoFlagTests(SimpleTestCase):
         self.assertIs(settings.ORGSYNDB_DEMO, False)
 
 
-class BuilderTokenTests(SimpleTestCase):
+class LanguageTests(SimpleTestCase):
 
-    def test_builder_token(self) -> None:
-        """Scenario: Builder token."""
-        self.assertEqual(settings_from(BASE)["ORGSYNDB_BUILDER_TOKEN"], "")
+    def test_language(self) -> None:
+        """Scenario: Language."""
+        self.assertEqual(settings_from(BASE)["ORGSYNDB_LANGUAGE"], "de")
         self.assertEqual(
-            settings_from({**BASE, "ORGSYNDB_BUILDER_TOKEN": "s3cret"})
-            ["ORGSYNDB_BUILDER_TOKEN"], "s3cret")
+            settings_from({**BASE, "ORGSYNDB_LANGUAGE": "en"}
+                          )["ORGSYNDB_LANGUAGE"],
+            "en")
+        with self.assertRaises(ImproperlyConfigured) as caught:
+            settings_from({**BASE, "ORGSYNDB_LANGUAGE": "fr"})
+        self.assertIn("ORGSYNDB_LANGUAGE", str(caught.exception))
 
-    def test_an_empty_token_is_empty(self) -> None:
-        """Requirement: Settings from the environment (default empty,
-        which turns the manifest path off)."""
-        self.assertEqual(
-            settings_from({**BASE, "ORGSYNDB_BUILDER_TOKEN": ""})
-            ["ORGSYNDB_BUILDER_TOKEN"], "")
-
-    def test_the_project_has_the_setting(self) -> None:
-        """Requirement: Settings from the environment (the Django
-        setting of the same name)."""
-        self.assertIsInstance(settings.ORGSYNDB_BUILDER_TOKEN, str)
+    def test_the_project_reads_the_setting(self) -> None:
+        self.assertEqual(settings.ORGSYNDB_LANGUAGE, "de")
 
 
-class WakeUrlTests(SimpleTestCase):
+class ApplicationProjectTests(SimpleTestCase):
 
-    def test_wake_up_address(self) -> None:
-        """Scenario: Wake-up address."""
-        self.assertEqual(settings_from(BASE)["ORGSYNDB_WAKE_URL"], "")
-        self.assertEqual(
-            settings_from({**BASE,
-                           "ORGSYNDB_WAKE_URL": "http://builder:8091/wake"})
-            ["ORGSYNDB_WAKE_URL"], "http://builder:8091/wake")
-
-    def test_an_empty_address_is_empty(self) -> None:
-        """Requirement: Settings from the environment (default empty,
-        which sends no wake-up)."""
-        self.assertEqual(
-            settings_from({**BASE, "ORGSYNDB_WAKE_URL": ""})
-            ["ORGSYNDB_WAKE_URL"], "")
-
-    def test_the_project_has_the_setting(self) -> None:
-        """Requirement: Settings from the environment (the Django
-        setting of the same name; empty in the tests, which send no
-        wake-up unless one overrides it)."""
-        self.assertEqual(settings.ORGSYNDB_WAKE_URL, "")
+    def test_pyproject_dependencies(self) -> None:
+        """Scenario: Project file."""
+        data = tomllib.loads(
+            (REPO / "webapp" / "pyproject.toml").read_text(encoding="utf-8"))
+        project = data["project"]
+        self.assertTrue(project.get("requires-python"))
+        deps = [d.split(">=")[0].split("[")[0].split("<")[0].strip().lower()
+                for d in project["dependencies"]]
+        for wanted in ("django", "django-simple-history", "psycopg",
+                       "gunicorn", "whitenoise"):
+            with self.subTest(dependency=wanted):
+                self.assertIn(wanted, deps)
+        self.assertNotIn("django-oauth-toolkit", deps)
 
 
 class AppliedSettingsTests(SimpleTestCase):
@@ -239,7 +229,7 @@ class PathTests(TestCase):
     def test_entry_and_other_paths_answer_404(self) -> None:
         """Scenario: Entry and outside paths."""
         self.assertEqual(self.client.get("/lab/").status_code, 200)
-        for path in ("/procedures/", "/", "/lab/nowhere/", "/tasks/",
-                     "/compounds/"):
+        for path in ("/procedures/", "/lab/summary/", "/", "/lab/nowhere/",
+                     "/tasks/", "/compounds/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)

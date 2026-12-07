@@ -4,23 +4,20 @@ shell, Interface language)."""
 import html
 import json
 import re
-import tomllib
 from datetime import date
 from pathlib import Path
 
 from django.contrib.staticfiles import finders
 from django.http import HttpResponse
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 
-from . import (HTMX, REPO, SHELL_SCRIPT, STIMULUS, Element, berlin,
-               frozen, make_item, make_task, make_user, make_vessel, page,
-               shell_scripts, substance_for, table, task_url, ticking)
+from . import (HTMX, REPO, SHELL_SCRIPT, STIMULUS, Element, make_item,
+               make_task, make_user, make_vessel, page, shell_scripts,
+               substance_for, table, task_url, ticking, berlin)
 from . import navigation_support as ns
-from .collection_support import accept, make_import
 
-CSS = REPO / "site" / "assets" / "css"
-JS = REPO / "site" / "assets" / "js"
 STYLESHEETS = ["tokens.css", "base.css", "screen.css", "print.css"]
+REMOVED_LINKS = ("/procedures/", "/sequences/", "/help/", "/lab/collection/")
 REMOVED_HTMX_SETTINGS = {
     "allowEval", "historyCacheSize", "refreshOnHistoryMiss",
     "includeIndicatorStyles",
@@ -34,16 +31,6 @@ INHERITED_LIST_ATTRIBUTES = {
         "hx-target", "hx-swap", "hx-sync", "hx-indicator",
     }),
 }
-
-
-def site_strings(language: str) -> dict:
-    path = REPO / "site" / "i18n" / f"{language}.toml"
-    return tomllib.loads(path.read_text(encoding="utf-8"))
-
-
-def site_title() -> str:
-    path = REPO / "site" / "hugo.toml"
-    return tomllib.loads(path.read_text(encoding="utf-8"))["title"]
 
 
 class ShellTests(TestCase):
@@ -84,51 +71,52 @@ class ShellTests(TestCase):
                 self.assertEqual(media["print.css"], "print")
 
     def test_navigation(self) -> None:
-        """Scenario: Shell (title, search and navigation)."""
-        strings = site_strings("de")
+        """Scenario: Shell (title, no search form and navigation)."""
         for signed_in in (True, False):
             with self.subTest(signed_in=signed_in):
                 self.client.logout()
                 root = self.shell(signed_in)
-                header, _ = self.nav_links(root)
+                header, links = self.nav_links(root)
                 self.assertEqual(ns.shown(root), ns.expected("de"))
                 self.assertEqual(ns.nav(root).get("aria-label"),
-                                 strings["nav_site"])
+                                 ns.NAV_LABEL["de"])
                 title = header.find("a", cls="site-title")
                 self.assertIsNotNone(title)
                 self.assertEqual((title.get("href"), title.text()),
-                                 ("/", site_title()))
-                self.check_search(header, strings)
+                                 ("/lab/", "OrgSynDB"))
+                self.assertEqual(header.find_all("form", cls="site-search"),
+                                 [])
+                hrefs = {a.get("href") for a in links}
+                self.assertEqual(hrefs & set(REMOVED_LINKS), set())
+
+    def test_one_navigation_across_linked_pages(self) -> None:
+        """Scenario: One navigation (defined in orgsyndb_web, on every
+        page the navigation links)."""
+        from orgsyndb_web import context_processors
+        for entry in ns.links():
+            path = entry["url"]
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, path)
+                root = page(response)
+                self.assertEqual(ns.shown(root), ns.expected("de"))
+                all_hrefs = {a.get("href") for a in root.find_all("a")}
+                self.assertEqual(all_hrefs & set(REMOVED_LINKS), set())
+                self.assertEqual(ns.marks(response),
+                                 ns.expected_marks(path))
+        self.assertTrue(hasattr(context_processors, "navigation"))
+        defined = context_processors.navigation("/lab/", "de")
+        self.assertEqual(len(defined), 3)
 
     def test_the_menu_groups_the_lab_by_workflow(self) -> None:
-        """Requirement: Navigation (the groups `Labor` and `Bestand`)."""
+        """Requirement: Navigation (the three groups)."""
         for signed_in in (True, False):
             with self.subTest(signed_in=signed_in):
                 self.client.logout()
                 shown = ns.shown(self.shell(signed_in))
                 self.assertEqual(shown[:2], ns.LAB_MENU["de"])
-                self.assertEqual(ns.lab_menu_texts(shown),
-                                 ns.LAB_MENU_REST["de"])
-                self.assertEqual(len(shown), 5)
-
-    def check_search(self, header, strings: dict) -> None:
-        """The header holds the site's search form for procedures."""
-        forms = header.find_all("form", cls="site-search")
-        self.assertEqual(len(forms), 1)
-        form = forms[0]
-        self.assertEqual((form.get("role"), form.get("method"),
-                          form.get("action")),
-                         ("search", "get", "/procedures/"))
-        fields = form.find_all("input")
-        self.assertEqual(len(fields), 1)
-        self.assertEqual(
-            [fields[0].get(n) for n in ("type", "name", "aria-label",
-                                        "placeholder")],
-            ["search", "q", strings["search_label"],
-             strings["search_placeholder"]])
-        button = form.find("button")
-        self.assertEqual((button.get("type"), button.text()),
-                         ("submit", strings["search_button"]))
+                self.assertEqual(len(shown), 3)
+                self.assertEqual(shown[2][0], "Stammdaten")
 
     def test_current_link(self) -> None:
         """Scenario: Current link on the application's pages, by route:
@@ -232,17 +220,16 @@ class ShellTests(TestCase):
     def test_the_sidebar_toggle(self) -> None:
         for signed_in, language in ((False, "de"), (True, "en")):
             with self.subTest(signed_in=signed_in, language=language):
-                if language == "en":
-                    accept(language="en")
-                header = self.shell(signed_in).find("header",
-                                                    cls="site-header")
+                with override_settings(ORGSYNDB_LANGUAGE=language):
+                    header = self.shell(signed_in).find(
+                        "header", cls="site-header")
                 toggles = header.find_all("button",
                                           attrs={"data-sidebar-toggle": True})
                 self.assertEqual(len(toggles), 1)
                 self.assertEqual(
                     (toggles[0].get("type"), toggles[0].get("aria-expanded"),
                      toggles[0].text()),
-                    ("button", "true", site_strings(language)["nav_toggle"]))
+                    ("button", "true", ns.SIDEBAR_TOGGLE[language]))
                 brand = toggles[0].parent
                 self.assertIn("site-brand", brand.classes)
                 self.assertEqual(
@@ -346,13 +333,12 @@ class InventoryShellTests(TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.marks(path), expected)
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_english_texts(self) -> None:
-        accept(language="en")
         response = self.client.get("/lab/inventory/end-products/")
         shown = ns.shown(page(response))
         self.assertEqual(shown, ns.expected("en"))
         self.assertEqual(shown[:2], ns.LAB_MENU["en"])
-        self.assertEqual(ns.lab_menu_texts(shown), ns.LAB_MENU_REST["en"])
 
     def test_the_inventory_pages_carry_the_shell(self) -> None:
         self.client.force_login(self.kl)
@@ -485,8 +471,10 @@ class StaticFilesTests(SimpleTestCase):
             with self.subTest(name=name):
                 found = finders.find(f"site/{name}")
                 self.assertTrue(found, f"site/{name} is not found")
-                self.assertEqual(Path(found).read_bytes(),
-                                 (CSS / name).read_bytes())
+                self.assertEqual(
+                    Path(found).resolve(),
+                    (REPO / "webapp" / "orgsyndb_web" / "static"
+                     / "site" / name).resolve())
 
     def test_the_applications_stylesheet_is_collected(self) -> None:
         self.assertTrue(finders.find("lab.css"))
@@ -512,8 +500,10 @@ class StaticFilesTests(SimpleTestCase):
     def test_the_sites_script_is_collected(self) -> None:
         found = finders.find(SHELL_SCRIPT.removeprefix("/lab/static/"))
         self.assertTrue(found, f"{SHELL_SCRIPT} is not found")
-        self.assertEqual(Path(found).read_bytes(),
-                         (JS / "site.js").read_bytes())
+        self.assertEqual(
+            Path(found).resolve(),
+            (REPO / "webapp" / "orgsyndb_web" / "static"
+             / "site" / "site.js").resolve())
 
 
 class ScriptsHelperTests(SimpleTestCase):
@@ -562,19 +552,21 @@ class LanguageTests(TestCase):
         return page(response).find("html").get("lang")
 
     def test_german_site(self) -> None:
-        accept(language="de")
-        response = self.client.get("/lab/tasks/?state=all")
+        with override_settings(ORGSYNDB_LANGUAGE="de"):
+            response = self.client.get("/lab/tasks/?state=all")
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "de")
+        self.assertEqual(response["Content-Language"], "de")
         header, rows = table(root)
         self.assertEqual(rows[0]["Beginn"].text(), "03.11.2026")
 
     def test_english_site(self) -> None:
         """Scenario: English site."""
-        accept(language="en")
-        response = self.client.get("/lab/tasks/?state=all")
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            response = self.client.get("/lab/tasks/?state=all")
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "en")
+        self.assertEqual(response["Content-Language"], "en")
         self.assertEqual(ns.shown(root), ns.expected("en"))
         header = root.find("header", cls="site-header")
         self.assertEqual([a.text() for a in header.find_all("a")
@@ -584,77 +576,28 @@ class LanguageTests(TestCase):
         self.assertEqual(rows[0]["Started"].text(), "2026-11-03")
 
     def test_english_site_dates_on_the_task_page(self) -> None:
-        accept(language="en")
-        self.assertIn("2026-11-03",
-                      page(self.client.get(task_url(self.task))).text())
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            self.assertIn("2026-11-03",
+                          page(self.client.get(task_url(self.task))).text())
 
     def test_german_site_dates_on_the_task_page(self) -> None:
-        accept(language="de")
-        self.assertIn("03.11.2026",
-                      page(self.client.get(task_url(self.task))).text())
+        with override_settings(ORGSYNDB_LANGUAGE="de"):
+            self.assertIn("03.11.2026",
+                          page(self.client.get(task_url(self.task))).text())
 
-    def test_before_any_import(self) -> None:
-        """Scenario: Before any import."""
+    def test_german_by_default(self) -> None:
+        """Scenario: German by default."""
         response = self.client.get("/lab/tasks/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(page(response).find("html").get("lang"), "de")
+        root = page(response)
+        self.assertEqual(root.find("html").get("lang"), "de")
         self.assertEqual(response["Content-Language"], "de")
-
-    def test_language_follows_the_latest_accepted_import(self) -> None:
-        """Requirement: Interface language (the latest accepted
-        import)."""
-        accept(language="en")
-        self.assertEqual(self.language(), "en")
-        accept(language="de")
-        self.assertEqual(self.language(), "de")
-        accept(language="en")
-        self.assertEqual(self.language(), "en")
-
-    def test_a_refused_import_does_not_change_the_language(self) -> None:
-        """Requirement: Interface language (accepted imports only)."""
-        accept(language="en")
-        make_import(outcome="refused")
-        self.assertEqual(self.language(), "en")
-
-    def test_the_latest_accepted_import_is_the_one_received_last(
-            self) -> None:
-        """Requirement: Accepting an import (the latest accepted import
-        is the accepted import received last)."""
-        with frozen(berlin(2026, 11, 2)):
-            accept(language="en")
-        with frozen(berlin(2026, 11, 1)):
-            accept(language="de")
-        self.assertEqual(self.language(), "en")
+        groups = [label for label, _links in ns.shown(root)]
+        self.assertEqual(groups, ["Labor", "Bestand", "Stammdaten"])
 
     def test_sign_in_page_speaks_the_language(self) -> None:
-        accept(language="en")
-        root = page(self.client.get("/lab/accounts/login/"))
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            root = page(self.client.get("/lab/accounts/login/"))
         self.assertEqual(root.find("html").get("lang"), "en")
         header = root.find("header", cls="site-header")
         self.assertIn("Sign in", [a.text() for a in header.find_all("a")])
-
-
-class AccountOnAPhoneTests(TestCase):
-    """The account in the title's row of a phone-sized window."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
-
-    def test_the_password_page_leads_to_the_access_tokens(self) -> None:
-        self.client.force_login(self.kl)
-        main = page(self.client.get("/lab/accounts/password/")).find("main")
-        self.assertIn("/lab/accounts/tokens/",
-                      [a.get("href") for a in main.find_all("a")])
-
-    def test_a_phone_shows_only_the_initials_and_the_sign_out(self) -> None:
-        self.client.force_login(self.kl)
-        header = page(self.client.get("/lab/tasks/")).find(
-            "header", cls="site-header")
-        tokens = header.find("a", href="/lab/accounts/tokens/")
-        self.assertIn("lab-account-tokens", tokens.classes)
-        css = (REPO / "webapp" / "orgsyndb_web" / "static" / "lab.css"
-               ).read_text(encoding="utf-8")
-        rule = re.search(r"@media \(max-width: 30rem\) \{\s*"
-                         r"\.lab-account-tokens \{ display: none; \}", css)
-        self.assertIsNotNone(rule, "no rule hides the token link on a phone")
