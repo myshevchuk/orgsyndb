@@ -88,7 +88,7 @@ A revision's reagents SHALL be shown in their order as a table with the columns 
 - **THEN** the first shows `40 mL` with mmol and equivalents `–`, and the second shows `nach Bedarf` with mmol and equivalents `–`
 
 ### Requirement: Procedure pages
-`/lab/procedures/<ID>/` SHALL show the procedure's shown revision; `/lab/procedures/<ID>/draft/` its draft, answering 404 when it has none; and `/lab/procedures/<ID>/revisions/<n>/` its revision `<n>`. An unknown ID or number answers 404. Each shows, headed by `<ID> <title>`, the title the revision's:
+`/procedures/<ID>/` SHALL show the procedure's shown revision; `/procedures/<ID>/draft/` its draft, answering 404 when it has none; and `/procedures/<ID>/revisions/<n>/` its revision `<n>`. An unknown ID or number answers 404. Each shows, headed by `<ID> <title>`, the title the revision's:
 
 - the procedure's state as a badge, and `Revision <n>`, followed for a checked revision by `geprüft von <name> am <date>` (`checked by <name> on <date>`), `<name>` the account's display name, and for a draft revision of a procedure whose state is not `Entwurf` by `(Entwurf)` (`(draft)`);
 - `Angaben` (`Details`): reaction type; `Allgemeine Vorschrift` (`General procedure`), `ja` or `nein` (`yes`, `no`); project; journal entry; scale; working time, `<hours> h`; `Schutzgas` (`Inert atmosphere`), `ja` or `nein`; and the revision's authors' display names in their order; each `–` when it has none;
@@ -98,18 +98,18 @@ A revision's reagents SHALL be shown in their order as a table with the columns 
 - `Revisionen` (`Revisions`): every revision of the procedure, newest first, with its number linking to its page, `Entwurf` or `Geprüft`, and for a checked revision who checked it and when;
 - the procedure's change history (web-app "Change history").
 
-On `/lab/procedures/<ID>/`, when the shown revision is checked and the procedure has a draft, a link `Entwurf (Revision <n>)` (`Draft (revision <n>)`) leads to the draft page. For a signed-in user, where the draft is shown (on the draft page, and on `/lab/procedures/<ID>/` while the shown revision is the draft), the page offers the forms that write the draft and `Prüfen` (Procedure forms, Procedure review); `/lab/procedures/<ID>/` and the draft page offer `Einordnung bearbeiten`, `Neuer Eintrag`, `Eintrag bearbeiten` and `Eintrag zurückziehen` where Procedure forms allows them, and `Zurückziehen`; `/lab/procedures/<ID>/` offers `Neuen Entwurf beginnen` when the procedure has no draft. `/lab/procedures/<ID>/revisions/<n>/` offers no form or action. A withdrawn procedure's pages show `Zurückgezogen` and offer no form or action but `Wiederherstellen` (Procedure review).
+On `/procedures/<ID>/`, when the shown revision is checked and the procedure has a draft, a link `Entwurf (Revision <n>)` (`Draft (revision <n>)`) leads to the draft page. For a signed-in user, where the draft is shown (on the draft page, and on `/procedures/<ID>/` while the shown revision is the draft), the page offers the forms that write the draft and `Prüfen` (Procedure forms, Procedure review); `/procedures/<ID>/` and the draft page offer `Einordnung bearbeiten`, `Neuer Eintrag`, `Eintrag bearbeiten` and `Eintrag zurückziehen` where Procedure forms allows them, and `Zurückziehen`; `/procedures/<ID>/` offers `Neuen Entwurf beginnen` when the procedure has no draft. `/procedures/<ID>/revisions/<n>/` offers no form or action. A withdrawn procedure's pages show `Zurückgezogen` and offer no form or action but `Wiederherstellen` (Procedure review).
 
 On paper, each of these pages prints the heading, the state and revision line, `Angaben`, `Anwendungsbereich`, `Reagenzien` and the sections, on A4, and leaves out the navigation, the links to other revisions, `Revisionen`, the change history and every form, button and action. A draft revision prints marked as its page shows it.
 
-The change history on `/lab/procedures/<ID>/` lists the changes of the procedure, of its scope entries and of their substances, each change of an entry or its substances named `Eintrag <n>` (`Entry <n>`); the draft page's history lists the changes of the draft, its authors and its reagents.
+The change history on `/procedures/<ID>/` lists the changes of the procedure, of its scope entries and of their substances, each change of an entry or its substances named `Eintrag <n>` (`Entry <n>`); the draft page's history lists the changes of the draft, its authors and its reagents.
 
 #### Scenario: Checked and draft
 - **WHEN** a procedure has a checked revision 1 titled `Alt` and a draft revision 2 titled `Neu`, and a test client requests its page and its draft page
 - **THEN** the page is headed `<ID> Alt`, names `Revision 1` and who checked it, and links `Entwurf (Revision 2)`; the draft page is headed `<ID> Neu` and names `Revision 2`
 
 #### Scenario: An old revision
-- **WHEN** a test client requests `/lab/procedures/<ID>/revisions/1/` of a procedure with three revisions, and `/lab/procedures/<ID>/revisions/9/`
+- **WHEN** a test client requests `/procedures/<ID>/revisions/1/` of a procedure with three revisions, and `/procedures/<ID>/revisions/9/`
 - **THEN** the first shows revision 1's title, sections and reagents, and the second answers 404
 
 #### Scenario: History of a scope change
@@ -121,19 +121,19 @@ The change history on `/lab/procedures/<ID>/` lists the changes of the procedure
 - **THEN** the draft page shows the heading, `Revision 2` with `(Entwurf)`, `Angaben`, `Anwendungsbereich`, `Reagenzien` and the summary's text, and the navigation, `Revisionen`, the change history and every button, form and link to a form are not visible; the procedure's page does not show its link `Entwurf (Revision 2)`; and the PDF's pages are A4
 
 ### Requirement: Procedure forms
-Each form of this requirement SHALL open in a dialog (web-app "Form dialogs") for a signed-in user and be refused, changing nothing, for a withdrawn procedure. The forms that write a draft are addressed by the draft's number, `/lab/procedures/<ID>/revisions/<n>/…`, and carry the draft's `edited_at` as it was shown in a hidden field `seen`. Requested for a revision that is not a draft, a form answers 404. Posted for a revision that is no longer a draft, or whose `edited_at` differs from `seen`, it shows again with its input and the error `Der Entwurf wurde inzwischen geändert oder geprüft; bitte neu öffnen.` (`The draft has been changed or checked meanwhile; please open it again.`) and saves nothing. Each save sets the draft's `edited_at`.
+Each form of this requirement SHALL open in a dialog (web-app "Form dialogs") for a signed-in user and be refused, changing nothing, for a withdrawn procedure. The forms that write a draft are addressed by the draft's number, `/procedures/<ID>/revisions/<n>/…`, and carry the draft's `edited_at` as it was shown in a hidden field `seen`. Requested for a revision that is not a draft, a form answers 404. Posted for a revision that is no longer a draft, or whose `edited_at` differs from `seen`, it shows again with its input and the error `Der Entwurf wurde inzwischen geändert oder geprüft; bitte neu öffnen.` (`The draft has been changed or checked meanwhile; please open it again.`) and saves nothing. Each save sets the draft's `edited_at`.
 
-- `Neue Vorschrift` (`New procedure`), `/lab/procedures/new/`: the title, the reaction type, `Allgemeine Vorschrift` (`General procedure`), the project and the journal entry, among the entries no procedure that is not withdrawn names. It creates the procedure with the next ID and its revision 1, a draft, with that title and the signed-in user as its only author, and leads to its page.
-- `Abschnitt bearbeiten` (`Edit section`), `/lab/procedures/<ID>/revisions/<n>/sections/<section>/`, `<section>` one of the seven sections' names, headed by the section's heading: one text field holding the section's Markdown. `Vorschau` (`Preview`) only fills in the form, showing the text rendered (Procedure text) in the dialog. Saving stores the text. The dialog sends the text only when one of the two buttons is pressed, so leaving the text field changes nothing in it.
-- `Angaben bearbeiten` (`Edit details`), `/lab/procedures/<ID>/revisions/<n>/details/`: the title, the scale, the working time in hours (web-app "Amount fields") and `Schutzgas` (`Inert atmosphere`).
-- `Autoren bearbeiten` (`Edit authors`), `/lab/procedures/<ID>/revisions/<n>/authors/`: the draft's authors, a multiple choice among the accounts, at least one, kept in the order chosen.
-- `Reagenzien bearbeiten` (`Edit reagents`), `/lab/procedures/<ID>/revisions/<n>/reagents/`: one row per reagent, each a substance, an amount, a unit and a note, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the fields of row `<n>` named `substance_<n>`, `amount_<n>`, `unit_<n>` and `note_<n>`; a row without a substance is ignored, and an amount without a unit, or a unit without an amount, is refused at its row. Saving replaces the draft's reagents by the rows in their order.
-- `Einordnung bearbeiten` (`Edit classification`), `/lab/procedures/<ID>/classification/`, not part of a revision: the reaction type, the project and the journal entry.
-- `Neuer Eintrag` (`New entry`), `/lab/procedures/<ID>/entries/new/`, offered for a general procedure and for a specific procedure without an entry that is not withdrawn, and `Eintrag bearbeiten` (`Edit entry`), `/lab/procedures/<ID>/entries/<id>/`, `<id>` the entry's database id, for each entry that is not withdrawn and that no task step or sequence step names: the signature; the substrates, a multiple choice among the substances; and the products in rows, each a substance and a yield in percent, which may be empty. A substance both a substrate and a product is refused. Posted for an entry a step names, the form shows again with the error `Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an.` (`A task or sequence uses this entry; withdraw it and add a new one.`) and saves nothing. `Eintrag zurückziehen` (`Withdraw entry`), `/lab/procedures/<ID>/entries/<id>/withdraw/`, on an entry that is not withdrawn, withdraws it after confirmation in a dialog; a sequence that names it is no longer usable (Procedure records).
+- `Neue Vorschrift` (`New procedure`), `/procedures/new/`: the title, the reaction type, `Allgemeine Vorschrift` (`General procedure`), the project and the journal entry, among the entries no procedure that is not withdrawn names. It creates the procedure with the next ID and its revision 1, a draft, with that title and the signed-in user as its only author, and leads to its page.
+- `Abschnitt bearbeiten` (`Edit section`), `/procedures/<ID>/revisions/<n>/sections/<section>/`, `<section>` one of the seven sections' names, headed by the section's heading: one text field holding the section's Markdown. `Vorschau` (`Preview`) only fills in the form, showing the text rendered (Procedure text) in the dialog. Saving stores the text. The dialog sends the text only when one of the two buttons is pressed, so leaving the text field changes nothing in it.
+- `Angaben bearbeiten` (`Edit details`), `/procedures/<ID>/revisions/<n>/details/`: the title, the scale, the working time in hours (web-app "Amount fields") and `Schutzgas` (`Inert atmosphere`).
+- `Autoren bearbeiten` (`Edit authors`), `/procedures/<ID>/revisions/<n>/authors/`: the draft's authors, a multiple choice among the accounts, at least one, kept in the order chosen.
+- `Reagenzien bearbeiten` (`Edit reagents`), `/procedures/<ID>/revisions/<n>/reagents/`: one row per reagent, each a substance, an amount, a unit and a note, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the fields of row `<n>` named `substance_<n>`, `amount_<n>`, `unit_<n>` and `note_<n>`; a row without a substance is ignored, and an amount without a unit, or a unit without an amount, is refused at its row. Saving replaces the draft's reagents by the rows in their order.
+- `Einordnung bearbeiten` (`Edit classification`), `/procedures/<ID>/classification/`, not part of a revision: the reaction type, the project and the journal entry.
+- `Neuer Eintrag` (`New entry`), `/procedures/<ID>/entries/new/`, offered for a general procedure and for a specific procedure without an entry that is not withdrawn, and `Eintrag bearbeiten` (`Edit entry`), `/procedures/<ID>/entries/<id>/`, `<id>` the entry's database id, for each entry that is not withdrawn and that no task step or sequence step names: the signature; the substrates, a multiple choice among the substances; and the products in rows, each a substance and a yield in percent, which may be empty. A substance both a substrate and a product is refused. Posted for an entry a step names, the form shows again with the error `Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an.` (`A task or sequence uses this entry; withdraw it and add a new one.`) and saves nothing. `Eintrag zurückziehen` (`Withdraw entry`), `/procedures/<ID>/entries/<id>/withdraw/`, on an entry that is not withdrawn, withdraws it after confirmation in a dialog; a sequence that names it is no longer usable (Procedure records).
 
 #### Scenario: A new procedure
 - **WHEN** a signed-in user saves `Neue Vorschrift` with the title `Benzoesäure`, a reaction type and no other field, the highest ID in use being `OSDB-0030`
-- **THEN** the procedure `OSDB-0031` exists with revision 1, a draft titled `Benzoesäure` whose only author is the user, and the response leads to `/lab/procedures/OSDB-0031/`
+- **THEN** the procedure `OSDB-0031` exists with revision 1, a draft titled `Benzoesäure` whose only author is the user, and the response leads to `/procedures/OSDB-0031/`
 
 #### Scenario: A section and its preview
 - **WHEN** a signed-in user posts the summary section's form of a draft with `Vorschau` and the text `H~2~O`, then saves it
@@ -162,9 +162,9 @@ Each form of this requirement SHALL open in a dialog (web-app "Form dialogs") fo
 ### Requirement: Procedure review
 A signed-in user SHALL review a procedure with buttons that act at once, each posting to its URL and answering with the page it leads to and a message; refused, it changes nothing and answers with the page it was posted from and the refusal as an error message:
 
-- `Prüfen` (`Check`), `/lab/procedures/<ID>/revisions/<n>/check/` with the hidden field `seen` (Procedure forms), on the procedure's draft where it is shown, to a signed-in user who is not among the draft's authors: it sets the draft's `checked_by` to the user and `checked_at` to now says `<ID> Revision <n> geprüft.` (`<ID> revision <n> checked.`) and leads to `/lab/procedures/<ID>/`. A check of a revision that is no longer a draft or whose `edited_at` differs from `seen` is refused with `Der Entwurf wurde inzwischen geändert oder geprüft; bitte neu öffnen.`, so that a user checks only the text they saw. An author is shown `Prüfen kann nur, wer nicht Autor ist.` (`Only someone who is not an author can check.`) instead of the button, and a posted check by an author changes nothing and says so.
-- `Neuen Entwurf beginnen` (`Start a new draft`), `/lab/procedures/<ID>/draft/new/`, on `/lab/procedures/<ID>/` when the procedure has no draft: it creates the draft revision `<n> + 1`, `<n>` the shown revision's number, as a copy of the shown revision's title, scale, working time, inert atmosphere, sections, authors and reagents, and leads to the draft page; posted when the procedure has a draft, it is refused with `<ID> hat schon einen Entwurf.` (`<ID> already has a draft.`).
-- `Zurückziehen` (`Withdraw`), `/lab/procedures/<ID>/withdraw/`, after confirmation in a dialog, withdraws the procedure, and `Wiederherstellen` (`Restore`), `/lab/procedures/<ID>/restore/`, on a withdrawn procedure undoes it, refused with `Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.` when another procedure that is not withdrawn names its journal entry; both lead to `/lab/procedures/<ID>/`.
+- `Prüfen` (`Check`), `/procedures/<ID>/revisions/<n>/check/` with the hidden field `seen` (Procedure forms), on the procedure's draft where it is shown, to a signed-in user who is not among the draft's authors: it sets the draft's `checked_by` to the user and `checked_at` to now says `<ID> Revision <n> geprüft.` (`<ID> revision <n> checked.`) and leads to `/procedures/<ID>/`. A check of a revision that is no longer a draft or whose `edited_at` differs from `seen` is refused with `Der Entwurf wurde inzwischen geändert oder geprüft; bitte neu öffnen.`, so that a user checks only the text they saw. An author is shown `Prüfen kann nur, wer nicht Autor ist.` (`Only someone who is not an author can check.`) instead of the button, and a posted check by an author changes nothing and says so.
+- `Neuen Entwurf beginnen` (`Start a new draft`), `/procedures/<ID>/draft/new/`, on `/procedures/<ID>/` when the procedure has no draft: it creates the draft revision `<n> + 1`, `<n>` the shown revision's number, as a copy of the shown revision's title, scale, working time, inert atmosphere, sections, authors and reagents, and leads to the draft page; posted when the procedure has a draft, it is refused with `<ID> hat schon einen Entwurf.` (`<ID> already has a draft.`).
+- `Zurückziehen` (`Withdraw`), `/procedures/<ID>/withdraw/`, after confirmation in a dialog, withdraws the procedure, and `Wiederherstellen` (`Restore`), `/procedures/<ID>/restore/`, on a withdrawn procedure undoes it, refused with `Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.` when another procedure that is not withdrawn names its journal entry; both lead to `/procedures/<ID>/`.
 
 None of them acts on a withdrawn procedure but `Wiederherstellen`.
 
@@ -182,19 +182,19 @@ None of them acts on a withdrawn procedure but `Wiederherstellen`.
 
 #### Scenario: A new draft keeps the checked text
 - **WHEN** a signed-in user starts a new draft of a procedure whose revision 1 is checked, and changes its summary
-- **THEN** revision 2 is a draft with revision 1's reagents and authors and the new summary, and `/lab/procedures/<ID>/` still shows revision 1's summary
+- **THEN** revision 2 is a draft with revision 1's reagents and authors and the new summary, and `/procedures/<ID>/` still shows revision 1's summary
 
 #### Scenario: Withdrawn and restored
 - **WHEN** a signed-in user withdraws a procedure and then restores it
 - **THEN** withdrawn its state is `Zurückgezogen` and its pages offer only `Wiederherstellen`; restored its state is what it was before
 
 ### Requirement: Sequence pages and forms
-`/lab/sequences/<ID>/` SHALL show a sequence, headed by `<ID> <title>`: its target linking to the substance's page; `Zurückgezogen` when withdrawn; `Nicht verwendbar` (`Not usable`) with the reason when it is not withdrawn and not usable (Procedure records); its steps in order, each with its position, its procedure's ID linking to the procedure's page and the procedure's shown title, `Eintrag <n>` for an entry of a general procedure, and the entry's substrates and products; and its change history, which lists the changes of the sequence and of its steps. An unknown ID answers 404. For a signed-in user, in dialogs (web-app "Form dialogs"):
+`/sequences/<ID>/` SHALL show a sequence, headed by `<ID> <title>`: its target linking to the substance's page; `Zurückgezogen` when withdrawn; `Nicht verwendbar` (`Not usable`) with the reason when it is not withdrawn and not usable (Procedure records); its steps in order, each with its position, its procedure's ID linking to the procedure's page and the procedure's shown title, `Eintrag <n>` for an entry of a general procedure, and the entry's substrates and products; and its change history, which lists the changes of the sequence and of its steps. An unknown ID answers 404. For a signed-in user, in dialogs (web-app "Form dialogs"):
 
-- `Neuer Syntheseweg` (`New sequence`), `/lab/sequences/new/`: the title and the target, a substance. It creates the sequence with the next ID and no steps, and leads to its page.
-- `Angaben bearbeiten` (`Edit details`), `/lab/sequences/<ID>/edit/`: the title and the target.
-- `Schritte bearbeiten` (`Edit steps`), `/lab/sequences/<ID>/steps/`: one row per step, each a scope entry, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the field of row `<n>` named `entry_<n>`. A row's choice offers the entries that are not withdrawn of the procedures that are not withdrawn, and the entry the step names, each labelled `<ID> <title>`, followed by ` · Eintrag <n>` for a general procedure's entry. A row without an entry is ignored; a step without its intermediate (Procedure records) is refused at its row, and a last step whose entry does not make the target is refused at its row with `Der letzte Schritt stellt das Ziel nicht her.` (`The last step does not make the target.`). Saving replaces the sequence's steps by the rows in their order and changes no task.
-- `Zurückziehen` (`Withdraw`), `/lab/sequences/<ID>/withdraw/`, after confirmation in a dialog, and `Wiederherstellen` (`Restore`), `/lab/sequences/<ID>/restore/`, both leading to the sequence's page. A withdrawn sequence offers no other form. Changing the target refuses a target the last step does not make, with the same error at the target.
+- `Neuer Syntheseweg` (`New sequence`), `/sequences/new/`: the title and the target, a substance. It creates the sequence with the next ID and no steps, and leads to its page.
+- `Angaben bearbeiten` (`Edit details`), `/sequences/<ID>/edit/`: the title and the target.
+- `Schritte bearbeiten` (`Edit steps`), `/sequences/<ID>/steps/`: one row per step, each a scope entry, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the field of row `<n>` named `entry_<n>`. A row's choice offers the entries that are not withdrawn of the procedures that are not withdrawn, and the entry the step names, each labelled `<ID> <title>`, followed by ` · Eintrag <n>` for a general procedure's entry. A row without an entry is ignored; a step without its intermediate (Procedure records) is refused at its row, and a last step whose entry does not make the target is refused at its row with `Der letzte Schritt stellt das Ziel nicht her.` (`The last step does not make the target.`). Saving replaces the sequence's steps by the rows in their order and changes no task.
+- `Zurückziehen` (`Withdraw`), `/sequences/<ID>/withdraw/`, after confirmation in a dialog, and `Wiederherstellen` (`Restore`), `/sequences/<ID>/restore/`, both leading to the sequence's page. A withdrawn sequence offers no other form. Changing the target refuses a target the last step does not make, with the same error at the target.
 
 #### Scenario: A new sequence with steps
 - **WHEN** a signed-in user creates a sequence targeting `acetylsalicylic-acid` and saves its steps as the entries of `OSDB-0001` and `OSDB-0002`
@@ -209,11 +209,11 @@ None of them acts on a withdrawn procedure but `Wiederherstellen`.
 - **THEN** the task's steps are unchanged
 
 #### Scenario: A new sequence is not usable yet
-- **WHEN** a signed-in user creates a sequence for an article's substance and requests `/lab/planning/` and the new-task form
+- **WHEN** a signed-in user creates a sequence for an article's substance and requests `/planning/` and the new-task form
 - **THEN** neither proposes nor offers the sequence until its steps are saved
 
 ### Requirement: Procedure list
-`/lab/procedures/` SHALL be a main list (web-app "Main lists") of the procedures, under the heading `Vorschriften` (`Procedures`), with the tabs `Vorschriften` and `Synthesewege` (`Procedures`, `Sequences`) leading to `/lab/procedures/` and `/lab/sequences/`. Its table has the columns `ID`, `Titel`, `Reaktionstyp`, `Projekt`, `Produkte`, `Revision`, `Stand` and `Status` (`ID`, `Title`, `Reaction type`, `Project`, `Products`, `Revision`, `As of`, `State`):
+`/procedures/` SHALL be a main list (web-app "Main lists") of the procedures, under the heading `Vorschriften` (`Procedures`), with the tabs `Vorschriften` and `Synthesewege` (`Procedures`, `Sequences`) leading to `/procedures/` and `/sequences/`. Its table has the columns `ID`, `Titel`, `Reaktionstyp`, `Projekt`, `Produkte`, `Revision`, `Stand` and `Status` (`ID`, `Title`, `Reaction type`, `Project`, `Products`, `Revision`, `As of`, `State`):
 
 - the procedure's ID, linking to its page;
 - its shown title (Procedure records);
@@ -236,30 +236,30 @@ The list filters with GET parameters in a form above it, and each filter keeps i
 
 The filters narrow the list together. An unknown value of a filter is ignored, with the default in its place.
 
-The list implements live list updates (web-app "Live lists") as the task list does (task-tracker "Live task list"), with `/lab/procedures/` in its place, rows carrying `id="procedure-row-<pk>"` and `data-item` with the procedure's ID, and `#procedure-counts` in place of `#task-counts`. On HTMX GET responses it sets `HX-Push-Url` to `/lab/procedures/` with the cleaned active query: `state` unless `active`; `type` and `project` naming a term; `kind`; trimmed non-empty `q`; `sort` and `dir` (web-app "Main lists"); and the resolved `selected`, omitted when the list is empty. The details endpoint answers as web-app "Live lists" states; a request without HTMX redirects to the list with `selected` naming the procedure and, for a withdrawn one, `state=withdrawn`, so that the list shows it.
+The list implements live list updates (web-app "Live lists") as the task list does (task-tracker "Live task list"), with `/procedures/` in its place, rows carrying `id="procedure-row-<pk>"` and `data-item` with the procedure's ID, and `#procedure-counts` in place of `#task-counts`. On HTMX GET responses it sets `HX-Push-Url` to `/procedures/` with the cleaned active query: `state` unless `active`; `type` and `project` naming a term; `kind`; trimmed non-empty `q`; `sort` and `dir` (web-app "Main lists"); and the resolved `selected`, omitted when the list is empty. The details endpoint answers as web-app "Live lists" states; a request without HTMX redirects to the list with `selected` naming the procedure and, for a withdrawn one, `state=withdrawn`, so that the list shows it.
 
 #### Scenario: Default list
-- **WHEN** the database holds a checked procedure, a draft procedure and a withdrawn procedure, and a test client requests `/lab/procedures/`
+- **WHEN** the database holds a checked procedure, a draft procedure and a withdrawn procedure, and a test client requests `/procedures/`
 - **THEN** the table lists the checked and the draft procedure by ID, each ID linking to its page, with the badges `Geprüft` and `Entwurf`, not the withdrawn one, the count reads `1 geprüft · 1 Entwurf`, and without sign-in there is no `Neue Vorschrift`
 
 #### Scenario: Searching by substance
-- **WHEN** the demo data set is written and a test client requests `/lab/procedures/?q=acetic-anhydride`
+- **WHEN** the demo data set is written and a test client requests `/procedures/?q=acetic-anhydride`
 - **THEN** the table lists `OSDB-0002` and `OSDB-0025` and no other procedure, though neither title holds the text
 
 #### Scenario: Filters together
-- **WHEN** the database holds a checked general procedure of the reaction type `reduction` filed under a project below `biaryls`, a draft of the same kind, and a checked specific procedure of the reaction type `reduction`, and a test client requests `/lab/procedures/?type=reduction&project=biaryls&state=checked&kind=general`
+- **WHEN** the database holds a checked general procedure of the reaction type `reduction` filed under a project below `biaryls`, a draft of the same kind, and a checked specific procedure of the reaction type `reduction`, and a test client requests `/procedures/?type=reduction&project=biaryls&state=checked&kind=general`
 - **THEN** the table lists the first procedure alone, and the form shows `reduction`, `biaryls`, `checked` and `general`
 
 #### Scenario: Withdrawn and unknown values
-- **WHEN** the database holds a withdrawn procedure and a test client requests `/lab/procedures/?state=withdrawn` and `/lab/procedures/?state=bogus&kind=bogus`
+- **WHEN** the database holds a withdrawn procedure and a test client requests `/procedures/?state=withdrawn` and `/procedures/?state=bogus&kind=bogus`
 - **THEN** the first lists the withdrawn procedure with the badge `Zurückgezogen`, and the second lists the procedures that are not withdrawn, the form showing `Aktiv` and `Alle`
 
 #### Scenario: Live procedure list
-- **WHEN** a test client requests `/lab/procedures/?state=draft&q=+Zimt+&type=bogus` with `HX-Request: true`, and once without HTMX headers
-- **THEN** both answer 200 with the complete page and vary on `HX-Request`, the filter form carries `hx-get="/lab/procedures/"` and `hx-select-oob` naming `#procedure-counts`, and only the first sets `HX-Push-Url` to `/lab/procedures/?state=draft&q=Zimt&selected=<resolved>`
+- **WHEN** a test client requests `/procedures/?state=draft&q=+Zimt+&type=bogus` with `HX-Request: true`, and once without HTMX headers
+- **THEN** both answer 200 with the complete page and vary on `HX-Request`, the filter form carries `hx-get="/procedures/"` and `hx-select-oob` naming `#procedure-counts`, and only the first sets `HX-Push-Url` to `/procedures/?state=draft&q=Zimt&selected=<resolved>`
 
 ### Requirement: Procedure details
-The procedure list's details of a procedure, `/lab/procedures/<ID>/detail/`, SHALL show, for its shown revision:
+The procedure list's details of a procedure, `/procedures/<ID>/detail/`, SHALL show, for its shown revision:
 
 - `<ID> <title>` as heading, linking to the procedure's page;
 - its state as a badge and `Revision <n>`, followed for a checked revision by `geprüft von <name> am <date>`, as the procedure's page shows them;
@@ -271,18 +271,18 @@ The details endpoint answers only GET, other methods with 405.
 
 #### Scenario: Details of a procedure
 - **WHEN** the demo data set is written and a test client requests the procedure list with `selected=OSDB-0002`
-- **THEN** `#item-detail` is headed `OSDB-0002 Aspirin (Acetylsalicylsäure)`, linking to `/lab/procedures/OSDB-0002/`, shows the badge `Entwurf`, `Revision 1`, its reagents and its summary, and links `Vorschrift öffnen`
+- **THEN** `#item-detail` is headed `OSDB-0002 Aspirin (Acetylsalicylsäure)`, linking to `/procedures/OSDB-0002/`, shows the badge `Entwurf`, `Revision 1`, its reagents and its summary, and links `Vorschrift öffnen`
 
 #### Scenario: Details requested with and without htmx
-- **WHEN** a test client requests the details of a procedure with `HX-Request: true` and `HX-Current-URL` naming `/lab/procedures/?kind=general`, and without HTMX headers the details of a withdrawn procedure
-- **THEN** the first answers 200 with `#item-detail` alone, varies on `HX-Request` and `HX-Current-URL`, and sets `HX-Replace-Url` to `/lab/procedures/?kind=general&selected=<ID>`; the second redirects to `/lab/procedures/?state=withdrawn&selected=<its ID>`
+- **WHEN** a test client requests the details of a procedure with `HX-Request: true` and `HX-Current-URL` naming `/procedures/?kind=general`, and without HTMX headers the details of a withdrawn procedure
+- **THEN** the first answers 200 with `#item-detail` alone, varies on `HX-Request` and `HX-Current-URL`, and sets `HX-Replace-Url` to `/procedures/?kind=general&selected=<ID>`; the second redirects to `/procedures/?state=withdrawn&selected=<its ID>`
 
 #### Scenario: Procedure details are not an action
-- **WHEN** a signed-in user posts to `/lab/procedures/OSDB-0002/detail/`, and a test client requests `/lab/procedures/OSDB-9999/detail/`
+- **WHEN** a signed-in user posts to `/procedures/OSDB-0002/detail/`, and a test client requests `/procedures/OSDB-9999/detail/`
 - **THEN** the first answers 405 and changes nothing, and the second answers 404
 
 ### Requirement: Sequence list
-`/lab/sequences/` SHALL be a main list (web-app "Main lists") of the sequences, under the heading `Synthesewege` (`Sequences`), with the tabs of the procedure list (Procedure list). Its table has the columns `ID`, `Titel`, `Ziel`, `Stufen` and `Status` (`ID`, `Title`, `Target`, `Steps`, `State`):
+`/sequences/` SHALL be a main list (web-app "Main lists") of the sequences, under the heading `Synthesewege` (`Sequences`), with the tabs of the procedure list (Procedure list). Its table has the columns `ID`, `Titel`, `Ziel`, `Stufen` and `Status` (`ID`, `Title`, `Target`, `Steps`, `State`):
 
 - the sequence's ID, linking to its page;
 - its title;
@@ -297,19 +297,19 @@ The list filters with GET parameters in a form above it, and each filter keeps i
 - `q`, a search field labelled `Synthesewege suchen` (`Search sequences`): text found, regardless of case, in the ID, the title, the key, name, German name, short name or CAS number of the target, or the ID of a step's procedure;
 - `state`, a choice `Status` (`State`): `active`, `Aktiv` (`Active`), the sequences that are not withdrawn, the default; `usable`, `Verwendbar`; `unusable`, `Nicht verwendbar`, those not withdrawn and not usable; `withdrawn`, `Zurückgezogen`; and `all`, `Alle`.
 
-An unknown value of a filter is ignored, with the default in its place. The list implements live list updates as the procedure list does, with `/lab/sequences/` in its place, rows carrying `id="sequence-row-<pk>"` and `data-item` with the sequence's ID, `#sequence-counts` in place of `#procedure-counts`, and the cleaned query `state` unless `active`, trimmed non-empty `q`, `sort`, `dir` and the resolved `selected`.
+An unknown value of a filter is ignored, with the default in its place. The list implements live list updates as the procedure list does, with `/sequences/` in its place, rows carrying `id="sequence-row-<pk>"` and `data-item` with the sequence's ID, `#sequence-counts` in place of `#procedure-counts`, and the cleaned query `state` unless `active`, trimmed non-empty `q`, `sort`, `dir` and the resolved `selected`.
 
-The details of a sequence, `/lab/sequences/<ID>/detail/`, show `<ID> <title>` as heading, linking to the sequence's page; its target, linking to the substance's page; its state as the list shows it, `Nicht verwendbar` with the reason the sequence's page gives; its steps, when it has any, in a table with the columns `Stufe`, `Vorschrift` and `Produkte` (`Step`, `Procedure`, `Products`): the step's position, its procedure's ID linking to the procedure's page with the procedure's shown title and, for a general procedure's entry, `Eintrag <n>`, and the entry's products; and a link `Syntheseweg öffnen` (`Open sequence`) to the sequence's page. The endpoint answers only GET, other methods with 405, and as web-app "Live lists" states; a request without HTMX redirects to the list with `selected` naming the sequence and, for a withdrawn one, `state=withdrawn`.
+The details of a sequence, `/sequences/<ID>/detail/`, show `<ID> <title>` as heading, linking to the sequence's page; its target, linking to the substance's page; its state as the list shows it, `Nicht verwendbar` with the reason the sequence's page gives; its steps, when it has any, in a table with the columns `Stufe`, `Vorschrift` and `Produkte` (`Step`, `Procedure`, `Products`): the step's position, its procedure's ID linking to the procedure's page with the procedure's shown title and, for a general procedure's entry, `Eintrag <n>`, and the entry's products; and a link `Syntheseweg öffnen` (`Open sequence`) to the sequence's page. The endpoint answers only GET, other methods with 405, and as web-app "Live lists" states; a request without HTMX redirects to the list with `selected` naming the sequence and, for a withdrawn one, `state=withdrawn`.
 
 #### Scenario: Sequences and their states
-- **WHEN** the database holds a usable sequence, a sequence without steps and a withdrawn sequence, and a test client requests `/lab/sequences/`, `/lab/sequences/?state=unusable` and `/lab/sequences/?state=all`
+- **WHEN** the database holds a usable sequence, a sequence without steps and a withdrawn sequence, and a test client requests `/sequences/`, `/sequences/?state=unusable` and `/sequences/?state=all`
 - **THEN** the first lists the first two, with the badges `Verwendbar` and `Nicht verwendbar`, and the count reads `1 verwendbar · 1 nicht verwendbar`; the second lists the sequence without steps alone; and the third lists all three, the last with `Zurückgezogen`
 
 #### Scenario: Searching by procedure
-- **WHEN** the demo data set is written and a test client requests `/lab/sequences/?q=OSDB-0009`
+- **WHEN** the demo data set is written and a test client requests `/sequences/?q=OSDB-0009`
 - **THEN** the table lists `SEQ-0002` and no sequence without a step of `OSDB-0009`
 
 #### Scenario: Details of a sequence
 - **WHEN** the demo data set is written and a test client requests the sequence list with `selected=SEQ-0002`
-- **THEN** `#item-detail` is headed by `SEQ-0002` and its title, linking to `/lab/sequences/SEQ-0002/`, lists `OSDB-0004` and `OSDB-0009` with `Eintrag 1`, each linking to its procedure's page, and links `Syntheseweg öffnen`
+- **THEN** `#item-detail` is headed by `SEQ-0002` and its title, linking to `/sequences/SEQ-0002/`, lists `OSDB-0004` and `OSDB-0009` with `Eintrag 1`, each linking to its procedure's page, and links `Syntheseweg öffnen`
 

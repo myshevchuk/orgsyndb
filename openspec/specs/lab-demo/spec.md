@@ -7,15 +7,15 @@ Fill a test deployment's lab database with the records of an invented lab, dated
 A database SHALL be a demo database when it holds the demo mark, which the demo data set writes with the day `D` it was seeded as of. On a demo database, every page of the application but the admin's shows once a `p` with the class `lab-demo` and the text `Demo: Alle Einträge sind erfunden (Stand: <D>).` (`Demo: All records are invented (as of <D>).`), `<D>` in the date format of the interface language. Its sign-in page shows, below the form, an element with the class `lab-demo-accounts` listing the user names of the demo accounts that can sign in (Demo accounts), each with its display name, and the text `Passwort für alle: demo` (`Password for all: demo`). A database without the mark shows neither, whatever `ORGSYNDB_DEMO` says.
 
 #### Scenario: Banner
-- **WHEN** the data set is written as of 2026-11-07 and a test client requests `/lab/tasks/`, `/lab/planning/`, `/lab/inventory/end-products/` and `/lab/admin/login/`
+- **WHEN** the data set is written as of 2026-11-07 and a test client requests `/tasks/`, `/planning/`, `/inventory/end-products/` and `/admin/login/`
 - **THEN** the first three show `Demo: Alle Einträge sind erfunden (Stand: 07.11.2026).` once, and the admin's page does not
 
 #### Scenario: Sign-in note
-- **WHEN** the data set is written and a test client requests `/lab/accounts/login/`
+- **WHEN** the data set is written and a test client requests `/accounts/login/`
 - **THEN** below the form it lists `klehmann`, `tbauer`, `aschmidt` and `jkoch` with their display names and the text `Passwort für alle: demo`, and does not list `mwolf`
 
 #### Scenario: Not a demo database
-- **WHEN** `ORGSYNDB_DEMO` is true, the database holds an account and a task but no demo mark, and a test client requests `/lab/tasks/` and `/lab/accounts/login/`
+- **WHEN** `ORGSYNDB_DEMO` is true, the database holds an account and a task but no demo mark, and a test client requests `/tasks/` and `/accounts/login/`
 - **THEN** neither page has an element with the class `lab-demo` or `lab-demo-accounts`
 
 ### Requirement: Demo data command
@@ -78,7 +78,7 @@ Each account has, whenever the data set is written, the primary key of its row i
 
 #### Scenario: Signing in
 - **WHEN** the data set is written and a test client signs in as `tbauer`, as `klehmann` and as `mwolf`, each with the password `demo`
-- **THEN** the first two succeed and `klehmann` reaches `/lab/admin/`, and the third fails
+- **THEN** the first two succeed and `klehmann` reaches `/admin/`, and the third fails
 
 #### Scenario: Email addresses
 - **WHEN** the data set is written
@@ -113,11 +113,11 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - vessels of liquids and solvents entered by mass, in `g`.
 
 #### Scenario: Item list
-- **WHEN** the data set is written as of `D` and a test client requests `/lab/inventory/end-products/`
+- **WHEN** the data set is written as of `D` and a test client requests `/inventory/end-products/`
 - **THEN** the list shows the article number of every substance of the demo registry that has one, the name of each item linking to its article's page, `Neuverbindung 7` among them, and the item `1-Phenylethanol` without an article number after the other items of its category
 
 #### Scenario: Levels on any seeding day
-- **WHEN** the data set is written, each time into an empty database, as of 2026-01-01, 2026-02-14, 2026-03-31, 2026-11-07 and 2028-02-29, and a test client requests `/lab/inventory/end-products/` on that day
+- **WHEN** the data set is written, each time into an empty database, as of 2026-01-01, 2026-02-14, 2026-03-31, 2026-11-07 and 2028-02-29, and a test client requests `/inventory/end-products/` on that day
 - **THEN** on each day the list has stock cells with each of the classes `level-out`, `level-critical`, `level-low`, `level-watch`, `level-ok`, `level-undelivered` and `level-dormant`
 
 #### Scenario: Notes
@@ -125,7 +125,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - **THEN** it lists notes numbered `LS-<year>-<nnn>`, historical notes among them, one historical note shown as reversed, and one current note shown as reversed or partly reversed
 
 #### Scenario: New positions
-- **WHEN** the data set is written as of 2026-11-07 and a test client requests `/lab/inventory/end-products/`
+- **WHEN** the data set is written as of 2026-11-07 and a test client requests `/inventory/end-products/`
 - **THEN** the items `1-Phenylethanol` and `CH-0013` of 1 g are marked `neu` and no other item is, and the means of `CH-0013` of 1 g are projected
 
 #### Scenario: Containers by batch
@@ -155,7 +155,7 @@ The data set SHALL hold tasks for the articles of the demo inventory and for its
 The planning parameters are stored, created with `target_days` 180 more than a year before `D` and changed to 365 since, every other value the default.
 
 #### Scenario: Task list
-- **WHEN** the data set is written as of `D` and a test client requests `/lab/tasks/` and `/lab/tasks/?state=all`
+- **WHEN** the data set is written as of `D` and a test client requests `/tasks/` and `/tasks/?state=all`
 - **THEN** the first counts at least 2 planned, 3 running and 2 follow-up tasks, and the second shows each of the states `Geplant`, `In Arbeit`, `Abgeschlossen` and `Verworfen`
 
 #### Scenario: Parameters with a history
@@ -182,7 +182,7 @@ On `D`, under the data set's parameters, the planning list SHALL show without `a
 With `all=1` it also shows `CH-0001`, with priority low and its figures marked `grob`, and `CH-0002`, with priority low and a running task not marked late; it never shows `CH-0001` or `CH-0002` without `all=1`. The item without an article number has no forecast; its item page shows `Kein Verbrauch, keine Prognose.`
 
 #### Scenario: Any seeding day
-- **WHEN** the data set is written, each time into an empty database, as of 2026-01-01, 2026-02-14, 2026-03-31, 2026-11-07 and 2028-02-29, and a test client requests `/lab/planning/` and `/lab/planning/?all=1` on that day
+- **WHEN** the data set is written, each time into an empty database, as of 2026-01-01, 2026-02-14, 2026-03-31, 2026-11-07 and 2028-02-29, and a test client requests `/planning/` and `/planning/?all=1` on that day
 - **THEN** on each day both lists show the articles, priorities, tasks and actions this requirement names, and the list without `all=1` shows neither `CH-0001` nor `CH-0002`
 
 ### Requirement: Recorded past

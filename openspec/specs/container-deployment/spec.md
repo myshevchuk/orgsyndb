@@ -4,7 +4,7 @@
 Define the container deployment under `deploy/`: the lab application's image, the official Caddy web server in front of it, the Compose file, and the backup and restore of the lab database.
 ## Requirements
 ### Requirement: Web server and Compose file
-`deploy/docker/Caddyfile` SHALL serve the site address `ORGSYNDB_ADDRESS`, `:8080` by default, answering `/` and `/lab` with a redirect to `/lab/`, forwarding `/lab/` and every path below it, unchanged, to the application at `ORGSYNDB_APP_UPSTREAM`, `app:8000` by default, and answering every other path with `404`. It sets the header `Cache-Control: no-cache` on every response the application sent without one, keeping the application's own, and turns Caddy's admin endpoint off. It writes an access log of the site's requests to the output `ORGSYNDB_ACCESS_LOG` names, `discard` by default, so that no log is kept unless the setting names `stdout` or `file` with a path.
+`deploy/docker/Caddyfile` SHALL serve the site address `ORGSYNDB_ADDRESS`, `:8080` by default, forwarding every path, unchanged, to the application at `ORGSYNDB_APP_UPSTREAM`, `app:8000` by default, which answers the paths it does not serve with `404`. It sets the header `Cache-Control: no-cache` on every response the application sent without one, keeping the application's own, and turns Caddy's admin endpoint off. It writes an access log of the site's requests to the output `ORGSYNDB_ACCESS_LOG` names, `discard` by default, so that no log is kept unless the setting names `stdout` or `file` with a path.
 
 `deploy/compose.yaml` SHALL define these services, each reading `orgsyndb.env`:
 
@@ -18,7 +18,7 @@ Define the container deployment under `deploy/`: the lab application's image, th
 
 #### Scenario: Caddyfile
 - **WHEN** a test reads the Caddyfile, and runs `caddy adapt` on it when Caddy is installed
-- **THEN** it logs the site's requests to `{$ORGSYNDB_ACCESS_LOG:discard}`, it names the `Cache-Control` header, `/lab/*` with `reverse_proxy`, and a redirect to `/lab/`, it names no `file_server`, `/git` or `/pdf`, and it adapts without error
+- **THEN** it logs the site's requests to `{$ORGSYNDB_ACCESS_LOG:discard}`, it names the `Cache-Control` header, `reverse_proxy` to `{$ORGSYNDB_APP_UPSTREAM:app:8000}` for every path, it names no `redir`, `handle`, `respond`, `file_server`, `/git` or `/pdf`, and it adapts without error
 
 #### Scenario: Compose file
 - **WHEN** a test copies `deploy/` with `orgsyndb.env.example` as `orgsyndb.env` and runs `docker compose config`, skipping without Docker
