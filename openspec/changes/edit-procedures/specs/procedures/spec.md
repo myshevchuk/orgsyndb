@@ -79,7 +79,7 @@ A section form whose text links to a procedure or substance that does not exist 
 A revision's reagents SHALL be shown in their order as a table with the columns `Reagenz` (`Reagent`), the substance's shown name linking to its page; `CAS`, its CAS number; `M (g/mol)`, its molar mass; `Menge` (`Amount`), the amount with its unit, then the note, separated by `, ` when both are given; `mmol`; and `Äquiv.` (`Equiv.`). A reagent's mmol is its amount divided by the substance's molar mass for a mass, converted to mg first, and its amount converted to mmol for an amount of substance; a volume, a missing amount or a missing molar mass gives none. Its equivalents are its mmol divided by the mmol of the first reagent that has one. mmol is written to three significant digits, and equivalents to two decimal places with trailing zeros dropped after the first, both in the language's form; a value missing is `–`.
 
 #### Scenario: Mass and equivalents
-- **WHEN** a revision's reagents are 4-acetylbiphenyl (196.25 g/mol), `1.96 g`, then sodium borohydride (37.83 g/mol), `0.227 g`
+- **WHEN** a revision's reagents are 4-acetylbiphenyl (196.25 g/mol), `1.963 g`, then sodium borohydride (37.83 g/mol), `0.227 g`
 - **THEN** the rows show mmol `10,0` and `6,00` and equivalents `1,0` and `0,6`
 
 #### Scenario: Volume and note

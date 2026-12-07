@@ -175,7 +175,7 @@ class ReagentRowsTests(CollectionCase):
         abp = Substance.objects.get(key="4-acetylbiphenyl")
         nabh4 = Substance.objects.get(key="sodium-borohydride")
         make_reagent(self.revision, abp, position=1,
-                     amount=Decimal("1.96"), unit="g", note="")
+                     amount=Decimal("1.963"), unit="g", note="")
         make_reagent(self.revision, nabh4, position=2,
                      amount=Decimal("0.227"), unit="g", note="")
 
@@ -188,7 +188,7 @@ class ReagentRowsTests(CollectionCase):
             rows[0]["Reagenz"].find("a").get("href"),
             substance_url("4-acetylbiphenyl"))
         self.assertEqual(rows[0]["CAS"].text(), abp.cas)
-        self.assertEqual(rows[0]["Menge"].text(), "1,96 g")
+        self.assertEqual(rows[0]["Menge"].text(), "1,963 g")
         self.assertEqual(rows[0]["mmol"].text(), "10,0")
         self.assertEqual(rows[0]["Äquiv."].text(), "1,0")
         self.assertEqual(rows[1]["mmol"].text(), "6,00")
@@ -213,7 +213,7 @@ class ReagentRowsTests(CollectionCase):
         make_reagent(self.revision, "sodium-sulfate", position=2,
                      amount=None, unit="", note="nach Bedarf")
         make_reagent(self.revision, "4-acetylbiphenyl", position=3,
-                     amount=Decimal("1.96"), unit="g", note="gepulvert")
+                     amount=Decimal("1.963"), unit="g", note="gepulvert")
 
         _header, rows = self.rows()
         self.assertEqual(rows[0]["Menge"].text(), "40 mL")
@@ -222,7 +222,7 @@ class ReagentRowsTests(CollectionCase):
         self.assertEqual(rows[1]["Menge"].text(), "nach Bedarf")
         self.assertEqual(rows[1]["mmol"].text(), "–")
         self.assertEqual(rows[1]["Äquiv."].text(), "–")
-        self.assertEqual(rows[2]["Menge"].text(), "1,96 g, gepulvert")
+        self.assertEqual(rows[2]["Menge"].text(), "1,963 g, gepulvert")
         self.assertEqual(rows[2]["mmol"].text(), "10,0")
         self.assertEqual(rows[2]["Äquiv."].text(), "1,0")
 

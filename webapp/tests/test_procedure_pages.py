@@ -10,7 +10,7 @@ from django.utils import timezone
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
-from . import Element, berlin, frozen, page, table
+from . import Element, berlin, frozen, page, table, ticking
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
@@ -200,18 +200,20 @@ class ProcedurePageTests(CollectionCase):
         proc = make_procedure("OSDB-0002", title="Rev 1")
         r1 = proc.revisions.get()
         r1.summary = "Erste Zusammenfassung"
-        r1.checked_by = self.tb
-        r1.checked_at = berlin(2026, 11, 1)
         r1.save()
         make_reagent(r1, "salicylic-acid", position=1,
                      amount=Decimal("1.0"), unit="g")
+        r1.checked_by = self.tb
+        r1.checked_at = berlin(2026, 11, 1)
+        r1.save()
 
         r2 = make_revision(proc, number=2, title="Rev 2",
-                           summary="Zweite Zusammenfassung",
-                           checked_by=self.tb,
-                           checked_at=berlin(2026, 11, 2))
+                           summary="Zweite Zusammenfassung")
         make_reagent(r2, "acetic-anhydride", position=1,
                      amount=Decimal("2.0"), unit="g")
+        r2.checked_by = self.tb
+        r2.checked_at = berlin(2026, 11, 2)
+        r2.save()
         make_revision(proc, number=3, title="Rev 3",
                       summary="Dritte Zusammenfassung")
 

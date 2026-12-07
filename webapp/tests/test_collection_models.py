@@ -26,7 +26,8 @@ class AppTests(TestCase):
         self.assertIn("collection",
                       [config.label for config in apps.get_app_configs()])
         names = {model.__name__ for model in
-                 apps.get_app_config("collection").get_models()}
+                 apps.get_app_config("collection").get_models()
+                 if not model.__name__.startswith("Historical")}
         self.assertEqual(
             {"Procedure", "ProcedureRevision", "RevisionAuthor", "Reagent",
              "ScopeEntry", "EntrySubstance", "Sequence", "Step"}, names)

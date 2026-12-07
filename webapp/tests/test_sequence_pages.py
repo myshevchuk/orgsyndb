@@ -118,7 +118,12 @@ class SequenceFormsTests(SequencePageCase):
         from collection.models import ScopeEntry
         from .inventory_support import TODAY
         from .planning_support import PLAN
-        make_item(self.kl, "CH-0010", quantity=1)
+        from inventory.bookings import enter_consumption
+        from .planning_support import WINDOW
+        item = make_item(self.kl, "CH-0010", quantity=1)
+        for year, quarter in WINDOW:
+            enter_consumption(self.kl, item, year=year, quarter=quarter,
+                              count=9)
         # Create a sequence targeting acetylsalicylic-acid without steps
         new_resp = self.client.get("/lab/sequences/new/")
         new_root = page(new_resp) if new_resp.status_code == 200 else None
