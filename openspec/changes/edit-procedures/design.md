@@ -64,8 +64,13 @@ only `demo_data` writes them. The owner's decisions:
   is the exception: tasks' steps and sequences' steps name scope
   entries by row (task-tracker "Task record"). Entries copied into
   each revision would either break those references or need a mapping
-  between revisions. An entry is therefore edited in place and
-  withdrawn rather than deleted, as now.
+  between revisions. An entry that no task step or sequence step names is edited in
+  place. One that a step names keeps its signature and substances, so
+  a running task's choices and a completed step's chemistry never
+  change under it. It can only be withdrawn and replaced by a new
+  entry, as task-tracker's "A withdrawn entry" scenario already
+  describes. New entries take the next position, so a position is
+  never reused. Forms address entries by database id.
 - Rejected: a JSON snapshot taken when a revision is checked. Older
   revisions could not be queried, and the page would need two
   renderers.
@@ -99,6 +104,30 @@ edit button. Starting a draft is an
 explicit button, `Neuen Entwurf beginnen`, and never a side effect of
 the first edit. Rejected: implicit draft creation, which makes a
 dialog's cancel ambiguous.
+
+**Stale posts.** The draft's forms and `Prüfen` name the revision
+number in the URL and carry the draft's `edited_at` in a hidden field
+`seen`. Every write to the draft, its authors or its reagents sets
+`edited_at`. A post for a revision that is no longer a draft, or whose
+`edited_at` changed, is refused with the same message. A checker
+therefore vouches only for the text they saw, and an editor never
+overwrites another's save. The model guard covers the revision's
+authors and reagents as well as the revision itself.
+
+**Usable sequences.** A sequence is offered to planning and to new
+tasks only when all of these hold:
+
+- it is not withdrawn;
+- it has steps;
+- every step names a live entry of a live procedure;
+- the chain is unbroken;
+- its last step makes the target.
+
+Steps that break the chain or miss the target are refused when saved.
+Withdrawing an entry or a procedure that a sequence names is allowed
+and makes the sequence unusable, which its page states. Rejected:
+refusing such withdrawals. That would block retiring a bad procedure
+because of a sequence nobody uses.
 
 **IDs.** The next number is one above the highest number in use,
 withdrawn records included, allocated under the transaction lock. A
@@ -194,8 +223,34 @@ shown revision's title.
 - It also gains reagent rows from that file's German reagent table,
   matched to registry keys by CAS number. A single number and a unit
   become an amount; anything else becomes the note.
+- The conversion follows these rules:
+  - When the amount cell begins with a number and one of the units,
+    such as `1,99 g`, that becomes the amount, and the rest, with any
+    enclosing parentheses removed, becomes the note. `7,61 g
+    (6,48 mL)` gives `7.61 g` with the note `6,48 mL`.
+  - Any other cell becomes the note whole, for example `10–15 mL und
+    2 × 3 mL` or `1 M, etwa 10 mL`.
+  - When the label in the table qualifies the substance, as in
+    `Salzsäure, 37 % (12,1 M)` or `Kaliumcarbonat, wasserfrei, fein
+    gemahlen`, the qualifier goes at the start of the note.
+  - Scale, working time and inert atmosphere come from the file's
+    front matter or Org keywords (`scale`, `working_time`,
+    `inert_atmosphere`). Where one is missing, the revision has
+    none, which for inert atmosphere means no.
+  - The tables' `kat.` becomes computed figures.
+  - Volume reagents with a stated mmol, such as hydrochloric acid in
+    `OSDB-0001`, lose that mmol (see Risks).
 - The English `amount` strings go. Every demo procedure is revision 1,
   a draft, as `procedures.json` already gives every status as `draft`.
+
+**Rollout.** Following the owner's rule, there is no data migration
+before 1.0. The schema migration drops the old columns. The only
+deployments are demo databases, and they are reseeded after the
+upgrade with `demo_data --replace`. Startup's
+`demo_data --if-empty` skips a populated database, so the reseed is
+part of the redeployment steps given to the owner. A procedure row
+without revisions can exist only in a database that was not reseeded.
+Its pages answer 404 until then, and no requirement covers it.
 
 ## Risks / Trade-offs
 

@@ -39,7 +39,7 @@
 
 #### Scenario: The data set's procedures
 - **WHEN** `ORGSYNDB_DEMO` is true and `demo_data` runs on an empty database
-- **THEN** it exits 0, and every procedure of `webapp/demo/procedures.json` exists with its journal entry and scope entries, each entry with its signature, substrates and products with their yields, and with revision 1, a draft, holding its title, authors, reagents in order with their amounts, units and notes, and its sections, its summary and procedure sections not empty, and every sequence with its target and steps, none withdrawn: 30 procedures, 32 scope entries, 6 sequences and 18 steps
+- **THEN** it exits 0, and every procedure of `webapp/demo/procedures.json` exists with its journal entry and scope entries, each entry with its signature, substrates and products with their yields, and with revision 1, a draft, holding its title, authors, reagents in order with their amounts, units and notes, and its sections, its summary and procedure sections not empty; `OSDB-0004`'s revision has the scale `10 mmol`, the working time 6 h and inert atmosphere, its first reagent is `4-bromoacetophenone`, `1.99 g`, with the note `im Mörser fein gepulvert`, showing `10,0` mmol and equivalents `1,0`; `OSDB-0001`'s first reagent is `methyl-salicylate`, `7.61 g`, with the note `6,48 mL`; and `OSDB-0009`'s fourth reagent is `ethyl-acetate` with no amount and the note `2 × 30 mL und etwas zum Umkristallisieren und für DC`, and every sequence with its target and steps, none withdrawn: 30 procedures, 32 scope entries, 6 sequences and 18 steps
 
 #### Scenario: Replacing removes other procedures
 - **WHEN** the demo data set is written, a test adds a procedure `OSDB-0099`, and `demo_data --replace` runs with `ORGSYNDB_DEMO` true

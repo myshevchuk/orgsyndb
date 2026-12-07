@@ -12,8 +12,9 @@
 - [ ] 1.4 Tests for sequence pages and forms (procedures "Sequence
   pages and forms")
 - [ ] 1.5 Tests for the navigation, searchable choices, substance
-  page badge and title, demo procedures and the diagram (web-app,
-  lab-registry, lab-demo, database-diagram deltas); update the
+  page badge and title, usable sequences in planning and task forms,
+  demo procedures and the diagram (web-app, lab-registry, task-tracker,
+  production-planning, lab-demo, database-diagram deltas); update the
   existing tests that read `status`, `title_de`, `ProcedureAuthor` or
   `shown_title`'s language switch
 - [ ] 1.6 Browser tests (`-m browser`): a section dialog's preview,
