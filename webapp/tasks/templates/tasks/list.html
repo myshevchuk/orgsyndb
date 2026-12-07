@@ -26,7 +26,7 @@
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table task-table">
 <colgroup>
-<col class="w-7">
+<col class="w-6">
 <col>
 <col class="w-7">
 <col class="w-8">
@@ -36,7 +36,7 @@
 <col class="w-8">
 <col class="w-6">
 <col class="w-6">
-<col class="w-8">
+<col class="w-9">
 </colgroup>
 <thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>

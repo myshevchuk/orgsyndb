@@ -994,7 +994,12 @@ span.stock[class*="level-"] { padding: 0 var(--space-2); border-radius: 0.25rem;
 .main-table tr.same-article > :is(td.col-number, td.col-name) a { color: var(--muted); }
 .main-table tr[data-state="cancelled"] td,
 .main-table tr[data-state="failed"] td { color: var(--muted); }
-.main-table progress { width: 4rem; vertical-align: middle; }
+/* A narrow cell shortens the bar rather than its count. */
+.main-table progress {
+  width: 4rem;
+  max-width: calc(100% - 2.5rem);
+  vertical-align: middle;
+}
 .main-table tbody tr:hover > td:not(.stock, [class*="heat-"]) { background: var(--surface); }
 
 .aux-table {
@@ -1750,30 +1755,38 @@ details.widget[open] > summary.widget__head h3::before {
     inset-block-end: 0;
   }
 
-  .main-table col.w-5 { width: 5rem; }
-  .main-table col.w-6 { width: 6rem; }
-  .main-table col.w-7 { width: 7rem; }
-  .main-table col.w-8 { width: 8rem; }
-  .main-table col.w-9 { width: 9rem; }
-  .main-table col.w-10 { width: 10rem; }
-  .main-table col.w-11 { width: 11rem; }
-  .main-table col.w-12 { width: 12rem; }
-  .main-table col.w-14 { width: 14rem; }
+  /* A main table's columns are measured in --col: a rem while the
+     table's box has room for every column, --cols rem with the flexible
+     column's share. In a narrower box all columns shrink in step, down
+     to 85 %, before the box scrolls sideways. */
+  .table-scroll:has(> .main-table) { container-type: inline-size; }
+  .main-table {
+    --col: clamp(0.85rem, 100cqi / var(--cols, 0.001), 1rem);
+    min-width: calc(var(--cols, 0) * var(--col));
+  }
+  .main-table col.w-5 { width: calc(5 * var(--col)); }
+  .main-table col.w-6 { width: calc(6 * var(--col)); }
+  .main-table col.w-7 { width: calc(7 * var(--col)); }
+  .main-table col.w-8 { width: calc(8 * var(--col)); }
+  .main-table col.w-9 { width: calc(9 * var(--col)); }
+  .main-table col.w-10 { width: calc(10 * var(--col)); }
+  .main-table col.w-11 { width: calc(11 * var(--col)); }
+  .main-table col.w-12 { width: calc(12 * var(--col)); }
+  .main-table col.w-14 { width: calc(14 * var(--col)); }
 
-  /* Leave room for the flexible column when the table scrolls. */
-  .note-table { min-width: 37rem; }
-  .article-table { min-width: 47rem; }
-  .category-table { min-width: 62rem; }
-  .category-table:has(col:nth-child(7)) { min-width: 72rem; }
-  #category-lots { min-width: 46rem; }
-  #category-lots:has(col:nth-child(7)) { min-width: 53rem; }
-  .registry-table { min-width: 63rem; }
-  .batch-table { min-width: 68rem; }
-  .bulk-table, .vessel-table { min-width: 69rem; }
-  .planning-table { min-width: 73rem; }
-  .item-table { min-width: 74rem; }
-  .item-table:has(col:nth-child(11)) { min-width: 83rem; }
-  .task-table { min-width: 83rem; }
+  .note-table { --cols: 37; }
+  .article-table { --cols: 47; }
+  .category-table { --cols: 62; }
+  .category-table:has(col:nth-child(7)) { --cols: 72; }
+  #category-lots { --cols: 46; }
+  #category-lots:has(col:nth-child(7)) { --cols: 53; }
+  .registry-table { --cols: 63; }
+  .batch-table { --cols: 68; }
+  .bulk-table, .vessel-table { --cols: 69; }
+  .planning-table { --cols: 73; }
+  .item-table { --cols: 74; }
+  .item-table:has(col:nth-child(11)) { --cols: 83; }
+  .task-table { --cols: 83; }
 
   .main-table td.col-name {
     max-width: 22rem;
