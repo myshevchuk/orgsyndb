@@ -1,5 +1,5 @@
 """Tests of the lab's overview at /
-(lab-overview: Overview page; web-app: Paths under /, Page shell,
+(lab-overview: Overview page; web-app: Paths, Page shell,
 Widgets)."""
 
 from datetime import date

@@ -151,7 +151,6 @@ class CaddyfileTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("/*", done.stdout)
         self.assertIn("reverse_proxy", done.stdout)
 
 

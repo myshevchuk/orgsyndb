@@ -194,7 +194,7 @@ class ShellTests(TestCase):
     def test_scripts_from_the_applications_files(self) -> None:
         """Scenario: Scripts from the application's files (web-app:
         Scripts)."""
-        menu = [e["url"] for e in ns.links() if e["url"].startswith("/")]
+        menu = [e["url"] for e in ns.links()]
         self.client.force_login(self.kl)
         for path in [*menu, task_url(self.task), task_url(self.task, "edit")]:
             with self.subTest(path=path):

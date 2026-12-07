@@ -1,5 +1,5 @@
 """Tests of the application's settings (web-app: Settings from the
-environment, Paths under /)."""
+environment, Paths)."""
 
 
 import tomllib
