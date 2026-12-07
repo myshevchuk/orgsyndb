@@ -5,13 +5,13 @@
 
 `deploy/compose.yaml` SHALL define these services, each reading `orgsyndb.env`:
 
-- `web`, from the official `caddy` image, running Caddy with the Caddyfile mounted read-only at `/etc/caddy/Caddyfile`, port 8080 published, and the volume `caddy` at `/data`, where Caddy keeps its certificates;
+- `web`, from the official `caddy` image, running Caddy with the Caddyfile mounted read-only at `/etc/caddy/Caddyfile`, port 8080 published, and the volume `caddy` at `/data/caddy`, Caddy's data directory, where it keeps its certificates; a host name in `ORGSYNDB_ADDRESS` makes Caddy serve HTTPS for it, which needs ports 80 and 443 published, as an override file of the operator's adds them;
 - `db`, from a `postgres` image, keeping its data in the volume `db`, with a health check by `pg_isready`;
 - `app`, from the image built from the repository root with `deploy/webapp/Dockerfile`, starting once `db` is healthy, with a health check that passes once a TCP connection to its port 8000 opens;
 - `backup`, from the image of `db`, running `deploy/backup/orgsyndb-backup`, mounted read-only, with `deploy/backups/` mounted at `/backups` and `orgsyndb.env` read-only at `/opt/orgsyndb/orgsyndb.env` (Backups);
 - `restore`, from the image of `db` with the same script, only in the profile `restore`, running `orgsyndb-backup restore`, with `deploy/backups/` read-only, starting once `db` is healthy.
 
-`deploy/orgsyndb.env.example` lists the settings, among them `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, the matching `ORGSYNDB_DATABASE_URL`, `ORGSYNDB_SECRET_KEY`, with how to generate a key, `ORGSYNDB_ALLOWED_HOSTS`, `ORGSYNDB_LANGUAGE`, commented out, and `ORGSYNDB_ADDRESS` and `ORGSYNDB_ACCESS_LOG`, commented out, the second with its three forms. Git ignores `deploy/orgsyndb.env` and `deploy/backups/`.
+`deploy/orgsyndb.env.example` lists the settings, among them `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, the matching `ORGSYNDB_DATABASE_URL`, `ORGSYNDB_SECRET_KEY`, with how to generate a key, `ORGSYNDB_ALLOWED_HOSTS`, `ORGSYNDB_LANGUAGE`, commented out, and `ORGSYNDB_ADDRESS`, commented out, saying that a host name needs ports 80 and 443 published, and `ORGSYNDB_ACCESS_LOG`, commented out, with its three forms, its file form naming a path under `/data/caddy/`. Git ignores `deploy/orgsyndb.env` and `deploy/backups/`.
 
 #### Scenario: Caddyfile
 - **WHEN** a test reads the Caddyfile, and runs `caddy adapt` on it when Caddy is installed
@@ -19,7 +19,7 @@
 
 #### Scenario: Compose file
 - **WHEN** a test copies `deploy/` with `orgsyndb.env.example` as `orgsyndb.env` and runs `docker compose config`, skipping without Docker
-- **THEN** it succeeds, the services are `web`, `db`, `app` and `backup`, with `restore` only under the profile `restore`, `web` uses a `caddy` image, mounts the Caddyfile read-only and the volume `caddy` at `/data`, `db`'s health check runs `pg_isready`, `app` depends on `db` being healthy, `app`'s health check connects to port 8000, `app` receives the example's `ORGSYNDB_DATABASE_URL`, and the only volumes are `db` and `caddy`
+- **THEN** it succeeds, the services are `web`, `db`, `app` and `backup`, with `restore` only under the profile `restore`, `web` uses a `caddy` image, mounts the Caddyfile read-only and the volume `caddy` at `/data/caddy`, `db`'s health check runs `pg_isready`, `app` depends on `db` being healthy, `app`'s health check connects to port 8000, `app` receives the example's `ORGSYNDB_DATABASE_URL`, and the only volumes are `db` and `caddy`
 
 ### Requirement: Application image
 `deploy/webapp/Dockerfile` SHALL build an image from a `fedora` base image that installs Python and uv, copies `webapp/` from the build context, the repository root, installs the locked dependencies without the development ones, and collects the static files. It runs as the user `orgsyndb` with UID 1000 and exposes port 8000. Its command applies pending migrations, then runs `manage.py demo_data --if-empty`, which seeds an empty database when `ORGSYNDB_DEMO` is true and otherwise changes nothing (lab-demo "Demo data command"), and then serves `orgsyndb_web.wsgi` with gunicorn on `0.0.0.0:8000`. `deploy/orgsyndb.env.example` names `ORGSYNDB_DEMO`, commented out, with a comment saying that it fills an empty database with invented records whose accounts share a password shown on the sign-in page, and is for test deployments only.
@@ -37,7 +37,7 @@
 
 `once` holds an exclusive `flock` on `<dir>/.lock`, `<dir>` being `ORGSYNDB_BACKUP_DIR`, so that runs follow one another, and writes a backup set: a directory `<dir>/orgsyndb-<UTC time as YYYYMMDDTHHMMSSZ>/`, built as `<dir>/.orgsyndb-<time>.partial/` and renamed when complete; when a set of that name exists, it waits for the next second. In it, it writes `lab.dump`, `pg_dump` in custom format of `POSTGRES_DB` as `POSTGRES_USER` with `POSTGRES_PASSWORD`, then copies `ORGSYNDB_SETTINGS_FILE` as `orgsyndb.env`, when it exists. Every file of a set is readable by its owner only. On SIGTERM, SIGINT or SIGHUP, in `once` and in `run` alike, the run stops its current step, removes its partial set and exits. When a step fails, the partial set is removed and `once` exits 1 with `orgsyndb-backup: error:` and the reason on stderr. After a complete set, all but the `ORGSYNDB_KEEP_BACKUPS` newest `orgsyndb-*` sets are removed, and so is every partial set; other files in the directory are left alone. `run` writes a set as `once` does every `ORGSYNDB_BACKUP_HOURS` hours, starting at once, logs a failed run and keeps going.
 
-`restore <set>` restores the set `<dir>/<set>`. It exits 1 before changing anything when the set does not exist or lacks `lab.dump`. It drops `POSTGRES_DB`, with its connections, and creates it again owned by `POSTGRES_USER`, then restores `lab.dump` into it with `pg_restore`, and prints the next step: start every service again. A failed step exits 1 naming it.
+`restore <set>` restores the set `<dir>/<set>`, with every service stopped but `db`, as its usage and the example settings say. It exits 1 before changing anything when the set does not exist or lacks `lab.dump`. It drops `POSTGRES_DB` with `dropdb`, ending its connections, and creates it again owned by `POSTGRES_USER` with `createdb`, then restores `lab.dump` into it with `pg_restore`, and prints the next step: start every service again. A failed step exits 1 naming it.
 
 #### Scenario: A backup set
 - **WHEN** a test runs `once` with a fake `pg_dump` on `PATH` and a settings file
@@ -56,8 +56,8 @@
 - **THEN** the first `once` wrote no set while the lock was held, and one afterwards; the two runs in a row wrote two sets
 
 #### Scenario: A restore
-- **WHEN** a test runs `restore` on the set of A backup set, with fake `psql` and `pg_restore` that record their calls
-- **THEN** the lab database was dropped and created again, owned by `POSTGRES_USER`, `pg_restore` restored `lab.dump` into it, and the output says to start the services again
+- **WHEN** a test runs `restore` on the set of A backup set, with fake `dropdb`, `createdb`, `psql` and `pg_restore` that record their calls
+- **THEN** `dropdb` dropped the lab database and `createdb` created it again, owned by `POSTGRES_USER`, `pg_restore` restored `lab.dump` into it, and the output says to start the services again
 
 #### Scenario: Stopping a backup
 - **WHEN** a test sends SIGTERM to `orgsyndb-backup`, run with `once` and, separately, with `run`, while its fake `pg_dump` sleeps

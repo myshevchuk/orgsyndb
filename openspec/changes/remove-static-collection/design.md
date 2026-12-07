@@ -78,8 +78,15 @@ and showing changes bring a search back where procedures are listed.
 
 **Procedures and sequences are named, not linked.** Until the
 application shows them, a lab page renders a procedure or sequence as
-its ID and title in plain text, keeping the withdrawn mark. Rejected:
+it does now, but as plain text, keeping the withdrawn mark. Rejected:
 keeping links to `/procedures/<id>/`, which would answer 404.
+
+**The page's interface strings move into the translations.** The
+site title, the toggle, the navigation's label and labels, and the
+copy button's label and messages on the substance page become Django
+translations; `site_string` goes. `site.js` keeps the sidebar toggle's
+state, the print buttons, the copy button and the page-address
+replacement.
 
 **The interface language becomes a setting.** `ORGSYNDB_LANGUAGE`,
 `de` or `en`, default `de`, replaces the latest accepted import's
@@ -89,11 +96,17 @@ operator; tests choose English through the setting. Rejected: fixing
 German and dropping the English translations, which would break every
 English scenario for no gain before the import of the lab's own data.
 
-**The snapshot lock and the wake-up go; the advisory lock stays.**
+**The wake-up and the digest go; the locked writes stay.**
 `lock.hold()` still serializes article numbering, item creation and
-task saves. The snapshot's digest, `hold_covered()`, the locked
-querysets and `wake.py` existed only so the builder saw a consistent
-registry.
+task saves, and a substance's partial save (which reads the stored
+molfile under it) relies on full saves taking the same lock.
+`LockedWrites`, `LockedQuerySet` and `AccountManager` stay, taking
+`lock.hold()`, also because existing migrations name them;
+`hold_covered()` becomes `hold()`, and `wake.py` and the snapshot's
+digest go, which existed only so the builder saw a consistent
+registry. Rejected: dropping the locked writes, which would break
+migration loading and the substance's derived fields under
+concurrent saves.
 
 **The demo writes its rows directly.** `webapp/demo/manifest.json`
 becomes `webapp/demo/procedures.json`, holding the procedures and
@@ -110,11 +123,14 @@ case-insensitive uniqueness of email addresses go. The cookie path
 `/lab/` stays: the application is served under it.
 
 **Deployment.** `web` runs the official Caddy image with the Caddyfile
-mounted read-only and the volume `caddy` at `/data`; the site block
+mounted read-only and the volume `caddy` at `/data/caddy`, Caddy's data
+directory there, which is the layout the volume already has, so
+existing certificates carry over; a host name still needs ports 80 and
+443 from the operator's override; the site block
 answers `/` with a redirect to `/lab/` and forwards `/lab/*` to the
 application. The builder image, `data`, `pushes`, `forge` and
 `forge-control` volumes go. A backup holds `lab.dump` and the settings;
-a restore loads the database.
+a restore, with every service but `db` stopped, loads the database.
 
 **The deployment's tests move into the application's suite.**
 `tests/test_deploy.py`, `tests/test_backup.py` and

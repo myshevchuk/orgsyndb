@@ -31,7 +31,7 @@ application.
   settings.
 - **BREAKING** The collection import is removed: the manifest, check
   and ID endpoints, imports, issued IDs, `adopt_ids`, the imports page,
-  the access tokens, the registry snapshot, its digest lock, the
+  the access tokens, the registry snapshot and its digest, the
   builder's wake-up, `/lab/registry/snapshot.json`, `registry_load`,
   `registry_import` and the summary page `/lab/summary/`. A procedure
   and a sequence lose `last_import`, a procedure its `source`, a task
@@ -41,7 +41,7 @@ application.
   the application, the site title links `/lab/`, and the search form
   and the menu's group of the collection go until the application
   shows procedures. A procedure or sequence a lab page names shows as
-  its ID and title, without a link.
+  it does now, but without a link.
 - The interface language comes from the new setting
   `ORGSYNDB_LANGUAGE`, `de` or `en`, German by default, instead of the
   latest accepted import.

@@ -5,8 +5,8 @@
   imports page, access tokens, the OpenID provider, the Forgejo
   accounts and configuration, the wake-up, the registry snapshot,
   `registry_load`, `registry_import` with its old-layout fixtures, the
-  summary page, and the snapshot lock's tests in `test_lock.py`
-  (keeping those of `lock.hold()`).
+  summary page, and the snapshot's tests in `test_lock.py`
+  (keeping those of `lock.hold()` and the locked writes).
 - [ ] 1.2 Move `tests/test_deploy.py`, `tests/test_backup.py` and
   `tests/test_backup_compose.py` into `webapp/tests/` with the support
   they need, and bring them to container-deployment "Web server and
@@ -35,8 +35,9 @@
   application uses; point `STATICFILES_DIRS` nowhere outside
   `webapp/`.
 - [ ] 2.2 Define the navigation in `orgsyndb_web` with translated
-  labels; make the site title, the toggle and the navigation's label
-  translated strings; remove the search form, `site_string`, the
+  labels; make the site title, the toggle, the navigation's label and
+  the substance page's copy button label and messages translated
+  strings; remove the search form, `site_string`, the
   reading of `hugo.toml` and `i18n/`, and every `/procedures/` and
   `/sequences/` link (`templatetags/lab.py`, registry, journal and task
   templates).
@@ -48,17 +49,18 @@
   URLs, template and `adopt_ids`, and the admin's import columns;
   generate the migrations.
 - [ ] 2.5 Remove the registry snapshot, `snapshot.json`,
-  `registry_load`, `registry_import`, `registry/collection.py`,
-  `wake.py`, `hold_covered()` and the locked querysets, keeping
-  `lock.hold()`.
+  `registry_load`, `registry_import`, `registry/collection.py` and
+  `wake.py`; `hold_covered()` becomes `hold()`, and `LockedWrites`,
+  `LockedQuerySet` and `AccountManager` stay; migrate a fresh
+  database and one at `develop`'s schema.
 - [ ] 2.6 Remove `django-oauth-toolkit`, `accounts/oidc.py`,
   `accounts/forge.py`, `forge_client`, `forge_accounts`, the
   reserved-name rules, the email uniqueness, the access tokens and
   their page, and `/lab/summary/` with its styles.
 - [ ] 2.7 Write the demo's procedures and sequences directly from
   `webapp/demo/procedures.json` (from `manifest.json`, adding each
-  procedure's reagent substance keys from the demo collection's
-  Reagents tables) and its registry from `webapp/demo/registry.json`,
+  procedure's reagents, substance key and amount as written, from
+  the demo collection's Reagents tables, and each entry's signature) and its registry from `webapp/demo/registry.json`,
   in the language of `ORGSYNDB_LANGUAGE`.
 - [ ] 2.8 Regenerate `webapp/docs/database-schema.html` and update
   the translations.

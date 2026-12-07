@@ -39,7 +39,7 @@
 
 #### Scenario: The data set's procedures
 - **WHEN** `ORGSYNDB_DEMO` is true and `demo_data` runs on an empty database
-- **THEN** it exits 0, and the procedures `OSDB-0001` to `OSDB-0009` and the sequences `SEQ-0001` and `SEQ-0002` exist, none withdrawn, as `webapp/demo/procedures.json` gives them
+- **THEN** it exits 0, and every procedure of `webapp/demo/procedures.json` exists with its authors, journal entry and scope entries, each entry with its signature, substrates and products with their yields, and every sequence with its target and steps, none withdrawn: 30 procedures, 32 scope entries, 6 sequences and 18 steps
 
 #### Scenario: Replacing removes other procedures
 - **WHEN** the demo data set is written, a test adds a procedure `OSDB-0099`, and `demo_data --replace` runs with `ORGSYNDB_DEMO` true
@@ -88,7 +88,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - one delivery reversed with a note after a note collected it, and one correction with a note;
 - batches and vessels: made batches recorded from task steps, each naming its step's journal entry where the step names one, two of them naming one entry; made batches recorded without a step of two kinds: some each with its number, the date it was made and a stored vessel with a location, and others with their number alone and no vessel, the batches printed on old containers, among them one of every substance with delivered items that no task makes; a batch of `NV-0007` with a vessel in `umol`; a batch bought from a supplier, with the supplier's article number and batch; and an open vessel of a made batch of a substance that has no article;
 - fillings, each from a vessel and naming its movement; one vessel used up, one corrected with a note, and one transfer from a flask into a stored vessel;
-- on `D`, an open vessel of every substance that a demo procedure starts from or that `webapp/demo/procedures.json` lists among a procedure's reagents: of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
+- on `D`, an open vessel of every substance that a demo procedure starts from or that `webapp/demo/procedures.json` lists among a procedure's reagents, each reagent with its amount as the procedure states it, so that a reagent measured by volume is a liquid: of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
 - on `D`, an open vessel of a bought batch of every commercial chemical of the demo registry that no sample names, some substances with two or more vessels in different locations;
 - among the open vessels of bought batches on `D`, opened ones, each with the day it was opened, and sealed ones, some substances with one of each;
 - on `D`, open vessels of made batches of several substances that have no article;

@@ -14,7 +14,7 @@ The link whose URL is the page's own path carries `aria-current="page"`. Otherwi
 - **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/procedures/`, `/sequences/`, `/help/` or `/lab/collection/`
 
 #### Scenario: Current link
-- **WHEN** a test client requests every page the navigation links, and a page inside the section of each
+- **WHEN** a test client requests every page the navigation links, and a page inside the section of each link that has one
 - **THEN** on each page the link to the page's own path, where there is one, carries `aria-current="page"`; otherwise the link whose section the page lies in carries `aria-current="true"`; and no other link carries `aria-current`
 
 ## MODIFIED Requirements
@@ -108,14 +108,14 @@ Every text the application shows SHALL come from its translations, German and En
 
 #### Scenario: English site
 - **WHEN** `ORGSYNDB_LANGUAGE` is `en` and a test client requests `/lab/tasks/`
-- **THEN** the page has `<html lang="en">`, the navigation's group labels read `Lab`, `Stock` and `Master data`, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
+- **THEN** the page has `<html lang="en">`, answers with `Content-Language: en`, the navigation's group labels read `Lab`, `Stock` and `Master data`, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
 
 #### Scenario: German by default
 - **WHEN** `ORGSYNDB_LANGUAGE` is unset and a test client requests `/lab/tasks/`
-- **THEN** the page has `<html lang="de">` and the navigation's group labels read `Labor`, `Bestand` and `Stammdaten`
+- **THEN** the page has `<html lang="de">`, answers with `Content-Language: de`, and the navigation's group labels read `Labor`, `Bestand` and `Stammdaten`
 
 ### Requirement: Page shell
-Every page but the admin's SHALL link, from `/lab/static/site/`, `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `webapp/orgsyndb_web/static/site/`, then `/lab/static/tom-select/tom-select.css`, and then `/lab/static/lab.css`, and load `/lab/static/site/site.js`, then htmx, Stimulus, Tom Select, and then `/lab/static/lab.js`, all but `site.js` with `defer` (Scripts). Every such page holds a skip link to `#main`, a `header.site-header`, exactly one `main` with `id="main"`, a `<meta name="viewport" content="width=device-width, initial-scale=1">` and a `<meta name="color-scheme" content="light dark">`. The header holds the site title `OrgSynDB`, linking to `/lab/`; the sidebar's toggle; the navigation (Navigation), the header's only `nav`; and the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). No page of the application holds a search form in its header. A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts. Nothing the application serves or renders reads a file outside `webapp/`.
+Every page but the admin's SHALL link, from `/lab/static/site/`, `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `webapp/orgsyndb_web/static/site/`, then `/lab/static/tom-select/tom-select.css`, and then `/lab/static/lab.css`, and load `/lab/static/site/site.js`, then htmx, Stimulus, Tom Select, and then `/lab/static/lab.js`, all but `site.js` with `defer` (Scripts). Every such page holds a skip link to `#main`, a `header.site-header`, exactly one `main` with `id="main"`, a `<meta name="viewport" content="width=device-width, initial-scale=1">` and a `<meta name="color-scheme" content="light dark">`. The header holds the sidebar's toggle, a button `Menü` (`Menu`) whose state `site.js` keeps in the browser's local storage for the host and reports in `aria-expanded`; the site title `OrgSynDB`, linking to `/lab/`; the navigation (Navigation), the header's only `nav`; and the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). No page of the application holds a search form in its header. A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts. Nothing the application serves or renders reads a file outside `webapp/`.
 
 #### Scenario: Shell
 - **WHEN** a test client requests `/lab/tasks/` signed in as `KL` and once not signed in
@@ -123,7 +123,7 @@ Every page but the admin's SHALL link, from `/lab/static/site/`, `tokens.css`, `
 
 #### Scenario: Scripts on every page
 - **WHEN** a test client requests the item list, an item's page and `/lab/planning/`
-- **THEN** each loads `/lab/static/site/site.js`, and then `/lab/static/htmx/htmx.min.js`, `/lab/static/stimulus/stimulus.umd.js`, and `/lab/static/lab.js`, the last three with `defer`
+- **THEN** each loads `/lab/static/site/site.js`, and then `/lab/static/htmx/htmx.min.js`, `/lab/static/stimulus/stimulus.umd.js`, `/lab/static/tom-select/tom-select.complete.min.js` and `/lab/static/lab.js`, the last four with `defer`
 
 ### Requirement: Maintenance page
 `/lab/maintenance/` SHALL show the page `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists `Historischer Lieferschein` (`Historical delivery note`), saying that it enters a delivery note from before the lab booked its deliveries, which records consumption and changes no stock, and, for a signed-in user, links it to the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs). The navigation links the page (Navigation).
