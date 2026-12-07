@@ -1,78 +1,11 @@
 #!/bin/sh
-# Back up the lab application's database, Forgejo and the push log as
-# backup sets in a directory, and restore a set.
-#
-#   orgsyndb-backup [run]          write a set now, then every
-#                                  ORGSYNDB_BACKUP_HOURS hours, until
-#                                  stopped; a failed run is logged and
-#                                  the next one is tried on time
-#   orgsyndb-backup once           write one set; exit 1 when it fails
-#   orgsyndb-backup restore SET    restore the set SET of the directory
-#
-# A set is a directory orgsyndb-<UTC time as YYYYMMDDTHHMMSSZ>/ holding
-#
-#   lab.dump      POSTGRES_DB, in pg_dump's custom format
-#   pushes.log    the push log, when it exists
-#   forge.dump    the database forge, in pg_dump's custom format
-#   forge.tar     the whole of ORGSYNDB_FORGE_DATA, with numeric owners,
-#                 modes and symbolic links
-#   orgsyndb.env  ORGSYNDB_SETTINGS_FILE, when it exists
-#
-# The first four are taken while Forgejo is paused. The run, when it
-# runs as root, makes ORGSYNDB_FORGE_CONTROL owned by UID 1000, the
-# user of forge-start. It writes the file pause there, holding a request
-# id of its own, waits until forge-start writes that id to the file
-# paused there, and removes pause afterwards, also when the run
-# failed. A set is kept only when paused still holds the id after its
-# last part; otherwise Forgejo resumed during the backup and the run
-# fails. When ORGSYNDB_FORGE_DATA is not a directory, the run pauses
-# nothing and the set holds lab.dump and orgsyndb.env only.
-#
-# Runs hold a lock on <dir>/.lock and follow one another. A set is
-# built as .orgsyndb-<time>.partial/ and renamed when complete; a run
-# that fails removes it and exits 1. After a complete set, all but the
-# ORGSYNDB_KEEP_BACKUPS newest sets are removed, and so is every partial
-# set; other files in the directory are left alone. Sets are readable by
-# their owner only. On SIGTERM, SIGINT or SIGHUP, once and run stop the
-# step under way, remove pause when they wrote it and the partial set,
-# and exit, once with 1 and run with 0.
-#
-# restore expects every service stopped but db and forge-db. It checks
-# the set first and exits 1, changing nothing, when the set is missing,
-# lacks lab.dump, or holds only one of forge.dump and forge.tar. It then
-# drops POSTGRES_DB, creates it again owned by POSTGRES_USER and
-# restores lab.dump into it; when the set holds Forgejo's parts, it does
-# the same for forge, owned by the role forge, deletes Forgejo's push
-# mirrors there when their table exists, and replaces the content of
-# ORGSYNDB_FORGE_DATA with forge.tar. It copies pushes.log, when the set
-# has it, to the push log, owned by UID 1000 when run as root, removes
-# the builder's clone <ORGSYNDB_DATA>/collection, and prints the next
-# steps. A failed step exits 1 naming it.
-#
-# Settings come from the environment:
-#
-# POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD
-#                         the lab database, on the host db
-# ORGSYNDB_BACKUP_DIR     where sets are written (default: /backups)
-# ORGSYNDB_BACKUP_HOURS   hours between sets of run (default: 24)
-# ORGSYNDB_KEEP_BACKUPS   sets kept (default: 14)
-# ORGSYNDB_FORGE_DATA     Forgejo's directory (default: /var/lib/gitea)
-# ORGSYNDB_FORGE_CONTROL  the directory of Forgejo's pause
-#                         (default: /var/lib/orgsyndb-forge-control)
-# ORGSYNDB_FORGE_PAUSE_TIMEOUT
-#                         seconds to wait for Forgejo to pause
-#                         (default: 300)
-# ORGSYNDB_PUSH_LOG       the push log
-#                         (default: /var/lib/orgsyndb-pushes/pushes.log)
-# ORGSYNDB_SETTINGS_FILE  the settings copied into a set
-#                         (default: /opt/orgsyndb/orgsyndb.env)
-# ORGSYNDB_DATA           the builder's data, for restore
-#                         (default: /var/lib/orgsyndb)
+# Write and restore backup sets containing the lab database and settings.
+# Each set becomes visible after the database dump and settings copy
+# succeed. Backups share a lock. Restore with only db running.
 
 set -u
 prog=orgsyndb-backup
-# Sets hold password hashes, Forgejo's secrets and the settings: only
-# their owner reads them.
+# Restrict the database dump and settings to their owner.
 umask 077
 
 # The name of a complete set, as a pattern.
@@ -89,6 +22,7 @@ say() {
 
 usage() {
     printf 'usage: %s [run|once|restore SET]\n' "$prog" >&2
+    printf 'Stop every service but db before restoring.\n' >&2
     exit 2
 }
 
@@ -98,7 +32,7 @@ whole() {
         '' | *[!0-9]*) error "$1 must be a whole number of at least 1: $2"
                        exit 1 ;;
     esac
-    if [ "$2" -lt 1 ]; then
+    if ! [ "$2" -ge 1 ] 2>/dev/null; then
         error "$1 must be a whole number of at least 1: $2"
         exit 1
     fi
@@ -155,52 +89,6 @@ dump() {
         -U "$POSTGRES_USER" -d "$1" -Fc -f "$2"
 }
 
-# acknowledged: whether paused holds the request id of this run.
-acknowledged() {
-    held=
-    if [ -f "$control/paused" ]; then
-        { read -r held < "$control/paused"; } 2>/dev/null
-    fi
-    [ -n "$held" ] && [ "$held" = "$request" ]
-}
-
-# pause: ask Forgejo to pause and wait until it has; return 1, after
-# logging why, when the request cannot be written or is not answered
-# within the timeout.
-pause() {
-    request=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
-    if [ -z "$request" ]; then
-        error "cannot make an id for Forgejo's pause"
-        return 1
-    fi
-    # forge-start runs as UID 1000: it reads the request and writes
-    # paused in the directory, which a container engine may have handed
-    # to this container's user when it mounted the empty volume.
-    if [ "$(id -u)" = 0 ]; then
-        step "cannot hand $control to UID 1000" \
-            chown 1000:1000 "$control" || return 1
-    fi
-    scratch="$control/.pause-$request"
-    asked=yes
-    if ! { printf '%s\n' "$request" > "$scratch" &&
-           chmod 644 "$scratch" &&
-           mv -f -- "$scratch" "$control/pause"; } 2>/dev/null; then
-        rm -f -- "$scratch"
-        error "cannot ask Forgejo to pause: cannot write $control/pause"
-        return 1
-    fi
-    ticks=$((timeout * 5))
-    while ! acknowledged; do
-        if [ "$ticks" -le 0 ]; then
-            error "Forgejo did not pause within $timeout seconds" \
-                "(ORGSYNDB_FORGE_PAUSE_TIMEOUT); is forge running?"
-            return 1
-        fi
-        job /dev/null sleep 0.2
-        ticks=$((ticks - 1))
-    done
-}
-
 # prune: remove all but the $keep newest sets and every partial set.
 # Set names sort by time, oldest first.
 prune() {
@@ -222,10 +110,8 @@ prune() {
     done
 }
 
-# finish: on leaving a run, withdraw the pause it asked for and remove
-# the set it did not complete.
+# Remove the partial set when the worker exits.
 finish() {
-    [ "$asked" = yes ] && rm -f -- "$control/pause"
     [ -n "$partial" ] && rm -rf -- "$partial"
 }
 
@@ -241,7 +127,6 @@ stopped() {
 # logging why, when a part fails or SIGTERM arrives. Runs as a
 # background job, whose exit releases the lock and runs its cleanup.
 backup() {
-    asked=
     partial=
     tool=
     trap finish EXIT
@@ -273,26 +158,7 @@ backup() {
     rm -rf -- "$partial"
     step "cannot make $partial" mkdir -- "$partial" || exit 1
 
-    if [ -d "$forge" ]; then
-        pause || exit 1
-        dump "$POSTGRES_DB" "$partial/lab.dump" || exit 1
-        if [ -f "$push_log" ]; then
-            step "cannot copy the push log $push_log" \
-                cp -- "$push_log" "$partial/pushes.log" || exit 1
-        fi
-        dump forge "$partial/forge.dump" || exit 1
-        step "cannot archive $forge" tar -c --numeric-owner \
-            -f "$partial/forge.tar" -C "$forge" . || exit 1
-        if ! acknowledged; then
-            error "Forgejo resumed during the backup; the set is discarded"
-            exit 1
-        fi
-        rm -f -- "$control/pause"
-        asked=
-    else
-        dump "$POSTGRES_DB" "$partial/lab.dump" || exit 1
-        say "Forgejo was not backed up: $forge is not a directory"
-    fi
+    dump "$POSTGRES_DB" "$partial/lab.dump" || exit 1
     if [ -f "$settings" ]; then
         step "cannot copy the settings $settings" \
             cp -- "$settings" "$partial/orgsyndb.env" || exit 1
@@ -317,15 +183,6 @@ recreate() {
         "$3"
 }
 
-# empty DIR: remove everything in DIR, following no link, and keep DIR.
-empty() {
-    for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-        if [ -e "$entry" ] || [ -L "$entry" ]; then
-            rm -rf -- "$entry" || return 1
-        fi
-    done
-}
-
 # restore NAME: restore the set NAME; exit 1, after logging why, when
 # the set is incomplete or a step fails.
 restore() {
@@ -338,87 +195,20 @@ restore() {
         error "the set $source lacks lab.dump"
         exit 1
     fi
-    if [ -f "$source/forge.dump" ] && [ -f "$source/forge.tar" ]; then
-        with_forge=yes
-    elif [ -f "$source/forge.dump" ] || [ -f "$source/forge.tar" ]; then
-        error "the set $source is incomplete: it holds only one of" \
-            "forge.dump and forge.tar"
-        exit 1
-    else
-        with_forge=
-    fi
-    if [ -n "$with_forge" ] && [ ! -d "$forge" ]; then
-        error "$forge, Forgejo's directory, is not a directory"
-        exit 1
-    fi
     databases || exit 1
-
     recreate "$POSTGRES_DB" "$POSTGRES_USER" "$source/lab.dump" || exit 1
-    say "restored the database $POSTGRES_DB"
-    if [ -n "$with_forge" ]; then
-        recreate forge forge "$source/forge.dump" || exit 1
-        # A Forgejo never started has no tables.
-        step "cannot delete Forgejo's push mirrors" psql -X --no-password \
-            -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d forge \
-            -c "DO \$\$ BEGIN
-    IF to_regclass('public.push_mirror') IS NOT NULL THEN
-        DELETE FROM push_mirror;
-    END IF;
-END \$\$" || exit 1
-        say "restored the database forge, without its push mirrors"
-        step "cannot empty $forge" empty "$forge" || exit 1
-        step "cannot extract forge.tar into $forge" tar -x -p \
-            --numeric-owner -f "$source/forge.tar" -C "$forge" || exit 1
-        say "restored Forgejo's directory $forge"
-    else
-        say "the set holds no Forgejo parts: Forgejo's database and" \
-            "directory were not restored"
-    fi
-    if [ -f "$source/pushes.log" ]; then
-        step "cannot restore the push log $push_log" \
-            cp -- "$source/pushes.log" "$push_log" || exit 1
-        if [ "$(id -u)" = 0 ]; then
-            step "cannot hand the push log to UID 1000" \
-                chown 1000:1000 "$push_log" || exit 1
-        fi
-        say "restored the push log $push_log"
-    fi
-    step "cannot remove the builder's clone $data/collection" \
-        rm -rf -- "$data/collection" || exit 1
-    say "removed the builder's clone $data/collection"
-    cat <<EOF
-$prog: restored $1. Next, from deploy/:
-  1. Start every service but web and builder:
-       docker compose up -d db forge-db forge app backup
-  2. Clear the builder's failed builds while builder is stopped:
-       docker compose run --rm builder orgsyndb-deploy retry
-  3. Start builder, which the gate asks about every push; web stays
-     stopped:
-       docker compose up -d builder
-  4. Reconcile the IDs issued after the set with adopt_ids, as the
-     README describes, and, when a mirror was configured, push the
-     commits it holds beyond the set to lab/collection over SSH; the
-     gate names any ID still to adopt.
-  5. Start web:
-       docker compose up -d web
-  6. Add the mirror again:
-       docker compose exec forge sh /opt/orgsyndb/forge/forge-setup
-EOF
+    say "restored $1. Start the services again with docker compose up -d."
 }
 
 command=${1:-run}
 case $command in
     run | once) [ $# -le 1 ] || usage ;;
-    restore) [ $# -eq 2 ] || usage ;;
+    restore) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
     *) usage ;;
 esac
 
 dir=${ORGSYNDB_BACKUP_DIR:-/backups}
-forge=${ORGSYNDB_FORGE_DATA:-/var/lib/gitea}
-control=${ORGSYNDB_FORGE_CONTROL:-/var/lib/orgsyndb-forge-control}
-push_log=${ORGSYNDB_PUSH_LOG:-/var/lib/orgsyndb-pushes/pushes.log}
 settings=${ORGSYNDB_SETTINGS_FILE:-/opt/orgsyndb/orgsyndb.env}
-data=${ORGSYNDB_DATA:-/var/lib/orgsyndb}
 PGPASSWORD=${POSTGRES_PASSWORD-}
 export PGPASSWORD
 tool=
@@ -426,8 +216,6 @@ tool=
 if [ "$command" != restore ]; then
     keep=${ORGSYNDB_KEEP_BACKUPS:-14}
     whole ORGSYNDB_KEEP_BACKUPS "$keep"
-    timeout=${ORGSYNDB_FORGE_PAUSE_TIMEOUT:-300}
-    whole ORGSYNDB_FORGE_PAUSE_TIMEOUT "$timeout"
 fi
 if [ "$command" = run ]; then
     hours=${ORGSYNDB_BACKUP_HOURS:-24}

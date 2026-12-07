@@ -268,8 +268,7 @@ class TaskStep(models.Model):
     """A step of a task, at its ``position`` from 1.
 
     ``entry`` is the scope entry the step carries out, or None for a
-    step not written down as one; ``planned_import`` is the accepted
-    import that was the latest when the step was planned, or None;
+    step without a scope entry.
     ``done_on`` is the day it was done, or None while it is not; and
     ``journal_entry`` is the lab notebook entry it is written down in,
     or None.
@@ -281,9 +280,6 @@ class TaskStep(models.Model):
         _("Position"), validators=[MinValueValidator(1)])
     entry = models.ForeignKey(
         "collection.ScopeEntry", verbose_name=_("scope entry"),
-        on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    planned_import = models.ForeignKey(
-        "collection.Import", verbose_name=_("Planned with import"),
         on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     done_on = models.DateField(_("Done on"), null=True, blank=True)
     journal_entry = models.ForeignKey(

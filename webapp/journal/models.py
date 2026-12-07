@@ -37,8 +37,7 @@ class Notebook(LockedWrites, models.Model):
     """A paper notebook of the lab: its CODE, as written on its cover;
     USER, the account whose notebook it is; and a NOTE.
 
-    The registry snapshot lists the notebooks, so their saves and
-    deletions take the lock (``orgsyndb_web.lock``).
+    Saves and deletions take the transaction lock.
     """
 
     objects = LockedQuerySet.as_manager()

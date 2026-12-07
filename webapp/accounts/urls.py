@@ -1,5 +1,4 @@
-"""Sign-in, sign-out, the change of one's own password and one's own
-access tokens."""
+"""Sign-in, sign-out, the change of one's own password."""
 
 from django.contrib.auth import views as auth
 from django.urls import path
@@ -12,7 +11,4 @@ urlpatterns = [
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("password/", views.PasswordChangeView.as_view(),
          name="password_change"),
-    path("tokens/", views.tokens, name="access_tokens"),
-    path("tokens/<int:pk>/revoke/", views.revoke,
-         name="access_token_revoke"),
 ]

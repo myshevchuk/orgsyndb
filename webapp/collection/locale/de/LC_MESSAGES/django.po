@@ -1,4 +1,4 @@
-# German interface texts of the collection's imports.
+# German interface texts of procedures and sequences.
 msgid ""
 msgstr ""
 "Project-Id-Version: orgsyndb-web\n"
@@ -8,74 +8,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Collection"
-msgstr "Sammlung"
-
-msgid "Enter 40 lower-case hexadecimal digits."
-msgstr "40 hexadezimale Ziffern in Kleinbuchstaben eingeben."
-
-msgid "Enter 64 lower-case hexadecimal digits."
-msgstr "64 hexadezimale Ziffern in Kleinbuchstaben eingeben."
-
-msgid "Accepted"
-msgstr "Angenommen"
-
-msgid "Refused"
-msgstr "Abgelehnt"
-
-msgid "Commit"
-msgstr "Commit"
-
-msgid "Tooling"
-msgstr "Werkzeuge"
-
-msgid "Catch-up"
-msgstr "Nachholen"
-
 msgid "Substrate"
 msgstr "Edukt"
 
-msgid "Build"
-msgstr "Build"
-
-msgid "Committed"
-msgstr "Committet"
-
-msgid "Base"
-msgstr "Basis"
-
-msgid "Registry digest"
-msgstr "Prüfsumme des Registers"
-
-msgid "Release"
-msgstr "Release"
-
-msgid "Language"
-msgstr "Sprache"
-
-msgid "Outcome"
-msgstr "Ergebnis"
-
-msgid "Trigger"
-msgstr "Anlass"
-
-msgid "Errors"
-msgstr "Fehler"
-
-msgid "Received"
-msgstr "Empfangen"
-
-msgid "import"
-msgstr "Import"
-
-msgid "imports"
-msgstr "Importe"
-
 msgid "ID"
 msgstr "ID"
-
-msgid "Source format"
-msgstr "Quellformat"
 
 msgid "Status"
 msgstr "Status"
@@ -97,9 +34,6 @@ msgstr "Titel deutsch"
 
 msgid "Reaction type"
 msgstr "Reaktionstyp"
-
-msgid "Last import"
-msgstr "Letzter Import"
 
 msgid "Withdrawn"
 msgstr "Zurückgezogen"
@@ -158,30 +92,8 @@ msgstr "Stufe"
 msgid "steps"
 msgstr "Stufen"
 
-msgid "Imports"
-msgstr "Importe"
-
-#, python-format
-msgid "Latest accepted import: commit %(commit)s, release %(release)s, received %(received)s. Procedures: %(procedures)s, sequences: %(sequences)s."
-msgstr "Zuletzt angenommener Import: Commit %(commit)s, Release %(release)s, empfangen %(received)s. Vorschriften: %(procedures)s, Synthesewege: %(sequences)s."
-
-msgid "No imports yet."
-msgstr "Noch keine Importe."
-
 msgid "General"
 msgstr "Allgemein"
-
-msgid "Enter OSDB- or SEQ- and four digits."
-msgstr "OSDB- oder SEQ- und vier Ziffern eingeben."
-
-msgid "Issued"
-msgstr "Vergeben"
-
-msgid "issued ID"
-msgstr "vergebene ID"
-
-msgid "issued IDs"
-msgstr "vergebene IDs"
 
 msgid "Lab notebook entry"
 msgstr "Eintrag im Laborjournal"
@@ -192,5 +104,8 @@ msgstr "Projekt"
 msgid "Another procedure names this lab notebook entry."
 msgstr "Eine andere Vorschrift nennt diesen Eintrag im Laborjournal."
 
-msgid "Pushed by"
-msgstr "Gepusht von"
+msgid "Enter OSDB- and four digits."
+msgstr "OSDB- und vier Ziffern eingeben."
+
+msgid "Enter SEQ- and four digits."
+msgstr "SEQ- und vier Ziffern eingeben."

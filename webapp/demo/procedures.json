@@ -1,0 +1,1687 @@
+{
+  "procedures": [
+    {
+      "id": "OSDB-0001",
+      "title": "Salicylsäure",
+      "status": "draft",
+      "title_de": "Salicylsäure",
+      "reaction_type": "hydrolysis",
+      "general": false,
+      "authors": [
+        "klehmann",
+        "tbauer"
+      ],
+      "notebook": "AE-1/1",
+      "project": "first-year-practical",
+      "entries": [
+        {
+          "substrates": [
+            "methyl-salicylate"
+          ],
+          "products": [
+            {
+              "compound": "salicylic-acid",
+              "yield_percent": 80
+            }
+          ],
+          "signature": "methyl-salicylate >> salicylic-acid"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "methyl-salicylate",
+          "amount": "7.61 g (6.48 mL)"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "6.00 g"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "15.0 mL"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "a little for the iron(III) chloride test"
+        },
+        {
+          "substance": "iron-iii-chloride",
+          "amount": "1 drop of solution"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0002",
+      "title": "Aspirin (Acetylsalicylsäure)",
+      "status": "draft",
+      "title_de": "Aspirin (Acetylsalicylsäure)",
+      "reaction_type": "acylation",
+      "general": false,
+      "authors": [
+        "klehmann",
+        "aschmidt"
+      ],
+      "notebook": "AE-1/2",
+      "project": "first-year-practical",
+      "entries": [
+        {
+          "substrates": [
+            "salicylic-acid",
+            "acetic-anhydride"
+          ],
+          "products": [
+            {
+              "compound": "acetylsalicylic-acid",
+              "yield_percent": 75
+            }
+          ],
+          "signature": "acetic-anhydride + salicylic-acid >> acetylsalicylic-acid"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "salicylic-acid",
+          "amount": "2.76 g"
+        },
+        {
+          "substance": "acetic-anhydride",
+          "amount": "6.13 g (5.67 mL)"
+        },
+        {
+          "substance": "phosphoric-acid",
+          "amount": "5 drops"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "a little for recrystallisation and the iron(III) chloride test"
+        },
+        {
+          "substance": "iron-iii-chloride",
+          "amount": "1 drop of solution"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0003",
+      "title": "Isopentylacetat",
+      "status": "draft",
+      "title_de": "Isopentylacetat",
+      "reaction_type": "esterification",
+      "general": false,
+      "authors": [
+        "tbauer",
+        "jkoch"
+      ],
+      "notebook": "AE-1/3",
+      "project": "first-year-practical",
+      "entries": [
+        {
+          "substrates": [
+            "isopentyl-alcohol",
+            "acetic-acid"
+          ],
+          "products": [
+            {
+              "compound": "isopentyl-acetate",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "acetic-acid + isopentyl-alcohol >> isopentyl-acetate"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "isopentyl-alcohol",
+          "amount": "4.41 g (5.44 mL)"
+        },
+        {
+          "substance": "acetic-acid",
+          "amount": "6.01 g (5.73 mL)"
+        },
+        {
+          "substance": "sulfuric-acid",
+          "amount": "0.5 mL"
+        },
+        {
+          "substance": "sodium-hydrogen-carbonate",
+          "amount": "saturated solution, 2 × 15 mL"
+        },
+        {
+          "substance": "sodium-chloride",
+          "amount": "saturated solution, 10 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0004",
+      "title": "4-Acetylbiphenyl",
+      "status": "draft",
+      "title_de": "4-Acetylbiphenyl",
+      "reaction_type": "cross-coupling",
+      "general": false,
+      "authors": [
+        "aschmidt",
+        "mwolf"
+      ],
+      "notebook": "AE-2/7",
+      "project": "biaryls",
+      "entries": [
+        {
+          "substrates": [
+            "4-bromoacetophenone",
+            "phenylboronic-acid"
+          ],
+          "products": [
+            {
+              "compound": "4-acetylbiphenyl",
+              "yield_percent": 85
+            }
+          ],
+          "signature": "4-bromoacetophenone + phenylboronic-acid >> 4-acetylbiphenyl"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "4-bromoacetophenone",
+          "amount": "1.99 g (finely powdered in a mortar)"
+        },
+        {
+          "substance": "phenylboronic-acid",
+          "amount": "1.46 g (stored dry, weighed quickly)"
+        },
+        {
+          "substance": "potassium-carbonate",
+          "amount": "2.76 g (dried at 120 °C before use)"
+        },
+        {
+          "substance": "tetrabutylammonium-bromide",
+          "amount": "1.61 g (dried at 60 °C under vacuum)"
+        },
+        {
+          "substance": "palladium-acetate",
+          "amount": "11.2 mg (0.5 mol %, weighed into a glass vial)"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "70 mL"
+        },
+        {
+          "substance": "heptane",
+          "amount": "a little for TLC"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "10–15 mL plus 2 × 3 mL"
+        },
+        {
+          "substance": "sodium-chloride",
+          "amount": "saturated solution, 20 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "as needed"
+        },
+        {
+          "substance": "activated-carbon",
+          "amount": "a spatula tip, if needed"
+        },
+        {
+          "substance": "celite",
+          "amount": "a 2 cm filtration pad"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0005",
+      "title": "1-(Biphenyl-4-yl)ethanol",
+      "status": "draft",
+      "title_de": "1-(Biphenyl-4-yl)ethanol",
+      "reaction_type": "reduction",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "AE-2/8",
+      "project": "biaryls",
+      "entries": [
+        {
+          "substrates": [
+            "4-acetylbiphenyl"
+          ],
+          "products": [
+            {
+              "compound": "1-biphenyl-4-yl-ethanol",
+              "yield_percent": 90
+            }
+          ],
+          "signature": "4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "4-acetylbiphenyl",
+          "amount": "0.981 g"
+        },
+        {
+          "substance": "sodium-borohydride",
+          "amount": "0.114 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "20 mL"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "2 × 20 mL plus a little for recrystallisation and TLC"
+        },
+        {
+          "substance": "heptane",
+          "amount": "a little for recrystallisation and TLC"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1 M, about 5 mL"
+        },
+        {
+          "substance": "sodium-chloride",
+          "amount": "saturated solution, 15 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0006",
+      "title": "Dibenzylidenaceton",
+      "status": "draft",
+      "title_de": "Dibenzylidenaceton",
+      "reaction_type": "aldol-condensation",
+      "general": false,
+      "authors": [
+        "jkoch",
+        "klehmann"
+      ],
+      "notebook": "CE-1/4",
+      "project": "first-year-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzaldehyde",
+            "acetone"
+          ],
+          "products": [
+            {
+              "compound": "dibenzylideneacetone",
+              "yield_percent": 85
+            }
+          ],
+          "signature": "acetone + benzaldehyde >> dibenzylideneacetone"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzaldehyde",
+          "amount": "2.12 g (2.03 mL)"
+        },
+        {
+          "substance": "acetone",
+          "amount": "0.581 g (0.735 mL)"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "2.00 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "17 mL and a little for washing"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "about 2.5 mL per g crude product"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0007",
+      "title": "Zimtsäureethylester",
+      "status": "draft",
+      "title_de": "Zimtsäureethylester",
+      "reaction_type": "olefination",
+      "general": false,
+      "authors": [
+        "aschmidt"
+      ],
+      "notebook": "AE-2/11",
+      "project": "cinnamates",
+      "entries": [
+        {
+          "substrates": [
+            "benzaldehyde",
+            "ethyl-triphenylphosphoranylidene-acetate"
+          ],
+          "products": [
+            {
+              "compound": "ethyl-cinnamate",
+              "yield_percent": 80
+            }
+          ],
+          "signature": "benzaldehyde + ethyl-triphenylphosphoranylidene-acetate >> ethyl-cinnamate"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzaldehyde",
+          "amount": "0.531 g (0.509 mL)"
+        },
+        {
+          "substance": "ethyl-triphenylphosphoranylidene-acetate",
+          "amount": "2.09 g"
+        },
+        {
+          "substance": "heptane",
+          "amount": "15 mL, 2 × 5 mL, and 5 mL if needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0008",
+      "title": "Zimtsäure",
+      "status": "draft",
+      "title_de": "Zimtsäure",
+      "reaction_type": "hydrolysis",
+      "general": false,
+      "authors": [
+        "aschmidt",
+        "tbauer"
+      ],
+      "notebook": "AE-2/12",
+      "project": "cinnamates",
+      "entries": [
+        {
+          "substrates": [
+            "ethyl-cinnamate"
+          ],
+          "products": [
+            {
+              "compound": "cinnamic-acid",
+              "yield_percent": 90
+            }
+          ],
+          "signature": "ethyl-cinnamate >> cinnamic-acid"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "ethyl-cinnamate",
+          "amount": "0.529 g (0.504 mL)"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "0.360 g"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1.00 mL"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "5 mL plus a little for recrystallisation"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0009",
+      "title": "Sekundäre Benzylalkohole durch Reduktion mit Natriumborhydrid",
+      "status": "draft",
+      "title_de": "Sekundäre Benzylalkohole durch Reduktion mit Natriumborhydrid",
+      "reaction_type": "reduction",
+      "general": true,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/1",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "4-acetylbiphenyl"
+          ],
+          "products": [
+            {
+              "compound": "1-biphenyl-4-yl-ethanol",
+              "yield_percent": 90
+            }
+          ],
+          "signature": "4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol"
+        },
+        {
+          "substrates": [
+            "acetophenone"
+          ],
+          "products": [
+            {
+              "compound": "1-phenylethanol",
+              "yield_percent": 85
+            }
+          ],
+          "signature": "acetophenone >> 1-phenylethanol"
+        },
+        {
+          "substrates": [
+            "4-bromoacetophenone"
+          ],
+          "products": [
+            {
+              "compound": "1-4-bromophenyl-ethanol",
+              "yield_percent": 88
+            }
+          ],
+          "signature": "4-bromoacetophenone >> 1-4-bromophenyl-ethanol"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "4-acetylbiphenyl",
+          "amount": "1.96 g"
+        },
+        {
+          "substance": "sodium-borohydride",
+          "amount": "0.227 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "40 mL"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "2 × 30 mL plus a little for recrystallisation and TLC"
+        },
+        {
+          "substance": "heptane",
+          "amount": "a little for recrystallisation and TLC"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1 M, about 10 mL"
+        },
+        {
+          "substance": "sodium-chloride",
+          "amount": "saturated solution, 30 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0010",
+      "title": "Benzoin aus Benzaldehyd",
+      "status": "draft",
+      "title_de": "Benzoin aus Benzaldehyd",
+      "reaction_type": "benzoin-condensation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/40",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzaldehyde"
+          ],
+          "products": [
+            {
+              "compound": "benzoin",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "benzaldehyde >> benzoin"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzaldehyde",
+          "amount": "2.122 g"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "0.080 g"
+        },
+        {
+          "substance": "thiamine-hydrochloride",
+          "amount": "0.337 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "10 mL; plus some for recrystallisation"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0011",
+      "title": "Benzil aus Benzoin",
+      "status": "draft",
+      "title_de": "Benzil aus Benzoin",
+      "reaction_type": "oxidation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/41",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzoin"
+          ],
+          "products": [
+            {
+              "compound": "benzil",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "benzoin >> benzil"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzoin",
+          "amount": "2.122 g"
+        },
+        {
+          "substance": "ammonium-nitrate",
+          "amount": "2.001 g"
+        },
+        {
+          "substance": "copper-ii-acetate",
+          "amount": "0.046 g"
+        },
+        {
+          "substance": "acetic-acid",
+          "amount": "8 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0012",
+      "title": "Benzilsäure aus Benzil",
+      "status": "draft",
+      "title_de": "Benzilsäure aus Benzil",
+      "reaction_type": "rearrangement",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/42",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzil"
+          ],
+          "products": [
+            {
+              "compound": "benzilic-acid",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "benzil >> benzilic-acid"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzil",
+          "amount": "2.102 g"
+        },
+        {
+          "substance": "potassium-hydroxide",
+          "amount": "1.122 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "15 mL"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "2 M, 15 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0013",
+      "title": "Tetraphenylcyclopentadienon aus Benzil",
+      "status": "draft",
+      "title_de": "Tetraphenylcyclopentadienon aus Benzil",
+      "reaction_type": "aldol-condensation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/43",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzil",
+            "1-3-diphenylacetone"
+          ],
+          "products": [
+            {
+              "compound": "tetraphenylcyclopentadienone",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "1-3-diphenylacetone + benzil >> tetraphenylcyclopentadienone"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzil",
+          "amount": "1.051 g"
+        },
+        {
+          "substance": "1-3-diphenylacetone",
+          "amount": "1.104 g"
+        },
+        {
+          "substance": "potassium-hydroxide",
+          "amount": "0.056 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "20 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0014",
+      "title": "Hexaphenylbenzol aus Tetraphenylcyclopentadienon",
+      "status": "draft",
+      "title_de": "Hexaphenylbenzol aus Tetraphenylcyclopentadienon",
+      "reaction_type": "cycloaddition",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/44",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "tetraphenylcyclopentadienone",
+            "diphenylacetylene"
+          ],
+          "products": [
+            {
+              "compound": "hexaphenylbenzene",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "diphenylacetylene + tetraphenylcyclopentadienone >> hexaphenylbenzene"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "tetraphenylcyclopentadienone",
+          "amount": "0.769 g"
+        },
+        {
+          "substance": "diphenylacetylene",
+          "amount": "0.392 g"
+        },
+        {
+          "substance": "benzophenone",
+          "amount": "5 g"
+        },
+        {
+          "substance": "toluene",
+          "amount": "for dilution and washing, as needed"
+        },
+        {
+          "substance": "diphenyl-ether",
+          "amount": "for recrystallisation, as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0015",
+      "title": "Biphenyl-4-carbonsäure durch Haloformoxidation",
+      "status": "draft",
+      "title_de": "Biphenyl-4-carbonsäure durch Haloformoxidation",
+      "reaction_type": "oxidation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/45",
+      "project": "biaryls",
+      "entries": [
+        {
+          "substrates": [
+            "4-acetylbiphenyl"
+          ],
+          "products": [
+            {
+              "compound": "biphenyl-4-carboxylic-acid",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "4-acetylbiphenyl >> biphenyl-4-carboxylic-acid"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "4-acetylbiphenyl",
+          "amount": "1.962 g"
+        },
+        {
+          "substance": "sodium-hypochlorite",
+          "amount": "1 M aqueous solution, 50 mL"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "0.800 g"
+        },
+        {
+          "substance": "sodium-hydrogen-sulfite",
+          "amount": "aqueous solution, as needed"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "2 M, as needed"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "for washing the alkaline solution, as needed"
+        },
+        {
+          "substance": "heptane",
+          "amount": "a little for TLC"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0016",
+      "title": "Biphenyl-4-carbonsäuremethylester",
+      "status": "draft",
+      "title_de": "Biphenyl-4-carbonsäuremethylester",
+      "reaction_type": "esterification",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/46",
+      "project": "biaryls",
+      "entries": [
+        {
+          "substrates": [
+            "biphenyl-4-carboxylic-acid"
+          ],
+          "products": [
+            {
+              "compound": "methyl-biphenyl-4-carboxylate",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "biphenyl-4-carboxylic-acid >> methyl-biphenyl-4-carboxylate"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "biphenyl-4-carboxylic-acid",
+          "amount": "1.982 g"
+        },
+        {
+          "substance": "sulfuric-acid",
+          "amount": "0.1 mL"
+        },
+        {
+          "substance": "methanol",
+          "amount": "30 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0017",
+      "title": "Biphenyl-4-ylmethanol aus Biphenyl-4-carbonsäuremethylester",
+      "status": "draft",
+      "title_de": "Biphenyl-4-ylmethanol aus Biphenyl-4-carbonsäuremethylester",
+      "reaction_type": "reduction",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/47",
+      "project": "biaryls",
+      "entries": [
+        {
+          "substrates": [
+            "methyl-biphenyl-4-carboxylate"
+          ],
+          "products": [
+            {
+              "compound": "biphenyl-4-ylmethanol",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "methyl-biphenyl-4-carboxylate >> biphenyl-4-ylmethanol"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "methyl-biphenyl-4-carboxylate",
+          "amount": "1.061 g"
+        },
+        {
+          "substance": "sodium-borohydride",
+          "amount": "0.757 g"
+        },
+        {
+          "substance": "lithium-chloride",
+          "amount": "0.848 g"
+        },
+        {
+          "substance": "tetrahydrofuran",
+          "amount": "25 mL"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "2 mL, added slowly"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "30 mL"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1 M, as needed"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "2 g"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0018",
+      "title": "N-Benzylbiphenyl-4-carboxamid",
+      "status": "draft",
+      "title_de": "N-Benzylbiphenyl-4-carboxamid",
+      "reaction_type": "amide-coupling",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/48",
+      "project": "biaryls",
+      "entries": [
+        {
+          "substrates": [
+            "biphenyl-4-carboxylic-acid",
+            "benzylamine"
+          ],
+          "products": [
+            {
+              "compound": "n-benzylbiphenyl-4-carboxamide",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "benzylamine + biphenyl-4-carboxylic-acid >> n-benzylbiphenyl-4-carboxamide"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "biphenyl-4-carboxylic-acid",
+          "amount": "0.991 g"
+        },
+        {
+          "substance": "benzylamine",
+          "amount": "0.643 g"
+        },
+        {
+          "substance": "boric-acid",
+          "amount": "0.062 g"
+        },
+        {
+          "substance": "toluene",
+          "amount": "35 mL"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "10 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0019",
+      "title": "(E)-4-Methoxyzimtsäure",
+      "status": "draft",
+      "title_de": "(E)-4-Methoxyzimtsäure",
+      "reaction_type": "knoevenagel-condensation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/49",
+      "project": "cinnamates",
+      "entries": [
+        {
+          "substrates": [
+            "anisaldehyde",
+            "malonic-acid"
+          ],
+          "products": [
+            {
+              "compound": "4-methoxycinnamic-acid",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "anisaldehyde + malonic-acid >> 4-methoxycinnamic-acid"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "anisaldehyde",
+          "amount": "1.361 g"
+        },
+        {
+          "substance": "malonic-acid",
+          "amount": "1.561 g"
+        },
+        {
+          "substance": "piperidine",
+          "amount": "0.10 mL"
+        },
+        {
+          "substance": "pyridine",
+          "amount": "10 mL"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "2 M, as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0020",
+      "title": "Anthracen-Maleinsäureanhydrid-Cycloaddukt",
+      "status": "draft",
+      "title_de": "Anthracen-Maleinsäureanhydrid-Cycloaddukt",
+      "reaction_type": "cycloaddition",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/50",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "anthracene",
+            "maleic-anhydride"
+          ],
+          "products": [
+            {
+              "compound": "ethanoanthracene-dicarboxylic-anhydride",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "anthracene + maleic-anhydride >> ethanoanthracene-dicarboxylic-anhydride"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "anthracene",
+          "amount": "0.891 g"
+        },
+        {
+          "substance": "maleic-anhydride",
+          "amount": "0.539 g"
+        },
+        {
+          "substance": "xylene",
+          "amount": "20 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0021",
+      "title": "2-Butoxynaphthalin",
+      "status": "draft",
+      "title_de": "2-Butoxynaphthalin",
+      "reaction_type": "nucleophilic-substitution",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/51",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "2-naphthol",
+            "1-bromobutane"
+          ],
+          "products": [
+            {
+              "compound": "2-butoxynaphthalene",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "1-bromobutane + 2-naphthol >> 2-butoxynaphthalene"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "2-naphthol",
+          "amount": "1.442 g"
+        },
+        {
+          "substance": "1-bromobutane",
+          "amount": "1.644 g"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "0.480 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "25 mL; plus some for recrystallisation"
+        },
+        {
+          "substance": "ethyl-acetate",
+          "amount": "30 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "2 g"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0022",
+      "title": "Campher aus Borneol",
+      "status": "draft",
+      "title_de": "Campher aus Borneol",
+      "reaction_type": "oxidation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/52",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "borneol"
+          ],
+          "products": [
+            {
+              "compound": "camphor",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "borneol >> camphor"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "borneol",
+          "amount": "1.543 g"
+        },
+        {
+          "substance": "sodium-hypochlorite",
+          "amount": "1 M aqueous solution, 15 mL"
+        },
+        {
+          "substance": "acetic-acid",
+          "amount": "5 mL"
+        },
+        {
+          "substance": "sodium-hydrogen-sulfite",
+          "amount": "aqueous solution, as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0023",
+      "title": "Isoborneol aus Campher",
+      "status": "draft",
+      "title_de": "Isoborneol aus Campher",
+      "reaction_type": "reduction",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/53",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "camphor"
+          ],
+          "products": [
+            {
+              "compound": "isoborneol",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "camphor >> isoborneol"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "camphor",
+          "amount": "1.522 g"
+        },
+        {
+          "substance": "sodium-borohydride",
+          "amount": "0.189 g"
+        },
+        {
+          "substance": "methanol",
+          "amount": "15 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0024",
+      "title": "Triphenylmethanol durch Grignard-Addition",
+      "status": "draft",
+      "title_de": "Triphenylmethanol durch Grignard-Addition",
+      "reaction_type": "grignard-reaction",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/54",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "methyl-benzoate",
+            "bromobenzene"
+          ],
+          "products": [
+            {
+              "compound": "triphenylmethanol",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "bromobenzene + methyl-benzoate >> triphenylmethanol"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "methyl-benzoate",
+          "amount": "0.681 g"
+        },
+        {
+          "substance": "bromobenzene",
+          "amount": "1.884 g"
+        },
+        {
+          "substance": "magnesium",
+          "amount": "0.292 g"
+        },
+        {
+          "substance": "iodine",
+          "amount": "a small crystal"
+        },
+        {
+          "substance": "diethyl-ether",
+          "amount": "40 mL"
+        },
+        {
+          "substance": "sulfuric-acid",
+          "amount": "1 M, 20 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "2 g"
+        },
+        {
+          "substance": "petroleum-ether",
+          "amount": "for trituration, as needed"
+        },
+        {
+          "substance": "2-propanol",
+          "amount": "for recrystallisation, as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0025",
+      "title": "Acetanilid aus Anilin",
+      "status": "draft",
+      "title_de": "Acetanilid aus Anilin",
+      "reaction_type": "acylation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/55",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "aniline",
+            "acetic-anhydride"
+          ],
+          "products": [
+            {
+              "compound": "acetanilide",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "acetic-anhydride + aniline >> acetanilide"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "aniline",
+          "amount": "0.931 g"
+        },
+        {
+          "substance": "acetic-anhydride",
+          "amount": "1.225 g"
+        },
+        {
+          "substance": "sodium-acetate",
+          "amount": "1.231 g"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1 M, 10 mL"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0026",
+      "title": "4-Bromacetanilid aus Acetanilid",
+      "status": "draft",
+      "title_de": "4-Bromacetanilid aus Acetanilid",
+      "reaction_type": "electrophilic-aromatic-substitution",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/56",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "acetanilide"
+          ],
+          "products": [
+            {
+              "compound": "4-bromoacetanilide",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "acetanilide >> 4-bromoacetanilide"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "acetanilide",
+          "amount": "1.352 g"
+        },
+        {
+          "substance": "sodium-bromide",
+          "amount": "1.235 g"
+        },
+        {
+          "substance": "sodium-hypochlorite",
+          "amount": "1 M aqueous solution, 12 mL"
+        },
+        {
+          "substance": "acetic-acid",
+          "amount": "10 mL"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "10 mL"
+        },
+        {
+          "substance": "sodium-hydrogen-sulfite",
+          "amount": "aqueous solution, as needed"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0027",
+      "title": "(E)-Chalcon",
+      "status": "draft",
+      "title_de": "(E)-Chalcon",
+      "reaction_type": "aldol-condensation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/57",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "acetophenone",
+            "benzaldehyde"
+          ],
+          "products": [
+            {
+              "compound": "chalcone",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "acetophenone + benzaldehyde >> chalcone"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "acetophenone",
+          "amount": "1.202 g"
+        },
+        {
+          "substance": "benzaldehyde",
+          "amount": "1.114 g"
+        },
+        {
+          "substance": "sodium-hydroxide",
+          "amount": "0.080 g"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "20 mL; plus some for washing"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0028",
+      "title": "Benzoesäuremethylester aus Benzoesäure",
+      "status": "draft",
+      "title_de": "Benzoesäuremethylester aus Benzoesäure",
+      "reaction_type": "esterification",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/58",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzoic-acid"
+          ],
+          "products": [
+            {
+              "compound": "methyl-benzoate",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "benzoic-acid >> methyl-benzoate"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzoic-acid",
+          "amount": "1.221 g"
+        },
+        {
+          "substance": "sulfuric-acid",
+          "amount": "0.1 mL"
+        },
+        {
+          "substance": "methanol",
+          "amount": "20 mL"
+        },
+        {
+          "substance": "diethyl-ether",
+          "amount": "25 mL"
+        },
+        {
+          "substance": "sodium-hydrogen-carbonate",
+          "amount": "saturated solution, 15 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "2 g"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0029",
+      "title": "2,5-Dimethyl-1-phenylpyrrol",
+      "status": "draft",
+      "title_de": "2,5-Dimethyl-1-phenylpyrrol",
+      "reaction_type": "cyclocondensation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/59",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "hexane-2-5-dione",
+            "aniline"
+          ],
+          "products": [
+            {
+              "compound": "2-5-dimethyl-1-phenylpyrrole",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "aniline + hexane-2-5-dione >> 2-5-dimethyl-1-phenylpyrrole"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "hexane-2-5-dione",
+          "amount": "1.141 g"
+        },
+        {
+          "substance": "aniline",
+          "amount": "0.978 g"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1 M, 1 mL"
+        },
+        {
+          "substance": "methanol",
+          "amount": "15 mL; plus some for recrystallisation"
+        },
+        {
+          "substance": "diethyl-ether",
+          "amount": "25 mL"
+        },
+        {
+          "substance": "sodium-sulfate",
+          "amount": "2 g"
+        }
+      ]
+    },
+    {
+      "id": "OSDB-0030",
+      "title": "Biginelli-Dihydropyrimidinon",
+      "status": "draft",
+      "title_de": "Biginelli-Dihydropyrimidinon",
+      "reaction_type": "cyclocondensation",
+      "general": false,
+      "authors": [
+        "mwolf"
+      ],
+      "notebook": "CE-3/60",
+      "project": "advanced-practical",
+      "entries": [
+        {
+          "substrates": [
+            "benzaldehyde",
+            "ethyl-acetoacetate",
+            "urea"
+          ],
+          "products": [
+            {
+              "compound": "ethyl-tetrahydropyrimidinone-carboxylate",
+              "yield_percent": 70
+            }
+          ],
+          "signature": "benzaldehyde + ethyl-acetoacetate + urea >> ethyl-tetrahydropyrimidinone-carboxylate"
+        }
+      ],
+      "reagents": [
+        {
+          "substance": "benzaldehyde",
+          "amount": "1.061 g"
+        },
+        {
+          "substance": "ethyl-acetoacetate",
+          "amount": "1.366 g"
+        },
+        {
+          "substance": "urea",
+          "amount": "0.901 g"
+        },
+        {
+          "substance": "hydrogen-chloride",
+          "amount": "1 M, 1 mL"
+        },
+        {
+          "substance": "ethanol",
+          "amount": "15 mL"
+        }
+      ]
+    }
+  ],
+  "sequences": [
+    {
+      "id": "SEQ-0001",
+      "title": "Aspirin aus Wintergrünöl",
+      "title_de": "Aspirin aus Wintergrünöl",
+      "target": "acetylsalicylic-acid",
+      "steps": [
+        {
+          "procedure": "OSDB-0001",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0002",
+          "entry": null
+        }
+      ]
+    },
+    {
+      "id": "SEQ-0002",
+      "title": "1-(Biphenyl-4-yl)ethanol aus 4′-Bromacetophenon",
+      "title_de": "1-(Biphenyl-4-yl)ethanol aus 4′-Bromacetophenon",
+      "target": "1-biphenyl-4-yl-ethanol",
+      "steps": [
+        {
+          "procedure": "OSDB-0004",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0009",
+          "entry": 1
+        }
+      ]
+    },
+    {
+      "id": "SEQ-0003",
+      "title": "Benzilsäure aus Benzaldehyd",
+      "title_de": "Benzilsäure aus Benzaldehyd",
+      "target": "benzilic-acid",
+      "steps": [
+        {
+          "procedure": "OSDB-0010",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0011",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0012",
+          "entry": null
+        }
+      ]
+    },
+    {
+      "id": "SEQ-0004",
+      "title": "Hexaphenylbenzol aus Benzaldehyd",
+      "title_de": "Hexaphenylbenzol aus Benzaldehyd",
+      "target": "hexaphenylbenzene",
+      "steps": [
+        {
+          "procedure": "OSDB-0010",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0011",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0013",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0014",
+          "entry": null
+        }
+      ]
+    },
+    {
+      "id": "SEQ-0005",
+      "title": "N-Benzylbiphenyl-4-carboxamid aus 4-Bromacetophenon",
+      "title_de": "N-Benzylbiphenyl-4-carboxamid aus 4-Bromacetophenon",
+      "target": "n-benzylbiphenyl-4-carboxamide",
+      "steps": [
+        {
+          "procedure": "OSDB-0004",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0015",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0018",
+          "entry": null
+        }
+      ]
+    },
+    {
+      "id": "SEQ-0006",
+      "title": "Biphenyl-4-ylmethanol aus 4-Bromacetophenon",
+      "title_de": "Biphenyl-4-ylmethanol aus 4-Bromacetophenon",
+      "target": "biphenyl-4-ylmethanol",
+      "steps": [
+        {
+          "procedure": "OSDB-0004",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0015",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0016",
+          "entry": null
+        },
+        {
+          "procedure": "OSDB-0017",
+          "entry": null
+        }
+      ]
+    }
+  ]
+}

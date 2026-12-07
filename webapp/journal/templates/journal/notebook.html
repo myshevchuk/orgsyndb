@@ -20,7 +20,7 @@
 <tbody>
 {% for entry in entries %}<tr>
 <td class="nowrap">{{ notebook.code }}/{{ entry.number }}</td>
-<td class="nowrap">{% for found in entry.procedures.all %}{% if found.withdrawn %}{% marked found.key %}{% else %}{% procedure found.key True %}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+<td class="nowrap">{% for found in entry.procedures.all %}{% if found.withdrawn %}{% marked found.key %}{% else %}{{ found.key }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 <td>{% for step in entry.task_steps.all %}<a href="/lab/tasks/{{ step.task.number }}/">{{ step.task.number }} · {% blocktranslate with position=step.position %}Step {{ position }}{% endblocktranslate %}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 <td>{% for batch in entry.batches.all %}<a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a> {{ batch.substance.shown_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 </tr>

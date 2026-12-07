@@ -20,9 +20,9 @@
 <div class="lab-note">{{ task.note|linebreaks }}</div>
 </c-widget>
 {% endif %}{% if task.sequence or steps %}{% if task.sequence %}{% translate "Sequence" as steps_title %}{% else %}{% translate "Steps" as steps_title %}{% endif %}<c-widget :title="steps_title" count="{% if steps %}{{ steps|length }}{% endif %}">
-{% if task.sequence %}<c-slot name="note_slot">{% sequence task.sequence.key sequence_known %}{% if task.start_step > 1 %} {% blocktranslate with step=task.start_step %}from step {{ step }}{% endblocktranslate %}{% endif %}</c-slot>{% endif %}
+{% if task.sequence %}<c-slot name="note_slot">{% collection_id task.sequence.key sequence_known %}{% if task.start_step > 1 %} {% blocktranslate with step=task.start_step %}from step {{ step }}{% endblocktranslate %}{% endif %}</c-slot>{% endif %}
 {% if steps %}<ol class="sequence-steps">
-{% for step in steps %}<li>{% if step.signature %}{{ step.procedure }} {% marked step.signature %}{% elif step.procedure %}{% procedure step.procedure step.known %}{% if step.number %} {% blocktranslate with number=step.number %}Entry {{ number }}{% endblocktranslate %}{% endif %}{% else %}{% blocktranslate with position=step.position %}Step {{ position }}{% endblocktranslate %}{% endif %}{% if step.done_on %} <span class="badge badge--checked">{% blocktranslate with day=step.done_on|date %}done on {{ day }}{% endblocktranslate %}</span>{% endif %}{% include "tasks/step_batches.html" %}</li>
+{% for step in steps %}<li>{% if step.signature %}{{ step.procedure }} {% marked step.signature %}{% elif step.procedure %}{% collection_id step.procedure step.known %}{% if step.number %} {% blocktranslate with number=step.number %}Entry {{ number }}{% endblocktranslate %}{% endif %}{% else %}{% blocktranslate with position=step.position %}Step {{ position }}{% endblocktranslate %}{% endif %}{% if step.done_on %} <span class="badge badge--checked">{% blocktranslate with day=step.done_on|date %}done on {{ day }}{% endblocktranslate %}</span>{% endif %}{% include "tasks/step_batches.html" %}</li>
 {% endfor %}</ol>
 {% endif %}</c-widget>
 {% endif %}{% include "planning/task_forecast.html" %}

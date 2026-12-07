@@ -1,16 +1,4 @@
-"""The imported rows: the imports the builder reported, the procedures
-with their authors, scope entries and sequences of the collection as the
-accepted imports left them, and the procedure and sequence IDs the
-application issued.
-
-Only the manifest view and the demo data command write the imported
-rows, both through ``collection.importing``; issued IDs are written
-through ``collection.issuing`` too. An import never deletes a
-procedure, scope entry or sequence: one that is gone from the
-collection is marked withdrawn. A substance, reaction type, project,
-scope entry, journal entry or account that a row names cannot be
-deleted.
-"""
+"""The lab's procedures, scope entries and synthesis sequences."""
 
 from django.conf import settings
 from django.core.validators import (MaxValueValidator, MinValueValidator,
@@ -19,41 +7,10 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from accounts.models import current_time
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType, german
 
 KEY_LENGTH = 50
-RELEASE_LENGTH = 200
-
-commit_rule = RegexValidator(
-    r"^[0-9a-f]{40}$", _("Enter 40 lower-case hexadecimal digits."))
-digest_rule = RegexValidator(
-    r"^[0-9a-f]{64}$", _("Enter 64 lower-case hexadecimal digits."))
-# An issued ID: a procedure's OSDB-NNNN or a sequence's SEQ-NNNN.
-ISSUED_ID = r"\A(?:OSDB|SEQ)-[0-9]{4}\Z"
-
-
-class Outcome(models.TextChoices):
-    ACCEPTED = "accepted", _("Accepted")
-    REFUSED = "refused", _("Refused")
-
-
-class Trigger(models.TextChoices):
-    COMMIT = "commit", _("Commit")
-    REGISTRY = "registry", _("Registry")
-    TOOLING = "tooling", _("Tooling")
-    CATCH_UP = "catch-up", _("Catch-up")
-
-
-class Language(models.TextChoices):
-    DE = "de", "de"
-    EN = "en", "en"
-
-
-class Source(models.TextChoices):
-    ORG = "org", "Org"
-    MD = "md", "Markdown"
 
 
 class Status(models.TextChoices):
@@ -73,74 +30,20 @@ def from_one(name: str) -> models.CheckConstraint:
     return models.CheckConstraint(condition=Q(position__gte=1), name=name)
 
 
-class Import(models.Model):
-    """One build the builder reported, accepted or refused.
-
-    An accepted import has the ``release`` the builder staged and the
-    site's ``language``, and no ``errors``; a refused one has neither,
-    and its errors one per line. ``base`` is the accepted import the
-    build was made after, or None; ``pushed_by`` is the account that
-    pushed the commit, or None when the builder named none or no
-    account has the name it named.
-    """
-
-    build = models.UUIDField(_("Build"), unique=True)
-    commit = models.CharField(_("Commit"), max_length=40,
-                              validators=[commit_rule])
-    committed_at = models.DateTimeField(_("Committed"))
-    base = models.ForeignKey("self", verbose_name=_("Base"), null=True,
-                             blank=True, on_delete=models.PROTECT,
-                             related_name="+")
-    snapshot = models.CharField(_("Registry digest"), max_length=64,
-                                validators=[digest_rule])
-    tooling = models.CharField(_("Tooling"), max_length=40,
-                               validators=[commit_rule])
-    release = models.CharField(_("Release"), max_length=RELEASE_LENGTH,
-                               blank=True)
-    language = models.CharField(_("Language"), max_length=2,
-                                choices=Language.choices, blank=True)
-    outcome = models.CharField(_("Outcome"), max_length=10,
-                               choices=Outcome.choices)
-    trigger = models.CharField(_("Trigger"), max_length=10,
-                               choices=Trigger.choices)
-    pushed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, verbose_name=_("Pushed by"), null=True,
-        blank=True, on_delete=models.PROTECT, related_name="+")
-    errors = models.TextField(_("Errors"), blank=True)
-    received_at = models.DateTimeField(_("Received"), auto_now_add=True)
-
-    class Meta:
-        ordering = ["-received_at", "-pk"]
-        verbose_name = _("import")
-        verbose_name_plural = _("imports")
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(outcome="accepted", errors="")
-                & ~Q(release="") & ~Q(language="")
-                | Q(outcome="refused", release="", language="")
-                & ~Q(errors=""),
-                name="collection_import_outcome"),
-        ]
-
-    def __str__(self) -> str:
-        return f"{self.commit[:10]} ({self.outcome})"
-
-
 class Procedure(models.Model):
-    """A procedure of the collection, by its ID, as the accepted import
-    ``last_import`` created it or last changed it.
+    """A procedure identified by its OSDB ID.
 
     A ``general`` procedure has scope entries a step names by their
-    position; a specific one has one entry. ``status`` is the published
-    variant's, empty until an accepted import gives one. ``journal_entry``
+    position. A specific procedure has one entry. ``journal_entry``
     is the lab notebook entry it was written from and ``project`` the
     project it belongs to, each None for none; no two procedures that
     are not withdrawn name one journal entry.
     """
 
-    key = models.CharField(_("ID"), max_length=KEY_LENGTH, unique=True)
-    source = models.CharField(_("Source format"), max_length=3,
-                              choices=Source.choices)
+    key = models.CharField(
+        _("ID"), max_length=KEY_LENGTH, unique=True,
+        validators=[RegexValidator(
+            r"\AOSDB-[0-9]{4}\Z", _("Enter OSDB- and four digits."))])
     title = models.TextField(_("Title"))
     title_de = models.TextField(_("German title"), blank=True)
     status = models.CharField(_("Status"), max_length=10,
@@ -155,9 +58,6 @@ class Procedure(models.Model):
     project = models.ForeignKey(
         Project, verbose_name=_("Project"), null=True, blank=True,
         on_delete=models.PROTECT, related_name="procedures")
-    last_import = models.ForeignKey(
-        Import, verbose_name=_("Last import"), on_delete=models.PROTECT,
-        related_name="+")
     withdrawn = models.BooleanField(_("Withdrawn"), default=False)
 
     class Meta:
@@ -216,8 +116,8 @@ class ProcedureAuthor(models.Model):
 
 class ScopeEntry(models.Model):
     """An entry of a procedure's scope, identified within the procedure
-    by its ``signature`` (``collection.importing.signature``);
-    ``position`` is its place in the procedure's file, from 1."""
+    by its ``signature``. Its ``position`` is its place in the procedure,
+    starting at 1."""
 
     procedure = models.ForeignKey(Procedure, verbose_name=_("procedure"),
                                   on_delete=models.CASCADE,
@@ -278,17 +178,16 @@ class EntrySubstance(models.Model):
 
 
 class Sequence(models.Model):
-    """A synthesis sequence of the collection, by its ID, as the
-    accepted import ``last_import`` created it or last changed it."""
+    """An ordered synthesis sequence for a target substance."""
 
-    key = models.CharField(_("ID"), max_length=KEY_LENGTH, unique=True)
+    key = models.CharField(
+        _("ID"), max_length=KEY_LENGTH, unique=True,
+        validators=[RegexValidator(
+            r"\ASEQ-[0-9]{4}\Z", _("Enter SEQ- and four digits."))])
     title = models.TextField(_("Title"))
     title_de = models.TextField(_("German title"), blank=True)
     target = models.ForeignKey(Substance, verbose_name=_("Target"),
                                on_delete=models.PROTECT, related_name="+")
-    last_import = models.ForeignKey(
-        Import, verbose_name=_("Last import"), on_delete=models.PROTECT,
-        related_name="+")
     withdrawn = models.BooleanField(_("Withdrawn"), default=False)
 
     class Meta:
@@ -330,34 +229,3 @@ class Step(models.Model):
 
     def __str__(self) -> str:
         return f"{self.sequence.key} {self.position}"
-
-
-class IssuedId(models.Model):
-    """A procedure or sequence ID the application issued, ``key``, kept
-    once: issued to the account ``user``, or adopted, with no account,
-    from a collection that had it already; ``issued_at`` is when."""
-
-    key = models.CharField(
-        _("ID"), max_length=9, unique=True,
-        validators=[RegexValidator(
-            ISSUED_ID, _("Enter OSDB- or SEQ- and four digits."))])
-    user = models.ForeignKey(settings.AUTH_USER_MODEL,
-                             verbose_name=_("Account"), null=True,
-                             blank=True, on_delete=models.PROTECT,
-                             related_name="issued_ids")
-    issued_at = models.DateTimeField(_("Issued"), default=current_time)
-
-    class Meta:
-        ordering = ["key"]
-        verbose_name = _("issued ID")
-        verbose_name_plural = _("issued IDs")
-
-    def __str__(self) -> str:
-        return self.key
-
-
-def latest_accepted() -> Import | None:
-    """Return the latest accepted import, the accepted import received
-    last, or None when none was accepted."""
-    return Import.objects.filter(outcome=Outcome.ACCEPTED).order_by(
-        "-received_at", "-pk").first()

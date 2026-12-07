@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.utils import formats
 from django.utils.translation import gettext as _
 
-from collection.models import Import, ScopeEntry, Sequence
+from collection.models import ScopeEntry, Sequence
 from journal.models import Entry as JournalEntry
 from orgsyndb_web.history import Change, Entry
 from registry.models import Substance
@@ -17,16 +17,15 @@ from tasks.models import Priority, Task, TaskStep
 FIELDS = ["substance", "priority", "assignee", "started", "ended",
           "sequence", "start_step", "report", "qc_list",
           "cancelled", "failed", "note"]
-STEP_FIELDS = ["position", "entry", "planned_import", "done_on",
-               "journal_entry"]
+STEP_FIELDS = ["position", "entry", "done_on", "journal_entry"]
 
 
 def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
     """Return VALUE of the field NAME of a task or a step as the history
     shows it, in the active language. NAMES maps the IDs of the
-    accounts, substances, sequences, scope entries, imports and journal
+    accounts, substances, sequences, scope entries and journal
     entries the records name, under ``assignee``, ``substance``,
-    ``sequence``, ``entry``, ``planned_import`` and ``journal_entry``,
+    ``sequence``, ``entry`` and ``journal_entry``,
     to the text that shows each."""
     if value is None or value == "":
         return "–"
@@ -59,9 +58,6 @@ def _names(records: list[Any], steps: list[Any]) -> dict[str, dict]:
         "sequence": dict(Sequence.objects.filter(
             pk__in=ids(records, "sequence_id")).values_list("pk", "key")),
         "entry": {pk: str(entry) for pk, entry in entries.items()},
-        "planned_import": {pk: str(found) for pk, found in
-                           Import.objects.in_bulk(
-                               ids(steps, "planned_import_id")).items()},
         "journal_entry": {pk: str(found) for pk, found in
                           JournalEntry.objects.select_related(
                               "notebook").in_bulk(

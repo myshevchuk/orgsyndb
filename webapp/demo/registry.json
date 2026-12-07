@@ -1,5 +1,4 @@
 {
-  "format": 1,
   "vocabularies": {
     "chemical-classes": [
       {
@@ -2370,6 +2369,5 @@
       "code": "CE-3",
       "user": "mwolf"
     }
-  ],
-  "digest": "3120ca433884ec058d1280fea5028f0e6800be59d812b4a327dfe8ca9529cdce"
+  ]
 }

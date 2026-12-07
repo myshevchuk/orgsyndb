@@ -2,12 +2,12 @@
 # database of the container deployment.
 name: Lab application
 
-# Every pushed branch touching webapp/ runs the whole suite, so a change
-# branch is checked before it is squash-merged into develop.
+# Check changes to the lab and deployment before merging into develop.
 on:
   push:
     paths:
       - "webapp/**"
+      - "deploy/**"
       - ".github/workflows/webapp.yml"
   workflow_dispatch:
 

@@ -57,7 +57,7 @@ class BaseTerm(models.Model):
 
 class Term(LockedWrites, BaseTerm):
     """A term of a registry vocabulary whose saves and deletions take the
-    snapshot lock (``orgsyndb_web.lock``)."""
+    transaction lock."""
 
     objects = LockedQuerySet.as_manager()
 
@@ -69,8 +69,7 @@ PATH_SEPARATOR = " › "
 
 
 class BaseTreeTerm(BaseTerm):
-    """A term that may be filed under a PARENT of its own vocabulary,
-    outside the registry snapshot lock.
+    """A term that may be filed under a PARENT of its own vocabulary.
 
     Subclasses may set ``MAX_DEPTH`` to cap the number of levels from
     top-level term (depth 1) to leaf.
@@ -122,7 +121,7 @@ class BaseTreeTerm(BaseTerm):
 
 class TreeTerm(Term, BaseTreeTerm):
     """A term of a registry vocabulary that may be filed under a PARENT
-    of its own vocabulary, taking the snapshot lock."""
+    of its own vocabulary. Saves and deletions take the transaction lock."""
 
     class Meta(Term.Meta):
         abstract = True
