@@ -1,7 +1,7 @@
 # lab-overview Specification
 
 ## Purpose
-Show how the lab stands at a glance: an overview at `/lab/` of the stock by level, the year's deliveries against the year before, the syntheses due and next, the deliveries per month and the year's lists, and a summary at `/lab/summary/` that the site's home page frames in a lab build.
+Show how the lab stands at a glance: an overview at `/lab/` of the stock by level, the year's deliveries against the year before, the syntheses due and next, the deliveries per month and the year's lists.
 ## Requirements
 ### Requirement: Overview page
 The package `overview` SHALL answer `/lab/` with the page `Labor auf einen Blick` (`Lab at a glance`), readable without signing in, showing its data in widgets (web-app "Widgets"), in this order:
@@ -21,7 +21,7 @@ The package `overview` SHALL answer `/lab/` with the page `Labor auf einen Blick
 
   A list without entries reads `Keine Abgaben.` (`No deliveries.`).
 
-The figures and the stock are the page's summary, which `/lab/summary/` shows alone (Summary for the home page). The containers delivered on a day are those that count as consumption on that day (end-product-inventory "Consumption"): of the deliveries made that day, whether a delivery note names them or not, each to its recipient (end-product-inventory "Item movements"), and of the lines of historical notes dated that day, each to its note's recipient; deliveries for own use are left out. Beyond the page shell's, the page carries no form.
+The containers delivered on a day are those that count as consumption on that day (end-product-inventory "Consumption"): of the deliveries made that day, whether a delivery note names them or not, each to its recipient (end-product-inventory "Item movements"), and of the lines of historical notes dated that day, each to its note's recipient; deliveries for own use are left out. Beyond the page shell's, the page carries no form.
 
 #### Scenario: Stock bar
 - **WHEN** the database holds two items at the level ok and one at low, and a test client not signed in requests `/lab/`
@@ -44,7 +44,7 @@ The figures and the stock are the page's summary, which `/lab/summary/` shows al
 - **THEN** the page answers 200, the stock bar holds no link, the figures read 0, `Keine Prognosen.` stands in the widget `Nächste Synthesen`, the `svg` holds twelve bars and twelve bars `.previous`, all of height 0, no `text.chart-value`, and each of the year's lists reads `Keine Abgaben.`
 
 #### Scenario: Overview in English
-- **WHEN** the latest accepted import's language is `en` and a test client requests `/lab/`
+- **WHEN** `ORGSYNDB_LANGUAGE` is `en` and a test client requests `/lab/`
 - **THEN** the `h1` reads `Lab at a glance` and the widgets are titled `Inventory`, `Next syntheses`, `Deliveries per month` and `Latest delivery notes`, among others
 
 #### Scenario: A note without a number
@@ -54,11 +54,4 @@ The figures and the stock are the page's summary, which `/lab/summary/` shows al
 #### Scenario: Deliveries counted on their day
 - **WHEN** on 2026-11-07 an open delivery of 2 containers of `CH-0012` to `AK Weber` is dated 2026-09-30 and collected by a note dated 2026-10-02, an open delivery of 1 of `CH-0012` to `Produktion` is dated 2026-11-02, and a delivery for own use of 4 of `CH-0012` is dated 2026-11-03, and a test client requests `/lab/`
 - **THEN** the figures read 3 delivered in 2026, the deliveries per month show 2 in September 2026, none in October and 1 in November, `CH-0012` is most requested with 3, and the recipients are `AK Weber` with 2 and `Produktion` with 1
-
-### Requirement: Summary for the home page
-`/lab/summary/` SHALL show, readable without signing in, the overview's summary alone: a `section.lab-summary` holding the `h1` `Labor auf einen Blick` (`Lab at a glance`), visually hidden, and the figures and the stock as the overview page shows them, every link opening in the top window. It has no link of its own to `/lab/`: the home page that frames it carries that link. It is a page made to be framed: the web-app Page shell states its shell, without the site's header and with the demo note of a demo database. The site's home page frames it in a build that links the lab (site-theme "Home page").
-
-#### Scenario: Summary
-- **WHEN** the database holds two items at the level ok and one at low, one running task and one open vessel, and a test client not signed in requests `/lab/summary/`
-- **THEN** the page holds one `section.lab-summary` with the stock bar's links `level-low` and `level-ok`, the four figures, those of syntheses due, tasks and open vessels with their links, no link whose target is `/lab/` itself, and no widget `Nächste Synthesen`, no table and no `svg`
 

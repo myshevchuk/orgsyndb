@@ -1,7 +1,7 @@
 # lab-registry Specification
 
 ## Purpose
-Keep the lab's substances and vocabularies in the lab application, the registry the inventory, the tasks and planning refer to by foreign key: their models, pages, forms and admin, the snapshot that serves the registry as one JSON document, and the commands that load a snapshot and import a collection's compounds and vocabularies.
+Keep the lab's substances and vocabularies in the lab application, the registry the inventory, the tasks and planning refer to by foreign key: their models, pages, forms and admin.
 ## Requirements
 ### Requirement: Substances
 The `registry` package SHALL keep substances, each with a change history:
@@ -53,29 +53,29 @@ The registry's pages SHALL need no sign-in:
 
 - `/lab/registry/` lists the substances under the heading `Substanzen` (`Substances`), ordered by name regardless of case, in a table with the columns `Name`, `Kurzname` (`Short name`), `Bestandsgruppe` (`Inventory group`), `Stoffklassen` (`Chemical classes`), `Summenformel` (`Formula`) and `Molmasse` (`Molar mass`), the name linking to the substance's page. The GET parameter `q`, from a search field labelled `Substanzen suchen` (`Search substances`), lists the substances in whose key, name, German name, short name or CAS number the text is found regardless of case. The GET parameters `group` and `class`, from the choices `Bestandsgruppe` (`Inventory group`) and `Stoffklasse` (`Chemical class`), each offering `Alle` (`All`) and the vocabulary's terms in the order of its page, list the substances filed under the term with that key or under a term filed below it, at any depth; a key that names no term lists none. The parameters narrow the list together, and the form keeps their values. For a signed-in user a link `Neue Substanz` (`New substance`) to the new-substance form.
 - `/lab/registry/substances/<key>/` shows the substance's name as heading and its data in widgets (web-app "Widgets"):
-  - `Verbindung` (`Compound`): when the substance has a structure image (Structure images), a `figure.structure` holding an `img` whose `src` is `/lab/registry/substances/<key>/structure.svg` and whose `alt` is `Strukturformel von <name>` (`Structure of <name>`), `<name>` its shown name; and its key, name, German name, short name, inventory group, linking to `/lab/registry/groups/`, chemical classes, formula, molar mass, SMILES, CAS number, note and article number, each `–` when it has none. The SMILES is followed by the copy button of the site's pages (site-theme "Site scripts").
+  - `Verbindung` (`Compound`): when the substance has a structure image (Structure images), a `figure.structure` holding an `img` whose `src` is `/lab/registry/substances/<key>/structure.svg` and whose `alt` is `Strukturformel von <name>` (`Structure of <name>`), `<name>` its shown name; and its key, name, German name, short name, inventory group, linking to `/lab/registry/groups/`, chemical classes, formula, molar mass, SMILES, CAS number, note and article number, each `–` when it has none. The SMILES is followed by a copy button, shown only with scripts, that copies it and says so, or selects it where the browser refuses to copy.
   - `Gebinde` (`Containers`): its article's items, each with its article number and container size, linking to its page, and its number of containers, `<n> Gebinde` (`<n> containers`), and, when it has an article, a link `Artikelseite` (`Article page`) to the article's page (end-product-inventory "Article page"); `Chargen` (`Batches`): its batches, newest first as the batch list orders them, each linking to its page, with the amount in its open vessels by unit; and `Aufträge` (`Tasks`): its tasks, each linking to its page, with its state. Each reads `Keine` (`None`) when it has no row.
   - The following show only when they have a row:
-    - `Hergestellt nach` (`Made by`): one row per specific procedure that is not withdrawn whose entry is not withdrawn and has the substance among its products, and one per such entry of a general procedure that is not withdrawn, by ID and then by entry position, each with a link `<ID> <title>` to `/procedures/<id>/`, the ID in lower case and the title the procedure's shown title; for an entry, `Eintrag <n>` (`entry <n>`), `<n>` its position; the product's yield, `<yield> %`, when it is known; and the procedure's status badge.
-    - `Verwendet in` (`Used in`): one row per procedure that is not withdrawn with the substance among the substrates of an entry that is not withdrawn, by ID, with the link and the badge.
-    - `Synthesewege` (`Sequences`): one row per sequence that is not withdrawn whose target is the substance, by ID, with a link `<ID> <title>` to `/sequences/<id>/`, the ID in lower case and the title the sequence's shown title.
-  - `Herstellungswege` (`Routes`), a collapsible widget, open when the page loads, shown only when the substance has a route tree: the tree (synthesis-routes "Routes in the lab"), each step written as the link `<ID> <title>`, then ` · Eintrag <n>` (` · entry <n>`) for an entry, then ` · <yield> %` when the yield is known, then ` · ` and the badge, followed by the substances it starts from, each linking its substance page with its shown name and followed by the steps it keeps, or, when it is cut off, by ` · weitere Stufen auf ihrer Seite` (` · more steps on its page`).
+    - `Hergestellt nach` (`Made by`): one row per specific procedure that is not withdrawn whose entry is not withdrawn and has the substance among its products, and one per such entry of a general procedure that is not withdrawn, by ID and then by entry position, each with `<ID> <title>`, the title the procedure's shown title, as text; for an entry, `Eintrag <n>` (`entry <n>`), `<n>` its position; the product's yield, `<yield> %`, when it is known; and the procedure's status badge.
+    - `Verwendet in` (`Used in`): one row per procedure that is not withdrawn with the substance among the substrates of an entry that is not withdrawn, by ID, with `<ID> <title>` and the badge.
+    - `Synthesewege` (`Sequences`): one row per sequence that is not withdrawn whose target is the substance, by ID, with `<ID> <title>`, the title the sequence's shown title, as text.
+  - `Herstellungswege` (`Routes`), a collapsible widget, open when the page loads, shown only when the substance has a route tree: the tree (synthesis-routes "Routes in the lab"), each step written as `<ID> <title>`, then ` · Eintrag <n>` (` · entry <n>`) for an entry, then ` · <yield> %` when the yield is known, then ` · ` and the badge, followed by the substances it starts from, each linking its substance page with its shown name and followed by the steps it keeps, or, when it is cut off, by ` · weitere Stufen auf ihrer Seite` (` · more steps on its page`).
 
   For a signed-in user the page has a link `Bearbeiten` (`Edit`) to the substance's edit form.
-  A procedure's shown title is `title_de` on a German site when it has one, else `title`, and so is a sequence's. These links assume the site serves the latest accepted import's release: the builder publishes it on acceptance, and until it does, after a lost answer or for the demo data set's own import, a link may lead to a page the site does not serve yet. A yield is written as a number in the language's form, without a fractional part when it is whole. The status badge reads `Entwurf`, `Geprüft` or `Zurückgezogen` (`draft`, `checked`, `retired`), and a procedure without a status has none. An unknown key answers 404.
-- `/lab/registry/<vocabulary>/`, `<vocabulary>` one of `chemical-classes`, `groups`, `projects`, `reaction-types`, `article-categories`, `recipients`, `suppliers` and `storage-places`, lists the vocabulary's terms under its name as heading, each term after its parent and its parent's earlier children, in key order among siblings (except `storage-places`, whose siblings follow end-product-inventory "Storage places"), indented by its depth, with the columns `Schlüssel` (`Key`), `Bezeichnung` (`Label`), `Bezeichnung deutsch` (`German label`), `Oberbegriff` (`Parent`), but no parent column for the reaction types, the article categories, the recipients and the suppliers, and `Verwendet` (`In use`), the number of records that name the term: substances for the chemical classes and the inventory groups, procedures of the collection, withdrawn ones included, for the projects and the reaction types, articles for the article categories, delivery notes and deliveries that name the term themselves for the recipients, a collected delivery counting for the recipient it was booked to even after its note's recipient changes, batches for the suppliers, items and vessels for the storage places; for a signed-in user, a link `Neuer Begriff` (`New term`) and each term's key linking to its edit form. Any other vocabulary answers 404.
+  A procedure's shown title is `title_de` in German when it has one, else `title`, and so is a sequence's. No procedure or sequence is a link. A yield is written as a number in the language's form, without a fractional part when it is whole. The status badge reads `Entwurf`, `Geprüft` or `Zurückgezogen` (`draft`, `checked`, `retired`), and a procedure without a status has none. An unknown key answers 404.
+- `/lab/registry/<vocabulary>/`, `<vocabulary>` one of `chemical-classes`, `groups`, `projects`, `reaction-types`, `article-categories`, `recipients`, `suppliers` and `storage-places`, lists the vocabulary's terms under its name as heading, each term after its parent and its parent's earlier children, in key order among siblings (except `storage-places`, whose siblings follow end-product-inventory "Storage places"), indented by its depth, with the columns `Schlüssel` (`Key`), `Bezeichnung` (`Label`), `Bezeichnung deutsch` (`German label`), `Oberbegriff` (`Parent`), but no parent column for the reaction types, the article categories, the recipients and the suppliers, and `Verwendet` (`In use`), the number of records that name the term: substances for the chemical classes and the inventory groups, procedures, withdrawn ones included, for the projects and the reaction types, articles for the article categories, delivery notes and deliveries that name the term themselves for the recipients, a collected delivery counting for the recipient it was booked to even after its note's recipient changes, batches for the suppliers, items and vessels for the storage places; for a signed-in user, a link `Neuer Begriff` (`New term`) and each term's key linking to its edit form. Any other vocabulary answers 404.
 
 #### Scenario: Substance list and search
 - **WHEN** the demo data set is written and a test client requests `/lab/registry/?q=zimt`
 - **THEN** the list holds `(E)-Zimtsäure` linking to `/lab/registry/substances/cinnamic-acid/`, and no substance whose names, key, short name and CAS number lack `zimt`
 
 #### Scenario: Substance page
-- **WHEN** the demo data set is written, an import of the demo collection was accepted, and a test client requests `/lab/registry/substances/cinnamic-acid/`
+- **WHEN** the demo data set is written and a test client requests `/lab/registry/substances/cinnamic-acid/`
 - **THEN** the page is headed `(E)-Zimtsäure`, its widget `Verbindung` holds the article number `CH-0012`, its widget `Gebinde` lists the article's items, and it links no path under `/compounds/`
 
 #### Scenario: Procedures beside a substance
 - **WHEN** the demo data set is written and a test client requests the pages of `acetylsalicylic-acid`, `salicylic-acid` and `1-biphenyl-4-yl-ethanol`
-- **THEN** the first's widget `Hergestellt nach` holds one row: `OSDB-0002 Aspirin (Acetylsalicylsäure)` linking `/procedures/osdb-0002/`, no entry, `75 %` and the badge `Entwurf`; its widget `Synthesewege` a row linking `/sequences/seq-0001/` with `SEQ-0001` and the sequence's title; and its widget `Herstellungswege` the step `OSDB-0002`, under it `salicylic-acid` and `acetic-anhydride` linking their substance pages, and under `salicylic-acid` the step `OSDB-0001` with ` · 80 % · `
+- **THEN** the first's widget `Hergestellt nach` holds one row: `OSDB-0002 Aspirin (Acetylsalicylsäure)`, no link, no entry, `75 %` and the badge `Entwurf`; its widget `Synthesewege` a row with `SEQ-0001` and the sequence's title, no link; and its widget `Herstellungswege` the step `OSDB-0002`, under it `salicylic-acid` and `acetic-anhydride` linking their substance pages, and under `salicylic-acid` the step `OSDB-0001` with ` · 80 % · `
 - **AND** the second's widget `Hergestellt nach` holds `OSDB-0001` and its widget `Verwendet in` `OSDB-0002`, and it has no widget `Herstellungswege`
 - **AND** the third's widget `Hergestellt nach` holds `OSDB-0005` with `90 %`, then `OSDB-0009` with `Eintrag 1` and `90 %`
 
@@ -84,7 +84,7 @@ The registry's pages SHALL need no sign-in:
 - **THEN** the first lists `a` and `b`, the second `a` alone and the third none
 
 #### Scenario: Uses of a reaction type
-- **WHEN** the reaction type `esterification` is named by two procedures of the collection, one of them withdrawn, and by no other record, and a test client requests `/lab/registry/reaction-types/`
+- **WHEN** the reaction type `esterification` is named by two procedures, one of them withdrawn, and by no other record, and a test client requests `/lab/registry/reaction-types/`
 - **THEN** the row of `esterification` reads `2` under `Verwendet`
 
 #### Scenario: Structure on the page
@@ -150,64 +150,8 @@ The admin SHALL list the substances and the terms of each vocabulary for staff, 
 - **WHEN** a staff user opens the admin's change page of a substance
 - **THEN** its key shows read-only
 
-### Requirement: Snapshot
-`registry.snapshot.build()` SHALL return the registry as a table that `json.dumps` serializes:
-
-- `format`: `1`;
-- `vocabularies`: a table of `chemical-classes`, `inventory-groups`, `projects` and `reaction-types`, the last three the groups, the projects and the reaction types, each a list of its terms, each a table of `key`, `label`, `label_de` and, for the trees, `parent`, the parent's key; ordered so that a parent precedes the terms filed under it and siblings follow in key order;
-- `substances`: a list of the substances ordered by key, each a table of `key`, `name`, `name_de`, `short_name`, `group`, the group's key, `chemical_classes`, the classes' keys in key order, `formula`, `mw`, a number, `mw_override`, `true` or `false`, `smiles`, `molfile`, `cas`, `note` and `article_number`, the number of its article;
-- `accounts`: every account, active or not, ordered by user name, each a table of `username` and `name`, its display name (web-app "Accounts and sign-in");
-- `notebooks`: every notebook, ordered by code, each a table of `code` and `user`, its owner's user name (lab-journal "Notebooks and entries");
-- `import`: the latest accepted import of the collection (collection-import "Accepting an import"), a table of its `id`, `build`, `commit`, `snapshot`, `tooling`, `release` and `language`, or `null` when none was accepted;
-- `digest`: the lowercase hexadecimal SHA-256 of the table without `digest` and `import`, serialized by `json.dumps` with `sort_keys=True`, `separators=(",", ":")` and `ensure_ascii=True`, encoded as UTF-8.
-
-Empty or absent text, a missing molfile among it, a missing molar mass and a missing article number are `null`. `GET /lab/registry/snapshot.json` answers it as `application/json`, with no sign-in.
-
-#### Scenario: Same registry, same digest
-- **WHEN** a test loads the demo registry into two empty databases and builds the snapshot of each
-- **THEN** both are equal, digests included, and changing one substance's note changes the digest
-
-#### Scenario: Snapshot over HTTP
-- **WHEN** the demo data set is written and a test client that is not signed in requests `/lab/registry/snapshot.json`
-- **THEN** the answer is 200 with JSON whose `substances` include `cinnamic-acid` with `article_number` `CH-0012` and `mw` 148.16, whose `isopentyl-acetate` has a `molfile` string and `new-compound-7` the `molfile` `null`, and whose `vocabularies.inventory-groups` lists `purchased` before `starting-materials`
-
-#### Scenario: An import changes no digest
-- **WHEN** the demo registry, accounts and notebooks are written and no import exists, a test takes the snapshot, an import of the demo collection is accepted, and the test takes the snapshot again
-- **THEN** both have the same `digest`, the first has `import` `null`, and the second's `import` names the accepted import's id, commit and release
-
-#### Scenario: Accounts in the snapshot
-- **WHEN** the demo data set is written and a test takes the snapshot, changes the last name of `tbauer`, and takes it again
-- **THEN** the first lists the five demo accounts with `klehmann` named `Katrin Lehmann`, and the two digests differ
-
-#### Scenario: Notebooks in the snapshot
-- **WHEN** the demo data set is written and a test takes the snapshot, changes the note of `AE-2`, gives `AE-2` the owner `tbauer`, and takes it again
-- **THEN** the first lists `AE-1`, `AE-2`, `CE-1` and `CE-3` with `AE-2` of `aschmidt`, and the second `AE-2` of `tbauer`, with another digest
-
-### Requirement: Loading a registry
-`manage.py registry_load FILE` SHALL fill an empty registry from the snapshot in FILE, in one transaction: the terms of each vocabulary in their order, the substances with their classes, and an article with its number for each substance that has `article_number`, each with a creation in its history, made at the time it is loaded by the user the loading names, the command naming none. It ignores `digest`, `import`, `accounts` and `notebooks`, which it does not create. It exits 1 with a message and changes nothing when the database holds a substance or a term, when the format is not `1`, when a term or substance names a key that does not exist, or when a value breaks a rule the forms check; the message names the record and the field. On success it prints how many terms, substances and articles it wrote.
-
-#### Scenario: Round trip
-- **WHEN** a test loads `webapp/demo/registry.json` into an empty database and builds the snapshot
-- **THEN** the snapshot equals the file but for `digest`, `import`, which is `null`, `accounts`, which lists the database's accounts, and `notebooks`, which is empty
-
-#### Scenario: Registry not empty
-- **WHEN** a substance exists and `registry_load` runs on the demo registry
-- **THEN** it exits 1 with a message, and the database holds that one substance
-
-### Requirement: Importing a collection's registry
-`manage.py registry_import COLLECTION` SHALL build a snapshot from the collection directory COLLECTION and load it as `registry_load` does:
-
-- the vocabularies from `vocabularies/chemical-classes.toml`, `inventory-groups.toml`, `projects.toml` and `reaction-types.toml`, each table name a key with its `label`, `label_de` and `parent`; a missing file gives an empty vocabulary;
-- a substance for each `compounds/<key>.toml`, with `name`, `name_de`, `formula`, `mw`, `smiles` and `cas`, and the collection's declared fields `short_name`, `chemical_class` (the classes), `group` and `item_number` (the article number).
-
-It writes to stderr one warning naming the other keys it leaves out, such as `structure_image`, `in_house` and `stock`, with how many compounds set each. A compound without a group or a chemical class, or a file that cannot be read, is an error naming the file, and nothing is loaded.
-
-#### Scenario: A collection in the old layout
-- **WHEN** `registry_import` runs into an empty database on `webapp/tests/fixtures/old-layout/`, a collection in the layout collections had before they named a registry: the demo collection's former `orgsyndb.toml`, `compounds/` and `vocabularies/`
-- **THEN** the registry holds its 20 compounds as substances, `cinnamic-acid` with the group `final-products`, the chemical class `carboxylic-acids` and an article numbered `CH-0012`, and stderr names `in_house` and `stock`
-
 ### Requirement: Structure images
-The lab SHALL draw a substance's structure image from its molfile with RDKit whenever the substance is saved with a molfile, through a form, the admin or `registry_load`, and keep the drawing with the substance until its molfile changes or is removed; the drawing is not part of the substance's change history. The drawing is an SVG document whose root element has a `viewBox`, in black on a white background, with the molfile's atom coordinates, or with coordinates RDKit computes when every atom lies at the origin. Text from the molfile, such as an atom alias, shows as text and adds no element. A substance has a structure image exactly when it has a molfile.
+The lab SHALL draw a substance's structure image from its molfile with RDKit whenever the substance is saved with a molfile, through a form, the admin or the demo data, and keep the drawing with the substance until its molfile changes or is removed; the drawing is not part of the substance's change history. The drawing is an SVG document whose root element has a `viewBox`, in black on a white background, with the molfile's atom coordinates, or with coordinates RDKit computes when every atom lies at the origin. Text from the molfile, such as an atom alias, shows as text and adds no element. A substance has a structure image exactly when it has a molfile.
 
 `GET /lab/registry/substances/<key>/structure.svg` answers the kept drawing as `image/svg+xml`, with no sign-in, the headers `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` and `X-Content-Type-Options: nosniff`, and without drawing it again. A substance without a molfile, and an unknown key, answer 404.
 
