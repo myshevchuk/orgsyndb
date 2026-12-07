@@ -582,7 +582,7 @@ class ArticleCellTests(ListCase):
         href = row.element.get("hx-get")
         shown = urlsplit(href)
         self.assertEqual(shown.path.split("/"),
-                         ["", "lab", "planning", selected, "detail", ""])
+                         ["", "planning", selected, "detail", ""])
         self.assertEqual(parse_qs(shown.query), {"all": ["1"]})
         for raw in (" ", "#", "&", "+"):
             self.assertNotIn(raw, shown.path)

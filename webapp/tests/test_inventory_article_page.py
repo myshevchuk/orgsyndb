@@ -359,7 +359,7 @@ class TaskTests(ArticleCase):
 
     def numbers(self, root: Element) -> list[str]:
         found = widget(root, "Aufgaben", "Tasks")
-        return [a.get("href").split("/")[3] for a in found.find_all("a")
+        return [a.get("href").split("/")[2] for a in found.find_all("a")
                 if a.get("href", "").startswith("/tasks/")]
 
     def test_the_tasks_of_the_article_in_order(self) -> None:

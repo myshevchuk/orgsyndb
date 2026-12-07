@@ -468,8 +468,8 @@ class RegistryShellTests(TestCase):
         if path.startswith("/registry/substances/"):
             return {ns.SUBSTANCES_LINK: "true"}
         parts = path.strip("/").split("/")
-        link = "/".join(["", *parts[:3], ""])
-        return {link: "page" if len(parts) == 3 else "true"}
+        link = "/".join(["", *parts[:2], ""])
+        return {link: "page" if len(parts) == 2 else "true"}
 
     def test_the_registry_pages_mark_their_section(self) -> None:
         self.client.force_login(self.kl)
