@@ -15,7 +15,8 @@ from . import (berlin, context_form, done_days, edit_data, field_value,
                frozen, make_batch, make_place, make_task, make_vessel,
                make_withdrawal, page, past, sent_messages, substance_for,
                task_form_data, task_steps, task_url)
-from .collection_support import change_entry, withdraw
+from .collection_support import change_entry, withdraw, withdraw_entry
+from .test_inventory_dialogs import errors_at
 from .task_support import NEW, TaskCase, history_text, make_product_batch
 
 FIELDS = {"substance", "show_all", "priority", "assignee", "started", "ended",
@@ -508,8 +509,29 @@ class SequenceFieldTests(FormCase):
         for bad in (empty_seq, broken_seq, wrong_target, withdrawn_proc_seq):
             with self.subTest(unusable=bad.key):
                 self.assertNotIn(bad.key, choices)
-                self.refused(self.create(sequence=bad.key), "sequence")
+                self.refused(self.create(sequence=bad.key,
+                                         substance=bad.target.key), "sequence")
         self.assertEqual(Task.objects.count(), 0)
+
+    def test_a_sequence_using_a_withdrawn_entry_is_refused(self) -> None:
+        self.assertIn("SEQ-0001", self.options(NEW))
+        withdraw_entry("OSDB-0001")
+        self.assertNotIn("SEQ-0001", self.options(NEW))
+        self.refused(self.create(sequence="SEQ-0001"), "sequence")
+        self.assertFalse(Task.objects.exists())
+
+    def test_a_sequence_without_steps_has_an_unusable_sequence_error(
+            self) -> None:
+        from .collection_support import make_sequence
+
+        empty = make_sequence("SEQ-0901", target="acetylsalicylic-acid",
+                              title="Leer")
+        response = self.create(sequence=empty.key,
+                               substance="acetylsalicylic-acid")
+        self.assertFalse(Task.objects.exists())
+        self.refused(response, "sequence")
+        self.assertIn(f"Der Syntheseweg {empty.key} ist nicht verwendbar.",
+                      errors_at(page(response), "sequence"))
 
     def test_existing_task_keeps_a_sequence_that_became_unusable(
             self) -> None:
@@ -517,12 +539,16 @@ class SequenceFieldTests(FormCase):
         has that is no longer usable)."""
         self.create(sequence="SEQ-0001", started="2025-03-01")
         task = self.only_task()
+        before = task_steps(task)
         withdraw("OSDB-0001")
         choices = set(self.options(task_url(task, "edit")))
         self.assertIn("SEQ-0001", choices)
         done = self.change(task, note="Bleibt")
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(self.only_task().note, "Bleibt")
+        task.refresh_from_db()
+        self.assertEqual(task.note, "Bleibt")
+        self.assertEqual(task.sequence.key, "SEQ-0001")
+        self.assertEqual(task_steps(task), before)
 
     def test_the_choice_offers_no_withdrawn_sequence(self) -> None:
         """Requirement: Task forms (the sequences that are not

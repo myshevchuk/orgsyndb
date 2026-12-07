@@ -222,6 +222,21 @@ class RevisionAuthorModelTests(CollectionCase):
              for row in self.rev.authors.order_by("position")],
             ["klehmann", "aschmidt"])
 
+    def test_revision_and_account_are_required(self) -> None:
+        refuses(self, lambda: self.row(revision=None))
+        refuses(self, lambda: self.row(user=None))
+
+    def test_one_account_can_author_two_revisions(self) -> None:
+        make_author(self.rev, "klehmann", position=1)
+        self.rev.checked_by = get_user_model().objects.get(username="tbauer")
+        self.rev.checked_at = timezone.now()
+        self.rev.save()
+        second = make_revision(self.proc, number=2)
+        accepts(self, lambda: self.row(revision=second))
+        self.assertEqual(
+            [revision.authors.get().user for revision in (self.rev, second)],
+            [self.kl, self.kl])
+
     def test_position_and_uniqueness_constraints(self) -> None:
         refuses(self, lambda: self.row(position=0))
         accepts(self, lambda: self.row(position=1))

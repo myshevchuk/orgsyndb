@@ -269,8 +269,14 @@ class SequenceTests(PageCase):
 
     def test_a_withdrawn_entry(self) -> None:
         """Scenario: A withdrawn entry."""
+        from collection.models import ScopeEntry
+
         task = self.follow("SEQ-0002")
-        change_entry("OSDB-0009")
+        last = ScopeEntry.objects.filter(procedure__key="OSDB-0009").latest(
+            "position")
+        replacement = change_entry("OSDB-0009")
+        replacement.refresh_from_db()
+        self.assertEqual(replacement.position, last.position + 1)
         first, second = self.steps(task)
         self.assertIn("OSDB-0009", second.text())
         self.assertIn("4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol",

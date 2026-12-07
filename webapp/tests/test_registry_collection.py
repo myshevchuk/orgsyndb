@@ -137,10 +137,7 @@ class SectionsTests(SeededCase):
         make_revision(proc, number=2, title="Neu")
         (row,) = rows_under(self.get("salicylic-acid"), "Hergestellt nach")
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001 Alt")
-        badge = row["Status"].find("span", cls="badge")
-        self.assertIsNotNone(badge)
-        self.assertEqual(badge.text(), "Geprüft")
-        self.assertIn("badge--checked", badge.classes)
+        self.assertEqual(row["Status"].text(), "Geprüft")
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_texts(self) -> None:

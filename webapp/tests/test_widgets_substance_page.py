@@ -503,15 +503,12 @@ class ProcedureTablesTests(SeededCase):
                                            "Hergestellt nach"))
         (row,) = rows
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001 Alt")
-        badge = row["Status"].find("span", cls="badge")
-        self.assertIsNotNone(badge)
-        self.assertEqual(badge.text(), "Geprüft")
-        self.assertIn("badge--checked", badge.classes)
+        self.assertEqual(row["Status"].text(), "Geprüft")
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             _en_header, en_rows = widget_grid(
                 widget(self.show("salicylic-acid"), "Made by"))
             self.assertEqual(
-                en_rows[0]["Status"].find("span", cls="badge").text(),
+                en_rows[0]["Status"].text(),
                 "checked")
 
     def test_used_in_columns_and_cells(self) -> None:

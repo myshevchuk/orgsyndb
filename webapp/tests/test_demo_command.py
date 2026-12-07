@@ -15,6 +15,7 @@ from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
 from .demo_support import (ACCOUNTS, DAY, demo_procedures, lab_records, noon,
                            opening, run, seed_once, task_counter)
 from .registry_support import demo_registry
+from .widget_support import widget
 
 # Every test runs the command and writes the data set: on demand only.
 pytestmark = pytest.mark.demo_data
@@ -429,7 +430,7 @@ class DataSetProceduresTests(TestCase):
              "Sequence": SEQUENCES, "Step": STEPS})
         self.assertFalse(Procedure.objects.filter(withdrawn=True).exists())
         self.assertFalse(Sequence.objects.filter(withdrawn=True).exists())
-        sections = ("summary", "workup", "characterization",
+        sections = ("summary", "procedure", "workup", "characterization",
                     "notes", "hazards", "references")
         for body in data["procedures"]:
             with self.subTest(id=body["id"]):
@@ -452,12 +453,12 @@ class DataSetProceduresTests(TestCase):
                                  bool(body.get("inert_atmosphere", False)))
                 self.assertTrue(rev.summary.strip(),
                                 f"{body['id']} empty summary")
-                self.assertTrue(
-                    body.get("sections", {}).get("procedure", "").strip(),
-                    f"{body['id']} empty procedure in json")
+                self.assertTrue(rev.procedure_text.strip(),
+                                f"{body['id']} empty procedure")
                 for section in sections:
                     self.assertEqual(
-                        getattr(rev, section),
+                        getattr(rev, "procedure_text" if section == "procedure"
+                                else section),
                         body.get("sections", {}).get(section, ""))
                 self.assertEqual(
                     authors_of(body["id"]), body.get("authors", []))
@@ -496,6 +497,9 @@ class DataSetProceduresTests(TestCase):
                         [(p["compound"], p.get("yield_percent"))
                          for p in entry_spec["products"]])
         osdb4 = Procedure.objects.get(key="OSDB-0004").revisions.get()
+        self.assertIn(
+            "Entionisiertes Wasser (20 mL) zugeben und rühren, bis sich "
+            "beide Salze gelöst haben.", " ".join(osdb4.procedure_text.split()))
         self.assertEqual(osdb4.scale, "10 mmol")
         self.assertEqual(float(osdb4.working_time), 6.0)
         self.assertIs(osdb4.inert_atmosphere, True)
@@ -506,7 +510,7 @@ class DataSetProceduresTests(TestCase):
              "im Mörser fein gepulvert"))
         osdb4_page = self.client.get("/lab/procedures/OSDB-0004/")
         self.assertEqual(osdb4_page.status_code, 200)
-        _hdr, r_rows = table(page(osdb4_page))
+        _hdr, r_rows = table(widget(page(osdb4_page), "Reagenzien"))
         self.assertEqual(r_rows[0]["mmol"].text(), "10,0")
         self.assertEqual(r_rows[0]["Äquiv."].text(), "1,0")
 
@@ -517,6 +521,9 @@ class DataSetProceduresTests(TestCase):
             ("methyl-salicylate", Decimal("7.61"), "g", "6,48 mL"))
 
         osdb9 = Procedure.objects.get(key="OSDB-0009").revisions.get()
+        self.assertIn(
+            "Etwas Keton kann wieder auskristallisieren; das schadet nicht.",
+            " ".join(osdb9.procedure_text.split()))
         r9 = osdb9.reagents.order_by("position")[3]
         self.assertEqual(
             (r9.substance.key, r9.amount, r9.unit, r9.note),
@@ -529,6 +536,22 @@ class DataSetProceduresTests(TestCase):
                 self.assertEqual(
                     steps_of(seq["id"]),
                     [(s["procedure"], s["entry"] or 1) for s in seq["steps"]])
+
+    def test_seeded_references_use_markdown_emphasis(self) -> None:
+        from collection.models import ProcedureRevision
+
+        seed_once(DAY)
+        for key in ("OSDB-0001", "OSDB-0003", "OSDB-0004", "OSDB-0007"):
+            with self.subTest(procedure=key):
+                revision = ProcedureRevision.objects.get(procedure__key=key)
+                self.assertNotRegex(
+                    revision.references, r"(?<!\S)/[^/\n]+/(?=[\s,.;:]|$)")
+        root = page(self.client.get("/lab/procedures/OSDB-0001/"))
+        heading = next(h for h in root.find_all(("h2", "h3"))
+                       if h.text() == "Literatur")
+        self.assertIn(
+            "Vogel's Textbook of Practical Organic Chemistry",
+            [title.text() for title in heading.parent.find_all("em")])
 
     def test_replacing_removes_other_procedures(self) -> None:
         """Scenario: Replacing removes other procedures."""

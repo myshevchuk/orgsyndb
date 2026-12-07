@@ -60,6 +60,33 @@ class ProcedureBrowserTests(BrowserCase):
         expect(self.page.locator("main sub")).to_have_text("2")
         self.assertEqual(self.procedure.revisions.get().summary, "H~2~O")
 
+    def test_typing_and_blurring_wait_for_an_explicit_preview(self) -> None:
+        url = f"/lab/procedures/{self.procedure.key}/"
+        section_url = url + "revisions/1/sections/summary/"
+        self.page.goto(url)
+        self.page.locator(f'a[href="{section_url}"]').click()
+        dialog = self.page.locator("#lab-dialog")
+        textarea = dialog.locator("textarea")
+        expect(textarea).to_be_visible()
+
+        requests = []
+        self.page.on("request", lambda request: requests.append(request.url))
+        textarea.press_sequentially("H~2~O")
+        textarea.press("Tab")
+        expect(textarea).not_to_be_focused()
+        textarea.press("End")
+        textarea.press_sequentially(" und x^2^")
+        # Observe both immediate change events and any debounced submission.
+        self.page.wait_for_timeout(500)
+        self.assertEqual(requests, [])
+        expect(textarea).to_have_value("H~2~O und x^2^")
+
+        dialog.get_by_role("button", name="Vorschau", exact=True).click()
+        preview = dialog.get_by_role("region", name="Vorschau")
+        expect(preview).to_have_text("H2O und x2")
+        expect(preview.locator("sub")).to_have_text("2")
+        expect(preview.locator("sup")).to_have_text("2")
+
     def test_add_and_remove_reagent_rows(self) -> None:
         """Requirement: Procedure forms (`Reagenzien bearbeiten`: adding
         and removing rows in the browser)."""
@@ -93,9 +120,9 @@ class ProcedureBrowserTests(BrowserCase):
         dialog.locator("#id_unit_2").select_option("mL")
         dialog.locator("#id_note_2").fill("nach Bedarf")
 
-        row1 = dialog.locator('tr[data-row-index="1"]')
+        row1 = dialog.locator('[data-row-index="1"]')
         row1.get_by_role("button", name="Zeile entfernen").click()
-        expect(row1).to_have_count(0)
+        expect(dialog.locator("#id_substance_1")).to_have_count(0)
         expect(dialog.locator("#id_substance_0")).to_have_value(
             "salicylic-acid")
         expect(dialog.locator("#id_substance_2")).to_have_value("ethanol")

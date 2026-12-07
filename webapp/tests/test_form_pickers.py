@@ -320,7 +320,7 @@ class SearchableChoiceMarkupTests(FormCase):
             (f"/lab/procedures/{procedure.key}/revisions/1/reagents/",
              ("substance_0",), ("unit_0",)),
             (f"/lab/procedures/{procedure.key}/entries/new/",
-             ("substrates",), ()),
+             ("substrates", "product_0"), ()),
             ("/lab/sequences/new/", ("target",), ()),
             (f"/lab/sequences/{sequence.key}/edit/", ("target",), ()),
             (f"/lab/sequences/{sequence.key}/steps/", ("entry_0",), ()),

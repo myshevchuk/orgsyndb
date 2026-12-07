@@ -228,7 +228,7 @@ class SequenceFormsTests(SequencePageCase):
 
     def test_tasks_keep_their_steps(self) -> None:
         """Scenario: Tasks keep their steps."""
-        from collection.models import ScopeEntry
+        from collection.models import ScopeEntry, Sequence
         from tasks.models import Task
         self.client.post("/lab/tasks/new/", task_form_data(
             substance="acetylsalicylic-acid", sequence="SEQ-0001"))
@@ -253,6 +253,11 @@ class SequenceFormsTests(SequencePageCase):
             "entry_2": option_value(steps_root, "entry_0", e2.pk),
         })
         self.assertEqual(done.status_code, 302)
+        sequence = Sequence.objects.get(key="SEQ-0001")
+        self.assertEqual(
+            list(sequence.steps.order_by("position")
+                 .values_list("position", "entry_id")),
+            [(1, extra_entry.pk), (2, e1.pk), (3, e2.pk)])
         self.assertEqual(task_steps(Task.objects.get(pk=task.pk)), before)
 
     def test_withdraw_and_restore_sequence(self) -> None:

@@ -46,7 +46,7 @@ LOGIN = "/lab/accounts/login/"
 
 
 PROCEDURES_JSON = REPO / "webapp" / "demo" / "procedures.json"
-VOLUME = re.compile(r"\d\s*m?L\b")
+VOLUME = re.compile(r"\d\s*[mµ]?L\b")
 
 
 def demo_procedures() -> dict[str, Any]:
@@ -66,7 +66,7 @@ def sample_chemicals() -> dict[str, set[str]]:
     use, as sets of keys: ``started`` (the substrates of every procedure
     and scope entry), ``made`` (their products), ``listed`` (the
     reagents listed for the procedures) and ``by_volume`` (those given a
-    volume in ``amount``)."""
+    volume in the amount or note)."""
     procedures = demo_procedures()["procedures"]
     entries = [entry for procedure in procedures
                for entry in procedure["entries"]]
@@ -78,7 +78,8 @@ def sample_chemicals() -> dict[str, set[str]]:
                  for product in entry["products"]},
         "listed": {_reagent_key(row) for row in reagents},
         "by_volume": {_reagent_key(row) for row in reagents
-                      if row.get("unit") in ("µL", "mL", "L")},
+                      if row.get("unit") in ("µL", "mL", "L")
+                      or VOLUME.search(row.get("note", ""))},
     }
 
 

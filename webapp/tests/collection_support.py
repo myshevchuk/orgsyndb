@@ -407,12 +407,18 @@ def reorder_osdb_0001() -> None:
 
 
 def withdraw(*idents: str) -> None:
-    """Mark the named procedures (with their scope entries) and
-    sequences as withdrawn."""
-    from collection.models import Procedure, ScopeEntry, Sequence
+    """Mark the named procedures and sequences as withdrawn."""
+    from collection.models import Procedure, Sequence
     Procedure.objects.filter(key__in=idents).update(withdrawn=True)
-    ScopeEntry.objects.filter(procedure__key__in=idents).update(withdrawn=True)
     Sequence.objects.filter(key__in=idents).update(withdrawn=True)
+
+
+def withdraw_entry(ident: str, position: int = 1) -> None:
+    """Mark one scope entry as withdrawn and leave its procedure active."""
+    from collection.models import ScopeEntry
+    entry = ScopeEntry.objects.get(procedure__key=ident, position=position)
+    entry.withdrawn = True
+    entry.save(update_fields=["withdrawn"])
 
 
 def change_entry(ident: str, entry_position: int = 1,
@@ -559,13 +565,12 @@ def option_value(root: Any, field_name: str, *candidates: Any,
     return str(candidates[0]) if candidates else ""
 
 
-def seen_value(root: Any, fallback: str = "") -> str:
-    """The value of the hidden ``seen`` field in ``root``."""
-    if root is not None:
-        ctrl = root.find("input", name="seen")
-        if ctrl is not None:
-            return ctrl.get("value", "")
-    return fallback
+def seen_value(root: Any) -> str:
+    """Read the revision token from a form that is expected to expose it."""
+    assert root is not None, "the page did not return the form"
+    control = root.find("input", name="seen", type="hidden")
+    assert control is not None and control.get("value"), "missing seen token"
+    return control.get("value")
 
 
 def entry_row_fields(root: Any) -> tuple[str, str]:

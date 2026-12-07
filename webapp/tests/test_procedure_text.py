@@ -9,6 +9,7 @@ from django.test import override_settings
 from registry.models import Substance
 
 from . import Element, make_substance, page, table
+from .test_inventory_dialogs import errors_at
 from .collection_support import CollectionCase, make_procedure, make_reagent
 from .registry_support import substance_url
 
@@ -73,9 +74,8 @@ class ProcedureTextTests(CollectionCase):
         self.assertEqual(node.find_all("script"), [])
         self.assertEqual(node.find_all("img"), [])
         self.assertEqual(node.find_all("a"), [])
-        text = node.text()
-        self.assertIn("<script>alert(1)</script>", text)
-        self.assertIn("Bild", text)
+        self.assertEqual([p.text() for p in node.find_all("p")],
+                         ["<script>alert(1)</script>", "Bild"])
 
     def test_unsafe_targets(self) -> None:
         """Scenario: Unsafe targets."""
@@ -139,7 +139,7 @@ class ProcedureTextTests(CollectionCase):
                     "seen": seen_val,
                 })
                 self.assertEqual(done.status_code, 200)
-                self.assertIn(target, page(done).text())
+                self.assertIn(target, " ".join(errors_at(page(done), field_name)))
                 self.revision.refresh_from_db()
                 self.assertEqual(self.revision.summary, "Alt")
 

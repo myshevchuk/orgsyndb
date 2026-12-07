@@ -35,19 +35,8 @@ class ProcedureReviewTests(CollectionCase):
         self.rev.notes = "Notiz"
         self.rev.hazards = "Gefahr"
         self.rev.references = "Lit"
+        self.rev.procedure_text = "Lang"
         self.rev.save()
-        self.client.force_login(self.kl)
-        sec_url = "/lab/procedures/OSDB-0031/revisions/1/sections/procedure/"
-        sec_resp = self.client.get(sec_url)
-        sec_root = page(sec_resp) if sec_resp.status_code == 200 else None
-        sec_field = (sec_root.find("textarea").get("name")
-                     if sec_root and sec_root.find("textarea") else "text")
-        self.client.post(sec_url, {
-            sec_field: "Lang",
-            "seen": seen_value(sec_root, self.rev.edited_at.isoformat()),
-        })
-        self.client.logout()
-        self.rev.refresh_from_db()
         make_author(self.rev, "klehmann", position=1)
         make_reagent(self.rev, "salicylic-acid", position=1,
                      amount=Decimal("1.38"), unit="g", note="trocken")
@@ -55,7 +44,7 @@ class ProcedureReviewTests(CollectionCase):
     def _seen_on(self, url: str) -> str:
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200, url)
-        return seen_value(page(resp), self.rev.edited_at.isoformat())
+        return seen_value(page(resp))
 
     def test_review_actions_require_sign_in(self) -> None:
         """Requirement: Procedure review (signed-in user required)."""
@@ -101,6 +90,8 @@ class ProcedureReviewTests(CollectionCase):
 
     def test_an_author_cannot_check(self) -> None:
         """Scenario: An author cannot check."""
+        self.client.force_login(self.tb)
+        seen = self._seen_on("/lab/procedures/OSDB-0031/draft/")
         self.client.force_login(self.kl)
         draft_resp = self.client.get("/lab/procedures/OSDB-0031/draft/")
         self.assertEqual(draft_resp.status_code, 200)
@@ -116,27 +107,22 @@ class ProcedureReviewTests(CollectionCase):
 
         done = self.client.post(
             "/lab/procedures/OSDB-0031/revisions/1/check/",
-            {"seen": self.rev.edited_at.isoformat()}, follow=True)
+            {"seen": seen}, follow=True)
         self.rev.refresh_from_db()
         self.assertIsNone(self.rev.checked_by)
         self.assertIn("Prüfen kann nur, wer nicht Autor ist.",
                       page(done).text())
 
-    def test_checking_a_changed_draft(self) -> None:
-        """Scenario: Checking a changed draft."""
+    def assert_check_refused_after_edit(
+            self, form_path: str, data: dict[str, Any]) -> None:
+        """Open the check, save an edit, and submit the original check."""
         self.client.force_login(self.tb)
         seen = self._seen_on("/lab/procedures/OSDB-0031/")
 
         self.client.force_login(self.kl)
-        sec_url = "/lab/procedures/OSDB-0031/revisions/1/sections/summary/"
-        sec_resp = self.client.get(sec_url)
-        sec_root = page(sec_resp) if sec_resp.status_code == 200 else None
-        field_name = (sec_root.find("textarea").get("name")
-                      if sec_root and sec_root.find("textarea") else "text")
-        self.client.post(sec_url, {
-            field_name: "Geändert",
-            "seen": seen_value(sec_root, seen),
-        })
+        url = f"/lab/procedures/OSDB-0031/revisions/1/{form_path}/"
+        saved = self.client.post(url, {**data, "seen": self._seen_on(url)})
+        self.assertEqual(saved.status_code, 302)
 
         self.client.force_login(self.tb)
         refused = self.client.post(
@@ -145,12 +131,34 @@ class ProcedureReviewTests(CollectionCase):
         self.rev.refresh_from_db()
         self.assertIsNone(self.rev.checked_by)
         self.assertIn(
-            "Der Entwurf wurde inzwischen geändert oder geprüft; bitte neu öffnen.",
-            page(refused).text())
+            "Der Entwurf wurde inzwischen geändert oder geprüft; "
+            "bitte neu öffnen.", page(refused).text())
+
+    def test_checking_a_changed_draft(self) -> None:
+        """Scenario: Checking a changed draft."""
+        self.assert_check_refused_after_edit(
+            "sections/summary", {"text": "Geändert"})
+        self.assertEqual(self.rev.summary, "Geändert")
+
+    def test_checking_after_an_authors_only_edit(self) -> None:
+        other = get_user_model().objects.get(username="mwolf")
+        self.assert_check_refused_after_edit(
+            "authors", {"authors": [str(other.pk)]})
+        self.assertEqual(self.rev.authors.get().user, other)
+
+    def test_checking_after_a_reagents_only_edit(self) -> None:
+        self.assert_check_refused_after_edit("reagents", {
+            "substance_0": "salicylic-acid", "amount_0": "1.38",
+            "unit_0": "g", "note_0": "frisch getrocknet",
+        })
+        self.assertEqual(self.rev.reagents.get().note, "frisch getrocknet")
 
     def test_a_new_draft_keeps_the_checked_text(self) -> None:
         """Scenario: A new draft keeps the checked text (and copies all
         fields, authors and reagents; refused when a draft exists)."""
+        self.rev.authors.all().delete()
+        make_author(self.rev, "aschmidt", position=2)
+        make_author(self.rev, "mwolf", position=1)
         self.rev.checked_by = self.tb
         self.rev.checked_at = timezone.now()
         self.rev.save()
@@ -177,7 +185,7 @@ class ProcedureReviewTests(CollectionCase):
         self.assertIn("Lang", draft_text)
         self.assertEqual(
             [a.user.username for a in rev2.authors.order_by("position")],
-            ["klehmann"])
+            ["mwolf", "aschmidt"])
         r2_reagent = rev2.reagents.get()
         self.assertEqual(
             (r2_reagent.substance.key, r2_reagent.amount, r2_reagent.unit,
@@ -191,7 +199,7 @@ class ProcedureReviewTests(CollectionCase):
                       if sec_root and sec_root.find("textarea") else "text")
         self.client.post(sec_url, {
             field_name: "Neue Zusammenfassung",
-            "seen": seen_value(sec_root, rev2.edited_at.isoformat()),
+            "seen": seen_value(sec_root),
         })
         rev2.refresh_from_db()
         self.assertEqual(rev2.summary, "Neue Zusammenfassung")

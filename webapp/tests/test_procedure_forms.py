@@ -18,7 +18,7 @@ from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
                                  make_sequence, make_step, option_value,
-                                 seen_value)
+                                 seen_value, substances_of)
 from .journal_support import entry_of
 from .test_inventory_dialogs import HTMX, errors_at
 
@@ -112,7 +112,7 @@ class DraftFormsTests(ProcedureFormsCase):
         textarea = root.find("textarea")
         self.assertIsNotNone(textarea)
         field_name = textarea.get("name")
-        seen = seen_value(root, self.rev.edited_at.isoformat())
+        seen = seen_value(root)
         preview_btn = next(
             b for b in root.find_all("button") if b.text() == "Vorschau")
 
@@ -161,7 +161,7 @@ class DraftFormsTests(ProcedureFormsCase):
         """Requirement: Procedure forms (`Angaben bearbeiten`)."""
         url = "/lab/procedures/OSDB-0001/revisions/1/details/"
         root = self.get_form(url)
-        seen = seen_value(root, self.rev.edited_at.isoformat())
+        seen = seen_value(root)
         bad = self.client.post(url, {
             "title": "Neu", "scale": "10 mmol", "working_time": "-1",
             "seen": seen,
@@ -188,7 +188,7 @@ class DraftFormsTests(ProcedureFormsCase):
         select = root.find("select")
         self.assertIsNotNone(select)
         field_name = select.get("name")
-        seen = seen_value(root, self.rev.edited_at.isoformat())
+        seen = seen_value(root)
 
         empty = self.client.post(url, {field_name: [], "seen": seen})
         self.assertEqual(empty.status_code, 200)
@@ -212,7 +212,7 @@ class DraftFormsTests(ProcedureFormsCase):
         """Scenario: Reagent rows saved."""
         url = "/lab/procedures/OSDB-0001/revisions/1/reagents/"
         root = self.get_form(url)
-        seen = seen_value(root, self.rev.edited_at.isoformat())
+        seen = seen_value(root)
 
         bad = self.client.post(url, {
             "substance_0": "salicylic-acid", "amount_0": "1.0", "unit_0": "g",
@@ -266,7 +266,7 @@ class DraftFormsTests(ProcedureFormsCase):
             404)
         form_root = self.get_form(
             "/lab/procedures/OSDB-0001/revisions/2/details/")
-        seen = seen_value(form_root, rev2.edited_at.isoformat())
+        seen = seen_value(form_root)
 
         rev2.checked_by = self.tb
         rev2.checked_at = timezone.now()
@@ -291,12 +291,12 @@ class DraftFormsTests(ProcedureFormsCase):
         """Scenario: A stale edit."""
         url = "/lab/procedures/OSDB-0001/revisions/1/sections/summary/"
         root_one = self.get_form(url)
-        seen_one = seen_value(root_one, self.rev.edited_at.isoformat())
+        seen_one = seen_value(root_one)
         field_name = root_one.find("textarea").get("name")
 
         self.client.force_login(self.tb)
         root_two = self.get_form(url)
-        seen_two = seen_value(root_two, self.rev.edited_at.isoformat())
+        seen_two = seen_value(root_two)
 
         self.client.force_login(self.kl)
         first = self.client.post(url, {
@@ -319,12 +319,12 @@ class DraftFormsTests(ProcedureFormsCase):
     def test_withdrawn_procedure_refuses_every_form(self) -> None:
         """Requirement: Procedure forms (refused, changing nothing, for a
         withdrawn procedure)."""
+        details = "/lab/procedures/OSDB-0001/revisions/1/details/"
+        seen = seen_value(self.get_form(details))
         self.proc.withdrawn = True
         self.proc.save()
-        seen = self.rev.edited_at.isoformat()
         for url, payload in (
-                ("/lab/procedures/OSDB-0001/revisions/1/details/",
-                 {"title": "Geändert", "seen": seen}),
+                (details, {"title": "Geändert", "seen": seen}),
                 ("/lab/procedures/OSDB-0001/classification/",
                  {"reaction_type": "acylation"}),
                 ("/lab/procedures/OSDB-0001/entries/new/",
@@ -388,45 +388,91 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         self.assertTrue(context_form(done).errors)
         self.assertEqual(proc.entries.count(), 0)
 
-    def test_an_entry_in_use(self) -> None:
-        """Scenario: An entry in use (task step and sequence step)."""
-        proc = make_procedure("OSDB-0009", general=True)
-        entry1 = make_entry(proc, "ketone >> alcohol", position=1)
-        make_entry_substance(entry1, "acetophenone", "substrate", 1)
-        make_entry_substance(entry1, "1-phenylethanol", "product", 1,
-                             yield_percent=85)
-        seq = make_sequence("SEQ-0001", target="1-phenylethanol")
-        make_step(seq, entry1, position=1)
-        task = make_task(self.kl, substance="1-phenylethanol")
+    def test_an_entry_used_by_a_task_step(self) -> None:
+        self.assert_entry_cannot_be_edited("task")
+
+    def test_an_entry_used_by_a_sequence_step(self) -> None:
+        self.assert_entry_cannot_be_edited("sequence")
+
+    def assert_entry_cannot_be_edited(self, reference: str) -> None:
+        """Scenario: An entry in use."""
         from tasks.models import TaskStep
-        TaskStep.objects.create(task=task, position=1, entry=entry1)
 
-        proc_page = self.get_form("/lab/procedures/OSDB-0009/")
-        hrefs = [a.get("href") for a in proc_page.find_all("a")]
-        self.assertIn(
-            f"/lab/procedures/OSDB-0009/entries/{entry1.pk}/withdraw/", hrefs)
-        self.assertNotIn(
-            f"/lab/procedures/OSDB-0009/entries/{entry1.pk}/", hrefs)
+        proc = make_procedure("OSDB-0009", general=True)
+        entry = make_entry(proc, "ketone >> alcohol", position=1)
+        make_entry_substance(entry, "acetophenone", "substrate", 1)
+        make_entry_substance(entry, "1-phenylethanol", "product", 1,
+                             yield_percent=85)
+        if reference == "task":
+            task = make_task(self.kl, substance="1-phenylethanol")
+            TaskStep.objects.create(task=task, position=1, entry=entry)
+        else:
+            sequence = make_sequence("SEQ-0001", target="1-phenylethanol")
+            make_step(sequence, entry, position=1)
 
-        edit_url = f"/lab/procedures/OSDB-0009/entries/{entry1.pk}/"
-        edit_resp = self.client.get(edit_url)
-        form_root = page(edit_resp) if edit_resp.status_code == 200 else None
-        prod_field, yield_field = entry_row_fields(form_root)
+        root = self.get_form("/lab/procedures/OSDB-0009/")
+        hrefs = [a.get("href") for a in root.find_all("a")]
+        edit_url = f"/lab/procedures/OSDB-0009/entries/{entry.pk}/"
+        self.assertIn(edit_url + "withdraw/", hrefs)
+        self.assertNotIn(edit_url, hrefs)
+
         refused = self.client.post(edit_url, {
             "signature": "changed",
-            "substrates": [option_value(
-                form_root, "substrates", "acetophenone")],
-            prod_field: option_value(
-                form_root, prod_field, "acetylsalicylic-acid"),
-            yield_field: "50",
+            "substrates": ["benzaldehyde"],
+            "product_0": "acetylsalicylic-acid",
+            "yield_0": "50",
         })
         self.assertEqual(refused.status_code, 200)
         self.assertIn(
             "Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; "
             "ziehen Sie ihn zurück und legen Sie einen neuen an.",
             page(refused).text())
-        entry1.refresh_from_db()
-        self.assertEqual(entry1.signature, "ketone >> alcohol")
+        entry.refresh_from_db()
+        self.assertEqual(entry.signature, "ketone >> alcohol")
+        self.assertEqual(substances_of(entry, "substrate"),
+                         [("acetophenone", None)])
+        self.assertEqual(substances_of(entry, "product"),
+                         [("1-phenylethanol", 85)])
+
+    def test_a_specific_procedures_entry_replaced(self) -> None:
+        """Scenario: A specific procedure's entry replaced."""
+        from tasks.models import TaskStep
+
+        proc = make_procedure("OSDB-0009", general=False)
+        old = make_entry(proc, "ketone >> alcohol", position=1)
+        make_entry_substance(old, "acetophenone", "substrate", 1)
+        make_entry_substance(old, "1-phenylethanol", "product", 1)
+        task = make_task(self.kl, substance="1-phenylethanol")
+        step = TaskStep.objects.create(task=task, position=1, entry=old)
+
+        base = "/lab/procedures/OSDB-0009/"
+        withdrawn = self.client.post(f"{base}entries/{old.pk}/withdraw/")
+        self.assertEqual(withdrawn.status_code, 302)
+        old.refresh_from_db()
+        self.assertTrue(old.withdrawn)
+
+        new_url = base + "entries/new/"
+        root = self.get_form(base)
+        with self.subTest(action="Neuer Eintrag"):
+            self.assertTrue(any(
+                link.get("href") == new_url and link.text() == "Neuer Eintrag"
+                for link in root.find_all("a")))
+        saved = self.client.post(new_url, {
+            "signature": "salicylic acid >> aspirin",
+            "substrates": ["salicylic-acid"],
+            "product_0": "acetylsalicylic-acid",
+            "yield_0": "70",
+        })
+        self.assertRedirects(saved, base, fetch_redirect_response=False)
+        self.assertEqual(proc.entries.count(), 2)
+        replacement = proc.entries.get(withdrawn=False)
+        self.assertEqual(replacement.position, 2)
+        self.assertEqual(substances_of(replacement, "substrate"),
+                         [("salicylic-acid", None)])
+        self.assertEqual(substances_of(replacement, "product"),
+                         [("acetylsalicylic-acid", 70)])
+        step.refresh_from_db()
+        self.assertEqual(step.entry_id, old.pk)
 
     def test_withdrawing_an_entry_confirms_and_updates_sequence_usability(
             self) -> None:

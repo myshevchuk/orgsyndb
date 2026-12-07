@@ -20,7 +20,7 @@ from .demo_support import SeededCase, demo_procedures
 from .journal_support import entry_of
 from .registry_support import substance_url
 from .task_support import history_text
-from .widget_support import kv, widget
+from .widget_support import history_entries, kv, widget
 
 SECTIONS_DE = [
     "Zusammenfassung", "Durchführung", "Aufarbeitung und Reinigung",
@@ -252,7 +252,7 @@ class ProcedurePageTests(CollectionCase):
                      if sec_root and sec_root.find("textarea") else "text")
         self.client.post(sec_url, {
             sec_field: "Machen",
-            "seen": seen_value(sec_root, rev1.edited_at.isoformat()),
+            "seen": seen_value(sec_root),
         })
         self.client.logout()
         rev1.refresh_from_db()
@@ -375,25 +375,31 @@ class ProcedurePageTests(CollectionCase):
         self.assertNotIn(
             "/lab/procedures/OSDB-0002/withdraw/", _hrefs(rev_root))
 
-        # Withdrawn: only Wiederherstellen on procedure/draft pages
+        # Include an active scope entry so its edit and withdraw links
+        # would be offered if the page ignored the procedure withdrawal.
+        make_entry(proc, "a >> b", position=1)
         proc.withdrawn = True
         proc.save()
         for url in ("/lab/procedures/OSDB-0002/",
                     "/lab/procedures/OSDB-0002/draft/"):
             w_root = page(self.client.get(url))
-            self.assertIn("Zurückgezogen", w_root.text())
-            self.assertNotIn(
-                "/lab/procedures/OSDB-0002/classification/", _hrefs(w_root))
-            self.assertNotIn(
-                "/lab/procedures/OSDB-0002/revisions/2/details/",
-                _hrefs(w_root))
-            self.assertIn("Wiederherstellen", _action_texts(w_root))
+            with self.subTest(url=url):
+                main = w_root.find("main")
+                self.assertIn("Zurückgezogen", main.text())
+                self.assertEqual(
+                    [form.get("action") for form in main.find_all("form")],
+                    ["/lab/procedures/OSDB-0002/restore/"])
+                self.assertEqual(
+                    [button.text() for button in main.find_all("button")],
+                    ["Wiederherstellen"])
+                self.assertEqual(main.find_all("a", attrs={"data-dialog": True}),
+                                 [])
 
     def test_history_of_a_scope_change(self) -> None:
         """Scenario: History of a scope change."""
         self.client.force_login(self.kl)
-        proc = make_procedure("OSDB-0009", general=True)
         with frozen(berlin(2026, 11, 1, 9)):
+            proc = make_procedure("OSDB-0009", general=True)
             make_entry(proc, "a >> b", position=1)
             entry2 = make_entry(proc, "c >> d", position=2)
         url = f"/lab/procedures/OSDB-0009/entries/{entry2.pk}/"
@@ -412,11 +418,12 @@ class ProcedurePageTests(CollectionCase):
                     yield_field: "85",
                 })
         self.assertEqual(done.status_code, 302)
-        text = history_text(
+        newest, *older = history_entries(
             page(self.client.get("/lab/procedures/OSDB-0009/")))
-        self.assertIn("Eintrag 2", text)
-        self.assertIn(self.kl.initials, text)
-        self.assertLess(text.index("02.11.2026"), text.index("01.11.2026"))
+        self.assertEqual(newest.subject, "Eintrag 2")
+        self.assertEqual(newest.user, self.kl.initials)
+        self.assertIn("02.11.2026", newest.time)
+        self.assertTrue(any("01.11.2026" in entry.time for entry in older))
 
     def test_draft_page_history_lists_draft_authors_and_reagents(self) -> None:
         """Requirement: Procedure pages (the draft page's history lists
@@ -428,8 +435,7 @@ class ProcedurePageTests(CollectionCase):
         details_url = "/lab/procedures/OSDB-0002/revisions/1/details/"
         det_resp = self.client.get(details_url)
         seen = seen_value(
-            page(det_resp) if det_resp.status_code == 200 else None,
-            rev.edited_at.isoformat())
+            page(det_resp))
         with ticking(berlin(2026, 11, 3, 10)):
             self.client.post(
                 details_url,
@@ -446,7 +452,7 @@ class ProcedurePageTests(CollectionCase):
                     "amount_0": "1.0",
                     "unit_0": "g",
                     "note_0": "",
-                    "seen": seen_value(reag_root, rev.edited_at.isoformat()),
+                    "seen": seen_value(reag_root),
                 })
         draft_history = history_text(
             page(self.client.get("/lab/procedures/OSDB-0002/draft/")))

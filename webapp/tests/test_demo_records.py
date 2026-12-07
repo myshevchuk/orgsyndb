@@ -1140,14 +1140,18 @@ class SampleVesselTests(SeededCase):
     def test_liquids_and_solvents_are_weighed(self) -> None:
         """Requirement: Demo inventory (vessels of liquids and solvents
         entered by mass, in `g`): a chemical that a Reagents row lists
-        by volume, with `–` in `mmol` and `Equiv`."""
+        with a volume as its amount or in its note."""
         from inventory.models import Vessel
         liquids = sample_chemicals()["by_volume"]
-        self.assertTrue(liquids, "no solvent row gives a volume")
-        for key in sorted(liquids):
-            for vessel in Vessel.objects.filter(batch__substance__key=key):
-                with self.subTest(substance=key, vessel=vessel.pk):
-                    self.assertEqual(vessel.unit, "g")
+        self.assertLessEqual({"acetone", "benzaldehyde"}, liquids)
+        vessels = Vessel.objects.filter(batch__substance__key__in=liquids)
+        self.assertLessEqual(
+            {"acetone", "benzaldehyde"},
+            set(vessels.values_list("batch__substance__key", flat=True)))
+        for vessel in vessels.select_related("batch"):
+            with self.subTest(substance=vessel.batch.substance_id,
+                              vessel=vessel.pk):
+                self.assertEqual(vessel.unit, "g")
 
     def test_opened_and_sealed_bottles(self) -> None:
         """Scenario: Opened and sealed bottles."""
