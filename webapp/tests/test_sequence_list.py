@@ -7,6 +7,8 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
+from registry.models import Substance
+
 from . import berlin, field_value, page, table, ticking
 from .collection_support import (CollectionCase, make_entry,
                                  make_entry_substance, make_procedure,
@@ -155,6 +157,7 @@ class SequenceListTests(SequenceListCase):
         self.assertNotIn("HX-Trigger", res.headers)
 
     def test_filters_search_and_unknown_values(self) -> None:
+        Substance.objects.filter(key="cinnamic-acid").update(short_name="ZS")
         self.usable_sequence("SEQ-0001", target="cinnamic-acid",
                              title="Alpha")
         make_sequence("SEQ-0002", target="acetophenone", title="Beta")
@@ -264,8 +267,8 @@ class SequenceDetailsEndpointTests(SequenceListCase):
         seq_page = page(self.client.get("/lab/sequences/SEQ-0001/"))
         pane = must_pane(self.listing("?selected=SEQ-0001"))
         self.assertIn("Nicht verwendbar", pane.text())
-        self.assertIn(empty.unusable_reason, pane.text())
-        self.assertIn(empty.unusable_reason, seq_page.text())
+        self.assertIn(str(empty.unusable_reason), pane.text())
+        self.assertIn(str(empty.unusable_reason), seq_page.text())
         self.assertEqual(
             [g for g in pane.find_all("table")
              if headers_of(g) == ["Stufe", "Vorschrift", "Produkte"]], [])

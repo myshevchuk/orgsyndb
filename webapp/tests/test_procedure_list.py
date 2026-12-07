@@ -113,9 +113,8 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         make_entry_substance(gone, "cinnamic-acid", "product", 1)
 
         bare = make_procedure("OSDB-0010", title="Ohne")
-        rev_bare = bare.revisions.get()
-        rev_bare.edited_at = berlin(2026, 11, 4, 9)
-        rev_bare.save(update_fields=["edited_at"])
+        # A save sets edited_at to the clock's time; set it directly.
+        bare.revisions.update(edited_at=berlin(2026, 11, 4, 9))
 
         root = self.listing()
         header, rows = table(root)
@@ -281,6 +280,7 @@ class FilterAndSearchTests(ProcedureListCase):
 
     def test_search_matches_id_shown_title_and_substances(self) -> None:
         """Requirement: Procedure list (search q)."""
+        Substance.objects.filter(key="cinnamic-acid").update(short_name="ZS")
         by_id = make_procedure("OSDB-0042", title="Alpha")
         self.check(by_id.revisions.get())
         make_revision(by_id, number=2, title="GeheimEntwurf")
@@ -296,8 +296,8 @@ class FilterAndSearchTests(ProcedureListCase):
         make_entry_substance(gone, "cinnamic-acid", "substrate", 1)
 
         by_reagent = make_procedure("OSDB-0045", title="Delta")
-        self.check(by_reagent.revisions.get())
         make_reagent(by_reagent.revisions.get(), "acetophenone", position=1)
+        self.check(by_reagent.revisions.get())
         draft_rev = make_revision(by_reagent, number=2, title="Delta 2")
         make_reagent(draft_rev, "cinnamic-acid", position=1)
 
