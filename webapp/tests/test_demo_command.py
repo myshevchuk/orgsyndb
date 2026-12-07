@@ -1,5 +1,6 @@
 """Tests of ``manage.py demo_data`` (lab-demo: Demo data command)."""
 
+from decimal import Decimal
 from unittest import mock
 
 import pytest
@@ -7,7 +8,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
 from . import (BERLIN, frozen, make_category, make_group, make_substance,
-               make_task, make_user)
+               make_task, make_user, page, table)
 from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
                                  author_rows, dump, make_author, make_entry,
                                  make_procedure, make_sequence, make_step)
@@ -361,7 +362,7 @@ class FailureTests(TestCase):
         seed_once(DAY)
         stray_proc = make_procedure(STRAY)
         stray_entry = make_entry(stray_proc, "methyl-salicylate >> aspirin")
-        make_author(stray_proc, "klehmann")
+        make_author(stray_proc.revisions.get(), "klehmann")
         stray_seq = make_sequence(STRAY_SEQUENCE)
         make_step(stray_seq, stray_entry)
         self.assertTrue(Procedure.objects.filter(key=STRAY).exists())
@@ -420,31 +421,66 @@ class DataSetProceduresTests(TestCase):
         self.assertEqual(len(data["sequences"]), SEQUENCES)
         self.assertEqual(
             sum(len(s["steps"]) for s in data["sequences"]), STEPS)
+        counts_now = collection_counts()
         self.assertEqual(
-            collection_counts(),
-            {**collection_counts(), "Procedure": PROCEDURES,
-             "ScopeEntry": SCOPE_ENTRIES, "Sequence": SEQUENCES,
-             "Step": STEPS})
+            counts_now,
+            {**counts_now, "Procedure": PROCEDURES,
+             "ProcedureRevision": PROCEDURES, "ScopeEntry": SCOPE_ENTRIES,
+             "Sequence": SEQUENCES, "Step": STEPS})
         self.assertFalse(Procedure.objects.filter(withdrawn=True).exists())
         self.assertFalse(Sequence.objects.filter(withdrawn=True).exists())
+        sections = ("summary", "workup", "characterization",
+                    "notes", "hazards", "references")
         for body in data["procedures"]:
             with self.subTest(id=body["id"]):
                 row = Procedure.objects.get(key=body["id"])
                 self.assertEqual(row.general, body["general"])
-                self.assertEqual(row.title, body["title"])
-                self.assertEqual(row.status, body["status"])
+                self.assertEqual(row.language, "de")
+                self.assertEqual(row.state, "draft")
+                rev = row.revisions.get()
+                self.assertEqual(rev.number, 1)
+                self.assertIsNone(rev.checked_by)
+                self.assertIsNone(rev.checked_at)
+                self.assertEqual(rev.title, body["title"])
+                self.assertEqual(rev.scale, body.get("scale", ""))
+                if body.get("working_time") is None:
+                    self.assertIsNone(rev.working_time)
+                else:
+                    self.assertEqual(float(rev.working_time),
+                                     float(body["working_time"]))
+                self.assertEqual(rev.inert_atmosphere,
+                                 bool(body.get("inert_atmosphere", False)))
+                self.assertTrue(rev.summary.strip(),
+                                f"{body['id']} empty summary")
+                self.assertTrue(
+                    body.get("sections", {}).get("procedure", "").strip(),
+                    f"{body['id']} empty procedure in json")
+                for section in sections:
+                    self.assertEqual(
+                        getattr(rev, section),
+                        body.get("sections", {}).get(section, ""))
                 self.assertEqual(
                     authors_of(body["id"]), body.get("authors", []))
                 self.assertEqual(
                     journal_of(body["id"]),
                     (body.get("notebook"), body.get("project")))
-                reagents = body.get("reagents")
-                self.assertTrue(reagents, f"{body['id']} has no reagents")
-                for reagent in reagents:
-                    key = (reagent.get("substance")
-                           or reagent.get("compound") or reagent.get("key"))
-                    self.assertTrue(key)
-                    self.assertTrue(str(reagent.get("amount", "")).strip())
+                reagent_specs = body.get("reagents", [])
+                self.assertTrue(reagent_specs, f"{body['id']} has no reagents")
+                reagent_rows = list(rev.reagents.order_by("position"))
+                self.assertEqual(len(reagent_rows), len(reagent_specs))
+                for reagent, spec in zip(reagent_rows, reagent_specs):
+                    self.assertIn("unit", spec)
+                    self.assertIn("note", spec)
+                    self.assertEqual(reagent.substance.key,
+                                     spec["substance"])
+                    if spec.get("amount") is None:
+                        self.assertIsNone(reagent.amount)
+                        self.assertEqual(reagent.unit, "")
+                    else:
+                        self.assertEqual(
+                            reagent.amount, Decimal(str(spec["amount"])))
+                        self.assertEqual(reagent.unit, spec["unit"])
+                    self.assertEqual(reagent.note, spec.get("note", ""))
                 entries = entries_of(body["id"])
                 self.assertEqual(len(entries), len(body["entries"]))
                 for entry_row, entry_spec in zip(entries, body["entries"]):
@@ -459,6 +495,33 @@ class DataSetProceduresTests(TestCase):
                         substances_of(entry_row, "product"),
                         [(p["compound"], p.get("yield_percent"))
                          for p in entry_spec["products"]])
+        osdb4 = Procedure.objects.get(key="OSDB-0004").revisions.get()
+        self.assertEqual(osdb4.scale, "10 mmol")
+        self.assertEqual(float(osdb4.working_time), 6.0)
+        self.assertIs(osdb4.inert_atmosphere, True)
+        r4 = osdb4.reagents.order_by("position").first()
+        self.assertEqual(
+            (r4.substance.key, r4.amount, r4.unit, r4.note),
+            ("4-bromoacetophenone", Decimal("1.99"), "g",
+             "im Mörser fein gepulvert"))
+        osdb4_page = self.client.get("/lab/procedures/OSDB-0004/")
+        self.assertEqual(osdb4_page.status_code, 200)
+        _hdr, r_rows = table(page(osdb4_page))
+        self.assertEqual(r_rows[0]["mmol"].text(), "10,0")
+        self.assertEqual(r_rows[0]["Äquiv."].text(), "1,0")
+
+        osdb1 = Procedure.objects.get(key="OSDB-0001").revisions.get()
+        r1 = osdb1.reagents.order_by("position").first()
+        self.assertEqual(
+            (r1.substance.key, r1.amount, r1.unit, r1.note),
+            ("methyl-salicylate", Decimal("7.61"), "g", "6,48 mL"))
+
+        osdb9 = Procedure.objects.get(key="OSDB-0009").revisions.get()
+        r9 = osdb9.reagents.order_by("position")[3]
+        self.assertEqual(
+            (r9.substance.key, r9.amount, r9.unit, r9.note),
+            ("ethyl-acetate", None, "",
+             "2 × 30 mL und etwas zum Umkristallisieren und für DC"))
         for seq in data["sequences"]:
             with self.subTest(id=seq["id"]):
                 row = Sequence.objects.get(key=seq["id"])

@@ -3,18 +3,16 @@
 from typing import Any
 
 from django.apps import apps
-from django.contrib.auth import get_user_model
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
 from . import make_user, page
-from .collection_support import (CollectionCase, accepts, counts, make_author,
-                                 make_entry, make_entry_substance,
-                                 make_procedure, make_sequence, make_step,
-                                 refuses)
+from .collection_support import (CollectionCase, accepts, counts, make_entry,
+                                 make_entry_substance, make_procedure,
+                                 make_sequence, make_step, refuses)
 from .demo_support import SeededCase
 from .journal_support import entry_of
 
@@ -30,8 +28,8 @@ class AppTests(TestCase):
         names = {model.__name__ for model in
                  apps.get_app_config("collection").get_models()}
         self.assertEqual(
-            {"Procedure", "ProcedureAuthor", "ScopeEntry",
-             "EntrySubstance", "Sequence", "Step"}, names)
+            {"Procedure", "ProcedureRevision", "RevisionAuthor", "Reagent",
+             "ScopeEntry", "EntrySubstance", "Sequence", "Step"}, names)
 
 
 class ProcedureModelTests(CollectionCase):
@@ -39,15 +37,13 @@ class ProcedureModelTests(CollectionCase):
     def test_a_procedure_holds_its_fields(self) -> None:
         """Requirement: Procedure records (a procedure)."""
         from collection.models import Procedure
-        procedure = make_procedure("OSDB-0002", title="Aspirin",
-                                   title_de="Aspirin (de)")
+        procedure = make_procedure("OSDB-0002", title="Aspirin")
         found = Procedure.objects.get(pk=procedure.pk)
-        self.assertEqual((found.key, found.title, found.title_de),
-                         ("OSDB-0002", "Aspirin", "Aspirin (de)"))
-        self.assertEqual(found.reaction_type.key, "acylation")
+        self.assertEqual((found.key, found.language, found.reaction_type.key),
+                         ("OSDB-0002", "de", "acylation"))
         self.assertIs(found.withdrawn, False)
-        self.assertFalse(hasattr(found, "source"))
-        self.assertFalse(hasattr(found, "last_import"))
+        for gone in ("title", "title_de", "status", "source", "last_import"):
+            self.assertFalse(hasattr(found, gone), gone)
 
     def test_a_procedure_keeps_whether_it_is_general(self) -> None:
         """Requirement: Procedure records (`general`, whether it is a
@@ -59,13 +55,6 @@ class ProcedureModelTests(CollectionCase):
                 made.full_clean()
                 self.assertIs(Procedure.objects.get(pk=made.pk).general,
                               general)
-
-    def test_a_german_title_is_optional(self) -> None:
-        """Requirement: Procedure records (`title_de`, which may be
-        empty)."""
-        found = make_procedure()
-        self.assertEqual(found.title_de, "")
-        found.full_clean()
 
     def test_a_key_is_taken_once(self) -> None:
         """Requirement: Procedure records (`key`, unique)."""
@@ -150,67 +139,10 @@ class ProcedureModelTests(CollectionCase):
 
 def _unsaved_procedure(key: str, **fields: Any) -> Any:
     from collection.models import Procedure
-    values = {"key": key, "title": "Title",
+    values = {"key": key,
               "reaction_type": ReactionType.objects.get(key="acylation"),
               "general": False}
     return Procedure(**{**values, **fields})
-
-
-class ProcedureAuthorModelTests(CollectionCase):
-    """Requirement: Procedure records (a procedure author: its
-    `procedure`, a `user`, an account, and `position`, from 1, each
-    account once per procedure)."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.procedure = make_procedure("OSDB-0002")
-        self.klehmann = get_user_model().objects.get(username="klehmann")
-
-    def row(self, **fields: Any) -> Any:
-        from collection.models import ProcedureAuthor
-        values = {"procedure": self.procedure, "user": self.klehmann,
-                  "position": 1}
-        return ProcedureAuthor(**{**values, **fields})
-
-    def test_a_row_holds_its_fields(self) -> None:
-        from collection.models import ProcedureAuthor
-        made = make_author(self.procedure, "klehmann", 1)
-        found = ProcedureAuthor.objects.get(pk=made.pk)
-        self.assertEqual((found.procedure, found.user, found.position),
-                         (self.procedure, self.klehmann, 1))
-
-    def test_a_procedure_lists_its_authors(self) -> None:
-        """Requirement: Procedure records (the related name `authors`)."""
-        make_author(self.procedure, "aschmidt", 2)
-        make_author(self.procedure, "klehmann", 1)
-        self.assertEqual(
-            [row.user.username
-             for row in self.procedure.authors.order_by("position")],
-            ["klehmann", "aschmidt"])
-        other = make_procedure("OSDB-0003")
-        self.assertEqual(other.authors.count(), 0)
-
-    def test_a_position_counts_from_1(self) -> None:
-        """Requirement: Procedure records (`position`, from 1)."""
-        refuses(self, lambda: self.row(position=0))
-        accepts(self, lambda: self.row(position=1))
-
-    def test_an_account_is_an_author_once_per_procedure(self) -> None:
-        """Requirement: Procedure records (each account once per
-        procedure)."""
-        make_author(self.procedure, "klehmann", 1)
-        refuses(self, lambda: self.row(position=2))
-        other = make_procedure("OSDB-0003")
-        accepts(self, lambda: self.row(procedure=other, position=1))
-        accepts(self, lambda: self.row(
-            position=2,
-            user=get_user_model().objects.get(username="aschmidt")))
-
-    def test_an_author_names_a_procedure_and_an_account(self) -> None:
-        """Requirement: Procedure records (its `procedure` and its
-        `user`)."""
-        refuses(self, lambda: self.row(procedure=None))
-        refuses(self, lambda: self.row(user=None))
 
 
 class EntryModelTests(CollectionCase):
@@ -315,21 +247,19 @@ class SequenceModelTests(CollectionCase):
     def test_a_sequence_holds_its_fields(self) -> None:
         """Requirement: Procedure records (a sequence)."""
         from collection.models import Sequence
-        made = make_sequence("SEQ-0001", title_de="Aspirin")
+        made = make_sequence("SEQ-0001")
         found = Sequence.objects.get(pk=made.pk)
-        self.assertEqual((found.key, found.title, found.title_de,
-                          found.target.key),
-                         ("SEQ-0001", "Aspirin from wintergreen", "Aspirin",
+        self.assertEqual((found.key, found.title, found.target.key),
+                         ("SEQ-0001", "Aspirin from wintergreen",
                           "acetylsalicylic-acid"))
         self.assertIs(found.withdrawn, False)
+        self.assertFalse(hasattr(found, "title_de"))
         self.assertFalse(hasattr(found, "last_import"))
-
-    def test_a_german_title_is_optional(self) -> None:
-        """Requirement: Procedure records (`title_de`, which may be
-        empty)."""
-        found = make_sequence()
-        self.assertEqual(found.title_de, "")
-        found.full_clean()
+        for language in ("de", "en"):
+            with self.subTest(language=language):
+                with override_settings(ORGSYNDB_LANGUAGE=language):
+                    self.assertEqual(found.shown_title,
+                                     "Aspirin from wintergreen")
 
     def test_a_key_is_taken_once(self) -> None:
         """Requirement: Procedure records (`key`, unique)."""
@@ -467,8 +397,10 @@ class AdminTests(CollectionCase):
         self.staff = make_user("boss", "BO", is_staff=True,
                                is_superuser=True)
         self.client.force_login(self.staff)
+        procedure = make_procedure("OSDB-0002")
         self.records = {
-            "procedure": make_procedure("OSDB-0002"),
+            "procedure": procedure,
+            "procedurerevision": procedure.revisions.get(),
             "sequence": make_sequence("SEQ-0001")}
 
     def controls(self, response: Any) -> set[str]:
@@ -528,9 +460,8 @@ class AdminTests(CollectionCase):
         procedure = self.records["procedure"]
         done = self.client.post(
             f"{ADMIN}procedure/{procedure.pk}/change/",
-            {"title": "Changed", "key": "OSDB-0002", "withdrawn": "on"})
+            {"key": "OSDB-0002", "withdrawn": "on"})
         self.assertEqual(done.status_code, 403)
         procedure.refresh_from_db()
-        self.assertEqual(procedure.title, "Aspirin")
         self.assertFalse(procedure.withdrawn)
         self.assertEqual(counts()["Procedure"], 1)

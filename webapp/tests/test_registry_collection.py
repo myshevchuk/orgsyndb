@@ -121,10 +121,26 @@ class SectionsTests(SeededCase):
         self.assertNotIn("Hergestellt nach", shown)
         self.assertNotIn("Herstellungswege", shown)
 
-    def test_a_procedure_without_a_status_has_no_badge(self) -> None:
-        Procedure.objects.filter(key="OSDB-0001").update(status="")
+    def test_a_checked_procedure_shows_checked_badge_and_shown_title(
+            self) -> None:
+        """Requirement: Registry pages (shown title is its shown
+        revision's title; badge is `Geprüft` when checked, even with a
+        newer draft)."""
+        from django.utils import timezone
+        from .collection_support import make_revision
+        proc = Procedure.objects.get(key="OSDB-0001")
+        rev1 = proc.revisions.get(number=1)
+        rev1.title = "Alt"
+        rev1.checked_by = self.account("klehmann")
+        rev1.checked_at = timezone.now()
+        rev1.save()
+        make_revision(proc, number=2, title="Neu")
         (row,) = rows_under(self.get("salicylic-acid"), "Hergestellt nach")
-        self.assertIsNone(row["Status"].find("span", cls="badge"))
+        self.assertEqual(row["Vorschrift"].text(), "OSDB-0001 Alt")
+        badge = row["Status"].find("span", cls="badge")
+        self.assertIsNotNone(badge)
+        self.assertEqual(badge.text(), "Geprüft")
+        self.assertIn("badge--checked", badge.classes)
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_texts(self) -> None:

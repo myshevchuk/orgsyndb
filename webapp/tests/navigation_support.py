@@ -14,6 +14,7 @@ Group = tuple[str, list[Link]]
 Entry = Link | Group
 
 PLANNING_LINK = "/lab/planning/"
+PROCEDURES_LINK = "/lab/procedures/"
 END_PRODUCTS_LINK = "/lab/inventory/end-products/"
 LAB_STOCK_LINK = "/lab/inventory/intermediates/"
 SUBSTANCES_LINK = "/lab/registry/"
@@ -27,6 +28,8 @@ _SPEC: list[tuple[str, str, list[tuple[str, str, str, tuple[str, ...]]]]] = [
         ("/lab/", "Übersicht", "Overview", ()),
         (PLANNING_LINK, "Synthese", "Synthesis",
          (PLANNING_LINK, "/lab/tasks/")),
+        (PROCEDURES_LINK, "Vorschriften", "Procedures",
+         (PROCEDURES_LINK, "/lab/sequences/")),
         ("/lab/maintenance/", "Wartung", "Maintenance", ()),
     ]),
     ("Bestand", "Stock", [

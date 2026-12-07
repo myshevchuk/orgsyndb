@@ -78,7 +78,7 @@ def sample_chemicals() -> dict[str, set[str]]:
                  for product in entry["products"]},
         "listed": {_reagent_key(row) for row in reagents},
         "by_volume": {_reagent_key(row) for row in reagents
-                      if VOLUME.search(str(row.get("amount", "")))},
+                      if row.get("unit") in ("µL", "mL", "L")},
     }
 
 

@@ -121,8 +121,11 @@ class ShellTests(TestCase):
 
     def test_current_link(self) -> None:
         """Scenario: Current link on the application's pages, by route:
-        a task's pages lie in the section `Synthese`."""
+        a task's pages lie in the section `Synthese`, and procedures and
+        sequences lie in `Vorschriften`."""
+        from .collection_support import make_procedure, make_sequence
         planning, registry = ns.PLANNING_LINK, ns.SUBSTANCES_LINK
+        procedures = ns.PROCEDURES_LINK
         routes = {
             "/lab/": {"/lab/": "page"},
             "/lab/planning/": {planning: "page"},
@@ -130,6 +133,9 @@ class ShellTests(TestCase):
             task_url(self.task): {planning: "true"},
             task_url(self.task, "edit"): {planning: "true"},
             "/lab/tasks/new/": {planning: "true"},
+            procedures: {procedures: "page"},
+            "/lab/procedures/new/": {procedures: "true"},
+            "/lab/sequences/new/": {procedures: "true"},
             "/lab/registry/": {registry: "page"},
             "/lab/registry/groups/": {"/lab/registry/groups/": "page"},
             "/lab/journal/": {"/lab/journal/": "page"},
@@ -140,6 +146,19 @@ class ShellTests(TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(ns.marks(response), expected)
+        with self.subTest(path="/lab/procedures/OSDB-0001/"):
+            from vocabulary.models import ReactionType
+            ReactionType.objects.get_or_create(
+                key="acylation", defaults={"label": "Acylation"})
+            make_procedure("OSDB-0001")
+            response = self.client.get("/lab/procedures/OSDB-0001/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(ns.marks(response), {procedures: "true"})
+        with self.subTest(path="/lab/sequences/SEQ-0001/"):
+            make_sequence("SEQ-0001", target="cinnamic-acid")
+            response = self.client.get("/lab/sequences/SEQ-0001/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(ns.marks(response), {procedures: "true"})
 
     def test_an_account_page_marks_nothing(self) -> None:
         self.client.force_login(self.kl)

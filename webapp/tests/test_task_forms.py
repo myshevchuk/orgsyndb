@@ -464,8 +464,9 @@ class SequenceFieldTests(FormCase):
         return {"", *keys}
 
     def test_the_choice_offers_the_sequences_by_id_and_title(self) -> None:
-        """Requirement: Task forms (a choice of the collection's
-        sequences, by ID and title, or none)."""
+        """Requirement: Task forms (a choice of the usable sequences,
+        by ID and title, or none; title does not switch with
+        language)."""
         options = self.options(NEW)
         self.assertEqual(set(options), self.expected_choices())
         for key in ("SEQ-0001", "SEQ-0002"):
@@ -474,6 +475,54 @@ class SequenceFieldTests(FormCase):
         self.assertIn("Aspirin aus Wintergrünöl", options["SEQ-0001"])
         self.assertEqual(field_value(page(self.client.get(NEW)),
                                      "sequence"), "")
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_options = self.options(NEW)
+        self.assertIn("Aspirin aus Wintergrünöl", en_options["SEQ-0001"])
+
+    def test_unusable_sequences_are_not_offered_and_are_refused(self) -> None:
+        """Requirement: Task forms (offer usable sequences only, and
+        refuse an unusable one on a save that plans the steps anew);
+        Procedure records (usable sequence)."""
+        from collection.models import ScopeEntry
+        from .collection_support import make_sequence, make_step
+        empty_seq = make_sequence("SEQ-0901", target="acetylsalicylic-acid",
+                                  title="Empty")
+        broken_seq = make_sequence("SEQ-0902", target="acetylsalicylic-acid",
+                                   title="Broken")
+        make_step(broken_seq, ScopeEntry.objects.get(
+            procedure__key="OSDB-0004", position=1), position=1)
+        make_step(broken_seq, ScopeEntry.objects.get(
+            procedure__key="OSDB-0002", position=1), position=2)
+        wrong_target = make_sequence(
+            "SEQ-0903", target="acetylsalicylic-acid", title="Wrong target")
+        make_step(wrong_target, ScopeEntry.objects.get(
+            procedure__key="OSDB-0001", position=1), position=1)
+        withdrawn_proc_seq = make_sequence(
+            "SEQ-0904", target="cinnamic-acid", title="Withdrawn proc")
+        make_step(withdrawn_proc_seq, ScopeEntry.objects.get(
+            procedure__key="OSDB-0007", position=1), position=1)
+        make_step(withdrawn_proc_seq, ScopeEntry.objects.get(
+            procedure__key="OSDB-0008", position=1), position=2)
+        withdraw("OSDB-0007")
+        choices = set(self.options(NEW))
+        for bad in (empty_seq, broken_seq, wrong_target, withdrawn_proc_seq):
+            with self.subTest(unusable=bad.key):
+                self.assertNotIn(bad.key, choices)
+                self.refused(self.create(sequence=bad.key), "sequence")
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_existing_task_keeps_a_sequence_that_became_unusable(
+            self) -> None:
+        """Requirement: Task forms (keeping a sequence the task already
+        has that is no longer usable)."""
+        self.create(sequence="SEQ-0001", started="2025-03-01")
+        task = self.only_task()
+        withdraw("OSDB-0001")
+        choices = set(self.options(task_url(task, "edit")))
+        self.assertIn("SEQ-0001", choices)
+        done = self.change(task, note="Bleibt")
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(self.only_task().note, "Bleibt")
 
     def test_the_choice_offers_no_withdrawn_sequence(self) -> None:
         """Requirement: Task forms (the sequences that are not
