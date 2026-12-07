@@ -12,14 +12,18 @@ gone, the prefix only lengthens every address.
   `/registry/…`, `/journal/…`, `/accounts/…`, `/admin/`, `/static/`.
   `/lab/` and every path below it answer 404; there is no redirect.
 - The session and CSRF cookies take the path `/`, so everyone signs in
-  once more after the deployment.
+  once more after the deployment. The list views and split sizes, kept
+  in cookies scoped to each list's path, start from their defaults
+  once.
 - `LOGIN_URL`, `LOGIN_REDIRECT_URL`, `LOGOUT_REDIRECT_URL` and
   `STATIC_URL` lose the prefix.
 - The Caddyfile forwards every path to the application and keeps no
   redirect and no 404 of its own.
 - Every requirement that names a path under `/lab/` names it from the
   root instead; the requirement "Paths under /lab/" becomes "Paths".
-- README and the planning manuals name the new paths.
+- README and the planning manuals name the new paths; the update
+  instructions restart `web` as well, so Caddy loads the new file.
+- Encoded paths (`next=%2Flab%2F…`) move with the plain ones.
 
 ## Capabilities
 
@@ -44,4 +48,7 @@ None.
 - Tests: every test naming a path.
 - Documents: `README.md`, `docs/PLANNING.md`, `docs/PLANNING.de.md`,
   `webapp/docs/database-schema.html` where it names a path.
-- Deployment: existing sessions end; bookmarks to `/lab/…` stop working.
+- Deployment: `web` must restart with the new Caddyfile, or it keeps
+  redirecting `/` to `/lab/`; existing sessions end; bookmarks to
+  `/lab/…` stop working.
+- `openspec/STATE.md`: the move is done; the paths it names move.

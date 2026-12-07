@@ -30,7 +30,14 @@ template-tag files, whose name is the application's, not the path's.
   404 of its own; a single top-level `reverse_proxy` replaces the
   `handle` blocks.
 - **Cookie path `/`.** Django's default; cookies set under `/lab/` are
-  no longer sent, which signs everyone out once.
+  no longer sent, which signs everyone out once and resets the list
+  views and split sizes, which `lab.js` scopes to each list's path.
+- **Encoded paths move too.** `next` values carry `%2Flab%2F`; the
+  script rewrites them with the plain form.
+- **Navigation exclusions.** `/procedures/` and `/sequences/` were the
+  static site's addresses and are now the application's lists; the
+  navigation requirement forbids instead `/help/`, `/collection/` and
+  any path under `/lab/`.
 
 ## Risks / Trade-offs
 

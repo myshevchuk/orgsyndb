@@ -340,7 +340,7 @@ A batch of another substance than the item's is refused at the batch, on the new
 - **THEN** the open-delivery form opens in a dialog with those items in its first rows, in the order the list shows them
 
 #### Scenario: New batch returns to next path
-- **WHEN** a signed-in user requests `/inventory/batches/new/?substance=cinnamic-acid&next=%2Flab%2Finventory%2Fdeliveries%2Fopen%2Fnew%2F%3Fitem%3D1%26item%3D2` as a page, posts invalid input and then a valid batch, and also requests and posts `/inventory/batches/new/` with `next=https://example.com/` and with `next=//example.com/`
+- **WHEN** a signed-in user requests `/inventory/batches/new/?substance=cinnamic-acid&next=%2Finventory%2Fdeliveries%2Fopen%2Fnew%2F%3Fitem%3D1%26item%3D2` as a page, posts invalid input and then a valid batch, and also requests and posts `/inventory/batches/new/` with `next=https://example.com/` and with `next=//example.com/`
 - **THEN** the first form links `Abbrechen` to `/inventory/deliveries/open/new/?item=1&item=2` before and after the validation error and redirects there after saving; the external and protocol-relative `next` values are ignored for both `Abbrechen` (batch list) and the post-save redirect (batch page)
 
 #### Scenario: Suggested numbers locked until edited

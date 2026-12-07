@@ -6,10 +6,10 @@
 ## MODIFIED Requirements
 
 ### Requirement: Paths
-The application SHALL serve everything from the site's root: its views, `/accounts/login/`, `/accounts/logout/` and `/accounts/password/`, the admin at `/admin/`, and its static files at `/static/`. `/` shows the lab's overview (lab-overview "Overview page"). Any other path answers 404, `/lab/` and every path below it included.
+The application SHALL serve everything from the site's root: its views, `/accounts/login/`, `/accounts/logout/` and `/accounts/password/`, the admin at `/admin/`, and its static files at `/static/`. `/` shows the lab's overview (lab-overview "Overview page"). Any other path answers 404, `/lab`, `/lab/` and every path below it included; Django's own redirects stay, such as a missing trailing slash and the admin's sign-in.
 
 #### Scenario: Entry and outside paths
-- **WHEN** a test client requests `/`, `/summary/`, `/lab/` and `/lab/tasks/`
+- **WHEN** a test client requests `/`, `/summary/`, `/lab`, `/lab/` and `/lab/tasks/`
 - **THEN** the first answers 200 with a `section.lab-overview` and the others answer 404
 
 ### Requirement: Accounts and sign-in
@@ -371,7 +371,7 @@ The link whose URL is the page's own path carries `aria-current="page"`. Otherwi
 
 #### Scenario: One navigation
 - **WHEN** a test client requests every page of the application that the navigation links
-- **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/procedures/`, `/sequences/`, `/help/` or `/collection/`
+- **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/help/`, `/collection/` or a path under `/lab/`
 
 #### Scenario: Current link
 - **WHEN** a test client requests every page the navigation links, and a page inside the section of each link that has one

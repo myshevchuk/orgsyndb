@@ -68,11 +68,11 @@ A key that breaks its pattern or is taken, a molar mass that is not a number abo
 - **THEN** the substance exists with the molar mass 88.11, its history records its creation, and `/registry/substances/ethyl-acetate/` opens
 
 #### Scenario: New substance with next path and in a sub-dialog
-- **WHEN** a signed-in user requests `/registry/substances/new/?next=%2Flab%2Finventory%2Fend-products%2Fnew-article%2F` as a page and saves a valid substance, and requests `/registry/substances/new/` targeting `#lab-subdialog-body` and saves another valid substance
+- **WHEN** a signed-in user requests `/registry/substances/new/?next=%2Finventory%2Fend-products%2Fnew-article%2F` as a page and saves a valid substance, and requests `/registry/substances/new/` targeting `#lab-subdialog-body` and saves another valid substance
 - **THEN** the first redirects to `/inventory/end-products/new-article/` (while `next=https://example.com/` is ignored), and the second uses distinct sub-dialog field IDs, answers `204 No Content` with `lab-saved` naming the substance's `key` and `label`, and queues no session message
 
 #### Scenario: New term with next path and in a sub-dialog
-- **WHEN** a signed-in user requests `/registry/suppliers/new/?next=%2Flab%2Finventory%2Fbatches%2Fnew%2F%3Fsource%3Dbought` as a page and saves a valid supplier, requests `/registry/suppliers/new/` targeting `#lab-subdialog-body` and saves another supplier, and requests `/registry/storage-places/new/` targeting `#lab-subdialog-body` and saves a nested storage place under an existing parent
+- **WHEN** a signed-in user requests `/registry/suppliers/new/?next=%2Finventory%2Fbatches%2Fnew%2F%3Fsource%3Dbought` as a page and saves a valid supplier, requests `/registry/suppliers/new/` targeting `#lab-subdialog-body` and saves another supplier, and requests `/registry/storage-places/new/` targeting `#lab-subdialog-body` and saves a nested storage place under an existing parent
 - **THEN** the first redirects to `/inventory/batches/new/?source=bought` (while `next=https://example.com/` is ignored), the second uses distinct sub-dialog field IDs, answers `204 No Content` with `lab-saved` naming the supplier's `key` and shown `label`, and queues no session message, and the third answers `204 No Content` with `lab-saved` naming the place's `key` and full path as `label`
 
 #### Scenario: No chemical class
