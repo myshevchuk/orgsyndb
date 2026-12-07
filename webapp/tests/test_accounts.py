@@ -452,7 +452,7 @@ class EmailAddressAdminTests(TestCase):
         for user in (self.kl, self.tb):
             user.refresh_from_db()
         self.assertEqual(self.kl.email, "kl@example.org")
-        self.assertEqual(self.tb.email, "KL@Example.org")
+        self.assertEqual(self.tb.email, "KL@example.org")
 
 
 class UserNameCaseTests(TestCase):
