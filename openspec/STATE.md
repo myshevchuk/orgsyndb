@@ -42,12 +42,11 @@ leaves this file then.
   - Done: the static side, Forgejo and the OpenID Connect provider
     are removed (`remove-static-collection`); procedures and
     sequences are edited and reviewed in the application
-    (`edit-procedures`).
-  - Still to come, in order: show them (the catalogue's filters and
-    search, printing and PDFs, links to procedures from the
-    substance page, routes and tasks); the registry's plain ids; the
-    application at `/` instead of `/lab/`, old `/lab/` addresses
-    answering 404; move `webapp/` to the repository root.
+    (`edit-procedures`), listed, printed and linked
+    (`show-procedures`); the application is served from `/`, old
+    `/lab/` addresses answering 404 (`app-at-root`).
+  - Still to come, in order: move `webapp/` to the repository root;
+    the registry's plain ids.
 - **Git export of procedures, maybe after 1.0.** Every save writes
   the procedure as Markdown with front matter into a Git repository
   and commits it. The file format is laid out for a later import
@@ -202,7 +201,7 @@ leaves this file then.
   application is needed, and those few notes are best left out. To be
   settled when the old data is entered; no change for now.
 - **More catch-up actions under `Wartung`.** The maintenance page
-  (`/lab/maintenance/`) holds `Historischer Lieferschein` alone; the
+  (`/maintenance/`) holds `Historischer Lieferschein` alone; the
   owner decided on 2026-12-05 that similar catch-up actions gather
   there and are organized once there are several. Entering past
   consumption (`Verbrauch nachtragen`) stays among an item's actions,

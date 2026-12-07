@@ -20,7 +20,7 @@ from .widget_support import (count_of, kv, kv_rows, title_of, widget,
                              widget_grid, widgets)
 
 COMPOUND = ("Verbindung", "Compound")
-GROUPS = "/lab/registry/groups/"
+GROUPS = "/registry/groups/"
 EMPTY_WIDGETS = ("Hergestellt nach", "Verwendet in", "Synthesewege",
                  "Herstellungswege")
 LABELS_DE = ["Artikelnr.", "Summenformel", "Molmasse", "CAS-Nummer",
@@ -133,7 +133,7 @@ class CompoundWidgetTests(SubstanceCase):
         (inside,) = widget(root, *COMPOUND).find_all(
             "figure", cls="structure")
         self.assertEqual(inside.find("img").get("src"),
-                         "/lab/registry/substances/cinnamic-acid/"
+                         "/registry/substances/cinnamic-acid/"
                          "structure.svg")
         self.assertEqual(inside.find("img").get("alt"),
                          "Strukturformel von (E)-Zimtsäure")
@@ -196,14 +196,14 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(header, ["Artikel / Gebinde", "Bestand"])
         shown = {link_of(row["Artikel / Gebinde"]).get("href"): row
                  for row in rows}
-        self.assertEqual(set(shown), {f"/lab/inventory/items/{i.pk}/"
+        self.assertEqual(set(shown), {f"/inventory/items/{i.pk}/"
                                       for i in (small, large)})
-        first = shown[f"/lab/inventory/items/{small.pk}/"]
+        first = shown[f"/inventory/items/{small.pk}/"]
         self.assertIn("CH-0012", first["Artikel / Gebinde"].text())
         self.assertTrue(has_number(first["Artikel / Gebinde"].text(),
                                    "10"))
         self.assertEqual(first["Bestand"].text(), "3 Gebinde")
-        second = shown[f"/lab/inventory/items/{large.pk}/"]
+        second = shown[f"/inventory/items/{large.pk}/"]
         self.assertTrue(has_number(second["Artikel / Gebinde"].text(),
                                    "50"))
         self.assertEqual(second["Bestand"].text(), "1 Gebinde")
@@ -212,7 +212,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
     def article_links(self, title: str, key: str = "cinnamic-acid",
                       ) -> list[Element]:
         return [a for a in self.widget_of(title, key).find_all("a")
-                if a.get("href", "").startswith("/lab/inventory/articles/")]
+                if a.get("href", "").startswith("/inventory/articles/")]
 
     def test_the_containers_link_the_article_page(self) -> None:
         make_item(self.kl, "CH-0012", size="10", quantity=3,
@@ -220,7 +220,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         links = self.article_links("Gebinde")
         self.assertEqual([(a.text(), a.get("href")) for a in links],
                          [("Artikelseite",
-                           "/lab/inventory/articles/cinnamic-acid/")])
+                           "/inventory/articles/cinnamic-acid/")])
 
     def test_the_article_page_link_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -229,7 +229,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         links = self.article_links("Containers")
         self.assertEqual([(a.text(), a.get("href")) for a in links],
                          [("Article page",
-                           "/lab/inventory/articles/cinnamic-acid/")])
+                           "/inventory/articles/cinnamic-acid/")])
 
     def test_an_article_without_items_is_still_linked(self) -> None:
         from . import make_article
@@ -276,7 +276,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         links = [link_of(row["Charge"]) for row in rows]
         self.assertEqual(
             [a.get("href") for a in links],
-            [f"/lab/inventory/batches/{b.pk}/"
+            [f"/inventory/batches/{b.pk}/"
              for b in (newer, older, undated)])
         self.assertEqual([a.text() for a in links],
                          [str(b) for b in (newer, older, undated)])
@@ -292,7 +292,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         _header, rows = widget_grid(self.widget_of("Chargen"))
         (row,) = rows
         self.assertEqual(link_of(row["Charge"]).get("href"),
-                         f"/lab/inventory/batches/{batch.pk}/")
+                         f"/inventory/batches/{batch.pk}/")
         self.assertEqual(row["Bestand"].text(), "–")
 
     def test_the_batches_in_english(self) -> None:
@@ -311,7 +311,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(header, ["Auftrag", "Status"])
         (row,) = rows
         link = link_of(row["Auftrag"])
-        self.assertEqual(link.get("href"), f"/lab/tasks/{task.number}/")
+        self.assertEqual(link.get("href"), f"/tasks/{task.number}/")
         self.assertEqual(link.text(), str(task.number))
         badge = row["Status"].find("span", cls="badge")
         self.assertIn(f"badge--{task.state}", badge.classes)
@@ -419,7 +419,7 @@ class ProcedureTablesTests(SeededCase):
         (row,) = rows
         self.assertEqual(
             [(a.text(), a.get("href")) for a in row["Vorschrift"].find_all("a")],
-            [("OSDB-0002", "/lab/procedures/OSDB-0002/")])
+            [("OSDB-0002", "/procedures/OSDB-0002/")])
         self.assertEqual(row["Vorschrift"].text(),
                          "OSDB-0002 Aspirin (Acetylsalicylsäure)")
         self.assertEqual(row["Eintrag"].text(), "–")
@@ -436,8 +436,8 @@ class ProcedureTablesTests(SeededCase):
         self.assertEqual(
             [[(a.text(), a.get("href")) for a in row["Vorschrift"].find_all("a")]
              for row in rows],
-            [[("OSDB-0005", "/lab/procedures/OSDB-0005/")],
-             [("OSDB-0009", "/lab/procedures/OSDB-0009/")]])
+            [[("OSDB-0005", "/procedures/OSDB-0005/")],
+             [("OSDB-0009", "/procedures/OSDB-0009/")]])
         self.assertTrue(
             rows[0]["Vorschrift"].text().startswith("OSDB-0005 "))
         self.assertTrue(
@@ -515,7 +515,7 @@ class ProcedureTablesTests(SeededCase):
         (row,) = rows
         self.assertEqual(
             [(a.text(), a.get("href")) for a in row["Vorschrift"].find_all("a")],
-            [("OSDB-0002", "/lab/procedures/OSDB-0002/")])
+            [("OSDB-0002", "/procedures/OSDB-0002/")])
         self.assertTrue(row["Vorschrift"].text().startswith("OSDB-0002 "))
         self.assertEqual(row["Status"].find("span", cls="badge").text(),
                          "Entwurf")
@@ -536,7 +536,7 @@ class ProcedureTablesTests(SeededCase):
         cell = row["Syntheseweg"]
         self.assertEqual(
             [(a.text(), a.get("href")) for a in cell.find_all("a")],
-            [("SEQ-0001", "/lab/sequences/SEQ-0001/")])
+            [("SEQ-0001", "/sequences/SEQ-0001/")])
         self.assertTrue(cell.text().startswith("SEQ-0001 "), cell.text())
         self.assertIn("Aspirin", cell.text())
         self.assertEqual(count_of(found), 1)
@@ -593,9 +593,9 @@ class RouteWidgetTests(SeededCase):
         self.assertIsNotNone(tree)
         self.assertEqual(
             [a.get("href") for a in tree.find_all("a")],
-            ["/lab/procedures/OSDB-0002/",
+            ["/procedures/OSDB-0002/",
              substance_url("salicylic-acid"),
-             "/lab/procedures/OSDB-0001/",
+             "/procedures/OSDB-0001/",
              substance_url("methyl-salicylate"),
              substance_url("acetic-anhydride")])
         (top,) = [li for li in tree.children
@@ -603,7 +603,7 @@ class RouteWidgetTests(SeededCase):
         self.assertIn("route-step", top.classes)
         self.assertIn("OSDB-0002", top.text())
         self.assertEqual(link_of(top).get("href"),
-                         "/lab/procedures/OSDB-0002/")
+                         "/procedures/OSDB-0002/")
         self.assertEqual(
             [link_of(li).get("href") for li in top.find_all("li")
              if "route-compound" in li.classes and li.parent.parent is top],
@@ -614,7 +614,7 @@ class RouteWidgetTests(SeededCase):
         self.assertEqual(len(inner), 1)
         self.assertIn("OSDB-0001", inner[0].text())
         self.assertEqual(link_of(inner[0]).get("href"),
-                         "/lab/procedures/OSDB-0001/")
+                         "/procedures/OSDB-0001/")
         self.assertIn(" · 80 % · ", inner[0].text())
 
     def test_it_is_not_a_table(self) -> None:
@@ -644,7 +644,7 @@ class DemoSubstancePageTests(SeededCase):
         found = widget(root, *COMPOUND)
         self.assertEqual(kv(found)["Artikelnr."].text(), "CH-0012")
         self.assertTrue(re.fullmatch(
-            r"/lab/inventory/items/\d+/",
+            r"/inventory/items/\d+/",
             link_of(widget_grid(widget(root, "Gebinde"))[1][0]
                     ["Artikel / Gebinde"]).get("href")))
 
@@ -655,7 +655,7 @@ class DemoSubstancePageTests(SeededCase):
         (image,) = figure.find_all("img")
         self.assertEqual(
             image.get("src"),
-            "/lab/registry/substances/isopentyl-acetate/structure.svg")
+            "/registry/substances/isopentyl-acetate/structure.svg")
         self.assertEqual(image.get("alt"),
                          "Strukturformel von Isopentylacetat")
 

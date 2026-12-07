@@ -23,7 +23,7 @@
 <header class="site-header">
 <div class="site-brand">
 <button type="button" class="sidebar-toggle" aria-expanded="true" data-sidebar-toggle>{% translate "Menu" %}</button>
-<a class="site-title" href="/lab/">{% translate "OrgSynDB" %}</a>
+<a class="site-title" href="/">{% translate "OrgSynDB" %}</a>
 </div>
 <nav aria-label="{% translate "Site" %}">
 <ul>
@@ -36,9 +36,9 @@
 </nav>
 {% if demo_mark %}<p class="lab-demo">{% blocktranslate with day=demo_mark.seeded_on|date:"SHORT_DATE_FORMAT" %}Demo: All records are invented (as of {{ day }}).{% endblocktranslate %}</p>
 {% endif %}<div class="lab-account">
-{% if user.is_authenticated %}<a href="/lab/accounts/password/" title="{% blocktranslate with name=user.display_name %}{{ name }}: change password{% endblocktranslate %}">{{ user.initials }}</a>
-<form method="post" action="/lab/accounts/logout/">{% csrf_token %}<button type="submit">{% translate "Sign out" %}</button></form>
-{% else %}<a href="/lab/accounts/login/?next={{ request.path|urlencode }}">{% translate "Sign in" %}</a>
+{% if user.is_authenticated %}<a href="/accounts/password/" title="{% blocktranslate with name=user.display_name %}{{ name }}: change password{% endblocktranslate %}">{{ user.initials }}</a>
+<form method="post" action="/accounts/logout/">{% csrf_token %}<button type="submit">{% translate "Sign out" %}</button></form>
+{% else %}<a href="/accounts/login/?next={{ request.path|urlencode }}">{% translate "Sign in" %}</a>
 {% endif %}</div>
 </header>
 {% endblock %}<main id="main">
@@ -65,7 +65,7 @@
 </div></template>
 <template id="lab-dialog-notice-session"><div class="lab-dialog-notice lab-dialog-notice--session" role="alert">
 <div class="lab-dialog-notice__text"><strong>{% translate "Session expired" %}</strong><p>{% translate "Your input is kept. Sign in in a new tab, then save again." %}</p></div>
-<p class="lab-dialog-notice__actions"><a class="lab-button lab-dialog-notice__link" href="/lab/accounts/login/?next=/lab/" target="_blank" rel="noopener">{% translate "Sign in in a new tab" %}</a></p>
+<p class="lab-dialog-notice__actions"><a class="lab-button lab-dialog-notice__link" href="/accounts/login/?next=/" target="_blank" rel="noopener">{% translate "Sign in in a new tab" %}</a></p>
 </div></template>
 </body>
 </html>

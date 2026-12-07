@@ -42,6 +42,6 @@ class LimitTests(PlanningCase):
         self.assertGreater(found.runway, 1e6)
         self.assertIsNone(found.latest_start)
         for path in (PLAN, PLAN + "?all=1",
-                     f"/lab/inventory/items/{item.pk}/"):
+                     f"/inventory/items/{item.pk}/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)

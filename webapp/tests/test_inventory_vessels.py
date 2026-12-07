@@ -1277,7 +1277,7 @@ class AdminDeletionTests(InventoryCase):
 
     def delete(self, batch: Batch):
         return self.client.post(
-            f"/lab/admin/inventory/batch/{batch.pk}/delete/",
+            f"/admin/inventory/batch/{batch.pk}/delete/",
             {"post": "yes"})
 
     def test_a_batch_made_by_a_step_is_not_deleted(self) -> None:

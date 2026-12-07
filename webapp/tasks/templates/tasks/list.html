@@ -4,8 +4,8 @@
 {% block main %}
 {% translate "Tasks" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><p id="task-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/tasks/new/" data-dialog>{% translate "New task" %}</a></c-slot>{% endif %}
-{% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/lab/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/tasks/new/" data-dialog>{% translate "New task" %}</a></c-slot>{% endif %}
+{% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="state" :label="state_label">
 {% for value, label in state_filters %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}{% if value == "active" %} data-default{% endif %}>{{ label }}</option>
@@ -42,8 +42,8 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for task, shown, batches in tasks %}<tr id="task-row-{{ task.pk }}" data-state="{{ task.state }}" data-item="{{ task.number }}" hx-get="/lab/tasks/{{ task.number }}/detail/" hx-trigger="item-select"{% if task == detail_task %} aria-current="true"{% endif %}>
-<td><a href="/lab/tasks/{{ task.number }}/">{{ task.number }}</a></td>
+{% for task, shown, batches in tasks %}<tr id="task-row-{{ task.pk }}" data-state="{{ task.state }}" data-item="{{ task.number }}" hx-get="/tasks/{{ task.number }}/detail/" hx-trigger="item-select"{% if task == detail_task %} aria-current="true"{% endif %}>
+<td><a href="/tasks/{{ task.number }}/">{{ task.number }}</a></td>
 <td class="col-strong col-name" title="{{ task.substance.shown_name }}">{% substance task.substance %}</td>
 <td class="col-strong">{% include "tasks/priority.html" %}</td>
 <td>{% person task.assignee %}</td>
@@ -59,9 +59,9 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_task %}{% with task=detail_task shown=detail_shown %}{% translate "Open task page" as open_page %}{% translate "Steps" as steps_title %}{% translate "Note" as note_title %}{% translate "Task details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ task.number }}" aria-labelledby="item-detail-title">
-<c-pane-head title="{{ task.number }} · {{ task.substance.shown_name }}" href="/lab/tasks/{{ task.number }}/" :page_label="open_page">
+<c-pane-head title="{{ task.number }} · {{ task.substance.shown_name }}" href="/tasks/{{ task.number }}/" :page_label="open_page">
 <c-slot name="meta">{% include "tasks/state.html" %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/lab/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a href="/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <div class="widget-grid__col">
@@ -93,7 +93,7 @@
 <tr><th scope="row">{% translate "Started" %}</th> <td>{{ task.started|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Ended" context "date" %}</th> <td>{{ task.ended|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Progress" %}</th> <td>{% with counts=task.step_counts %}{% if counts.1 %}{{ counts.0 }}/{{ counts.1 }}{% else %}–{% endif %}{% endwith %}</td></tr>
-<tr><th scope="row">{% translate "Batch" %}</th> <td>{% for batch in detail_batches %}<a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
+<tr><th scope="row">{% translate "Batch" %}</th> <td>{% for batch in detail_batches %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
 <tr><th scope="row">{% translate "Report" %}</th> <td>{{ task.report|yes_no }}</td></tr>
 <tr><th scope="row">{% translate "QC list" %}</th> <td>{{ task.qc_list|yes_no }}</td></tr>
 </tbody></table>

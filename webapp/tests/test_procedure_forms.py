@@ -45,16 +45,16 @@ class NewProcedureFormTests(ProcedureFormsCase):
         from collection.models import Procedure
         make_procedure("OSDB-0030")
         reaction = ReactionType.objects.get(key="acylation")
-        root = self.get_form("/lab/procedures/new/")
+        root = self.get_form("/procedures/new/")
         rt_val = option_value(root, "reaction_type", reaction.key, reaction.pk)
         with mock.patch("orgsyndb_web.lock.hold") as hold:
-            done = self.client.post("/lab/procedures/new/", {
+            done = self.client.post("/procedures/new/", {
                 "title": "Benzoesäure",
                 "reaction_type": rt_val,
             })
         self.assertTrue(hold.called)
         self.assertRedirects(
-            done, "/lab/procedures/OSDB-0031/",
+            done, "/procedures/OSDB-0031/",
             fetch_redirect_response=False)
         proc = Procedure.objects.get(key="OSDB-0031")
         rev = proc.revisions.get()
@@ -72,7 +72,7 @@ class NewProcedureFormTests(ProcedureFormsCase):
         make_procedure("OSDB-0001", journal_entry=taken)
         make_procedure("OSDB-0002", journal_entry=freed, withdrawn=True)
 
-        root = self.get_form("/lab/procedures/new/")
+        root = self.get_form("/procedures/new/")
         select = root.find("select", name="journal_entry")
         self.assertIsNotNone(select)
         texts = " ".join(o.text() for o in select.find_all("option"))
@@ -83,14 +83,14 @@ class NewProcedureFormTests(ProcedureFormsCase):
     def test_dialog_and_sign_in_guards(self) -> None:
         """Requirement: Procedure forms (open in a dialog for a signed-in
         user)."""
-        dialog_root = self.get_form("/lab/procedures/new/", **HTMX)
+        dialog_root = self.get_form("/procedures/new/", **HTMX)
         self.assertIsNone(dialog_root.find("header", cls="site-header"))
         self.assertIsNotNone(dialog_root.find("form"))
         self.client.logout()
         self.assertEqual(
-            self.client.get("/lab/procedures/new/").status_code, 302)
+            self.client.get("/procedures/new/").status_code, 302)
         self.assertEqual(
-            self.client.get("/lab/procedures/new/", **HTMX).status_code, 204)
+            self.client.get("/procedures/new/", **HTMX).status_code, 204)
 
 
 class DraftFormsTests(ProcedureFormsCase):
@@ -106,7 +106,7 @@ class DraftFormsTests(ProcedureFormsCase):
 
     def test_a_section_and_its_preview(self) -> None:
         """Scenario: A section and its preview."""
-        url = "/lab/procedures/OSDB-0001/revisions/1/sections/summary/"
+        url = "/procedures/OSDB-0001/revisions/1/sections/summary/"
         root = self.get_form(url, **HTMX)
         self.assertIn("Zusammenfassung", root.text())
         textarea = root.find("textarea")
@@ -149,17 +149,17 @@ class DraftFormsTests(ProcedureFormsCase):
         for slug, heading in sections:
             with self.subTest(section=slug):
                 root = self.get_form(
-                    f"/lab/procedures/OSDB-0001/revisions/1/sections/{slug}/",
+                    f"/procedures/OSDB-0001/revisions/1/sections/{slug}/",
                     **HTMX)
                 self.assertIn(heading, root.text())
         self.assertEqual(
             self.client.get(
-                "/lab/procedures/OSDB-0001/revisions/1/sections/nope/")
+                "/procedures/OSDB-0001/revisions/1/sections/nope/")
             .status_code, 404)
 
     def test_details_form_saves_and_validates(self) -> None:
         """Requirement: Procedure forms (`Angaben bearbeiten`)."""
-        url = "/lab/procedures/OSDB-0001/revisions/1/details/"
+        url = "/procedures/OSDB-0001/revisions/1/details/"
         root = self.get_form(url)
         seen = seen_value(root)
         bad = self.client.post(url, {
@@ -183,7 +183,7 @@ class DraftFormsTests(ProcedureFormsCase):
     def test_authors_form_preserves_chosen_order_and_requires_one(
             self) -> None:
         """Requirement: Procedure forms (`Autoren bearbeiten`)."""
-        url = "/lab/procedures/OSDB-0001/revisions/1/authors/"
+        url = "/procedures/OSDB-0001/revisions/1/authors/"
         root = self.get_form(url)
         select = root.find("select")
         self.assertIsNotNone(select)
@@ -210,7 +210,7 @@ class DraftFormsTests(ProcedureFormsCase):
 
     def test_reagent_rows_saved(self) -> None:
         """Scenario: Reagent rows saved."""
-        url = "/lab/procedures/OSDB-0001/revisions/1/reagents/"
+        url = "/procedures/OSDB-0001/revisions/1/reagents/"
         root = self.get_form(url)
         seen = seen_value(root)
 
@@ -262,10 +262,10 @@ class DraftFormsTests(ProcedureFormsCase):
 
         self.assertEqual(
             self.client.get(
-                "/lab/procedures/OSDB-0001/revisions/1/details/").status_code,
+                "/procedures/OSDB-0001/revisions/1/details/").status_code,
             404)
         form_root = self.get_form(
-            "/lab/procedures/OSDB-0001/revisions/2/details/")
+            "/procedures/OSDB-0001/revisions/2/details/")
         seen = seen_value(form_root)
 
         rev2.checked_by = self.tb
@@ -273,7 +273,7 @@ class DraftFormsTests(ProcedureFormsCase):
         rev2.save()
 
         stale = self.client.post(
-            "/lab/procedures/OSDB-0001/revisions/2/details/", {
+            "/procedures/OSDB-0001/revisions/2/details/", {
                 "title": "Zu spät", "scale": "", "working_time": "",
                 "seen": seen,
             })
@@ -289,7 +289,7 @@ class DraftFormsTests(ProcedureFormsCase):
 
     def test_a_stale_edit(self) -> None:
         """Scenario: A stale edit."""
-        url = "/lab/procedures/OSDB-0001/revisions/1/sections/summary/"
+        url = "/procedures/OSDB-0001/revisions/1/sections/summary/"
         root_one = self.get_form(url)
         seen_one = seen_value(root_one)
         field_name = root_one.find("textarea").get("name")
@@ -319,15 +319,15 @@ class DraftFormsTests(ProcedureFormsCase):
     def test_withdrawn_procedure_refuses_every_form(self) -> None:
         """Requirement: Procedure forms (refused, changing nothing, for a
         withdrawn procedure)."""
-        details = "/lab/procedures/OSDB-0001/revisions/1/details/"
+        details = "/procedures/OSDB-0001/revisions/1/details/"
         seen = seen_value(self.get_form(details))
         self.proc.withdrawn = True
         self.proc.save()
         for url, payload in (
                 (details, {"title": "Geändert", "seen": seen}),
-                ("/lab/procedures/OSDB-0001/classification/",
+                ("/procedures/OSDB-0001/classification/",
                  {"reaction_type": "acylation"}),
-                ("/lab/procedures/OSDB-0001/entries/new/",
+                ("/procedures/OSDB-0001/entries/new/",
                  {"signature": "a >> b", "substrates": ["salicylic-acid"]}),
         ):
             with self.subTest(url=url):
@@ -355,7 +355,7 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         project = Project.objects.get(key="first-year-practical")
         j_entry = entry_of("AE-1/2")
 
-        url = "/lab/procedures/OSDB-0002/classification/"
+        url = "/procedures/OSDB-0002/classification/"
         root = self.get_form(url)
         done = self.client.post(url, {
             "reaction_type": option_value(
@@ -375,7 +375,7 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         """Requirement: Procedure forms (a substance both a substrate
         and a product is refused)."""
         proc = make_procedure("OSDB-0009", general=True)
-        url = "/lab/procedures/OSDB-0009/entries/new/"
+        url = "/procedures/OSDB-0009/entries/new/"
         root = self.get_form(url)
         prod_field, yield_field = entry_row_fields(root)
         done = self.client.post(url, {
@@ -410,9 +410,9 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
             sequence = make_sequence("SEQ-0001", target="1-phenylethanol")
             make_step(sequence, entry, position=1)
 
-        root = self.get_form("/lab/procedures/OSDB-0009/")
+        root = self.get_form("/procedures/OSDB-0009/")
         hrefs = [a.get("href") for a in root.find_all("a")]
-        edit_url = f"/lab/procedures/OSDB-0009/entries/{entry.pk}/"
+        edit_url = f"/procedures/OSDB-0009/entries/{entry.pk}/"
         self.assertIn(edit_url + "withdraw/", hrefs)
         self.assertNotIn(edit_url, hrefs)
 
@@ -445,7 +445,7 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         task = make_task(self.kl, substance="1-phenylethanol")
         step = TaskStep.objects.create(task=task, position=1, entry=old)
 
-        base = "/lab/procedures/OSDB-0009/"
+        base = "/procedures/OSDB-0009/"
         withdrawn = self.client.post(f"{base}entries/{old.pk}/withdraw/")
         self.assertEqual(withdrawn.status_code, 302)
         old.refresh_from_db()
@@ -485,7 +485,7 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         seq = make_sequence("SEQ-0001", target="1-phenylethanol")
         make_step(seq, entry1, position=1)
 
-        url = f"/lab/procedures/OSDB-0009/entries/{entry1.pk}/withdraw/"
+        url = f"/procedures/OSDB-0009/entries/{entry1.pk}/withdraw/"
         confirm_page = self.get_form(url, **HTMX)
         self.assertIsNotNone(confirm_page.find("form"))
         done = self.client.post(url, {})
@@ -493,4 +493,4 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         entry1.refresh_from_db()
         self.assertTrue(entry1.withdrawn)
         self.assertIn("Nicht verwendbar", page(
-            self.client.get("/lab/sequences/SEQ-0001/")).text())
+            self.client.get("/sequences/SEQ-0001/")).text())

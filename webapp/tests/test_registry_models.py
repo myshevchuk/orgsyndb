@@ -262,7 +262,7 @@ class NameByLanguageTests(TestCase):
 
     def names(self, language: str) -> list[str]:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
-        header, rows = table(page(self.client.get("/lab/registry/")))
+        header, rows = table(page(self.client.get("/registry/")))
         return sorted(row[header[0]].text() for row in rows)
 
     def setUp(self) -> None:

@@ -24,8 +24,8 @@ from .test_inventory_dialogs import HTMX, current, vary_of
 from .test_live_tasks_registry import LivePageContractMixin
 from .widget_support import widget, widget_grid
 
-PROCEDURES = "/lab/procedures/"
-SEQUENCES = "/lab/sequences/"
+PROCEDURES = "/procedures/"
+SEQUENCES = "/sequences/"
 COLUMNS_DE = ["ID", "Titel", "Ziel", "Stufen", "Status"]
 COLUMNS_EN = ["ID", "Title", "Target", "Steps", "State"]
 SEQ_OOB = ["#sequence-counts:outerMorph", "#item-head:outerMorph",
@@ -106,7 +106,7 @@ class SequenceListTests(SequenceListCase):
         self.assertEqual(header, COLUMNS_DE)
         self.assertEqual(
             [a.get("href") for a in rows[0]["ID"].find_all("a")],
-            ["/lab/sequences/SEQ-0001/"])
+            ["/sequences/SEQ-0001/"])
         self.assertEqual(rows[0]["Titel"].text(), "Zimtsäureweg")
         self.assertEqual(rows[0]["Ziel"].text(), "(E)-Zimtsäure")
         self.assertEqual(
@@ -115,7 +115,7 @@ class SequenceListTests(SequenceListCase):
         self.assertEqual(rows[0]["Stufen"].text(), "1")
         self.assertEqual(rows[1]["Stufen"].text(), "0")
         self.assertNotIn("Neuer Syntheseweg", anon.text())
-        self.assertIsNone(anon.find("a", href="/lab/sequences/new/"))
+        self.assertIsNone(anon.find("a", href="/sequences/new/"))
 
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             self.client.force_login(self.kl)
@@ -129,7 +129,7 @@ class SequenceListTests(SequenceListCase):
                          f"1 usable {MIDDLE_DOT} 1 not usable")
         self.assertEqual(
             [a.text() for a in en_root.find_all(
-                "a", href="/lab/sequences/new/")],
+                "a", href="/sequences/new/")],
             ["New sequence"])
 
     def test_tabs_and_new_sequence_from_list_leads_to_new_page(self) -> None:
@@ -141,20 +141,20 @@ class SequenceListTests(SequenceListCase):
              for label, path, count, _ in band_tabs(root)],
             [("Vorschriften", PROCEDURES, 1),
              ("Synthesewege", SEQUENCES, 1)])
-        link = root.find("a", href="/lab/sequences/new/")
+        link = root.find("a", href="/sequences/new/")
         self.assertIsNotNone(link)
         self.assertEqual(link.text(), "Neuer Syntheseweg")
         self.assertIn("data-dialog", link.attrs)
 
         form_root = page(self.client.get(
-            "/lab/sequences/new/", **current(SEQUENCES)))
+            "/sequences/new/", **current(SEQUENCES)))
         target = option_value(form_root, "target", "cinnamic-acid")
         res = self.client.post(
-            "/lab/sequences/new/",
+            "/sequences/new/",
             {"title": "Neuer Weg", "target": target},
             **current(SEQUENCES))
         self.assertEqual(res.status_code, 204)
-        self.assertEqual(res["HX-Redirect"], "/lab/sequences/SEQ-0002/")
+        self.assertEqual(res["HX-Redirect"], "/sequences/SEQ-0002/")
         self.assertNotIn("HX-Trigger", res.headers)
 
     def test_filters_search_and_unknown_values(self) -> None:
@@ -209,7 +209,7 @@ class SequenceListTests(SequenceListCase):
 
 
 class LiveSequenceListTests(LivePageContractMixin, SequenceListCase):
-    """Live updates and canonical HX-Push-Url on ``/lab/sequences/``."""
+    """Live updates and canonical HX-Push-Url on ``/sequences/``."""
 
     def test_live_sequence_list(self) -> None:
         match = self.usable_sequence("SEQ-0001", target="cinnamic-acid",
@@ -240,7 +240,7 @@ class LiveSequenceListTests(LivePageContractMixin, SequenceListCase):
 
 
 class SequenceDetailsEndpointTests(SequenceListCase):
-    """``/lab/sequences/<ID>/detail/`` and unusable/empty sequence panes."""
+    """``/sequences/<ID>/detail/`` and unusable/empty sequence panes."""
 
     def detail_url(self, key: str) -> str:
         return f"{SEQUENCES}{key}/detail/"
@@ -276,7 +276,7 @@ class SequenceDetailsEndpointTests(SequenceListCase):
     def test_unusable_sequence_details_show_reason_and_no_steps_table(
             self) -> None:
         empty = make_sequence("SEQ-0001", target="cinnamic-acid", title="Leer")
-        seq_page = page(self.client.get("/lab/sequences/SEQ-0001/"))
+        seq_page = page(self.client.get("/sequences/SEQ-0001/"))
         pane = must_pane(self.listing("?selected=SEQ-0001"))
         self.assertIn("Nicht verwendbar", pane.text())
         self.assertIn(str(empty.unusable_reason), pane.text())
@@ -323,7 +323,7 @@ class DemoSequenceListAndDetailsTests(SeededCase):
             title.text(),
             f"SEQ-0002 {Sequence.objects.get(key='SEQ-0002').title}")
         self.assertEqual(title.find("a").get("href"),
-                         "/lab/sequences/SEQ-0002/")
+                         "/sequences/SEQ-0002/")
         self.assertIn(substance_url("1-biphenyl-4-yl-ethanol"),
                       [a.get("href") for a in pane.find_all("a")])
 
@@ -335,23 +335,23 @@ class DemoSequenceListAndDetailsTests(SeededCase):
         self.assertEqual(first["Stufe"].text(), "1")
         self.assertEqual(
             [a.get("href") for a in first["Vorschrift"].find_all("a")],
-            ["/lab/procedures/OSDB-0004/"])
+            ["/procedures/OSDB-0004/"])
         self.assertIn("OSDB-0004", first["Vorschrift"].text())
         self.assertNotIn("Eintrag", first["Vorschrift"].text())
         self.assertEqual(second["Stufe"].text(), "2")
         self.assertEqual(
             [a.get("href") for a in second["Vorschrift"].find_all("a")],
-            ["/lab/procedures/OSDB-0009/"])
+            ["/procedures/OSDB-0009/"])
         self.assertIn("Eintrag 1", second["Vorschrift"].text())
         self.assertIn("1-(Biphenyl-4-yl)ethanol", second["Produkte"].text())
 
         links = texts_of_links(pane)
         self.assertEqual(links["Syntheseweg öffnen"],
-                         "/lab/sequences/SEQ-0002/")
+                         "/sequences/SEQ-0002/")
 
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_pane = must_pane(self.get(f"{SEQUENCES}?selected=SEQ-0002"))
         en_header, _rows = widget_grid(widget(en_pane, "Steps"))
         self.assertEqual(en_header, ["Step", "Procedure", "Products"])
         self.assertEqual(texts_of_links(en_pane)["Open sequence"],
-                         "/lab/sequences/SEQ-0002/")
+                         "/sequences/SEQ-0002/")

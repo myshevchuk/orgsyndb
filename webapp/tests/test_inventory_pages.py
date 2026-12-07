@@ -52,7 +52,7 @@ class ItemHeadTests(PageCase):
                 self.assertIn(expected, text)
         self.assertTrue(has_amount(text, "2,5", "mg"), text)
         hrefs = [a.get("href") for a in root.find_all("a")]
-        self.assertIn("/lab/registry/substances/cinnamic-acid/", hrefs)
+        self.assertIn("/registry/substances/cinnamic-acid/", hrefs)
         self.assertNotIn("/compounds/cinnamic-acid/", hrefs)
 
     def test_the_substance_is_named_by_language(self) -> None:
@@ -79,7 +79,7 @@ class ItemHeadTests(PageCase):
 
     def test_an_unknown_item_answers_404(self) -> None:
         self.assertEqual(
-            self.client.get("/lab/inventory/items/9999/").status_code, 404)
+            self.client.get("/inventory/items/9999/").status_code, 404)
 
     def test_an_item_keeps_a_history(self) -> None:
         item = self.item("CH-0012")
@@ -303,7 +303,7 @@ class VesselPageTests(PageCase):
         self.assertNotIn("aufgebraucht", text)
         hrefs = [a.get("href") for a in root.find_all("a")]
         self.assertIn(batch_url(vessel.batch), hrefs)
-        self.assertIn("/lab/registry/substances/cinnamic-acid/", hrefs)
+        self.assertIn("/registry/substances/cinnamic-acid/", hrefs)
 
     def test_a_flask_shows_its_kind_and_container_in_separate_rows(
             self) -> None:
@@ -323,7 +323,7 @@ class VesselPageTests(PageCase):
         commercial = self.vessel("acetophenone", "mg", "5", source="bought",
                                  supplier="sigma")
         root = self.show(vessel_url(commercial))
-        self.assertIn("/lab/registry/substances/acetophenone/",
+        self.assertIn("/registry/substances/acetophenone/",
                       [a.get("href") for a in root.find_all("a")])
         self.assertIn("Handelschemikalie", root.text())
         self.assertNotRegex(root.text(), r"[A-Z]{2}-\d{4}")
@@ -374,7 +374,7 @@ class VesselPageTests(PageCase):
                  amount=Decimal("0.5"))
         (row,) = [row for kind, row in vessel_ledger(
             self.show(vessel_url(vessel))) if kind == "withdrawal"]
-        self.assertIn(f"/lab/tasks/{plain.number}/",
+        self.assertIn(f"/tasks/{plain.number}/",
                       [a.get("href") for a in row.find_all("a")])
         self.assertIn(plain.number, row.text())
         self.assertIn("Stufe 2", row.text())
@@ -444,7 +444,7 @@ class VesselPageTests(PageCase):
 
     def test_an_unknown_vessel_answers_404(self) -> None:
         self.assertEqual(
-            self.client.get("/lab/inventory/vessels/9999/").status_code,
+            self.client.get("/inventory/vessels/9999/").status_code,
             404)
 
 
@@ -469,8 +469,8 @@ class BatchPageTests(PageCase):
         self.assertRegex(text, rf"{task.number}\W+Stufe 2")
         self.assertTrue(has_amount(text, "2", "g"), text)
         hrefs = [a.get("href") for a in root.find_all("a")]
-        for href in ("/lab/registry/substances/cinnamic-acid/",
-                     "/lab/journal/AE-1/", f"/lab/tasks/{task.number}/"):
+        for href in ("/registry/substances/cinnamic-acid/",
+                     "/journal/AE-1/", f"/tasks/{task.number}/"):
             with self.subTest(href=href):
                 self.assertIn(href, hrefs)
 
@@ -508,7 +508,7 @@ class BatchPageTests(PageCase):
                              flask=True)
         root = self.show(batch_url(batch))
         order = [a.get("href") for a in root.find("main").find_all("a")
-                 if a.get("href", "").startswith("/lab/inventory/vessels/")
+                 if a.get("href", "").startswith("/inventory/vessels/")
                  and a.get("href").rstrip("/").split("/")[-1].isdigit()]
         self.assertEqual(order, [vessel_url(first), vessel_url(second),
                                  vessel_url(used)])
@@ -605,24 +605,24 @@ class BatchPageTests(PageCase):
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         batch = make_batch(self.kl, "CH-0012", number="KL0412",
                            task_step=task.steps.get())
-        self.assertIn(f"/lab/tasks/{task.number}/", [
+        self.assertIn(f"/tasks/{task.number}/", [
             a.get("href") for a in self.show(batch_url(batch)).find_all("a")])
         self.assertIn(batch_url(batch), [
             a.get("href") for a in self.show(
-                f"/lab/tasks/{task.number}/").find_all("a")])
+                f"/tasks/{task.number}/").find_all("a")])
 
     def test_a_batch_without_a_step_links_no_task(self) -> None:
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
-        self.assertNotIn(f"/lab/tasks/{task.number}/", [
+        self.assertNotIn(f"/tasks/{task.number}/", [
             a.get("href") for a in self.show(batch_url(batch)).find_all("a")])
         self.assertNotIn(batch_url(batch), [
             a.get("href") for a in self.show(
-                f"/lab/tasks/{task.number}/").find_all("a")])
+                f"/tasks/{task.number}/").find_all("a")])
 
     def test_an_unknown_batch_answers_404(self) -> None:
         self.assertEqual(
-            self.client.get("/lab/inventory/batches/9999/").status_code,
+            self.client.get("/inventory/batches/9999/").status_code,
             404)
 
 
@@ -694,7 +694,7 @@ class NotePageTests(PageCase):
 
     def test_an_unknown_note_answers_404(self) -> None:
         self.assertEqual(
-            self.client.get("/lab/inventory/deliveries/9999/").status_code,
+            self.client.get("/inventory/deliveries/9999/").status_code,
             404)
 
 
@@ -702,7 +702,7 @@ class OpenDeliveryItemPageTests(PageCase):
     """The item page and open deliveries (end-product-inventory: Item
     page, "An open delivery in the ledger")."""
 
-    NEW_OPEN = "/lab/inventory/deliveries/open/new/"
+    NEW_OPEN = "/inventory/deliveries/open/new/"
 
     def links(self, item) -> dict[str, str]:
         return {a.text(): a.get("href")

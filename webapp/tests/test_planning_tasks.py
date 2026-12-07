@@ -12,7 +12,7 @@ from .inventory_support import TODAY
 from .planning_support import (PLAN, PlanningCase, article_links, count_days,
                                has_date, has_days, metadata, titles)
 
-NEW = "/lab/tasks/new/"
+NEW = "/tasks/new/"
 HELP_DE = "Gilt, solange keine Prognose die Priorität berechnet."
 HELP_EN = "Applies while no forecast computes the priority."
 NO_FORECAST_DE = "Kein Verbrauch, keine Prognose."
@@ -28,7 +28,7 @@ class TasksCase(PlanningCase):
         self.planned_item("NV-1", quantity=10)
 
     def listing(self, query: str = ""):
-        return self.get("/lab/tasks/" + query)
+        return self.get("/tasks/" + query)
 
     def rows(self, query: str = ""):
         header, rows = table(self.listing(query))
@@ -154,7 +154,7 @@ class ListOrderTests(PlanningCase):
             self.planned_item(f"NV-{quantity}", quantity=quantity)
 
     def shown(self, query: str = "") -> list[str]:
-        return numbers(self.get("/lab/tasks/" + query))
+        return numbers(self.get("/tasks/" + query))
 
     def test_the_smaller_slack_comes_first(self) -> None:
         """NV-10 has a slack of 11.65 days, NV-5 one of -24.3."""

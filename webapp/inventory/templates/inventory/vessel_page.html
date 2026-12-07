@@ -3,15 +3,15 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="vessel-refresh" class="record-refresh" data-refresh>
-{% translate "Vessels" as back %}{% with empty_query=vessel.amount|yesno:',empty=1' %}<c-record-band back_url="/lab/inventory/vessels/" :back_text="back" :back_key="vessel.pk" :back_query="empty_query" :heading="vessel">
+{% translate "Vessels" as back %}{% with empty_query=vessel.amount|yesno:',empty=1' %}<c-record-band back_url="/inventory/vessels/" :back_text="back" :back_key="vessel.pk" :back_query="empty_query" :heading="vessel">
 <c-slot name="badges">{% if not vessel.amount %}<span class="badge badge--reversed">{% translate "used up" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-{% if vessel.amount %}<a class="lab-button lab-button--primary" href="/lab/inventory/vessels/{{ vessel.pk }}/withdraw/" data-dialog>{% translate "Withdraw" %}</a>
-<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/transfer/" data-dialog>{% translate "Transfer" %}</a>
+{% if vessel.amount %}<a class="lab-button lab-button--primary" href="/inventory/vessels/{{ vessel.pk }}/withdraw/" data-dialog>{% translate "Withdraw" %}</a>
+<a class="lab-button" href="/inventory/vessels/{{ vessel.pk }}/transfer/" data-dialog>{% translate "Transfer" %}</a>
 {% if vessel.batch.task_step_id and vessel.can_dispose %}<a class="lab-button" href="{% url 'vessel_dispose' vessel.pk %}" data-dialog>{% translate "Dispose" %}</a>
 {% endif %}
-{% endif %}<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/correct/" data-dialog>{% translate "Correct" %}</a>
-<a class="lab-button" href="/lab/inventory/vessels/{{ vessel.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% endif %}<a class="lab-button" href="/inventory/vessels/{{ vessel.pk }}/correct/" data-dialog>{% translate "Correct" %}</a>
+<a class="lab-button" href="/inventory/vessels/{{ vessel.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>
 {% endif %}</c-record-band>{% endwith %}
 <div class="record-body">
@@ -31,8 +31,8 @@
 <td class="number" data-sort="{{ movement.amount|base_sort }}">{{ movement.amount|in_vessel_unit:vessel }}</td>
 <td class="number" data-sort="{{ movement.amount_after|base_sort }}">{{ movement.amount_after|in_vessel_unit:vessel }}</td>
 <td class="nowrap">{% person movement.user %}</td>
-<td{% if item %} class="nowrap"{% endif %}>{% if item %}<a href="/lab/inventory/items/{{ item.pk }}/">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}</a>{% elif movement.task_step %}<a href="/lab/tasks/{{ movement.task_step.task.number }}/">{{ movement.task_step.task.number }}</a> · {{ movement.task_step.label }}{% elif row.other %}<a href="/lab/inventory/vessels/{{ row.other.pk }}/">{{ row.other }}</a>{% elif movement.reverses %}{{ movement.reverses.get_kind_display }} {{ movement.reverses.date }}{% endif %}{% if row.reversible and user.is_authenticated %}
-<form method="post" action="/lab/inventory/vessels/movements/{{ movement.pk }}/reverse/">{% csrf_token %}<button type="submit">{% translate "Reverse" %}</button></form>{% endif %}</td>
+<td{% if item %} class="nowrap"{% endif %}>{% if item %}<a href="/inventory/items/{{ item.pk }}/">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}</a>{% elif movement.task_step %}<a href="/tasks/{{ movement.task_step.task.number }}/">{{ movement.task_step.task.number }}</a> · {{ movement.task_step.label }}{% elif row.other %}<a href="/inventory/vessels/{{ row.other.pk }}/">{{ row.other }}</a>{% elif movement.reverses %}{{ movement.reverses.get_kind_display }} {{ movement.reverses.date }}{% endif %}{% if row.reversible and user.is_authenticated %}
+<form method="post" action="/inventory/vessels/movements/{{ movement.pk }}/reverse/">{% csrf_token %}<button type="submit">{% translate "Reverse" %}</button></form>{% endif %}</td>
 <td>{{ movement.note }}</td>
 </tr>{% endwith %}
 {% endfor %}</tbody>
@@ -44,7 +44,7 @@
 <aside class="record-aside">
 {% translate "Vessel data" as vessel_data_title %}<c-widget :title="vessel_data_title" note="#{{ vessel.pk }}" note_class="compound-key" flush>
 <table class="aux-table kv-table"><tbody>
-<tr><th scope="row">{% translate "Batch" %}</th><td><a href="/lab/inventory/batches/{{ vessel.batch.pk }}/">{{ vessel.batch }}</a></td></tr>
+<tr><th scope="row">{% translate "Batch" %}</th><td><a href="/inventory/batches/{{ vessel.batch.pk }}/">{{ vessel.batch }}</a></td></tr>
 <tr><th scope="row">{% translate "Substance" %}</th><td>{% substance vessel.substance %}</td></tr>
 {% if vessel.article_number %}<tr><th scope="row">{% translate "Article no." %}</th><td><strong>{{ vessel.article_number }}</strong></td></tr>
 {% endif %}<tr><th scope="row">{% translate "Kind" %}</th><td>{{ vessel.kind_label }}</td></tr>

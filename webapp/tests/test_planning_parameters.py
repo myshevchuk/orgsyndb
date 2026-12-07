@@ -9,7 +9,7 @@ from planning.models import Parameters
 from . import make_user, page
 from .planning_support import DEFAULTS
 
-ADMIN = "/lab/admin/planning/parameters/"
+ADMIN = "/admin/planning/parameters/"
 
 
 def errors(**over) -> dict[str, list[str]]:
@@ -121,7 +121,7 @@ class AdminTests(TestCase):
         self.client.logout()
         done = self.client.get(ADMIN)
         self.assertEqual(done.status_code, 302)
-        self.assertTrue(done["Location"].startswith("/lab/admin/login/"))
+        self.assertTrue(done["Location"].startswith("/admin/login/"))
 
     def test_the_form_offers_every_parameter(self) -> None:
         record = Parameters.objects.create(**DEFAULTS)

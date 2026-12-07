@@ -29,7 +29,7 @@ from .test_inventory_dialogs import HTMX
 from .widget_support import history_entries, kv
 
 VOCABULARY = "article-categories"
-ADMIN_CATEGORIES = "/lab/admin/inventory/articlecategory/"
+ADMIN_CATEGORIES = "/admin/inventory/articlecategory/"
 
 
 def _category_model() -> type[Any]:
@@ -174,7 +174,7 @@ class LockTests(TransactionTestCase):
 
 
 class RegistryPageAndFormTests(FormCase):
-    """Tests of ``/lab/registry/article-categories/``, its term forms and
+    """Tests of ``/registry/article-categories/``, its term forms and
     its menu entry (task 1.2)."""
 
     def test_the_article_categories_page(self) -> None:
@@ -290,7 +290,7 @@ class RegistryPageAndFormTests(FormCase):
             entries = [href for href, _ in groups[group_name]]
             self.assertIn(term_url(VOCABULARY), entries)
             self.assertGreater(entries.index(term_url(VOCABULARY)),
-                               entries.index("/lab/registry/reaction-types/"))
+                               entries.index("/registry/reaction-types/"))
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertEqual(
@@ -403,7 +403,7 @@ class ArticleFormCategoryTests(FormCase):
         make_category("esters", "Esters", label_de="Ester")
         small = self.item("CH-0012", size="50", unit="umol", category=acids)
         self.item("CH-0012", size="100", unit="umol")
-        url = "/lab/inventory/articles/cinnamic-acid/edit/"
+        url = "/inventory/articles/cinnamic-acid/edit/"
 
         root = page(self.client.get(url))
         select = root.find("select", name="category")
@@ -418,7 +418,7 @@ class ArticleFormCategoryTests(FormCase):
         self.assertEqual(fresh(small).article.category, acids)
 
         done = self.client.post(url, {"category": "esters"})
-        self.assertRedirects(done, "/lab/inventory/articles/cinnamic-acid/",
+        self.assertRedirects(done, "/inventory/articles/cinnamic-acid/",
                              fetch_redirect_response=False)
         history = fresh(small).article.history.first()
         self.assertEqual(history.history_user, self.kl)
@@ -432,7 +432,7 @@ class ArticleFormCategoryTests(FormCase):
         self.assertEqual([r["Kategorie"].text() for r in rows], ["", ""])
         self.assertIsNone(fresh(small).article.category)
         self.assertEqual(kv(page(self.client.get(
-            "/lab/inventory/articles/cinnamic-acid/")))["Kategorie"].text(),
+            "/inventory/articles/cinnamic-acid/")))["Kategorie"].text(),
             "–")
 
 
@@ -453,7 +453,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
         self.assertEqual(
             {r["Artikelnr."].text(): r["Kategorie"].text() for r in item_rows},
             {"CH-0012": "Ester", "CH-0010": "Säuren"})
-        cinnamic = "/lab/inventory/articles/cinnamic-acid/"
+        cinnamic = "/inventory/articles/cinnamic-acid/"
         self.assertEqual(
             kv(page(self.client.get(cinnamic)))["Kategorie"].text(),
             "Ester")
@@ -473,7 +473,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
             {"CH-0012": "Esters", "CH-0010": "Acids"})
         self.assertEqual(
             kv(page(self.client.get(
-                "/lab/inventory/articles/cinnamic-acid/")))["Category"].text(),
+                "/inventory/articles/cinnamic-acid/")))["Category"].text(),
             "Esters")
 
     def test_item_list_sort_and_search_by_shown_label(self) -> None:
@@ -566,7 +566,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
         esters.save()
 
         first = history_entries(page(self.client.get(
-            "/lab/inventory/articles/cinnamic-acid/")))
+            "/inventory/articles/cinnamic-acid/")))
         self.assertIn("Kategorie", first[0].changes[0])
         self.assertIn("Ester (alt)", first[0].changes[0])
         self.assertIn("Säuren", first[0].changes[0])
@@ -575,7 +575,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_first = history_entries(page(self.client.get(
-            "/lab/inventory/articles/cinnamic-acid/")))
+            "/inventory/articles/cinnamic-acid/")))
         self.assertIn("Esters", en_first[0].changes[0])
         self.assertIn("Acids", en_first[0].changes[0])
         self.assertLess(en_first[0].changes[0].index("Esters"),
@@ -584,7 +584,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
         esters.delete()
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         second = history_entries(page(self.client.get(
-            "/lab/inventory/articles/cinnamic-acid/")))
+            "/inventory/articles/cinnamic-acid/")))
         self.assertIn("–", second[0].changes[0])
         self.assertIn("Säuren", second[0].changes[0])
         self.assertLess(second[0].changes[0].index("–"),

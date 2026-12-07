@@ -710,7 +710,7 @@ class ConsistencyTests(FormCase):
         task = make_task(self.kl, substance="Probe", steps=2)
         self.client.force_login(staff)
         html = self.client.get(
-            f"/lab/admin/tasks/task/{task.pk}/change/").content.decode()
+            f"/admin/tasks/task/{task.pk}/change/").content.decode()
         self.assertNotIn('name="sequence"', html)
         self.assertNotIn('name="steps-0-done_on"', html)
         self.assertNotIn('name="steps-0-position"', html)

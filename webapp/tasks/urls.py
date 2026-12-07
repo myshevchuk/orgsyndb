@@ -1,4 +1,4 @@
-"""The task tracker's URLs, below /lab/tasks/."""
+"""The task tracker's URLs, below /tasks/."""
 
 from django.urls import path
 

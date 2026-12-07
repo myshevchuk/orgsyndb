@@ -37,7 +37,7 @@ class ArticleTests(PlanningCase):
         second = make_task(self.kl, substance="new-compound-7")
         for task, wanted in ((first, ["CH-0012"]), (second, ["NV-0007"])):
             with self.subTest(task=task.substance.key):
-                response = self.client.get(f"/lab/tasks/{task.number}/")
+                response = self.client.get(f"/tasks/{task.number}/")
                 links = article_links(page(response))
                 self.assertEqual([a.text() for a in links], wanted)
 
@@ -51,12 +51,12 @@ class ArticleTests(PlanningCase):
         root = self.get(PLAN + "?all=1")
         row = rows_by_article(root)["CH-0012"]
         listed = [a.get("href") for a in row["Aufgaben"].find_all("a")]
-        self.assertEqual(listed, [f"/lab/tasks/{task.number}/"])
+        self.assertEqual(listed, [f"/tasks/{task.number}/"])
 
     def test_another_substance_matches_nothing(self) -> None:
         self.item("NV-7", size="1", unit="mg", quantity=3)
         task = make_task(self.kl, substance="Aspirin")
-        response = self.client.get(f"/lab/tasks/{task.number}/")
+        response = self.client.get(f"/tasks/{task.number}/")
         self.assertEqual(article_links(page(response)), [])
 
     def test_text_equal_to_an_article_number_matches_nothing(self) -> None:
@@ -66,7 +66,7 @@ class ArticleTests(PlanningCase):
         self.item("NV-7", size="1", unit="mg", quantity=3)
         task = make_task(self.kl, substance=substance_for(
             "namesake", "NV-7"))
-        response = self.client.get(f"/lab/tasks/{task.number}/")
+        response = self.client.get(f"/tasks/{task.number}/")
         self.assertEqual(article_links(page(response)), [])
 
     def test_a_position_without_an_article_number(self) -> None:
@@ -79,7 +79,7 @@ class ArticleTests(PlanningCase):
                          page(self.client.get(PLAN + "?all=1"))
                          .find("main").text())
         self.assertFalse(plan.task_priority(task, TODAY).computed)
-        response = self.client.get(f"/lab/tasks/{task.number}/")
+        response = self.client.get(f"/tasks/{task.number}/")
         self.assertEqual(article_links(page(response)), [])
         self.assertIn("niedrig", page(response).text())
 

@@ -129,7 +129,7 @@ def article_new(request: HttpRequest) -> HttpResponse:
     subdialog_url = None
     if not is_subdialog(request):
         next_path = quote(request.get_full_path(), safe="")
-        subdialog_url = f"/lab/registry/substances/new/?next={next_path}"
+        subdialog_url = f"/registry/substances/new/?next={next_path}"
     form = ArticleForm(
         request.POST if request.method == "POST" else None,
         auto_id=dialog_auto_id(request), subdialog_url=subdialog_url)

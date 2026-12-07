@@ -18,8 +18,8 @@ from . import (add_steps, berlin, edit_data, load_demo_registry,
 from .collection_support import seed_base_collection
 from .inventory_support import Refusals
 
-NEW = "/lab/tasks/new/"
-NEW_BATCH = "/lab/inventory/batches/new/"
+NEW = "/tasks/new/"
+NEW_BATCH = "/inventory/batches/new/"
 NOW = berlin(2026, 11, 4, 8)
 TODAY_ISO = "2026-11-04"
 

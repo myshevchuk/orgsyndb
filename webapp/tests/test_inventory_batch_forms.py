@@ -673,11 +673,11 @@ class BatchEditFormTests(BatchFormCase):
 
     def test_an_unknown_batch_answers_404(self) -> None:
         self.assertEqual(self.client.get(
-            "/lab/inventory/batches/999999/edit/").status_code, 404)
+            "/inventory/batches/999999/edit/").status_code, 404)
 
 
 class NewVesselFormTests(BatchFormCase):
-    """Requirement: Inventory forms (`/lab/inventory/batches/<id>/vessels/
+    """Requirement: Inventory forms (`/inventory/batches/<id>/vessels/
     new/`)."""
 
     def setUp(self) -> None:
@@ -744,11 +744,11 @@ class NewVesselFormTests(BatchFormCase):
 
     def test_an_unknown_batch_answers_404(self) -> None:
         self.assertEqual(self.client.get(
-            "/lab/inventory/batches/999999/vessels/new/").status_code, 404)
+            "/inventory/batches/999999/vessels/new/").status_code, 404)
 
     def test_the_item_of_the_substance_sees_the_vessel(self) -> None:
         item = make_item(self.kl, "CH-0012")
         self.client.post(self.url, self.data(amount="50", unit="mg"))
         text = page(self.client.get(
-            f"/lab/inventory/items/{item.pk}/")).text()
+            f"/inventory/items/{item.pk}/")).text()
         self.assertIn("KL0412", text)

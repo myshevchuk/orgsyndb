@@ -17,7 +17,8 @@ from . import (HTMX, REPO, SHELL_SCRIPT, STIMULUS, Element, make_item,
 from . import navigation_support as ns
 
 STYLESHEETS = ["tokens.css", "base.css", "screen.css", "print.css"]
-REMOVED_LINKS = ("/procedures/", "/sequences/", "/help/", "/lab/collection/")
+REMOVED_LINKS = ("/help/", "/collection/")
+OLD_PREFIX = "/lab/"
 REMOVED_HTMX_SETTINGS = {
     "allowEval", "historyCacheSize", "refreshOnHistoryMiss",
     "includeIndicatorStyles",
@@ -40,7 +41,7 @@ class ShellTests(TestCase):
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
         cls.task = make_task(cls.kl, substance="CH-0012")
 
-    def shell(self, signed_in: bool, path: str = "/lab/tasks/"):
+    def shell(self, signed_in: bool, path: str = "/tasks/"):
         if signed_in:
             self.client.force_login(self.kl)
         response = self.client.get(path)
@@ -62,9 +63,9 @@ class ShellTests(TestCase):
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
                     [e.get("href") for e in links],
-                    [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/tom-select/tom-select.css",
-                       "/lab/static/lab.css"])
+                    [f"/static/site/{n}" for n in STYLESHEETS]
+                    + ["/static/tom-select/tom-select.css",
+                       "/static/lab.css"])
                 media = {e.get("href").rsplit("/", 1)[1]: e.get("media")
                          for e in links}
                 self.assertEqual(media["screen.css"], "screen")
@@ -84,11 +85,13 @@ class ShellTests(TestCase):
                 title = header.find("a", cls="site-title")
                 self.assertIsNotNone(title)
                 self.assertEqual((title.get("href"), title.text()),
-                                 ("/lab/", "OrgSynDB"))
+                                 ("/", "OrgSynDB"))
                 self.assertEqual(header.find_all("form", cls="site-search"),
                                  [])
                 hrefs = {a.get("href") for a in links}
                 self.assertEqual(hrefs & set(REMOVED_LINKS), set())
+                self.assertFalse(
+                    [h for h in hrefs if h and h.startswith(OLD_PREFIX)])
 
     def test_one_navigation_across_linked_pages(self) -> None:
         """Scenario: One navigation (defined in orgsyndb_web, on every
@@ -103,10 +106,12 @@ class ShellTests(TestCase):
                 self.assertEqual(ns.shown(root), ns.expected("de"))
                 all_hrefs = {a.get("href") for a in root.find_all("a")}
                 self.assertEqual(all_hrefs & set(REMOVED_LINKS), set())
+                self.assertFalse([h for h in all_hrefs
+                                  if h and h.startswith(OLD_PREFIX)])
                 self.assertEqual(ns.marks(response),
                                  ns.expected_marks(path))
         self.assertTrue(hasattr(context_processors, "navigation"))
-        defined = context_processors.navigation("/lab/", "de")
+        defined = context_processors.navigation("/", "de")
         self.assertEqual(len(defined), 3)
 
     def test_the_menu_groups_the_lab_by_workflow(self) -> None:
@@ -127,42 +132,42 @@ class ShellTests(TestCase):
         planning, registry = ns.PLANNING_LINK, ns.SUBSTANCES_LINK
         procedures = ns.PROCEDURES_LINK
         routes = {
-            "/lab/": {"/lab/": "page"},
-            "/lab/planning/": {planning: "page"},
-            "/lab/tasks/": {planning: "true"},
+            "/": {"/": "page"},
+            "/planning/": {planning: "page"},
+            "/tasks/": {planning: "true"},
             task_url(self.task): {planning: "true"},
             task_url(self.task, "edit"): {planning: "true"},
-            "/lab/tasks/new/": {planning: "true"},
+            "/tasks/new/": {planning: "true"},
             procedures: {procedures: "page"},
-            "/lab/procedures/new/": {procedures: "true"},
-            "/lab/sequences/new/": {procedures: "true"},
-            "/lab/registry/": {registry: "page"},
-            "/lab/registry/groups/": {"/lab/registry/groups/": "page"},
-            "/lab/journal/": {"/lab/journal/": "page"},
-            "/lab/journal/new/": {"/lab/journal/": "true"}}
+            "/procedures/new/": {procedures: "true"},
+            "/sequences/new/": {procedures: "true"},
+            "/registry/": {registry: "page"},
+            "/registry/groups/": {"/registry/groups/": "page"},
+            "/journal/": {"/journal/": "page"},
+            "/journal/new/": {"/journal/": "true"}}
         self.client.force_login(self.kl)
         for path, expected in routes.items():
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(ns.marks(response), expected)
-        with self.subTest(path="/lab/procedures/OSDB-0001/"):
+        with self.subTest(path="/procedures/OSDB-0001/"):
             from vocabulary.models import ReactionType
             ReactionType.objects.get_or_create(
                 key="acylation", defaults={"label": "Acylation"})
             make_procedure("OSDB-0001")
-            response = self.client.get("/lab/procedures/OSDB-0001/")
+            response = self.client.get("/procedures/OSDB-0001/")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(ns.marks(response), {procedures: "true"})
-        with self.subTest(path="/lab/sequences/SEQ-0001/"):
+        with self.subTest(path="/sequences/SEQ-0001/"):
             make_sequence("SEQ-0001", target="cinnamic-acid")
-            response = self.client.get("/lab/sequences/SEQ-0001/")
+            response = self.client.get("/sequences/SEQ-0001/")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(ns.marks(response), {procedures: "true"})
 
     def test_an_account_page_marks_nothing(self) -> None:
         self.client.force_login(self.kl)
-        response = self.client.get("/lab/accounts/password/")
+        response = self.client.get("/accounts/password/")
         self.assertEqual(ns.marks(response), {})
 
     def test_signed_in_state(self) -> None:
@@ -170,7 +175,7 @@ class ShellTests(TestCase):
         header, _ = self.nav_links(self.shell(True))
         self.assertIn("KL", header.text())
         forms = [f for f in header.find_all("form")
-                 if f.get("action") == "/lab/accounts/logout/"]
+                 if f.get("action") == "/accounts/logout/"]
         self.assertEqual(len(forms), 1)
         self.assertEqual(forms[0].get("method", "").lower(), "post")
         self.assertIsNotNone(forms[0].find("button"))
@@ -182,28 +187,28 @@ class ShellTests(TestCase):
         links = [a for a in header.find_all("a") if a.text() == "Anmelden"]
         self.assertEqual(len(links), 1)
         self.assertTrue(links[0].get("href").startswith(
-            "/lab/accounts/login/"))
+            "/accounts/login/"))
         self.assertFalse([f for f in header.find_all("form")
-                          if f.get("action") == "/lab/accounts/logout/"])
+                          if f.get("action") == "/accounts/logout/"])
 
     def test_scripts_from_the_applications_files(self) -> None:
         """Scenario: Scripts from the application's files (web-app:
         Scripts)."""
-        menu = [e["url"] for e in ns.links() if e["url"].startswith("/lab/")]
+        menu = [e["url"] for e in ns.links()]
         self.client.force_login(self.kl)
         for path in [*menu, task_url(self.task), task_url(self.task, "edit")]:
             with self.subTest(path=path):
                 self.assert_scripts(self.client.get(path))
         self.client.logout()
-        with self.subTest(path="/lab/accounts/login/", signed_in=False):
-            self.assert_scripts(self.client.get("/lab/accounts/login/"))
+        with self.subTest(path="/accounts/login/", signed_in=False):
+            self.assert_scripts(self.client.get("/accounts/login/"))
 
     def assert_scripts(self, response) -> None:
         self.assertEqual(response.status_code, 200)
         root = page(response)
         for script in root.find_all("script"):
             self.assertNotIn("/idiomorph/", script.get("src") or "")
-            self.assertTrue(script.get("src", "").startswith("/lab/static/"),
+            self.assertTrue(script.get("src", "").startswith("/static/"),
                             script.get("src"))
             self.assertEqual(script.text(), "")
         for element in root.walk():
@@ -268,15 +273,15 @@ class ShellTests(TestCase):
                 self.assertNotIn("hx-ext", body.attrs)
 
     def test_every_page_carries_the_shell(self) -> None:
-        paths = [task_url(self.task), "/lab/tasks/new/",
-                 task_url(self.task, "edit"), "/lab/accounts/password/"]
+        paths = [task_url(self.task), "/tasks/new/",
+                 task_url(self.task, "edit"), "/accounts/password/"]
         self.client.force_login(self.kl)
         for path in paths:
             with self.subTest(path=path):
                 self.assert_shell(self.client.get(path))
         self.client.logout()
-        with self.subTest(path="/lab/accounts/login/"):
-            self.assert_shell(self.client.get("/lab/accounts/login/"))
+        with self.subTest(path="/accounts/login/"):
+            self.assert_shell(self.client.get("/accounts/login/"))
 
     def assert_skip_link(self, root: Element) -> None:
         """Every page outside the admin holds a skip link to ``#main``
@@ -300,7 +305,7 @@ class ShellTests(TestCase):
         self.assertNotIn("hx-ext", body.attrs)
         hrefs = [e.get("href") for e in root.find_all("link")
                  if e.get("rel") == "stylesheet"]
-        self.assertEqual(hrefs[-1], "/lab/static/lab.css")
+        self.assertEqual(hrefs[-1], "/static/lab.css")
         self.assertEqual(len(hrefs), 6)
 
 
@@ -321,19 +326,19 @@ class InventoryShellTests(TestCase):
         return ns.marks(response)
 
     def paths(self) -> list[str]:
-        return ["/lab/inventory/batches/",
-                "/lab/inventory/vessels/",
-                "/lab/inventory/deliveries/",
-                f"/lab/inventory/items/{self.item.pk}/",
-                f"/lab/inventory/batches/{self.vessel.batch_id}/",
-                f"/lab/inventory/vessels/{self.vessel.pk}/",
-                f"/lab/inventory/vessels/{self.vessel.pk}/transfer/",
-                f"/lab/inventory/batches/{self.vessel.batch_id}/vessels/new/",
-                "/lab/inventory/end-products/new/",
-                "/lab/inventory/deliveries/new/",
-                "/lab/inventory/batches/new/",
-                f"/lab/inventory/items/{self.item.pk}/fill/",
-                f"/lab/inventory/items/{self.item.pk}/edit/"]
+        return ["/inventory/batches/",
+                "/inventory/vessels/",
+                "/inventory/deliveries/",
+                f"/inventory/items/{self.item.pk}/",
+                f"/inventory/batches/{self.vessel.batch_id}/",
+                f"/inventory/vessels/{self.vessel.pk}/",
+                f"/inventory/vessels/{self.vessel.pk}/transfer/",
+                f"/inventory/batches/{self.vessel.batch_id}/vessels/new/",
+                "/inventory/end-products/new/",
+                "/inventory/deliveries/new/",
+                "/inventory/batches/new/",
+                f"/inventory/items/{self.item.pk}/fill/",
+                f"/inventory/items/{self.item.pk}/edit/"]
 
     def routes(self) -> dict[str, dict[str, str]]:
         """The marks of each page under the inventory, by address."""
@@ -341,22 +346,22 @@ class InventoryShellTests(TestCase):
         batch, vessel = self.vessel.batch_id, self.vessel.pk
         return {
             end: {end: "page"},
-            "/lab/inventory/end-products/bulk/": {end: "true"},
-            "/lab/inventory/deliveries/": {end: "true"},
-            f"/lab/inventory/items/{self.item.pk}/": {end: "true"},
-            "/lab/inventory/end-products/new/": {end: "true"},
-            "/lab/inventory/deliveries/new/": {end: "true"},
-            f"/lab/inventory/items/{self.item.pk}/fill/": {end: "true"},
-            f"/lab/inventory/items/{self.item.pk}/edit/": {end: "true"},
+            "/inventory/end-products/bulk/": {end: "true"},
+            "/inventory/deliveries/": {end: "true"},
+            f"/inventory/items/{self.item.pk}/": {end: "true"},
+            "/inventory/end-products/new/": {end: "true"},
+            "/inventory/deliveries/new/": {end: "true"},
+            f"/inventory/items/{self.item.pk}/fill/": {end: "true"},
+            f"/inventory/items/{self.item.pk}/edit/": {end: "true"},
             lab: {lab: "page"},
-            "/lab/inventory/chemicals/": {lab: "true"},
-            "/lab/inventory/batches/": {lab: "true"},
-            "/lab/inventory/vessels/": {lab: "true"},
-            f"/lab/inventory/batches/{batch}/": {lab: "true"},
-            f"/lab/inventory/vessels/{vessel}/": {lab: "true"},
-            f"/lab/inventory/vessels/{vessel}/transfer/": {lab: "true"},
-            f"/lab/inventory/batches/{batch}/vessels/new/": {lab: "true"},
-            "/lab/inventory/batches/new/": {lab: "true"}}
+            "/inventory/chemicals/": {lab: "true"},
+            "/inventory/batches/": {lab: "true"},
+            "/inventory/vessels/": {lab: "true"},
+            f"/inventory/batches/{batch}/": {lab: "true"},
+            f"/inventory/vessels/{vessel}/": {lab: "true"},
+            f"/inventory/vessels/{vessel}/transfer/": {lab: "true"},
+            f"/inventory/batches/{batch}/vessels/new/": {lab: "true"},
+            "/inventory/batches/new/": {lab: "true"}}
 
     def test_every_page_under_the_inventory_marks_its_section(self) -> None:
         """Requirement: Navigation (the end products' pages lie in
@@ -368,14 +373,14 @@ class InventoryShellTests(TestCase):
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_english_texts(self) -> None:
-        response = self.client.get("/lab/inventory/end-products/")
+        response = self.client.get("/inventory/end-products/")
         shown = ns.shown(page(response))
         self.assertEqual(shown, ns.expected("en"))
         self.assertEqual(shown[:2], ns.LAB_MENU["en"])
 
     def test_the_inventory_pages_carry_the_shell(self) -> None:
         self.client.force_login(self.kl)
-        for path in ["/lab/inventory/end-products/", *self.paths()]:
+        for path in ["/inventory/end-products/", *self.paths()]:
             with self.subTest(path=path):
                 response = self.client.get(path)
                 root = page(response)
@@ -386,15 +391,15 @@ class InventoryShellTests(TestCase):
                 hrefs = [e.get("href") for e in root.find_all("link")
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
-                    hrefs, [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/tom-select/tom-select.css",
-                       "/lab/static/lab.css"])
+                    hrefs, [f"/static/site/{n}" for n in STYLESHEETS]
+                    + ["/static/tom-select/tom-select.css",
+                       "/static/lab.css"])
 
     def test_scripts_on_every_page(self) -> None:
         """Scenario: Scripts on every page."""
-        for path in ("/lab/inventory/end-products/",
-                     f"/lab/inventory/items/{self.item.pk}/",
-                     "/lab/planning/"):
+        for path in ("/inventory/end-products/",
+                     f"/inventory/items/{self.item.pk}/",
+                     "/planning/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
@@ -406,7 +411,7 @@ class InventoryShellTests(TestCase):
     def test_the_message_shows_above_the_content(self) -> None:
         self.client.force_login(self.kl)
         done = self.client.post(
-            "/lab/inventory/items/%d/edit/" % self.item.pk,
+            "/inventory/items/%d/edit/" % self.item.pk,
             {"note": "Neu", "status": "active"},
             follow=True)
         root = page(done)
@@ -420,7 +425,7 @@ class PlanningShellTests(TestCase):
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
 
     def test_the_planning_list_marks_its_section(self) -> None:
-        for path in ("/lab/planning/", "/lab/planning/?all=1"):
+        for path in ("/planning/", "/planning/?all=1"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
@@ -432,7 +437,7 @@ class PlanningShellTests(TestCase):
             if signed_in:
                 self.client.force_login(self.kl)
             with self.subTest(signed_in=signed_in):
-                response = self.client.get("/lab/planning/")
+                response = self.client.get("/planning/")
                 root = page(response)
                 ShellTests.assert_skip_link(self, root)
                 shell_scripts(root)
@@ -441,9 +446,9 @@ class PlanningShellTests(TestCase):
                 hrefs = [e.get("href") for e in root.find_all("link")
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
-                    hrefs, [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/tom-select/tom-select.css",
-                       "/lab/static/lab.css"])
+                    hrefs, [f"/static/site/{n}" for n in STYLESHEETS]
+                    + ["/static/tom-select/tom-select.css",
+                       "/static/lab.css"])
 
 
 class RegistryShellTests(TestCase):
@@ -458,33 +463,33 @@ class RegistryShellTests(TestCase):
         """The marks of the registry page at PATH: the list marks
         `Substanzen`, a substance's pages lie in it, and each vocabulary
         has a link of its own."""
-        if path == "/lab/registry/":
+        if path == "/registry/":
             return {ns.SUBSTANCES_LINK: "page"}
-        if path.startswith("/lab/registry/substances/"):
+        if path.startswith("/registry/substances/"):
             return {ns.SUBSTANCES_LINK: "true"}
         parts = path.strip("/").split("/")
-        link = "/".join(["", *parts[:3], ""])
-        return {link: "page" if len(parts) == 3 else "true"}
+        link = "/".join(["", *parts[:2], ""])
+        return {link: "page" if len(parts) == 2 else "true"}
 
     def test_the_registry_pages_mark_their_section(self) -> None:
         self.client.force_login(self.kl)
-        for path in ("/lab/registry/",
-                     "/lab/registry/substances/cinnamic-acid/",
-                     "/lab/registry/substances/cinnamic-acid/edit/",
-                     "/lab/registry/substances/new/",
-                     "/lab/registry/groups/",
-                     "/lab/registry/groups/new/",
-                     "/lab/registry/chemical-classes/",
-                     "/lab/registry/projects/",
-                     "/lab/registry/reaction-types/"):
+        for path in ("/registry/",
+                     "/registry/substances/cinnamic-acid/",
+                     "/registry/substances/cinnamic-acid/edit/",
+                     "/registry/substances/new/",
+                     "/registry/groups/",
+                     "/registry/groups/new/",
+                     "/registry/chemical-classes/",
+                     "/registry/projects/",
+                     "/registry/reaction-types/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200, path)
                 self.assertEqual(ns.marks(response), self.marks_of(path))
 
     def test_the_registry_pages_carry_the_shell(self) -> None:
-        for path in ("/lab/registry/", "/lab/registry/groups/",
-                     "/lab/registry/substances/cinnamic-acid/"):
+        for path in ("/registry/", "/registry/groups/",
+                     "/registry/substances/cinnamic-acid/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 root = page(response)
@@ -495,9 +500,9 @@ class RegistryShellTests(TestCase):
                 hrefs = [e.get("href") for e in root.find_all("link")
                          if e.get("rel") == "stylesheet"]
                 self.assertEqual(
-                    hrefs, [f"/lab/static/site/{n}" for n in STYLESHEETS]
-                    + ["/lab/static/tom-select/tom-select.css",
-                       "/lab/static/lab.css"])
+                    hrefs, [f"/static/site/{n}" for n in STYLESHEETS]
+                    + ["/static/tom-select/tom-select.css",
+                       "/static/lab.css"])
 
 
 class StaticFilesTests(SimpleTestCase):
@@ -517,7 +522,7 @@ class StaticFilesTests(SimpleTestCase):
 
     def test_htmx_kept_with_its_licence(self) -> None:
         """Scenario: htmx kept with its licence (web-app: Scripts)."""
-        found = finders.find(HTMX.removeprefix("/lab/static/"))
+        found = finders.find(HTMX.removeprefix("/static/"))
         self.assertTrue(found, f"{HTMX} is not found")
         self.assertTrue((Path(found).parent / "LICENSE").is_file())
 
@@ -529,12 +534,12 @@ class StaticFilesTests(SimpleTestCase):
 
     def test_stimulus_kept_with_its_licence(self) -> None:
         """Scenario: Stimulus kept with its licence (web-app: Scripts)."""
-        found = finders.find(STIMULUS.removeprefix("/lab/static/"))
+        found = finders.find(STIMULUS.removeprefix("/static/"))
         self.assertTrue(found, f"{STIMULUS} is not found")
         self.assertTrue((Path(found).parent / "LICENSE").is_file())
 
     def test_the_sites_script_is_collected(self) -> None:
-        found = finders.find(SHELL_SCRIPT.removeprefix("/lab/static/"))
+        found = finders.find(SHELL_SCRIPT.removeprefix("/static/"))
         self.assertTrue(found, f"{SHELL_SCRIPT} is not found")
         self.assertEqual(
             Path(found).resolve(),
@@ -582,14 +587,14 @@ class LanguageTests(TestCase):
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
         cls.task = make_task(cls.kl, substance="X", started=date(2026, 11, 3))
 
-    def language(self, path: str = "/lab/tasks/") -> str:
+    def language(self, path: str = "/tasks/") -> str:
         response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
         return page(response).find("html").get("lang")
 
     def test_german_site(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="de"):
-            response = self.client.get("/lab/tasks/?state=all")
+            response = self.client.get("/tasks/?state=all")
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "de")
         self.assertEqual(response["Content-Language"], "de")
@@ -599,7 +604,7 @@ class LanguageTests(TestCase):
     def test_english_site(self) -> None:
         """Scenario: English site."""
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            response = self.client.get("/lab/tasks/?state=all")
+            response = self.client.get("/tasks/?state=all")
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "en")
         self.assertEqual(response["Content-Language"], "en")
@@ -607,7 +612,7 @@ class LanguageTests(TestCase):
         header = root.find("header", cls="site-header")
         self.assertEqual([a.text() for a in header.find_all("a")
                           if a.get("href", "").startswith(
-                              "/lab/accounts/login/")], ["Sign in"])
+                              "/accounts/login/")], ["Sign in"])
         header, rows = table(root)
         self.assertEqual(rows[0]["Started"].text(), "2026-11-03")
 
@@ -623,7 +628,7 @@ class LanguageTests(TestCase):
 
     def test_german_by_default(self) -> None:
         """Scenario: German by default."""
-        response = self.client.get("/lab/tasks/")
+        response = self.client.get("/tasks/")
         self.assertEqual(response.status_code, 200)
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "de")
@@ -633,7 +638,7 @@ class LanguageTests(TestCase):
 
     def test_sign_in_page_speaks_the_language(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            root = page(self.client.get("/lab/accounts/login/"))
+            root = page(self.client.get("/accounts/login/"))
         self.assertEqual(root.find("html").get("lang"), "en")
         header = root.find("header", cls="site-header")
         self.assertIn("Sign in", [a.text() for a in header.find_all("a")])
@@ -644,10 +649,10 @@ class LanguageTests(TestCase):
         staff = make_user("boss", "BO", is_staff=True, is_superuser=True)
         self.client.force_login(staff)
         with override_settings(ORGSYNDB_LANGUAGE="de"):
-            response = self.client.get("/lab/admin/")
+            response = self.client.get("/admin/")
         self.assertEqual(response.status_code, 200)
         root = page(response)
         links = [a for a in root.find_all("a")
-                 if a.get("href") == "/lab/admin/collection/"]
+                 if a.get("href") == "/admin/collection/"]
         self.assertEqual(len(links), 1, links)
         self.assertEqual(links[0].text(), "Sammlung")

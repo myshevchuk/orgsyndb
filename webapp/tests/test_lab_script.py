@@ -671,7 +671,7 @@ class FakeElement {
 }
 
 const form = new FakeElement("form", {
-  id: "filters", class: "lab-filters", "hx-get": "/lab/inventory/",
+  id: "filters", class: "lab-filters", "hx-get": "/inventory/",
   "hx-sync": "#main:replace",
 });
 const search = new FakeElement("input", {
@@ -692,16 +692,16 @@ const tbody = new FakeElement("tbody", {
   id: "item-rows", "hx-sync:inherited": "#main:replace",
 });
 const row = new FakeElement("tr", {
-  "data-item": "42", "hx-get": "/lab/inventory/items/42/detail/",
+  "data-item": "42", "hx-get": "/inventory/items/42/detail/",
 }, tbody);
 const head = new FakeElement("thead", {
   id: "item-head", "hx-sync:inherited": "#main:replace",
 });
 const link = new FakeElement("a", {
-  href: "/lab/inventory/?sort=name", "hx-get": "/lab/inventory/?sort=name",
+  href: "/inventory/?sort=name", "hx-get": "/inventory/?sort=name",
 }, head);
 const spanInLink = new FakeElement("span", {}, link);
-const plainLink = new FakeElement("a", { href: "/lab/inventory/items/1/" });
+const plainLink = new FakeElement("a", { href: "/inventory/items/1/" });
 
 const doc = {
   documentElement: { dataset: {}, lang: "de", classList: { toggle() {}, add() {}, remove() {} } },
@@ -729,7 +729,7 @@ const win = {
   addEventListener() {},
   matchMedia() { return { matches: false }; },
   localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
-  location: { pathname: "/lab/inventory/", search: "", hash: "", href: "http://testserver/lab/inventory/" },
+  location: { pathname: "/inventory/", search: "", hash: "", href: "http://testserver/inventory/" },
   history: { replaceState() {} },
   navigator: {},
 };
@@ -820,7 +820,7 @@ requestEvent("htmx:finally:request", freshCtx);
 
 // Reset's response can keep the same attribute while clearing a live value.
 const reset = new FakeElement("a", {
-  href: "/lab/inventory/", "hx-get": "/lab/inventory/",
+  href: "/inventory/", "hx-get": "/inventory/",
   "hx-sync": "#main:replace",
 });
 const [resetCtx] = config(reset, "click");
@@ -925,7 +925,7 @@ class FakeElement {
 let submitCalls = 0;
 const submitBtn = new FakeElement("button", { type: "submit" });
 const plainForm = new FakeElement("form", {
-  method: "get", action: "/lab/other/",
+  method: "get", action: "/other/",
 });
 plainForm.requestSubmit = () => { submitCalls += 1; };
 plainForm.querySelectorAll = (sel) => (
@@ -960,10 +960,10 @@ const win = {
   matchMedia() { return { matches: false }; },
   localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
   location: {
-    pathname: "/lab/other/",
+    pathname: "/other/",
     search: "",
     hash: "",
-    href: "http://testserver/lab/other/",
+    href: "http://testserver/other/",
   },
   history: { replaceState() {} },
   navigator: {},

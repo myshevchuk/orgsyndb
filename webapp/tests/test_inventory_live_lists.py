@@ -1209,7 +1209,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         lot = self.vessel("acetophenone", location="shelf-1")
 
         res_same = self.client.get(
-            f"/lab/inventory/items/{item.pk}/detail/",
+            f"/inventory/items/{item.pk}/detail/",
             **current(f"{LIST}?category=esters&selected=999"),
         )
         self.assert_single_detail_fragment(res_same, str(item.pk))
@@ -1231,7 +1231,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
 
         batch = self.vessel("CH-0012", number="KL-9").batch
         res_batch = self.client.get(
-            f"/lab/inventory/batches/{batch.pk}/detail/",
+            f"/inventory/batches/{batch.pk}/detail/",
             **current(f"{BATCHES}?q=KL&sort=yield"),
         )
         self.assert_single_detail_fragment(res_batch, str(batch.pk))
@@ -1253,7 +1253,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         )
 
         res_foreign = self.client.get(
-            f"/lab/inventory/items/{item.pk}/detail/",
+            f"/inventory/items/{item.pk}/detail/",
             **current(
                 f"{LIST}?category=esters&selected=999",
                 host="evil.example",
@@ -1279,7 +1279,7 @@ class SplitViewDetailReplaceUrlTests(LiveListAssertions, InventoryCase):
         batch_v = self.vessel("CH-0012", number="KL-2")
 
         endpoints = [
-            (f"/lab/inventory/items/{item.pk}/detail/", LIST,
+            (f"/inventory/items/{item.pk}/detail/", LIST,
              "category=esters", str(item.pk), False),
             (f"{INTERMEDIATES}acetophenone/", INTERMEDIATES,
              "location=shelf-1", "acetophenone", True),

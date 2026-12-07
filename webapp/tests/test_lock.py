@@ -20,7 +20,7 @@ from .registry_support import NEW_SUBSTANCE, term_url
 from .test_registry_forms import substance_data
 
 HOLD = "orgsyndb_web.lock.hold"
-ADMIN = "/lab/admin/"
+ADMIN = "/admin/"
 
 
 class HoldTests(TestCase):
@@ -327,7 +327,7 @@ class NotebookWritesTests(LockCase):
     def test_a_notebook_through_its_new_form(self) -> None:
         self.client.force_login(self.kl)
         with self.recording(self.exists("KL-1")) as calls:
-            done = self.client.post("/lab/journal/new/", {
+            done = self.client.post("/journal/new/", {
                 "code": "KL-1", "user": str(self.kl.pk), "note": ""})
         self.assertEqual(done.status_code, 302)
         self.assertTrue(self.exists("KL-1")())
@@ -338,7 +338,7 @@ class NotebookWritesTests(LockCase):
         notebook = Notebook.objects.create(code="KL-1", user=self.kl)
         self.client.force_login(self.kl)
         with self.recording() as calls:
-            done = self.client.post("/lab/journal/KL-1/edit/", {
+            done = self.client.post("/journal/KL-1/edit/", {
                 "user": str(self.kl.pk), "note": "edited"})
         self.assertEqual(done.status_code, 302)
         self.assertEqual(Notebook.objects.get(pk=notebook.pk).note,

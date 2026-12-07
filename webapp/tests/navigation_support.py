@@ -13,11 +13,11 @@ Link = tuple[str, str]
 Group = tuple[str, list[Link]]
 Entry = Link | Group
 
-PLANNING_LINK = "/lab/planning/"
-PROCEDURES_LINK = "/lab/procedures/"
-END_PRODUCTS_LINK = "/lab/inventory/end-products/"
-LAB_STOCK_LINK = "/lab/inventory/intermediates/"
-SUBSTANCES_LINK = "/lab/registry/"
+PLANNING_LINK = "/planning/"
+PROCEDURES_LINK = "/procedures/"
+END_PRODUCTS_LINK = "/inventory/end-products/"
+LAB_STOCK_LINK = "/inventory/intermediates/"
+SUBSTANCES_LINK = "/registry/"
 
 NAV_LABEL = {"de": "Website", "en": "Site"}
 SIDEBAR_TOGGLE = {"de": "Menü", "en": "Menu"}
@@ -25,42 +25,42 @@ SIDEBAR_TOGGLE = {"de": "Menü", "en": "Menu"}
 # Groups, links and sections as web-app "Navigation" specifies them.
 _SPEC: list[tuple[str, str, list[tuple[str, str, str, tuple[str, ...]]]]] = [
     ("Labor", "Lab", [
-        ("/lab/", "Übersicht", "Overview", ()),
+        ("/", "Übersicht", "Overview", ()),
         (PLANNING_LINK, "Synthese", "Synthesis",
-         (PLANNING_LINK, "/lab/tasks/")),
+         (PLANNING_LINK, "/tasks/")),
         (PROCEDURES_LINK, "Vorschriften", "Procedures",
-         (PROCEDURES_LINK, "/lab/sequences/")),
-        ("/lab/maintenance/", "Wartung", "Maintenance", ()),
+         (PROCEDURES_LINK, "/sequences/")),
+        ("/maintenance/", "Wartung", "Maintenance", ()),
     ]),
     ("Bestand", "Stock", [
         (END_PRODUCTS_LINK, "Endprodukte", "End products",
-         (END_PRODUCTS_LINK, "/lab/inventory/deliveries/",
-          "/lab/inventory/items/")),
+         (END_PRODUCTS_LINK, "/inventory/deliveries/",
+          "/inventory/items/")),
         (LAB_STOCK_LINK, "Laborlager", "Lab stock",
-         (LAB_STOCK_LINK, "/lab/inventory/chemicals/",
-          "/lab/inventory/batches/", "/lab/inventory/vessels/")),
+         (LAB_STOCK_LINK, "/inventory/chemicals/",
+          "/inventory/batches/", "/inventory/vessels/")),
         (SUBSTANCES_LINK, "Substanzen", "Substances",
-         ("/lab/registry/substances/",)),
+         ("/registry/substances/",)),
     ]),
     ("Stammdaten", "Master data", [
-        ("/lab/registry/chemical-classes/", "Stoffklassen",
-         "Chemical classes", ("/lab/registry/chemical-classes/",)),
-        ("/lab/registry/groups/", "Bestandsgruppen",
-         "Inventory groups", ("/lab/registry/groups/",)),
-        ("/lab/registry/projects/", "Projekte", "Projects",
-         ("/lab/registry/projects/",)),
-        ("/lab/registry/reaction-types/", "Reaktionstypen",
-         "Reaction types", ("/lab/registry/reaction-types/",)),
-        ("/lab/registry/article-categories/", "Artikelkategorien",
-         "Article categories", ("/lab/registry/article-categories/",)),
-        ("/lab/registry/recipients/", "Empfänger", "Recipients",
-         ("/lab/registry/recipients/",)),
-        ("/lab/registry/suppliers/", "Lieferanten", "Suppliers",
-         ("/lab/registry/suppliers/",)),
-        ("/lab/registry/storage-places/", "Lagerorte", "Storage places",
-         ("/lab/registry/storage-places/",)),
-        ("/lab/journal/", "Laborjournale", "Lab notebooks",
-         ("/lab/journal/",)),
+        ("/registry/chemical-classes/", "Stoffklassen",
+         "Chemical classes", ("/registry/chemical-classes/",)),
+        ("/registry/groups/", "Bestandsgruppen",
+         "Inventory groups", ("/registry/groups/",)),
+        ("/registry/projects/", "Projekte", "Projects",
+         ("/registry/projects/",)),
+        ("/registry/reaction-types/", "Reaktionstypen",
+         "Reaction types", ("/registry/reaction-types/",)),
+        ("/registry/article-categories/", "Artikelkategorien",
+         "Article categories", ("/registry/article-categories/",)),
+        ("/registry/recipients/", "Empfänger", "Recipients",
+         ("/registry/recipients/",)),
+        ("/registry/suppliers/", "Lieferanten", "Suppliers",
+         ("/registry/suppliers/",)),
+        ("/registry/storage-places/", "Lagerorte", "Storage places",
+         ("/registry/storage-places/",)),
+        ("/journal/", "Laborjournale", "Lab notebooks",
+         ("/journal/",)),
     ]),
 ]
 

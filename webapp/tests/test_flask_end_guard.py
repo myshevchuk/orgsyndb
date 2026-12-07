@@ -265,7 +265,7 @@ class ClosingServiceTests(InventoryCase):
 
 class TaskActionGuardTests(TaskCase):
     """View tests of the ``end`` and ``fail`` actions and
-    ``/lab/tasks/<number>/fail/confirm/``."""
+    ``/tasks/<number>/fail/confirm/``."""
 
     def running(self, **fields: Any) -> Task:
         return make_task(self.kl, "CH-0012", started=past(1), steps=2,
@@ -316,7 +316,7 @@ class TaskActionGuardTests(TaskCase):
                         msgs[0].message)
 
         with frozen(berlin(2026, 11, 4)):
-            self.client.post(f"/lab/inventory/vessels/{flask.pk}/dispose/", {
+            self.client.post(f"/inventory/vessels/{flask.pk}/dispose/", {
                 "amount": "0.45",
                 "date": "2026-11-04",
                 "note": "Verlust beim Umfüllen",
@@ -545,7 +545,7 @@ class TaskActionGuardTests(TaskCase):
 
         self.client.force_login(self.kl)
         self.assertEqual(
-            self.client.get("/lab/tasks/T-99999/fail/confirm/").status_code,
+            self.client.get("/tasks/T-99999/fail/confirm/").status_code,
             404)
 
 
@@ -742,7 +742,7 @@ class AdminGuardTests(AdminBase):
     def post(self, task: Task, **over: Any) -> Any:
         response = self.change_page(task)
         return self.client.post(
-            f"/lab/admin/tasks/task/{task.pk}/change/",
+            f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, **over))
 
     def test_ending_through_the_admin(self) -> None:

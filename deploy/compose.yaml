@@ -25,7 +25,8 @@ services:
       retries: 5
 
   # Built from the checkout that holds this file; after a git pull,
-  # take a backup, then: docker compose up -d --build app
+  # take a backup, then: docker compose up -d --build app, and
+  # docker compose restart web for a changed Caddyfile
   app:
     image: localhost/orgsyndb-app:latest
     build:

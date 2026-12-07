@@ -34,13 +34,13 @@ class PageCase(TaskCase):
 class DetailTests(PageCase):
 
     def test_unknown_number_answers_404(self) -> None:
-        self.assertEqual(self.client.get("/lab/tasks/T-999/").status_code,
+        self.assertEqual(self.client.get("/tasks/T-999/").status_code,
                          404)
         self.client.force_login(self.kl)
         self.assertEqual(
-            self.client.get("/lab/tasks/T-999/edit/").status_code, 404)
+            self.client.get("/tasks/T-999/edit/").status_code, 404)
         self.assertEqual(
-            self.client.post("/lab/tasks/T-999/start/").status_code, 404)
+            self.client.post("/tasks/T-999/start/").status_code, 404)
 
     def test_the_page_shows_the_record(self) -> None:
         task = make_task(
@@ -71,7 +71,7 @@ class DetailTests(PageCase):
         task = make_task(self.kl, substance="CH-0012")
         root = self.show(task)
         self.assertIn("(E)-Zimtsäure", root.find("h1").text())
-        self.assertIn("/lab/registry/substances/cinnamic-acid/",
+        self.assertIn("/registry/substances/cinnamic-acid/",
                       [a.get("href") for a in root.find_all("a")])
         self.assertNotIn("/compounds/cinnamic-acid/",
                          [a.get("href") for a in root.find_all("a")])
@@ -81,7 +81,7 @@ class DetailTests(PageCase):
         make_article(found, "CH-0099")
         task = make_task(self.kl, substance=found)
         root = self.show(task)
-        self.assertIn("/lab/planning/", [a.get("href")
+        self.assertIn("/planning/", [a.get("href")
                                          for a in root.find_all("a")])
         text = root.text()
         self.assertIn("CH-0099", text)
@@ -141,7 +141,7 @@ class DetailTests(PageCase):
 
 def sequence_links(root) -> list[str]:
     return [a.get("href") for a in root.find_all("a")
-            if re.match(r"/lab/sequences/[^/]+/\Z", a.get("href", ""))]
+            if re.match(r"/sequences/[^/]+/\Z", a.get("href", ""))]
 
 
 class SequenceTests(PageCase):
@@ -164,7 +164,7 @@ class SequenceTests(PageCase):
         task.steps.filter(position=1).update(done_on=date(2026, 11, 3))
         root = self.show(task)
         self.assertIsNone(root.find("a", href=task_url(task, "edit")))
-        self.assertEqual(sequence_links(root), ["/lab/sequences/SEQ-0002/"])
+        self.assertEqual(sequence_links(root), ["/sequences/SEQ-0002/"])
         first, second = self.steps(task)
         self.assertIn("OSDB-0004", first.text())
         self.assertIn("erledigt am 03.11.2026", first.text())
@@ -174,10 +174,10 @@ class SequenceTests(PageCase):
         self.assertNotIn("erledigt", second.text())
         self.assertEqual(
             [(a.text(), a.get("href")) for a in first.find_all("a")],
-            [("OSDB-0004", "/lab/procedures/OSDB-0004/")])
+            [("OSDB-0004", "/procedures/OSDB-0004/")])
         self.assertEqual(
             [(a.text(), a.get("href")) for a in second.find_all("a")],
-            [("OSDB-0009", "/lab/procedures/OSDB-0009/")])
+            [("OSDB-0009", "/procedures/OSDB-0009/")])
 
     def test_the_sequence_links_to_its_page(self) -> None:
         """Requirement: Task page (the sequence's ID links to its
@@ -185,7 +185,7 @@ class SequenceTests(PageCase):
         task = self.follow("SEQ-0001")
         root = self.show(task)
         self.assertIn("SEQ-0001", root.text())
-        self.assertEqual(sequence_links(root), ["/lab/sequences/SEQ-0001/"])
+        self.assertEqual(sequence_links(root), ["/sequences/SEQ-0001/"])
 
     def test_a_task_without_a_sequence_shows_none(self) -> None:
         root = self.show(make_task(self.kl))
@@ -213,9 +213,9 @@ class SequenceTests(PageCase):
         self.assertEqual(
             [[a.get("href") for a in item.find_all("a")]
              for item in (first, second, third)],
-            [["/lab/procedures/OSDB-0009/"],
-             ["/lab/procedures/OSDB-0009/"],
-             ["/lab/procedures/OSDB-0002/"]])
+            [["/procedures/OSDB-0009/"],
+             ["/procedures/OSDB-0009/"],
+             ["/procedures/OSDB-0002/"]])
 
     def test_a_step_without_an_entry_shows_its_position(self) -> None:
         """Requirement: Task page (a step without an entry as `Stufe
@@ -256,7 +256,7 @@ class SequenceTests(PageCase):
         self.assertIn("SEQ-0001", root.text())
         self.assertIn(WITHDRAWN["de"], root.text())
         self.assertNotIn(NOT_IN_COLLECTION["de"], root.text())
-        self.assertEqual(sequence_links(root), ["/lab/sequences/SEQ-0001/"])
+        self.assertEqual(sequence_links(root), ["/sequences/SEQ-0001/"])
         self.assertEqual(len(self.steps(task)), 2)
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_root = self.show(task)
@@ -287,10 +287,10 @@ class SequenceTests(PageCase):
         self.assertNotIn(NOT_IN_COLLECTION["de"], gone.text())
         self.assertEqual(
             [a.get("href") for a in gone.find_all("a")],
-            ["/lab/procedures/OSDB-0006/"])
+            ["/procedures/OSDB-0006/"])
         self.assertEqual(
             [a.get("href") for a in kept.find_all("a")],
-            ["/lab/procedures/OSDB-0008/"])
+            ["/procedures/OSDB-0008/"])
         self.assertNotIn(WITHDRAWN["de"], kept.text())
 
     def test_a_withdrawn_entry(self) -> None:
@@ -312,12 +312,12 @@ class SequenceTests(PageCase):
         self.assertNotIn("Eintrag 1", second.text())
         self.assertEqual(
             [a.get("href") for a in second.find_all("a")],
-            ["/lab/procedures/OSDB-0009/"])
+            ["/procedures/OSDB-0009/"])
         self.assertIn("OSDB-0004", first.text())
         self.assertNotIn(WITHDRAWN["de"], first.text())
         self.assertEqual(
             [a.get("href") for a in first.find_all("a")],
-            ["/lab/procedures/OSDB-0004/"])
+            ["/procedures/OSDB-0004/"])
 
     def test_a_withdrawn_entry_of_a_specific_procedure(self) -> None:
         """Requirement: Task page (a step whose entry is withdrawn,
@@ -332,7 +332,7 @@ class SequenceTests(PageCase):
         self.assertNotIn(NOT_IN_COLLECTION["de"], first.text())
         self.assertEqual(
             [a.get("href") for a in first.find_all("a")],
-            ["/lab/procedures/OSDB-0004/"])
+            ["/procedures/OSDB-0004/"])
         self.assertNotIn(WITHDRAWN["de"], second.text())
 
     def test_a_withdrawn_entry_in_english(self) -> None:
@@ -345,7 +345,7 @@ class SequenceTests(PageCase):
         self.assertNotIn("Entry 1", second.text())
         self.assertEqual(
             [a.get("href") for a in second.find_all("a")],
-            ["/lab/procedures/OSDB-0009/"])
+            ["/procedures/OSDB-0009/"])
 
     def test_the_steps_come_from_the_task_not_the_collection(self) -> None:
         """Requirement: Task record (the steps keep their entries)."""
@@ -368,7 +368,7 @@ class HistoryTests(PageCase):
     def change_priority(self, creator, changer) -> Task:
         self.client.force_login(creator)
         substance_for("Aspirin")
-        self.client.post("/lab/tasks/new/", task_form_data(
+        self.client.post("/tasks/new/", task_form_data(
             substance="aspirin", priority="medium"))
         task = Task.objects.get()
         self.client.force_login(changer)
@@ -601,7 +601,7 @@ class StepBatchesPageTests(PageCase):
     def test_each_step_of_an_open_task_offers_to_record_a_batch(
             self) -> None:
         """Requirement: Task page (`Charge erfassen` to
-        `/lab/inventory/batches/new/?step=<id>`)."""
+        `/inventory/batches/new/?step=<id>`)."""
         self.client.force_login(self.kl)
         planned = make_task(self.kl, "Aspirin", steps=2)
         for task in (self.task, planned):
@@ -612,7 +612,7 @@ class StepBatchesPageTests(PageCase):
                              if a.text() == "Charge erfassen"]
                     self.assertEqual(
                         [a.get("href") for a in links],
-                        [f"/lab/inventory/batches/new/?step={step.pk}"])
+                        [f"/inventory/batches/new/?step={step.pk}"])
 
     def test_the_link_in_english(self) -> None:
         self.client.force_login(self.kl)

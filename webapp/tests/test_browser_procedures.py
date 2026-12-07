@@ -45,10 +45,10 @@ class ProcedureBrowserTests(BrowserCase):
     def test_section_dialog_preview(self) -> None:
         """Scenario: A section and its preview (and missing link preview
         in a modal dialog)."""
-        self.page.goto(f"/lab/procedures/{self.procedure.key}/")
+        self.page.goto(f"/procedures/{self.procedure.key}/")
         self.mark_document()
         self.page.locator(
-            f'a[href="/lab/procedures/{self.procedure.key}'
+            f'a[href="/procedures/{self.procedure.key}'
             '/revisions/1/sections/summary/"]'
         ).click()
         dialog = self.page.locator("#lab-dialog")
@@ -72,7 +72,7 @@ class ProcedureBrowserTests(BrowserCase):
         self.assertEqual(self.procedure.revisions.get().summary, "H~2~O")
 
     def test_typing_and_blurring_wait_for_an_explicit_preview(self) -> None:
-        url = f"/lab/procedures/{self.procedure.key}/"
+        url = f"/procedures/{self.procedure.key}/"
         section_url = url + "revisions/1/sections/summary/"
         self.page.goto(url)
         self.page.locator(f'a[href="{section_url}"]').click()
@@ -101,10 +101,10 @@ class ProcedureBrowserTests(BrowserCase):
     def test_add_and_remove_reagent_rows(self) -> None:
         """Requirement: Procedure forms (`Reagenzien bearbeiten`: adding
         and removing rows in the browser)."""
-        self.page.goto(f"/lab/procedures/{self.procedure.key}/")
+        self.page.goto(f"/procedures/{self.procedure.key}/")
         self.mark_document()
         self.page.locator(
-            f'a[href="/lab/procedures/{self.procedure.key}'
+            f'a[href="/procedures/{self.procedure.key}'
             '/revisions/1/reagents/"]'
         ).click()
         dialog = self.page.locator("#lab-dialog")
@@ -202,7 +202,7 @@ class ProcedurePrintBrowserTests(BrowserCase):
         """Scenario: A procedure on paper."""
         self.page.emulate_media(media="print")
 
-        self.page.goto(f"/lab/procedures/{self.procedure.key}/draft/")
+        self.page.goto(f"/procedures/{self.procedure.key}/draft/")
         main = self.page.locator("main")
         expect(main.get_by_role("heading", name="OSDB-0002 Neu")
                ).to_be_visible()
@@ -231,11 +231,11 @@ class ProcedurePrintBrowserTests(BrowserCase):
             self.assertAlmostEqual(width, A4_WIDTH_PT, delta=2.0)
             self.assertAlmostEqual(height, A4_HEIGHT_PT, delta=2.0)
 
-        self.page.goto(f"/lab/procedures/{self.procedure.key}/")
+        self.page.goto(f"/procedures/{self.procedure.key}/")
         expect(main.get_by_role("heading", name="OSDB-0002 Alt")
                ).to_be_visible()
         expect(main.locator(
-            f'a[href="/lab/procedures/{self.procedure.key}/draft/"]')
+            f'a[href="/procedures/{self.procedure.key}/draft/"]')
                ).to_be_hidden()
         expect(self.page.locator(".widget", has_text="Revisionen")
                ).to_be_hidden()
@@ -296,7 +296,7 @@ class CatalogueSelectionBrowserTests(BrowserCase):
         self.assert_same_document()
 
     def test_selecting_a_row_on_the_procedure_list(self) -> None:
-        self._assert_row_selection("/lab/procedures/", "OSDB-0002")
+        self._assert_row_selection("/procedures/", "OSDB-0002")
 
     def test_selecting_a_row_on_the_sequence_list(self) -> None:
-        self._assert_row_selection("/lab/sequences/", "SEQ-0002")
+        self._assert_row_selection("/sequences/", "SEQ-0002")

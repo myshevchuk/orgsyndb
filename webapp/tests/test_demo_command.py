@@ -508,7 +508,7 @@ class DataSetProceduresTests(TestCase):
             (r4.substance.key, r4.amount, r4.unit, r4.note),
             ("4-bromoacetophenone", Decimal("1.99"), "g",
              "im Mörser fein gepulvert"))
-        osdb4_page = self.client.get("/lab/procedures/OSDB-0004/")
+        osdb4_page = self.client.get("/procedures/OSDB-0004/")
         self.assertEqual(osdb4_page.status_code, 200)
         _hdr, r_rows = table(widget(page(osdb4_page), "Reagenzien"))
         self.assertEqual(r_rows[0]["mmol"].text(), "10,0")
@@ -546,7 +546,7 @@ class DataSetProceduresTests(TestCase):
                 revision = ProcedureRevision.objects.get(procedure__key=key)
                 self.assertNotRegex(
                     revision.references, r"(?<!\S)/[^/\n]+/(?=[\s,.;:]|$)")
-        root = page(self.client.get("/lab/procedures/OSDB-0001/"))
+        root = page(self.client.get("/procedures/OSDB-0001/"))
         heading = next(h for h in root.find_all(("h2", "h3"))
                        if h.text() == "Literatur")
         self.assertIn(

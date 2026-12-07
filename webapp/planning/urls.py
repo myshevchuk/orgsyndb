@@ -1,4 +1,4 @@
-"""The planning's URLs, below /lab/planning/."""
+"""The planning's URLs, below /planning/."""
 
 from django.urls import path
 

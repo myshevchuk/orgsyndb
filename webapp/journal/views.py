@@ -14,7 +14,7 @@ from journal.models import Notebook
 from orgsyndb_web.dialogs import form_page, form_view, saved
 from tasks.models import TaskStep
 
-JOURNAL = "/lab/journal/"
+JOURNAL = "/journal/"
 
 
 def notebook_url(notebook: Notebook) -> str:

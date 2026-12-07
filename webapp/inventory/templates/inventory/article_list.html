@@ -4,8 +4,8 @@
 {% block main %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="article-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} article{% plural %}{{ count }} articles{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/end-products/new-article/" data-dialog>{% translate "New article" %}</a></c-slot>{% endif %}
-{% translate "Search" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Without article no." as unnumbered_label %}<c-filter-bar id="filters" action="/lab/inventory/end-products/articles/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/end-products/articles/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#article-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/end-products/new-article/" data-dialog>{% translate "New article" %}</a></c-slot>{% endif %}
+{% translate "Search" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Without article no." as unnumbered_label %}<c-filter-bar id="filters" action="/inventory/end-products/articles/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/end-products/articles/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#article-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
 <option value=""{% if not category %} selected{% endif %}>{% translate "All categories" %}</option>
@@ -29,7 +29,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with found=row.article substance=row.article.substance %}<tr data-item="{{ substance.key }}" hx-get="/lab/inventory/end-products/articles/{{ substance.key|urlencode }}/" hx-trigger="item-select"{% if found.pk == article.pk %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with found=row.article substance=row.article.substance %}<tr data-item="{{ substance.key }}" hx-get="/inventory/end-products/articles/{{ substance.key|urlencode }}/" hx-trigger="item-select"{% if found.pk == article.pk %} aria-current="true"{% endif %}>
 <td>{{ found.article_number|default_if_none:"" }}</td>
 <td class="col-strong col-name" title="{% if found.article_number %}{{ found.article_number }} {% endif %}{{ substance.shown_name }}">{% article substance %}</td>
 <td{% if not found.category %} class="muted"{% endif %}>{% if found.category %}{{ found.category.shown_label }}{% else %}–{% endif %}</td>
@@ -40,13 +40,13 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if article %}{% translate "Open article page" as open_page %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ article.substance.key }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="article.heading" href="/lab/inventory/articles/{{ article.substance.key|urlencode }}/" :page_label="open_page">
+<c-pane-head :title="article.heading" href="/inventory/articles/{{ article.substance.key|urlencode }}/" :page_label="open_page">
 {% if article.category %}<c-slot name="meta">{{ article.category.shown_label }}</c-slot>{% endif %}
 {% if user.is_authenticated %}
-<c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/lab/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/lab/inventory/articles/{{ article.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
+<c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/articles/{{ article.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
 <c-slot name="menu">
-{% if not article.article_number %}<a href="/lab/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>{% endif %}
-<a href="/lab/inventory/articles/{{ article.key|urlencode }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% if not article.article_number %}<a href="/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>{% endif %}
+<a href="/inventory/articles/{{ article.key|urlencode }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </c-slot>
 {% endif %}
 </c-pane-head>

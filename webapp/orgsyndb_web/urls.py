@@ -1,4 +1,4 @@
-"""The application's URLs, all under /lab/."""
+"""The application's URLs, all from the site's root."""
 
 from django.contrib import admin
 from django.urls import include, path
@@ -7,14 +7,14 @@ from inventory.views.maintenance import maintenance
 from overview import views as overview
 
 urlpatterns = [
-    path("lab/", overview.overview, name="overview"),
-    path("lab/maintenance/", maintenance, name="maintenance"),
-    path("lab/inventory/", include("inventory.urls")),
-    path("lab/planning/", include("planning.urls")),
-    path("lab/tasks/", include("tasks.urls")),
-    path("lab/", include("collection.urls")),
-    path("lab/registry/", include("registry.urls")),
-    path("lab/journal/", include("journal.urls")),
-    path("lab/accounts/", include("accounts.urls")),
-    path("lab/admin/", admin.site.urls),
+    path("", overview.overview, name="overview"),
+    path("maintenance/", maintenance, name="maintenance"),
+    path("inventory/", include("inventory.urls")),
+    path("planning/", include("planning.urls")),
+    path("tasks/", include("tasks.urls")),
+    path("", include("collection.urls")),
+    path("registry/", include("registry.urls")),
+    path("journal/", include("journal.urls")),
+    path("accounts/", include("accounts.urls")),
+    path("admin/", admin.site.urls),
 ]

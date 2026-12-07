@@ -32,10 +32,10 @@ from .task_support import StepCase, steps_of
 from .test_inventory_dialogs import CONTROLS, HTMX
 from .test_registry_forms import substance_data
 
-TOM_SELECT_JS = "/lab/static/tom-select/tom-select.complete.min.js"
-TOM_SELECT_CSS = "/lab/static/tom-select/tom-select.css"
-LAB_JS = "/lab/static/lab.js"
-LAB_CSS = "/lab/static/lab.css"
+TOM_SELECT_JS = "/static/tom-select/tom-select.complete.min.js"
+TOM_SELECT_CSS = "/static/tom-select/tom-select.css"
+LAB_JS = "/static/lab.js"
+LAB_CSS = "/static/lab.css"
 MICRO = "µ"
 
 
@@ -79,8 +79,8 @@ class TomSelectStaticTests(SimpleTestCase):
 
     def test_tom_select_kept_with_its_licence(self) -> None:
         """Scenario: Tom Select kept with its licence."""
-        js = finders.find(TOM_SELECT_JS.removeprefix("/lab/static/"))
-        css = finders.find(TOM_SELECT_CSS.removeprefix("/lab/static/"))
+        js = finders.find(TOM_SELECT_JS.removeprefix("/static/"))
+        css = finders.find(TOM_SELECT_CSS.removeprefix("/static/"))
         self.assertTrue(js, f"{TOM_SELECT_JS} is not found")
         self.assertTrue(css, f"{TOM_SELECT_CSS} is not found")
         self.assertEqual(Path(js).parent, Path(css).parent)
@@ -150,7 +150,7 @@ class SearchableChoiceMarkupTests(FormCase):
     def test_lab_list_pages_load_tom_select_script(self) -> None:
         """Requirement: Searchable choices (scripts loaded on every lab
         page)."""
-        for url in ("/lab/tasks/", LIST, OPEN_DELIVERIES, REGISTRY):
+        for url in ("/tasks/", LIST, OPEN_DELIVERIES, REGISTRY):
             with self.subTest(url=url):
                 root = page(self.client.get(url))
                 scripts = root.find_all("script")
@@ -220,7 +220,7 @@ class SearchableChoiceMarkupTests(FormCase):
             HISTORICAL_NOTE, note_data((item, 2), number="LS-9"))
         self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get(number="LS-9")
-        self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
+        self.assertRedirects(done, f"/inventory/deliveries/{note.pk}/",
                              fetch_redirect_response=False)
         self.assertEqual(note.lines.get().item_id, item.pk)
 
@@ -311,19 +311,19 @@ class SearchableChoiceMarkupTests(FormCase):
         make_entry(procedure, "a >> b", position=1)
         sequence = make_sequence("SEQ-0001", target="cinnamic-acid")
         cases = (
-            ("/lab/procedures/new/",
+            ("/procedures/new/",
              ("reaction_type", "project", "journal_entry"), ()),
-            (f"/lab/procedures/{procedure.key}/classification/",
+            (f"/procedures/{procedure.key}/classification/",
              ("reaction_type", "project", "journal_entry"), ()),
-            (f"/lab/procedures/{procedure.key}/revisions/1/authors/",
+            (f"/procedures/{procedure.key}/revisions/1/authors/",
              ("authors",), ()),
-            (f"/lab/procedures/{procedure.key}/revisions/1/reagents/",
+            (f"/procedures/{procedure.key}/revisions/1/reagents/",
              ("substance_0",), ("unit_0",)),
-            (f"/lab/procedures/{procedure.key}/entries/new/",
+            (f"/procedures/{procedure.key}/entries/new/",
              ("substrates", "product_0"), ()),
-            ("/lab/sequences/new/", ("target",), ()),
-            (f"/lab/sequences/{sequence.key}/edit/", ("target",), ()),
-            (f"/lab/sequences/{sequence.key}/steps/", ("entry_0",), ()),
+            ("/sequences/new/", ("target",), ()),
+            (f"/sequences/{sequence.key}/edit/", ("target",), ()),
+            (f"/sequences/{sequence.key}/steps/", ("entry_0",), ()),
         )
         for url, searchable, native in cases:
             for headers in ({}, HTMX):
@@ -335,8 +335,8 @@ class SearchableChoiceMarkupTests(FormCase):
                         self.assert_marked(root, name, True)
                     for name in native:
                         self.assert_marked(root, name, False)
-        for url in ("/lab/procedures/new/",
-                    f"/lab/procedures/{procedure.key}/classification/"):
+        for url in ("/procedures/new/",
+                    f"/procedures/{procedure.key}/classification/"):
             root = page(self.client.get(url))
             for field_name in ("project", "journal_entry"):
                 with self.subTest(url=url, empty_option=field_name):
@@ -346,7 +346,7 @@ class SearchableChoiceMarkupTests(FormCase):
         from inventory.models import Article
         unnumbered = make_substance("compact-test", "Compact test")
         Article.objects.create(substance=unnumbered)
-        url = f"/lab/inventory/articles/{unnumbered.key}/number/"
+        url = f"/inventory/articles/{unnumbered.key}/number/"
         for headers in ({}, HTMX):
             with self.subTest(dialog=bool(headers)):
                 response = self.client.get(url, **headers)
@@ -571,9 +571,9 @@ class AmountFieldsTests(FormCase):
             key="acylation", defaults={"label": "Acylation"})
         procedure = make_procedure("OSDB-0001")
         for url, field_name in (
-                (f"/lab/procedures/{procedure.key}/revisions/1/details/",
+                (f"/procedures/{procedure.key}/revisions/1/details/",
                  "working_time"),
-                (f"/lab/procedures/{procedure.key}/revisions/1/reagents/",
+                (f"/procedures/{procedure.key}/revisions/1/reagents/",
                  "amount_0")):
             with self.subTest(url=url, field=field_name):
                 response = self.client.get(url)

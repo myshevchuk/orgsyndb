@@ -9,7 +9,7 @@ from vocabulary.models import ChemicalClass, Group
 from . import make_user, page
 from .registry_support import RegistryCase, vocabulary_model
 
-ADMIN = "/lab/admin/"
+ADMIN = "/admin/"
 SUBSTANCES = ADMIN + "registry/substance/"
 MODELS = {"chemical-classes": "chemicalclass", "groups": "group",
           "projects": "project", "reaction-types": "reactiontype"}
@@ -56,7 +56,7 @@ class AccessTests(AdminCase):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)
                 self.assertTrue(
-                    done["Location"].startswith("/lab/admin/login/"))
+                    done["Location"].startswith("/admin/login/"))
 
     def test_users_without_staff_status_are_kept_out(self) -> None:
         self.client.force_login(self.kl)
@@ -66,7 +66,7 @@ class AccessTests(AdminCase):
                 self.assertIn(done.status_code, (302, 403))
                 if done.status_code == 302:
                     self.assertTrue(
-                        done["Location"].startswith("/lab/admin/login/"))
+                        done["Location"].startswith("/admin/login/"))
 
 
 class SearchTests(AdminCase):

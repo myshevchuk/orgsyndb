@@ -40,7 +40,7 @@ from .main_lists_support import (band_nav, band_tabs,
                                  pane_widgets, record_tables,
                                  strong_columns)
 
-BULK = "/lab/inventory/end-products/bulk/"
+BULK = "/inventory/end-products/bulk/"
 COOKIE = "bulk-list-view"
 HTMX = {"HTTP_HX_REQUEST": "true"}
 VIEWS = (None, "table", "details")
@@ -130,9 +130,9 @@ class LayerTests(BulkCase):
     def test_all_four_lists_offer_the_layers(self) -> None:
         """Requirement: End product layers ("each has the heading
         `Endprodukte` (`End products`) and offers the four layers as links,
-        to `/lab/inventory/end-products/`, `/lab/inventory/end-products/bulk/`,
-        `/lab/inventory/end-products/articles/` and
-        `/lab/inventory/deliveries/`, each with its count, the number of
+        to `/inventory/end-products/`, `/inventory/end-products/bulk/`,
+        `/inventory/end-products/articles/` and
+        `/inventory/deliveries/`, each with its count, the number of
         all items, of the vessels the bulk list lists without filters, of
         all articles and of all delivery notes, and marks its own as
         current.")."""
@@ -226,7 +226,7 @@ class BulkListTests(BulkCase):
         self.assertIn("CH-0012", row["Artikel"].text())
         self.assertIn("(E)-Zimtsäure", row["Artikel"].text())
         self.assertEqual([a.get("href") for a in row["Artikel"].find_all("a")],
-                         ["/lab/inventory/articles/cinnamic-acid/"])
+                         ["/inventory/articles/cinnamic-acid/"])
         self.assertEqual([a.get("href") for a in row["Gefäß"].find_all("a")],
                          [vessel_url(vessel)])
         self.assertEqual(row["Charge"].text(), "KL0412")
@@ -236,7 +236,7 @@ class BulkListTests(BulkCase):
                          f"hergestellt · {task.number}")
         self.assertEqual(
             [a.get("href") for a in row["Herkunft"].find_all("a")],
-            [f"/lab/tasks/{task.number}/"])
+            [f"/tasks/{task.number}/"])
         self.assertTrue(has_amount(row["Menge"].text(), "2,5", "g"))
         self.assertEqual(row["Ort"].text(), "Regal 1")
         self.assertEqual(row["Datum"].text(), "30.10.2026")
@@ -246,7 +246,7 @@ class BulkListTests(BulkCase):
         self.assertIn("Neuverbindung 9", plain["Artikel"].text())
         self.assertEqual(
             [a.get("href") for a in plain["Artikel"].find_all("a")],
-            ["/lab/inventory/articles/neuverbindung-9/"])
+            ["/inventory/articles/neuverbindung-9/"])
         self.assertEqual(plain["Ort"].text(), "")
         self.assertEqual(plain["Datum"].text(), "")
 
@@ -385,10 +385,10 @@ class BulkListTests(BulkCase):
     def test_new_vessel_link_for_signed_in_user(self) -> None:
         """Requirement: Bulk list ("A signed-in user sees a primary link
         `Neues Gefäß` (`New vessel`) to
-        `/lab/inventory/vessels/new/?scope=bulk`.")."""
+        `/inventory/vessels/new/?scope=bulk`.")."""
         self.item("CH-0012")
         self.vessel("CH-0012")
-        new_vessel = "/lab/inventory/vessels/new/?scope=bulk"
+        new_vessel = "/inventory/vessels/new/?scope=bulk"
         self.assertIsNone(self.listing().find("a", href=new_vessel))
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=new_vessel)

@@ -35,14 +35,14 @@ HTMX = {"HTTP_HX_REQUEST": "true"}
 COOKIE = "item-list-view"
 # The states of the cookie that remembers the view: none, and both views.
 VIEWS = (None, "table", "details")
-VESSEL_PAGE = re.compile(r"^/lab/inventory/vessels/\d+/$")
+VESSEL_PAGE = re.compile(r"^/inventory/vessels/\d+/$")
 MISSING = "nicht hinterlegt"
 ACTIONS = ("Artikelnr. eintragen", "Abgabe buchen", "Abfüllen",
            "Bestand korrigieren", "Verbrauch nachtragen", "Bearbeiten")
 
 
 def detail_url(item: Any) -> str:
-    return f"/lab/inventory/items/{item.pk}/detail/"
+    return f"/inventory/items/{item.pk}/detail/"
 
 
 def pane_of(root: Element) -> Element:
@@ -150,7 +150,7 @@ class DetailsOfAnItemTests(DetailCase):
             self.assertIn(shown, text)
         self.assertEqual([a.get("href") for a in pane.find_all("a")
                           if SUBSTANCE_PAGE.search(a.get("href", ""))],
-                         ["/lab/registry/substances/cinnamic-acid/"])
+                         ["/registry/substances/cinnamic-acid/"])
         _, rows = table(root)
         level = next(name[6:] for name in rows[1]["Bestand"].classes
                      if name.startswith("level-"))
@@ -570,7 +570,7 @@ class RowTests(DetailCase):
         for row in rows:
             with self.subTest(row=row.get("data-item")):
                 self.assertEqual(row.get("hx-get"),
-                                 f"/lab/inventory/items/"
+                                 f"/inventory/items/"
                                  f"{row.get('data-item')}/detail/")
                 self.assertEqual(row.get("hx-trigger"), "item-select")
 
@@ -731,7 +731,7 @@ class DetailViewTests(DetailCase):
         for extra in (HTMX, {}):
             with self.subTest(extra=extra):
                 response = self.client.get(
-                    f"/lab/inventory/items/{item.pk + 999}/detail/",
+                    f"/inventory/items/{item.pk + 999}/detail/",
                     **extra)
                 self.assertEqual(response.status_code, 404)
 

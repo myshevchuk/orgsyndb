@@ -3,13 +3,13 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="task-refresh" class="record-refresh" data-refresh>
-{% translate "Tasks" as back %}{% with state_query=task.active|yesno:',state=all' %}<c-record-band back_url="/lab/tasks/" :back_text="back" :back_key="task.number" :back_query="state_query">
+{% translate "Tasks" as back %}{% with state_query=task.active|yesno:',state=all' %}<c-record-band back_url="/tasks/" :back_text="back" :back_key="task.number" :back_query="state_query">
 <c-slot name="title_slot">{{ task.number }} · {{ task.substance.shown_name }}</c-slot>
 <c-slot name="badges">{% include "tasks/state.html" %}{% if shown.computed and shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a class="lab-button" href="/lab/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a>
+<a class="lab-button" href="/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a>
 {% for name, label in actions %}{% if name == 'fail' and confirm_failure %}<a class="lab-button lab-button--danger" href="{% url 'task_fail_confirm' task.number %}" data-dialog>{{ label }}</a>
-{% else %}<form method="post" action="/lab/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
+{% else %}<form method="post" action="/tasks/{{ task.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
 {% endif %}
 {% endfor %}</div>
 {% endif %}</c-record-band>{% endwith %}
@@ -37,7 +37,7 @@
 <tr><th scope="row">{% translate "Started" %}</th><td{% if not task.started %} class="muted"{% endif %}>{{ task.started|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Ended" context "date" %}</th><td{% if not task.ended %} class="muted"{% endif %}>{{ task.ended|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Progress" %}</th><td{% if task.progress is None %} class="muted"{% endif %}>{% include "tasks/progress.html" %}{% if task.progress is not None %} {{ task.progress }} %{% else %}–{% endif %}</td></tr>
-<tr><th scope="row">{% translate "Batch" %}</th><td{% if not product_batches %} class="muted"{% endif %}>{% for batch in product_batches %}<a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
+<tr><th scope="row">{% translate "Batch" %}</th><td{% if not product_batches %} class="muted"{% endif %}>{% for batch in product_batches %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
 <tr><th scope="row">{% translate "Report" %}</th><td>{{ task.report|yes_no }}</td></tr>
 <tr><th scope="row">{% translate "QC list" %}</th><td>{{ task.qc_list|yes_no }}</td></tr>
 <tr><th scope="row">{% translate "Created" %}</th><td>{% person task.created_by %} {{ task.created_at }}</td></tr>

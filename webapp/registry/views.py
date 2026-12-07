@@ -31,7 +31,7 @@ from vocabulary.models import (BaseTerm, ChemicalClass, Group, Project,
                                ReactionType, filed_under, is_tree,
                                tree_order)
 
-REGISTRY = "/lab/registry/"
+REGISTRY = "/registry/"
 SUBSTANCE_COOKIE = "substance-list-view"
 SUBSTANCE_SPLIT_COOKIE = "substance-list-split"
 SUBSTANCE_COLUMNS: tuple[SortColumn, ...] = (

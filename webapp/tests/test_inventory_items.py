@@ -12,8 +12,8 @@ from .inventory_support import (COMPOUND_PAGE, LIST, MICRO, NEW_ITEM,
                                 FormCase, InventoryCase, fresh, item_data,
                                 item_url, snapshot)
 
-SUBSTANCE = "/lab/registry/substances/cinnamic-acid/"
-ARTICLE = "/lab/inventory/articles/cinnamic-acid/"
+SUBSTANCE = "/registry/substances/cinnamic-acid/"
+ARTICLE = "/inventory/articles/cinnamic-acid/"
 
 
 class FieldTests(InventoryCase):

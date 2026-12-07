@@ -7,8 +7,8 @@ from tasks.models import Task
 
 from . import add_steps, make_batch, make_task, make_user, page
 
-ADMIN = "/lab/admin/"
-TASKS = "/lab/admin/tasks/task/"
+ADMIN = "/admin/"
+TASKS = "/admin/tasks/task/"
 
 
 class AdminCase(TestCase):
@@ -41,7 +41,7 @@ class AccessTests(AdminCase):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)
                 self.assertTrue(
-                    done["Location"].startswith("/lab/admin/login/"))
+                    done["Location"].startswith("/admin/login/"))
 
     def test_users_without_staff_status_are_kept_out(self) -> None:
         self.client.force_login(self.worker)
@@ -51,7 +51,7 @@ class AccessTests(AdminCase):
                 self.assertIn(done.status_code, (302, 403))
                 if done.status_code == 302:
                     self.assertTrue(
-                        done["Location"].startswith("/lab/admin/login/"))
+                        done["Location"].startswith("/admin/login/"))
 
 
 class TaskListTests(AdminCase):
@@ -125,19 +125,19 @@ class HistoryTests(AdminCase):
 class AccountTests(AdminCase):
 
     def test_accounts_are_listed(self) -> None:
-        done = self.client.get("/lab/admin/accounts/user/")
+        done = self.client.get("/admin/accounts/user/")
         self.assertEqual(done.status_code, 200)
         self.assertIn("lab-worker-kl", done.content.decode("utf-8"))
 
     def test_an_account_has_initials(self) -> None:
         done = self.client.get(
-            f"/lab/admin/accounts/user/{self.worker.pk}/change/")
+            f"/admin/accounts/user/{self.worker.pk}/change/")
         self.assertEqual(done.status_code, 200)
         self.assertIsNotNone(page(done).find("input", name="initials"))
 
     def test_the_add_page_is_there(self) -> None:
         self.assertEqual(
-            self.client.get("/lab/admin/accounts/user/add/").status_code,
+            self.client.get("/admin/accounts/user/add/").status_code,
             200)
 
 
@@ -146,7 +146,7 @@ class AccountDeletionTests(AdminCase):
     def test_accounts_cannot_be_deleted(self) -> None:
         """An account's name stays on the history it wrote."""
         from django.contrib.auth import get_user_model
-        url = f"/lab/admin/accounts/user/{self.worker.pk}/delete/"
+        url = f"/admin/accounts/user/{self.worker.pk}/delete/"
         self.assertEqual(self.client.post(url, {"post": "yes"}).status_code,
                          403)
         self.assertTrue(

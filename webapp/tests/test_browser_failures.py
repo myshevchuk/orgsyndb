@@ -12,7 +12,7 @@ from . import PASSWORD, make_category, make_substance
 from .browser_support import BrowserCase, choice, choose, save
 from .inventory_support import ARTICLES, NEW_ARTICLE
 
-LOGIN = "/lab/accounts/login/"
+LOGIN = "/accounts/login/"
 
 
 @pytest.mark.browser
@@ -83,7 +83,7 @@ class FailedDialogBrowserTests(BrowserCase):
         login.get_by_label("Benutzername").fill(self.user.username)
         login.get_by_label("Passwort").fill(PASSWORD)
         login.get_by_role("button", name="Anmelden", exact=True).click()
-        expect(login).to_have_url(self.live_server_url + "/lab/")
+        expect(login).to_have_url(self.live_server_url + "/")
         issued = next(c for c in self.context.cookies() if c["name"] == csrf)
         self.assertNotEqual(issued["value"], cookie["value"])
         login.close()

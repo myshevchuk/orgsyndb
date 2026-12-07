@@ -1030,7 +1030,7 @@ function createHarness(options = {}) {
   }
 
   const locationObj = {
-    pathname: options.pathname || "/lab/inventory/",
+    pathname: options.pathname || "/inventory/",
     origin: "http://testserver",
     search: options.search || "",
     hash: options.hash || "",
@@ -1314,10 +1314,10 @@ def run_node_test(body: str) -> dict:
 # page names both selections in its address and its filter form.
 NESTED_HTML = r"""
     <p id="list-summary"><a id="reset-link"
-       href="/lab/inventory/intermediates/?selected=a&lot=2"
-       hx-get="/lab/inventory/intermediates/?selected=a&lot=2">Reset</a></p>
+       href="/inventory/intermediates/?selected=a&lot=2"
+       hx-get="/inventory/intermediates/?selected=a&lot=2">Reset</a></p>
     <form id="filters" class="lab-filters"
-          hx-get="/lab/inventory/intermediates/">
+          hx-get="/inventory/intermediates/">
       <span id="filter-selected">
         <input type="hidden" name="selected" value="a">
         <input type="hidden" name="lot" value="2">
@@ -1329,7 +1329,7 @@ NESTED_HTML = r"""
              data-major="first" checked>
       <input type="radio" id="view-details-wide" name="view"
              value="details" data-major="second">
-      <a id="outside-link" href="/lab/inventory/batches/new/"
+      <a id="outside-link" href="/inventory/batches/new/"
          data-dialog>New batch</a>
     </div>
     <div id="outer" class="split split--outer split--rows"
@@ -1344,15 +1344,15 @@ NESTED_HTML = r"""
         <div class="table-scroll table-sticky">
           <table class="main-table">
             <thead id="item-head"><tr><th><a id="sort-link"
-              href="/lab/inventory/intermediates/?sort=amount&selected=a&lot=2"
-              hx-get="/lab/inventory/intermediates/?sort=amount&selected=a&lot=2"
+              href="/inventory/intermediates/?sort=amount&selected=a&lot=2"
+              hx-get="/inventory/intermediates/?sort=amount&selected=a&lot=2"
               >Amount</a></th></tr></thead>
             <tbody id="item-rows" data-refresh>
               <tr id="o1" data-item="a" aria-current="true"
-                  hx-get="/lab/inventory/intermediates/a/"><td id="oc1">A</td>
+                  hx-get="/inventory/intermediates/a/"><td id="oc1">A</td>
               </tr>
               <tr id="o2" data-item="b"
-                  hx-get="/lab/inventory/intermediates/b/"><td id="oc2">B</td>
+                  hx-get="/inventory/intermediates/b/"><td id="oc2">B</td>
               </tr>
             </tbody>
           </table>
@@ -1365,7 +1365,7 @@ NESTED_HTML = r"""
             <button type="button" popovertarget="item-actions">Actions
             </button>
             <div id="item-actions" popover><a id="item-edit"
-              href="/lab/inventory/batches/new/?substance=a"
+              href="/inventory/batches/new/?substance=a"
               data-dialog>New batch</a></div>
           </header>
           <div id="inner" class="split split--columns" data-major="first"
@@ -1379,13 +1379,13 @@ NESTED_HTML = r"""
                 <thead><tr><th>Vessel</th></tr></thead>
                 <tbody id="lot-rows">
                   <tr id="l1" data-item="1"
-                      hx-get="/lab/inventory/intermediates/a/lots/1/">
+                      hx-get="/inventory/intermediates/a/lots/1/">
                     <td id="lc1">1</td></tr>
                   <tr id="l2" data-item="2" aria-current="true"
-                      hx-get="/lab/inventory/intermediates/a/lots/2/">
+                      hx-get="/inventory/intermediates/a/lots/2/">
                     <td id="lc2">2</td></tr>
                   <tr id="l3" data-item="3"
-                      hx-get="/lab/inventory/intermediates/a/lots/3/">
+                      hx-get="/inventory/intermediates/a/lots/3/">
                     <td id="lc3">3</td></tr>
                 </tbody>
               </table>
@@ -1397,7 +1397,7 @@ NESTED_HTML = r"""
                   <button type="button" popovertarget="lot-actions">Actions
                   </button>
                   <div id="lot-actions" popover><a id="lot-edit"
-                    href="/lab/inventory/vessels/2/edit/"
+                    href="/inventory/vessels/2/edit/"
                     data-dialog>Edit</a></div>
                 </header>
               </aside>
@@ -1439,7 +1439,7 @@ const nextItemPane = () => {
         <div class="split__pane">
           <table id="category-lots" class="main-table"><tbody id="lot-rows">
             <tr id="m11" data-item="11"
-                hx-get="/lab/inventory/intermediates/b/lots/11/">
+                hx-get="/inventory/intermediates/b/lots/11/">
               <td>11</td></tr>
           </tbody></table>
         </div>
@@ -1460,7 +1460,7 @@ def nested_script(body: str, **options: str) -> str:
     setup = (
         "const fetched = [];\n"
         "const h = createHarness({\n"
-        '  pathname: "/lab/inventory/intermediates/",\n'
+        '  pathname: "/inventory/intermediates/",\n'
         '  search: "?selected=a&lot=2",\n'
         "  fetch: async (url) => {\n"
         "    fetched.push(String(url));\n"
@@ -1806,17 +1806,17 @@ process.stdout.write(JSON.stringify({
     def test_master_detail_htmx_timing_abort_swap_and_reconnect(self) -> None:
         result = run_node_test(r"""
 const h = createHarness({
-  pathname: "/lab/inventory/end-products/",
+  pathname: "/inventory/end-products/",
   search: "?selected=1",
   bodyHtml: `
     <p id="list-summary"><a id="reset-link"
-       href="/lab/inventory/end-products/?selected=1"
-       hx-get="/lab/inventory/end-products/?selected=1">Reset</a></p>
+       href="/inventory/end-products/?selected=1"
+       hx-get="/inventory/end-products/?selected=1">Reset</a></p>
     <div id="stock-entries"><a id="stock-link"
-       href="/lab/inventory/end-products/?stock=low&selected=1"
-       hx-get="/lab/inventory/end-products/?stock=low&selected=1">Low</a></div>
+       href="/inventory/end-products/?stock=low&selected=1"
+       hx-get="/inventory/end-products/?stock=low&selected=1">Low</a></div>
     <form id="filters" class="lab-filters"
-          hx-get="/lab/inventory/end-products/">
+          hx-get="/inventory/end-products/">
       <span id="filter-selected">
         <input type="hidden" name="selected" value="1">
       </span>
@@ -1839,14 +1839,14 @@ const h = createHarness({
       <div class="table-scroll">
         <table class="main-table">
           <thead><tr><th><a id="sort-link"
-            href="/lab/inventory/end-products/?sort=name&selected=1"
-            hx-get="/lab/inventory/end-products/?sort=name&selected=1">Name</a>
+            href="/inventory/end-products/?sort=name&selected=1"
+            hx-get="/inventory/end-products/?sort=name&selected=1">Name</a>
           </th></tr></thead>
           <tbody id="item-rows">
             <tr id="row-1" data-item="1" aria-current="true"
-                hx-get="/lab/inventory/items/1/detail/"><td>Item 1</td></tr>
+                hx-get="/inventory/items/1/detail/"><td>Item 1</td></tr>
             <tr id="row-2" data-item="2"
-                hx-get="/lab/inventory/items/2/detail/"><td>Item 2</td></tr>
+                hx-get="/inventory/items/2/detail/"><td>Item 2</td></tr>
           </tbody>
         </table>
       </div>
@@ -1976,7 +1976,7 @@ process.stdout.write(JSON.stringify({
             "row2Current": None,
             "search": "?selected=1",
             "hiddenVal": "1",
-            "sortHref": "/lab/inventory/end-products/?sort=name&selected=1",
+            "sortHref": "/inventory/end-products/?sort=name&selected=1",
         })
         # A replaced request does not free the pane its replacement holds.
         self.assertTrue(result["afterReplaced"])
@@ -1987,7 +1987,7 @@ process.stdout.write(JSON.stringify({
             "row2Current": None,
             "search": "?selected=1",
             "hiddenVal": "1",
-            "sortHref": "/lab/inventory/end-products/?sort=name&selected=1",
+            "sortHref": "/inventory/end-products/?sort=name&selected=1",
         })
         self.assertEqual(result["afterSuccess"], {
             "inert": False,
@@ -1995,10 +1995,10 @@ process.stdout.write(JSON.stringify({
             "row2Current": "true",
             "search": "?selected=2",
             "hiddenVal": "2",
-            "sortHref": "/lab/inventory/end-products/?sort=name&selected=2",
-            "sortHxGet": "/lab/inventory/end-products/?sort=name&selected=2",
-            "stockHref": "/lab/inventory/end-products/?stock=low&selected=2",
-            "resetHxGet": "/lab/inventory/end-products/?selected=2",
+            "sortHref": "/inventory/end-products/?sort=name&selected=2",
+            "sortHxGet": "/inventory/end-products/?sort=name&selected=2",
+            "stockHref": "/inventory/end-products/?stock=low&selected=2",
+            "resetHxGet": "/inventory/end-products/?selected=2",
         })
         self.assertEqual(result["viewWhileDisconnected"], "table")
         self.assertEqual(result["triggersWhileDisconnected"], 2)
@@ -2010,7 +2010,7 @@ process.stdout.write(JSON.stringify({
     def test_master_detail_selects_the_rows_of_its_own_tbody(self) -> None:
         result = run_node_test(r"""
 const h = createHarness({
-  pathname: "/lab/tasks/",
+  pathname: "/tasks/",
   bodyHtml: `
     <div id="layout" class="split split--outer split--rows"
          data-major="first" data-controller="master-detail"
@@ -2024,28 +2024,28 @@ const h = createHarness({
       <div class="table-scroll">
         <table class="main-table" id="main">
           <thead><tr><th><a id="sort-link"
-            href="/lab/tasks/?sort=number&selected=T-1"
-            hx-get="/lab/tasks/?sort=number&selected=T-1">No.</a>
+            href="/tasks/?sort=number&selected=T-1"
+            hx-get="/tasks/?sort=number&selected=T-1">No.</a>
           </th></tr></thead>
           <tbody id="item-rows">
             <tr id="r1" data-item="T-1" aria-current="true"
-                hx-get="/lab/tasks/T-1/detail/">
+                hx-get="/tasks/T-1/detail/">
               <td id="c1">One</td></tr>
-            <tr id="r2" data-item="T-2" hx-get="/lab/tasks/T-2/detail/">
+            <tr id="r2" data-item="T-2" hx-get="/tasks/T-2/detail/">
               <td id="c2">Two</td>
-              <td><a id="l2" href="/lab/tasks/T-2/">link</a></td>
+              <td><a id="l2" href="/tasks/T-2/">link</a></td>
               <td><button id="b2" type="button">button</button></td>
               <td><label id="lab2">label</label></td>
               <td><input id="i2" type="checkbox"></td>
               <td><select id="s2"></select></td>
               <td><textarea id="t2"></textarea></td></tr>
-            <tr id="r3" data-item="T-3" hx-get="/lab/tasks/T-3/detail/">
+            <tr id="r3" data-item="T-3" hx-get="/tasks/T-3/detail/">
               <td id="c3">Three</td></tr>
           </tbody>
         </table>
         <table class="item-table">
           <tbody>
-            <tr id="old" data-item="X-1" hx-get="/lab/inventory/x/">
+            <tr id="old" data-item="X-1" hx-get="/inventory/x/">
               <td id="oldc">Old</td></tr>
           </tbody>
         </table>
@@ -2095,7 +2095,7 @@ const refreshedHtml = `<!DOCTYPE html><html><head><title>Updated</title>
   <div id="item-refresh" data-refresh>
     <h1 id="page-h1">Umbenannt</h1>
     <p id="record-state">Aufgebraucht</p>
-    <a id="edit-link" href="/lab/inventory/items/1/changed/"
+    <a id="edit-link" href="/inventory/items/1/changed/"
        data-dialog>Bestand korrigieren</a>
     <details id="stock-widget" class="widget">
       <summary>Stock</summary><p>New stock</p>
@@ -2123,7 +2123,7 @@ const refreshedHtml = `<!DOCTYPE html><html><head><title>Updated</title>
 let releaseFetch;
 const fetchGate = new Promise((resolve) => { releaseFetch = resolve; });
 const h = createHarness({
-  pathname: "/lab/inventory/items/1/",
+  pathname: "/inventory/items/1/",
   fetch: async () => {
     await fetchGate;
     return {
@@ -2138,7 +2138,7 @@ const h = createHarness({
       <div id="item-refresh" data-refresh>
         <h1 id="page-h1">Item 1</h1>
         <p id="record-state">Verfügbar</p>
-        <a id="edit-link" href="/lab/inventory/items/1/edit/"
+        <a id="edit-link" href="/inventory/items/1/edit/"
            data-dialog>Edit</a>
         <details id="stock-widget" class="widget" open>
           <summary>Stock</summary><p>Old stock</p>
@@ -2558,7 +2558,7 @@ process.stdout.write(JSON.stringify({ pending, aborted, after }));
             "search": "?selected=a&lot=2", "lot": "2"})
         self.assertEqual(result["aborted"],
                          {"search": "?selected=a&lot=2", "lot": "2"})
-        base = "/lab/inventory/intermediates/"
+        base = "/inventory/intermediates/"
         self.assertEqual(result["after"], {
             "current": ["true", None, None, None, "true"],
             "search": "?selected=a&lot=3", "selected": "a", "lot": "3",
@@ -2621,7 +2621,7 @@ for (const id of ["n1", "n2"]) {
   const row = h.doc.createElement("tr");
   row.id = id;
   row.setAttribute("data-item", id);
-  row.setAttribute("hx-get", `/lab/inventory/intermediates/a/lots/${id}/`);
+  row.setAttribute("hx-get", `/inventory/intermediates/a/lots/${id}/`);
   row.tabIndex = 99;
   body.appendChild(row);
   fresh.push(row);
@@ -2722,7 +2722,7 @@ process.stdout.write(JSON.stringify({
                                ("second", "second", "first")):
             parts = [part.strip() for part in write.split(";")]
             self.assertEqual(parts[0], f"intermediate-list-split={side}")
-            self.assertIn("path=/lab/inventory/intermediates/", parts)
+            self.assertIn("path=/inventory/intermediates/", parts)
             self.assertIn("SameSite=Lax", parts)
             self.assertIn("max-age=31536000", [p.lower() for p in parts])
 
@@ -2842,7 +2842,7 @@ process.stdout.write(JSON.stringify({
         self.assertFalse(result["open"])
         self.assertEqual(len(result["fetched"]), 1)
         asked = urlsplit(result["fetched"][0])
-        self.assertEqual(asked.path, "/lab/inventory/intermediates/")
+        self.assertEqual(asked.path, "/inventory/intermediates/")
         self.assertEqual(parse_qs(asked.query),
                          {"selected": ["a"], "lot": ["2"]})
         # The pane now names the lot 1: both levels mark their rows from
@@ -2873,19 +2873,19 @@ class BackLinkScriptTests(SimpleTestCase):
     the page was opened from a page of its list)."""
 
     def clicks(self, referrer: str, length: int = 3,
-               href: str = "/lab/registry/?selected=acetophenone",
+               href: str = "/registry/?selected=acetophenone",
                later: bool = False, **init: object) -> dict:
         """What a click on the back link does on a page whose referrer is
         REFERRER, after LENGTH history entries; LATER clicks from a later
         entry of the same page, such as one a skip link added."""
         return run_node_test(f"""
 const h = createHarness({{
-  pathname: "/lab/registry/substances/acetophenone/",
+  pathname: "/registry/substances/acetophenone/",
   referrer: {json.dumps(referrer)},
   historyLength: {length},
   bodyHtml: `
     <p class="lab-back"><a id="back" href="{href}" data-back>Back</a></p>
-    <a id="plain" href="/lab/registry/?selected=acetophenone">Plain</a>
+    <a id="plain" href="/registry/?selected=acetophenone">Plain</a>
     <a id="inner" href="{href}" data-back><span id="arrow">x</span></a>
   `,
 }});
@@ -2909,7 +2909,7 @@ process.stdout.write(JSON.stringify({{
         """A skip link adds an entry of the same page; going back from
         it would stay on the page, so the link is followed."""
         result = self.clicks(
-            "http://testserver/lab/registry/?q=aceto&selected=acetophenone",
+            "http://testserver/registry/?q=aceto&selected=acetophenone",
             later=True)
         self.assertFalse(result["prevented"])
         self.assertEqual(result["backs"], 0)
@@ -2917,18 +2917,18 @@ process.stdout.write(JSON.stringify({{
     def test_a_click_from_the_list_goes_back_in_history(self) -> None:
         """Scenario: Back to the list as it was."""
         result = self.clicks(
-            "http://testserver/lab/registry/?q=aceto&selected="
+            "http://testserver/registry/?q=aceto&selected="
             "acetophenone")
         self.assertTrue(result["prevented"])
         self.assertEqual(result["backs"], 1)
 
     def test_a_click_inside_the_link_goes_back_too(self) -> None:
-        result = self.clicks("http://testserver/lab/registry/?q=aceto")
+        result = self.clicks("http://testserver/registry/?q=aceto")
         self.assertTrue(result["inner"])
         self.assertEqual(result["after"], 2)
 
     def test_only_links_marked_data_back_are_taken(self) -> None:
-        result = self.clicks("http://testserver/lab/registry/")
+        result = self.clicks("http://testserver/registry/")
         self.assertFalse(result["plain"])
         self.assertEqual(result["final"], result["after"])
 
@@ -2940,15 +2940,15 @@ process.stdout.write(JSON.stringify({{
                 self.assertEqual(result["backs"], 0)
 
     def test_a_single_history_entry_follows_the_link(self) -> None:
-        result = self.clicks("http://testserver/lab/registry/", length=1)
+        result = self.clicks("http://testserver/registry/", length=1)
         self.assertFalse(result["prevented"])
         self.assertEqual(result["backs"], 0)
 
     def test_a_referrer_of_another_page_follows_the_link(self) -> None:
-        for referrer in ("http://testserver/lab/tasks/",
-                         "http://testserver/lab/registry/substances/",
-                         "http://testserver/lab/",
-                         "http://testserver/lab/registry",
+        for referrer in ("http://testserver/tasks/",
+                         "http://testserver/registry/substances/",
+                         "http://testserver/",
+                         "http://testserver/registry",
                          "not a url"):
             with self.subTest(referrer=referrer):
                 result = self.clicks(referrer)
@@ -2956,23 +2956,23 @@ process.stdout.write(JSON.stringify({{
                 self.assertEqual(result["backs"], 0)
 
     def test_a_referrer_of_another_origin_follows_the_link(self) -> None:
-        for referrer in ("https://example.org/lab/registry/",
-                         "http://testserver:8000/lab/registry/",
-                         "https://testserver/lab/registry/"):
+        for referrer in ("https://example.org/registry/",
+                         "http://testserver:8000/registry/",
+                         "https://testserver/registry/"):
             with self.subTest(referrer=referrer):
                 result = self.clicks(referrer)
                 self.assertFalse(result["prevented"])
                 self.assertEqual(result["backs"], 0)
 
     def test_the_selection_in_the_address_does_not_matter(self) -> None:
-        result = self.clicks("http://testserver/lab/registry/",
-                             href="/lab/registry/")
+        result = self.clicks("http://testserver/registry/",
+                             href="/registry/")
         self.assertTrue(result["prevented"])
         self.assertEqual(result["backs"], 1)
 
     def test_a_click_with_a_modifier_or_button_follows_the_link(
             self) -> None:
-        referrer = "http://testserver/lab/registry/"
+        referrer = "http://testserver/registry/"
         for init in ({"ctrlKey": True}, {"metaKey": True},
                      {"shiftKey": True}, {"altKey": True},
                      {"button": 1}, {"button": 2}):
@@ -3000,7 +3000,7 @@ class TemplateWiringTests(PlanningCase):
 
     def test_end_products_list_wiring(self) -> None:
         make_item(self.kl, "CH-0012", quantity=5)
-        root = self.check_page("/lab/inventory/end-products/")
+        root = self.check_page("/inventory/end-products/")
         self.assertIn("dialog",
                       self.controllers(root.find("dialog", id="lab-dialog")))
         layout = must_outer_split(root)
@@ -3018,7 +3018,7 @@ class TemplateWiringTests(PlanningCase):
 
     def test_item_page_movements_wiring(self) -> None:
         item = make_item(self.kl, "CH-0012", quantity=5)
-        root = self.check_page(f"/lab/inventory/items/{item.pk}/")
+        root = self.check_page(f"/inventory/items/{item.pk}/")
         self.assertIn(
             "sortable-table",
             self.controllers(root.find("table", id="movements")))
@@ -3045,21 +3045,21 @@ class TemplateWiringTests(PlanningCase):
         self.planned_item("NV-10", quantity=10)
         make_task(self.kl, "NV-10")
         make_vessel(self.kl, article="NV-10", unit="mg", amount="5")
-        kinds = {"/lab/inventory/end-products/": "item",
+        kinds = {"/inventory/end-products/": "item",
                  ARTICLES: "article",
-                 "/lab/inventory/end-products/bulk/": "vessel",
-                 "/lab/inventory/deliveries/": "note",
-                 "/lab/inventory/batches/": "batch",
-                 "/lab/inventory/vessels/": "vessel",
-                 "/lab/tasks/": "task", "/lab/registry/": "substance"}
-        for path in ("/lab/inventory/end-products/", ARTICLES,
-                     "/lab/inventory/end-products/bulk/",
-                     "/lab/inventory/deliveries/",
-                     "/lab/inventory/intermediates/",
-                     "/lab/inventory/chemicals/",
-                     "/lab/inventory/batches/",
-                     "/lab/inventory/vessels/",
-                     "/lab/tasks/", "/lab/registry/", PLAN):
+                 "/inventory/end-products/bulk/": "vessel",
+                 "/inventory/deliveries/": "note",
+                 "/inventory/batches/": "batch",
+                 "/inventory/vessels/": "vessel",
+                 "/tasks/": "task", "/registry/": "substance"}
+        for path in ("/inventory/end-products/", ARTICLES,
+                     "/inventory/end-products/bulk/",
+                     "/inventory/deliveries/",
+                     "/inventory/intermediates/",
+                     "/inventory/chemicals/",
+                     "/inventory/batches/",
+                     "/inventory/vessels/",
+                     "/tasks/", "/registry/", PLAN):
             with self.subTest(path=path):
                 root = self.check_page(path)
                 layout = must_outer_split(root)
@@ -3098,12 +3098,12 @@ class TemplateWiringTests(PlanningCase):
 
 
 DIALOG_SCRIPT = r"""
-const h = createHarness({pathname: "/lab/inventory/items/1/", bodyHtml: shell});
+const h = createHarness({pathname: "/inventory/items/1/", bodyHtml: shell});
 await h.flush();
 const dialog = h.doc.getElementById("lab-dialog");
 const body = h.doc.getElementById("lab-dialog-body");
 const opener = h.doc.createElement("a");
-opener.setAttribute("href", "/lab/inventory/items/1/consumption/");
+opener.setAttribute("href", "/inventory/items/1/consumption/");
 opener.setAttribute("data-dialog", "");
 h.doc.body.appendChild(opener);
 h.fire(opener, "click", {button: 0});
@@ -3114,7 +3114,7 @@ form.appendChild(input);
 const buttons = h.doc.createElement("div");
 buttons.className = "lab-buttons";
 const cancel = h.doc.createElement("a");
-cancel.setAttribute("href", "/lab/inventory/items/1/");
+cancel.setAttribute("href", "/inventory/items/1/");
 cancel.textContent = "Abbrechen";
 buttons.appendChild(cancel);
 form.appendChild(buttons);
@@ -3218,11 +3218,11 @@ process.stdout.write(JSON.stringify({
             self) -> None:
         result = run_node_test(r"""
 const h = createHarness({
-  pathname: "/lab/inventory/end-products/",
+  pathname: "/inventory/end-products/",
   search: "?selected=10",
   bodyHtml: `
     <form id="pick" data-dialog method="get"
-          action="/lab/inventory/deliveries/open/new/">
+          action="/inventory/deliveries/open/new/">
       <button type="submit">Auswahl abgeben</button>
     </form>
     <input form="pick" type="checkbox" name="item" value="20" checked>
@@ -3254,7 +3254,7 @@ process.stdout.write(JSON.stringify({
 """)
         self.assertEqual(result, {
             "prevented": True, "method": "GET", "target": "lab-dialog-body",
-            "path": "/lab/inventory/deliveries/open/new/",
+            "path": "/inventory/deliveries/open/new/",
             "items": ["20", "10"], "open": True, "address": "?selected=10",
         })
 
@@ -3262,7 +3262,7 @@ process.stdout.write(JSON.stringify({
         """Form dialogs: cancel the quarter GET and replay it on discard."""
         result = self.dialog_flow(r"""
 const quarter = h.doc.createElement("a");
-const url = "/lab/inventory/items/1/consumption/?year=2026&quarter=2";
+const url = "/inventory/items/1/consumption/?year=2026&quarter=2";
 quarter.setAttribute("href", url);
 quarter.setAttribute("hx-get", url);
 quarter.setAttribute("hx-target", "#lab-dialog-body");
@@ -3392,7 +3392,7 @@ class CreatedRecordSelectionTests(SimpleTestCase):
                 kind: str = "task", **scenario: str) -> dict:
         options = {
             "visible": visible, "kind": kind, "listKind": "task",
-            "pathname": "/lab/tasks/", "formPath": "/lab/tasks/new/",
+            "pathname": "/tasks/", "formPath": "/tasks/new/",
             "filterName": "state", "filter": "running" if filter_running else "",
             "initial": "T-002" if filter_running else "T-001",
             "created": "T-003", **scenario,
@@ -3404,7 +3404,7 @@ class CreatedRecordSelectionTests(SimpleTestCase):
 
     def assert_selection(self, result: dict, selected: str | None,
                          filter_value: str | None, requested: list[str],
-                         *, pathname: str = "/lab/tasks/") -> None:
+                         *, pathname: str = "/tasks/") -> None:
         self.assertEqual(result, {
             "calls": [[pathname, filter_value, item] for item in requested],
             "reloaded": False, "selected": selected, "filter": filter_value,
@@ -3427,8 +3427,8 @@ class CreatedRecordSelectionTests(SimpleTestCase):
                                       requested, pathname=ARTICLES)
 
     def test_vessel_creation_selects_it_only_when_visible(self) -> None:
-        vessels = "/lab/inventory/vessels/"
-        bulk = "/lab/inventory/end-products/bulk/"
+        vessels = "/inventory/vessels/"
+        bulk = "/inventory/end-products/bulk/"
         for path in (vessels, bulk):
             for visible, flasks, selected, requested in (
                     (["1", "2"], None, "2", ["2"]),
@@ -3612,7 +3612,7 @@ NOTICE_TEMPLATES = """
 <template id="lab-dialog-notice-session">
   <div class="lab-dialog-notice" role="alert">
     <strong>Sitzung abgelaufen</strong><p>Die Eingaben bleiben.</p>
-    <a href="/lab/accounts/login/?next=/lab/" target="_blank">
+    <a href="/accounts/login/?next=/" target="_blank">
       In neuem Tab anmelden</a>
   </div>
 </template>
@@ -3624,7 +3624,7 @@ SUBDIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + (
 const requests = [];
 const navigation = [];
 const h = createHarness({
-  pathname: "/lab/inventory/deliveries/",
+  pathname: "/inventory/deliveries/",
   beforeLabJs: installTomSelectStub,
   fetch: async (url) => {
     requests.push(url);
@@ -3644,7 +3644,7 @@ const h = createHarness({
           </div>
           <input id="count" name="count_0" value="1">
           <a id="batch-link" data-subdialog="batch"
-             href="/lab/inventory/batches/new/?substance=cinnamic-acid">
+             href="/inventory/batches/new/?substance=cinnamic-acid">
              Neue Charge</a>
           <p class="lab-buttons"><button type="submit">Speichern</button></p>
         </form>
@@ -3695,7 +3695,7 @@ const openBatch = async (beforeFields = "") => {
       </select>
       <p class="lab-buttons">
         <button type="submit">Speichern</button>
-        <a href="/lab/inventory/batches/">Abbrechen</a>
+        <a href="/inventory/batches/">Abbrechen</a>
       </p>
     </form>
   `, "text/html");
@@ -3946,7 +3946,7 @@ class SubdialogSelectControllerTests(SimpleTestCase):
     def test_saving_an_article_updates_the_picker_and_its_batches(self) -> None:
         result = run_node_test(r"""
 const h = createHarness({
-  pathname: "/lab/inventory/end-products/",
+  pathname: "/inventory/end-products/",
   beforeLabJs: (context, win) => {
     win.getComputedStyle = () => ({ getPropertyValue: () => "ltr" });
     vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), context,
@@ -3964,7 +3964,7 @@ const h = createHarness({
                       selected>CH-0012 · Zimtsäure</option>
             </select>
             <a id="article-link" data-subdialog
-               href="/lab/inventory/end-products/new-article/">Neuer Artikel</a>
+               href="/inventory/end-products/new-article/">Neuer Artikel</a>
           </div>
           <select id="batch" name="batch" data-controller="batch-narrow"
                   data-batch-for="article">
@@ -3977,7 +3977,7 @@ const h = createHarness({
             </optgroup>
           </select>
           <input name="size" value="10">
-          <p class="lab-buttons"><a href="/lab/">Abbrechen</a></p>
+          <p class="lab-buttons"><a href="/">Abbrechen</a></p>
         </form>
       </div>
     </dialog>
@@ -4051,7 +4051,7 @@ process.stdout.write(JSON.stringify({
             "before": {"value": "cinnamic-acid", "batch": "old",
                        "offered": ["old"]},
             "opened": True, "closed": True, "changes": ["acetophenone"],
-            "address": "/lab/inventory/end-products/",
+            "address": "/inventory/end-products/",
             "count": 1, "label": "CH-0002 · Acetophenon",
             "substance": "acetophenone", "registeredNativeOption": True,
             "sameNativeOption": True,
@@ -4066,7 +4066,7 @@ const h = createHarness({
     <form id="form">
       <div data-controller="subdialog-select">
         <select name="substance"><option value=""></option></select>
-        <a data-subdialog href="/lab/registry/substances/new/">Neue Substanz</a>
+        <a data-subdialog href="/registry/substances/new/">Neue Substanz</a>
       </div>
     </form>
   `,
@@ -4115,15 +4115,15 @@ const row = (index, item, batch) => `
       <span class="lab-action-new" ${item ? "" : "hidden"}>
         <span class="lab-action-or">oder</span>
         <a class="note-line-new-batch lab-button--new" data-subdialog="batch"
-           ${item ? 'href="/lab/inventory/batches/new/"' : ""}>Neue Charge</a>
+           ${item ? 'href="/inventory/batches/new/"' : ""}>Neue Charge</a>
       </span>
     </td>
   </tr>
 `;
-const action = "/lab/inventory/deliveries/open/new/?item=1&item=2";
+const action = "/inventory/deliveries/open/new/?item=1&item=2";
 const previews = [];
 const h = createHarness({
-  pathname: "/lab/inventory/deliveries/",
+  pathname: "/inventory/deliveries/",
   search: "?selected=42",
   beforeLabJs(context, win, doc) {
     if (withTomSelect) installTomSelectStub(context, win, doc);
@@ -4212,15 +4212,15 @@ const cleared = actionGroup.hidden;
 await h.flush();
 process.stdout.write(JSON.stringify({empty, first, second, cleared}));
 """, with_tom_select=False)
-        action = "/lab/inventory/deliveries/open/new/?item=1&item=2"
+        action = "/inventory/deliveries/open/new/?item=1&item=2"
         self.assertEqual(result, {
             "empty": True,
             "first": {
-                "hidden": False, "path": "/lab/inventory/batches/new/",
+                "hidden": False, "path": "/inventory/batches/new/",
                 "params": {"substance": "cinnamic-acid", "next": action},
             },
             "second": {
-                "hidden": False, "path": "/lab/inventory/batches/new/",
+                "hidden": False, "path": "/inventory/batches/new/",
                 "params": {"substance": "acetophenone", "next": action},
             },
             "cleared": True,
@@ -4338,7 +4338,7 @@ process.stdout.write(JSON.stringify({
 
 PICKER_DIALOG_SCRIPT = TOM_SELECT_STUB_SCRIPT + r"""
 const h = createHarness({
-  pathname: "/lab/inventory/items/1/",
+  pathname: "/inventory/items/1/",
   bodyHtml: shell,
   beforeLabJs: installTomSelectStub,
 });
@@ -4346,7 +4346,7 @@ await h.flush();
 const dialog = h.doc.getElementById("lab-dialog");
 const body = h.doc.getElementById("lab-dialog-body");
 const opener = h.doc.createElement("a");
-opener.setAttribute("href", "/lab/inventory/end-products/new/");
+opener.setAttribute("href", "/inventory/end-products/new/");
 opener.setAttribute("data-dialog", "");
 h.doc.body.appendChild(opener);
 h.fire(opener, "click", {button: 0});
@@ -4528,7 +4528,7 @@ await openForm(`
       <option value="cinnamic-acid">(E)-Zimtsäure · CH-0012 · cinnamic-acid</option>
       <option value="acetophenone">Acetophenone · acetophenone</option>
     </select>
-    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+    <div class="lab-buttons"><a href="/">Abbrechen</a></div>
   </form>
 `);
 const sub = h.doc.getElementById("sub");
@@ -4553,7 +4553,7 @@ await openForm(`
       <option value="cinnamic-acid">(E)-Zimtsäure · CH-0012 · cinnamic-acid</option>
       <option value="acetophenone">Acetophenone · acetophenone</option>
     </select>
-    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+    <div class="lab-buttons"><a href="/">Abbrechen</a></div>
   </form>
 `);
 const sub2 = h.doc.getElementById("sub");
@@ -4640,7 +4640,7 @@ await openForm(`
       <option value=""></option>
       <option value="cinnamic-acid">Zimtsäure</option>
     </select>
-    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+    <div class="lab-buttons"><a href="/">Abbrechen</a></div>
   </form>
 `);
 const note = h.doc.getElementById("note");
@@ -4694,7 +4694,7 @@ await openForm(`
       <option value=""></option>
       <option value="cinnamic-acid">Zimtsäure</option>
     </select>
-    <div class="lab-buttons"><a href="/lab/">Abbrechen</a></div>
+    <div class="lab-buttons"><a href="/">Abbrechen</a></div>
   </form>
 `);
 const sub = h.doc.getElementById("sub");
@@ -5280,7 +5280,7 @@ process.stdout.write(JSON.stringify({
                         "retained": "Die Eingaben bleiben.",
                         "beforeFields": True,
                         "login": (["In neuem Tab anmelden",
-                                   "/lab/accounts/login/?next=/lab/",
+                                   "/accounts/login/?next=/",
                                    "_blank"] if status == 401 else None),
                     },
                     "asks": True, "clearedOnRetry": True, "closed": True,
@@ -5365,7 +5365,7 @@ process.stdout.write(JSON.stringify({open: dialog.open, navigation}));
 """)
         self.assertEqual(result, {
             "open": False,
-            "navigation": ["/lab/accounts/login/?next=%2Flab%2Finventory"
+            "navigation": ["/accounts/login/?next=%2Finventory"
                            "%2Fdeliveries%2F"],
         })
 
@@ -5422,10 +5422,10 @@ const rows = (items) => `<tbody id="item-rows" data-refresh>
 const pane = (item) =>
   `<aside id="item-detail" data-refresh data-item="${item}"></aside>`;
 const h = createHarness({
-  pathname: "/lab/inventory/batches/",
+  pathname: "/inventory/batches/",
   search: "?selected=1",
   bodyHtml: `
-    <a id="opener" data-dialog href="/lab/inventory/batches/new/">
+    <a id="opener" data-dialog href="/inventory/batches/new/">
       Neue Charge</a>
     <div data-controller="master-detail"
          data-master-detail-level-value="outer"

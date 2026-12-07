@@ -9,7 +9,7 @@ batch, including containers whose batch is unknown, and records which
 batches and vessels supply material for filling.
 
 The application uses Django, a Python web framework, and stores its
-records in PostgreSQL. Open `/lab/` for the lab overview. You can read
+records in PostgreSQL. Open `/` for the lab overview. You can read
 lab records without signing in. Sign in to change records in the browser.
 
 ## Container deployment
@@ -19,7 +19,7 @@ read their settings from `deploy/orgsyndb.env`.
 
 | Service | Role |
 |---|---|
-| `web` | Runs the official Caddy image. It redirects `/` and `/lab` to `/lab/` and forwards the lab's requests to `app`. The Caddy configuration is mounted read-only and the `caddy` volume stores certificates. |
+| `web` | Runs the official Caddy image. It forwards every request to `app`. The Caddy configuration is mounted read-only and the `caddy` volume stores certificates. |
 | `db` | Runs PostgreSQL 18 and keeps the lab records in the `db` volume. |
 | `app` | Runs the lab application. Compose builds its image from this checkout and starts it once `db` is healthy. |
 | `backup` | Writes scheduled backup sets to `deploy/backups/` on the host. |
@@ -57,7 +57,7 @@ The build installs dependencies from the lock file and collects the
 application's static assets. On startup, `app` applies pending database
 migrations and runs `demo_data --if-empty` before serving requests.
 Check startup with `docker compose logs app`. Open
-`http://<server>:8080/lab/` with the host name from your settings, then
+`http://<server>:8080/` with the host name from your settings, then
 [create the first account](#first-account-and-tasks).
 
 ### Settings
@@ -75,7 +75,7 @@ Start with the [example settings file](deploy/orgsyndb.env.example).
 | `ORGSYNDB_DEBUG` | `false` | Shows detailed errors. Use for local development. |
 | `ORGSYNDB_LANGUAGE` | `de` | Interface language. Use `de` for German or `en` for English. It also sets the language of free text when writing demo records. |
 | `ORGSYNDB_ADDRESS` | `:8080` | Caddy's site address. A host name enables HTTPS. |
-| `ORGSYNDB_APP_UPSTREAM` | `app:8000` | Address to which Caddy forwards requests under `/lab/`. |
+| `ORGSYNDB_APP_UPSTREAM` | `app:8000` | Address to which Caddy forwards every request. |
 | `ORGSYNDB_ACCESS_LOG` | `discard` | Use `stdout` for the service logs or `file /data/caddy/access.log` for a file in the Caddy volume. |
 | `ORGSYNDB_DEMO` | `false` | Permits writing demo records on a test deployment. Set it to `true` to seed an empty database on startup. |
 | `ORGSYNDB_BACKUP_HOURS` | `24` | Hours between backup sets. Use a whole number of at least 1. |
@@ -101,7 +101,7 @@ services:
 
 Caddy keeps its certificates in the `caddy` volume. To supply your own
 Caddy configuration, mount it read-only at `/etc/caddy/Caddyfile` and
-preserve the forwarding of `/lab/` to `app`.
+preserve the forwarding of every path to `app`.
 
 ### First account and tasks
 
@@ -119,18 +119,18 @@ before creating the account. The admin shows it read-only after creation.
 Initials must be unique regardless of case and contain one to five letters
 or digits. The app stores them in upper case. An email address is optional.
 
-Sign in at `/lab/admin/` to create further accounts. The admin requires staff
+Sign in at `/admin/` to create further accounts. The admin requires staff
 status. You can assign tasks to an account without a usable password
 for a person who never signs in. Users change their own password through
-their initials at the sidebar's foot, at `/lab/accounts/password/`. In narrow
+their initials at the sidebar's foot, at `/accounts/password/`. In narrow
 windows, the initials sit beside the site title.
 
 You cannot delete accounts in the admin, so their names stay on the task
 history they wrote. To remove someone's access, deactivate their account
 by clearing its **Active** flag in the admin.
 
-Open `/lab/` for the [lab overview](#lab-overview). Follow its
-**Aufgaben** (**Tasks**) link or open `/lab/tasks/` for the task list.
+Open `/` for the [lab overview](#lab-overview). Follow its
+**Aufgaben** (**Tasks**) link or open `/tasks/` for the task list.
 Signing in also leads there. The interface uses the language set by
 `ORGSYNDB_LANGUAGE`.
 
@@ -207,7 +207,7 @@ checked if the form opens with another substance selected. Clearing it
 keeps your current selection available.
 
 Add a missing substance in the registry first. For example,
-`/lab/tasks/new/?substance=cinnamic-acid` selects that substance. Search
+`/tasks/new/?substance=cinnamic-acid` selects that substance. Search
 the task list by substance key, either language's name or the number of
 a batch its steps recorded.
 
@@ -221,7 +221,7 @@ Earlier steps are skipped and their product taken from stock. The task
 gets one step per sequence step from that point on, in the same order.
 Without a sequence, the field is ignored and stored as 1.
 The new-task form also accepts a sequence ID and start step in its query;
-`/lab/tasks/new/?substance=acetylsalicylic-acid&sequence=SEQ-0001&start_step=2`
+`/tasks/new/?substance=acetylsalicylic-acid&sequence=SEQ-0001&start_step=2`
 fills in all three fields.
 
 Each step from a sequence records the scope entry it carries out. A
@@ -339,7 +339,7 @@ amounts in their flasks and stored vessels. Withdrawals into the step
 link to their source vessels. While the task is planned or running,
 sign in and choose **Charge erfassen** (**Record batch**) to open the
 batch dialog for that step. Its form URL is
-`/lab/inventory/batches/new/?step=<id>`. When open vessels are available,
+`/inventory/batches/new/?step=<id>`. When open vessels are available,
 **Entnahme buchen** (**Book a withdrawal**) lists those of the step's
 substrates, the substances it takes. An open vessel holds an amount
 above zero. For a plain step, the action lists every open vessel. Choose
@@ -354,7 +354,7 @@ The task page's history combines task and step changes, including
 start-step changes, newest first. Step changes are headed
 **Stufe &lt;n&gt;** (**Step &lt;n&gt;**),
 removals **Stufe &lt;n&gt; entfernt** (**Step &lt;n&gt; removed**).
-Staff can also inspect a task's steps in `/lab/admin/`.
+Staff can also inspect a task's steps in `/admin/`.
 The sequence, start step and steps are read-only there; use the task
 form to plan steps. The same rules for changing the substance apply in
 the admin.
@@ -551,7 +551,7 @@ written at seeding.
 ### Lab overview
 
 To check stock, decide what to synthesize next and see how much the lab
-has delivered, open `/lab/`. **Labor auf einen Blick** (**Lab at a glance**)
+has delivered, open `/`. **Labor auf einen Blick** (**Lab at a glance**)
 is readable without signing in.
 
 The stock bar under **Bestand** (**Inventory**) counts items at each
@@ -626,7 +626,7 @@ last year becomes meaningful once you have a year of dated deliveries.
 Before entering stock or planning a synthesis, find or add the substance
 in the lab registry. A **substance** is a compound, mixture or solution
 that you track as one material. Choose **Substanzen** (**Substances**)
-under **Bestand** (**Stock**) or open `/lab/registry/`. You can
+under **Bestand** (**Stock**) or open `/registry/`. You can
 read the registry without signing in; creating or editing a record
 requires a signed-in account.
 
@@ -684,7 +684,7 @@ its link to continue.
 
 Register a paper notebook before recording a reference to it on a task
 step or batch. Choose **Laborjournale** (**Lab notebooks**) in the sidebar's
-**Stammdaten** (**Master data**) group, or open `/lab/journal/`.
+**Stammdaten** (**Master data**) group, or open `/journal/`.
 You need no sign-in to read it. The table lists notebooks by code, with
 the owner's initials and name, entry count and note. An empty list shows
 **Keine Laborjournale.** (**No lab notebooks.**).
@@ -697,10 +697,10 @@ must be unused and cannot change once saved. You can choose any account
 as owner. Your signed-in account is preselected. A bad or taken code shows
 an error and saves nothing. Saving the dialog updates the notebook list
 and shows **Laborjournal &lt;code&gt; gespeichert.** (**Lab notebook
-&lt;code&gt; saved.**). Saving at `/lab/journal/new/` as a full page opens
+&lt;code&gt; saved.**). Saving at `/journal/new/` as a full page opens
 the notebook page with the same message.
 
-Open a code to read `/lab/journal/<code>/`: its owner, note and entries in
+Open a code to read `/journal/<code>/`: its owner, note and entries in
 number order. `AE-2/8` means entry 8 of notebook `AE-2`; numbers run from 1
 to 9999 and have no leading zero. The entry's contents stay on paper. The app
 creates an entry record when a procedure, task step or batch first names it.
@@ -714,8 +714,8 @@ A notebook without entries shows **Keine Einträge.** (**No entries.**).
 
 Sign in and choose **Bearbeiten** (**Edit**) on the notebook page to
 change the owner or note in a dialog. The full form page is at
-`/lab/journal/<code>/edit/`. The code stays fixed. Staff can also search
-notebooks by code and inspect their change histories in `/lab/admin/`.
+`/journal/<code>/edit/`. The code stays fixed. Staff can also search
+notebooks by code and inspect their change histories in `/admin/`.
 Journal entries there are read-only, with no add or edit action. A notebook
 with entries cannot be deleted, nor can an account that owns a notebook.
 
@@ -788,7 +788,7 @@ for article categories, delivery notes and deliveries for recipients,
 batches for suppliers, and items and vessels for storage places.
 Parents appear before their children, with siblings ordered by key.
 
-Open **Lagerorte** (**Storage places**) at `/lab/registry/storage-places/`
+Open **Lagerorte** (**Storage places**) at `/registry/storage-places/`
 to manage the places where you keep containers and vessels. A top-level
 place is a **Lagerort**, such as a cupboard or fridge. Under it you can
 add a **Fach** (compartment) and under that a **Box**. The inventory shows
@@ -803,7 +803,7 @@ English label. You can add a German label and, in a tree, a parent. The
 parent cannot be the term itself or one filed under it. Choose a term's
 key to open its editing dialog and change its labels or parent. Its key
 stays fixed. Changes to substances and terms keep a history.
-Staff can delete them in `/lab/admin/` only while no record uses them
+Staff can delete them in `/admin/` only while no record uses them
 and no term is filed under them; the registry pages offer no deletion.
 
 ### Procedures and synthesis sequences
@@ -811,8 +811,8 @@ and no term is filed under them; the registry pages offer no deletion.
 Use procedures to record lab methods for review and synthesis sequences
 to put those methods in order for a task. Choose **Labor > Vorschriften**
 (**Lab > Procedures**) in the sidebar. The **Vorschriften**
-(**Procedures**) tab opens `/lab/procedures/` and the **Synthesewege**
-(**Sequences**) tab opens `/lab/sequences/`. You can read both lists
+(**Procedures**) tab opens `/procedures/` and the **Synthesewege**
+(**Sequences**) tab opens `/sequences/`. You can read both lists
 and their records without signing in. Sign in to create or edit records.
 
 Both lists sort by ID by default. Choose a column heading to sort the list
@@ -997,8 +997,8 @@ procedure now uses the same notebook entry, restoration fails.
 Use the inventory to find material, book movements and see which end
 products are ready to deliver or need replenishing. Choose **Endprodukte**
 (**End products**) under **Bestand** (**Stock**) in the sidebar, or open
-`/lab/inventory/end-products/`. `/lab/inventory/` redirects to the same
-list. `/lab/` opens the [lab overview](#lab-overview). You can read the
+`/inventory/end-products/`. `/inventory/` redirects to the same
+list. `/` opens the [lab overview](#lab-overview). You can read the
 inventory without signing in. Use the same account as for tasks to enter
 items, book stock changes or edit records.
 
@@ -1007,27 +1007,27 @@ Use the tabs at the top of **Endprodukte** to switch between four lists.
 - **Gebinde** (**Containers**) counts items, one per article and
   container size. Use it to find finished containers and check how long
   they will last.
-- **Bulk**, `/lab/inventory/end-products/bulk/`, counts open vessels of
+- **Bulk**, `/inventory/end-products/bulk/`, counts open vessels of
   substances with an article. Bulk is the material you can draw from
   those vessels to fill containers.
-- **Artikel** (**Articles**), `/lab/inventory/end-products/articles/`,
+- **Artikel** (**Articles**), `/inventory/end-products/articles/`,
   counts articles. Use it to see when each was introduced and first
   delivered.
-- **Lieferungen** (**Deliveries**), `/lab/inventory/deliveries/`, counts
+- **Lieferungen** (**Deliveries**), `/inventory/deliveries/`, counts
   delivery notes. Use it to find a past delivery or collect open
   deliveries on a new note.
 
 Choose **Laborlager** (**Lab stock**) under **Bestand** to find other
 stock or trace its source. Its menu band has four tabs.
 
-- **Zwischenprodukte** (**Intermediates**), `/lab/inventory/intermediates/`,
+- **Zwischenprodukte** (**Intermediates**), `/inventory/intermediates/`,
   groups made stock by substance for substances without an article.
 - **Handelschemikalien** (**Commercial chemicals**),
-  `/lab/inventory/chemicals/`, groups bought stock by substance for
+  `/inventory/chemicals/`, groups bought stock by substance for
   substances without an article.
-- **Chargen** (**Batches**), `/lab/inventory/batches/`, shows where each
+- **Chargen** (**Batches**), `/inventory/batches/`, shows where each
   batch came from and how much material remains.
-- **Alle Gefäße** (**All vessels**), `/lab/inventory/vessels/`, lists
+- **Alle Gefäße** (**All vessels**), `/inventory/vessels/`, lists
   individual vessels across all categories, with their amounts and
   locations.
 
@@ -1148,7 +1148,7 @@ of unknown batch.
 
 To register an end product, choose **Neuer Artikel** (**New article**)
 at the top right of **Artikel**. The form at
-`/lab/inventory/end-products/new-article/` lets you search **Substance** by
+`/inventory/end-products/new-article/` lets you search **Substance** by
 name or key and choose a substance that has no article yet. If the
 substance is missing from the [registry](#substance-registry), choose
 **Neue Substanz** (**New substance**) beside the field. Saving the
@@ -1254,7 +1254,7 @@ view. The article number opens the item page, and the name opens the
 article's page, for unnumbered items too. Use the row's check box to
 select it for a delivery note.
 
-An article's page, `/lab/inventory/articles/<key>/` with the key of its
+An article's page, `/inventory/articles/<key>/` with the key of its
 substance, gathers all of the article's container sizes. **Gebinde**
 (**Containers**) lists the sizes in use first, then those set aside with
 their status, each with its stock and level, its consumption and its
@@ -1278,10 +1278,10 @@ action opens a dialog.
   saved, the number is fixed, including in the admin. It appears on
   every size of the article and on delivery notes.
 - **Neues Gebinde** (**New item**) opens
-  `/lab/inventory/end-products/new/?article=<key>` with the article
+  `/inventory/end-products/new/?article=<key>` with the article
   selected. In the details pane for an unnumbered article, find it under
   **Aktionen** (**Actions**).
-- **Bearbeiten** (**Edit**) opens `/lab/inventory/articles/<key>/edit/`.
+- **Bearbeiten** (**Edit**) opens `/inventory/articles/<key>/edit/`.
   In the details pane, find it under **Actions**. Choose or clear the
   **Category** to update it for every size of the article. To change the
   article's name, edit the linked substance.
@@ -1794,7 +1794,7 @@ on **Handelschemikalien**. The goods receipt always records a bought batch
 and shows the supplier fields.
 In **Substance**, search by name, article number or key and choose a
 match. A substance can have made and bought batches. The form at
-`/lab/inventory/batches/new/` accepts `?substance=<key>` to select the
+`/inventory/batches/new/` accepts `?substance=<key>` to select the
 substance, as the **New batch** link on a numbered item's page does.
 
 Only **Neue Charge** offers **Herkunft** (**Source**), a two-part switch
@@ -1870,7 +1870,7 @@ To narrow the list, choose an **Art**.
   batch whose substance has no article.
 - **Handelschemikalie** (**Commercial chemical**) is a stored vessel of
   a bought batch whose substance has no article
-  (`/lab/inventory/vessels/?kind=commercial`).
+  (`/inventory/vessels/?kind=commercial`).
 
 A vessel at zero is used up. Tick **Auch aufgebrauchte** (**Used-up
 vessels too**) to include those vessels. Open a vessel to see its batch,
@@ -1921,7 +1921,7 @@ date, or clear the date to mark the vessel sealed. Vessels of made
 batches have no opening date.
 
 To take material into a synthesis, choose **Entnahme** (**Withdraw**)
-on an open vessel at `/lab/inventory/vessels/<id>/withdraw/`. Select
+on an open vessel at `/inventory/vessels/<id>/withdraw/`. Select
 a step of a planned or running task, then enter the amount and the date.
 The vessel's unit appears beside the amount. The amount must be above
 zero and within the available stock. The **Stornieren** (**Reverse**)
@@ -2006,7 +2006,7 @@ vessel's amount and how many whole containers it can fill. The total
 adds the counts for vessels whose amounts convert into the item's unit.
 
 Staff can inspect articles, items, batches, vessels, delivery notes
-and movements at `/lab/admin/`. The item's counts by batch are
+and movements at `/admin/`. The item's counts by batch are
 read-only. A batch can be deleted only if no task step made it and no
 vessel, stock share, delivery line or movement refers to it. An item or
 vessel can be deleted only while its ledger holds just its opening
@@ -2021,7 +2021,7 @@ is read-only once set.
 Use production planning to decide when to fill containers or start a
 synthesis. It computes a priority from consumption, available stock and
 synthesis durations, with the same figures visible to everyone. Choose
-**Synthese** (**Synthesis**) in the sidebar or open `/lab/planning/`.
+**Synthese** (**Synthesis**) in the sidebar or open `/planning/`.
 
 Planning groups the container sizes of an article because one synthesis
 replenishes the bulk used to fill them. Tasks and vessels match the
@@ -2054,7 +2054,7 @@ they assume independent orders at a steady rate and do not model seasons.
 
 The planning list shows articles with a forecast whose priority is high
 or medium, or for which an action is due. Choose **All articles**
-(`/lab/planning/?all=1`) to see every article with a forecast. Rows are
+(`/planning/?all=1`) to see every article with a forecast. Rows are
 ordered by slack, smallest first, then by article number. Each row shows
 the article number and name, the name opening the article's page, with
 stock, level and runway on hand for each container size. Container sizes
@@ -2109,7 +2109,7 @@ enough. Check the amount and confirm or change **Start at step** before
 saving the task. Skipping steps does not shorten the forecast's synthesis
 time.
 
-Staff edit one parameter record at `/lab/admin/planning/parameters/`;
+Staff edit one parameter record at `/admin/planning/parameters/`;
 changes stay in its history. The defaults apply when no record exists.
 
 | Parameter | Default | Range and meaning |
@@ -2137,7 +2137,11 @@ database migrations before serving requests.
 git pull
 docker compose run --rm backup once
 docker compose up -d --build app
+docker compose restart web
 ```
+
+Restarting `web` makes Caddy read the Caddyfile again after an update
+changes it. Then open `/` to check that the lab overview appears.
 
 Startup runs `demo_data --if-empty`, which seeds only a database
 without lab records, so a demo database keeps the data set it was
@@ -2254,7 +2258,7 @@ uv run python manage.py migrate
 uv run python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/lab/>. Add substances in the [substance
+Open <http://127.0.0.1:8000/>. Add substances in the [substance
 registry](#substance-registry). To try the demo locally, create a
 separate database, for example `demo` on the same PostgreSQL server.
 

@@ -30,7 +30,7 @@ def withdrawn_mark() -> SafeString:
 def substance(found: Any) -> SafeString:
     """Return the substance FOUND as HTML: its name in the active
     language, linking to its page in the registry."""
-    return format_html('<a href="/lab/registry/substances/{}/">{}</a>',
+    return format_html('<a href="/registry/substances/{}/">{}</a>',
                        found.key, found.shown_name)
 
 

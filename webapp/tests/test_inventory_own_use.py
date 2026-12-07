@@ -15,7 +15,7 @@ from .test_inventory_consumption_widget import (bars_of, figures_of,
                                                 quarter_figures)
 from .test_inventory_dialogs import HTMX
 
-DELIVERIES = "/lab/inventory/deliveries/"
+DELIVERIES = "/inventory/deliveries/"
 OWN_USE = {"de": "Eigener Bedarf", "en": "Own use"}
 
 

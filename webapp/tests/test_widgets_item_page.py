@@ -117,7 +117,7 @@ class WidgetTests(ItemPageCase):
         links = {link.text(): link for link in found.find_all("a")}
         self.assertEqual(set(links), {"KL0412"})
         self.assertEqual(links["KL0412"].get("href"),
-                         f"/lab/inventory/batches/{a.pk}/")
+                         f"/inventory/batches/{a.pk}/")
         text = found.text()
         self.assertTrue(has_number(text, "3"), text)
         self.assertTrue(has_number(text, "2"), text)
@@ -140,7 +140,7 @@ class WidgetTests(ItemPageCase):
         item = self.item("CH-0012")
         found = widget(self.show(item, signed_in=True), "Bulk")
         links = [a for a in found.find_all("a")
-                 if a.get("href", "").startswith("/lab/inventory/batches/"
+                 if a.get("href", "").startswith("/inventory/batches/"
                                                  "new/")]
         self.assertEqual([a.text() for a in links], ["Neue Charge"])
         self.assertIn("cinnamic-acid", links[0].get("href"))
@@ -669,7 +669,7 @@ class ArticleForecastWidgetTests(ItemPageCase):
             "Spätester Start", "Priorität", "Neue Synthese"]
 
     def forecast(self, key: str = "nv-1") -> Element:
-        return widget(self.get(f"/lab/inventory/articles/{key}/"),
+        return widget(self.get(f"/inventory/articles/{key}/"),
                       "Prognose")
 
     bold = ForecastWidgetTests.bold
@@ -779,7 +779,7 @@ class ArticleForecastWidgetTests(ItemPageCase):
     def test_the_english_page(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
-        found = widget(self.get("/lab/inventory/articles/nv-1/"),
+        found = widget(self.get("/inventory/articles/nv-1/"),
                        "Forecast")
         keys = kv(found)
         for key in ("Slack", "Latest start", "Priority", "New synthesis",

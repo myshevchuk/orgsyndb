@@ -81,11 +81,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation."
              "NumericPasswordValidator"},
 ]
-LOGIN_URL = "/lab/accounts/login/"
-LOGIN_REDIRECT_URL = "/lab/tasks/"
-LOGOUT_REDIRECT_URL = "/lab/tasks/"
-SESSION_COOKIE_PATH = "/lab/"
-CSRF_COOKIE_PATH = "/lab/"
+LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/tasks/"
+LOGOUT_REDIRECT_URL = "/tasks/"
+SESSION_COOKIE_PATH = "/"
+CSRF_COOKIE_PATH = "/"
 
 # Requests reach the application through Caddy, which sets the header.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -97,7 +97,7 @@ FORMAT_MODULE_PATH = ["orgsyndb_web.formats"]
 TIME_ZONE = "Europe/Berlin"
 USE_TZ = True
 
-STATIC_URL = "/lab/static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = WEBAPP / "staticfiles"
 # Files keep their names, so pages link the stylesheets and scripts by
 # them.

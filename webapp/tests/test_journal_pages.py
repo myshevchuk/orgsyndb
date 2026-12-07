@@ -130,7 +130,7 @@ class NotebookListTests(DemoJournalCase):
 
     def test_the_new_link_is_for_signed_in_users(self) -> None:
         """Requirement: Journal pages (for a signed-in user it links
-        `Neues Laborjournal` to `/lab/journal/new/`)."""
+        `Neues Laborjournal` to `/journal/new/`)."""
         root = self.signed_in(JOURNAL)
         links = [a for a in root.find_all("a")
                  if a.text() == "Neues Laborjournal"]
@@ -176,7 +176,7 @@ class NotebookPageTests(DemoJournalCase):
             with self.subTest(ident=ident):
                 self.assertEqual(row["Vorschrift"].text(), ident)
                 self.assertEqual(hrefs(row["Vorschrift"]),
-                                 [f"/lab/procedures/{ident}/"])
+                                 [f"/procedures/{ident}/"])
 
     def test_the_heading_the_owner_and_the_note(self) -> None:
         """Requirement: Journal pages (the code as heading, the owner
@@ -249,7 +249,7 @@ class NotebookPageTests(DemoJournalCase):
         row = rows_of(self.anonymous(notebook_url("AE-1")))["AE-1/1"]
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001")
         self.assertEqual(hrefs(row["Vorschrift"]),
-                         ["/lab/procedures/OSDB-0001/"])
+                         ["/procedures/OSDB-0001/"])
         self.assertEqual(hrefs(row["Aufgabenschritte"]),
                          [task_url(step.task)])
 
@@ -275,10 +275,10 @@ class NotebookPageTests(DemoJournalCase):
         self.assertIn("OSDB-0002", gone.text())
         self.assertIn("zurückgezogen", gone.text())
         self.assertNotIn(NOT_IN_COLLECTION["de"], gone.text())
-        self.assertEqual(hrefs(gone), ["/lab/procedures/OSDB-0002/"])
+        self.assertEqual(hrefs(gone), ["/procedures/OSDB-0002/"])
         kept = rows["AE-1/3"]["Vorschrift"]
         self.assertNotIn("zurückgezogen", kept.text())
-        self.assertEqual(hrefs(kept), ["/lab/procedures/OSDB-0003/"])
+        self.assertEqual(hrefs(kept), ["/procedures/OSDB-0003/"])
 
     def test_a_withdrawn_procedure_in_english(self) -> None:
         """Requirement: Journal pages (the mark in English)."""
@@ -288,7 +288,7 @@ class NotebookPageTests(DemoJournalCase):
                 "AE-1/2"]["Procedure"]
         self.assertIn("withdrawn", gone.text())
         self.assertNotIn(NOT_IN_COLLECTION["en"], gone.text())
-        self.assertEqual(hrefs(gone), ["/lab/procedures/OSDB-0002/"])
+        self.assertEqual(hrefs(gone), ["/procedures/OSDB-0002/"])
 
     def test_an_entry_nothing_names_shows_empty_cells(self) -> None:
         """Requirement: Journal pages (an entry that no procedure or
@@ -312,7 +312,7 @@ class NotebookPageTests(DemoJournalCase):
                 rows = rows_of(self.anonymous(
                     notebook_url(entry.notebook.code)))
                 cell = rows[str(entry)]["Chargen"]
-                self.assertIn(f"/lab/inventory/batches/{batch.pk}/",
+                self.assertIn(f"/inventory/batches/{batch.pk}/",
                               hrefs(cell))
                 self.assertIn(str(batch), cell.text())
 
@@ -328,7 +328,7 @@ class NotebookPageTests(DemoJournalCase):
 
     def test_the_edit_link_is_for_signed_in_users(self) -> None:
         """Requirement: Journal pages (for a signed-in user it links
-        `Bearbeiten` to `/lab/journal/<code>/edit/`)."""
+        `Bearbeiten` to `/journal/<code>/edit/`)."""
         path = notebook_url("AE-1", "edit")
         root = self.anonymous(notebook_url("AE-1"))
         self.assertNotIn(path, hrefs(root))
@@ -363,8 +363,8 @@ class BatchesOfAnEntryTests(JournalCase):
         rows = rows_of(self.get(notebook_url("AE-1")))
         cell = rows["AE-1/9"]["Chargen"]
         self.assertEqual(sorted(hrefs(cell)), sorted([
-            f"/lab/inventory/batches/{first.pk}/",
-            f"/lab/inventory/batches/{second.pk}/"]))
+            f"/inventory/batches/{first.pk}/",
+            f"/inventory/batches/{second.pk}/"]))
         text = cell.text()
         self.assertIn("AE1009FA", text)
         self.assertIn("AE1009FB", text)
@@ -385,9 +385,9 @@ class BatchesOfAnEntryTests(JournalCase):
         self.make("LOOSE")
         rows = rows_of(self.get(notebook_url("AE-1")))
         self.assertEqual(hrefs(rows["AE-1/9"]["Chargen"]),
-                         [f"/lab/inventory/batches/{mine.pk}/"])
+                         [f"/inventory/batches/{mine.pk}/"])
         self.assertEqual(hrefs(rows["AE-1/10"]["Chargen"]),
-                         [f"/lab/inventory/batches/{other.pk}/"])
+                         [f"/inventory/batches/{other.pk}/"])
 
     def test_a_batch_makes_an_entry_a_row(self) -> None:
         entry_of("AE-1/9")
@@ -410,7 +410,7 @@ class BatchesOfAnEntryTests(JournalCase):
         self.assertEqual(hrefs(row["Aufgabenschritte"]),
                          [task_url(task)])
         self.assertEqual(hrefs(row["Chargen"]),
-                         [f"/lab/inventory/batches/{batch.pk}/"])
+                         [f"/inventory/batches/{batch.pk}/"])
 
     def test_the_header_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))

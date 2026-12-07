@@ -94,7 +94,7 @@ class BrowserCase(StaticLiveServerTestCase):
         session = client.cookies[settings.SESSION_COOKIE_NAME]
         context.add_cookies([{
             "name": session.key, "value": session.value,
-            "domain": self.host, "path": "/lab/",
+            "domain": self.host, "path": "/",
         }])
 
     def mark_document(self) -> None:

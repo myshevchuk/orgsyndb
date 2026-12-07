@@ -13,7 +13,7 @@ from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, LIST, NEW_ITEM,
                                 item_url, note_url, open_data, still_open)
 from .widget_support import history_widget, item_widget, kv
 
-ADMIN_ITEMS = "/lab/admin/inventory/item/"
+ADMIN_ITEMS = "/admin/inventory/item/"
 
 
 def kept(item: Item, place: Any) -> Item:

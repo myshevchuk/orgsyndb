@@ -1,4 +1,4 @@
-# Forwards /lab/ to the lab application and redirects / to it.
+# Forwards every path to the lab application.
 # ORGSYNDB_ADDRESS is Caddy's site address, :8080 (plain HTTP on port
 # 8080) by default; a host name makes Caddy serve HTTPS for it instead,
 # on ports 80 and 443. ORGSYNDB_APP_UPSTREAM is the application's
@@ -20,14 +20,7 @@
 		defer
 	}
 
-	@entrance path / /lab
-	redir @entrance /lab/
-
-	# The application sees the whole path, /lab/ included.
-	handle /lab/* {
-		reverse_proxy {$ORGSYNDB_APP_UPSTREAM:app:8000}
-	}
-	handle {
-		respond 404
-	}
+	# The application sees the whole path and answers 404 for the paths
+	# it does not serve.
+	reverse_proxy {$ORGSYNDB_APP_UPSTREAM:app:8000}
 }

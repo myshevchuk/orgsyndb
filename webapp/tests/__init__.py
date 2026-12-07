@@ -533,7 +533,7 @@ def load_demo_registry() -> None:
 
 
 def task_url(task: Any, action: str = "") -> str:
-    return f"/lab/tasks/{task.number}/" + (f"{action}/" if action else "")
+    return f"/tasks/{task.number}/" + (f"{action}/" if action else "")
 
 
 def sequence_target(sequence: str, default: str) -> str:
@@ -736,10 +736,10 @@ def page_text(response: Any) -> str:
 
 # The page shell's scripts: the site's, run before the page is parsed,
 # then htmx, Stimulus, and the application's, deferred.
-SHELL_SCRIPT = "/lab/static/site/site.js"
-HTMX = "/lab/static/htmx/htmx.min.js"
-STIMULUS = "/lab/static/stimulus/stimulus.umd.js"
-LAB_SCRIPT = "/lab/static/lab.js"
+SHELL_SCRIPT = "/static/site/site.js"
+HTMX = "/static/htmx/htmx.min.js"
+STIMULUS = "/static/stimulus/stimulus.umd.js"
+LAB_SCRIPT = "/static/lab.js"
 
 
 def shell_scripts(root: Element) -> None:

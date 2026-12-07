@@ -109,7 +109,7 @@ class DialogCsrfTests(TestCase):
     def test_create_vessel(self) -> None:
         """Form dialogs: the vessel POST enforces CSRF."""
         batch = make_batch(self.user, number="KL0412")
-        self.assert_dialog_csrf("/lab/inventory/vessels/new/", {
+        self.assert_dialog_csrf("/inventory/vessels/new/", {
             "mode": "opening", "batch": str(batch.pk),
             "amount": "5", "unit": "mg",
         }, Vessel.objects.filter(batch=batch, amount=5))

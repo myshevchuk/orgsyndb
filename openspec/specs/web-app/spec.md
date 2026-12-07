@@ -1,7 +1,7 @@
 # web-app Specification
 
 ## Purpose
-Run the lab application under `/lab/`: a Django project with its settings from the environment, accounts kept by the application, open reading and signed-in changes, a change history of every lab record, the interface in the configured language, and its own page shell, navigation and stylesheets.
+Run the lab application from the site's root: a Django project with its settings from the environment, accounts kept by the application, open reading and signed-in changes, a change history of every lab record, the interface in the configured language, and its own page shell, navigation and stylesheets.
 ## Requirements
 ### Requirement: Application project
 `webapp/` SHALL hold a Django project: `pyproject.toml`, declaring the Python it requires and naming Django, django-simple-history, psycopg, gunicorn and whitenoise as dependencies; `uv.lock`; `manage.py`; and the packages `orgsyndb_web`, which holds the settings, the URLs and the page shell, `accounts` and `tasks`. The application's tests live in `webapp/tests/` as `unittest.TestCase` classes, and `uv run pytest` in `webapp/` runs them, except the tests marked `demo_data`, which write the demo data set, and those marked `browser`, which drive the lab's pages in a headless Chromium; `uv run pytest -m demo_data` and `uv run pytest -m browser` run those.
@@ -46,15 +46,8 @@ A flag takes `1`, `true`, `yes` or `on` for true and `0`, `false`, `no` or `off`
 - **WHEN** a test loads the settings with `ORGSYNDB_LANGUAGE` unset, empty, set to `en` and set to `fr`
 - **THEN** the first two give `de`, the third `en`, and the fourth fails naming `ORGSYNDB_LANGUAGE`
 
-### Requirement: Paths under /lab/
-The application SHALL serve everything under `/lab/`: its views, `/lab/accounts/login/`, `/lab/accounts/logout/` and `/lab/accounts/password/`, the admin at `/lab/admin/`, and its static files at `/lab/static/`. `/lab/` shows the lab's overview (lab-overview "Overview page"). Any other path answers 404.
-
-#### Scenario: Entry and outside paths
-- **WHEN** a test client requests `/lab/`, `/procedures/` and `/lab/summary/`
-- **THEN** the first answers 200 with a `section.lab-overview` and the others answer 404
-
 ### Requirement: Accounts and sign-in
-The user model SHALL be `accounts.User`, Django's user with a user name of at most 40 letters and digits, single `.`, `-` or `_` allowed between them, unique regardless of case, fixed once the account exists, and with an added `initials`: one to five letters or digits, unique regardless of case, stored in upper case. An account's email address may be empty. A user's display name is the full name, or the user name when that is empty. There is no page for creating one's own account; staff create accounts in the admin. A person signs in with user name and password, signs out with a POST, and changes their own password at `/lab/accounts/password/`. An account without a usable password cannot sign in and can still be named on records. The session and CSRF cookies have the path `/lab/`.
+The user model SHALL be `accounts.User`, Django's user with a user name of at most 40 letters and digits, single `.`, `-` or `_` allowed between them, unique regardless of case, fixed once the account exists, and with an added `initials`: one to five letters or digits, unique regardless of case, stored in upper case. An account's email address may be empty. A user's display name is the full name, or the user name when that is empty. There is no page for creating one's own account; staff create accounts in the admin. A person signs in with user name and password, signs out with a POST, and changes their own password at `/accounts/password/`. An account without a usable password cannot sign in and can still be named on records. The session and CSRF cookies have the path `/`.
 
 #### Scenario: Initials
 - **WHEN** a test creates a user with initials `kl` and then another with `KL`
@@ -74,7 +67,7 @@ The user model SHALL be `accounts.User`, Django's user with a user name of at mo
 
 #### Scenario: Cookie path
 - **WHEN** a test client signs in
-- **THEN** the session cookie and the CSRF cookie have the path `/lab/`
+- **THEN** the session cookie and the CSRF cookie have the path `/`
 
 #### Scenario: Email addresses
 - **WHEN** a staff user gives one account the address `kl@example.org`, then another `KL@Example.org`, and leaves two more without an address
@@ -84,8 +77,8 @@ The user model SHALL be `accounts.User`, Django's user with a user name of at mo
 Pages that show data SHALL need no sign-in. Every page and action that changes data needs a signed-in user: a request without one, GET or POST, redirects to the sign-in page with `next` set to the requested path and changes nothing; a request for a form in a dialog leads the page it was made from to the sign-in page instead, with `next` set to that page's address, and a form saved in a dialog, or a sub-dialog's form requested from one, changes nothing and keeps the dialog with its input (Form dialogs). The admin needs staff status. The views offer no deletion; staff delete in the admin.
 
 #### Scenario: Form without sign-in
-- **WHEN** a test client that is not signed in requests and posts `/lab/tasks/new/`
-- **THEN** both redirect to `/lab/accounts/login/?next=/lab/tasks/new/` and no task exists
+- **WHEN** a test client that is not signed in requests and posts `/tasks/new/`
+- **THEN** both redirect to `/accounts/login/?next=/tasks/new/` and no task exists
 
 ### Requirement: Change history
 Every model holding lab records SHALL keep a history with django-simple-history: each creation and change stores a copy of the record with the signed-in user and the time. A value the application derives from the record's other values and keeps as a cache, a substance's structure drawing (lab-registry "Structure images"), is left out of the copy. A record's page shows its history, newest first, each entry with its time, the user's initials and either `Angelegt` (`Created`) or the changed fields, each with its label and old and new values.
@@ -98,37 +91,37 @@ Every model holding lab records SHALL keep a history with django-simple-history:
 Every text the application shows SHALL come from its translations, German and English, in the language `ORGSYNDB_LANGUAGE` names (Settings from the environment). The German texts are those the requirements name; the English ones follow in parentheses. A page has `<html lang="<language>">` and answers with that language as `Content-Language`. Dates show as `03.11.2026` in German and `2026-11-03` in English.
 
 #### Scenario: English site
-- **WHEN** `ORGSYNDB_LANGUAGE` is `en` and a test client requests `/lab/tasks/`
+- **WHEN** `ORGSYNDB_LANGUAGE` is `en` and a test client requests `/tasks/`
 - **THEN** the page has `<html lang="en">`, answers with `Content-Language: en`, the navigation's group labels read `Lab`, `Stock` and `Master data`, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
 
 #### Scenario: German by default
-- **WHEN** `ORGSYNDB_LANGUAGE` is unset and a test client requests `/lab/tasks/`
+- **WHEN** `ORGSYNDB_LANGUAGE` is unset and a test client requests `/tasks/`
 - **THEN** the page has `<html lang="de">`, answers with `Content-Language: de`, and the navigation's group labels read `Labor`, `Bestand` and `Stammdaten`
 
 ### Requirement: Page shell
-Every page but the admin's SHALL link, from `/lab/static/site/`, `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `webapp/orgsyndb_web/static/site/`, then `/lab/static/tom-select/tom-select.css`, and then `/lab/static/lab.css`, and load `/lab/static/site/site.js`, then htmx, Stimulus, Tom Select, and then `/lab/static/lab.js`, all but `site.js` with `defer` (Scripts). Every such page holds a skip link to `#main`, a `header.site-header`, exactly one `main` with `id="main"`, a `<meta name="viewport" content="width=device-width, initial-scale=1">` and a `<meta name="color-scheme" content="light dark">`. The header holds the sidebar's toggle, a button `Menü` (`Menu`) whose state `site.js` keeps in the browser's local storage for the host and reports in `aria-expanded`; the site title `OrgSynDB`, linking to `/lab/`; the navigation (Navigation), the header's only `nav`; and the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). No page of the application holds a search form in its header. A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts. Nothing the application serves or renders reads a file outside `webapp/`.
+Every page but the admin's SHALL link, from `/static/site/`, `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `webapp/orgsyndb_web/static/site/`, then `/static/tom-select/tom-select.css`, and then `/static/lab.css`, and load `/static/site/site.js`, then htmx, Stimulus, Tom Select, and then `/static/lab.js`, all but `site.js` with `defer` (Scripts). Every such page holds a skip link to `#main`, a `header.site-header`, exactly one `main` with `id="main"`, a `<meta name="viewport" content="width=device-width, initial-scale=1">` and a `<meta name="color-scheme" content="light dark">`. The header holds the sidebar's toggle, a button `Menü` (`Menu`) whose state `site.js` keeps in the browser's local storage for the host and reports in `aria-expanded`; the site title `OrgSynDB`, linking to `/`; the navigation (Navigation), the header's only `nav`; and the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). No page of the application holds a search form in its header. A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts. Nothing the application serves or renders reads a file outside `webapp/`.
 
 #### Scenario: Shell
-- **WHEN** a test client requests `/lab/tasks/` signed in as `KL` and once not signed in
-- **THEN** both pages link the six stylesheets in that order, hold the skip link, the site title linking to `/lab/`, no `form.site-search` and one `nav`, the first shows `KL` and a sign-out form and the second a link to the sign-in page
+- **WHEN** a test client requests `/tasks/` signed in as `KL` and once not signed in
+- **THEN** both pages link the six stylesheets in that order, hold the skip link, the site title linking to `/`, no `form.site-search` and one `nav`, the first shows `KL` and a sign-out form and the second a link to the sign-in page
 
 #### Scenario: Scripts on every page
-- **WHEN** a test client requests the item list, an item's page and `/lab/planning/`
-- **THEN** each loads `/lab/static/site/site.js`, and then `/lab/static/htmx/htmx.min.js`, `/lab/static/stimulus/stimulus.umd.js`, `/lab/static/tom-select/tom-select.complete.min.js` and `/lab/static/lab.js`, the last four with `defer`
+- **WHEN** a test client requests the item list, an item's page and `/planning/`
+- **THEN** each loads `/static/site/site.js`, and then `/static/htmx/htmx.min.js`, `/static/stimulus/stimulus.umd.js`, `/static/tom-select/tom-select.complete.min.js` and `/static/lab.js`, the last four with `defer`
 
 ### Requirement: Substance links
-Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/lab/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list, the planning list and the bulk list do, linking an article's name to its article's page (end-product-inventory "Article page"). A form field for a substance is a choice among every substance, except where a form's spec narrows eligible substances (such as the new-article form offering only substances without an article), chosen as end-product-inventory "Inventory forms" states, that submits the substance's key; an unknown or ineligible key is an error at the field.
+Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list, the planning list and the bulk list do, linking an article's name to its article's page (end-product-inventory "Article page"). A form field for a substance is a choice among every substance, except where a form's spec narrows eligible substances (such as the new-article form offering only substances without an article), chosen as end-product-inventory "Inventory forms" states, that submits the substance's key; an unknown or ineligible key is an error at the field.
 
 #### Scenario: A task's substance
-- **WHEN** the demo data set is written and a test client requests `/lab/tasks/?state=all`
-- **THEN** each task of `cinnamic-acid` shows `(E)-Zimtsäure` linking to `/lab/registry/substances/cinnamic-acid/`
+- **WHEN** the demo data set is written and a test client requests `/tasks/?state=all`
+- **THEN** each task of `cinnamic-acid` shows `(E)-Zimtsäure` linking to `/registry/substances/cinnamic-acid/`
 
 ### Requirement: Scripts
-Every page of the application but the admin's SHALL take its scripts from the application's own static files, served under `/lab/static/`. A library is kept in the repository at a fixed version, beside its licence; the application includes htmx, Stimulus and Tom Select so, Tom Select with its stylesheet. No `script` element holds code, and no element carries an attribute that holds code: no attribute name begins with `on`, `hx-on` or `data-hx-on`, and htmx evaluates no code it finds in an attribute: a `js:` or `javascript:` value, or a condition in an event filter, of an htmx attribute runs nothing. A page may load parts of other pages into itself; whatever it loads, the server also shows in a complete page at a URL of its own, so that a link or a reload shows it.
+Every page of the application but the admin's SHALL take its scripts from the application's own static files, served under `/static/`. A library is kept in the repository at a fixed version, beside its licence; the application includes htmx, Stimulus and Tom Select so, Tom Select with its stylesheet. No `script` element holds code, and no element carries an attribute that holds code: no attribute name begins with `on`, `hx-on` or `data-hx-on`, and htmx evaluates no code it finds in an attribute: a `js:` or `javascript:` value, or a condition in an event filter, of an htmx attribute runs nothing. A page may load parts of other pages into itself; whatever it loads, the server also shows in a complete page at a URL of its own, so that a link or a reload shows it.
 
 #### Scenario: Scripts from the application's files
 - **WHEN** a test client requests every page of the application that the menu links, a task's page and its edit form, signed in as `KL`, and the sign-in page, not signed in
-- **THEN** every `script` element of each page has a `src` beginning with `/lab/static/` and no text, no element carries an attribute whose name begins with `on`, `hx-on` or `data-hx-on`
+- **THEN** every `script` element of each page has a `src` beginning with `/static/` and no text, no element carries an attribute whose name begins with `on`, `hx-on` or `data-hx-on`
 
 #### Scenario: htmx kept with its licence
 - **WHEN** a test looks up htmx among the application's static files
@@ -140,7 +133,7 @@ Every page of the application but the admin's SHALL take its scripts from the ap
 
 #### Scenario: Tom Select kept with its licence
 - **WHEN** a test looks up Tom Select among the application's static files
-- **THEN** it finds `tom-select/tom-select.complete.min.js`, its stylesheet `tom-select/tom-select.css` and the licence beside them, and every page with a form that has a searchable choice loads both from `/lab/static/`
+- **THEN** it finds `tom-select/tom-select.complete.min.js`, its stylesheet `tom-select/tom-select.css` and the licence beside them, and every page with a form that has a searchable choice loads both from `/static/`
 
 #### Scenario: htmx runs no code from an attribute
 - **WHEN** a lab page in a browser gets three elements with `hx-get`: one without code, one whose `hx-vals` holds `js:` code, and one whose trigger has an event filter whose condition is code, each code setting a property of `window`, and each is triggered
@@ -214,8 +207,8 @@ Every link, and every button of a form that only requests a form, on a lab page 
 - **THEN** after the first save the list selects the new, planned task and the address names it, and after the second, whose task the list does not show, the running task selected before stays selected
 
 #### Scenario: Signed out meanwhile
-- **WHEN** the page `/lab/inventory/end-products/?q=CH&selected=3`, without a signed-in user, requests an item's filling form for a dialog
-- **THEN** the answer leads the page to `/lab/accounts/login/` with `next` the page's whole address
+- **WHEN** the page `/inventory/end-products/?q=CH&selected=3`, without a signed-in user, requests an item's filling form for a dialog
+- **THEN** the answer leads the page to `/accounts/login/` with `next` the page's whole address
 
 #### Scenario: Signed out before saving
 - **WHEN** a dialog shows an item's filling form with a count entered, the user's session ends, and the form is saved; then the user signs in in another tab and saves the form again
@@ -242,11 +235,11 @@ Every link, and every button of a form that only requests a form, on a lab page 
 - **THEN** after the save the list shows the new delivery under its recipient, and the message, and the dialog shows the fresh form with its defaults and its first field focused; Escape closes it without asking
 
 #### Scenario: Auxiliary form in a sub-dialog
-- **WHEN** a signed-in user's page requests `/lab/inventory/batches/new/?substance=cinnamic-acid` targeting the sub-dialog and posts a valid batch there
+- **WHEN** a signed-in user's page requests `/inventory/batches/new/?substance=cinnamic-acid` targeting the sub-dialog and posts a valid batch there
 - **THEN** the form targets the sub-dialog with distinct field IDs, saving answers `204 No Content` with `lab-saved` naming the batch's ID, label and substance, and no session message is queued
 
 #### Scenario: Inline sub-dialog updates target choice
-- **WHEN** a signed-in user opens `Neues Gebinde` in a dialog, follows `Neuer Artikel` to open `/lab/inventory/end-products/new-article/` in the sub-dialog, and saves a new article for a substance
+- **WHEN** a signed-in user opens `Neues Gebinde` in a dialog, follows `Neuer Artikel` to open `/inventory/end-products/new-article/` in the sub-dialog, and saves a new article for a substance
 - **THEN** the new-article form inside the sub-dialog omits `Neue Substanz`, saving closes the sub-dialog without queuing a session message, appends and selects the new article in the item form's `article` choice with `data-substance` preserved in Tom Select, and narrows the item form's `batch` choice to that substance
 
 #### Scenario: The selected record brought into view
@@ -292,18 +285,18 @@ Each of these record pages SHALL begin its own content with a `p.lab-back`, afte
 
 | Page | Link | Text |
 |---|---|---|
-| an article, `/lab/inventory/articles/<key>/` | `/lab/inventory/end-products/articles/?selected=<key>` | its list's heading |
-| an item, `/lab/inventory/items/<id>/` | `/lab/inventory/articles/<key>/`, `<key>` its article's | its article page's heading |
-| a batch, `/lab/inventory/batches/<id>/` | `/lab/inventory/batches/?selected=<id>` | its list's heading |
-| a vessel, `/lab/inventory/vessels/<id>/` | `/lab/inventory/vessels/?selected=<id>` | its list's heading |
-| a delivery note, `/lab/inventory/deliveries/<id>/` | `/lab/inventory/deliveries/?selected=<id>` | its list's heading |
-| a task, `/lab/tasks/<number>/` | `/lab/tasks/?selected=<number>` | its list's heading |
-| a substance, `/lab/registry/substances/<key>/` | `/lab/registry/?selected=<key>` | `Substanzen` (`Substances`) |
-| a notebook, `/lab/journal/<code>/` | `/lab/journal/` | `Laborjournale` (`Lab notebooks`) |
+| an article, `/inventory/articles/<key>/` | `/inventory/end-products/articles/?selected=<key>` | its list's heading |
+| an item, `/inventory/items/<id>/` | `/inventory/articles/<key>/`, `<key>` its article's | its article page's heading |
+| a batch, `/inventory/batches/<id>/` | `/inventory/batches/?selected=<id>` | its list's heading |
+| a vessel, `/inventory/vessels/<id>/` | `/inventory/vessels/?selected=<id>` | its list's heading |
+| a delivery note, `/inventory/deliveries/<id>/` | `/inventory/deliveries/?selected=<id>` | its list's heading |
+| a task, `/tasks/<number>/` | `/tasks/?selected=<number>` | its list's heading |
+| a substance, `/registry/substances/<key>/` | `/registry/?selected=<key>` | `Substanzen` (`Substances`) |
+| a notebook, `/journal/<code>/` | `/journal/` | `Laborjournale` (`Lab notebooks`) |
 
 A list's heading is the `h1` of its page in the same language. A task the task list hides by default, one neither planned, running nor needing follow-up, adds `state=all` before `selected`, and a used-up vessel adds `empty=1`, so the list shows the record it selects. The notebook list selects nothing, so its link carries no `selected`; nor does an item's link, since the article page is no list and selects nothing. When the page was opened from the page its link leads to in the same tab, activating the link with no modifier key returns there as the browser's back button does, so the list shows the filters, selection and view it had; otherwise the link opens its address.
 
-The back link is the page's only link to that list, or to the article's page, outside the navigation and the section tabs; the notebook page's former plain link to `/lab/journal/` is gone.
+The back link is the page's only link to that list, or to the article's page, outside the navigation and the section tabs; the notebook page's former plain link to `/journal/` is gone.
 
 #### Scenario: Back links match their lists
 - **WHEN** the demo data set is written and a test client requests one page of each kind in the table, and each list page the links lead to
@@ -312,9 +305,9 @@ The back link is the page's only link to that list, or to the article's page, ou
 - **AND** each list page selects the record its back link names, the article page and the notebook list excepted
 
 #### Scenario: Back to the list as it was
-- **WHEN** a user on `/lab/registry/?q=aceto&selected=acetophenone` opens the substance's page from the details and activates its back link
-- **THEN** the browser goes back one step to `/lab/registry/?q=aceto&selected=acetophenone`, as its back button would, and requests no other address
-- **AND** on the same page opened directly in a new tab, the back link opens `/lab/registry/?selected=acetophenone`
+- **WHEN** a user on `/registry/?q=aceto&selected=acetophenone` opens the substance's page from the details and activates its back link
+- **THEN** the browser goes back one step to `/registry/?q=aceto&selected=acetophenone`, as its back button would, and requests no other address
+- **AND** on the same page opened directly in a new tab, the back link opens `/registry/?selected=acetophenone`
 
 #### Scenario: English back links
 - **WHEN** a test client with the interface language English requests one page of each kind in the table, and each page their back links lead to
@@ -336,19 +329,19 @@ The lists of this table SHALL be the lab's main lists:
 
 | List | Path | Columns by key | Default order | Details of a record | View cookie |
 |---|---|---|---|---|---|
-| item list | `/lab/inventory/end-products/` | `number`, `name`, `category`, `container`, `stock`, `mean_year`, `this_year`, `coverage`, [`location`,] `place`, `bulk` | `category` ascending | `/lab/inventory/items/<id>/detail/` | `item-list-view` |
-| bulk list | `/lab/inventory/end-products/bulk/` | `article`, `vessel`, `batch`, `source`, `amount`, `location`, `date`, (`fills`) | `article` ascending | `/lab/inventory/end-products/bulk/<id>/` | `bulk-list-view` |
-| article list | `/lab/inventory/end-products/articles/` | `number`, `name`, `category`, `introduced`, `first_delivery` | `number` ascending | `/lab/inventory/end-products/articles/<key>/` | `article-list-view` |
-| delivery list | `/lab/inventory/deliveries/` | `number`, `date`, `recipient`, `lines` | `date` descending | `/lab/inventory/deliveries/<id>/detail/` | `delivery-list-view` |
-| intermediate list | `/lab/inventory/intermediates/` | `substance`, `amount`, `vessels`, `location`, `source`, `age` | `substance` ascending | `/lab/inventory/intermediates/<key>/` | `intermediate-list-view` |
-| commercial chemical list | `/lab/inventory/chemicals/` | `substance`, `group`, `amount`, `vessels`, `location`, `suppliers`, `opened` | `substance` ascending | `/lab/inventory/chemicals/<key>/` | `chemical-list-view` |
-| batch list | `/lab/inventory/batches/` | `batch`, `name`, `article`, `source`, `notebook`, `date`, `yield`, `stock` | `date` descending | `/lab/inventory/batches/<id>/detail/` | `batch-list-view` |
-| vessel list | `/lab/inventory/vessels/` | `vessel`, `name`, `kind`, `batch`, `source`, `amount`, `location`, `date` | `name` ascending | `/lab/inventory/vessels/<id>/detail/` | `vessel-list-view` |
-| planning list | `/lab/planning/` | `article`, `runway`, `synthesis`, `start`, `priority`, `tasks`, (`actions`) | `start` ascending | `/lab/planning/<article number>/detail/` | `planning-list-view` |
-| task list | `/lab/tasks/` | `number`, `product`, `priority`, `assignee`, `started`, `ended`, `progress`, `batch`, `report`, `qc`, `state` | `priority` ascending | `/lab/tasks/<number>/detail/` | `task-list-view` |
-| substance list | `/lab/registry/` | `name`, `short_name`, `group`, `classes`, `formula`, `molar_mass` | `name` ascending | `/lab/registry/substances/<key>/detail/` | `substance-list-view` |
-| procedure list | `/lab/procedures/` | `id`, `title`, `reaction_type`, `project`, `products`, `revision`, `date`, `state` | `id` ascending | `/lab/procedures/<ID>/detail/` | `procedure-list-view` |
-| sequence list | `/lab/sequences/` | `id`, `title`, `target`, `steps`, `state` | `id` ascending | `/lab/sequences/<ID>/detail/` | `sequence-list-view` |
+| item list | `/inventory/end-products/` | `number`, `name`, `category`, `container`, `stock`, `mean_year`, `this_year`, `coverage`, [`location`,] `place`, `bulk` | `category` ascending | `/inventory/items/<id>/detail/` | `item-list-view` |
+| bulk list | `/inventory/end-products/bulk/` | `article`, `vessel`, `batch`, `source`, `amount`, `location`, `date`, (`fills`) | `article` ascending | `/inventory/end-products/bulk/<id>/` | `bulk-list-view` |
+| article list | `/inventory/end-products/articles/` | `number`, `name`, `category`, `introduced`, `first_delivery` | `number` ascending | `/inventory/end-products/articles/<key>/` | `article-list-view` |
+| delivery list | `/inventory/deliveries/` | `number`, `date`, `recipient`, `lines` | `date` descending | `/inventory/deliveries/<id>/detail/` | `delivery-list-view` |
+| intermediate list | `/inventory/intermediates/` | `substance`, `amount`, `vessels`, `location`, `source`, `age` | `substance` ascending | `/inventory/intermediates/<key>/` | `intermediate-list-view` |
+| commercial chemical list | `/inventory/chemicals/` | `substance`, `group`, `amount`, `vessels`, `location`, `suppliers`, `opened` | `substance` ascending | `/inventory/chemicals/<key>/` | `chemical-list-view` |
+| batch list | `/inventory/batches/` | `batch`, `name`, `article`, `source`, `notebook`, `date`, `yield`, `stock` | `date` descending | `/inventory/batches/<id>/detail/` | `batch-list-view` |
+| vessel list | `/inventory/vessels/` | `vessel`, `name`, `kind`, `batch`, `source`, `amount`, `location`, `date` | `name` ascending | `/inventory/vessels/<id>/detail/` | `vessel-list-view` |
+| planning list | `/planning/` | `article`, `runway`, `synthesis`, `start`, `priority`, `tasks`, (`actions`) | `start` ascending | `/planning/<article number>/detail/` | `planning-list-view` |
+| task list | `/tasks/` | `number`, `product`, `priority`, `assignee`, `started`, `ended`, `progress`, `batch`, `report`, `qc`, `state` | `priority` ascending | `/tasks/<number>/detail/` | `task-list-view` |
+| substance list | `/registry/` | `name`, `short_name`, `group`, `classes`, `formula`, `molar_mass` | `name` ascending | `/registry/substances/<key>/detail/` | `substance-list-view` |
+| procedure list | `/procedures/` | `id`, `title`, `reaction_type`, `project`, `products`, `revision`, `date`, `state` | `id` ascending | `/procedures/<ID>/detail/` | `procedure-list-view` |
+| sequence list | `/sequences/` | `id`, `title`, `target`, `steps`, `state` | `id` ascending | `/sequences/<ID>/detail/` | `sequence-list-view` |
 
 The keys name a list's columns in the order its spec states them. A key in parentheses names a column that does not sort; a key in brackets names a column shown conditionally as the list's spec states (`location` on the item list when items span more than one top-level storage location or when `location` is filtered).
 
@@ -388,7 +381,7 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 
 **Views.** Each main list shows its records in the views `Tabelle` and `Details` (`Table`, `Details`). The browser remembers the view last chosen in the list's cookie, `table` or `details`. The table view shows the table alone. The details view shows the table with the details of the selected record, which show their data in widgets (Widgets). The list opens in its cookie's view. Without the cookie, or with another value, it opens in the table view, except the planning list, which opens in the details view. The address does not name the view. On paper a main list prints every row of its table, without the details.
 
-**Table styles.** Every table of the pages under `/lab/` but the admin's SHALL be a main table or an auxiliary table. The main tables of the main lists, and the lot tables of the intermediate and commercial chemical lists' details (end-product-inventory "Lists by substance"), carry the class `main-table`. Every other table carries `aux-table`: in widgets, in details panes, on record pages, on lists that are not main lists, in forms, and key–value tables. No table carries both classes or neither. The main tables share one look and the auxiliary tables another.
+**Table styles.** Every table of the application's pages but the admin's SHALL be a main table or an auxiliary table. The main tables of the main lists, and the lot tables of the intermediate and commercial chemical lists' details (end-product-inventory "Lists by substance"), carry the class `main-table`. Every other table carries `aux-table`: in widgets, in details panes, on record pages, on lists that are not main lists, in forms, and key–value tables. No table carries both classes or neither. The main tables share one look and the auxiliary tables another.
 
 #### Scenario: Sorting by a column
 - **WHEN** the database holds batches dated 2026-01-02 and 2026-03-04 and one without a date, and a test client requests the batch list without `sort`, with `sort=date`, and with `sort=date&dir=desc`
@@ -400,7 +393,7 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 - **THEN** both lists are in their default order, the substance list's `Name` header and the planning list's `Spätester Start` header carry `aria-sort="ascending"`, and the planning list's `Maßnahmen` header holds no link
 
 #### Scenario: Header links keep filters and selection
-- **WHEN** the demo data set is written and a test client requests `/lab/tasks/?state=all&person=KL&selected=<a task of KL>`
+- **WHEN** the demo data set is written and a test client requests `/tasks/?state=all&person=KL&selected=<a task of KL>`
 - **THEN** every header link of the task list names `state=all`, `person=KL` and `selected` naming that task, and the filter form holds the order in force
 
 #### Scenario: Amounts across units and text after values
@@ -409,14 +402,14 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 
 #### Scenario: The canonical address omits the default order
 - **WHEN** a test client requests, with `HX-Request: true`, the batch list with `sort=date&dir=desc`, then with `sort=yield`, and the item list with `sort=category`
-- **THEN** the first pushes `/lab/inventory/batches/?selected=<first batch>`, the second `/lab/inventory/batches/?sort=yield&selected=<first batch>`, and the third the item list's address with neither `sort` nor `dir`
+- **THEN** the first pushes `/inventory/batches/?selected=<first batch>`, the second `/inventory/batches/?sort=yield&selected=<first batch>`, and the third the item list's address with neither `sort` nor `dir`
 
 #### Scenario: Selecting a record of a new split list
 - **WHEN** the demo data set is written and a test client requests the task list, the substance list, the batch list and the vessel list, each with `selected` naming its second record
 - **THEN** each list's `#item-rows` rows carry `data-item`, `hx-get` naming the list's details endpoint and `hx-trigger="item-select"`, the second row carries `aria-current="true"` and no other row does, and `#item-detail` holds that record's details
 
 #### Scenario: Details requested without htmx
-- **WHEN** a test client requests `/lab/tasks/<number>/detail/`, `/lab/registry/substances/<key>/detail/`, `/lab/inventory/batches/<id>/detail/`, `/lab/inventory/vessels/<id>/detail/` and `/lab/planning/<article number>/detail/` without HTMX headers, and each with an unknown key
+- **WHEN** a test client requests `/tasks/<number>/detail/`, `/registry/substances/<key>/detail/`, `/inventory/batches/<id>/detail/`, `/inventory/vessels/<id>/detail/` and `/planning/<article number>/detail/` without HTMX headers, and each with an unknown key
 - **THEN** the first five redirect to their lists with `selected` naming the record, and the others answer 404
 
 #### Scenario: Views from the cookie
@@ -506,26 +499,33 @@ The registry SHALL define the numbering format settings `article_number_format` 
 - **THEN** the first read returns `5`, the second `2.5`, and each of the three raises `ValidationError`
 
 ### Requirement: Maintenance page
-`/lab/maintenance/` SHALL show the page `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists `Historischer Lieferschein` (`Historical delivery note`), saying that it enters a delivery note from before the lab booked its deliveries, which records consumption and changes no stock, and, for a signed-in user, links it to the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs). The navigation links the page (Navigation).
+`/maintenance/` SHALL show the page `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists `Historischer Lieferschein` (`Historical delivery note`), saying that it enters a delivery note from before the lab booked its deliveries, which records consumption and changes no stock, and, for a signed-in user, links it to the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs). The navigation links the page (Navigation).
 
 #### Scenario: The maintenance page
-- **WHEN** a test client requests `/lab/maintenance/` signed in as `KL`, and once not signed in
-- **THEN** both pages are headed `Wartung`, name `Historischer Lieferschein`, and carry the navigation link to `/lab/maintenance/` with `aria-current="page"`; the first links `Historischer Lieferschein` to `/lab/inventory/deliveries/historical/`, opening in a dialog, and the second does not link it
+- **WHEN** a test client requests `/maintenance/` signed in as `KL`, and once not signed in
+- **THEN** both pages are headed `Wartung`, name `Historischer Lieferschein`, and carry the navigation link to `/maintenance/` with `aria-current="page"`; the first links `Historischer Lieferschein` to `/inventory/deliveries/historical/`, opening in a dialog, and the second does not link it
 
 ### Requirement: Navigation
 The application SHALL show one navigation on every page with the shell, defined once in the package `orgsyndb_web`, which alone decides its entries, their order, their grouping and the section each link stands for. An entry is a link, with a URL, or a group, a label over a list of links. A link may list the paths of its section: every path that begins with one of them lies in that section. The navigation is a `nav` labelled `Website` (`Site`), listing the groups in order, each as its label followed by a list of its links:
 
-- `Labor` (`Lab`): `Übersicht` (`Overview`), `/lab/`; `Synthese` (`Synthesis`), `/lab/planning/`, its section `/lab/planning/` and `/lab/tasks/`; `Vorschriften` (`Procedures`), `/lab/procedures/`, its section `/lab/procedures/` and `/lab/sequences/`; `Wartung` (`Maintenance`), `/lab/maintenance/`;
-- `Bestand` (`Stock`): `Endprodukte` (`End products`), `/lab/inventory/end-products/`, its section `/lab/inventory/end-products/`, `/lab/inventory/deliveries/` and `/lab/inventory/items/`; `Laborlager` (`Lab stock`), `/lab/inventory/intermediates/`, its section `/lab/inventory/intermediates/`, `/lab/inventory/chemicals/`, `/lab/inventory/batches/` and `/lab/inventory/vessels/`; `Substanzen` (`Substances`), `/lab/registry/`, its section `/lab/registry/substances/`;
-- `Stammdaten` (`Master data`): the vocabularies' pages, each its own section: `Stoffklassen` (`Chemical classes`), `Bestandsgruppen` (`Inventory groups`), `Projekte` (`Projects`), `Reaktionstypen` (`Reaction types`), `Artikelkategorien` (`Article categories`), `Empfänger` (`Recipients`), `Lieferanten` (`Suppliers`) and `Lagerorte` (`Storage places`), under `/lab/registry/`, then `Laborjournale` (`Lab notebooks`), `/lab/journal/`.
+- `Labor` (`Lab`): `Übersicht` (`Overview`), `/`; `Synthese` (`Synthesis`), `/planning/`, its section `/planning/` and `/tasks/`; `Vorschriften` (`Procedures`), `/procedures/`, its section `/procedures/` and `/sequences/`; `Wartung` (`Maintenance`), `/maintenance/`;
+- `Bestand` (`Stock`): `Endprodukte` (`End products`), `/inventory/end-products/`, its section `/inventory/end-products/`, `/inventory/deliveries/` and `/inventory/items/`; `Laborlager` (`Lab stock`), `/inventory/intermediates/`, its section `/inventory/intermediates/`, `/inventory/chemicals/`, `/inventory/batches/` and `/inventory/vessels/`; `Substanzen` (`Substances`), `/registry/`, its section `/registry/substances/`;
+- `Stammdaten` (`Master data`): the vocabularies' pages, each its own section: `Stoffklassen` (`Chemical classes`), `Bestandsgruppen` (`Inventory groups`), `Projekte` (`Projects`), `Reaktionstypen` (`Reaction types`), `Artikelkategorien` (`Article categories`), `Empfänger` (`Recipients`), `Lieferanten` (`Suppliers`) and `Lagerorte` (`Storage places`), under `/registry/`, then `Laborjournale` (`Lab notebooks`), `/journal/`.
 
 The link whose URL is the page's own path carries `aria-current="page"`. Otherwise the link whose section the page lies in carries `aria-current="true"`. No other link carries `aria-current`.
 
 #### Scenario: One navigation
 - **WHEN** a test client requests every page of the application that the navigation links
-- **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/procedures/`, `/sequences/`, `/help/` or `/lab/collection/`
+- **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/help/`, `/collection/` or a path under `/lab/`
 
 #### Scenario: Current link
 - **WHEN** a test client requests every page the navigation links, and a page inside the section of each link that has one
 - **THEN** on each page the link to the page's own path, where there is one, carries `aria-current="page"`; otherwise the link whose section the page lies in carries `aria-current="true"`; and no other link carries `aria-current`
+
+### Requirement: Paths
+The application SHALL serve everything from the site's root: its views, `/accounts/login/`, `/accounts/logout/` and `/accounts/password/`, the admin at `/admin/`, and its static files at `/static/`. `/` shows the lab's overview (lab-overview "Overview page"). Any other path answers 404, `/lab`, `/lab/` and every path below it included; Django's own redirects stay, such as a missing trailing slash and the admin's sign-in.
+
+#### Scenario: Entry and outside paths
+- **WHEN** a test client requests `/`, `/summary/`, `/lab`, `/lab/` and `/lab/tasks/`
+- **THEN** the first answers 200 with a `section.lab-overview` and the others answer 404
 

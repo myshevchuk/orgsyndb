@@ -25,7 +25,7 @@ from .test_booking_previews import (assert_preview_only, errors_at,
 from .test_form_dialogs import HTMX
 from .test_inventory_vessel_forms import names_of, newest
 
-INTERMEDIATES = "/lab/inventory/intermediates/"
+INTERMEDIATES = "/inventory/intermediates/"
 
 
 def disposal_links(root: Element, flask: Vessel) -> list[Element]:
@@ -144,7 +144,7 @@ class DisposeServiceTests(InventoryCase):
 
 
 class DisposalFormTests(FormCase):
-    """Tests of ``/lab/inventory/vessels/<id>/dispose/``."""
+    """Tests of ``/inventory/vessels/<id>/dispose/``."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -267,7 +267,7 @@ class DisposalFormTests(FormCase):
 
         self.client.force_login(self.kl)
         self.assertEqual(
-            self.client.get("/lab/inventory/vessels/999999/dispose/"
+            self.client.get("/inventory/vessels/999999/dispose/"
                             ).status_code,
             404)
 

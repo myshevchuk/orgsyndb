@@ -4,8 +4,8 @@ from . import make_group, make_substance, make_vessel, page
 from .main_lists_support import row_keys
 from .registry_support import REGISTRY, RegistryCase
 
-INTERMEDIATES = "/lab/inventory/intermediates/"
-CHEMICALS = "/lab/inventory/chemicals/"
+INTERMEDIATES = "/inventory/intermediates/"
+CHEMICALS = "/inventory/chemicals/"
 
 
 class NullListFilterTests(RegistryCase):

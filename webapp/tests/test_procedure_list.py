@@ -27,8 +27,8 @@ from .test_inventory_dialogs import HTMX, current, vary_of
 from .test_live_tasks_registry import LivePageContractMixin
 from .widget_support import kv, widget, widget_grid
 
-PROCEDURES = "/lab/procedures/"
-SEQUENCES = "/lab/sequences/"
+PROCEDURES = "/procedures/"
+SEQUENCES = "/sequences/"
 COLUMNS_DE = ["ID", "Titel", "Reaktionstyp", "Projekt", "Produkte",
               "Revision", "Stand", "Status"]
 COLUMNS_EN = ["ID", "Title", "Reaction type", "Project", "Products",
@@ -77,20 +77,20 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         _header, rows = table(root)
         by_id = {r["ID"].text(): r for r in rows}
         self.assertEqual([a.get("href") for a in by_id["OSDB-0001"]["ID"]
-                          .find_all("a")], ["/lab/procedures/OSDB-0001/"])
+                          .find_all("a")], ["/procedures/OSDB-0001/"])
         self.assertEqual([a.get("href") for a in by_id["OSDB-0002"]["ID"]
-                          .find_all("a")], ["/lab/procedures/OSDB-0002/"])
+                          .find_all("a")], ["/procedures/OSDB-0002/"])
         self.assertEqual(by_id["OSDB-0001"]["Status"].text(), "Geprüft")
         self.assertEqual(by_id["OSDB-0002"]["Status"].text(), "Entwurf")
         counts = root.find(id="procedure-counts")
         self.assertIsNotNone(counts)
         self.assertEqual(counts.text(), f"1 geprüft {MIDDLE_DOT} 1 Entwurf")
         self.assertNotIn("Neue Vorschrift", root.text())
-        self.assertIsNone(root.find("a", href="/lab/procedures/new/"))
+        self.assertIsNone(root.find("a", href="/procedures/new/"))
         login = [a for a in root.find_all("a") if a.text() == "Anmelden"]
         self.assertEqual(len(login), 1)
         self.assertTrue(login[0].get("href", "").startswith(
-            "/lab/accounts/login/"))
+            "/accounts/login/"))
 
     def test_columns_and_cells(self) -> None:
         """Requirement: Procedure list (columns, shown revision, products
@@ -158,7 +158,7 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         self.assertEqual(root.find(id="procedure-counts").text(),
                          f"1 checked {MIDDLE_DOT} 1 draft")
         self.assertEqual(
-            [a.text() for a in root.find_all("a", href="/lab/procedures/new/")],
+            [a.text() for a in root.find_all("a", href="/procedures/new/")],
             ["New procedure"])
 
     def test_count_plural_and_counts_ignore_filters(self) -> None:
@@ -200,7 +200,7 @@ class DefaultListAndColumnsTests(ProcedureListCase):
              for label, path, count, _ in band_tabs(root)],
             [("Vorschriften", PROCEDURES, 1),
              ("Synthesewege", SEQUENCES, 0)])
-        new_link = root.find("a", href="/lab/procedures/new/")
+        new_link = root.find("a", href="/procedures/new/")
         self.assertIsNotNone(new_link)
         self.assertEqual(new_link.text(), "Neue Vorschrift")
         self.assertIn("data-dialog", new_link.attrs)
@@ -211,14 +211,14 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         self.client.force_login(self.kl)
         rt = ReactionType.objects.get(key="acylation")
         form_root = page(self.client.get(
-            "/lab/procedures/new/", **current(PROCEDURES)))
+            "/procedures/new/", **current(PROCEDURES)))
         rt_val = option_value(form_root, "reaction_type", rt.key, rt.pk)
         res = self.client.post(
-            "/lab/procedures/new/",
+            "/procedures/new/",
             {"title": "Benzoesäure", "reaction_type": rt_val},
             **current(PROCEDURES))
         self.assertEqual(res.status_code, 204)
-        self.assertEqual(res["HX-Redirect"], "/lab/procedures/OSDB-0001/")
+        self.assertEqual(res["HX-Redirect"], "/procedures/OSDB-0001/")
         self.assertNotIn("HX-Trigger", res.headers)
 
 
@@ -479,7 +479,7 @@ class DemoProcedureListAndDetailsTests(SeededCase):
         self.assertIsNotNone(title)
         self.assertEqual(title.text(), "OSDB-0002 Aspirin (Acetylsalicylsäure)")
         self.assertEqual(title.find("a").get("href"),
-                         "/lab/procedures/OSDB-0002/")
+                         "/procedures/OSDB-0002/")
         badge = pane.find("span", cls="badge")
         self.assertIsNotNone(badge)
         self.assertEqual(badge.text(), "Entwurf")
@@ -509,9 +509,9 @@ class DemoProcedureListAndDetailsTests(SeededCase):
 
         links = texts_of_links(pane)
         self.assertEqual(links["Vorschrift öffnen"],
-                         "/lab/procedures/OSDB-0002/")
+                         "/procedures/OSDB-0002/")
 
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_pane = must_pane(self.get(f"{PROCEDURES}?selected=OSDB-0002"))
         self.assertEqual(texts_of_links(en_pane)["Open procedure"],
-                         "/lab/procedures/OSDB-0002/")
+                         "/procedures/OSDB-0002/")

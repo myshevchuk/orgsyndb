@@ -43,7 +43,7 @@ from tasks.history import history_entries
 from tasks.models import OPEN_STATES, Priority, State, Task, TaskStep
 from tasks.steps import finish
 
-TASKS_URL = "/lab/tasks/"
+TASKS_URL = "/tasks/"
 TASK_COOKIE = "task-list-view"
 TASK_SPLIT_COOKIE = "task-list-split"
 PRIORITY_ORDER = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}

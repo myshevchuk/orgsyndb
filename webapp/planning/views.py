@@ -17,8 +17,8 @@ from orgsyndb_web.lists import (Order, Section, SortColumn, clean_choice,
                                 sort_value, split_major)
 from planning.plan import Plan, Row
 
-PLAN = "/lab/planning/"
-TASKS = "/lab/tasks/"
+PLAN = "/planning/"
+TASKS = "/tasks/"
 PLANNING_COOKIE = "planning-list-view"
 PLANNING_SPLIT_COOKIE = "planning-list-split"
 PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}

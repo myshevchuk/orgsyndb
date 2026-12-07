@@ -51,7 +51,7 @@ class ProcedureTextTests(CollectionCase):
     def render_summary(self, text: str) -> Element:
         self.revision.summary = text
         self.revision.save()
-        response = self.client.get(f"/lab/procedures/{self.procedure.key}/")
+        response = self.client.get(f"/procedures/{self.procedure.key}/")
         self.assertEqual(response.status_code, 200)
         return _summary_node(page(response))
 
@@ -103,7 +103,7 @@ class ProcedureTextTests(CollectionCase):
         node = self.render_summary(markdown)
         links = [(a.text(), a.get("href")) for a in node.find_all("a")]
         self.assertEqual(links, [
-            (self.other.key, f"/lab/procedures/{self.other.key}/"),
+            (self.other.key, f"/procedures/{self.other.key}/"),
             (self.substance.shown_name, substance_url(self.substance.key)),
             ("das Keton", substance_url(self.substance.key)),
         ])
@@ -117,7 +117,7 @@ class ProcedureTextTests(CollectionCase):
         """Scenario: A link to nothing (and preview class `link-missing`)."""
         self.revision.summary = "Alt"
         self.revision.save()
-        url = (f"/lab/procedures/{self.procedure.key}/revisions/"
+        url = (f"/procedures/{self.procedure.key}/revisions/"
                f"{self.revision.number}/sections/summary/")
         form_page = self.client.get(url)
         self.assertEqual(form_page.status_code, 200)
@@ -166,7 +166,7 @@ class ReagentRowsTests(CollectionCase):
         self.revision = self.procedure.revisions.get()
 
     def rows(self) -> tuple[list[str], list[dict[str, Element]]]:
-        response = self.client.get(f"/lab/procedures/{self.procedure.key}/")
+        response = self.client.get(f"/procedures/{self.procedure.key}/")
         self.assertEqual(response.status_code, 200)
         return _reagents_table(page(response))
 

@@ -58,11 +58,11 @@ class ProcedurePageTests(CollectionCase):
         rev1.checked_at = timezone.now()
         rev1.save()
         for url in (
-                "/lab/procedures/OSDB-9999/",
-                "/lab/procedures/OSDB-9999/draft/",
-                "/lab/procedures/OSDB-9999/revisions/1/",
-                "/lab/procedures/OSDB-0001/draft/",
-                "/lab/procedures/OSDB-0001/revisions/9/"):
+                "/procedures/OSDB-9999/",
+                "/procedures/OSDB-9999/draft/",
+                "/procedures/OSDB-9999/revisions/1/",
+                "/procedures/OSDB-0001/draft/",
+                "/procedures/OSDB-0001/revisions/9/"):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
 
@@ -75,7 +75,7 @@ class ProcedurePageTests(CollectionCase):
         rev1.save()
         make_revision(proc, number=2, title="Neu")
 
-        main_resp = self.client.get("/lab/procedures/OSDB-0002/")
+        main_resp = self.client.get("/procedures/OSDB-0002/")
         self.assertEqual(main_resp.status_code, 200)
         main_root = page(main_resp)
         self.assertIn("OSDB-0002 Alt", main_root.find("h1").text())
@@ -85,21 +85,21 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("geprüft von Tobias Bauer am 05.11.2026", main_text)
         draft_links = [
             a for a in main_root.find_all("a")
-            if a.get("href") == "/lab/procedures/OSDB-0002/draft/"]
+            if a.get("href") == "/procedures/OSDB-0002/draft/"]
         self.assertEqual([a.text() for a in draft_links],
                          ["Entwurf (Revision 2)"])
 
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            en_root = page(self.client.get("/lab/procedures/OSDB-0002/"))
+            en_root = page(self.client.get("/procedures/OSDB-0002/"))
             en_draft = page(
-                self.client.get("/lab/procedures/OSDB-0002/draft/"))
+                self.client.get("/procedures/OSDB-0002/draft/"))
         en_text = en_root.text()
         self.assertIn("checked by Tobias Bauer on 2026-11-05", en_text)
         self.assertNotIn("(draft)", en_text)
         self.assertIn("Draft (revision 2)", en_text)
         self.assertIn("Revision 2 (draft)", en_draft.text())
 
-        draft_resp = self.client.get("/lab/procedures/OSDB-0002/draft/")
+        draft_resp = self.client.get("/procedures/OSDB-0002/draft/")
         self.assertEqual(draft_resp.status_code, 200)
         draft_root = page(draft_resp)
         self.assertIn("OSDB-0002 Neu", draft_root.find("h1").text())
@@ -111,11 +111,11 @@ class ProcedurePageTests(CollectionCase):
         draft_only = make_procedure("OSDB-0001", title="Nur Entwurf")
         self.assertNotIn(
             "(Entwurf)",
-            page(self.client.get(f"/lab/procedures/{draft_only.key}/")).text())
+            page(self.client.get(f"/procedures/{draft_only.key}/")).text())
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             self.assertNotIn(
                 "(draft)",
-                page(self.client.get(f"/lab/procedures/{draft_only.key}/"))
+                page(self.client.get(f"/procedures/{draft_only.key}/"))
                 .text())
 
         proc = make_procedure("OSDB-0003", title="Alt")
@@ -127,14 +127,14 @@ class ProcedurePageTests(CollectionCase):
 
         self.assertNotIn(
             "(Entwurf)",
-            page(self.client.get("/lab/procedures/OSDB-0003/revisions/1/"))
+            page(self.client.get("/procedures/OSDB-0003/revisions/1/"))
             .text())
         rev2_text = page(
-            self.client.get("/lab/procedures/OSDB-0003/revisions/2/")).text()
+            self.client.get("/procedures/OSDB-0003/revisions/2/")).text()
         self.assertIn("Revision 2 (Entwurf)", rev2_text)
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_rev2 = page(
-                self.client.get("/lab/procedures/OSDB-0003/revisions/2/")
+                self.client.get("/procedures/OSDB-0003/revisions/2/")
             ).text()
         self.assertIn("Revision 2 (draft)", en_rev2)
 
@@ -160,7 +160,7 @@ class ProcedurePageTests(CollectionCase):
         make_revision(proc, number=3, title="Rev 3",
                       summary="Dritte Zusammenfassung")
 
-        resp = self.client.get("/lab/procedures/OSDB-0002/revisions/1/")
+        resp = self.client.get("/procedures/OSDB-0002/revisions/1/")
         self.assertEqual(resp.status_code, 200)
         root = page(resp)
         self.assertIn("OSDB-0002 Rev 1", root.find("h1").text())
@@ -170,7 +170,7 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("Salicylsäure", text)
         self.assertNotIn("Essigsäureanhydrid", text)
         self.assertEqual(
-            self.client.get("/lab/procedures/OSDB-0002/revisions/9/")
+            self.client.get("/procedures/OSDB-0002/revisions/9/")
             .status_code, 404)
 
     def test_details_scope_sections_and_revisions_display(self) -> None:
@@ -188,7 +188,7 @@ class ProcedurePageTests(CollectionCase):
         rev1.summary = "Kurz"
         rev1.save()
         self.client.force_login(self.kl)
-        sec_url = "/lab/procedures/OSDB-0009/revisions/1/sections/procedure/"
+        sec_url = "/procedures/OSDB-0009/revisions/1/sections/procedure/"
         sec_resp = self.client.get(sec_url)
         sec_root = page(sec_resp) if sec_resp.status_code == 200 else None
         sec_field = (sec_root.find("textarea").get("name")
@@ -208,7 +208,7 @@ class ProcedurePageTests(CollectionCase):
                              yield_percent=85)
         make_entry(proc, "withdrawn >> entry", position=2, withdrawn=True)
 
-        root = page(self.client.get("/lab/procedures/OSDB-0009/"))
+        root = page(self.client.get("/procedures/OSDB-0009/"))
         details = kv(widget(root, "Angaben"))
         self.assertEqual(details["Schutzgas"].text(), "ja")
         self.assertEqual(details["Allgemeine Vorschrift"].text(), "ja")
@@ -235,7 +235,7 @@ class ProcedurePageTests(CollectionCase):
         rev1.checked_by = self.tb
         rev1.checked_at = timezone.now()
         rev1.save()
-        checked_root = page(self.client.get("/lab/procedures/OSDB-0009/"))
+        checked_root = page(self.client.get("/procedures/OSDB-0009/"))
         checked_text = checked_root.text()
         self.assertIn("Zusammenfassung", checked_text)
         self.assertIn("Durchführung", checked_text)
@@ -245,11 +245,11 @@ class ProcedurePageTests(CollectionCase):
         # Revisions widget lists newest first with links
         make_revision(proc, number=2, title="Neu")
         rev_widget = widget(
-            page(self.client.get("/lab/procedures/OSDB-0009/")), "Revisionen")
+            page(self.client.get("/procedures/OSDB-0009/")), "Revisionen")
         rev_links = [a.get("href") for a in rev_widget.find_all("a")]
         self.assertEqual(rev_links, [
-            "/lab/procedures/OSDB-0009/revisions/2/",
-            "/lab/procedures/OSDB-0009/revisions/1/",
+            "/procedures/OSDB-0009/revisions/2/",
+            "/procedures/OSDB-0009/revisions/1/",
         ])
 
     def test_edit_buttons_and_withdrawn_pages(self) -> None:
@@ -266,9 +266,9 @@ class ProcedurePageTests(CollectionCase):
         make_author(rev2, "klehmann", position=1)
 
         # Signed-out sees no edit actions anywhere
-        for url in ("/lab/procedures/OSDB-0002/",
-                    "/lab/procedures/OSDB-0002/draft/",
-                    "/lab/procedures/OSDB-0002/revisions/1/"):
+        for url in ("/procedures/OSDB-0002/",
+                    "/procedures/OSDB-0002/draft/",
+                    "/procedures/OSDB-0002/revisions/1/"):
             root = page(self.client.get(url))
             for action in ("Abschnitt bearbeiten", "Angaben bearbeiten",
                            "Autoren bearbeiten", "Reagenzien bearbeiten",
@@ -278,60 +278,60 @@ class ProcedurePageTests(CollectionCase):
         self.client.force_login(self.tb)
         # On checked main page: classification/entries/withdraw allowed,
         # draft forms and Prüfen are NOT shown
-        checked_root = page(self.client.get("/lab/procedures/OSDB-0002/"))
+        checked_root = page(self.client.get("/procedures/OSDB-0002/"))
         checked_hrefs = _hrefs(checked_root)
         self.assertNotIn(
-            "/lab/procedures/OSDB-0002/revisions/1/details/", checked_hrefs)
+            "/procedures/OSDB-0002/revisions/1/details/", checked_hrefs)
         self.assertNotIn(
-            "/lab/procedures/OSDB-0002/revisions/2/details/", checked_hrefs)
+            "/procedures/OSDB-0002/revisions/2/details/", checked_hrefs)
         self.assertIn(
-            "/lab/procedures/OSDB-0002/classification/", checked_hrefs)
-        self.assertIn("/lab/procedures/OSDB-0002/withdraw/", checked_hrefs)
+            "/procedures/OSDB-0002/classification/", checked_hrefs)
+        self.assertIn("/procedures/OSDB-0002/withdraw/", checked_hrefs)
         self.assertNotIn(
-            "/lab/procedures/OSDB-0002/revisions/2/check/",
+            "/procedures/OSDB-0002/revisions/2/check/",
             [f.get("action") for f in checked_root.find_all("form")])
 
         # On draft page: draft forms and Prüfen ARE shown
-        draft_root = page(self.client.get("/lab/procedures/OSDB-0002/draft/"))
+        draft_root = page(self.client.get("/procedures/OSDB-0002/draft/"))
         draft_hrefs = _hrefs(draft_root)
         self.assertIn(
-            "/lab/procedures/OSDB-0002/revisions/2/details/", draft_hrefs)
+            "/procedures/OSDB-0002/revisions/2/details/", draft_hrefs)
         self.assertIn(
-            "/lab/procedures/OSDB-0002/revisions/2/authors/", draft_hrefs)
+            "/procedures/OSDB-0002/revisions/2/authors/", draft_hrefs)
         self.assertIn(
-            "/lab/procedures/OSDB-0002/revisions/2/reagents/", draft_hrefs)
+            "/procedures/OSDB-0002/revisions/2/reagents/", draft_hrefs)
         self.assertIn(
-            "/lab/procedures/OSDB-0002/revisions/2/sections/summary/",
+            "/procedures/OSDB-0002/revisions/2/sections/summary/",
             draft_hrefs)
         self.assertIn(
-            "/lab/procedures/OSDB-0002/revisions/2/check/",
+            "/procedures/OSDB-0002/revisions/2/check/",
             [f.get("action") for f in draft_root.find_all("form")])
 
         # On /revisions/2/: no forms or actions
         rev_root = page(
-            self.client.get("/lab/procedures/OSDB-0002/revisions/2/"))
+            self.client.get("/procedures/OSDB-0002/revisions/2/"))
         self.assertNotIn(
-            "/lab/procedures/OSDB-0002/revisions/2/details/",
+            "/procedures/OSDB-0002/revisions/2/details/",
             _hrefs(rev_root))
         self.assertNotIn(
-            "/lab/procedures/OSDB-0002/classification/", _hrefs(rev_root))
+            "/procedures/OSDB-0002/classification/", _hrefs(rev_root))
         self.assertNotIn(
-            "/lab/procedures/OSDB-0002/withdraw/", _hrefs(rev_root))
+            "/procedures/OSDB-0002/withdraw/", _hrefs(rev_root))
 
         # Include an active scope entry so its edit and withdraw links
         # would be offered if the page ignored the procedure withdrawal.
         make_entry(proc, "a >> b", position=1)
         proc.withdrawn = True
         proc.save()
-        for url in ("/lab/procedures/OSDB-0002/",
-                    "/lab/procedures/OSDB-0002/draft/"):
+        for url in ("/procedures/OSDB-0002/",
+                    "/procedures/OSDB-0002/draft/"):
             w_root = page(self.client.get(url))
             with self.subTest(url=url):
                 main = w_root.find("main")
                 self.assertIn("Zurückgezogen", main.text())
                 self.assertEqual(
                     [form.get("action") for form in main.find_all("form")],
-                    ["/lab/procedures/OSDB-0002/restore/"])
+                    ["/procedures/OSDB-0002/restore/"])
                 self.assertEqual(
                     [button.text() for button in main.find_all("button")],
                     ["Wiederherstellen"])
@@ -345,7 +345,7 @@ class ProcedurePageTests(CollectionCase):
             proc = make_procedure("OSDB-0009", general=True)
             make_entry(proc, "a >> b", position=1)
             entry2 = make_entry(proc, "c >> d", position=2)
-        url = f"/lab/procedures/OSDB-0009/entries/{entry2.pk}/"
+        url = f"/procedures/OSDB-0009/entries/{entry2.pk}/"
         resp = self.client.get(url)
         form_root = page(resp) if resp.status_code == 200 else None
         prod_field, yield_field = entry_row_fields(form_root)
@@ -362,7 +362,7 @@ class ProcedurePageTests(CollectionCase):
                 })
         self.assertEqual(done.status_code, 302)
         newest, *older = history_entries(
-            page(self.client.get("/lab/procedures/OSDB-0009/")))
+            page(self.client.get("/procedures/OSDB-0009/")))
         self.assertEqual(newest.subject, "Eintrag 2")
         self.assertEqual(newest.user, self.kl.initials)
         self.assertIn("02.11.2026", newest.time)
@@ -375,7 +375,7 @@ class ProcedurePageTests(CollectionCase):
         proc = make_procedure("OSDB-0002", title="Alt")
         rev = proc.revisions.get()
         make_author(rev, "klehmann", position=1)
-        details_url = "/lab/procedures/OSDB-0002/revisions/1/details/"
+        details_url = "/procedures/OSDB-0002/revisions/1/details/"
         det_resp = self.client.get(details_url)
         seen = seen_value(
             page(det_resp))
@@ -384,7 +384,7 @@ class ProcedurePageTests(CollectionCase):
                 details_url,
                 {"title": "Neu", "scale": "5 mmol", "seen": seen})
             rev.refresh_from_db()
-            reag_url = "/lab/procedures/OSDB-0002/revisions/1/reagents/"
+            reag_url = "/procedures/OSDB-0002/revisions/1/reagents/"
             reag_resp = self.client.get(reag_url)
             reag_root = page(reag_resp) if reag_resp.status_code == 200 else None
             self.client.post(
@@ -398,7 +398,7 @@ class ProcedurePageTests(CollectionCase):
                     "seen": seen_value(reag_root),
                 })
         draft_history = history_text(
-            page(self.client.get("/lab/procedures/OSDB-0002/draft/")))
+            page(self.client.get("/procedures/OSDB-0002/draft/")))
         self.assertIn("Neu", draft_history)
         self.assertIn(self.kl.initials, draft_history)
         self.assertIn("Salicylsäure", draft_history)

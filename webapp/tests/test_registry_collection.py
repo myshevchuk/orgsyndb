@@ -49,7 +49,7 @@ class SectionsTests(SeededCase):
                             "Hergestellt nach")
         cell = row["Vorschrift"]
         self.assertEqual(hrefs(cell),
-                         ["/lab/procedures/OSDB-0002/"])
+                         ["/procedures/OSDB-0002/"])
         self.assertEqual(cell.text(),
                          "OSDB-0002 Aspirin (Acetylsalicylsäure)")
         self.assertEqual(row["Ausbeute"].text(), "75 %")
@@ -62,7 +62,7 @@ class SectionsTests(SeededCase):
                             "Synthesewege")
         cell = row["Syntheseweg"]
         self.assertEqual(hrefs(cell),
-                         ["/lab/sequences/SEQ-0001/"])
+                         ["/sequences/SEQ-0001/"])
         self.assertTrue(cell.text().startswith("SEQ-0001 "), cell.text())
         self.assertIn("Aspirin", cell.text())
 
@@ -71,7 +71,8 @@ class SectionsTests(SeededCase):
                       "Herstellungswege").find("ul", cls="route-tree")
         self.assertEqual(
             [a.get("href") for a in tree.find_all("a")
-             if a.get("href", "").startswith("/procedures/")], [])
+             if a.get("href", "").startswith("/procedures/")],
+            ["/procedures/OSDB-0002/", "/procedures/OSDB-0001/"])
         (top,) = [li for li in tree.children
                   if isinstance(li, Element) and li.tag == "li"]
         self.assertIn("route-step", top.classes)
@@ -93,11 +94,11 @@ class SectionsTests(SeededCase):
         root = self.get("salicylic-acid")
         made = rows_under(root, "Hergestellt nach")
         self.assertEqual([hrefs(r["Vorschrift"]) for r in made],
-                         [["/lab/procedures/OSDB-0001/"]])
+                         [["/procedures/OSDB-0001/"]])
         self.assertTrue(made[0]["Vorschrift"].text().startswith("OSDB-0001 "))
         used = rows_under(root, "Verwendet in")
         self.assertEqual([hrefs(r["Vorschrift"]) for r in used],
-                         [["/lab/procedures/OSDB-0002/"]])
+                         [["/procedures/OSDB-0002/"]])
         self.assertTrue(used[0]["Vorschrift"].text().startswith("OSDB-0002 "))
         self.assertEqual(used[0]["Status"].find("span", cls="badge").text(),
                          "Entwurf")
@@ -107,8 +108,8 @@ class SectionsTests(SeededCase):
         made = rows_under(self.get("1-biphenyl-4-yl-ethanol"),
                           "Hergestellt nach")
         self.assertEqual([hrefs(r["Vorschrift"]) for r in made],
-                         [["/lab/procedures/OSDB-0005/"],
-                          ["/lab/procedures/OSDB-0009/"]])
+                         [["/procedures/OSDB-0005/"],
+                          ["/procedures/OSDB-0009/"]])
         self.assertTrue(
             made[0]["Vorschrift"].text().startswith("OSDB-0005 "))
         self.assertTrue(

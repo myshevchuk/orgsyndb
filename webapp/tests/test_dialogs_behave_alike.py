@@ -34,7 +34,7 @@ class DialogNoticeTemplateTests(SimpleTestCase):
                     self.assertIn(title, template.text())
                     if kind == "session":
                         link = template.find(
-                            "a", href="/lab/accounts/login/?next=/lab/",
+                            "a", href="/accounts/login/?next=/",
                             target="_blank")
                         self.assertIsNotNone(link)
                         self.assertEqual(link.text(), sign_in)
@@ -71,9 +71,9 @@ class DialogSessionTests(DialogCase):
         signed_in = client.post(LOGIN, {
             "username": "kl", "password": PASSWORD,
             "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
-            "next": "/lab/",
+            "next": "/",
         })
-        self.assertRedirects(signed_in, "/lab/", fetch_redirect_response=False)
+        self.assertRedirects(signed_in, "/", fetch_redirect_response=False)
         cookie = client.cookies["csrftoken"].value
         self.assertNotEqual(cookie, old_cookie)
         self.assertEqual(client.post(url, {

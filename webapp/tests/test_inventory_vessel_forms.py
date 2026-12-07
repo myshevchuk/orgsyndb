@@ -195,7 +195,7 @@ class WithdrawalFormTests(WithdrawalCase):
         self.assertEqual(self.client.get(
             vessel_url(self.vessel, "withdraw")).status_code, 200)
         self.assertEqual(self.client.get(
-            "/lab/inventory/vessels/999999/withdraw/").status_code, 404)
+            "/inventory/vessels/999999/withdraw/").status_code, 404)
 
 class ReversalViewTests(WithdrawalCase):
 
@@ -250,7 +250,7 @@ class ReversalViewTests(WithdrawalCase):
 
     def test_an_unknown_movement_answers_404(self) -> None:
         self.assertEqual(self.client.post(
-            "/lab/inventory/vessels/movements/999999/reverse/").status_code,
+            "/inventory/vessels/movements/999999/reverse/").status_code,
             404)
 
     def test_a_flask_of_a_closed_task_takes_no_reversal(self) -> None:
@@ -423,7 +423,7 @@ class TransferFormTests(VesselFormCase):
 
     def test_an_unknown_vessel_answers_404(self) -> None:
         self.assertEqual(self.client.get(
-            "/lab/inventory/vessels/999999/transfer/").status_code, 404)
+            "/inventory/vessels/999999/transfer/").status_code, 404)
 
 
 class VesselEditFormTests(VesselFormCase):
@@ -476,7 +476,7 @@ class VesselEditFormTests(VesselFormCase):
 
     def test_an_unknown_vessel_answers_404(self) -> None:
         self.assertEqual(self.client.get(
-            "/lab/inventory/vessels/999999/edit/").status_code, 404)
+            "/inventory/vessels/999999/edit/").status_code, 404)
 
     def test_a_made_vessel_is_never_sealed(self) -> None:
         """Scenario: A made vessel is never sealed."""
@@ -584,7 +584,7 @@ class VesselCorrectionFormTests(VesselFormCase):
 
     def test_an_unknown_vessel_answers_404(self) -> None:
         self.assertEqual(self.client.get(
-            "/lab/inventory/vessels/999999/correct/").status_code, 404)
+            "/inventory/vessels/999999/correct/").status_code, 404)
 
 
 class VesselPageLinkTests(VesselFormCase):

@@ -136,7 +136,7 @@ class DetailsOfAVesselTests(VesselDetailsCase):
         links = texts_of_links(self.details(vessel))
         self.assertEqual(links[OPEN_PAGE], vessel_url(vessel))
         self.assertIn(batch_url(vessel.batch), links.values())
-        self.assertIn("/lab/registry/substances/benzaldehyde/",
+        self.assertIn("/registry/substances/benzaldehyde/",
                       links.values())
 
     def test_the_substance_shows_its_article_number(self) -> None:
@@ -294,7 +294,7 @@ class UsedUpVesselTests(VesselDetailsCase):
 
 
 class EndpointTests(VesselDetailsCase):
-    """``/lab/inventory/vessels/<id>/detail/``."""
+    """``/inventory/vessels/<id>/detail/``."""
 
     def test_htmx_gets_the_pane_alone(self) -> None:
         vessel = self.bought()

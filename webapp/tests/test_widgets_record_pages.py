@@ -32,8 +32,8 @@ class RecordPageTablesTests(InventoryCase):
             "batch": batch_url(self.vessel_.batch),
             "vessel": vessel_url(self.vessel_),
             "note": note_url(DeliveryNote.objects.get()),
-            "task": f"/lab/tasks/{self.task.number}/",
-            "notebook": "/lab/journal/AE-1/",
+            "task": f"/tasks/{self.task.number}/",
+            "notebook": "/journal/AE-1/",
         }
         return {name: page(self.client.get(address))
                 for name, address in addresses.items()}

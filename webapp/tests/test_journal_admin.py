@@ -41,7 +41,7 @@ class AccessTests(AdminCase):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)
                 self.assertTrue(
-                    done["Location"].startswith("/lab/admin/login/"))
+                    done["Location"].startswith("/admin/login/"))
 
     def test_users_without_staff_status_are_kept_out(self) -> None:
         """Requirement: Journal in the admin (for staff)."""
@@ -52,7 +52,7 @@ class AccessTests(AdminCase):
                 self.assertIn(done.status_code, (302, 403))
                 if done.status_code == 302:
                     self.assertTrue(
-                        done["Location"].startswith("/lab/admin/login/"))
+                        done["Location"].startswith("/admin/login/"))
 
 
 class NotebookAdminTests(AdminCase):

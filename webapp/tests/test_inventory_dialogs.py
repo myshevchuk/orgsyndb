@@ -43,7 +43,7 @@ from .main_lists_support import must_outer_split
 from .test_inventory_detail import pane_of
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-LOGIN = "/lab/accounts/login/"
+LOGIN = "/accounts/login/"
 CONTROLS = ("input", "select", "textarea")
 FORM_NAMES = ("edit", "fill", "correct", "consumption", "reverse")
 DIALOG_LINKS = ("Abfüllen", "Bestand korrigieren", "Verbrauch nachtragen",
@@ -128,7 +128,7 @@ def assert_scripts(case: Any, root: Element) -> None:
     """The page rule of web-app "Scripts": no script text, no attribute
     ``on…``, ``hx-on…`` or ``data-hx-on…``."""
     for script in root.find_all("script"):
-        case.assertTrue(script.get("src", "").startswith("/lab/static/"),
+        case.assertTrue(script.get("src", "").startswith("/static/"),
                         script.get("src"))
         case.assertEqual(script.text(), "")
     for element in root.walk():
@@ -570,7 +570,7 @@ class SignedOutTests(InventoryCase):
 
     def test_a_page_is_led_to_sign_in_and_back(self) -> None:
         """Scenario: Signed out meanwhile."""
-        origin = "/lab/inventory/end-products/?q=CH&selected=3"
+        origin = "/inventory/end-products/?q=CH&selected=3"
         before = snapshot()
         for path, data in self.forms.items():
             headers = current(origin)
@@ -582,7 +582,7 @@ class SignedOutTests(InventoryCase):
         self.assertEqual(snapshot(), before)
 
     def test_signing_in_leads_back_to_the_page(self) -> None:
-        origin = "/lab/inventory/end-products/?q=CH&selected=3"
+        origin = "/inventory/end-products/?q=CH&selected=3"
         path = item_url(self.target, "fill")
         led = self.led_to(self.client.get(path, **current(origin)))
         done = self.client.post(LOGIN, {"username": "kl",
@@ -593,7 +593,7 @@ class SignedOutTests(InventoryCase):
 
     def test_a_foreign_address_gives_the_forms_path(self) -> None:
         for path, data in self.forms.items():
-            for foreign in ("/x", "/lab/inventory/end-products/?q=CH"):
+            for foreign in ("/x", "/inventory/end-products/?q=CH"):
                 headers = current(foreign, "evil.example")
                 with self.subTest(path=path, current=foreign):
                     self.assertEqual(
@@ -612,25 +612,25 @@ class SignedOutTests(InventoryCase):
         path = item_url(self.target, "fill")
         cases = [
             ("same-host https on http",
-             "https://testserver/lab/inventory/end-products/?q=CH",
-             "/lab/inventory/end-products/?q=CH"),
+             "https://testserver/inventory/end-products/?q=CH",
+             "/inventory/end-products/?q=CH"),
             ("scheme-relative",
-             "//testserver/lab/inventory/end-products/?q=CH",
-             "/lab/inventory/end-products/?q=CH"),
+             "//testserver/inventory/end-products/?q=CH",
+             "/inventory/end-products/?q=CH"),
             ("local path with query",
-             "/lab/inventory/end-products/?q=CH&selected=3",
-             "/lab/inventory/end-products/?q=CH&selected=3"),
+             "/inventory/end-products/?q=CH&selected=3",
+             "/inventory/end-products/?q=CH&selected=3"),
             ("host-only",
              "http://testserver",
              "/"),
             ("fragment stripped",
-             "http://testserver/lab/inventory/end-products/?q=CH#row-1",
-             "/lab/inventory/end-products/?q=CH"),
+             "http://testserver/inventory/end-products/?q=CH#row-1",
+             "/inventory/end-products/?q=CH"),
             ("malformed host",
              "http://[invalid",
              path),
             ("malformed port",
-             "http://testserver:bad/lab/inventory/end-products/",
+             "http://testserver:bad/inventory/end-products/",
              path),
         ]
         for label, current_url, expected in cases:
@@ -653,7 +653,7 @@ class SignedOutTests(InventoryCase):
 
     def test_a_delivery_note_dialog_leads_to_sign_in_and_back(self) -> None:
         before = snapshot()
-        origin = "/lab/inventory/end-products/?q=CH&selected=3"
+        origin = "/inventory/end-products/?q=CH&selected=3"
         headers = current(origin)
         self.assertEqual(
             self.led_to(self.client.get(HISTORICAL_NOTE, **headers)), origin)
@@ -767,7 +767,7 @@ class MarkupTests(DialogCase):
 
     def test_every_page_has_the_dialog(self) -> None:
         """Scenario: Refreshed parts come from the page (the dialog)."""
-        paths = [LIST, item_url(self.target), "/lab/tasks/",
+        paths = [LIST, item_url(self.target), "/tasks/",
                  self.urls()["fill"], LOGIN]
         for signed_in in (True, False):
             if not signed_in:
@@ -888,7 +888,7 @@ class ScriptsTests(DialogCase):
 
     def test_the_pages_carry_no_inline_script_or_handler(self) -> None:
         paths = [f"{LIST}?selected={self.target.pk}",
-                 item_url(self.target), "/lab/tasks/", *self.urls().values()]
+                 item_url(self.target), "/tasks/", *self.urls().values()]
         for path in paths:
             with self.subTest(path=path):
                 root = page(self.client.get(path))
@@ -925,11 +925,11 @@ class HtmxMiddlewareTests(SimpleTestCase):
         from django_htmx.middleware import HtmxMiddleware
         middleware = HtmxMiddleware(lambda request: HttpResponse())
         factory = RequestFactory()
-        htmx_request = factory.get("/lab/inventory/end-products/", **HTMX)
+        htmx_request = factory.get("/inventory/end-products/", **HTMX)
         middleware(htmx_request)
         self.assertTrue(hasattr(htmx_request, "htmx"))
         self.assertTrue(htmx_request.htmx)
-        plain_request = factory.get("/lab/inventory/end-products/")
+        plain_request = factory.get("/inventory/end-products/")
         middleware(plain_request)
         self.assertTrue(hasattr(plain_request, "htmx"))
         self.assertFalse(plain_request.htmx)

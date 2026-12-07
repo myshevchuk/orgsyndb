@@ -21,7 +21,7 @@ from .structure_support import ETHANOL
 from .test_inventory_dialogs import current
 from .widget_support import title_of
 
-REGISTRY = "/lab/registry/"
+REGISTRY = "/registry/"
 OPEN_PAGE = "Substanzseite öffnen"
 ISO = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
 COLUMNS = {"items": ["Gebinde", "Bestand"],
@@ -72,7 +72,7 @@ class DemoDetailsTests(SeededCase):
         for batch in batches:
             self.assertIn(batch_url(batch), links)
         for task in Task.objects.filter(substance__key="cinnamic-acid"):
-            self.assertIn(f"/lab/tasks/{task.number}/", links)
+            self.assertIn(f"/tasks/{task.number}/", links)
         self.assertEqual(texts_of_links(found)[OPEN_PAGE],
                          f"{REGISTRY}substances/cinnamic-acid/")
 
@@ -216,7 +216,7 @@ class TablesTests(SubstanceDetailsCase):
         self.assertEqual(
             [(row[0].find("a").get("href"), row[1].text())
              for row in rows],
-            [(f"/lab/tasks/{planned.number}/", "Geplant")])
+            [(f"/tasks/{planned.number}/", "Geplant")])
 
     def test_each_table_without_a_row_reads_none(self) -> None:
         """Scenario: Details of a bare substance."""
@@ -257,7 +257,7 @@ class HeadAndWidgetsTests(SubstanceDetailsCase):
         title = head.find("h2", id="item-detail-title")
         self.assertIsNotNone(title, "the head has no title")
         self.assertEqual(title.find("a").get("href"),
-                         "/lab/registry/substances/cinnamic-acid/")
+                         "/registry/substances/cinnamic-acid/")
         self.assertTrue(pane_widgets(found))
         for each in pane_widgets(found):
             self.assertIsNotNone(each.find(cls="widget__head").find("h3"))
@@ -299,7 +299,7 @@ class HeadAndWidgetsTests(SubstanceDetailsCase):
 
 
 class EndpointTests(SubstanceDetailsCase):
-    """``/lab/registry/substances/<key>/detail/``."""
+    """``/registry/substances/<key>/detail/``."""
 
     def test_htmx_gets_the_pane_alone_without_a_sign_in(self) -> None:
         self.acid()

@@ -3,9 +3,9 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="notebook-refresh" class="record-refresh" data-refresh>
-{% translate "Lab notebooks" as back %}<c-record-band back_url="/lab/journal/" :back_text="back" :heading="notebook.code">
+{% translate "Lab notebooks" as back %}<c-record-band back_url="/journal/" :back_text="back" :heading="notebook.code">
 {% if user.is_authenticated %}<div class="lab-actions">
-<a class="lab-button" href="/lab/journal/{{ notebook.code }}/edit/" data-dialog>{% translate "Edit" %}</a>
+<a class="lab-button" href="/journal/{{ notebook.code }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>
 {% endif %}</c-record-band>
 <div class="record-body">
@@ -21,8 +21,8 @@
 {% for entry in entries %}<tr>
 <td class="nowrap">{{ notebook.code }}/{{ entry.number }}</td>
 <td class="nowrap">{% for found in entry.procedures.all %}<a href="{{ found.get_absolute_url }}">{{ found.key }}</a>{% if found.withdrawn %} {% withdrawn_mark %}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-<td>{% for step in entry.task_steps.all %}<a href="/lab/tasks/{{ step.task.number }}/">{{ step.task.number }} · {% blocktranslate with position=step.position %}Step {{ position }}{% endblocktranslate %}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-<td>{% for batch in entry.batches.all %}<a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a> {{ batch.substance.shown_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+<td>{% for step in entry.task_steps.all %}<a href="/tasks/{{ step.task.number }}/">{{ step.task.number }} · {% blocktranslate with position=step.position %}Step {{ position }}{% endblocktranslate %}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+<td>{% for batch in entry.batches.all %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a> {{ batch.substance.shown_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

@@ -292,27 +292,27 @@ class HtmxRiskBrowserTests(BrowserCase):
     def test_htmx_runs_no_code_from_an_attribute(self) -> None:
         """Scripts scenario: htmx runs no code from an attribute."""
         self.page.goto(LIST)
-        self.page.route("**/lab/attribute-probe/*",
+        self.page.route("**/attribute-probe/*",
                         lambda route: route.fulfill(status=204))
         self.page.evaluate('''() => {
           const probes = document.createElement("section");
           probes.innerHTML = `
-            <button hx-get="/lab/attribute-probe/vals"
+            <button hx-get="/attribute-probe/vals"
                     hx-vals="js:{probe: (window.probeVals = true)}">
               Values
             </button>
-            <button hx-get="/lab/attribute-probe/filter"
+            <button hx-get="/attribute-probe/filter"
                     hx-trigger="click[window.probeFilter=true]">
               Filter
             </button>
-            <button hx-get="/lab/attribute-probe/control">Control</button>
+            <button hx-get="/attribute-probe/control">Control</button>
           `;
           document.querySelector("main").prepend(probes);
           htmx.process(probes);
         }''')
         self.page.get_by_role("button", name="Values", exact=True).click()
         self.page.get_by_role("button", name="Filter", exact=True).click()
-        with self.page.expect_response("**/lab/attribute-probe/control"):
+        with self.page.expect_response("**/attribute-probe/control"):
             self.page.get_by_role("button", name="Control", exact=True).click()
         self.assertEqual(self.page.evaluate(
             '["probeVals", "probeFilter"].filter(key => key in window)'), [])
