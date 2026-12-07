@@ -1,0 +1,293 @@
+"""Tests of sequence pages and forms (procedures: Sequence pages and
+forms)."""
+
+from typing import Any
+
+from django.contrib.auth import get_user_model
+from django.test import override_settings
+
+from . import (berlin, context_form, make_item, page, task_form_data,
+               task_steps, ticking)
+from .collection_support import (CollectionCase, make_entry,
+                                 make_entry_substance, make_procedure,
+                                 make_sequence, make_step, option_value,
+                                 seed_base_collection)
+from .registry_support import substance_url
+from .task_support import history_text
+from .test_inventory_dialogs import HTMX, errors_at
+
+
+class SequencePageCase(CollectionCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(ticking(berlin(2026, 11, 5, 11)))
+        self.kl = get_user_model().objects.get(username="klehmann")
+        seed_base_collection()
+        self.client.force_login(self.kl)
+
+
+class SequencePageTests(SequencePageCase):
+    """Requirement: Sequence pages and forms (`/lab/sequences/<ID>/`)."""
+
+    def test_unknown_id_answers_404(self) -> None:
+        self.assertEqual(
+            self.client.get("/lab/sequences/SEQ-9999/").status_code, 404)
+
+    def test_sequence_page_shows_steps_links_and_history(self) -> None:
+        """Requirement: Sequence pages and forms (heading, target link,
+        steps with procedure link and entry number only for general,
+        change history)."""
+        self.client.logout()
+        resp = self.client.get("/lab/sequences/SEQ-0002/")
+        self.assertEqual(resp.status_code, 200)
+        root = page(resp)
+        self.assertIn("SEQ-0002", root.find("h1").text())
+        self.assertIn("1-(Biphenyl-4-yl)ethanol", root.find("h1").text())
+        hrefs = [a.get("href") for a in root.find_all("a")]
+        self.assertIn(substance_url("1-biphenyl-4-yl-ethanol"), hrefs)
+        self.assertIn("/lab/procedures/OSDB-0004/", hrefs)
+        self.assertIn("/lab/procedures/OSDB-0009/", hrefs)
+        text = root.text()
+        self.assertNotIn("Nicht verwendbar", text)
+        self.assertIn("4-Acetylbiphenyl", text)
+        self.assertIn("Eintrag 1", text)
+        self.assertNotIn("Angaben bearbeiten", text)
+        self.assertNotIn("Schritte bearbeiten", text)
+
+        # Signed in sees edit links and history
+        self.client.force_login(self.kl)
+        signed = page(self.client.get("/lab/sequences/SEQ-0002/"))
+        signed_hrefs = [a.get("href") for a in signed.find_all("a")]
+        self.assertIn("/lab/sequences/SEQ-0002/edit/", signed_hrefs)
+        self.assertIn("/lab/sequences/SEQ-0002/steps/", signed_hrefs)
+        self.assertIn("/lab/sequences/SEQ-0002/withdraw/", signed_hrefs)
+
+    def test_unusable_sequence_shows_not_usable_with_reason(self) -> None:
+        """Requirement: Sequence pages and forms (`Nicht verwendbar` /
+        `Not usable` with the reason)."""
+        empty = make_sequence("SEQ-0010", target="acetylsalicylic-acid",
+                              title="Leer")
+        root = page(self.client.get(f"/lab/sequences/{empty.key}/"))
+        self.assertIn("Nicht verwendbar", root.text())
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_root = page(self.client.get(f"/lab/sequences/{empty.key}/"))
+        self.assertIn("Not usable", en_root.text())
+
+
+class SequenceFormsTests(SequencePageCase):
+    """Requirement: Sequence pages and forms (new, edit, steps, withdraw,
+    restore)."""
+
+    def test_a_new_sequence_with_steps(self) -> None:
+        """Scenario: A new sequence with steps."""
+        from collection.models import ScopeEntry, Sequence
+        new_resp = self.client.get("/lab/sequences/new/", **HTMX)
+        self.assertEqual(new_resp.status_code, 200)
+        new_root = page(new_resp)
+        created = self.client.post("/lab/sequences/new/", {
+            "title": "Aspirinweg",
+            "target": option_value(new_root, "target", "acetylsalicylic-acid"),
+        })
+        self.assertRedirects(
+            created, "/lab/sequences/SEQ-0003/",
+            fetch_redirect_response=False)
+        seq = Sequence.objects.get(key="SEQ-0003")
+        self.assertEqual(seq.steps.count(), 0)
+
+        e1 = ScopeEntry.objects.get(procedure__key="OSDB-0001", position=1)
+        e2 = ScopeEntry.objects.get(procedure__key="OSDB-0002", position=1)
+        steps_url = "/lab/sequences/SEQ-0003/steps/"
+        steps_root = page(self.client.get(steps_url, **HTMX))
+        done = self.client.post(steps_url, {
+            "entry_0": option_value(steps_root, "entry_0", e1.pk),
+            "entry_1": "",
+            "entry_2": option_value(steps_root, "entry_0", e2.pk),
+        })
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(
+            [(s.position, s.entry_id) for s in seq.steps.order_by("position")],
+            [(1, e1.pk), (2, e2.pk)])
+        seq_page = page(self.client.get("/lab/sequences/SEQ-0003/"))
+        text = seq_page.text()
+        self.assertLess(text.index("OSDB-0001"), text.index("OSDB-0002"))
+        self.assertIn("OSDB-0001", history_text(seq_page))
+
+    def test_a_new_sequence_is_not_usable_yet(self) -> None:
+        """Scenario: A new sequence is not usable yet."""
+        from collection.models import ScopeEntry
+        from .inventory_support import TODAY
+        from .planning_support import PLAN
+        from inventory.bookings import enter_consumption
+        from .planning_support import WINDOW
+        item = make_item(self.kl, "CH-0010", quantity=1)
+        for year, quarter in WINDOW:
+            enter_consumption(self.kl, item, year=year, quarter=quarter,
+                              count=9)
+        # Create a sequence targeting acetylsalicylic-acid without steps
+        new_resp = self.client.get("/lab/sequences/new/")
+        new_root = page(new_resp) if new_resp.status_code == 200 else None
+        self.client.post("/lab/sequences/new/", {
+            "title": "Neuer Weg",
+            "target": option_value(new_root, "target", "acetylsalicylic-acid"),
+        })
+        plan_text = page(self.client.get(PLAN + "?all=1")).text()
+        self.assertNotIn("SEQ-0003", plan_text)
+        task_select = page(self.client.get("/lab/tasks/new/")).find(
+            "select", name="sequence")
+        self.assertNotIn(
+            "SEQ-0003",
+            {o.get("value") for o in task_select.find_all("option")})
+
+        # Save its steps -> now proposed and offered
+        e1 = ScopeEntry.objects.get(procedure__key="OSDB-0001", position=1)
+        e2 = ScopeEntry.objects.get(procedure__key="OSDB-0002", position=1)
+        steps_url = "/lab/sequences/SEQ-0003/steps/"
+        steps_resp = self.client.get(steps_url)
+        steps_root = page(steps_resp) if steps_resp.status_code == 200 else None
+        self.client.post(steps_url, {
+            "entry_0": option_value(steps_root, "entry_0", e1.pk),
+            "entry_1": option_value(steps_root, "entry_0", e2.pk),
+        })
+        plan_text_after = page(self.client.get(PLAN + "?all=1")).text()
+        self.assertIn("SEQ-0003", plan_text_after)
+        task_select_after = page(self.client.get("/lab/tasks/new/")).find(
+            "select", name="sequence")
+        self.assertIn(
+            "SEQ-0003",
+            {o.get("value") for o in task_select_after.find_all("option")})
+
+    def test_a_broken_chain_and_wrong_target(self) -> None:
+        """Scenario: A broken chain (and last step not making target)."""
+        from collection.models import ScopeEntry, Sequence
+        e4 = ScopeEntry.objects.get(procedure__key="OSDB-0004", position=1)
+        e2 = ScopeEntry.objects.get(procedure__key="OSDB-0002", position=1)
+        e1 = ScopeEntry.objects.get(procedure__key="OSDB-0001", position=1)
+        seq = Sequence.objects.get(key="SEQ-0001")
+        before = [(s.position, s.entry_id)
+                  for s in seq.steps.order_by("position")]
+
+        url = "/lab/sequences/SEQ-0001/steps/"
+        steps_resp = self.client.get(url)
+        steps_root = page(steps_resp) if steps_resp.status_code == 200 else None
+        broken = self.client.post(url, {
+            "entry_0": option_value(steps_root, "entry_0", e4.pk),
+            "entry_1": option_value(steps_root, "entry_0", e2.pk),
+        })
+        self.assertEqual(broken.status_code, 200)
+        self.assertTrue(errors_at(page(broken), "entry_1"))
+        self.assertEqual(
+            [(s.position, s.entry_id) for s in seq.steps.order_by("position")],
+            before)
+
+        wrong = self.client.post(url, {
+            "entry_0": option_value(steps_root, "entry_0", e1.pk),
+        })
+        self.assertEqual(wrong.status_code, 200)
+        self.assertTrue(errors_at(page(wrong), "entry_0"))
+        self.assertIn("Der letzte Schritt stellt das Ziel nicht her.",
+                      page(wrong).text())
+
+    def test_step_choices_format_and_withdrawn_filtering(self) -> None:
+        """Requirement: Sequence pages and forms (step choices offer
+        non-withdrawn entries of non-withdrawn procedures, plus the entry
+        the step names, labelled `<ID> <title>` and ` · Eintrag <n>`)."""
+        from collection.models import Procedure
+        Procedure.objects.filter(key="OSDB-0006").update(withdrawn=True)
+        root = page(self.client.get("/lab/sequences/SEQ-0002/steps/"))
+        select = root.find("select", name="entry_0")
+        self.assertIsNotNone(select)
+        labels = [o.text() for o in select.find_all("option") if o.get("value")]
+        self.assertTrue(any(
+            "OSDB-0009 Sekundäre Benzylalkohole" in lbl and " · Eintrag 1" in lbl
+            for lbl in labels), labels)
+        self.assertFalse(any("OSDB-0006" in lbl for lbl in labels), labels)
+
+    def test_edit_details_refuses_target_not_made_by_last_step(self) -> None:
+        """Requirement: Sequence pages and forms (`Angaben bearbeiten`
+        refuses target the last step does not make)."""
+        url = "/lab/sequences/SEQ-0001/edit/"
+        root = page(self.client.get(url))
+        bad = self.client.post(url, {
+            "title": "Falsch",
+            "target": option_value(root, "target", "cinnamic-acid"),
+        })
+        self.assertEqual(bad.status_code, 200)
+        self.assertTrue(errors_at(page(bad), "target"))
+        self.assertIn("Der letzte Schritt stellt das Ziel nicht her.",
+                      page(bad).text())
+
+        ok = self.client.post(url, {
+            "title": "Neuer Titel",
+            "target": option_value(root, "target", "acetylsalicylic-acid"),
+        })
+        self.assertEqual(ok.status_code, 302)
+        from collection.models import Sequence
+        self.assertEqual(
+            Sequence.objects.get(key="SEQ-0001").title, "Neuer Titel")
+
+    def test_tasks_keep_their_steps(self) -> None:
+        """Scenario: Tasks keep their steps."""
+        from collection.models import ScopeEntry, Sequence
+        from tasks.models import Task
+        self.client.post("/lab/tasks/new/", task_form_data(
+            substance="acetylsalicylic-acid", sequence="SEQ-0001"))
+        task = Task.objects.get()
+        before = task_steps(task)
+
+        extra_proc = make_procedure("OSDB-0050", title="Vorschritt")
+        extra_entry = make_entry(
+            extra_proc, "acetone >> methyl-salicylate", 1)
+        make_entry_substance(extra_entry, "acetone", "substrate", 1)
+        make_entry_substance(extra_entry, "methyl-salicylate", "product", 1,
+                             yield_percent=70)
+        e1 = ScopeEntry.objects.get(procedure__key="OSDB-0001", position=1)
+        e2 = ScopeEntry.objects.get(procedure__key="OSDB-0002", position=1)
+
+        steps_url = "/lab/sequences/SEQ-0001/steps/"
+        steps_resp = self.client.get(steps_url)
+        steps_root = page(steps_resp) if steps_resp.status_code == 200 else None
+        done = self.client.post(steps_url, {
+            "entry_0": option_value(steps_root, "entry_0", extra_entry.pk),
+            "entry_1": option_value(steps_root, "entry_0", e1.pk),
+            "entry_2": option_value(steps_root, "entry_0", e2.pk),
+        })
+        self.assertEqual(done.status_code, 302)
+        sequence = Sequence.objects.get(key="SEQ-0001")
+        self.assertEqual(
+            list(sequence.steps.order_by("position")
+                 .values_list("position", "entry_id")),
+            [(1, extra_entry.pk), (2, e1.pk), (3, e2.pk)])
+        self.assertEqual(task_steps(Task.objects.get(pk=task.pk)), before)
+
+    def test_withdraw_and_restore_sequence(self) -> None:
+        """Requirement: Sequence pages and forms (`Zurückziehen` and
+        `Wiederherstellen`)."""
+        from collection.models import Sequence
+        confirm = self.client.get("/lab/sequences/SEQ-0001/withdraw/", **HTMX)
+        self.assertEqual(confirm.status_code, 200)
+        self.assertIsNotNone(page(confirm).find("form"))
+
+        done = self.client.post("/lab/sequences/SEQ-0001/withdraw/", {})
+        self.assertRedirects(
+            done, "/lab/sequences/SEQ-0001/", fetch_redirect_response=False)
+        self.assertTrue(Sequence.objects.get(key="SEQ-0001").withdrawn)
+
+        w_page = page(self.client.get("/lab/sequences/SEQ-0001/"))
+        self.assertIn("Zurückgezogen", w_page.text())
+        self.assertIn("Wiederherstellen", w_page.text())
+        self.assertNotIn("Angaben bearbeiten", w_page.text())
+        self.assertNotIn("Schritte bearbeiten", w_page.text())
+
+        for url, payload in (
+                ("/lab/sequences/SEQ-0001/edit/",
+                 {"title": "X", "target": "acetylsalicylic-acid"}),
+                ("/lab/sequences/SEQ-0001/steps/", {"entry_0": ""}),
+        ):
+            self.assertNotEqual(self.client.post(url, payload).status_code, 302)
+
+        restored = self.client.post("/lab/sequences/SEQ-0001/restore/", {})
+        self.assertRedirects(
+            restored, "/lab/sequences/SEQ-0001/",
+            fetch_redirect_response=False)
+        self.assertFalse(Sequence.objects.get(key="SEQ-0001").withdrawn)

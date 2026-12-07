@@ -26,6 +26,8 @@ GROUPS = (
         Link(_("Overview"), "/lab/", ()),
         Link(_("Synthesis"), "/lab/planning/",
              ("/lab/planning/", "/lab/tasks/")),
+        Link(_("Procedures"), "/lab/procedures/",
+             ("/lab/procedures/", "/lab/sequences/")),
         Link(_("Maintenance"), "/lab/maintenance/", ()),
     )),
     (_("Stock"), (

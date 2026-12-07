@@ -1,0 +1,42 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n inventory lab %}
+{% block title %}{{ sequence.key }} {{ sequence.title }}{% endblock %}
+{% block main %}
+<div id="sequence-content" data-refresh>
+{% url 'collection:catalogue' as back %}{% translate "Procedures" as back_label %}
+<c-record-band :back_url="back" :back_text="back_label">
+<c-slot name="title_slot">{{ sequence.key }} {{ sequence.title }}</c-slot>
+{% if sequence.withdrawn %}<c-slot name="badges"><span class="badge badge--withdrawn">{% translate "Withdrawn" %}</span></c-slot>{% endif %}
+<p>{% translate "Target" %} · {% substance sequence.target %}</p>
+{% if reason and not sequence.withdrawn %}<p><strong>{% translate "Not usable" %}</strong> · {{ reason }}</p>{% endif %}
+{% if user.is_authenticated %}
+<div class="actions">
+{% if sequence.withdrawn %}
+<form method="post" action="{% url 'collection:sequence_restore' sequence.key %}">{% csrf_token %}<button class="lab-button" type="submit">{% translate "Restore" %}</button></form>
+{% else %}
+<a class="lab-button" href="{% url 'collection:sequence_edit' sequence.key %}" data-dialog>{% translate "Edit details" %}</a>
+<a class="lab-button" href="{% url 'collection:sequence_steps' sequence.key %}" data-dialog>{% translate "Edit steps" %}</a>
+<a class="lab-button" href="{% url 'collection:sequence_withdraw' sequence.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
+{% endif %}
+</div>
+{% endif %}
+</c-record-band>
+<div class="record-body">
+{% translate "Steps" as steps %}
+<c-widget :title="steps">
+<ol class="sequence-steps">
+{% for step in sequence.steps.all %}
+{% with entry=step.entry procedure=step.entry.procedure %}
+<li value="{{ step.position }}">
+<a href="{{ procedure.get_absolute_url }}">{{ procedure.key }}</a> {{ procedure.shown_title }}
+{% if procedure.general %} · {% blocktranslate with position=entry.position %}Entry {{ position }}{% endblocktranslate %}{% endif %}
+{% include "collection/scope_substances.html" %}
+</li>
+{% endwith %}
+{% endfor %}
+</ol>
+{% if not sequence.steps.all %}<p class="muted">–</p>{% endif %}
+</c-widget>
+{% include "inventory/history.html" %}
+</div>
+</div>
+{% endblock %}

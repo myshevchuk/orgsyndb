@@ -213,7 +213,8 @@ a batch its steps recorded.
 
 In **Sequence**, choose a synthesis sequence by ID and title,
 or leave it empty to plan steps yourself. The sequence must make the
-task's substance and must be active.
+task's substance and must be usable (see
+[Procedures and synthesis sequences](#procedures-and-synthesis-sequences)).
 **Start at step** (**Beginn ab Stufe**) sets where you begin in that
 sequence: enter a whole number from 1, or leave it empty for step 1.
 Earlier steps are skipped and their product taken from stock. The task
@@ -226,7 +227,7 @@ fills in all three fields.
 Each step from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
 procedure. Setting or changing the sequence or the start step plans the
-steps anew. At that save, the sequence must be active, make the task's
+steps anew. At that save, the sequence must be usable, make the task's
 substance and have at least that many steps.
 You can set, change or clear the sequence, or change the start step,
 only while none of the task's steps is done, has made a batch, has
@@ -345,7 +346,7 @@ one to open the withdrawal dialog with the step filled in.
 
 The app marks a withdrawn sequence, procedure or scope entry. For a
 withdrawn scope entry, the step shows the procedure ID and the entry's
-signature in place of its number. The signature has
+signature in place of its number. In the demo data a signature has
 the substrate keys, ` >> ` and the product keys; each side is sorted and
 joined by ` + `. The task page's history combines task and step changes,
 including start-step changes, newest first. Step changes are headed
@@ -413,9 +414,11 @@ of `AE-2` is `aschmidt`, of `CE-1` is `jkoch` and of `CE-3` is `mwolf`.
 
 The command writes 30 procedures and six sequences directly to the
 database from [`webapp/demo/procedures.json`](webapp/demo/procedures.json).
-It also records the procedures' authors, scope entries and notebook
+It also records each procedure's first revision, a draft, with its
+authors, sections and reagents, its scope entries and notebook
 references, and the sequences' steps. The demo's free text uses
-`ORGSYNDB_LANGUAGE`. Substance names are available in both languages.
+`ORGSYNDB_LANGUAGE`, except the procedures and sequences, which are
+German only. Substance names are available in both languages.
 Stock quantities and the keys used to identify records are the same
 in either language.
 
@@ -797,6 +800,127 @@ key to open its editing dialog and change its labels or parent. Its key
 stays fixed. Changes to substances and terms keep a history.
 Staff can delete them in `/lab/admin/` only while no record uses them
 and no term is filed under them; the registry pages offer no deletion.
+
+### Procedures and synthesis sequences
+
+Use procedures to record lab methods for review and synthesis sequences
+to put those methods in order for a task. Choose **Labor > Vorschriften**
+(**Lab > Procedures**) in the sidebar or open `/lab/procedures/`. Choose a
+procedure or sequence ID to open it. Sign in to create or edit records.
+
+#### Write a procedure
+
+Choose **Neue Vorschrift** (**New procedure**) and enter a title and
+reaction type. Select **Allgemeine Vorschrift** (**General procedure**)
+if the method covers several combinations of substrates and products.
+You can also select a project and a lab notebook entry. On saving, the
+application assigns an `OSDB-` ID and opens revision 1 as a draft with
+you as its author.
+
+On the draft, use **Angaben bearbeiten** (**Edit details**) to set the
+title, scale, working time in hours and whether you work under inert
+gas. Use **Autoren bearbeiten** (**Edit authors**) to choose the authors.
+Write the procedure in German. Each of the seven sections has its own
+**Abschnitt bearbeiten** (**Edit section**) dialog.
+
+- **Zusammenfassung** (**Summary**)
+- **Durchführung** (**Procedure**)
+- **Aufarbeitung und Reinigung** (**Workup and purification**)
+- **Charakterisierung** (**Characterization**)
+- **Anmerkungen** (**Notes**)
+- **Gefahren und Entsorgung** (**Hazards and waste disposal**)
+- **Literatur** (**References**)
+
+Enter plain-text Markdown. **Vorschau** (**Preview**) sends the text to
+the server and shows the rendered result in the same dialog. Choose
+**Speichern** (**Save**) to store it.
+
+- For a table, separate columns with `|` and put a row of `---`
+  separators below the headings.
+- Use `~sub~` and `^sup^` for subscripts and superscripts. `H~2~O`
+  displays H₂O and `x^2^` displays x².
+- Link to lab records with `[](procedure:42)` or `[](substance:17)`.
+  Use the numeric database ID of the record. Empty brackets display
+  the procedure's `OSDB-` ID or the substance's name. Put your own link
+  text inside the brackets if needed. If the record is missing, the
+  preview flags the link and the form refuses to save.
+- The application displays raw HTML as text and shows only the
+  alternative text of an image.
+
+#### Enter reagents and scope
+
+Choose **Reagenzien bearbeiten** (**Edit reagents**) and add one row per
+reagent. Select a registered substance and enter an optional amount
+with its unit and an optional note. The table shows each substance's
+CAS number and molar mass. The app computes mmol from mol or mmol, or
+from mass when the registry has a molar mass. It shows a dash for
+volumes, missing amounts and masses without a molar mass. To compute
+equivalents, the app divides each row's mmol by the mmol of the first
+row with a value. Put your reference reagent first among rows with mmol.
+
+Under **Anwendungsbereich** (**Scope**), choose **Neuer Eintrag**
+(**New entry**) to record a combination of starting materials and
+products. Give it a signature that identifies the combination, choose
+its substrates and add one row per product. Enter a yield in percent
+where known. A specific procedure can have one entry. A general
+procedure can have several. Use **Einordnung bearbeiten** (**Edit
+classification**) to change the reaction type, project or notebook
+entry. Scope and classification can change independently of revisions.
+
+Use **Eintrag bearbeiten** (**Edit entry**) for an active entry that no
+task or sequence step uses. Once a step uses the entry, the app keeps its
+signature and substances so the step continues to refer to the same
+chemistry. Use **Eintrag zurückziehen** (**Withdraw entry**) to retire
+it, then choose **Neuer Eintrag** (**New entry**) for its replacement;
+a specific procedure counts only its entry that is not withdrawn.
+Update any sequence that should use the replacement.
+
+#### Check a draft or start a new revision
+
+Ask a signed-in colleague who is outside the draft's author list to
+read it and choose **Prüfen** (**Check**). This freezes the revision,
+including its authors and reagents. The procedure page shows the most
+recent checked revision, or the draft if no revision has been checked.
+Under **Revisionen** (**Revisions**), choose a revision number to read
+that version and see who checked it and when.
+
+On the procedure page, choose **Neuen Entwurf beginnen** (**Start a new
+draft**) to copy the latest checked revision into the next numbered
+draft. The button shows only while the procedure has no draft; older
+revisions' pages offer no actions. While you work, readers
+still see the checked text. Choose **Entwurf (Revision …)** (**Draft
+(revision …)**) on the procedure page to return to the draft.
+
+If the draft changes or is checked while you have it open, the app
+refuses an older save or check. Reopen the draft or dialog and review
+the current revision before trying again.
+
+#### Build a sequence for planning and tasks
+
+Choose **Neuer Syntheseweg** (**New sequence**) and enter a title and
+target substance. The app assigns a `SEQ-` ID. Choose **Schritte
+bearbeiten** (**Edit steps**) and add a scope entry for each step in
+order. Each step after the first must use a product of the preceding
+step as a substrate. The last step must make the target. The form
+flags a gap or a target mismatch at the affected row. Use **Angaben
+bearbeiten** (**Edit details**) to change the title or target; a new
+target must be made by the last step.
+
+Planning and new tasks can use a sequence once it has at least one
+step, the steps connect and make the target, and the sequence and all
+its procedures and scope entries are active. Draft procedures can
+supply steps. Planning proposes usable sequences that make the
+article's substance when it offers a synthesis action. When you select
+a sequence for a task, its target must match the task's substance.
+An active sequence with a problem shows **Nicht verwendbar** (**Not
+usable**) and the reason on its page. Editing a sequence leaves
+existing task steps as recorded.
+
+To retire a procedure or sequence, choose **Zurückziehen** (**Withdraw**)
+and confirm. A sequence that uses a withdrawn procedure or scope entry
+becomes unusable. Use **Wiederherstellen** (**Restore**) on a withdrawn
+procedure or sequence to make it active again. If another active
+procedure now uses the same notebook entry, restoration fails.
 
 ### End-product inventory
 
@@ -1892,12 +2016,13 @@ Use the actions offered for each article:
   amount cannot be converted may hold enough material, so check it
   first. This action is a link when you are signed in and plain text
   otherwise.
-  For each sequence that makes the article's substance and is not
-  withdrawn, it offers **Synthese planen über &lt;ID&gt;**
+  For each usable sequence that makes the article's substance (see
+  [Procedures and synthesis sequences](#procedures-and-synthesis-sequences)),
+  it offers **Synthese planen über &lt;ID&gt;**
   (**Plan synthesis via &lt;ID&gt;**), in sequence-ID order.
   The link opens the task dialog with the substance key, sequence ID and
   proposed start step filled in.
-  When no sequence makes the substance, **Synthese planen**
+  When no usable sequence makes the substance, **Synthese planen**
   (**Plan synthesis**) opens the dialog with only the substance key filled
   in.
 
@@ -1943,6 +2068,19 @@ git pull
 docker compose run --rm backup once
 docker compose up -d --build app
 ```
+
+Startup runs `demo_data --if-empty`, which seeds only a database
+without lab records, so a demo database keeps the data set it was
+seeded with. When an update changes the demo data set or the records
+it holds, reseed the demo database once `app` finishes starting. From
+`deploy/`, run the following command on the demo stack.
+
+```sh
+docker compose exec app python manage.py demo_data --replace
+```
+
+This replaces all demo lab records and their histories, including
+records you added after seeding.
 
 ### Back up and restore
 

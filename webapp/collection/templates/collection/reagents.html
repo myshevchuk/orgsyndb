@@ -1,0 +1,24 @@
+{% load i18n inventory lab %}
+{% translate "Reagents" as heading %}
+<c-widget :title="heading" flush>
+{% if edit_draft %}
+<c-slot name="head_extra"><a class="lab-button" href="{% url 'collection:reagents' procedure.key revision.number %}" data-dialog>{% translate "Edit reagents" %}</a></c-slot>
+{% endif %}
+<div class="table-scroll">
+<table class="aux-table">
+<thead><tr>
+<th scope="col">{% translate "Reagent" %}</th><th scope="col">CAS</th>
+<th scope="col">M (g/mol)</th><th scope="col">{% translate "Amount" %}</th>
+<th scope="col">mmol</th><th scope="col">{% translate "Equiv." %}</th>
+</tr></thead>
+<tbody>
+{% for item in reagents %}
+<tr><td>{% substance item.row.substance %}</td>
+<td>{{ item.row.substance.cas|default:"–" }}</td>
+<td>{{ item.row.substance.mw|decimal }}</td>
+<td>{{ item.amount|default:"–" }}</td><td>{{ item.mmol }}</td><td>{{ item.equivalents }}</td></tr>
+{% empty %}<tr><td colspan="6" class="muted">–</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+</c-widget>

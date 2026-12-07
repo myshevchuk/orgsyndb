@@ -299,6 +299,49 @@ class SearchableChoiceMarkupTests(FormCase):
                 item_url(self.stocked_item, "correct")))
             self.assert_empty_option(root, "batch", "unknown · 5")
 
+    def test_procedure_and_sequence_choices_searchable(self) -> None:
+        """Requirement: Searchable choices (procedure and sequence forms:
+        reaction types, projects, journal entries, accounts, substances,
+        scope entries; reagent units stay native)."""
+        from vocabulary.models import ReactionType
+        from .collection_support import make_entry, make_procedure, make_sequence
+        ReactionType.objects.get_or_create(
+            key="acylation", defaults={"label": "Acylation"})
+        procedure = make_procedure("OSDB-0001", general=True)
+        make_entry(procedure, "a >> b", position=1)
+        sequence = make_sequence("SEQ-0001", target="cinnamic-acid")
+        cases = (
+            ("/lab/procedures/new/",
+             ("reaction_type", "project", "journal_entry"), ()),
+            (f"/lab/procedures/{procedure.key}/classification/",
+             ("reaction_type", "project", "journal_entry"), ()),
+            (f"/lab/procedures/{procedure.key}/revisions/1/authors/",
+             ("authors",), ()),
+            (f"/lab/procedures/{procedure.key}/revisions/1/reagents/",
+             ("substance_0",), ("unit_0",)),
+            (f"/lab/procedures/{procedure.key}/entries/new/",
+             ("substrates", "product_0"), ()),
+            ("/lab/sequences/new/", ("target",), ()),
+            (f"/lab/sequences/{sequence.key}/edit/", ("target",), ()),
+            (f"/lab/sequences/{sequence.key}/steps/", ("entry_0",), ()),
+        )
+        for url, searchable, native in cases:
+            for headers in ({}, HTMX):
+                with self.subTest(url=url, dialog=bool(headers)):
+                    response = self.client.get(url, **headers)
+                    self.assertEqual(response.status_code, 200, url)
+                    root = page(response)
+                    for name in searchable:
+                        self.assert_marked(root, name, True)
+                    for name in native:
+                        self.assert_marked(root, name, False)
+        for url in ("/lab/procedures/new/",
+                    f"/lab/procedures/{procedure.key}/classification/"):
+            root = page(self.client.get(url))
+            for field_name in ("project", "journal_entry"):
+                with self.subTest(url=url, empty_option=field_name):
+                    self.assert_empty_option(root, field_name, "–")
+
     def test_article_number_form_uses_compact_width(self) -> None:
         from inventory.models import Article
         unnumbered = make_substance("compact-test", "Compact test")
@@ -518,6 +561,26 @@ class AmountFieldsTests(FormCase):
                     control = root.find("input", name=name)
                     self.assertIsNotNone(control)
                     self.assertEqual(control.get("inputmode"), "numeric")
+
+    def test_procedure_decimal_fields_use_decimal_input_mode(self) -> None:
+        """Requirement: Procedure forms (working time and reagent amounts
+        follow Amount fields)."""
+        from vocabulary.models import ReactionType
+        from .collection_support import make_procedure
+        ReactionType.objects.get_or_create(
+            key="acylation", defaults={"label": "Acylation"})
+        procedure = make_procedure("OSDB-0001")
+        for url, field_name in (
+                (f"/lab/procedures/{procedure.key}/revisions/1/details/",
+                 "working_time"),
+                (f"/lab/procedures/{procedure.key}/revisions/1/reagents/",
+                 "amount_0")):
+            with self.subTest(url=url, field=field_name):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200, url)
+                control = page(response).find("input", name=field_name)
+                self.assertIsNotNone(control)
+                self.assertEqual(control.get("inputmode"), "decimal")
 
     def test_decimal_separator_follows_interface_language(self) -> None:
         for language, size, expected in (

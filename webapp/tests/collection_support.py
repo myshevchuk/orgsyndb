@@ -53,7 +53,6 @@ _BASE_PROCEDURES = [
         "title": "Salicylsäure",
         "reaction_type": "hydrolysis",
         "general": False,
-        "status": "draft",
         "notebook": "AE-1/1",
         "project": "first-year-practical",
         "entries": [
@@ -65,7 +64,6 @@ _BASE_PROCEDURES = [
         "title": "Aspirin (Acetylsalicylsäure)",
         "reaction_type": "acylation",
         "general": False,
-        "status": "draft",
         "notebook": "AE-1/2",
         "project": "first-year-practical",
         "entries": [
@@ -78,7 +76,6 @@ _BASE_PROCEDURES = [
         "title": "Isopentylacetat",
         "reaction_type": "esterification",
         "general": False,
-        "status": "draft",
         "notebook": "AE-1/3",
         "project": "first-year-practical",
         "entries": [
@@ -91,7 +88,6 @@ _BASE_PROCEDURES = [
         "title": "4-Acetylbiphenyl",
         "reaction_type": "cross-coupling",
         "general": False,
-        "status": "draft",
         "notebook": "AE-2/7",
         "project": "biaryls",
         "entries": [
@@ -104,7 +100,6 @@ _BASE_PROCEDURES = [
         "title": "1-(Biphenyl-4-yl)ethanol",
         "reaction_type": "reduction",
         "general": False,
-        "status": "draft",
         "notebook": "AE-2/8",
         "project": "biaryls",
         "entries": [
@@ -116,7 +111,6 @@ _BASE_PROCEDURES = [
         "title": "Dibenzylidenaceton",
         "reaction_type": "aldol-condensation",
         "general": False,
-        "status": "draft",
         "notebook": "CE-1/4",
         "project": "first-year-practical",
         "entries": [
@@ -128,7 +122,6 @@ _BASE_PROCEDURES = [
         "title": "Zimtsäureethylester",
         "reaction_type": "olefination",
         "general": False,
-        "status": "draft",
         "notebook": "AE-2/11",
         "project": "cinnamates",
         "entries": [
@@ -141,7 +134,6 @@ _BASE_PROCEDURES = [
         "title": "Zimtsäure",
         "reaction_type": "hydrolysis",
         "general": False,
-        "status": "draft",
         "notebook": "AE-2/12",
         "project": "cinnamates",
         "entries": [
@@ -154,7 +146,6 @@ _BASE_PROCEDURES = [
                   "Natriumborhydrid"),
         "reaction_type": "reduction",
         "general": True,
-        "status": "draft",
         "notebook": "CE-3/1",
         "project": "advanced-practical",
         "entries": [
@@ -225,14 +216,37 @@ def _journal_entry(name: str | None) -> Any:
         notebook=notebook, number=int(number))[0]
 
 
-def make_procedure(key: str = "OSDB-0002", **fields: Any) -> Any:
-    """Create a ``Procedure`` directly without an import."""
+def make_procedure(key: str = "OSDB-0002", *, title: str = "Aspirin",
+                   revision: bool = True, **fields: Any) -> Any:
+    """Create a ``Procedure`` and, by default, its draft revision 1."""
     from collection.models import Procedure
     from vocabulary.models import ReactionType
-    values = {"key": key, "title": "Aspirin",
+    values = {"key": key,
               "reaction_type": ReactionType.objects.get(key="acylation"),
               "general": False}
-    return Procedure.objects.create(**{**values, **fields})
+    procedure = Procedure.objects.create(**{**values, **fields})
+    if revision:
+        make_revision(procedure, number=1, title=title)
+    return procedure
+
+
+def make_revision(procedure: Any, number: int = 1, title: str = "Aspirin",
+                  **fields: Any) -> Any:
+    """Create a ``ProcedureRevision`` of ``procedure``."""
+    from collection.models import ProcedureRevision
+    return ProcedureRevision.objects.create(
+        procedure=procedure, number=number, title=title, **fields)
+
+
+def make_reagent(revision: Any, substance: Any, position: int = 1,
+                 **fields: Any) -> Any:
+    """Create a ``Reagent`` of ``revision``."""
+    from collection.models import Reagent
+    from registry.models import Substance
+    if isinstance(substance, str):
+        substance = Substance.objects.get(key=substance)
+    return Reagent.objects.create(
+        revision=revision, substance=substance, position=position, **fields)
 
 
 def make_entry(procedure: Any, signature: str = "a >> b",
@@ -273,23 +287,22 @@ def make_step(sequence: Any, entry: Any, position: int = 1) -> Any:
 
 
 def add_collection_procedure(spec: dict[str, Any]) -> Any:
-    """Write a procedure, its authors, scope entries and entry
-    substances from ``spec``."""
+    """Write a procedure, its revision 1, authors, scope entries and
+    entry substances from ``spec``."""
     from vocabulary.models import Project, ReactionType
     project_key = spec.get("project")
     procedure = make_procedure(
         spec["key"],
         title=spec["title"],
-        title_de=spec.get("title_de", spec["title"]),
         reaction_type=ReactionType.objects.get(key=spec["reaction_type"]),
         general=spec["general"],
-        status=spec.get("status", ""),
         journal_entry=_journal_entry(spec.get("notebook")),
         project=(Project.objects.get(key=project_key)
                  if project_key else None),
     )
+    revision = procedure.revisions.get(number=1)
     for pos, username in enumerate(DEMO_CREDITS.get(spec["key"], ()), 1):
-        make_author(procedure, username, position=pos)
+        make_author(revision, username, position=pos)
     for pos, (substrates, products) in enumerate(spec["entries"], 1):
         entry = make_entry(
             procedure, signature_of(substrates, products), position=pos)
@@ -308,7 +321,6 @@ def add_collection_sequence(spec: dict[str, Any]) -> Any:
     sequence = make_sequence(
         spec["key"],
         title=spec["title"],
-        title_de=spec.get("title_de", spec["title"]),
         target=spec["target"],
     )
     for pos, (proc_key, entry_pos) in enumerate(spec["steps"], 1):
@@ -338,7 +350,6 @@ def add_longer_sequences() -> None:
             "title": "Zimtsäureethylester",
             "reaction_type": "olefination",
             "general": False,
-            "status": "draft",
             "entries": [(["acetone"], [("benzaldehyde", 90.0)])],
         })
     add_collection_sequence({
@@ -396,12 +407,18 @@ def reorder_osdb_0001() -> None:
 
 
 def withdraw(*idents: str) -> None:
-    """Mark the named procedures (with their scope entries) and
-    sequences as withdrawn."""
-    from collection.models import Procedure, ScopeEntry, Sequence
+    """Mark the named procedures and sequences as withdrawn."""
+    from collection.models import Procedure, Sequence
     Procedure.objects.filter(key__in=idents).update(withdrawn=True)
-    ScopeEntry.objects.filter(procedure__key__in=idents).update(withdrawn=True)
     Sequence.objects.filter(key__in=idents).update(withdrawn=True)
+
+
+def withdraw_entry(ident: str, position: int = 1) -> None:
+    """Mark one scope entry as withdrawn and leave its procedure active."""
+    from collection.models import ScopeEntry
+    entry = ScopeEntry.objects.get(procedure__key=ident, position=position)
+    entry.withdrawn = True
+    entry.save(update_fields=["withdrawn"])
 
 
 def change_entry(ident: str, entry_position: int = 1,
@@ -447,29 +464,32 @@ def rows(model: str) -> list[dict[str, Any]]:
 
 def author_rows() -> list[tuple[str, str, int]]:
     """The procedure, the user name and the position of every row of
-    the procedure authors, by procedure and position."""
-    from collection.models import ProcedureAuthor
-    return [(row.procedure.key, row.user.username, row.position)
-            for row in ProcedureAuthor.objects.select_related(
-                "procedure", "user").order_by("procedure__key", "position")]
+    the revision authors, by procedure, revision and position."""
+    from collection.models import RevisionAuthor
+    return [(row.revision.procedure.key, row.user.username, row.position)
+            for row in RevisionAuthor.objects.select_related(
+                "revision__procedure", "user").order_by(
+                    "revision__procedure__key", "revision__number",
+                    "position")]
 
 
-def authors_of(key: str) -> list[str]:
-    """The user names of the authors of the procedure ``key``, by
-    position."""
-    from collection.models import ProcedureAuthor
-    return [row.user.username for row in ProcedureAuthor.objects.filter(
-        procedure__key=key).select_related("user").order_by("position")]
+def authors_of(key: str, number: int = 1) -> list[str]:
+    """The user names of the authors of revision ``number`` of the
+    procedure ``key``, by position."""
+    from collection.models import RevisionAuthor
+    return [row.user.username for row in RevisionAuthor.objects.filter(
+        revision__procedure__key=key, revision__number=number)
+        .select_related("user").order_by("position")]
 
 
-def make_author(procedure: Any, username: str, position: int = 1,
+def make_author(revision: Any, username: str, position: int = 1,
                 **fields: Any) -> Any:
-    """The account ``username`` as an author of ``procedure``."""
+    """The account ``username`` as an author of ``revision``."""
     from django.contrib.auth import get_user_model
 
-    from collection.models import ProcedureAuthor
-    return ProcedureAuthor.objects.create(
-        procedure=procedure,
+    from collection.models import RevisionAuthor
+    return RevisionAuthor.objects.create(
+        revision=revision,
         user=get_user_model().objects.get(username=username),
         position=position, **fields)
 
@@ -478,7 +498,8 @@ def counts() -> dict[str, int]:
     """The number of rows of each model of the app ``collection``."""
     from django.apps import apps
     return {name: apps.get_model("collection", name).objects.count()
-            for name in ("Procedure", "ScopeEntry", "EntrySubstance",
+            for name in ("Procedure", "ProcedureRevision", "RevisionAuthor",
+                         "Reagent", "ScopeEntry", "EntrySubstance",
                          "Sequence", "Step")}
 
 
@@ -522,6 +543,47 @@ def steps_of(key: str) -> list[tuple[str, int]]:
     return [(step.entry.procedure.key, step.entry.position)
             for step in Step.objects.filter(sequence__key=key)
             .order_by("position")]
+
+
+def option_value(root: Any, field_name: str, *candidates: Any,
+                 label: str | None = None) -> str:
+    """The ``value`` of an ``<option>`` in ``<select name=field_name>``
+    matching one of ``candidates`` or ``label``, or the first candidate
+    as a string when ``root`` has no such select."""
+    select = root.find("select", name=field_name) if root is not None else None
+    if select is not None:
+        options = select.find_all("option")
+        cand_strs = [str(c) for c in candidates if c is not None]
+        for cand in cand_strs:
+            for opt in options:
+                if opt.get("value") == cand:
+                    return cand
+        if label is not None:
+            for opt in options:
+                if opt.get("value") and label in opt.text():
+                    return opt.get("value", "")
+    return str(candidates[0]) if candidates else ""
+
+
+def seen_value(root: Any) -> str:
+    """Read the revision token from a form that is expected to expose it."""
+    assert root is not None, "the page did not return the form"
+    control = root.find("input", name="seen", type="hidden")
+    assert control is not None and control.get("value"), "missing seen token"
+    return control.get("value")
+
+
+def entry_row_fields(root: Any) -> tuple[str, str]:
+    """The product-substance select name and yield input name for row 0
+    in an entry form, falling back to ``product_0`` and ``yield_0``."""
+    if root is not None:
+        selects = [s for s in root.find_all("select")
+                   if (s.get("name") or "").endswith("_0")]
+        inputs = [i for i in root.find_all("input")
+                  if (i.get("name") or "").endswith("_0")]
+        if selects and inputs:
+            return selects[0].get("name"), inputs[0].get("name")
+    return "product_0", "yield_0"
 
 
 # --- test cases -------------------------------------------------------------

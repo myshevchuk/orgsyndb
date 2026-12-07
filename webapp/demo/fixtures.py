@@ -9,8 +9,9 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from accounts.models import User
-from collection.models import (EntrySubstance, Procedure, ProcedureAuthor,
-                               Role, ScopeEntry, Sequence, Step)
+from collection.models import (EntrySubstance, Procedure, ProcedureRevision,
+                               Reagent, RevisionAuthor, Role, ScopeEntry,
+                               Sequence, Step)
 from inventory.models import Article
 from journal.entries import entry_for
 from journal.models import Notebook
@@ -88,46 +89,62 @@ def write_registry(users: dict[str, User], author: User) -> None:
         _save(notebook)
 
 
-def write_procedures(users: dict[str, User]) -> None:
+def write_procedures(users: dict[str, User], author: User) -> None:
     """Write the demo procedures and sequences with their related rows.
 
-    USERS contains the named authors. The caller provides the
-    transaction, the registry and the notebooks.
+    USERS maps author names to their accounts. AUTHOR records the changes.
+    The caller provides the transaction, registry and notebooks.
     """
     data = _read("procedures.json")
     substances = Substance.objects.in_bulk(field_name="key")
     reaction_types = ReactionType.objects.in_bulk(field_name="key")
     projects = Project.objects.in_bulk(field_name="key")
     entries: dict[tuple[str, int], ScopeEntry] = {}
+
+    def record[Record: models.Model](row: Record) -> Record:
+        row._history_user = author
+        return _save(row)
+
     for row in data["procedures"]:
-        procedure = _save(Procedure(
-            key=row["id"], title=row["title"], title_de=row["title_de"],
-            status=row["status"], general=row["general"],
+        procedure = record(Procedure(
+            key=row["id"], general=row["general"],
             reaction_type=reaction_types[row["reaction_type"]],
             project=projects[row["project"]] if row["project"] else None,
             journal_entry=entry_for(row["notebook"])
             if row["notebook"] else None))
+        sections = row["sections"].copy()
+        sections["procedure_text"] = sections.pop("procedure")
+        revision = record(ProcedureRevision(
+            procedure=procedure, number=1, title=row["title"],
+            scale=row.get("scale", ""), working_time=row.get("working_time"),
+            inert_atmosphere=row.get("inert_atmosphere", False), **sections))
         for position, name in enumerate(row["authors"], start=1):
-            _save(ProcedureAuthor(procedure=procedure, user=users[name],
+            record(RevisionAuthor(revision=revision, user=users[name],
                                   position=position))
+        for position, reagent in enumerate(row["reagents"], start=1):
+            record(Reagent(
+                revision=revision, position=position,
+                substance=substances[reagent["substance"]],
+                amount=reagent["amount"], unit=reagent["unit"],
+                note=reagent["note"]))
         for position, entry in enumerate(row["entries"], start=1):
-            scope = entries[procedure.key, position] = _save(ScopeEntry(
+            scope = entries[procedure.key, position] = record(ScopeEntry(
                 procedure=procedure, signature=entry["signature"],
                 position=position))
             for place, key in enumerate(entry["substrates"], start=1):
-                _save(EntrySubstance(
+                record(EntrySubstance(
                     entry=scope, substance=substances[key],
                     position=place, role=Role.SUBSTRATE))
             for place, product in enumerate(entry["products"], start=1):
-                _save(EntrySubstance(
+                record(EntrySubstance(
                     entry=scope, substance=substances[product["compound"]],
                     position=place, role=Role.PRODUCT,
                     yield_percent=product["yield_percent"]))
 
     for row in data["sequences"]:
-        sequence = _save(Sequence(
-            key=row["id"], title=row["title"], title_de=row["title_de"],
+        sequence = record(Sequence(
+            key=row["id"], title=row["title"],
             target=substances[row["target"]]))
         for position, step in enumerate(row["steps"], start=1):
-            _save(Step(sequence=sequence, position=position,
+            record(Step(sequence=sequence, position=position,
                        entry=entries[step["procedure"], step["entry"] or 1]))

@@ -252,7 +252,7 @@ A row requests its article's details with the list's `all` and `show` in force a
 - **THEN** the page holds a `details.widget` titled `Planungsparameter` without `open`, whose body states 95 %, 28 days, 21 days, 12 quarters, 6 orders, 14 and 56 days and 365 days
 
 ### Requirement: Starting from stock
-Planning SHALL propose, for an article whose row offers a synthesis (Planning list), each sequence that is not withdrawn and whose target is the article's substance, in order of ID, with the step to start at: the last step `k`, from 2, such that the intermediate of step `k - 1` (procedures "Procedure records"), read from the entries the sequence's steps name, has an open vessel, a vessel holding an amount above zero, whatever its kind or its batch's source; step 1 when no step has one. The proposal names that intermediate. It reserves nothing; whoever creates the task confirms or changes the step (task-tracker "Task forms").
+Planning SHALL propose, for an article whose row offers a synthesis (Planning list), each usable sequence (procedures "Procedure records") whose target is the article's substance, in order of ID, with the step to start at: the last step `k`, from 2, such that the intermediate of step `k - 1` (procedures "Procedure records"), read from the entries the sequence's steps name, has an open vessel, a vessel holding an amount above zero, whatever its kind or its batch's source; step 1 when no step has one. The proposal names that intermediate. It reserves nothing; whoever creates the task confirms or changes the step (task-tracker "Task forms").
 
 #### Scenario: A stocked intermediate skips a step
 - **WHEN** the demo data set is written, its planned task of `SEQ-0001` is cancelled, and a signed-in client requests `/lab/planning/`

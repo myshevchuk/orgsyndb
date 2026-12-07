@@ -98,9 +98,9 @@ class StepChange:
         sequence = self.sequence
         if sequence is None:
             return {}
-        if sequence.withdrawn:
+        if sequence.unusable_reason:
             return {field: _(
-                "The sequence %(key)s is no longer in the collection.") % {
+                "The sequence %(key)s is not usable.") % {
                     "key": sequence.key}}
         if self.substance is not None \
                 and sequence.target_id != self.substance.pk:
@@ -121,9 +121,9 @@ class StepChange:
 
         A save that plans the steps anew may not do so while a stored
         step is done, has made a batch or taken a withdrawal, or names a
-        journal entry; the sequence it plans from may not be withdrawn,
-        its target must be SUBSTANCE, when given, and START may not
-        exceed its steps. The steps done may not exceed the steps the
+        journal entry; the sequence it plans from must be usable, its
+        target must be SUBSTANCE, when given, and START may not exceed
+        its steps. The steps done may not exceed the steps the
         task has after the save; without a sequence, the total may not
         fall below the stored steps done; and a step that made a batch,
         took a withdrawal or names a journal entry may not be removed.

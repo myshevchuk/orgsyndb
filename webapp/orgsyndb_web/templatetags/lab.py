@@ -111,7 +111,7 @@ def _has_mode_switch(form: BaseForm) -> bool:
 def form_controllers(form: BaseForm, preview_template: str = "") -> str:
     """Return the Stimulus controllers needed by FORM and its preview."""
     controllers = []
-    if preview_template:
+    if preview_template and not getattr(form, "preview_on_button", False):
         controllers.append("booking-preview")
     if _has_mode_switch(form) or any(
             getattr(field.field, "show_when", None)

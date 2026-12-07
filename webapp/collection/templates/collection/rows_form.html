@@ -1,0 +1,48 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% partialdef form inline %}
+<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"sheet" }}{% endif %}">
+{% include "orgsyndb_web/form_parts.html#head" %}
+<form class="lab-form" method="post" action="{{ request.get_full_path }}"
+      data-controller="delivery-rows"
+      data-delivery-rows-next-value="{{ form.next_row_index }}"
+      data-delivery-rows-max-rows-value="{{ form.max_rows }}"
+      data-delivery-rows-max-index-value="{{ form.max_row_index }}"
+      data-delivery-rows-placeholder-value="{{ form.row_placeholder }}"
+      data-delivery-rows-add-label-value="{% translate 'Add row' %}"
+      data-delivery-rows-no-preview-value="true"
+      {% if dialog %}hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML"{% endif %}>
+{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#summary" %}
+{{ form.non_field_errors }}
+{% for field in form.single_fields %}
+  {% if field.is_hidden %}{{ field }}{{ field.errors }}
+  {% else %}{% include "orgsyndb_web/form_parts.html#field" %}{% endif %}
+{% endfor %}
+<div class="note-lines-wrap">
+<table class="aux-table note-lines">
+<thead><tr>{% for label in form.column_labels %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"></th></tr></thead>
+<tbody data-delivery-rows-target="body">
+{% for row in form.rows %}{% partial row %}{% endfor %}
+</tbody>
+</table>
+</div>
+<template data-delivery-rows-target="template">{% with row=form.template_row %}{% partial row %}{% endwith %}</template>
+<p><button type="button" class="lab-button note-lines-add"
+           data-lab-action="delivery-rows#add" data-delivery-rows-target="add">{% translate "Add row" %}</button></p>
+{% translate "Save" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}
+</form>
+</div>
+{% endpartialdef %}
+{% endblock %}
+{% partialdef row %}
+<tr data-row-index="{{ row.0 }}">
+{% for field in row.1 %}<td class="{% if field.errors %}lab-field--error{% endif %}">{{ field }}{{ field.errors }}</td>{% endfor %}
+<td class="note-line-actions">
+<button type="button" class="lab-button note-line-remove" data-lab-action="delivery-rows#remove"
+        aria-label="{% translate 'Remove row' %}"{% if form.rows|length < 2 %} hidden{% endif %}>×</button>
+</td>
+</tr>
+{% endpartialdef %}

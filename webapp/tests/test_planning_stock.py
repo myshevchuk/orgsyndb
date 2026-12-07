@@ -12,7 +12,7 @@ from tasks.models import Task
 from . import (field_value, load_demo_registry, make_demo_accounts,
                make_demo_notebooks, make_task, task_form_data)
 from .collection_support import (add_longer_sequences, reorder_osdb_0001,
-                                 seed_base_collection, withdraw)
+                                 seed_base_collection, withdraw, withdraw_entry)
 from .inventory_support import TODAY
 from .planning_support import NEW_TASK, PLAN, PlanningCase, rows_by_article
 
@@ -138,6 +138,32 @@ class StartStepTests(StockCase):
         self.stock("4-acetylbiphenyl")
         self.stock("ethyl-cinnamate")
         self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
+
+    def test_an_unusable_sequence_is_not_proposed(self) -> None:
+        """Requirement: Starting from stock (proposes usable sequences
+        only); Procedure records (usable sequence)."""
+        from collection.models import ScopeEntry
+        from .collection_support import make_sequence, make_step
+        make_sequence("SEQ-0901", target=ASA, title="Empty")
+        broken = make_sequence("SEQ-0902", target=ASA, title="Broken")
+        make_step(broken, ScopeEntry.objects.get(
+            procedure__key="OSDB-0004", position=1), position=1)
+        make_step(broken, ScopeEntry.objects.get(
+            procedure__key="OSDB-0002", position=1), position=2)
+        wrong_target = make_sequence("SEQ-0903", target=ASA, title="Wrong")
+        make_step(wrong_target, ScopeEntry.objects.get(
+            procedure__key="OSDB-0001", position=1), position=1)
+        withdraw("OSDB-0007")
+        self.asa()
+        self.cinnamic()
+        self.assertEqual(self.starts("CH-0010"), [("SEQ-0001", 1, None)])
+        self.assertEqual(self.starts("CH-0012"), [])
+
+    def test_a_sequence_using_a_withdrawn_entry_is_not_proposed(self) -> None:
+        self.asa()
+        self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
+        withdraw_entry("OSDB-0001")
+        self.assertEqual(self.starts(), [])
 
     def test_a_withdrawn_sequence_is_not_proposed(self) -> None:
         """Requirement: Starting from stock (each sequence that is not

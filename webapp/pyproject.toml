@@ -12,6 +12,8 @@ dependencies = [
     "rdkit>=2026.9.2",
     "django-htmx>=1.29",
     "django-cotton>=2.9",
+    "markdown-it-py>=4.3.0",
+    "mdit-py-plugins>=0.7.0",
 ]
 
 [dependency-groups]

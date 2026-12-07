@@ -976,6 +976,9 @@
       }
       if (this.element.multiple) {
         config.plugins = ["remove_button"];
+        if (this.element.dataset.selectedOrder) {
+          config.items = this.element.dataset.selectedOrder.split(",");
+        }
       }
       this._ts = new TomSelect(this.element, config);
       if (emptyOpt && emptyOpt.textContent.trim() === "–" && this._ts.wrapper) {
@@ -1334,10 +1337,13 @@
       addLabel: String,
       batchUrl: String,
       previewDate: Boolean,
+      noPreview: Boolean,
     };
 
     connect() {
-      this._preview = createPreviewFetcher(this.element);
+      this._preview = this.noPreviewValue
+        ? { schedule() {}, cancel() {} }
+        : createPreviewFetcher(this.element);
       this._onChange = (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
@@ -1393,7 +1399,7 @@
       this.bodyTarget.appendChild(row);
       this.nextValue = index + 1;
       this._syncControls();
-      const itemSelect = row.querySelector(`select[name="item_${index}"]`);
+      const itemSelect = row.querySelector("select");
       if (itemSelect) {
         if (itemSelect.tomselect) itemSelect.tomselect.focus();
         else itemSelect.focus();
@@ -1426,7 +1432,7 @@
       if (neighbour) {
         const focusTarget = remaining.length > 1
           ? neighbour.querySelector(".note-line-remove")
-          : neighbour.querySelector('select[name^="item_"]');
+          : neighbour.querySelector("select");
         if (focusTarget) {
           if (focusTarget.tomselect) focusTarget.tomselect.focus();
           else focusTarget.focus();

@@ -27,9 +27,11 @@ APP_TABLES = {
     "inventory_enteredconsumption",
     "tasks_task", "tasks_taskstep", "tasks_counter", "planning_parameters",
     "demo_demomark", "orgsyndb_web_setting",
-    "collection_procedure", "collection_scopeentry",
-    "collection_entrysubstance", "collection_sequence", "collection_step",
-    "collection_procedureauthor", "journal_notebook", "journal_entry"}
+    "collection_procedure", "collection_procedurerevision",
+    "collection_revisionauthor", "collection_reagent",
+    "collection_scopeentry", "collection_entrysubstance",
+    "collection_sequence", "collection_step",
+    "journal_notebook", "journal_entry"}
 
 
 def by_name(items: tuple, name: str):
@@ -385,10 +387,33 @@ class CollectionTests(unittest.TestCase):
             ("journal_historicalnotebook", "journal_notebook", ()),
             ("orgsyndb_web_historicalsetting", "orgsyndb_web_setting", ()),
             ("planning_historicalparameters", "planning_parameters", ())}
-        self.assertLessEqual(wanted, found)
-        self.assertLessEqual(found - wanted, {
+        non_collection = {
+            (h.name, h.tracked, h.omitted)
+            for h in self.schema.history_tables
+            if not h.name.startswith("collection_")
+        }
+        self.assertLessEqual(wanted, non_collection)
+        self.assertLessEqual(non_collection - wanted, {
             ("registry_historicalsubstanceclass", "registry_substanceclass",
              ())})
+        collection_history = {
+            (h.name, h.tracked)
+            for h in self.schema.history_tables
+            if h.name.startswith("collection_")
+        }
+        self.assertEqual(collection_history, {
+            ("collection_historicalprocedure", "collection_procedure"),
+            ("collection_historicalprocedurerevision",
+             "collection_procedurerevision"),
+            ("collection_historicalrevisionauthor",
+             "collection_revisionauthor"),
+            ("collection_historicalreagent", "collection_reagent"),
+            ("collection_historicalscopeentry", "collection_scopeentry"),
+            ("collection_historicalentrysubstance",
+             "collection_entrysubstance"),
+            ("collection_historicalsequence", "collection_sequence"),
+            ("collection_historicalstep", "collection_step"),
+        })
         self.assertIn("not in history",
                       self.column("inventory_vessel", "amount").notes)
         layout = self.schema.history
@@ -813,7 +838,8 @@ class PageTests(unittest.TestCase):
                     ("inventory_enteredconsumption", "entered_by_id"),
                     ("tasks_task", "assignee_id"),
                     ("tasks_task", "created_by_id"),
-                    ("collection_procedureauthor", "user_id"),
+                    ("collection_revisionauthor", "user_id"),
+                    ("collection_procedurerevision", "checked_by_id"),
                     ("journal_notebook", "user_id"),
                     ("orgsyndb_web_setting", "user_id"),
                     (sd.HISTORY, "history_user_id")]))
