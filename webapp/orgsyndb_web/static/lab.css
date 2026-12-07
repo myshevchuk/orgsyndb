@@ -87,13 +87,13 @@
 .lab-mark { color: var(--muted); font-size: 0.875em; }
 
 .badge--planned { background: var(--surface); color: var(--fg); border-color: var(--border); }
-.badge--running { background: var(--checked-bg); color: var(--checked-fg); }
+.badge--running, .badge--usable { background: var(--checked-bg); color: var(--checked-fg); }
 .badge--ended { background: var(--retired-bg); color: var(--retired-fg); }
 .badge--cancelled { background: transparent; color: var(--muted); border-color: var(--border); }
 .badge--failed { background: transparent; color: var(--banner-fg); border-color: var(--banner-border); }
 .badge--followup { background: var(--draft-bg); color: var(--draft-fg); }
 .badge--flask { background: var(--draft-bg); color: var(--draft-fg); }
-.badge--warning { background: var(--banner-bg); color: var(--banner-fg); border-color: var(--banner-border); }
+.badge--warning, .badge--unusable { background: var(--banner-bg); color: var(--banner-fg); border-color: var(--banner-border); }
 
 .lab-actions {
   display: flex;
@@ -1702,6 +1702,14 @@ details.widget[open] > summary.widget__head h3::before {
     clip-path: none;
     white-space: normal;
   }
+  #procedure-content .record-band__tools { display: block; }
+  #procedure-content :is(.procedure-screen-only, #history, .lab-back, form,
+                        button, a[data-dialog], .widget__foot) {
+    display: none;
+  }
+  #procedure-content th[data-print-label]:has(> button.sort-header)::before {
+    content: attr(data-print-label);
+  }
   details.widget::details-content { content-visibility: visible; }
   th > button.sort-header {
     display: inline;
@@ -1787,6 +1795,8 @@ details.widget[open] > summary.widget__head h3::before {
   .item-table { --cols: 74; }
   .item-table:has(col:nth-child(11)) { --cols: 83; }
   .task-table { --cols: 83; }
+  .procedure-table { --cols: 80; }
+  .sequence-table { --cols: 56; }
 
   .main-table td.col-name {
     max-width: 22rem;

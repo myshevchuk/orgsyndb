@@ -47,6 +47,21 @@ class ListHelpersTests(SimpleTestCase):
         )
 
 
+class AmountDataSortTests(SimpleTestCase):
+    """Client sort keys put amounts of one kind on one scale."""
+
+    def test_volumes_compare_in_microlitres(self) -> None:
+        keys = [Decimal(lists.amount_data_sort(Decimal(amount), unit))
+                for amount, unit in (("1", "L"), ("40", "mL"),
+                                     ("500", "µL"))]
+        self.assertEqual(sorted(keys), [keys[2], keys[1], keys[0]])
+
+    def test_masses_and_moles_keep_their_scales(self) -> None:
+        self.assertEqual(lists.amount_data_sort(Decimal("2"), "g"), "2000")
+        self.assertEqual(lists.amount_data_sort(Decimal("3"), "mmol"),
+                         "3000")
+        self.assertEqual(lists.amount_data_sort(None, "mL"), "")
+
 class SplitMajorTests(SimpleTestCase):
     """``lists.split_major(request, cookie, default)`` names the larger
     side of a list's split, ``first`` or ``second``, as the list's cookie

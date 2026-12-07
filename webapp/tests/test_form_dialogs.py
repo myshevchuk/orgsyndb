@@ -426,6 +426,8 @@ class FormDialogTests(FormCase):
             note_url(self.note): (note_edit, note_reverse),
             OPEN_DELIVERIES: (NEW_OPEN, collect_url()),
             MAINTENANCE: (HISTORICAL_NOTE,),
+            "/lab/procedures/": ("/lab/procedures/new/",),
+            "/lab/sequences/": ("/lab/sequences/new/",),
         }
         for vocabulary, term in self.terms.items():
             pages[term_url(vocabulary)] = (
@@ -444,7 +446,7 @@ class FormDialogTests(FormCase):
             "vessel_create",
             "vessel_withdraw", "vessel_transfer", "vessel_correct",
             "note_new", "open_new", "note_historical", "note_edit",
-            "note_reverse",
+            "note_reverse", "procedure_new", "sequence_new",
         }
         for url, expected in pages.items():
             with self.subTest(page=url):

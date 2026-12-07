@@ -1,0 +1,21 @@
+{% load i18n inventory lab %}
+{% translate "Details" context "procedure" as details %}
+<c-widget :title="details" :heading="widget_heading" flush>
+{% if active %}<c-slot name="head_extra">
+{% if edit_draft %}
+<a class="lab-button" href="{% url 'collection:details' procedure.key revision.number %}" data-dialog>{% translate "Edit details" %}</a>
+<a class="lab-button" href="{% url 'collection:authors' procedure.key revision.number %}" data-dialog>{% translate "Edit authors" %}</a>
+{% endif %}
+<a class="lab-button" href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Edit classification" %}</a>
+</c-slot>{% endif %}
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Reaction type" %}</th><td>{{ procedure.reaction_type.shown_label }}</td></tr>
+<tr><th scope="row">{% translate "General procedure" %}</th><td>{{ procedure.general|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "Project" %}</th><td>{{ procedure.project.shown_label|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Lab notebook entry" %}</th><td>{{ procedure.journal_entry|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Scale" %}</th><td>{{ revision.scale|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Working time" %}</th><td>{% if revision.working_time is not None %}{{ revision.working_time|decimal }} h{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Inert atmosphere" %}</th><td>{{ revision.inert_atmosphere|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "Authors" %}</th><td>{% for row in authors %}{{ row.user.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
+</tbody></table>
+</c-widget>

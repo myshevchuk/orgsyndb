@@ -1,0 +1,20 @@
+{% load i18n %}
+{% translate "Open procedure" as open_page %}
+<aside id="item-detail" class="item-detail" data-refresh data-item="{{ procedure.key }}" aria-labelledby="item-detail-title">
+<c-pane-head title="{{ procedure.key }} {{ revision.title }}" :href="procedure.get_absolute_url" :page_label="open_page">
+<c-slot name="meta">{% include "collection/state.html" %} {% include "collection/revision_line.html" %}</c-slot>
+</c-pane-head>
+<c-widget-grid columns="2">
+<div class="widget-grid__col">
+{% include "collection/scope.html" with widget_heading="h3" %}
+{% include "collection/reagents.html" with widget_heading="h3" %}
+</div>
+<div class="widget-grid__col">
+{% include "collection/procedure_fields.html" with widget_heading="h3" %}
+{% translate "Summary" as summary_title %}
+<c-widget :title="summary_title" heading="h3">
+{% if summary %}{{ summary }}{% else %}<p class="muted">–</p>{% endif %}
+</c-widget>
+</div>
+</c-widget-grid>
+</aside>

@@ -2,7 +2,7 @@
 {% block title %}{{ sequence.key }} {{ sequence.title }}{% endblock %}
 {% block main %}
 <div id="sequence-content" data-refresh>
-{% url 'collection:catalogue' as back %}{% translate "Procedures" as back_label %}
+{% url 'collection:sequence_list' as back %}{% translate "Sequences" context "collection" as back_label %}
 <c-record-band :back_url="back" :back_text="back_label">
 <c-slot name="title_slot">{{ sequence.key }} {{ sequence.title }}</c-slot>
 {% if sequence.withdrawn %}<c-slot name="badges"><span class="badge badge--withdrawn">{% translate "Withdrawn" %}</span></c-slot>{% endif %}

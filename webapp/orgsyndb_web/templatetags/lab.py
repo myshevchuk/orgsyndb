@@ -6,7 +6,7 @@ from typing import Any
 
 from django import forms, template
 from django.forms import BaseForm, BoundField
-from django.utils.html import conditional_escape, format_html
+from django.utils.html import format_html
 from django.utils.safestring import SafeString, mark_safe
 from django.utils.translation import gettext as _
 
@@ -20,18 +20,10 @@ def indent(depth: int) -> str:
     return INDENT * depth
 
 
-def not_in_collection(text: str) -> SafeString:
-    """Return TEXT followed by the mark of a name the collection
-    lacks."""
-    return format_html('{} <span class="lab-mark">({})</span>', text,
-                       _("not in the collection"))
-
-
 @register.simple_tag
-def marked(text: str) -> SafeString:
-    """Return TEXT as HTML, followed by the mark of a name the
-    collection lacks."""
-    return not_in_collection(text)
+def withdrawn_mark() -> SafeString:
+    """Return the localized inline mark for a withdrawn record."""
+    return format_html('<span class="lab-mark">({})</span>', _("withdrawn"))
 
 
 @register.simple_tag
@@ -40,12 +32,6 @@ def substance(found: Any) -> SafeString:
     language, linking to its page in the registry."""
     return format_html('<a href="/lab/registry/substances/{}/">{}</a>',
                        found.key, found.shown_name)
-
-
-@register.simple_tag
-def collection_id(ident: str, current: bool) -> SafeString:
-    """Render a procedure or sequence ID with a mark if withdrawn."""
-    return conditional_escape(ident) if current else not_in_collection(ident)
 
 
 @register.simple_tag

@@ -35,6 +35,12 @@ _MASS_FACTORS: dict[str, Decimal] = {
     "g": Decimal("1000"),
     "kg": Decimal("1000000"),
 }
+_VOLUME_FACTORS: dict[str, Decimal] = {
+    "uL": Decimal("1"),
+    "µL": Decimal("1"),
+    "mL": Decimal("1000"),
+    "L": Decimal("1000000"),
+}
 _MOLE_FACTORS: dict[str, Decimal] = {
     "umol": Decimal("1"),
     "µmol": Decimal("1"),
@@ -319,13 +325,17 @@ def format_decimal_key(value: Decimal) -> str:
 
 
 def amount_data_sort(amount: Decimal | None, unit: str) -> str:
-    """Return the client ``data-sort`` key (mg or µmol) for AMOUNT in UNIT."""
+    """Return the client ``data-sort`` key for AMOUNT in UNIT: a mass in
+    mg, an amount of substance in µmol, a volume in µL, any other unit
+    unscaled; empty when AMOUNT is None."""
     if amount is None:
         return ""
     if unit in _MASS_FACTORS:
         return format_decimal_key(amount * _MASS_FACTORS[unit])
     if unit in _MOLE_FACTORS:
         return format_decimal_key(amount * _MOLE_FACTORS[unit])
+    if unit in _VOLUME_FACTORS:
+        return format_decimal_key(amount * _VOLUME_FACTORS[unit])
     return format_decimal_key(amount)
 
 

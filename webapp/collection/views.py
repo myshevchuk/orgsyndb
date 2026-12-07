@@ -9,7 +9,7 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, Max, Prefetch
+from django.db.models import Max, Prefetch, QuerySet
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -30,6 +30,7 @@ from collection.models import (
     RevisionAuthor, Role, ScopeEntry, Sequence, Status, Step,
 )
 from orgsyndb_web import dialogs, lock
+from orgsyndb_web.lists import amount_data_sort
 
 ROWS = "collection/rows_form.html"
 STALE = ("The draft has been changed or checked meanwhile; please open it "
@@ -79,6 +80,7 @@ def _form(request: HttpRequest, form: forms.Form, title: str, cancel: str,
 
 
 def _go(request: HttpRequest, target: str) -> HttpResponse:
+    """Redirect to TARGET, including when a dialog submitted the form."""
     if dialogs.for_dialog(request):
         return HttpResponseClientRedirect(target, status=204)
     return redirect(target)
@@ -115,19 +117,8 @@ def _matches(request: HttpRequest, revision: ProcedureRevision) -> bool:
             and request.POST.get("seen") == revision.edited_at.isoformat())
 
 
-@require_safe
-def catalogue(request: HttpRequest) -> HttpResponse:
-    procedures = (Procedure.objects.select_related("reaction_type")
-                  .prefetch_related("revisions"))
-    sequences = Sequence.objects.select_related("target").annotate(
-        step_count=Count("steps"))
-    return render(request, "collection/catalogue.html", {
-        "procedures": [row for row in procedures if row.shown_revision],
-        "sequences": sequences,
-    })
-
-
 def _reagent_table(revision: ProcedureRevision) -> list[dict[str, Any]]:
+    """Return the reagent rows and their displayed quantities."""
     rows = [(row, row.mmol)
             for row in revision.reagents.select_related("substance")]
     reference = next((mmol for _, mmol in rows if mmol is not None), None)
@@ -145,14 +136,40 @@ def _reagent_table(revision: ProcedureRevision) -> list[dict[str, Any]]:
             equivalents = formats.number_format(Decimal(ratio))
         figures.append({
             "row": row, "amount": ", ".join(filter(None, (amount, row.note))),
+            "amount_key": amount_data_sort(row.amount, row.unit),
             "mmol": shown_mmol, "equivalents": equivalents,
         })
     return figures
 
 
+def active_entries() -> QuerySet[ScopeEntry]:
+    """Return current scope entries with their substances prefetched."""
+    return ScopeEntry.objects.filter(withdrawn=False).prefetch_related(
+        Prefetch("substances", queryset=EntrySubstance.objects.select_related(
+            "substance")))
+
+
+def procedure_widgets(
+    procedure: Procedure, revision: ProcedureRevision,
+    entries: list[ScopeEntry], active: bool = False,
+) -> dict[str, Any]:
+    """Return the scope, reagent and classification widgets' context.
+
+    ACTIVE includes entry editing permissions for the procedure page.
+    """
+    return {
+        "procedure": procedure, "revision": revision,
+        "authors": list(revision.authors.select_related("user")),
+        "entries": [(entry, active and not entry.in_use) for entry in entries],
+        "can_add_entry": active and (procedure.general or not entries),
+        "reagents": _reagent_table(revision),
+    }
+
+
 @require_safe
 def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
                    number: int | None = None) -> HttpResponse:
+    """Render the requested revision or raise 404 if it does not exist."""
     procedure = get_object_or_404(
         Procedure.objects.select_related(
             "reaction_type", "project", "journal_entry__notebook"
@@ -171,23 +188,18 @@ def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
     showing_draft = mode != "revision" and not revision.checked
     signed_in = request.user.is_authenticated
     active = signed_in and mode != "revision" and not procedure.withdrawn
-    authors = list(revision.authors.select_related("user"))
-    entries = procedure.entries.filter(withdrawn=False).prefetch_related(
-        Prefetch("substances", queryset=EntrySubstance.objects.select_related(
-            "substance")))
+    widgets = procedure_widgets(
+        procedure, revision, list(active_entries().filter(
+            procedure=procedure)), active)
     return render(request, "collection/procedure.html", {
-        "procedure": procedure, "revision": revision, "authors": authors,
+        **widgets,
         "mode": mode, "draft": draft, "active": active,
         "can_restore": (signed_in and mode != "revision"
                         and procedure.withdrawn),
         "edit_draft": active and showing_draft,
-        "is_author": any(row.user_id == request.user.pk for row in authors),
+        "is_author": any(row.user_id == request.user.pk
+                         for row in widgets["authors"]),
         "seen": revision.edited_at.isoformat(),
-        "entries": [(entry, active and not entry.in_use) for entry in entries],
-        "can_add_entry": active and (
-            procedure.general
-            or not procedure.entries.filter(withdrawn=False).exists()),
-        "reagents": _reagent_table(revision),
         "sections": [(slug, heading, markdown.render_section(value).html
                       if value else "") for slug, heading in SECTIONS.items()
                      if (value := getattr(revision, section_field(slug)))
@@ -198,10 +210,12 @@ def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
 
 @write_view
 def procedure_new(request: HttpRequest) -> HttpResponse:
+    """Show the creation form and send a successful save to the new page."""
     form = NewProcedureForm(request.POST if request.method == "POST" else None,
                             auto_id=dialogs.dialog_auto_id(request))
 
     def save(data: dict[str, Any]) -> HttpResponse:
+        """Create a procedure with its first draft and open its page."""
         fields = {name: value for name, value in data.items()
                   if name != "title"}
         procedure = Procedure(key=_next_key(Procedure, "OSDB-"), **fields)
@@ -411,15 +425,21 @@ def scope_edit(request: HttpRequest, key: str,
     return _form(request, form, title, target, save, template=ROWS)
 
 
+def sequences_with_steps() -> QuerySet[Sequence]:
+    """Return sequences with the target, steps and step substances loaded."""
+    steps = Step.objects.select_related("entry__procedure").prefetch_related(
+        Prefetch("entry__substances",
+                 queryset=EntrySubstance.objects.select_related("substance")))
+    return Sequence.objects.select_related("target").prefetch_related(
+        Prefetch("steps", queryset=steps))
+
+
 @require_safe
 def sequence_page(request: HttpRequest, key: str) -> HttpResponse:
-    sequence = get_object_or_404(Sequence.objects.select_related("target")
-        .prefetch_related(Prefetch("steps", queryset=Step.objects
-            .select_related("entry__procedure").prefetch_related(
-                "entry__procedure__revisions", Prefetch(
-                    "entry__substances", queryset=(
-                        EntrySubstance.objects
-                        .select_related("substance")))))),
+    """Show sequence KEY and its history, or raise 404 for an unknown key."""
+    sequence = get_object_or_404(
+        sequences_with_steps().prefetch_related(
+            "steps__entry__procedure__revisions"),
         key=key)
     return render(request, "collection/sequence.html", {
         "sequence": sequence, "reason": sequence.unusable_reason,
@@ -430,6 +450,7 @@ def sequence_page(request: HttpRequest, key: str) -> HttpResponse:
 @write_view
 def sequence_edit(request: HttpRequest,
                   key: str | None = None) -> HttpResponse:
+    """Show or save a sequence form and open the page of a new sequence."""
     sequence = _object(Sequence, key) if key else None
     if sequence and sequence.withdrawn:
         raise Http404
@@ -438,9 +459,10 @@ def sequence_edit(request: HttpRequest,
                         auto_id=dialogs.dialog_auto_id(request))
     title = _("Edit details") if sequence else _("New sequence")
     target = sequence.get_absolute_url() if sequence else (
-        reverse("collection:catalogue"))
+        reverse("collection:sequence_list"))
 
     def save(data: dict[str, Any]) -> HttpResponse:
+        """Save the sequence and answer for a refresh or a new page."""
         if sequence:
             _save(sequence, request, data)
             return dialogs.finish(request, target)

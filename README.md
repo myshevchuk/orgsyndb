@@ -314,10 +314,11 @@ closure on the day it books them, even if you enter an earlier end date.
 To enter a successful synthesis after the fact, save the task as running,
 record its product batch from a step, then save the end date.
 
-The task page shows the sequence ID and adds **ab Stufe &lt;k&gt;**
-(**from step &lt;k&gt;**) when the task starts after step 1.
-It lists the task's steps in order. A step with a scope entry shows its
-procedure ID.
+If the task has a sequence, choose the sequence ID on the task page to
+open it. The ID is followed by **ab Stufe &lt;k&gt;** (**from step
+&lt;k&gt;**) when the task starts after step 1. The page lists the task's
+steps in order. When a step has a scope entry, its procedure ID links
+to the procedure from the task page and the task list's details pane.
 For a general procedure, **Eintrag &lt;n&gt;**
 (**Entry &lt;n&gt;**) identifies the entry. A plain step appears as
 **Stufe &lt;n&gt;** (**Step &lt;n&gt;**). A done step shows
@@ -344,12 +345,13 @@ substrates, the substances it takes. An open vessel holds an amount
 above zero. For a plain step, the action lists every open vessel. Choose
 one to open the withdrawal dialog with the step filled in.
 
-The app marks a withdrawn sequence, procedure or scope entry. For a
-withdrawn scope entry, the step shows the procedure ID and the entry's
-signature in place of its number. In the demo data a signature has
-the substrate keys, ` >> ` and the product keys; each side is sorted and
-joined by ` + `. The task page's history combines task and step changes,
-including start-step changes, newest first. Step changes are headed
+The app marks a withdrawn sequence, procedure or scope entry
+**zurückgezogen** (**withdrawn**). For a withdrawn scope entry, the step
+shows the linked procedure ID and the entry's signature in place of its
+number. In the demo data a signature has the substrate keys, ` >> ` and
+the product keys, with each side sorted and joined by ` + `.
+The task page's history combines task and step changes, including
+start-step changes, newest first. Step changes are headed
 **Stufe &lt;n&gt;** (**Step &lt;n&gt;**),
 removals **Stufe &lt;n&gt; entfernt** (**Step &lt;n&gt; removed**).
 Staff can also inspect a task's steps in `/lab/admin/`.
@@ -654,8 +656,10 @@ following when there are matching records.
   and the starting materials for each step.
 
 Procedure lists follow procedure ID, with general-procedure entries in
-entry order. The lists show procedure and sequence IDs and titles as
-text. The route tree excludes withdrawn procedures and entries.
+entry order. Choose a procedure ID under **Hergestellt nach**,
+**Verwendet in** or **Herstellungswege** to open its page. Under
+**Synthesewege**, choose the sequence ID. The route tree excludes
+withdrawn procedures and entries.
 
 Read **Routes** as nested lists: steps under a substance are alternatives;
 all starting materials under a step are required. Starting materials link
@@ -700,12 +704,13 @@ Open a code to read `/lab/journal/<code>/`: its owner, note and entries in
 number order. `AE-2/8` means entry 8 of notebook `AE-2`; numbers run from 1
 to 9999 and have no leading zero. The entry's contents stay on paper. The app
 creates an entry record when a procedure, task step or batch first names it.
-Each row shows the procedure IDs and links to the task steps that name
-that entry.
-Its **Chargen** (**Batches**) column links to each batch that names the
-entry and shows its substance.
-The app marks withdrawn procedures. A notebook without entries shows
-**Keine Einträge.** (**No entries.**).
+
+In **Vorschrift** (**Procedure**), each ID links to a procedure that
+names the entry. Withdrawn procedures are marked **zurückgezogen**
+(**withdrawn**). In **Aufgabenschritte** (**Task steps**), each step
+links to its task page. **Chargen** (**Batches**) links to each batch
+that names the entry and shows its substance.
+A notebook without entries shows **Keine Einträge.** (**No entries.**).
 
 Sign in and choose **Bearbeiten** (**Edit**) on the notebook page to
 change the owner or note in a dialog. The full form page is at
@@ -805,8 +810,76 @@ and no term is filed under them; the registry pages offer no deletion.
 
 Use procedures to record lab methods for review and synthesis sequences
 to put those methods in order for a task. Choose **Labor > Vorschriften**
-(**Lab > Procedures**) in the sidebar or open `/lab/procedures/`. Choose a
-procedure or sequence ID to open it. Sign in to create or edit records.
+(**Lab > Procedures**) in the sidebar. The **Vorschriften**
+(**Procedures**) tab opens `/lab/procedures/` and the **Synthesewege**
+(**Sequences**) tab opens `/lab/sequences/`. You can read both lists
+and their records without signing in. Sign in to create or edit records.
+
+Both lists sort by ID by default. Choose a column heading to sort the list
+and choose it again to reverse the order. The layout picker beside the
+filters offers **Tabelle** (**Table**) for comparing rows.
+**Details, Tabelle größer** (**Details, larger table**) and **Details,
+Details größer** (**Details, larger details**) show the table above the
+details pane and give the named part more space. Select a row to read
+its details, or choose its ID to open the full page.
+
+#### Find and read a procedure
+
+In **Vorschriften suchen** (**Search procedures**), enter an ID, title or
+substance. The search covers starting materials and products in current
+scope entries, as well as reagents in the displayed revision. For a
+substance, enter its key, name, German name, short name or CAS number.
+The table shows the products, revision number and **Stand** (**As of**),
+the date the displayed revision was checked or, for a draft, last edited.
+
+Use the filters together to narrow the results.
+
+- **Reaktionstyp** (**Reaction type**) shows procedures of the chosen type.
+- **Projekt** (**Project**) includes the chosen project and its subprojects.
+- **Status** (**State**) starts at **Aktiv** (**Active**), which includes
+  drafts and checked procedures. Choose **Entwurf** (**Draft**),
+  **Geprüft** (**Checked**), **Zurückgezogen** (**Withdrawn**) or
+  **Alle** (**All**) to change which records appear.
+- **Art** (**Kind**) lets you choose **Allgemein** (**General**) or
+  **Spezifisch** (**Specific**).
+
+The details pane shows the revision and its **Angaben** (**Details**),
+**Anwendungsbereich** (**Scope**), **Reagenzien** (**Reagents**) and
+**Zusammenfassung** (**Summary**). Choose **Vorschrift öffnen**
+(**Open procedure**) for the full text. The page opens at the latest
+checked revision, or the draft if no revision has been checked.
+Under **Revisionen** (**Revisions**), choose a revision number to read
+that version and see who checked it and when.
+
+#### Find and read a synthesis sequence
+
+In **Synthesewege suchen** (**Search sequences**), enter the sequence
+ID, title, target substance or a procedure ID from one of its steps.
+Search for the target by key, name, German name, short name or CAS
+number. The table shows the target, step count and status. Choose the
+target name to open its substance page.
+
+The **Status** (**State**) filter starts at **Aktiv** (**Active**),
+which includes **Verwendbar** (**Usable**) and **Nicht verwendbar**
+(**Not usable**). Choose either state to narrow the list, or choose
+**Zurückgezogen** (**Withdrawn**) or **Alle** (**All**).
+
+Select a row to see its target, steps and products in the details pane.
+For a sequence marked **Nicht verwendbar**, the pane also gives the
+reason. Choose **Syntheseweg öffnen** (**Open sequence**) for the full
+page. Choose a step's procedure ID to read its method.
+
+#### Print a procedure or save it as a PDF
+
+Open the full procedure page for the revision you want, then open your
+browser's print dialog. Print on A4 or select the browser's PDF option
+to save a PDF. The A4 layout contains only the procedure's heading,
+status, revision line, details, scope, reagents and text sections.
+
+When you view a draft revision of a procedure whose status is
+**Geprüft** (**Checked**) or **Zurückgezogen** (**Withdrawn**),
+**(Entwurf)** (**(draft)**) follows the revision number on screen and
+in print.
 
 #### Write a procedure
 
@@ -879,10 +952,7 @@ Update any sequence that should use the replacement.
 
 Ask a signed-in colleague who is outside the draft's author list to
 read it and choose **Prüfen** (**Check**). This freezes the revision,
-including its authors and reagents. The procedure page shows the most
-recent checked revision, or the draft if no revision has been checked.
-Under **Revisionen** (**Revisions**), choose a revision number to read
-that version and see who checked it and when.
+including its authors and reagents.
 
 On the procedure page, choose **Neuen Entwurf beginnen** (**Start a new
 draft**) to copy the latest checked revision into the next numbered

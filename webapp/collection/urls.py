@@ -2,14 +2,16 @@
 
 from django.urls import path
 
-from collection import views
+from collection import lists, views
 
 app_name = "collection"
 
 urlpatterns = [
-    path("procedures/", views.catalogue, name="catalogue"),
+    path("procedures/", lists.procedure_list, name="catalogue"),
     path("procedures/new/", views.procedure_new, name="procedure_new"),
     path("procedures/<str:key>/", views.procedure_page, name="procedure"),
+    path("procedures/<str:key>/detail/", lists.procedure_detail,
+         name="procedure_detail"),
     path("procedures/<str:key>/draft/", views.procedure_page,
          {"mode": "draft"}, name="draft"),
     path("procedures/<str:key>/draft/new/", views.draft_new, name="draft_new"),
@@ -37,6 +39,9 @@ urlpatterns = [
          {"kind": "procedure"}, name="procedure_withdraw"),
     path("procedures/<str:key>/restore/", views.restore,
          {"kind": "procedure"}, name="procedure_restore"),
+    path("sequences/", lists.sequence_list, name="sequence_list"),
+    path("sequences/<str:key>/detail/", lists.sequence_detail,
+         name="sequence_detail"),
     path("sequences/new/", views.sequence_edit, name="sequence_new"),
     path("sequences/<str:key>/", views.sequence_page, name="sequence"),
     path("sequences/<str:key>/edit/", views.sequence_edit,

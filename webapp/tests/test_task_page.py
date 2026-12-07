@@ -16,6 +16,8 @@ from .journal_support import entry_of
 from .task_support import TaskCase, history_text, make_product_batch, steps_of
 from .widget_support import kv_rows
 
+WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
+
 
 class PageCase(TaskCase):
 
@@ -91,8 +93,9 @@ class DetailTests(PageCase):
         for language in ("de", "en"):
             self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             task = make_task(self.kl, substance="Probe")
-            self.assertNotIn(NOT_IN_COLLECTION[language],
-                             self.show(task).text())
+            text = self.show(task).text()
+            self.assertNotIn(NOT_IN_COLLECTION[language], text)
+            self.assertNotIn(WITHDRAWN[language], text)
 
     def test_follow_up_is_shown(self) -> None:
         task = make_task(self.kl, started=past(1), ended=past(2),
@@ -138,7 +141,7 @@ class DetailTests(PageCase):
 
 def sequence_links(root) -> list[str]:
     return [a.get("href") for a in root.find_all("a")
-            if re.match(r"/sequences/[^/]+/\Z", a.get("href", ""))]
+            if re.match(r"/lab/sequences/[^/]+/\Z", a.get("href", ""))]
 
 
 class SequenceTests(PageCase):
@@ -161,6 +164,7 @@ class SequenceTests(PageCase):
         task.steps.filter(position=1).update(done_on=date(2026, 11, 3))
         root = self.show(task)
         self.assertIsNone(root.find("a", href=task_url(task, "edit")))
+        self.assertEqual(sequence_links(root), ["/lab/sequences/SEQ-0002/"])
         first, second = self.steps(task)
         self.assertIn("OSDB-0004", first.text())
         self.assertIn("erledigt am 03.11.2026", first.text())
@@ -168,15 +172,20 @@ class SequenceTests(PageCase):
         self.assertIn("OSDB-0009", second.text())
         self.assertIn("Eintrag 1", second.text())
         self.assertNotIn("erledigt", second.text())
-        self.assertEqual(first.find_all("a"), [])
-        self.assertEqual(second.find_all("a"), [])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for a in first.find_all("a")],
+            [("OSDB-0004", "/lab/procedures/OSDB-0004/")])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for a in second.find_all("a")],
+            [("OSDB-0009", "/lab/procedures/OSDB-0009/")])
 
-    def test_the_sequence_shows_without_a_link(self) -> None:
-        """Requirement: Task page (the sequence's ID as text, no link)."""
+    def test_the_sequence_links_to_its_page(self) -> None:
+        """Requirement: Task page (the sequence's ID links to its
+        page)."""
         task = self.follow("SEQ-0001")
         root = self.show(task)
         self.assertIn("SEQ-0001", root.text())
-        self.assertEqual(sequence_links(root), [])
+        self.assertEqual(sequence_links(root), ["/lab/sequences/SEQ-0001/"])
 
     def test_a_task_without_a_sequence_shows_none(self) -> None:
         root = self.show(make_task(self.kl))
@@ -201,7 +210,12 @@ class SequenceTests(PageCase):
         self.assertIn("Eintrag 3", second.text())
         self.assertIn("OSDB-0002", third.text())
         self.assertNotIn("Eintrag", third.text())
-        self.assertEqual(third.find_all("a"), [])
+        self.assertEqual(
+            [[a.get("href") for a in item.find_all("a")]
+             for item in (first, second, third)],
+            [["/lab/procedures/OSDB-0009/"],
+             ["/lab/procedures/OSDB-0009/"],
+             ["/lab/procedures/OSDB-0002/"]])
 
     def test_a_step_without_an_entry_shows_its_position(self) -> None:
         """Requirement: Task page (a step without an entry as `Stufe
@@ -233,24 +247,31 @@ class SequenceTests(PageCase):
         self.assertIn("done on 2025-03-02", one.text())
         self.assertIn("Step 2", two.text())
 
-    def test_a_withdrawn_sequence_has_no_link(self) -> None:
-        """Requirement: Task page (a withdrawn sequence shows with the
-        mark and no link)."""
+    def test_a_withdrawn_sequence_links_with_mark(self) -> None:
+        """Requirement: Task page (a withdrawn sequence links with the
+        mark `zurückgezogen`)."""
         task = self.follow("SEQ-0001")
         withdraw("SEQ-0001")
         root = self.show(task)
         self.assertIn("SEQ-0001", root.text())
-        self.assertIn(NOT_IN_COLLECTION["de"], root.text())
-        self.assertEqual(sequence_links(root), [])
+        self.assertIn(WITHDRAWN["de"], root.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], root.text())
+        self.assertEqual(sequence_links(root), ["/lab/sequences/SEQ-0001/"])
         self.assertEqual(len(self.steps(task)), 2)
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_root = self.show(task)
+        self.assertIn(WITHDRAWN["en"], en_root.text())
+        self.assertNotIn(NOT_IN_COLLECTION["en"], en_root.text())
 
     def test_a_sequence_in_the_collection_is_not_marked(self) -> None:
         task = self.follow("SEQ-0001")
-        self.assertNotIn(NOT_IN_COLLECTION["de"], self.show(task).text())
+        text = self.show(task).text()
+        self.assertNotIn(WITHDRAWN["de"], text)
+        self.assertNotIn(NOT_IN_COLLECTION["de"], text)
 
-    def test_a_withdrawn_procedure_has_no_link(self) -> None:
-        """Requirement: Task page (a withdrawn procedure shows with the
-        mark and no link)."""
+    def test_a_withdrawn_procedure_links_with_mark(self) -> None:
+        """Requirement: Task page (a withdrawn procedure links with the
+        mark `zurückgezogen`)."""
         from collection.models import ScopeEntry
         from tasks.models import TaskStep
         task = make_task(self.kl)
@@ -262,10 +283,15 @@ class SequenceTests(PageCase):
         withdraw("OSDB-0006")
         gone, kept = self.steps(task)
         self.assertIn("OSDB-0006", gone.text())
-        self.assertIn(NOT_IN_COLLECTION["de"], gone.text())
-        self.assertEqual(gone.find_all("a"), [])
-        self.assertEqual(kept.find_all("a"), [])
-        self.assertNotIn(NOT_IN_COLLECTION["de"], kept.text())
+        self.assertIn(WITHDRAWN["de"], gone.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], gone.text())
+        self.assertEqual(
+            [a.get("href") for a in gone.find_all("a")],
+            ["/lab/procedures/OSDB-0006/"])
+        self.assertEqual(
+            [a.get("href") for a in kept.find_all("a")],
+            ["/lab/procedures/OSDB-0008/"])
+        self.assertNotIn(WITHDRAWN["de"], kept.text())
 
     def test_a_withdrawn_entry(self) -> None:
         """Scenario: A withdrawn entry."""
@@ -281,12 +307,17 @@ class SequenceTests(PageCase):
         self.assertIn("OSDB-0009", second.text())
         self.assertIn("4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol",
                       second.text())
-        self.assertIn(NOT_IN_COLLECTION["de"], second.text())
+        self.assertIn(WITHDRAWN["de"], second.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], second.text())
         self.assertNotIn("Eintrag 1", second.text())
-        self.assertEqual(second.find_all("a"), [])
+        self.assertEqual(
+            [a.get("href") for a in second.find_all("a")],
+            ["/lab/procedures/OSDB-0009/"])
         self.assertIn("OSDB-0004", first.text())
-        self.assertNotIn(NOT_IN_COLLECTION["de"], first.text())
-        self.assertEqual(first.find_all("a"), [])
+        self.assertNotIn(WITHDRAWN["de"], first.text())
+        self.assertEqual(
+            [a.get("href") for a in first.find_all("a")],
+            ["/lab/procedures/OSDB-0004/"])
 
     def test_a_withdrawn_entry_of_a_specific_procedure(self) -> None:
         """Requirement: Task page (a step whose entry is withdrawn,
@@ -297,17 +328,24 @@ class SequenceTests(PageCase):
         self.assertIn("OSDB-0004", first.text())
         self.assertIn("4-bromoacetophenone + phenylboronic-acid >> "
                       "4-acetylbiphenyl", first.text())
-        self.assertIn(NOT_IN_COLLECTION["de"], first.text())
-        self.assertEqual(first.find_all("a"), [])
-        self.assertNotIn(NOT_IN_COLLECTION["de"], second.text())
+        self.assertIn(WITHDRAWN["de"], first.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], first.text())
+        self.assertEqual(
+            [a.get("href") for a in first.find_all("a")],
+            ["/lab/procedures/OSDB-0004/"])
+        self.assertNotIn(WITHDRAWN["de"], second.text())
 
     def test_a_withdrawn_entry_in_english(self) -> None:
         task = self.follow("SEQ-0002")
         change_entry("OSDB-0009")
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             second = self.steps(task)[1]
-        self.assertIn(NOT_IN_COLLECTION["en"], second.text())
+        self.assertIn(WITHDRAWN["en"], second.text())
+        self.assertNotIn(NOT_IN_COLLECTION["en"], second.text())
         self.assertNotIn("Entry 1", second.text())
+        self.assertEqual(
+            [a.get("href") for a in second.find_all("a")],
+            ["/lab/procedures/OSDB-0009/"])
 
     def test_the_steps_come_from_the_task_not_the_collection(self) -> None:
         """Requirement: Task record (the steps keep their entries)."""

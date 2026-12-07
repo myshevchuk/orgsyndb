@@ -570,6 +570,7 @@ class DemoRegistryPageTests(SeededCase):
         content = root.find("main")
         self.assertEqual([h for h in hrefs(content)
                           if h.startswith("/compounds/")], [])
+        self.assertIn("/lab/procedures/OSDB-0008/", hrefs(content))
         self.assertFalse([a for a in content.find_all("a") if a.text()
                           in ("In der Sammlung", "In the collection")])
         self.assertEqual(
