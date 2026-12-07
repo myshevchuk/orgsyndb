@@ -36,11 +36,14 @@ leaves this file then.
     human-typed keys for plain ids and the displayed name.
   - No Git export and no import of the current collection before the
     beta; `demo_data` creates the demo procedures directly.
-  - Order: remove Forgejo and the lab's OpenID Connect provider
-    (`django-oauth-toolkit`, which exists only for Forgejo's
-    sign-in); edit procedures in the application; show them (pages,
-    catalogue, search, PDF); remove the static side; move `webapp/`
-    to the repository root.
+  - Done: the static side, Forgejo and the OpenID Connect provider
+    are removed (`remove-static-collection`); procedures and
+    sequences are edited and reviewed in the application
+    (`edit-procedures`).
+  - Still to come, in order: show them (the catalogue's filters and
+    search, printing and PDFs, links to procedures from the
+    substance page, routes and tasks); the registry's plain ids; move
+    `webapp/` to the repository root.
 - **Git export of procedures, maybe after 1.0.** Every save writes
   the procedure as Markdown with front matter into a Git repository
   and commits it. The file format is laid out for a later import
