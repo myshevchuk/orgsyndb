@@ -86,6 +86,10 @@ class DetailsForm(DraftForm):
 
 
 class SectionForm(DraftForm):
+    """One section of a draft; ``Vorschau`` alone renders it, so the
+    form sends nothing while the text is edited."""
+
+    preview_on_button = True
     text = forms.CharField(required=False, strip=False, widget=forms.Textarea)
 
     def __init__(self, *args: Any, section: str, heading: Any,
@@ -219,7 +223,8 @@ class ReagentsForm(RowForm, DraftForm):
         stored = [dict(substance=row.substance.key, amount=row.amount,
                        unit=row.unit, note=row.note)
                   for row in revision.reagents.select_related("substance")]
-        super().__init__(*args, revision=revision, stored_rows=stored, **kwargs)
+        super().__init__(*args, revision=revision, stored_rows=stored,
+                         **kwargs)
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean()
@@ -258,7 +263,8 @@ class ScopeForm(RowForm):
         self.entry = entry
         stored = []
         if entry:
-            stored = [{"product": row.substance.key, "yield": row.yield_percent}
+            stored = [{"product": row.substance.key,
+                       "yield": row.yield_percent}
                       for row in entry.products]
         super().__init__(*args, stored_rows=stored, **kwargs)
         if entry:
@@ -339,8 +345,8 @@ class StepsForm(RowForm):
         row = index + 1 if isinstance(index, int) else index
         return {"entry": ScopeChoice(
             offered, label=_("Scope entry"), required=False, empty_label="–",
-            widget=searchable(forms.Select(
-                attrs={"aria-label": _("Scope entry %(row)s") % {"row": row}})))}
+            widget=searchable(forms.Select(attrs={
+                "aria-label": _("Scope entry %(row)s") % {"row": row}})))}
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean()

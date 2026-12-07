@@ -225,8 +225,8 @@ msgstr "Die Zahl der Stufen einer Aufgabe ohne Syntheseweg."
 msgid "The sequence cannot be set, changed or cleared while a step is done."
 msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange eine Stufe erledigt ist."
 
-msgid "The sequence %(key)s is no longer in the collection."
-msgstr "Der Syntheseweg %(key)s ist nicht mehr in der Sammlung."
+msgid "The sequence %(key)s is not usable."
+msgstr "Der Syntheseweg %(key)s ist nicht verwendbar."
 
 msgid "The steps total may not be below the %(done)s steps done."
 msgstr "Die Stufenzahl darf nicht unter den %(done)s erledigten Stufen liegen."

@@ -110,7 +110,8 @@ class Procedure(models.Model):
         if self.withdrawn:
             return Status.WITHDRAWN
         revision = self.shown_revision
-        return Status.CHECKED if revision and revision.checked else Status.DRAFT
+        return (Status.CHECKED if revision and revision.checked
+                else Status.DRAFT)
 
     @property
     def state_label(self) -> str:
@@ -142,11 +143,13 @@ class ProcedureRevision(models.Model):
     working_time = models.DecimalField(
         _("Working time"), max_digits=10, decimal_places=3,
         null=True, blank=True, validators=[MinValueValidator(0)])
-    inert_atmosphere = models.BooleanField(_("Inert atmosphere"), default=False)
+    inert_atmosphere = models.BooleanField(_("Inert atmosphere"),
+                                           default=False)
     summary = models.TextField(SECTIONS["summary"], blank=True)
     procedure_text = models.TextField(SECTIONS["procedure"], blank=True)
     workup = models.TextField(SECTIONS["workup"], blank=True)
-    characterization = models.TextField(SECTIONS["characterization"], blank=True)
+    characterization = models.TextField(SECTIONS["characterization"],
+                                        blank=True)
     notes = models.TextField(SECTIONS["notes"], blank=True)
     hazards = models.TextField(SECTIONS["hazards"], blank=True)
     references = models.TextField(SECTIONS["references"], blank=True)
@@ -195,7 +198,8 @@ class ProcedureRevision(models.Model):
         if self.procedure_id and self.number is not None:
             others = self.procedure.revisions.exclude(pk=self.pk)
             if ((not self.checked and others.filter(
-                    checked_by__isnull=False, number__gte=self.number).exists())
+                    checked_by__isnull=False,
+                    number__gte=self.number).exists())
                     or (self.checked and others.filter(
                         checked_by__isnull=True, number__lte=self.number
                     ).exists())):
@@ -212,7 +216,8 @@ class ProcedureRevision(models.Model):
             self.clean()
             self.edited_at = timezone.now()
             if kwargs.get("update_fields") is not None:
-                kwargs["update_fields"] = {*kwargs["update_fields"], "edited_at"}
+                kwargs["update_fields"] = {*kwargs["update_fields"],
+                                           "edited_at"}
             super().save(*args, **kwargs)
 
 
@@ -292,7 +297,6 @@ class ReagentUnit(models.TextChoices):
     L = "L", "L"
     MMOL = "mmol", "mmol"
     MOL = "mol", "mol"
-
 
 
 class Reagent(RevisionRow):
@@ -379,9 +383,12 @@ class ScopeEntry(models.Model):
     def clean(self) -> None:
         super().clean()
         if (self.procedure_id and not self.procedure.general
-                and self.procedure.entries.exclude(pk=self.pk).exists()):
+                and not self.withdrawn
+                and self.procedure.entries.filter(withdrawn=False)
+                .exclude(pk=self.pk).exists()):
             raise ValidationError(
-                _("A specific procedure can have only one scope entry."))
+                _("A specific procedure can have only one scope entry that "
+                  "is not withdrawn."))
 
     @property
     def in_use(self) -> bool:
@@ -399,7 +406,6 @@ class ScopeEntry(models.Model):
     def products(self) -> list["EntrySubstance"]:
         return [row for row in self.substances.all()
                 if row.role == Role.PRODUCT]
-
 
 
 class EntrySubstance(models.Model):

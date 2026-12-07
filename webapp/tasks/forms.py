@@ -1,5 +1,6 @@
 """The forms that create and change tasks."""
 
+import copy
 from typing import Any
 
 from django import forms
@@ -119,8 +120,15 @@ class TaskForm(forms.ModelForm):
         if lab_made:
             self._set_up_substance_filter(lab_made)
         usable = [sequence.pk for sequence in usable_sequences()]
-        self.fields["sequence"].queryset = Sequence.objects.filter(
+        # Any sequence is accepted, so that an unusable one is refused
+        # with its reason; only the usable ones and the task's own are
+        # offered.
+        field = self.fields["sequence"]
+        field.queryset = Sequence.objects.order_by("key")
+        shown = copy.copy(field)
+        shown.queryset = Sequence.objects.filter(
             Q(pk__in=usable) | Q(pk=task.sequence_id)).order_by("key")
+        field.widget.choices = shown.choices
         if task.sequence_id is not None:
             self.initial["sequence"] = task.sequence.key
         if task.pk:

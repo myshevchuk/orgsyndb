@@ -9,8 +9,9 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from accounts.models import User
-from collection.models import (EntrySubstance, Procedure, ProcedureRevision, Reagent,
-                               RevisionAuthor, Role, ScopeEntry, Sequence, Step)
+from collection.models import (EntrySubstance, Procedure, ProcedureRevision,
+                               Reagent, RevisionAuthor, Role, ScopeEntry,
+                               Sequence, Step)
 from inventory.models import Article
 from journal.entries import entry_for
 from journal.models import Notebook

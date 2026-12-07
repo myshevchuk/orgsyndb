@@ -59,7 +59,8 @@ def _entry_history(row: Any) -> str:
 
 
 def history_for(record: models.Model) -> list[Entry]:
-    """Return RECORD's history and its subordinate row history, newest first."""
+    """Return RECORD's history and its subordinate rows' history, newest
+    first."""
     from collection.models import (
         Procedure, ProcedureRevision, Reagent, RevisionAuthor, Sequence, Step,
     )

@@ -195,8 +195,11 @@ msgstr "Eine geprüfte Revision kann nicht geändert werden."
 msgid "The draft must follow all checked revisions."
 msgstr "Der Entwurf muss auf alle geprüften Revisionen folgen."
 
-msgid "A specific procedure can have only one scope entry."
-msgstr "Eine spezifische Vorschrift kann nur einen Eintrag im Anwendungsbereich haben."
+msgid ""
+"A specific procedure can have only one scope entry that is not withdrawn."
+msgstr ""
+"Eine spezifische Vorschrift kann nur einen nicht zurückgezogenen Eintrag "
+"im Anwendungsbereich haben."
 
 msgid "The sequence has no steps."
 msgstr "Der Syntheseweg hat keine Schritte."
