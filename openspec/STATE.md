@@ -49,6 +49,9 @@ leaves this file then.
   the body name records by id, the link text filled in on export.
 - **Import of procedures from Markdown, maybe after 1.0.** Reads the
   export format back into the application.
+- **Link and reference completion in procedures, after 1.0.** While
+  typing a procedure, the editor completes links to procedures and
+  substances by id and literature references.
 - **One PDF per synthesis sequence.** The sequence page prints on its
   own; a single document joining the sequence page and its steps'
   procedures, in order, would need WeasyPrint to render and merge

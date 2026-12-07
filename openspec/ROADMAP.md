@@ -107,3 +107,6 @@ These come after `1.0`; the list is not exhaustive.
 - Planning new syntheses and products, a research area.
 - Literature management.
 - Audit trail and compliance if the owner keeps it after `1.0`.
+- **Link and reference completion in procedures.**
+- **Git export of procedures** and an **import of procedures from
+  Markdown**, maybe.
