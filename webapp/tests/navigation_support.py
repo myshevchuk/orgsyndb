@@ -1,75 +1,101 @@
-"""The navigation that site-theme "Navigation" expects on the
-application's pages, read from the menu ``main`` of ``site/hugo.toml``
-and the site's interface strings, and the navigation a page shows.
+"""The navigation that ``web-app: Navigation`` expects on the
+application's pages, and the navigation a page shows.
 
-A navigation is a list of entries: a link is ``(url, text)``, a group
-is ``(label, [link, ...])``.
+A navigation is a list of entries: a group is ``(label, [link, ...])``,
+a link is ``(url, text)``.
 """
 
-import tomllib
 from typing import Any
 
-from . import REPO, Element, page
+from . import Element, page
 
-SITE = REPO / "site"
 Link = tuple[str, str]
 Group = tuple[str, list[Link]]
 Entry = Link | Group
 
+PLANNING_LINK = "/lab/planning/"
+END_PRODUCTS_LINK = "/lab/inventory/end-products/"
+LAB_STOCK_LINK = "/lab/inventory/intermediates/"
+SUBSTANCES_LINK = "/lab/registry/"
 
-def strings(language: str) -> dict[str, str]:
-    """The site's interface strings of LANGUAGE."""
-    path = SITE / "i18n" / f"{language}.toml"
-    return tomllib.loads(path.read_text(encoding="utf-8"))
+NAV_LABEL = {"de": "Website", "en": "Site"}
+SIDEBAR_TOGGLE = {"de": "Menü", "en": "Menu"}
 
+# Groups, links and sections as web-app "Navigation" specifies them.
+_SPEC: list[tuple[str, str, list[tuple[str, str, str, tuple[str, ...]]]]] = [
+    ("Labor", "Lab", [
+        ("/lab/", "Übersicht", "Overview", ()),
+        (PLANNING_LINK, "Synthese", "Synthesis",
+         (PLANNING_LINK, "/lab/tasks/")),
+        ("/lab/maintenance/", "Wartung", "Maintenance", ()),
+    ]),
+    ("Bestand", "Stock", [
+        (END_PRODUCTS_LINK, "Endprodukte", "End products",
+         (END_PRODUCTS_LINK, "/lab/inventory/deliveries/",
+          "/lab/inventory/items/")),
+        (LAB_STOCK_LINK, "Laborlager", "Lab stock",
+         (LAB_STOCK_LINK, "/lab/inventory/chemicals/",
+          "/lab/inventory/batches/", "/lab/inventory/vessels/")),
+        (SUBSTANCES_LINK, "Substanzen", "Substances",
+         ("/lab/registry/substances/",)),
+    ]),
+    ("Stammdaten", "Master data", [
+        ("/lab/registry/chemical-classes/", "Stoffklassen",
+         "Chemical classes", ("/lab/registry/chemical-classes/",)),
+        ("/lab/registry/groups/", "Bestandsgruppen",
+         "Inventory groups", ("/lab/registry/groups/",)),
+        ("/lab/registry/projects/", "Projekte", "Projects",
+         ("/lab/registry/projects/",)),
+        ("/lab/registry/reaction-types/", "Reaktionstypen",
+         "Reaction types", ("/lab/registry/reaction-types/",)),
+        ("/lab/registry/article-categories/", "Artikelkategorien",
+         "Article categories", ("/lab/registry/article-categories/",)),
+        ("/lab/registry/recipients/", "Empfänger", "Recipients",
+         ("/lab/registry/recipients/",)),
+        ("/lab/registry/suppliers/", "Lieferanten", "Suppliers",
+         ("/lab/registry/suppliers/",)),
+        ("/lab/registry/storage-places/", "Lagerorte", "Storage places",
+         ("/lab/registry/storage-places/",)),
+        ("/lab/journal/", "Laborjournale", "Lab notebooks",
+         ("/lab/journal/",)),
+    ]),
+]
 
-def menu() -> list[dict[str, Any]]:
-    """The entries of the menu ``main``."""
-    config = tomllib.loads((SITE / "hugo.toml").read_text(encoding="utf-8"))
-    return config["menus"]["main"]
-
-
-def _ordered(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(entries, key=lambda e: e.get("weight", 0))
-
-
-def _children(entry: dict[str, Any]) -> list[dict[str, Any]]:
-    return _ordered([e for e in menu()
-                     if e.get("parent") == entry["identifier"]])
+LAB_MENU: dict[str, list[Entry]] = {
+    lang: [(de if lang == "de" else en,
+            [(url, label_de if lang == "de" else label_en)
+             for url, label_de, label_en, _paths in items])
+           for de, en, items in _SPEC[:2]]
+    for lang in ("de", "en")
+}
 
 
 def links() -> list[dict[str, Any]]:
-    """Every link entry of the menu, in the navigation's order."""
-    found = []
-    for entry in _ordered([e for e in menu() if "parent" not in e]):
-        found += [entry] if "url" in entry else _children(entry)
-    return found
+    """Every link entry of the navigation, in order, with its section
+    paths."""
+    return [{"url": url, "paths": list(paths)}
+            for _de, _en, items in _SPEC
+            for url, _de_l, _en_l, paths in items]
 
 
 def expected(language: str) -> list[Entry]:
-    """The navigation of the application's pages in LANGUAGE: every
-    entry, those under /lab/ included."""
-    text = strings(language)
-    navigation: list[Entry] = []
-    for entry in _ordered([e for e in menu() if "parent" not in e]):
-        if "url" in entry:
-            navigation.append((entry["url"], text[entry["identifier"]]))
-        else:
-            navigation.append((text[entry["identifier"]],
-                               [(c["url"], text[c["identifier"]])
-                                for c in _children(entry)]))
-    return navigation
+    """The navigation of the application's pages in LANGUAGE."""
+    index = 0 if language == "de" else 1
+    return [((de, en)[index],
+             [(url, (label_de, label_en)[index])
+              for url, label_de, label_en, _paths in items])
+            for de, en, items in _SPEC]
 
 
 def expected_marks(path: str) -> dict[str, str]:
     """The ``aria-current`` values of the navigation of a page at PATH,
     by link URL."""
-    for entry in links():
+    entries = links()
+    for entry in entries:
         if entry["url"] == path:
             return {entry["url"]: "page"}
-    for entry in links():
-        if any(path.startswith(p)
-               for p in entry.get("params", {}).get("paths", [])):
+    for entry in entries:
+        if any(path.startswith(prefix) for prefix in entry["paths"]):
             return {entry["url"]: "true"}
     return {}
 
@@ -112,41 +138,3 @@ def marks(response: Any) -> dict[str, str]:
     return {a.get("href"): a.get("aria-current")
             for a in nav(page(response)).find_all("a")
             if a.get("aria-current") is not None}
-
-
-# The first two groups of the navigation, as lab-menu design decision 1
-# states them, by language: each group's label with its links by address
-# and text. The groups after them, `Sammlung`/`Collection` and
-# `Stammdaten`/`Master data`, and the link `Hilfe`/`Help` are as before.
-LAB_MENU: dict[str, list[Entry]] = {
-    "de": [("Labor", [("/lab/", "Übersicht"),
-                      ("/lab/planning/", "Synthese"),
-                      ("/lab/maintenance/", "Wartung")]),
-           ("Bestand", [("/lab/inventory/end-products/", "Endprodukte"),
-                        ("/lab/inventory/intermediates/", "Laborlager"),
-                        ("/lab/registry/", "Substanzen")])],
-    "en": [("Lab", [("/lab/", "Overview"),
-                    ("/lab/planning/", "Synthesis"),
-                    ("/lab/maintenance/", "Maintenance")]),
-           ("Stock", [("/lab/inventory/end-products/", "End products"),
-                      ("/lab/inventory/intermediates/", "Lab stock"),
-                      ("/lab/registry/", "Substances")])],
-}
-# The texts of the entries after those groups, in order.
-LAB_MENU_REST: dict[str, list[str]] = {
-    "de": ["Sammlung", "Stammdaten", "Hilfe"],
-    "en": ["Collection", "Master data", "Help"],
-}
-# The sections of the navigation by address: the link of each lies in
-# the paths named (design decision 1).
-PLANNING_LINK = "/lab/planning/"
-END_PRODUCTS_LINK = "/lab/inventory/end-products/"
-LAB_STOCK_LINK = "/lab/inventory/intermediates/"
-SUBSTANCES_LINK = "/lab/registry/"
-
-
-def lab_menu_texts(entries: list[Entry]) -> list[str]:
-    """The texts of the entries of ENTRIES after the first two groups:
-    the label of a group, the text of a link."""
-    return [first if isinstance(second, list) else second
-            for first, second in entries[2:]]

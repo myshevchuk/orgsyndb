@@ -6,26 +6,17 @@ writes is seen: ``TestCase`` wraps every test in a transaction.
 """
 
 import contextlib
-import io
-import tempfile
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from django.core.management import call_command
 from django.db import connection, transaction
 from django.db.models.signals import post_save
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase
 
-from . import (load_demo_registry, make_article, make_category, make_class,
-               make_demo_accounts, make_demo_notebooks, make_group,
+from . import (make_article, make_category, make_class, make_group,
                make_substance, make_user, page)
-from .collection_support import (TOKEN, demo_collection, ids_of,
-                                 import_collection, make_token, manifest,
-                                 post, refused, request_id)
-from .registry_support import (NEW_SUBSTANCE, OLD_LAYOUT, small_snapshot,
-                               term_url, write_json)
+from .registry_support import NEW_SUBSTANCE, term_url
 from .test_registry_forms import substance_data
 
 HOLD = "orgsyndb_web.lock.hold"
@@ -80,7 +71,6 @@ class OutsideTransactionTests(TransactionTestCase):
             lock.hold()
 
 
-@override_settings(ORGSYNDB_BUILDER_TOKEN=TOKEN)
 class LockCase(TransactionTestCase):
     """A test case with autocommit on, whose database holds two
     accounts."""
@@ -238,41 +228,6 @@ class RegistryWritesTests(LockCase):
                                unit="mg", quantity=1)
         self.assertEqual(item.article_id, article.pk)
         self.assertLocked(calls, before=False)
-
-    def test_registry_load(self) -> None:
-        from registry.models import Substance
-        from vocabulary.models import (ChemicalClass, Group, Project,
-                                       ReactionType)
-        for model in (ChemicalClass, Group):
-            model.objects.all().delete()
-        Substance.objects.all().delete()
-        with tempfile.TemporaryDirectory() as directory:
-            path = write_json(Path(directory), small_snapshot())
-            with self.recording(lambda: (
-                    Substance.objects.count(), sum(
-                        model.objects.count() for model in (
-                            ChemicalClass, Group, Project,
-                            ReactionType)))) as calls:
-                call_command("registry_load", str(path),
-                             stdout=io.StringIO())
-        self.assertEqual(Substance.objects.count(), 2)
-        self.assertLocked(calls, before=(0, 0))
-
-    def test_registry_import(self) -> None:
-        from registry.models import Substance
-        from vocabulary.models import (ChemicalClass, Group, Project,
-                                       ReactionType)
-        for model in (ChemicalClass, Group):
-            model.objects.all().delete()
-        with self.recording(lambda: (
-                Substance.objects.count(), sum(
-                    model.objects.count() for model in (
-                        ChemicalClass, Group, Project, ReactionType)))
-        ) as calls:
-            call_command("registry_import", str(OLD_LAYOUT),
-                         stdout=io.StringIO(), stderr=io.StringIO())
-        self.assertGreater(Substance.objects.count(), 0)
-        self.assertLocked(calls, before=(0, 0))
 
 
 class ModelWritesTests(LockCase):
@@ -471,89 +426,6 @@ class ClassesTests(LockCase):
                                 self.admin_data())
         self.assertEqual(done.status_code, 302)
         self.assertSameTransaction(events)
-
-
-class ManifestTests(LockCase):
-    """Requirement: One lock (the manifest view takes it)."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        load_demo_registry()
-        make_demo_accounts()
-        make_demo_notebooks()
-
-    def test_an_accepted_manifest(self) -> None:
-        from collection.models import Import
-        with self.recording(lambda: Import.objects.count()) as calls:
-            done = post(self.client, manifest())
-        self.assertEqual(done.status_code, 200, done.content)
-        self.assertLocked(calls, before=0)
-        self.assertEqual(Import.objects.count(), 1)
-
-    def test_a_failed_build(self) -> None:
-        from collection.models import Import
-        with self.recording(lambda: Import.objects.count()) as calls:
-            done = post(self.client, refused(["x: error: y"]))
-        self.assertEqual(done.status_code, 200, done.content)
-        self.assertLocked(calls, before=0)
-
-    def test_a_stale_manifest(self) -> None:
-        with self.recording() as calls:
-            done = post(self.client, manifest(base=999))
-        self.assertEqual(done.status_code, 409, done.content)
-        self.assertLocked(calls)
-
-
-class IssuedIdTests(LockCase):
-    """Requirement: One lock (the ID view and `adopt_ids` take it)."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        load_demo_registry()
-        make_demo_accounts()
-        make_demo_notebooks()
-        import_collection()
-
-    def test_issuing_an_id(self) -> None:
-        """Scenario: Two IDs in turn (the lock is taken in the
-        transaction that issues, before the ID is recorded)."""
-        from collection.models import IssuedId
-        token = make_token("kl")
-        last = max(int(key[5:]) for key in ids_of(demo_collection())
-                   if key.startswith("OSDB-"))
-        issued = f"OSDB-{last + 1:04d}"
-        with self.recording(lambda: IssuedId.objects.filter(
-                key=issued).exists()) as calls:
-            done = request_id(self.client, "procedure", token)
-        self.assertEqual(done.status_code, 201, done.content)
-        self.assertTrue(IssuedId.objects.filter(key=issued).exists())
-        self.assertLocked(calls, before=False)
-
-    def test_adopting_an_id(self) -> None:
-        """Requirement: One lock (`adopt_ids` takes it)."""
-        from collection.models import IssuedId
-        with self.recording(lambda: IssuedId.objects.filter(
-                key="OSDB-0990").exists()) as calls:
-            call_command("adopt_ids", "OSDB-0990", stdout=io.StringIO())
-        self.assertTrue(IssuedId.objects.filter(key="OSDB-0990").exists())
-        self.assertLocked(calls, before=False)
-
-
-class AdoptionTests(LockCase):
-    """Requirement: One lock (the manifest view takes it, so that an
-    import never adopts an ID at the moment one is issued)."""
-
-    def test_the_first_accepted_import_adopts_under_the_lock(self) -> None:
-        from collection.models import IssuedId
-        load_demo_registry()
-        make_demo_accounts()
-        make_demo_notebooks()
-        with self.recording(IssuedId.objects.count) as calls:
-            done = post(self.client, manifest())
-        self.assertEqual(done.status_code, 200, done.content)
-        self.assertEqual(IssuedId.objects.count(),
-                         len(ids_of(demo_collection())))
-        self.assertLocked(calls, before=0)
 
 
 class AccountWritesTests(LockCase):

@@ -243,9 +243,6 @@ msgstr "Stufe einer Aufgabe"
 msgid "task steps"
 msgstr "Stufen von Aufgaben"
 
-msgid "Planned with import"
-msgstr "Geplant mit Import"
-
 msgid "Done on"
 msgstr "Erledigt am"
 

@@ -1,7 +1,7 @@
 """A test case shared by the tests of the task record, its forms, its
 page and its actions (task-tracker): accounts, the demo registry, and
-an accepted import of the demo collection, so that the sequences
-``SEQ-0001`` and ``SEQ-0002`` exist.
+the base collection procedures and sequences, so that ``SEQ-0001`` and
+``SEQ-0002`` exist.
 
 Nothing here imports the ``tasks`` or ``collection`` package at module
 level.
@@ -15,7 +15,7 @@ from . import (add_steps, berlin, edit_data, load_demo_registry,
                make_batch, make_demo_accounts, make_demo_notebooks,
                make_user, make_vessel, substance_for, task_form_data,
                task_url, ticking)
-from .collection_support import import_collection
+from .collection_support import seed_base_collection
 from .inventory_support import Refusals
 
 NEW = "/lab/tasks/new/"
@@ -26,9 +26,8 @@ TODAY_ISO = "2026-11-04"
 
 class TaskCase(TestCase):
     """A database with the accounts ``kl`` and ``ae``, the demo
-    registry, the demo accounts, the substance ``aspirin`` and the demo
-    collection imported once, which ``cls.first`` names. ``kl`` is signed
-    in."""
+    registry, the demo accounts, the substance ``aspirin`` and the base
+    collection procedures and sequences. ``kl`` is signed in."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -38,7 +37,7 @@ class TaskCase(TestCase):
         make_demo_accounts()
         make_demo_notebooks()
         substance_for("Aspirin")
-        cls.first = import_collection()
+        seed_base_collection()
 
     def setUp(self) -> None:
         self.client.force_login(self.kl)
@@ -97,8 +96,7 @@ def steps_of(task: Any) -> list[Any]:
 class StepCase(Refusals, TaskCase):
     """The task case with a clock that stands at 2026-11-04 and ticks,
     for the tests of batches made by a step and of withdrawals into one;
-    ``cls.first`` is the demo collection's import, whose sequence
-    ``SEQ-0002`` has the steps ``OSDB-0004``, making
+    sequence ``SEQ-0002`` has the steps ``OSDB-0004``, making
     ``4-acetylbiphenyl``, and entry 1 of ``OSDB-0009``, which takes it
     and makes ``1-biphenyl-4-yl-ethanol``."""
 

@@ -1,13 +1,11 @@
-# Serves the site orgsyndb-deploy published last, forwards /lab/ to the
-# lab application, but for the manifest and check paths, which only the
-# builder reaches, and /git/ to Forgejo, without the prefix. ORGSYNDB_ADDRESS is Caddy's site address, :8080 (plain HTTP on
-# port 8080) by default; a host name makes Caddy serve HTTPS for it
-# instead. ORGSYNDB_APP_UPSTREAM is the application's address, app:8000
-# by default, and ORGSYNDB_FORGE_UPSTREAM Forgejo's, forge:3000. Mount your own file over /etc/caddy/Caddyfile for other
-# settings.
-# Cache-Control: no-cache makes browsers revalidate every file, so they
-# show a new build at once instead of cached pages of the previous one;
-# Forgejo sets its own.
+# Forwards /lab/ to the lab application and redirects / to it.
+# ORGSYNDB_ADDRESS is Caddy's site address, :8080 (plain HTTP on port
+# 8080) by default; a host name makes Caddy serve HTTPS for it instead,
+# on ports 80 and 443. ORGSYNDB_APP_UPSTREAM is the application's
+# address, app:8000 by default. Mount your own file over
+# /etc/caddy/Caddyfile for other settings.
+# Cache-Control: no-cache, unless the application set its own, makes
+# browsers revalidate every file, so they show a new version at once.
 {
 	admin off
 }
@@ -18,38 +16,18 @@
 	log {
 		output {$ORGSYNDB_ACCESS_LOG:discard}
 	}
-	@cached not path /git /git/*
-	header @cached Cache-Control "no-cache"
-	# The builder posts its manifests and checks to the application
-	# directly, over the compose network; from outside, those paths do
-	# not exist.
-	handle /lab/collection/manifest* {
-		respond 404
+	header ?Cache-Control "no-cache" {
+		defer
 	}
-	handle /lab/collection/check* {
-		respond 404
-	}
+
+	@entrance path / /lab
+	redir @entrance /lab/
+
 	# The application sees the whole path, /lab/ included.
 	handle /lab/* {
 		reverse_proxy {$ORGSYNDB_APP_UPSTREAM:app:8000}
 	}
-	handle /lab {
-		redir * /lab/
-	}
-	# Forgejo's root URL is <ORGSYNDB_URL>/git/; it sees paths without
-	# the prefix.
-	handle_path /git/* {
-		reverse_proxy {$ORGSYNDB_FORGE_UPSTREAM:forge:3000}
-	}
-	handle /git {
-		redir * /git/
-	}
-	handle_path /pdf/* {
-		root * /var/lib/orgsyndb/current/pdf
-		file_server browse
-	}
 	handle {
-		root * /var/lib/orgsyndb/current/public
-		file_server
+		respond 404
 	}
 }

@@ -5,8 +5,9 @@ history)."""
 import re
 from typing import Any
 
+from django.test import override_settings
+
 from . import Element, berlin, frozen, make_place, make_task, page
-from .collection_support import accept
 from .inventory_support import (FormCase, batch_url, item_url, note_url,
                                 vessel_url)
 from .task_support import TaskCase
@@ -204,7 +205,7 @@ class ItemHistoryTests(HistoryAssertions, FormCase):
         self.assertEqual(len(found.find_all("tr")), 4)
 
     def test_an_english_page_names_the_creation(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.show(self.item("CH-0012"))
         self.assertEqual(history_rows(root)[0].change, "Created")
         self.assertEqual(count_of(history_widget(root)), 1)
@@ -315,7 +316,7 @@ class TaskHistoryTests(HistoryAssertions, TaskCase):
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 2)):
             self.change(task, steps_total="2")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         rows = history_rows(self.show(task))
         removed = [r for r in rows if r.subject == "Step 3 removed"]
         self.assertEqual(len(removed), 1, [r.subject for r in rows])

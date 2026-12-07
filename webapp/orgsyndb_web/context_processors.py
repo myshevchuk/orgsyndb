@@ -1,109 +1,86 @@
-"""Template context shared by every page of the application."""
+"""Template context shared by the lab pages."""
 
-import tomllib
-from functools import cache
+from dataclasses import dataclass
 from typing import Any
 
-from django.conf import settings
 from django.http import HttpRequest
 from django.utils import translation
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy as _
 
 from demo import data, models
-from orgsyndb_web.config import WEBAPP
-
-# The site of the same checkout, whose title, menu and interface strings
-# the shell shows.
-SITE = WEBAPP.parent / "site"
 
 
-@cache
-def site_config() -> dict[str, Any]:
-    """Return the site's ``hugo.toml``, parsed.
+@dataclass(frozen=True)
+class Link:
+    """A sidebar link with its section prefixes. By default the URL
+    is its sole prefix. An empty tuple marks only an exact match."""
 
-    Raises ``OSError`` when the file cannot be read and
-    ``tomllib.TOMLDecodeError`` when it is not TOML.
-    """
-    with (SITE / "hugo.toml").open("rb") as file:
-        return tomllib.load(file)
-
-
-@cache
-def site_strings(language: str) -> dict[str, str]:
-    """Return the site's interface strings of LANGUAGE, ``de`` or ``en``.
-
-    Raises ``OSError`` when the language has no strings file.
-    """
-    with (SITE / "i18n" / f"{language}.toml").open("rb") as file:
-        return tomllib.load(file)
+    label: Promise
+    url: str
+    sections: tuple[str, ...] | None = None
 
 
-def _ordered(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(entries, key=lambda entry: entry.get("weight", 0))
+GROUPS = (
+    (_("Lab"), (
+        Link(_("Overview"), "/lab/", ()),
+        Link(_("Synthesis"), "/lab/planning/",
+             ("/lab/planning/", "/lab/tasks/")),
+        Link(_("Maintenance"), "/lab/maintenance/", ()),
+    )),
+    (_("Stock"), (
+        Link(_("End products"), "/lab/inventory/end-products/",
+             ("/lab/inventory/end-products/", "/lab/inventory/deliveries/",
+              "/lab/inventory/items/")),
+        Link(_("Lab stock"), "/lab/inventory/intermediates/",
+             ("/lab/inventory/intermediates/", "/lab/inventory/chemicals/",
+              "/lab/inventory/batches/", "/lab/inventory/vessels/")),
+        Link(_("Substances"), "/lab/registry/",
+             ("/lab/registry/substances/",)),
+    )),
+    (_("Master data"), (
+        Link(_("Chemical classes"), "/lab/registry/chemical-classes/"),
+        Link(_("Inventory groups"), "/lab/registry/groups/"),
+        Link(_("Projects"), "/lab/registry/projects/"),
+        Link(_("Reaction types"), "/lab/registry/reaction-types/"),
+        Link(_("Article categories"), "/lab/registry/article-categories/"),
+        Link(_("Recipients"), "/lab/registry/recipients/"),
+        Link(_("Suppliers"), "/lab/registry/suppliers/"),
+        Link(_("Storage places"), "/lab/registry/storage-places/"),
+        Link(_("Lab notebooks"), "/lab/journal/"),
+    )),
+)
 
 
 def navigation(path: str, language: str) -> list[dict[str, Any]]:
-    """Return the navigation of a page at PATH in LANGUAGE: every entry
-    of the menu ``main`` of the site's ``hugo.toml``, in order of
-    weight.
+    """Return the sidebar groups for PATH in LANGUAGE.
 
-    An item is a link, a dict of ``url``, ``label``, ``paths`` and
-    ``current``, or a group, a dict of ``label`` and ``links``, a list
-    of links. Labels are the interface strings the entries' identifiers
-    name. ``current`` is ``page`` on the link whose URL is PATH;
-    without one, ``true`` on the first link with a path in ``paths``
-    that PATH begins with; and the empty string on every other link.
+    The link to the page is marked with ``page``. When there is no
+    exact match, mark the link whose section contains PATH with ``true``.
     """
-    entries = site_config()["menus"]["main"]
-    strings = site_strings(language)
+    links = [link for _, group in GROUPS for link in group]
+    current = next((link for link in links if link.url == path), None)
+    mark = "page"
+    if current is None:
+        current = next(
+            (link for link in links if path.startswith(
+                (link.url,) if link.sections is None else link.sections)),
+            None)
+        mark = "true"
 
-    def link(entry: dict[str, Any]) -> dict[str, Any]:
-        return {"url": entry["url"], "label": strings[entry["identifier"]],
-                "paths": entry.get("params", {}).get("paths", []),
-                "current": ""}
-
-    items: list[dict[str, Any]] = []
-    links: list[dict[str, Any]] = []
-    for entry in _ordered([e for e in entries if "parent" not in e]):
-        if "url" in entry:
-            items.append(link(entry))
-            links.append(items[-1])
-            continue
-        group = [link(child) for child in _ordered(
-            [e for e in entries if e.get("parent") == entry["identifier"]])]
-        items.append({"label": strings[entry["identifier"]],
-                      "links": group})
-        links += group
-    current = next((l for l in links if l["url"] == path), None)
-    if current is not None:
-        current["current"] = "page"
-        return items
-    current = next((l for l in links
-                    if any(path.startswith(p) for p in l["paths"])), None)
-    if current is not None:
-        current["current"] = "true"
-    return items
-
-
-def active_language() -> str:
-    """Return the active language, ``de`` or ``en``, without a
-    region."""
-    return (translation.get_language()
-            or settings.LANGUAGE_CODE).split("-")[0]
+    with translation.override(language):
+        return [
+            {"label": str(label),
+             "links": [{"url": link.url, "label": str(link.label),
+                        "current": mark if link is current else ""}
+                       for link in group]}
+            for label, group in GROUPS
+        ]
 
 
 def shell(request: HttpRequest) -> dict[str, Any]:
-    """Return the context of the page shell: the site's title, the
-    texts of its search form and sidebar toggle, and its navigation, in
-    the active language, and the database's demo mark, None outside a
-    demo database, with the demo accounts that sign in and their
-    password."""
-    language = active_language()
-    strings = site_strings(language)
-    return {"site_title": site_config()["title"],
-            "site_strings": {key: strings[key] for key in (
-                "nav_site", "nav_toggle", "search_label",
-                "search_placeholder", "search_button")},
-            "navigation": navigation(request.path, language),
+    """Return the sidebar and demo sign-in information for REQUEST."""
+    return {"navigation": navigation(request.path, request.LANGUAGE_CODE),
             "demo_mark": models.current(),
             "demo_accounts": data.signing_in(),
             "demo_password": data.PASSWORD}

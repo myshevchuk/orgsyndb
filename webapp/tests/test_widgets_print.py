@@ -9,7 +9,8 @@ from django.test import SimpleTestCase
 from . import REPO
 
 CSS = REPO / "webapp" / "orgsyndb_web" / "static" / "lab.css"
-SITE_CSS = REPO / "site" / "assets" / "css" / "screen.css"
+SITE_CSS = (REPO / "webapp" / "orgsyndb_web" / "static" / "site"
+            / "screen.css")
 
 
 def balanced(text: str, start: int) -> tuple[str, int]:

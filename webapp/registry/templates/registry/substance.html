@@ -63,10 +63,10 @@
 <thead><tr><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Entry" %}</th><th scope="col" class="num">{% translate "Yield" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
 {% for made in made_by %}<tr>
-<td><a href="/procedures/{{ made.procedure.key|lower }}/"><strong>{{ made.procedure.key }}</strong> {{ made.procedure.shown_title }}</a></td>
+<td><strong>{{ made.procedure.key }}</strong> {{ made.procedure.shown_title }}</td>
 <td class="{% if made.entry %}nowrap{% else %}muted{% endif %}"{% if made.entry %} data-sort="{{ made.entry }}"{% endif %}>{% if made.entry %}{% blocktranslate with entry=made.entry %}entry {{ entry }}{% endblocktranslate %}{% else %}–{% endif %}</td>
 <td class="num{% if made.yield_percent is None %} muted{% endif %}"{% if made.yield_percent is not None %} data-sort="{{ made.yield_percent|base_sort }}"{% endif %}>{% if made.yield_percent is not None %}{{ made.yield_percent|decimal }} %{% else %}–{% endif %}</td>
-<td{% if not made.procedure.status %} class="muted"{% endif %}>{% if made.procedure.status %}<span class="badge badge--{{ made.procedure.status }}">{% site_string "status_"|add:made.procedure.status %}</span>{% else %}–{% endif %}</td>
+<td{% if not made.procedure.status %} class="muted"{% endif %}>{% if made.procedure.status %}<span class="badge badge--{{ made.procedure.status }}">{{ made.procedure.get_status_display }}</span>{% else %}–{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
@@ -78,8 +78,8 @@
 <thead><tr><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
 {% for procedure in used_in %}<tr>
-<td><a href="/procedures/{{ procedure.key|lower }}/"><strong>{{ procedure.key }}</strong> {{ procedure.shown_title }}</a></td>
-<td{% if not procedure.status %} class="muted"{% endif %}>{% if procedure.status %}<span class="badge badge--{{ procedure.status }}">{% site_string "status_"|add:procedure.status %}</span>{% else %}–{% endif %}</td>
+<td><strong>{{ procedure.key }}</strong> {{ procedure.shown_title }}</td>
+<td{% if not procedure.status %} class="muted"{% endif %}>{% if procedure.status %}<span class="badge badge--{{ procedure.status }}">{{ procedure.get_status_display }}</span>{% else %}–{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
@@ -91,7 +91,7 @@
 <thead><tr><th scope="col">{% translate "Sequence" %}</th></tr></thead>
 <tbody>
 {% for sequence in sequences %}<tr>
-<td><a href="/sequences/{{ sequence.key|lower }}/"><strong>{{ sequence.key }}</strong> {{ sequence.shown_title }}</a></td>
+<td><strong>{{ sequence.key }}</strong> {{ sequence.shown_title }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
@@ -110,7 +110,7 @@
 <tr><th scope="row">{% translate "Formula" %}</th><td{% if not substance.formula %} class="muted"{% endif %}>{{ substance.formula|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Molar mass" %}</th><td{% if substance.mw is None %} class="muted"{% endif %}>{% if substance.mw is not None %}{{ substance.mw|decimal }} g/mol{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "CAS number" %}</th><td{% if not substance.cas %} class="muted"{% endif %}>{{ substance.cas|default:"–" }}</td></tr>
-<tr><th scope="row">{% translate "SMILES" %}</th><td{% if not substance.smiles %} class="muted"{% endif %}>{% if substance.smiles %}<div class="smiles-row"><code data-smiles>{{ substance.smiles }}</code><button type="button" class="copy-button" data-copy-smiles data-copied="{% site_string "copied" %}" data-selected="{% site_string "selected" %}" hidden>{% site_string "copy" %}</button></div>{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "SMILES" %}</th><td{% if not substance.smiles %} class="muted"{% endif %}>{% if substance.smiles %}<div class="smiles-row"><code data-smiles>{{ substance.smiles }}</code><button type="button" class="copy-button" data-copy-smiles data-copied="{% translate "Copied" %}" data-selected="{% translate "Selected: press Ctrl+C" %}" hidden>{% translate "Copy" %}</button></div>{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Inventory group" %}</th><td><a href="/lab/registry/groups/">{{ substance.group.shown_label }}</a></td></tr>
 <tr><th scope="row">{% translate "Chemical classes" %}</th><td{% if not classes %} class="muted"{% endif %}>{% for term in classes %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
 <tr><th scope="row">{% translate "Key" %}</th><td><span class="compound-key">{{ substance.key }}</span></td></tr>

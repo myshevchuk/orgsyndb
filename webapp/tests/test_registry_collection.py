@@ -4,12 +4,11 @@ list's filters (lab-registry: Registry pages)."""
 
 from typing import Any
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from collection.models import Procedure
 
 from . import Element, make_group, make_substance, page
-from .collection_support import accept
 from .demo_support import SeededCase
 from .registry_support import REGISTRY, substance_url
 from .widget_support import kv, title_of, widget, widget_grid, widgets
@@ -43,9 +42,10 @@ class SectionsTests(SeededCase):
     def test_made_by_with_yield_and_badge(self) -> None:
         (row,) = rows_under(self.get("acetylsalicylic-acid"),
                             "Hergestellt nach")
-        self.assertEqual(link(row["Vorschrift"]), (
-            "/procedures/osdb-0002/",
-            "OSDB-0002 Aspirin (Acetylsalicylsäure)"))
+        cell = row["Vorschrift"]
+        self.assertEqual(cell.find_all("a"), [])
+        self.assertEqual(cell.text(),
+                         "OSDB-0002 Aspirin (Acetylsalicylsäure)")
         self.assertEqual(row["Ausbeute"].text(), "75 %")
         badge = row["Status"].find("span", cls="badge")
         self.assertEqual(badge.text(), "Entwurf")
@@ -55,16 +55,20 @@ class SectionsTests(SeededCase):
         (row,) = rows_under(self.get("acetylsalicylic-acid"),
                             "Synthesewege")
         cell = row["Syntheseweg"]
-        self.assertEqual(link(cell)[0], "/sequences/seq-0001/")
-        self.assertIn("Aspirin", link(cell)[1])
+        self.assertEqual(cell.find_all("a"), [])
+        self.assertTrue(cell.text().startswith("SEQ-0001 "), cell.text())
+        self.assertIn("Aspirin", cell.text())
 
     def test_the_route_tree(self) -> None:
         tree = widget(self.get("acetylsalicylic-acid"),
                       "Herstellungswege").find("ul", cls="route-tree")
+        self.assertEqual(
+            [a.get("href") for a in tree.find_all("a")
+             if a.get("href", "").startswith("/procedures/")], [])
         (top,) = [li for li in tree.children
                   if isinstance(li, Element) and li.tag == "li"]
         self.assertIn("route-step", top.classes)
-        self.assertEqual(link(top)[0], "/procedures/osdb-0002/")
+        self.assertIn("OSDB-0002", top.text())
         compounds = [li for li in top.find_all("li")
                      if "route-compound" in li.classes
                      and li.parent.parent is top]
@@ -73,19 +77,19 @@ class SectionsTests(SeededCase):
             (substance_url("acetic-anhydride"), "Essigsäureanhydrid")])
         inner = [li for li in compounds[0].find_all("li")
                  if "route-step" in li.classes]
-        self.assertEqual([link(li)[0] for li in inner],
-                         ["/procedures/osdb-0001/"])
+        self.assertEqual(len(inner), 1)
+        self.assertIn("OSDB-0001", inner[0].text())
         self.assertIn(" · 80 % · ", inner[0].text())
         self.assertFalse(top.find_all("span", cls="route-more"))
 
     def test_a_substance_made_and_used(self) -> None:
         root = self.get("salicylic-acid")
-        self.assertEqual([link(row["Vorschrift"])[0] for row in
-                          rows_under(root, "Hergestellt nach")],
-                         ["/procedures/osdb-0001/"])
+        made = rows_under(root, "Hergestellt nach")
+        self.assertEqual([r["Vorschrift"].find_all("a") for r in made], [[]])
+        self.assertTrue(made[0]["Vorschrift"].text().startswith("OSDB-0001 "))
         used = rows_under(root, "Verwendet in")
-        self.assertEqual([link(row["Vorschrift"])[0] for row in used],
-                         ["/procedures/osdb-0002/"])
+        self.assertEqual([r["Vorschrift"].find_all("a") for r in used], [[]])
+        self.assertTrue(used[0]["Vorschrift"].text().startswith("OSDB-0002 "))
         self.assertEqual(used[0]["Status"].find("span", cls="badge").text(),
                          "Entwurf")
         self.assertNotIn("Herstellungswege", titles(root))
@@ -93,8 +97,12 @@ class SectionsTests(SeededCase):
     def test_an_entry_of_a_general_procedure(self) -> None:
         made = rows_under(self.get("1-biphenyl-4-yl-ethanol"),
                           "Hergestellt nach")
-        self.assertEqual([link(row["Vorschrift"])[0] for row in made],
-                         ["/procedures/osdb-0005/", "/procedures/osdb-0009/"])
+        self.assertEqual([r["Vorschrift"].find_all("a") for r in made],
+                         [[], []])
+        self.assertTrue(
+            made[0]["Vorschrift"].text().startswith("OSDB-0005 "))
+        self.assertTrue(
+            made[1]["Vorschrift"].text().startswith("OSDB-0009 "))
         self.assertEqual(made[0]["Ausbeute"].text(), "90 %")
         self.assertEqual(made[1]["Eintrag"].text(), "Eintrag 1")
         self.assertEqual(made[1]["Ausbeute"].text(), "90 %")
@@ -118,8 +126,8 @@ class SectionsTests(SeededCase):
         (row,) = rows_under(self.get("salicylic-acid"), "Hergestellt nach")
         self.assertIsNone(row["Status"].find("span", cls="badge"))
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_texts(self) -> None:
-        accept(language="en")
         root = self.get("1-biphenyl-4-yl-ethanol")
         for name in ("Made by", "Routes"):
             with self.subTest(section=name):

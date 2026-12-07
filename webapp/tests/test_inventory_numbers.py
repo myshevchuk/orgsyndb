@@ -8,9 +8,10 @@ from typing import Any
 from inventory.bookings import Refused, book_open
 from inventory.models import Article, EnteredConsumption, Item
 
+from django.test import override_settings
+
 from . import (field_value, make_article, make_category, make_item,
                make_substance, make_user, make_vessel, page, table)
-from .collection_support import accept
 from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, LIST, MICRO,
                                 NEW_ARTICLE, NEW_BATCH, NEW_ITEM, FormCase,
                                 InventoryCase, fresh, has_amount, has_number,
@@ -580,7 +581,7 @@ class BulkOfAnItemTests(InventoryCase):
         self.assertFalse(has_number(text, "33"), text)
 
     def test_the_english_cell_shows_no_count_either(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("CH-0012", size="10", unit="umol")
         self.vessel("CH-0012", "mg", "50")
         header, rows = table(page(self.client.get(LIST)))

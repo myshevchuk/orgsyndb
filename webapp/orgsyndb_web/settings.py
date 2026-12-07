@@ -1,8 +1,8 @@
 """Django settings of the OrgSynDB lab application.
 
 The environment decides the secret key, debug, the host names, the
-database, the demo flag, the builder's token, the OpenID provider and
-Forgejo's API; see ``orgsyndb_web.config.settings_from``.
+database, the demo flag and the interface language. See
+``orgsyndb_web.config.settings_from``.
 """
 
 import os
@@ -32,7 +32,6 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "simple_history",
-    "oauth2_provider",
     "django_htmx",
     "django_cotton",
 ]
@@ -41,7 +40,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
-    "orgsyndb_web.middleware.CollectionLanguageMiddleware",
+    "orgsyndb_web.middleware.LanguageMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -85,16 +84,13 @@ AUTH_PASSWORD_VALIDATORS = [
 LOGIN_URL = "/lab/accounts/login/"
 LOGIN_REDIRECT_URL = "/lab/tasks/"
 LOGOUT_REDIRECT_URL = "/lab/tasks/"
-# Forgejo, served from the same host under /git/, receives neither.
 SESSION_COOKIE_PATH = "/lab/"
 CSRF_COOKIE_PATH = "/lab/"
 
 # Requests reach the application through Caddy, which sets the header.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-# The language is the latest accepted import's;
-# CollectionLanguageMiddleware activates it for each request.
-LANGUAGE_CODE = "de"
+LANGUAGE_CODE = ORGSYNDB_LANGUAGE
 LANGUAGES = [("de", _("German")), ("en", _("English"))]
 USE_I18N = True
 FORMAT_MODULE_PATH = ["orgsyndb_web.formats"]
@@ -103,10 +99,6 @@ USE_TZ = True
 
 STATIC_URL = "/lab/static/"
 STATIC_ROOT = WEBAPP / "staticfiles"
-# The site's own stylesheets and scripts, from the same checkout, under
-# site/.
-STATICFILES_DIRS = [("site", WEBAPP.parent / "site" / "assets" / "css"),
-                    ("site", WEBAPP.parent / "site" / "assets" / "js")]
 # Files keep their names, so pages link the stylesheets and scripts by
 # them.
 STORAGES = {

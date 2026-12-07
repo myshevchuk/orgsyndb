@@ -6,15 +6,15 @@ from datetime import date
 from typing import Any
 
 from django.db import models
+from django.test import override_settings
 
 from tasks.models import Task
 
 from . import (NOT_IN_COLLECTION, context_form, field_value, make_task,
                make_user, make_vessel, make_withdrawal, page, task_form_data,
                task_steps, task_url)
-from .collection_support import (accept, import_collection, longer_collection,
-                                 retargeted_collection, shortened_collection,
-                                 without_ids)
+from .collection_support import (add_longer_sequences, retarget_seq_0993,
+                                 shorten_seq_0993, withdraw)
 from .journal_support import step_journal_url
 from .task_support import NEW, TaskCase, steps_of
 
@@ -24,20 +24,19 @@ THREE = [("OSDB-0990", 1), ("OSDB-0007", 1), ("OSDB-0008", 1)]
 
 
 class StartCase(TaskCase):
-    """The task case with the demo collection and, imported after it,
-    ``longer_collection``: ``SEQ-0001`` of two steps makes
-    ``acetylsalicylic-acid``, and ``SEQ-0993`` of three steps and
-    ``SEQ-0994`` of two make ``cinnamic-acid``. ``kl`` is signed in;
-    a form that names a sequence without a substance names its
-    target."""
+    """The task case with the base collection and ``longer`` sequences:
+    ``SEQ-0001`` of two steps makes ``acetylsalicylic-acid``, and
+    ``SEQ-0993`` of three steps and ``SEQ-0994`` of two make
+    ``cinnamic-acid``. ``kl`` is signed in; a form that names a
+    sequence without a substance names its target."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.longer = import_collection(longer_collection())
+        add_longer_sequences()
 
     def entries(self, task: Task) -> list[tuple[str, int] | None]:
-        return [entry for entry, _import, _done in task_steps(task)]
+        return [entry for entry, _done in task_steps(task)]
 
     def refused(self, response: Any, *fields: str) -> None:
         """The form is shown again with an error at one of FIELDS."""
@@ -75,7 +74,7 @@ class RecordTests(StartCase):
         task = self.only_task()
         self.assertEqual(task.start_step, 2)
         self.assertEqual(task_steps(task),
-                         [(("OSDB-0002", 1), self.longer, None)])
+                         [(("OSDB-0002", 1), None)])
         self.assertEqual([s.position for s in steps_of(task)], [1])
 
     def test_the_steps_are_the_sequences_from_the_start(self) -> None:
@@ -97,14 +96,6 @@ class RecordTests(StartCase):
         task = self.followed("SEQ-0001", "2", substance=ASA)
         self.assertEqual(task.steps.count(), 1)
 
-    def test_the_steps_take_the_latest_accepted_import(self) -> None:
-        """Requirement: Task record (each with that step's entry and the
-        latest accepted import)."""
-        later = import_collection(longer_collection())
-        task = self.followed(start_step="2")
-        self.assertEqual([i for _e, i, _d in task_steps(task)],
-                         [later] * 2)
-
     def test_the_steps_total_is_ignored_with_a_sequence(self) -> None:
         """Requirement: Task forms (with a sequence the field is
         ignored)."""
@@ -118,7 +109,7 @@ class RecordTests(StartCase):
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
         self.assertEqual(task.start_step, 1)
-        self.assertEqual(task_steps(task), [(None, None, None)] * 2)
+        self.assertEqual(task_steps(task), [(None, None)] * 2)
 
     def test_the_steps_done_count_the_steps_from_the_start(self) -> None:
         """Requirement: Task forms (steps done marks the first that many
@@ -254,14 +245,13 @@ class ChangingTheStartTests(StartCase):
         """Requirement: Task record (a save that changes `start_step`
         plans the steps anew)."""
         task = self.followed(start_step="3")
-        later = import_collection(longer_collection())
         done = self.change(task, start_step="2")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
         self.assertEqual(task.start_step, 2)
         self.assertEqual(task_steps(task), [
-            (("OSDB-0007", 1), later, None),
-            (("OSDB-0008", 1), later, None)])
+            (("OSDB-0007", 1), None),
+            (("OSDB-0008", 1), None)])
         self.change(task, start_step="1")
         task = self.only_task()
         self.assertEqual((task.start_step, self.entries(task)),
@@ -297,13 +287,13 @@ class ChangingTheStartTests(StartCase):
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
         self.assertEqual(task.start_step, 1)
-        self.assertEqual(task_steps(task), [(None, None, None)] * 3)
+        self.assertEqual(task_steps(task), [(None, None)] * 3)
 
     def test_a_start_step_changed_beyond_a_shorter_sequence(self) -> None:
         """Requirement: Task forms (a start step above the sequence's
         number of steps, on a save that plans the steps anew)."""
         task = self.followed()
-        import_collection(shortened_collection())
+        shorten_seq_0993()
         self.refused(self.change(task, start_step="3"), "start_step")
         task = self.only_task()
         self.assertEqual((task.start_step, self.entries(task)),
@@ -366,7 +356,7 @@ class ChangingTheStartTests(StartCase):
         task = self.followed(start_step="3")
         before = task_steps(task)
         self.assertEqual(self.entries(task), THREE[2:])
-        import_collection(shortened_collection())
+        shorten_seq_0993()
         done = self.change(task, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
@@ -379,7 +369,7 @@ class ChangingTheStartTests(StartCase):
         target)."""
         task = self.followed(start_step="3")
         before = task_steps(task)
-        import_collection(retargeted_collection())
+        retarget_seq_0993()
         done = self.change(task, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
@@ -391,7 +381,7 @@ class ChangingTheStartTests(StartCase):
         """Requirement: Task record (a task keeps its steps after the
         sequence is withdrawn)."""
         task = self.followed("SEQ-0001", "2", substance=ASA)
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         done = self.change(task, report="on")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
@@ -430,7 +420,7 @@ class FormTests(StartCase):
         self.assertIsNotNone(root.find(("input", "select"),
                                        name="start_step"))
         self.assertIn("Beginn ab Stufe", root.text())
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertIn("Start at step", page(self.client.get(NEW)).text())
 
     def test_the_edit_form_shows_the_start_step(self) -> None:
@@ -457,14 +447,14 @@ class PageTests(StartCase):
         task = self.followed("SEQ-0001", "2", substance=ASA)
         root = self.show(task)
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
-        links = root.find_all("a", href="/sequences/seq-0001/")
-        self.assertEqual([a.text() for a in links], ["SEQ-0001"])
+        self.assertEqual(
+            root.find_all("a", href="/sequences/seq-0001/"), [])
 
     def test_the_page_shows_where_the_task_starts_in_english(self) -> None:
         """Requirement: Task page (`from step <k>`)."""
         task = self.followed("SEQ-0001", "2", substance=ASA)
-        accept(language="en")
-        self.assertIn("SEQ-0001 from step 2", self.show(task).text())
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            self.assertIn("SEQ-0001 from step 2", self.show(task).text())
 
     def test_a_task_from_the_first_step_shows_no_start(self) -> None:
         """Requirement: Task page (when its `start_step` is above 1)."""
@@ -484,10 +474,9 @@ class PageTests(StartCase):
         order)."""
         task = self.followed(start_step="2")
         items = self.show(task).find("ol").find_all("li")
-        self.assertEqual([[a.get("href") for a in item.find_all("a")]
-                          for item in items],
-                         [["/procedures/osdb-0007/"],
-                          ["/procedures/osdb-0008/"]])
+        self.assertEqual([item.find_all("a") for item in items], [[], []])
+        self.assertIn("OSDB-0007", items[0].text())
+        self.assertIn("OSDB-0008", items[1].text())
         self.assertIn("SEQ-0993 ab Stufe 2", self.show(task).text())
 
     def test_a_withdrawn_sequence_keeps_the_start_on_the_page(
@@ -495,7 +484,7 @@ class PageTests(StartCase):
         """Requirement: Task page (a withdrawn sequence shows with the
         mark and no link)."""
         task = self.followed("SEQ-0001", "2", substance=ASA)
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         text = self.show(task).text()
         self.assertIn(NOT_IN_COLLECTION["de"], text)
         self.assertIn("ab Stufe 2", text)

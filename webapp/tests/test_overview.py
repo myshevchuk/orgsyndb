@@ -1,19 +1,17 @@
-"""Tests of the lab's overview at /lab/ and its summary at /lab/summary/
-(lab-overview: Overview page, Summary for the home page; web-app: Paths
-under /lab/, Page shell, Widgets)."""
+"""Tests of the lab's overview at /lab/
+(lab-overview: Overview page; web-app: Paths under /lab/, Page shell,
+Widgets)."""
 
 from datetime import date
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from . import make_recipient, make_task, page, shell_scripts
-from .collection_support import accept
 from . import navigation_support as ns
 from .inventory_support import historical_line, historical_note
-from .overview_support import (FIGURES, OVERVIEW, SEVENTH, SUMMARY,
-                               WIDGET_TITLES, WIDGET_TITLES_EN,
-                               OverviewCase, figure_values, figures,
-                               hrefs, stock_widget)
+from .overview_support import (FIGURES, OVERVIEW, SEVENTH, WIDGET_TITLES,
+                               WIDGET_TITLES_EN, OverviewCase, figure_values,
+                               figures, hrefs, stock_widget)
 from .widget_support import (tiles, title_of, widget, widget_grid,
                              widgets)
 
@@ -113,7 +111,7 @@ class FigureTests(OverviewCase):
     def test_the_open_vessels_figure_in_english(self) -> None:
         """Requirement: Overview page (`Open vessels`)."""
         self.vessel("CH-0012", "mg", "50")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         shown = figure_values(self.get())
         self.assertIn("Open vessels", shown)
         self.assertEqual(shown["Open vessels"], "1")
@@ -239,7 +237,7 @@ class FigureTests(OverviewCase):
         self.assertEqual(len(requested), 1)
         self.assertEqual(requested[0]["Artikelnr."].text(), "CH-0012")
         self.assertEqual(requested[0]["Substanz"].text(), "(E)-Zimtsäure")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         requested = rows(self.get(), "Most requested in 2026")
         self.assertEqual(requested[0]["Substance"].text(),
                          "(E)-Cinnamic acid")
@@ -422,7 +420,7 @@ class EnglishTests(OverviewCase):
 
     def test_overview_in_english(self) -> None:
         """Scenario: Overview in English."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get()
         self.assertEqual(root.find("h1").text(), "Lab at a glance")
         titles = [title_of(w) for w in widgets(root)]
@@ -431,62 +429,6 @@ class EnglishTests(OverviewCase):
             with self.subTest(title=title):
                 self.assertIn(title, titles)
         self.assertEqual(titles, list(WIDGET_TITLES_EN))
-
-
-class SummaryTests(OverviewCase):
-
-    def test_summary(self) -> None:
-        """Scenario: Summary."""
-        for article in ("OK-1", "OK-2"):
-            self.with_mean_quarter(self.item(article, quantity=20), 4)
-        self.with_mean_quarter(self.item("LO-1", quantity=3), 4)
-        make_task(self.kl, substance="OK-1", started=date(2026, 11, 1))
-        self.vessel("OK-1", "mg", "50")
-        response = self.client.get(SUMMARY)
-        self.assertEqual(response.status_code, 200)
-        root = page(response)
-        sections = root.find_all("section", "lab-summary")
-        self.assertEqual(len(sections), 1)
-        links = sections[0].find("div", "stock-bar").find_all("a")
-        self.assertEqual([a.text() for a in links], ["1", "2"])
-        self.assertEqual(len(tiles(sections[0])), 4)
-        self.assertEqual(list(figures(root)), list(FIGURES))
-        self.assertEqual(
-            [hrefs(each) for each in figures(root).values()],
-            [[], ["/lab/planning/"], ["/lab/tasks/"],
-             ["/lab/inventory/vessels/"]])
-        self.assertEqual(
-            [a for a in root.find_all("a") if a.get("href") == "/lab/"], [])
-        self.assertIsNone(root.find("section", "lab-overview"))
-        self.assertIsNone(root.find("table"))
-        self.assertIsNone(root.find("svg"))
-        heading = root.find("h1")
-        self.assertEqual(heading.text(), "Labor auf einen Blick")
-        self.assertIn("visually-hidden", heading.classes)
-
-    def test_a_summary_to_frame(self) -> None:
-        """Scenario: A summary to frame."""
-        summary = self.client.get(SUMMARY)
-        tasks = self.client.get("/lab/tasks/")
-        self.assertEqual(summary["X-Frame-Options"], "SAMEORIGIN")
-        self.assertEqual(tasks["X-Frame-Options"], "DENY")
-        root, shell = page(summary), page(tasks)
-
-        def sheets(found):
-            return [e.get("href") for e in found.find_all("link")
-                    if e.get("rel") == "stylesheet"]
-
-        self.assertEqual(sheets(root), sheets(shell))
-        self.assertEqual(len(sheets(root)), 6)
-        self.assertEqual(root.find("base").get("target"), "_top")
-        self.assertIsNone(root.find("header"))
-        self.assertIsNone(root.find("nav"))
-
-    def test_the_demo_note(self) -> None:
-        from demo.models import DemoMark
-        DemoMark.objects.create(seeded_on=date(2026, 11, 1))
-        root = page(self.client.get(SUMMARY))
-        self.assertIsNotNone(root.find("p", "lab-demo"))
 
 
 class StylesheetTests(SimpleTestCase):
@@ -508,7 +450,9 @@ class PathTests(OverviewCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             len(page(response).find_all("section", "lab-overview")), 1)
-        self.assertEqual(self.client.get("/procedures/").status_code, 404)
+        for path in ("/procedures/", "/lab/summary/", "/"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_the_navigation_marks_the_overview_as_the_menu_says(
             self) -> None:

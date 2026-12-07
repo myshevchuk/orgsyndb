@@ -5,20 +5,15 @@ module level, so a test that uses these helpers fails on its own
 assertions while the packages are missing.
 """
 
-import io
 import json
-from pathlib import Path
 from typing import Any
 
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.test import TestCase
 
 from . import (DEMO_REGISTRY, make_article, make_class, make_group,
                make_substance, make_user, parse)
 
 REGISTRY = "/lab/registry/"
-SNAPSHOT = REGISTRY + "snapshot.json"
 NEW_SUBSTANCE = REGISTRY + "substances/new/"
 VOCABULARIES = {
     "chemical-classes": ("Stoffklassen", "Chemical classes"),
@@ -26,7 +21,6 @@ VOCABULARIES = {
     "projects": ("Projekte", "Projects"),
     "reaction-types": ("Reaktionstypen", "Reaction types"),
 }
-OLD_LAYOUT = Path(__file__).resolve().parent / "fixtures" / "old-layout"
 
 
 def substance_url(key: str, action: str = "") -> str:
@@ -134,97 +128,6 @@ class RegistryCase(TestCase):
         return parse(response.content.decode("utf-8"))
 
 
-def load(path: Path | str, *args: str) -> tuple[str, str]:
-    """Run ``registry_load`` on ``path``; return its output and its
-    errors. A ``CommandError`` propagates."""
-    out, err = io.StringIO(), io.StringIO()
-    call_command("registry_load", str(path), *args, stdout=out,
-                 stderr=err)
-    return out.getvalue(), err.getvalue()
-
-
-def load_refused(path: Path | str) -> CommandError:
-    """The ``CommandError`` ``registry_load`` raises for ``path``."""
-    try:
-        load(path)
-    except CommandError as error:
-        return error
-    raise AssertionError("registry_load did not refuse the file")
-
-
-def write_json(directory: Path, data: Any, name: str = "registry.json"
-               ) -> Path:
-    """Write ``data`` as JSON to ``name`` in ``directory``."""
-    path = directory / name
-    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return path
-
-
 def demo_registry() -> dict[str, Any]:
     """The demo registry file as data."""
     return json.loads(DEMO_REGISTRY.read_text(encoding="utf-8"))
-
-
-def without_digest(snapshot: dict[str, Any], *more: str
-                   ) -> dict[str, Any]:
-    """``snapshot`` without its ``digest`` and its ``import``, the two
-    keys a file of the registry may lack, and without the keys ``more``
-    names."""
-    return {key: value for key, value in snapshot.items()
-            if key not in ("digest", "import", *more)}
-
-
-def small_snapshot() -> dict[str, Any]:
-    """A snapshot of a few terms and substances, valid for
-    ``registry_load``."""
-    return {
-        "format": 1,
-        "vocabularies": {
-            "chemical-classes": [
-                {"key": "carbonyl-compounds", "label": "Carbonyl compounds",
-                 "label_de": "Carbonylverbindungen", "parent": None},
-                {"key": "ketones", "label": "Ketones", "label_de": None,
-                 "parent": "carbonyl-compounds"}],
-            "inventory-groups": [
-                {"key": "reagents", "label": "Reagents",
-                 "label_de": "Reagenzien", "parent": None}],
-            "projects": [
-                {"key": "teaching", "label": "Teaching", "label_de": None,
-                 "parent": None}],
-            "reaction-types": [
-                {"key": "acylation", "label": "Acylation",
-                 "label_de": "Acylierung"}]},
-        "substances": [
-            {"key": "acetone", "name": "Acetone", "name_de": "Aceton",
-             "short_name": None, "group": "reagents",
-             "chemical_classes": ["ketones"], "formula": "C3H6O",
-             "mw": 58.08, "mw_override": False, "smiles": "CC(C)=O",
-             "molfile": None,
-             "cas": "67-64-1", "note": None, "article_number": "CH-0099"},
-            {"key": "mystery", "name": "Mystery", "name_de": None,
-             "short_name": None, "group": "reagents",
-             "chemical_classes": ["carbonyl-compounds", "ketones"],
-             "formula": None, "mw": None, "mw_override": False,
-             "smiles": None,
-             "molfile": None, "cas": None, "note": None,
-             "article_number": None}]}
-
-
-def wipe_registry() -> None:
-    """Delete every substance, article and term, the terms leaves
-    first."""
-    from django.db.models import ProtectedError
-    from inventory.models import Article
-    from registry.models import Substance, SubstanceClass
-    from vocabulary.models import (ChemicalClass, Group, Project,
-                                   ReactionType)
-    SubstanceClass.objects.all().delete()
-    Article.objects.all().delete()
-    Substance.objects.all().delete()
-    for model in (ChemicalClass, Group, Project, ReactionType):
-        while model.objects.exists():
-            for term in model.objects.all():
-                try:
-                    term.delete()
-                except ProtectedError:
-                    continue

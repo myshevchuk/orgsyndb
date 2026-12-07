@@ -57,9 +57,6 @@ msgstr "nein"
 msgid "Demo: All records are invented (as of %(day)s)."
 msgstr "Demo: Alle Einträge sind erfunden (Stand: %(day)s)."
 
-msgid "Access tokens"
-msgstr "Zugangsschlüssel"
-
 msgid "Open batch page"
 msgstr "Chargenseite öffnen"
 
@@ -121,3 +118,75 @@ msgstr "Ihre Eingaben bleiben erhalten. Im neuen Tab anmelden, dann erneut speic
 
 msgid "Sign in in a new tab"
 msgstr "In neuem Tab anmelden"
+
+msgid "OrgSynDB"
+msgstr "OrgSynDB"
+
+msgid "Site"
+msgstr "Website"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Synthesis"
+msgstr "Synthese"
+
+msgid "Stock"
+msgstr "Bestand"
+
+msgid "End products"
+msgstr "Endprodukte"
+
+msgid "Lab stock"
+msgstr "Laborlager"
+
+msgid "Lab"
+msgstr "Labor"
+
+msgid "Overview"
+msgstr "Übersicht"
+
+msgid "Maintenance"
+msgstr "Wartung"
+
+msgid "Substances"
+msgstr "Substanzen"
+
+msgid "Lab notebooks"
+msgstr "Laborjournale"
+
+msgid "Master data"
+msgstr "Stammdaten"
+
+msgid "Chemical classes"
+msgstr "Stoffklassen"
+
+msgid "Inventory groups"
+msgstr "Bestandsgruppen"
+
+msgid "Projects"
+msgstr "Projekte"
+
+msgid "Reaction types"
+msgstr "Reaktionstypen"
+
+msgid "Article categories"
+msgstr "Artikelkategorien"
+
+msgid "Recipients"
+msgstr "Empfänger"
+
+msgid "Suppliers"
+msgstr "Lieferanten"
+
+msgid "Storage places"
+msgstr "Lagerorte"
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "Selected: press Ctrl+C"
+msgstr "Markiert: Strg+C drücken"

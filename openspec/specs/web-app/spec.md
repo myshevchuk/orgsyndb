@@ -1,18 +1,14 @@
 # web-app Specification
 
 ## Purpose
-Run the lab application beside the static site under `/lab/`: a Django project with its settings from the environment, accounts kept by the application, open reading and signed-in changes, a change history of every lab record, the interface in the site's language, the site's own page shell and stylesheets, and the language of the latest accepted import of the collection.
+Run the lab application under `/lab/`: a Django project with its settings from the environment, accounts kept by the application, open reading and signed-in changes, a change history of every lab record, the interface in the configured language, and its own page shell, navigation and stylesheets.
 ## Requirements
 ### Requirement: Application project
-`webapp/` SHALL hold a Django project: `pyproject.toml`, declaring the Python it requires and naming Django, django-simple-history, psycopg, gunicorn and whitenoise as dependencies; `uv.lock`; `manage.py`; and the packages `orgsyndb_web`, which holds the settings, the URLs and the page shell, `accounts` and `tasks`. The application's tests live in `webapp/tests/` as `unittest.TestCase` classes, and `uv run pytest` in `webapp/` runs them, except the tests marked `demo_data`, which write the demo data set, and those marked `browser`, which drive the lab's pages in a headless Chromium; `uv run pytest -m demo_data` and `uv run pytest -m browser` run those. A `pytest` run at the repository root without arguments collects only `tests/`, so the program's suite needs no Django. Nothing under `tools/` imports from `webapp/`.
+`webapp/` SHALL hold a Django project: `pyproject.toml`, declaring the Python it requires and naming Django, django-simple-history, psycopg, gunicorn and whitenoise as dependencies; `uv.lock`; `manage.py`; and the packages `orgsyndb_web`, which holds the settings, the URLs and the page shell, `accounts` and `tasks`. The application's tests live in `webapp/tests/` as `unittest.TestCase` classes, and `uv run pytest` in `webapp/` runs them, except the tests marked `demo_data`, which write the demo data set, and those marked `browser`, which drive the lab's pages in a headless Chromium; `uv run pytest -m demo_data` and `uv run pytest -m browser` run those.
 
 #### Scenario: Project file
 - **WHEN** a test reads `webapp/pyproject.toml`
 - **THEN** `requires-python` is set and the dependencies name the five packages
-
-#### Scenario: Root suite leaves the application out
-- **WHEN** `pytest --collect-only -q` runs at the repository root
-- **THEN** no collected test lies under `webapp/`
 
 #### Scenario: Browser tests run on request
 - **WHEN** `uv run pytest --collect-only -q` and `uv run pytest -m browser --collect-only -q` run in `webapp/`
@@ -26,10 +22,9 @@ The settings SHALL come from these environment variables:
 - `ORGSYNDB_DATABASE_URL`: `postgres://<user>:<password>@<host>[:<port>]/<name>`, the PostgreSQL database; default `postgres://lab:lab@localhost:5432/lab`, the local development database.
 - `ORGSYNDB_ALLOWED_HOSTS`: the host names the site is reached by, separated by commas; required unless `ORGSYNDB_DEBUG` is true, when it defaults to `localhost,127.0.0.1`.
 - `ORGSYNDB_DEMO`: a flag, default false, that permits writing the demo data (lab-demo "Demo data command").
-- `ORGSYNDB_BUILDER_TOKEN`: the token the builder signs its manifests with (collection-import "Manifest"); default empty, which turns the manifest path off.
-- `ORGSYNDB_WAKE_URL`: the builder's wake-up address (collection-import "Wake-up after a registry write"); default empty, which sends no wake-up.
+- `ORGSYNDB_LANGUAGE`: the interface language (Interface language), `de` or `en`, `de` when unset or empty.
 
-A flag takes the words `orgsyndb-deploy` accepts. A missing secret key or host list, a malformed flag or a database URL of another scheme stops the start with a message naming the variable. A request forwarded with `X-Forwarded-Proto: https` counts as secure. The time zone is `Europe/Berlin`.
+A flag takes `1`, `true`, `yes` or `on` for true and `0`, `false`, `no` or `off` for false, regardless of case, and its default when unset or empty. A missing secret key or host list, a malformed flag, a language other than `de` and `en`, or a database URL of another scheme stops the start with a message naming the variable. A request forwarded with `X-Forwarded-Proto: https` counts as secure. The time zone is `Europe/Berlin`.
 
 #### Scenario: Secret key required
 - **WHEN** a test loads the settings without `ORGSYNDB_SECRET_KEY` and with `ORGSYNDB_DEBUG` unset
@@ -47,23 +42,19 @@ A flag takes the words `orgsyndb-deploy` accepts. A missing secret key or host l
 - **WHEN** a test loads the settings with `ORGSYNDB_DEMO` unset, set to `yes` and set to `maybe`
 - **THEN** the first gives the flag false, the second true, and the third fails naming `ORGSYNDB_DEMO`
 
-#### Scenario: Wake-up address
-- **WHEN** a test loads the settings with `ORGSYNDB_WAKE_URL` unset and set to `http://builder:8091/wake`
-- **THEN** the first gives an empty address and the second that address
-
-#### Scenario: Builder token
-- **WHEN** a test loads the settings with `ORGSYNDB_BUILDER_TOKEN` unset and set to `s3cret`
-- **THEN** the first gives an empty token and the second `s3cret`
+#### Scenario: Language
+- **WHEN** a test loads the settings with `ORGSYNDB_LANGUAGE` unset, empty, set to `en` and set to `fr`
+- **THEN** the first two give `de`, the third `en`, and the fourth fails naming `ORGSYNDB_LANGUAGE`
 
 ### Requirement: Paths under /lab/
-The application SHALL serve everything under `/lab/`: its views, `/lab/accounts/login/`, `/lab/accounts/logout/` and `/lab/accounts/password/`, the admin at `/lab/admin/`, and its static files at `/lab/static/`. `/lab/` shows the lab's overview and `/lab/summary/` its summary (lab-overview "Overview page" and "Summary for the home page"). Any other path answers 404.
+The application SHALL serve everything under `/lab/`: its views, `/lab/accounts/login/`, `/lab/accounts/logout/` and `/lab/accounts/password/`, the admin at `/lab/admin/`, and its static files at `/lab/static/`. `/lab/` shows the lab's overview (lab-overview "Overview page"). Any other path answers 404.
 
 #### Scenario: Entry and outside paths
-- **WHEN** a test client requests `/lab/` and `/procedures/`
-- **THEN** the first answers 200 with a `section.lab-overview` and the second answers 404
+- **WHEN** a test client requests `/lab/`, `/procedures/` and `/lab/summary/`
+- **THEN** the first answers 200 with a `section.lab-overview` and the others answer 404
 
 ### Requirement: Accounts and sign-in
-The user model SHALL be `accounts.User`, Django's user with a user name of at most 40 letters and digits, single `.`, `-` or `_` allowed between them, as Forgejo takes user names, unique regardless of case, as Forgejo's are, fixed once the account exists, since procedure files name their authors by it, and with an added `initials`: one to five letters or digits, unique regardless of case, stored in upper case. A user name equal, regardless of case, to one Forgejo reserves for itself, one ending in `.keys`, `.gpg`, `.rss`, `.atom` or `.png`, which Forgejo refuses too, or `orgsyndb`, the name of the Forgejo account the application uses (Forgejo accounts), is refused, so that every account can have its Forgejo account. An account's email address may be empty and is otherwise unique regardless of case, since Forgejo takes each address once. A user's display name is the full name, or the user name when that is empty. There is no page for creating one's own account; staff create accounts in the admin. A person signs in with user name and password, signs out with a POST, and changes their own password at `/lab/accounts/password/`. An account without a usable password cannot sign in and can still be named on records. The session and CSRF cookies have the path `/lab/`, so that Forgejo, served from the same host, does not receive them (container-deployment "Forgejo").
+The user model SHALL be `accounts.User`, Django's user with a user name of at most 40 letters and digits, single `.`, `-` or `_` allowed between them, unique regardless of case, fixed once the account exists, and with an added `initials`: one to five letters or digits, unique regardless of case, stored in upper case. An account's email address may be empty. A user's display name is the full name, or the user name when that is empty. There is no page for creating one's own account; staff create accounts in the admin. A person signs in with user name and password, signs out with a POST, and changes their own password at `/lab/accounts/password/`. An account without a usable password cannot sign in and can still be named on records. The session and CSRF cookies have the path `/lab/`.
 
 #### Scenario: Initials
 - **WHEN** a test creates a user with initials `kl` and then another with `KL`
@@ -77,10 +68,6 @@ The user model SHALL be `accounts.User`, Django's user with a user name of at mo
 - **WHEN** a staff user creates accounts in the admin named `a.example`, `a..b`, `-ab`, `ab-` and `Ä.müller`, and then changes the user name of `a.example`
 - **THEN** only `a.example` is created, and its user name cannot be changed
 
-#### Scenario: Reserved user names
-- **WHEN** a staff user creates accounts in the admin named `Admin`, `explore`, `anna.rss`, `a.png` and `orgsyndb`
-- **THEN** none is created, and each form names the user name as reserved
-
 #### Scenario: User names differing in case
 - **WHEN** a staff user creates the account `alice` and then `Alice`
 - **THEN** the second fails validation
@@ -91,10 +78,10 @@ The user model SHALL be `accounts.User`, Django's user with a user name of at mo
 
 #### Scenario: Email addresses
 - **WHEN** a staff user gives one account the address `kl@example.org`, then another `KL@Example.org`, and leaves two more without an address
-- **THEN** the second fails validation and both accounts without an address are saved
+- **THEN** all four are saved
 
 ### Requirement: Permissions
-Pages that show data SHALL need no sign-in. Every page and action that changes data needs a signed-in user: a request without one, GET or POST, redirects to the sign-in page with `next` set to the requested path and changes nothing; a request for a form in a dialog leads the page it was made from to the sign-in page instead, with `next` set to that page's address, and a form saved in a dialog, or a sub-dialog's form requested from one, changes nothing and keeps the dialog with its input (Form dialogs). The exceptions are the manifest path, which the builder signs with a service token (collection-import "Manifest"); the ID path, which needs an account's access token, a signed-in session not being enough (collection-import "Issued IDs"); and the OpenID provider's token and user-info paths, which authenticate the client or the token they are given (OpenID provider); none of these redirects. The admin needs staff status. The views offer no deletion, except that a user revokes their own access tokens (Access tokens); staff delete in the admin.
+Pages that show data SHALL need no sign-in. Every page and action that changes data needs a signed-in user: a request without one, GET or POST, redirects to the sign-in page with `next` set to the requested path and changes nothing; a request for a form in a dialog leads the page it was made from to the sign-in page instead, with `next` set to that page's address, and a form saved in a dialog, or a sub-dialog's form requested from one, changes nothing and keeps the dialog with its input (Form dialogs). The admin needs staff status. The views offer no deletion; staff delete in the admin.
 
 #### Scenario: Form without sign-in
 - **WHEN** a test client that is not signed in requests and posts `/lab/tasks/new/`
@@ -108,34 +95,26 @@ Every model holding lab records SHALL keep a history with django-simple-history:
 - **THEN** the task's page lists two history entries, the newer naming `KL`, the field `Priorität` and the values `mittel` and `hoch`
 
 ### Requirement: Interface language
-Every text the application shows SHALL come from its translations, German and English, or, for the site title, the navigation and the search form, from the site's interface strings (localization "Interface strings"), in the language of the latest accepted import of the collection (collection-import "Accepting an import"), or German while none was accepted. The German texts are those the requirements name; the English ones follow in parentheses. A page has `<html lang="<language>">`. Dates show as `03.11.2026` in German and `2026-11-03` in English.
+Every text the application shows SHALL come from its translations, German and English, in the language `ORGSYNDB_LANGUAGE` names (Settings from the environment). The German texts are those the requirements name; the English ones follow in parentheses. A page has `<html lang="<language>">` and answers with that language as `Content-Language`. Dates show as `03.11.2026` in German and `2026-11-03` in English.
 
 #### Scenario: English site
-- **WHEN** the latest accepted import's language is `en` and a test client requests `/lab/tasks/`
-- **THEN** the page has `<html lang="en">`, the navigation's texts are those of `site/i18n/en.toml`, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
+- **WHEN** `ORGSYNDB_LANGUAGE` is `en` and a test client requests `/lab/tasks/`
+- **THEN** the page has `<html lang="en">`, answers with `Content-Language: en`, the navigation's group labels read `Lab`, `Stock` and `Master data`, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
 
-#### Scenario: Before any import
-- **WHEN** no import was accepted and a test client requests `/lab/tasks/`
-- **THEN** the page has `<html lang="de">`
+#### Scenario: German by default
+- **WHEN** `ORGSYNDB_LANGUAGE` is unset and a test client requests `/lab/tasks/`
+- **THEN** the page has `<html lang="de">`, answers with `Content-Language: de`, and the navigation's group labels read `Labor`, `Bestand` and `Stammdaten`
 
 ### Requirement: Page shell
-Every page but the admin's, the authorization endpoint's error page and the summary's SHALL link, from `/lab/static/site/`, the site's own `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `site/assets/css/` of the same checkout, then `/lab/static/tom-select/tom-select.css`, and then `/lab/static/lab.css`, and load htmx, Stimulus, Tom Select, and then `/lab/static/lab.js`, all with `defer` (Scripts). Its `header.site-header` holds the site's shell, read from `site/hugo.toml` and `site/i18n/` of the same checkout: the site title linking to `/`; the site's search form as the site's pages other than the catalogues have it (site-theme "Page shell"); and the navigation, with every entry of the menu, those under `/lab/` included (site-theme "Navigation"). The header also shows the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts, and the authorization endpoint (OpenID provider) answers a request it refuses with the OAuth toolkit's own error page. The summary, `/lab/summary/`, links the same six stylesheets, but no header, navigation or message; its `base` element sends its links to the top window, and it answers with `X-Frame-Options: SAMEORIGIN`, so that a page of the same host may frame it.
+Every page but the admin's SHALL link, from `/lab/static/site/`, `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, all collected from `webapp/orgsyndb_web/static/site/`, then `/lab/static/tom-select/tom-select.css`, and then `/lab/static/lab.css`, and load `/lab/static/site/site.js`, then htmx, Stimulus, Tom Select, and then `/lab/static/lab.js`, all but `site.js` with `defer` (Scripts). Every such page holds a skip link to `#main`, a `header.site-header`, exactly one `main` with `id="main"`, a `<meta name="viewport" content="width=device-width, initial-scale=1">` and a `<meta name="color-scheme" content="light dark">`. The header holds the sidebar's toggle, a button `Menü` (`Menu`) whose state `site.js` keeps in the browser's local storage for the host and reports in `aria-expanded`; the site title `OrgSynDB`, linking to `/lab/`; the navigation (Navigation), the header's only `nav`; and the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). No page of the application holds a search form in its header. A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts. Nothing the application serves or renders reads a file outside `webapp/`.
 
 #### Scenario: Shell
 - **WHEN** a test client requests `/lab/tasks/` signed in as `KL` and once not signed in
-- **THEN** both pages link the six stylesheets in that order, hold the site title, the site's search form and the navigation as site-theme "Navigation" states them for a build with the lab application's views, the first shows `KL` and a sign-out form and the second a link to the sign-in page
-
-#### Scenario: Current link on the application's pages
-- **WHEN** a test client requests every page of the application that the menu links, and a page inside the section of each
-- **THEN** each page's navigation marks its links as site-theme "Navigation" states
-
-#### Scenario: A summary to frame
-- **WHEN** a test client requests `/lab/summary/` and `/lab/tasks/`
-- **THEN** the first links the six stylesheets, has a `base` with `target="_top"` and no `header` element, and answers with `X-Frame-Options: SAMEORIGIN`; the second answers with `X-Frame-Options: DENY`
+- **THEN** both pages link the six stylesheets in that order, hold the skip link, the site title linking to `/lab/`, no `form.site-search` and one `nav`, the first shows `KL` and a sign-out form and the second a link to the sign-in page
 
 #### Scenario: Scripts on every page
 - **WHEN** a test client requests the item list, an item's page and `/lab/planning/`
-- **THEN** each loads `/lab/static/htmx/htmx.min.js`, `/lab/static/stimulus/stimulus.umd.js`, and then `/lab/static/lab.js`, all with `defer`
+- **THEN** each loads `/lab/static/site/site.js`, and then `/lab/static/htmx/htmx.min.js`, `/lab/static/stimulus/stimulus.umd.js`, `/lab/static/tom-select/tom-select.complete.min.js` and `/lab/static/lab.js`, the last four with `defer`
 
 ### Requirement: Substance links
 Wherever the application shows a substance, the substance of an item, a batch, a vessel or a task among them, it SHALL show the substance's name (lab-registry "Substances") linking to its page, `/lab/registry/substances/<key>/`, except where a requirement links that name elsewhere, as the item list, the planning list and the bulk list do, linking an article's name to its article's page (end-product-inventory "Article page"). A form field for a substance is a choice among every substance, except where a form's spec narrows eligible substances (such as the new-article form offering only substances without an article), chosen as end-product-inventory "Inventory forms" states, that submits the substance's key; an unknown or ineligible key is an error at the field.
@@ -143,95 +122,6 @@ Wherever the application shows a substance, the substance of an item, a batch, a
 #### Scenario: A task's substance
 - **WHEN** the demo data set is written and a test client requests `/lab/tasks/?state=all`
 - **THEN** each task of `cinnamic-acid` shows `(E)-Zimtsäure` linking to `/lab/registry/substances/cinnamic-acid/`
-
-### Requirement: Access tokens
-A signed-in user SHALL manage their own access tokens at `/lab/accounts/tokens/`, headed `Zugangsschlüssel` (`Access tokens`): a table of their tokens with the columns `Name`, `Angelegt` (`Created`) and `Zuletzt benutzt` (`Last used`) and, beside each, a button `Widerrufen` (`Revoke`) that deletes it; and a form with a `Name` of at most 100 characters that creates a token and shows it once, with the note `Kopieren Sie den Schlüssel jetzt; er wird nicht wieder angezeigt.` (`Copy the token now; it is not shown again.`). A token is `osdb_` followed by 43 URL-safe characters from a secure random source; the application keeps only its SHA-256 digest, its account, its name, when it was created and when it was last used. A request carrying `Authorization: Bearer <token>` is made by the token's account when the digest matches a token of an active account, and the request records the time as its last use; an unknown token, one of an inactive account or a revoked one is refused with 401. Staff see and delete tokens in the admin. The page needs a signed-in user, as every page that changes data does (Permissions).
-
-#### Scenario: A token shown once
-- **WHEN** user `klehmann` posts the name `Laptop` to `/lab/accounts/tokens/`
-- **THEN** the answer shows a token beginning `osdb_`, the table lists `Laptop`, a second request of the page shows no token, and no stored value equals the token
-
-#### Scenario: A revoked token
-- **WHEN** user `klehmann` revokes the token `Laptop` and a client then requests the issuing of an ID with it
-- **THEN** the request is refused with 401
-
-#### Scenario: An inactive account
-- **WHEN** an account holding a token is deactivated and a client requests the issuing of an ID with that token
-- **THEN** the request is refused with 401
-
-### Requirement: OpenID provider
-The application SHALL be an OpenID Connect provider, under `/lab/o/`, for one client, Forgejo, when `ORGSYNDB_OIDC_KEY` holds a PEM-encoded RSA private key in base64; without it every path under `/lab/o/` answers 404. `manage.py forge_client` creates or updates the client from `ORGSYNDB_FORGE_CLIENT_SECRET`, and does nothing without it: client id `forgejo`, confidential, the authorization code flow without PKCE, which Forgejo does not send, ID tokens signed with RS256, the one redirect URI `<ORGSYNDB_URL>/git/user/oauth2/lab/callback`, and no consent page. The issuer is `<ORGSYNDB_URL>/lab/o` in every ID token, whichever host the token was requested through.
-
-`/lab/o/.well-known/openid-configuration` names the issuer `<ORGSYNDB_URL>/lab/o` and the authorization endpoint `<ORGSYNDB_URL>/lab/o/authorize/`, which the person's browser reaches, and the token, user-info and keys endpoints under `ORGSYNDB_APP_INTERNAL_URL`, `http://app:8000` by default, at `/lab/o/token/`, `/lab/o/userinfo/` and `/lab/o/.well-known/jwks.json`, which only Forgejo's server calls; it lists the scopes `openid`, `profile` and `email`.
-
-The authorization endpoint needs a signed-in user, as every page that changes data does (Permissions). For a signed-in account with an email address it sends the person back to the redirect URI with a code at once. For one without, it answers with the page `Kein Zugang zu Forgejo` (`No access to Forgejo`), saying that staff must give the account an email address first, and sends nobody back. The ID token and the user info carry `sub`, the account's primary key as text, `nickname` and `preferred_username`, both the user name, `name`, the display name, and `email`, the email address, and `groups`, the list `["authors"]` for every account, under the scope `profile`, so that Forgejo makes the account a member of the team `authors` at each sign-in (container-deployment "Forgejo"). An inactive account cannot sign in (Accounts and sign-in), so it authorizes nothing; and a code, a refresh token or an access token issued to an account that has since been deactivated is refused, at the token and user-info endpoints alike.
-
-#### Scenario: Discovery
-- **WHEN** the provider is on with `ORGSYNDB_URL=http://localhost:8080` and a test client requests `/lab/o/.well-known/openid-configuration`
-- **THEN** the issuer is `http://localhost:8080/lab/o`, the authorization endpoint `http://localhost:8080/lab/o/authorize/`, the token endpoint `http://app:8000/lab/o/token/` and the scopes include `openid`, `profile` and `email`
-
-#### Scenario: Signing in to Forgejo
-- **WHEN** `klehmann`, with the address `kl@example.org`, is signed in and the client `forgejo` requests the authorization endpoint with the scopes `openid profile email` and its redirect URI and no code challenge, and then posts the code it received to the token endpoint with its secret, with the host `app:8000`
-- **THEN** the first answer redirects to the redirect URI with a code and the given state, and the ID token, signed with RS256, has the issuer `http://localhost:8080/lab/o`, the audience `forgejo`, `sub` the account's primary key, `nickname` and `preferred_username` `klehmann`, `name` `Katrin Lehmann` and `email` `kl@example.org`, as has the user info for the access token, and both carry `groups` `["authors"]`
-
-#### Scenario: Not signed in
-- **WHEN** a test client that is not signed in requests the authorization endpoint
-- **THEN** it redirects to the sign-in page with `next` set to the requested path and query
-
-#### Scenario: An account without an address
-- **WHEN** a signed-in account without an email address requests the authorization endpoint for `forgejo`
-- **THEN** the answer is the page `Kein Zugang zu Forgejo` and no code was issued
-
-#### Scenario: Provider off
-- **WHEN** `ORGSYNDB_OIDC_KEY` is unset and a test client requests `/lab/o/.well-known/openid-configuration` and `/lab/o/authorize/`
-- **THEN** both answer 404
-
-#### Scenario: Deactivated after the code
-- **WHEN** `klehmann` receives a code, is then deactivated, and the client posts the code to the token endpoint
-- **THEN** the answer is an error and carries no token, and the user info for an access token issued before the deactivation is refused too
-
-#### Scenario: A wrong secret
-- **WHEN** a client posts a valid code to the token endpoint with another secret
-- **THEN** the answer is 401 and carries no token
-
-### Requirement: Forgejo accounts
-When `ORGSYNDB_FORGE_URL` names Forgejo's API and `ORGSYNDB_FORGE_PASSWORD` the password of its admin account `orgsyndb`, saving an account whose `is_active`, email address or display name changed SHALL set, once the save has committed and from the account as stored, on its Forgejo account `prohibit_login` to the opposite of `is_active`, the email to the address, or to `<user name>@noreply.localhost` when the address is empty, so that an address the lab gave up is free in Forgejo too, and the full name to the display name, through Forgejo's admin API with basic authentication as `orgsyndb`. The Forgejo account is the one of the source `lab` whose login name is the account's primary key; an account without one has nothing to change. The block keeps the Forgejo account's access tokens and SSH keys, which work again once the account is reactivated. When Forgejo cannot be reached or refuses, the account is saved all the same and the admin shows the warning `Forgejo wurde nicht aktualisiert; manage.py forge_accounts gleicht es ab.` (`Forgejo was not updated; manage.py forge_accounts brings it in line.`); until then the Forgejo account keeps its previous state. `manage.py forge_accounts` sets every Forgejo account of the source `lab` to its lab account in the same way, freeing an address another of them still holds before giving it out, blocks one whose login name names no lab account, prints each account it changed and exits non-zero when Forgejo cannot be reached. Without the two settings neither calls Forgejo.
-
-#### Scenario: Deactivating an account
-- **WHEN** staff deactivate `tbauer` in the admin and a fake Forgejo API knows a source-`lab` account with `tbauer`'s primary key as its login name
-- **THEN** the fake received one request setting that account's `prohibit_login` to true, authenticated as `orgsyndb`, and none deleting a token or a key
-
-#### Scenario: Reactivating an account
-- **WHEN** staff reactivate `tbauer`
-- **THEN** the fake received one request setting `prohibit_login` to false
-
-#### Scenario: A new address
-- **WHEN** staff change `tbauer`'s address to `tb@example.org`
-- **THEN** the fake received one request setting that account's email to `tb@example.org` and its full name to `Tobias Bauer`
-
-#### Scenario: A cleared address
-- **WHEN** staff clear `tbauer`'s address
-- **THEN** the fake received one request setting that account's email to `tbauer@noreply.localhost`
-
-#### Scenario: A save rolled back
-- **WHEN** a save that deactivates `tbauer` runs in a transaction that is then rolled back
-- **THEN** the fake received no request
-
-#### Scenario: Forgejo unreachable
-- **WHEN** staff deactivate `tbauer` while Forgejo's address answers nothing
-- **THEN** `tbauer` is inactive and the admin page shows the warning naming `forge_accounts`
-
-#### Scenario: Bringing Forgejo in line
-- **WHEN** `forge_accounts` runs against a fake that knows an unblocked account of the inactive `mwolf`, a blocked account of the active `jkoch`, an account of `aschmidt` with an old address and an account whose login name names no lab account
-- **THEN** the first and the last are blocked, `jkoch`'s is unblocked, `aschmidt`'s gets the lab account's address, the output names all four, and it exits 0
-
-#### Scenario: An address passed on during an outage
-- **WHEN** while Forgejo was unreachable `aschmidt` changed from `as@example.org` to `anna@example.org` and `jkoch` then took `as@example.org`, and `forge_accounts` runs with `jkoch`'s Forgejo account listed first
-- **THEN** both Forgejo accounts end with their lab addresses and it exits 0
-
-#### Scenario: No Forgejo configured
-- **WHEN** `ORGSYNDB_FORGE_URL` is unset and staff deactivate `tbauer`
-- **THEN** no request is made and no warning shows
 
 ### Requirement: Scripts
 Every page of the application but the admin's SHALL take its scripts from the application's own static files, served under `/lab/static/`. A library is kept in the repository at a fixed version, beside its licence; the application includes htmx, Stimulus and Tom Select so, Tom Select with its stylesheet. No `script` element holds code, and no element carries an attribute that holds code: no attribute name begins with `on`, `hx-on` or `data-hx-on`, and htmx evaluates no code it finds in an attribute: a `js:` or `javascript:` value, or a condition in an event filter, of an htmx attribute runs nothing. A page may load parts of other pages into itself; whatever it loads, the server also shows in a complete page at a URL of its own, so that a link or a reload shows it.
@@ -532,14 +422,14 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 - **THEN** the task list opens in the table view and then in the details view, and the planning list in the details view and then in the table view
 
 #### Scenario: Two table classes
-- **WHEN** the demo data set is written, the signed-in user has an access token, and the user requests these pages:
+- **WHEN** the demo data set is written and a signed-in user requests these pages:
   - each main list, and each main list's details of a record that renders every table its details can hold;
   - the overview;
   - the pages of an item, a batch that has vessels, fillings and delivery lines, a vessel, a delivery note, a task, and a substance that has procedures and sequences;
   - the consumption form of an item;
   - the historical delivery note form;
   - the lab notebooks and a notebook's page;
-  - the imports, a vocabulary and the access tokens
+  - a vocabulary
 - **THEN** every `table` of every answer carries exactly one of `main-table` and `aux-table`, and the tables carrying `main-table` are the main lists' tables, one per list, and the lot tables in the intermediate and commercial chemical lists' details
 
 #### Scenario: Sorting text with numbers in it
@@ -614,9 +504,26 @@ The registry SHALL define the numbering format settings `article_number_format` 
 - **THEN** the first read returns `5`, the second `2.5`, and each of the three raises `ValidationError`
 
 ### Requirement: Maintenance page
-`/lab/maintenance/` SHALL show the page `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists `Historischer Lieferschein` (`Historical delivery note`), saying that it enters a delivery note from before the lab booked its deliveries, which records consumption and changes no stock, and, for a signed-in user, links it to the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs). The navigation links the page (site-theme "Navigation").
+`/lab/maintenance/` SHALL show the page `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists `Historischer Lieferschein` (`Historical delivery note`), saying that it enters a delivery note from before the lab booked its deliveries, which records consumption and changes no stock, and, for a signed-in user, links it to the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs). The navigation links the page (Navigation).
 
 #### Scenario: The maintenance page
 - **WHEN** a test client requests `/lab/maintenance/` signed in as `KL`, and once not signed in
 - **THEN** both pages are headed `Wartung`, name `Historischer Lieferschein`, and carry the navigation link to `/lab/maintenance/` with `aria-current="page"`; the first links `Historischer Lieferschein` to `/lab/inventory/deliveries/historical/`, opening in a dialog, and the second does not link it
+
+### Requirement: Navigation
+The application SHALL show one navigation on every page with the shell, defined once in the package `orgsyndb_web`, which alone decides its entries, their order, their grouping and the section each link stands for. An entry is a link, with a URL, or a group, a label over a list of links. A link may list the paths of its section: every path that begins with one of them lies in that section. The navigation is a `nav` labelled `Website` (`Site`), listing the groups in order, each as its label followed by a list of its links:
+
+- `Labor` (`Lab`): `Übersicht` (`Overview`), `/lab/`; `Synthese` (`Synthesis`), `/lab/planning/`, its section `/lab/planning/` and `/lab/tasks/`; `Wartung` (`Maintenance`), `/lab/maintenance/`;
+- `Bestand` (`Stock`): `Endprodukte` (`End products`), `/lab/inventory/end-products/`, its section `/lab/inventory/end-products/`, `/lab/inventory/deliveries/` and `/lab/inventory/items/`; `Laborlager` (`Lab stock`), `/lab/inventory/intermediates/`, its section `/lab/inventory/intermediates/`, `/lab/inventory/chemicals/`, `/lab/inventory/batches/` and `/lab/inventory/vessels/`; `Substanzen` (`Substances`), `/lab/registry/`, its section `/lab/registry/substances/`;
+- `Stammdaten` (`Master data`): the vocabularies' pages, each its own section: `Stoffklassen` (`Chemical classes`), `Bestandsgruppen` (`Inventory groups`), `Projekte` (`Projects`), `Reaktionstypen` (`Reaction types`), `Artikelkategorien` (`Article categories`), `Empfänger` (`Recipients`), `Lieferanten` (`Suppliers`) and `Lagerorte` (`Storage places`), under `/lab/registry/`, then `Laborjournale` (`Lab notebooks`), `/lab/journal/`.
+
+The link whose URL is the page's own path carries `aria-current="page"`. Otherwise the link whose section the page lies in carries `aria-current="true"`. No other link carries `aria-current`.
+
+#### Scenario: One navigation
+- **WHEN** a test client requests every page of the application that the navigation links
+- **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/procedures/`, `/sequences/`, `/help/` or `/lab/collection/`
+
+#### Scenario: Current link
+- **WHEN** a test client requests every page the navigation links, and a page inside the section of each link that has one
+- **THEN** on each page the link to the page's own path, where there is one, carries `aria-current="page"`; otherwise the link whose section the page lies in carries `aria-current="true"`; and no other link carries `aria-current`
 

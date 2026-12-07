@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from django.contrib import messages
+from django.test import override_settings
 
 from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
@@ -11,7 +12,6 @@ from inventory.models import Vessel
 from . import (berlin, done_days, frozen, make_batch, make_place, make_task,
                make_vessel, page, past, sent_messages, substance_for,
                task_steps, task_url)
-from .collection_support import accept
 from .inventory_support import has_amount
 from .task_support import TaskCase, history_text, make_product_batch
 
@@ -178,8 +178,8 @@ class StepTests(ActionCase):
         task = self.only_task()
         self.act(task, "step")
         self.assertEqual(task_steps(task), [
-            (("OSDB-0004", 1), self.first, TODAY),
-            (("OSDB-0009", 1), self.first, None)])
+            (("OSDB-0004", 1), TODAY),
+            (("OSDB-0009", 1), None)])
 
 
 class EndTests(ActionCase):
@@ -644,7 +644,7 @@ class ButtonTests(ActionCase):
                                      LABELS_DE[action])
 
     def test_buttons_are_labelled_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         task = make_task(self.kl, started=past(1), steps=2)
         ended = make_task(self.kl, started=past(1), ended=past(2))
         shown = {**self.offered(task), **self.offered(ended),

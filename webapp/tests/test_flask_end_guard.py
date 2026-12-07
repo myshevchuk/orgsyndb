@@ -11,6 +11,7 @@ from typing import Any
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from django.test import override_settings
 
 from inventory.bookings import correct_vessel, record_batch, transfer
 from inventory.models import Batch, VesselMovement
@@ -20,7 +21,6 @@ from tasks.models import State, Task
 from . import (berlin, context_form, frozen, make_batch, make_place,
                make_task, make_vessel, page, past, sent_messages,
                substance_for, task_url)
-from .collection_support import accept
 from .inventory_support import TODAY, InventoryCase, fresh, has_amount
 from .task_support import TaskCase, make_product_batch
 from .test_form_dialogs import HTMX
@@ -440,7 +440,7 @@ class TaskActionGuardTests(TaskCase):
         make_vessel(self.kl, inter, unit="mg", amount="100", flask=True)
         url = task_url(task, "fail/confirm")
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         shown_en = self.client.get(url, **HTMX)
         self.assertEqual(shown_en.status_code, 200)
         root_en = page(shown_en)

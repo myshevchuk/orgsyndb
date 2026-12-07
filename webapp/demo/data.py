@@ -51,7 +51,7 @@ class Account:
     @property
     def email(self) -> str:
         """``<user name>@example.org`` for an account that signs in,
-        which Forgejo needs; empty for one that does not."""
+        or an empty address for a non-signing account."""
         return f"{self.username}@example.org" if self.signs_in else ""
 
 
@@ -67,11 +67,6 @@ ACCOUNTS = (
 def signing_in() -> list[Account]:
     """Return the demo accounts that sign in with ``PASSWORD``."""
     return [account for account in ACCOUNTS if account.signs_in]
-
-
-# The demo's lab notebooks, each its code and its owner's user name.
-NOTEBOOKS = (("AE-1", "klehmann"), ("AE-2", "aschmidt"), ("CE-1", "jkoch"),
-             ("CE-3", "mwolf"))
 
 
 # ---------------------------------------------------------------------------
@@ -93,17 +88,7 @@ class CreateAccount(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class LoadRegistry(Change):
-    """Load the demo registry, ``registry.json`` of this package, into
-    the empty registry."""
-
-
-@dataclass(frozen=True, kw_only=True)
-class RegisterNotebook(Change):
-    """Register the lab notebook CODE of the account OWNER, by user
-    name, with no note."""
-
-    code: str
-    owner: str
+    """Write the demo registry and notebooks."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -146,11 +131,8 @@ class CreatePlace(Change):
 
 
 @dataclass(frozen=True, kw_only=True)
-class RecordImport(Change):
-    """Record the data set's own accepted import of the demo collection,
-    ``manifest.json`` of this package, with its LANGUAGE."""
-
-    language: str
+class WriteProcedures(Change):
+    """Write the demo procedures and sequences."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1167,11 +1149,7 @@ def changes(today: date, language: str) -> list[Change]:
             line.add(line.opening, REGISTRY, CreatePlace, user="klehmann",
                      key=f"box-{box_number}", label=f"Box {box_number}",
                      label_de=f"Box {box_number}", parent=compartment)
-    for code, owner in NOTEBOOKS:
-        line.add(line.opening, REGISTRY, RegisterNotebook, user="klehmann",
-                 code=code, owner=owner)
-    line.add(line.opening, REGISTRY, RecordImport, user="klehmann",
-             language=language)
+    line.add(line.opening, REGISTRY, WriteProcedures, user="klehmann")
     line.add(line.day(1), PARAMETERS, SaveParameters, user="klehmann",
              fields={**DEFAULTS, "target_days": 180})
     line.add(line.day(200), PARAMETERS, SaveParameters, user="klehmann",

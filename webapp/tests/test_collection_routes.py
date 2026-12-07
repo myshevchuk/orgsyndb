@@ -11,7 +11,7 @@ from vocabulary.models import ReactionType
 
 from . import make_substance
 from .collection_support import (make_entry, make_entry_substance,
-                                 make_import, make_procedure)
+                                 make_procedure)
 from .demo_support import SeededCase
 
 
@@ -36,19 +36,17 @@ def below(key: str, *steps: dict[str, Any]) -> dict[str, Any]:
 
 
 class Collection:
-    """Procedure rows of one accepted import, made one at a time."""
+    """Procedure rows made directly, one at a time."""
 
     def __init__(self) -> None:
         ReactionType.objects.get_or_create(key="acylation",
                                            defaults={"label": "Acylation"})
-        self.received = make_import()
 
     def add(self, key: str, *entries: tuple[list[str], list[tuple]],
             general: bool = False, **fields: Any) -> Procedure:
         """The procedure KEY with ENTRIES, each a pair of its substrates'
         keys and its products, pairs of a key and a yield, in order."""
-        procedure = make_procedure(self.received, key, general=general,
-                                   **fields)
+        procedure = make_procedure(key, general=general, **fields)
         for position, (substrates, products) in enumerate(entries, 1):
             entry = make_entry(procedure, f"{key} {position}", position)
             for index, substrate in enumerate(substrates, 1):

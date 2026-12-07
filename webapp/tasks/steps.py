@@ -7,7 +7,7 @@ from typing import Any
 
 from django.utils.translation import gettext as _
 
-from collection.models import Sequence, latest_accepted
+from collection.models import Sequence
 from tasks.models import Task, TaskStep
 
 
@@ -59,18 +59,15 @@ class StepChange:
         return self.changes_sequence or (
             self.sequence is not None and self.start != self.stored_start)
 
-    def planned(self) -> list[tuple[Any, Any]]:
-        """Return the entry and the planned import of each step the task
-        has after the save, in order."""
+    def planned(self) -> list[int | None]:
+        """Return the steps' scope entry IDs in order, or None per plain
+        step."""
         if self.sequence is not None and not self.replaces:
-            return [(step.entry_id, step.planned_import_id)
-                    for step in self.stored]
+            return [step.entry_id for step in self.stored]
         if self.sequence is not None:
-            latest = latest_accepted()
-            return [(step.entry_id, None if latest is None else latest.pk)
-                    for step in self.sequence.steps.filter(
-                        position__gte=self.start).order_by("position")]
-        return [(None, None)] * (self.total or 0)
+            return list(self.sequence.steps.filter(position__gte=self.start)
+                        .order_by("position").values_list("entry", flat=True))
+        return [None] * (self.total or 0)
 
     def _plan_errors(self) -> dict[str, str]:
         """Return the errors that refuse planning the steps anew, at the
@@ -168,17 +165,14 @@ class StepChange:
         provides the transaction.
         """
         held = {step.position: step for step in self.stored}
-        for position, (entry, planned) in enumerate(self.planned(),
-                                                    start=1):
+        for position, entry in enumerate(self.planned(), start=1):
             step = held.pop(position, None) or TaskStep(
                 task=self.task, position=position)
             done_on = (step.done_on or today) if position <= self.done \
                 else None
-            if step.pk is None or (step.entry_id, step.planned_import_id,
-                                   step.done_on) != (entry, planned,
-                                                     done_on):
+            if step.pk is None or (step.entry_id, step.done_on) != (
+                    entry, done_on):
                 step.entry_id = entry
-                step.planned_import_id = planned
                 step.done_on = done_on
                 if user is not None:
                     step._history_user = user

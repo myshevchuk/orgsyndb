@@ -19,13 +19,13 @@ A database SHALL be a demo database when it holds the demo mark, which the demo 
 - **THEN** neither page has an element with the class `lab-demo` or `lab-demo-accounts`
 
 ### Requirement: Demo data command
-`manage.py demo_data` SHALL write the demo data set as of today in `Europe/Berlin`, `D`, into the database, all in one transaction, so that a failure leaves the database as it was, its records, histories and task counter included. Lab records are accounts with their access tokens, notebooks with their entries, substances, vocabulary terms, articles, tasks, items, delivery notes, batches with their vessels, entered consumption values, stored planning parameters, the collection's imports with their procedures, scope entries and sequences, issued IDs (collection-import "Imported rows"), change-history records and the demo mark. The command writes only with `ORGSYNDB_DEMO` true:
+`manage.py demo_data` SHALL write the demo data set as of today in `Europe/Berlin`, `D`, into the database, all in one transaction, so that a failure leaves the database as it was, its records, histories and task counter included. Lab records are accounts, notebooks with their entries, substances, vocabulary terms, articles, tasks, items, delivery notes, batches with their vessels, entered consumption values, stored planning parameters, procedures with their authors and scope entries, sequences with their steps (procedures "Procedure records"), change-history records and the demo mark. The command writes only with `ORGSYNDB_DEMO` true:
 
 - without options, it exits 1 with a message and changes nothing when `ORGSYNDB_DEMO` is not true, the message naming `ORGSYNDB_DEMO`, or when the database holds lab records, the message naming `--replace`;
 - `--replace` deletes every lab record, with the movements, lines and change histories that belong to them, sets the task counter to zero and writes the data set, when the database is a demo database or holds no lab records. On any other database it exits 1 with a message saying it replaces only a demo database, and changes nothing; when `ORGSYNDB_DEMO` is not true, it exits 1 as above;
 - `--if-empty` writes the data set when `ORGSYNDB_DEMO` is true and the database holds no lab records, and otherwise exits 0, saying why, without changing anything.
 
-`--replace` and `--if-empty` together are refused as a usage error, changing nothing. After the accounts, as the data set's first changes, on `O` and made by `klehmann` (Recorded past), the command loads the demo registry, `webapp/demo/registry.json`, as `registry_load` does (lab-registry "Loading a registry"), and registers the demo notebooks (Demo notebooks). Then, on `O`, it records an accepted import of the demo collection from `webapp/demo/manifest.json`, the output of `tools/orgsyndb manifest` for the demo collection, as the manifest view applies one (collection-import "Applying an import"), adopting its IDs (collection-import "Issued IDs"), with the commit of forty zeros, the release `demo`, the trigger `catch-up`, no base, the current snapshot's digest and the language of the demo texts (Language of the demo texts); the builder's next cycle replaces it with an import of a real build. On success it prints how many accounts, substances, items, delivery notes and tasks it wrote.
+`--replace` and `--if-empty` together are refused as a usage error, changing nothing. After the accounts, as the data set's first changes, on `O` and made by `klehmann` (Recorded past), the command writes the demo registry, the substances and vocabulary terms of `webapp/demo/registry.json`, each with its key, labels, structure and fields, and registers the demo notebooks (Demo notebooks). Then, on `O`, it writes the procedures, their authors and scope entries, and the sequences with their steps, of `webapp/demo/procedures.json`, none withdrawn, each through the model's own validation. On success it prints how many accounts, substances, items, delivery notes and tasks it wrote.
 
 #### Scenario: Flag off
 - **WHEN** `ORGSYNDB_DEMO` is unset and `demo_data` runs once without options and once with `--replace` on an empty database
@@ -55,13 +55,13 @@ A database SHALL be a demo database when it holds the demo mark, which the demo 
 - **WHEN** `demo_data --replace --if-empty` runs
 - **THEN** it is refused as a usage error and the database is unchanged
 
-#### Scenario: The data set's import
+#### Scenario: The data set's procedures
 - **WHEN** `ORGSYNDB_DEMO` is true and `demo_data` runs on an empty database
-- **THEN** it exits 0, one accepted import exists, with the release `demo` and the trigger `catch-up`, and the procedures `OSDB-0001` to `OSDB-0009` and the sequences `SEQ-0001` and `SEQ-0002` exist, none withdrawn
+- **THEN** it exits 0, and every procedure of `webapp/demo/procedures.json` exists with its authors, journal entry and scope entries, each entry with its signature, substrates and products with their yields, and every sequence with its target and steps, none withdrawn: 30 procedures, 32 scope entries, 6 sequences and 18 steps
 
-#### Scenario: Replacing after an import
-- **WHEN** the demo data set is written, an import of the demo collection is accepted, and `demo_data --replace` runs with `ORGSYNDB_DEMO` true
-- **THEN** it exits 0, the only import is the data set's own, the snapshot's `import` names it, and no procedure or sequence remains that the demo manifest lacks
+#### Scenario: Replacing removes other procedures
+- **WHEN** the demo data set is written, a test adds a procedure `OSDB-0099`, and `demo_data --replace` runs with `ORGSYNDB_DEMO` true
+- **THEN** it exits 0 and no procedure or sequence remains that `webapp/demo/procedures.json` lacks
 
 ### Requirement: Demo accounts
 The data set SHALL hold five accounts:
@@ -74,7 +74,7 @@ The data set SHALL hold five accounts:
 | `jkoch`    | Jonas Koch     | `JK`     |                            |
 | `mwolf`    | Miriam Wolf    | `MW`     | without a usable password  |
 
-Each account has, whenever the data set is written, the primary key of its row in this table, `1` for `klehmann` to `5` for `mwolf`, so that the Forgejo account linked to it (web-app "Forgejo accounts") stays its own after `--replace`; an account created after the data set takes a key above them. Every account but `mwolf` has the password `demo` and the email address `<user name>@example.org`, so that each can sign in to Forgejo; `mwolf` has none. `mwolf` is named on records made more than a year before `D` and on none made later.
+Each account has, whenever the data set is written, the primary key of its row in this table, `1` for `klehmann` to `5` for `mwolf`, also after `--replace`; an account created after the data set takes a key above them. Every account but `mwolf` has the password `demo` and the email address `<user name>@example.org`; `mwolf` has none. `mwolf` is named on records made more than a year before `D` and on none made later.
 
 #### Scenario: Signing in
 - **WHEN** the data set is written and a test client signs in as `tbauer`, as `klehmann` and as `mwolf`, each with the password `demo`
@@ -106,7 +106,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - one delivery reversed with a note after a note collected it, and one correction with a note;
 - batches and vessels: made batches recorded from task steps, each naming its step's journal entry where the step names one, two of them naming one entry; made batches recorded without a step of two kinds: some each with its number, the date it was made and a stored vessel with a location, and others with their number alone and no vessel, the batches printed on old containers, among them one of every substance with delivered items that no task makes; a batch of `NV-0007` with a vessel in `umol`; a batch bought from a supplier, with the supplier's article number and batch; and an open vessel of a made batch of a substance that has no article;
 - fillings, each from a vessel and naming its movement; one vessel used up, one corrected with a note, and one transfer from a flask into a stored vessel;
-- on `D`, an open vessel of every substance that a sample procedure starts from or lists in its Reagents table (sample-procedures "Reagents in the registry"): of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
+- on `D`, an open vessel of every substance that a demo procedure starts from or that `webapp/demo/procedures.json` lists among a procedure's reagents, each reagent with its amount as the procedure states it, so that a reagent measured by volume is a liquid: of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
 - on `D`, an open vessel of a bought batch of every commercial chemical of the demo registry that no sample names, some substances with two or more vessels in different locations;
 - among the open vessels of bought batches on `D`, opened ones, each with the day it was opened, and sealed ones, some substances with one of each;
 - on `D`, open vessels of made batches of several substances that have no article;
@@ -145,7 +145,7 @@ The data set SHALL hold tasks for the articles of the demo inventory and for its
 
 - tasks in each state: planned, running, ended with `report` and `qc_list` on, ended needing follow-up, failed, and cancelled; on `D` the task list's default filter counts at least two planned, three running and two follow-up tasks;
 - at least three ended tasks matching `CH-0012`, so that its synthesis time is `längste der letzten 3 Synthesen`;
-- tasks of the sequences `SEQ-0001`, of the substance of `CH-0010`, and `SEQ-0002`, of the substance of `CH-0002`, of the data set's import, each with one step per step of its sequence from the one it starts at (task-tracker "Task record"); the first step of an ended task of `SEQ-0001` made a batch of salicylic acid, stored in a vessel, from which the planned task of `SEQ-0001` starts at its second step; one of them running with the first of its two steps done, which made a batch of its intermediate whose flask was withdrawn in part into its second step;
+- tasks of the sequences `SEQ-0001`, of the substance of `CH-0010`, and `SEQ-0002`, of the substance of `CH-0002`, each with one step per step of its sequence from the one it starts at (task-tracker "Task record"); the first step of an ended task of `SEQ-0001` made a batch of salicylic acid, stored in a vessel, from which the planned task of `SEQ-0001` starts at its second step; one of them running with the first of its two steps done, which made a batch of its intermediate whose flask was withdrawn in part into its second step;
 - one task without an assignee;
 - a running task following a sequence of at least three steps, with its first two steps done, each naming a journal entry and having made a batch of its intermediate stored in a vessel;
 - an ended task of `1-phenylethanol`, whose article has no article number, with its product batch;
@@ -201,24 +201,24 @@ The data set SHALL be written as a sequence of changes, each made at its own mom
 - **THEN** every `booked_at`, `created_at`, `entered_at` and change-history time lies from `O` to `D`, and every movement's date and task's start and end lies on or before `D`
 
 ### Requirement: Language of the demo texts
-The data set's free texts and notes SHALL be written in the language of the latest accepted import the database holds before the command deletes anything, German when it holds none. Its article categories, recipients, suppliers and storage places (end-product-inventory "Article categories", "Recipients and suppliers", "Storage places") are records with the same keys whatever the language, the categories, recipients and storage places with both labels, and `--replace` removes every one of them before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
+The data set's free texts and notes SHALL be written in the interface language, `ORGSYNDB_LANGUAGE` (web-app "Interface language"). Its article categories, recipients, suppliers and storage places (end-product-inventory "Article categories", "Recipients and suppliers", "Storage places") are records with the same keys whatever the language, the categories, recipients and storage places with both labels, and `--replace` removes every one of them before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
 
-#### Scenario: English collection
-- **WHEN** an import of language `en` was accepted and the data set is written with `--replace`
+#### Scenario: English texts
+- **WHEN** `ORGSYNDB_LANGUAGE` is `en` and the data set is written
 - **THEN** the item `NV-0007` is named `New compound 7` and the item `CH-0012` `(E)-Cinnamic acid`
 
 #### Scenario: Same records whatever the language
-- **WHEN** the data set is written as of one day, once over an accepted import of language `en` and once on an empty database
+- **WHEN** the data set is written as of one day, once with `ORGSYNDB_LANGUAGE` `en` and once with it unset, each on an empty database
 - **THEN** both databases hold the same items by article number, size, unit and quantity, the same movements by kind, count and date, the same batches by number, the same vessels by batch and amount, and the same tasks by number, substance and dates
 
 #### Scenario: Categories in both languages
-- **WHEN** the data set is written as of one day, once with `--replace` over a demo database whose latest accepted import is of language `en` and which holds an extra unused category, recipient, supplier and storage place, each keyed `obsolete`, and once on an empty database
+- **WHEN** the data set is written as of one day, once with `--replace` and `ORGSYNDB_LANGUAGE` `en` over a demo database which holds an extra unused category, recipient, supplier and storage place, each keyed `obsolete`, and once on an empty database
 - **THEN** both databases hold the same categories, recipients, suppliers and storage places, the places with the same parents, each category, recipient and place with an English and a German label, and neither holds `obsolete`
 
 ### Requirement: Demo notebooks
-The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, and `webapp/demo/registry.json` SHALL list them as the snapshot does. The data set's import gives the procedures the entries their `notebook` names (collection-import "Applying an import"), and the done first step of the running task of `SEQ-0002` names the entry `CE-3/2`.
+The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, as `webapp/demo/registry.json` lists them. The procedures of `webapp/demo/procedures.json` name the entries their `notebook` gives, and the done first step of the running task of `SEQ-0002` names the entry `CE-3/2`.
 
 #### Scenario: Notebooks of the demo
-- **WHEN** the demo data set is written and a test takes the snapshot
-- **THEN** its `notebooks` equal those of `webapp/demo/registry.json`, and the notebook `CE-3` has the entries 1, named by `OSDB-0009`, and 2, named by that task step
+- **WHEN** the demo data set is written
+- **THEN** the notebooks are those of `webapp/demo/registry.json`, and the notebook `CE-3` has the entries 1, named by `OSDB-0009`, and 2, named by that task step
 

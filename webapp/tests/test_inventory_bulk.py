@@ -9,6 +9,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from inventory.bookings import correct_vessel, fill
 
+from django.test import override_settings
+
 from . import (
     Element,
     field_value,
@@ -21,7 +23,6 @@ from . import (
     past,
     table,
 )
-from .collection_support import accept
 from .inventory_support import (
     ARTICLES,
     DELIVERIES,
@@ -161,7 +162,7 @@ class LayerTests(BulkCase):
                     [current for _, _, _, current in found],
                     ["page" if index == active else None
                      for index in range(4)])
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.listing()
         self.assertEqual(root.find("main").find("h1").text(), "End products")
         self.assertEqual([label for label, _, _, _ in layers(root)],
@@ -176,7 +177,7 @@ class BulkListTests(BulkCase):
         self.item("CH-0012")
         self.vessel("CH-0012")
         self.assertEqual(table(self.listing())[0], COLUMNS_DE)
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(table(self.listing())[0], COLUMNS_EN)
 
     def test_vessels_of_end_products(self) -> None:
@@ -392,7 +393,7 @@ class BulkListTests(BulkCase):
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=new_vessel)
         self.assertEqual([a.text() for a in links], ["Neues Gefäß"])
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         links = self.listing().find_all("a", href=new_vessel)
         self.assertEqual([a.text() for a in links], ["New vessel"])
 

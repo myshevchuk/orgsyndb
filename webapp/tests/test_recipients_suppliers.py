@@ -16,20 +16,18 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import translation, timezone
 
 from inventory.bookings import book_open
 from inventory.models import Batch, DeliveryNote, Movement
 from orgsyndb_web import schema_diagram as sd
-from registry import snapshot
 from vocabulary.models import BaseTerm, Term
 
 from . import (field_value, frozen, make_batch, make_recipient,
                make_substance, make_supplier, make_user, make_vessel, page,
                table)
 from . import navigation_support as ns
-from .collection_support import accept
 from .demo_support import DAY, lab_records, noon, run, seed_once
 from .inventory_support import (BATCHES, DELIVERIES, HISTORICAL_NOTE,
                                 NEW_BATCH, NEW_OPEN, OPEN_DELIVERIES, TODAY,
@@ -229,14 +227,6 @@ class ModelTests(TestCase):
             quantity_after=4, date=TODAY, booked_at=timezone.now(),
             user=kl, own_use=True, recipient=None)
 
-    def test_not_in_registry_snapshot(self) -> None:
-        make_recipient("weber", "AK Weber")
-        make_supplier("tci", "TCI")
-        built = snapshot.build()
-        self.assertEqual(set(built["vocabularies"]), {
-            "chemical-classes", "inventory-groups", "projects",
-            "reaction-types"})
-
 
 class LockTests(TransactionTestCase):
     """Saving or deleting ``Recipient`` or ``Supplier`` takes no snapshot
@@ -312,7 +302,7 @@ class RegistryPageAndFormTests(FormCase):
                 [a.get("href") for a in row["Schlüssel"].find_all("a")],
                 [term_url(RECIPIENTS, key, "edit")])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(RECIPIENTS)))
         self.assertEqual(en_root.find("h1").text(), "Recipients")
         self.assertEqual(table(en_root)[0], [
@@ -341,7 +331,7 @@ class RegistryPageAndFormTests(FormCase):
               r["Verwendet"].text()) for r in rows],
             [("abcr", "abcr GmbH", "0"), ("TCI", "", "2")])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(SUPPLIERS)))
         self.assertEqual(en_root.find("h1").text(), "Suppliers")
         self.assertEqual(table(en_root)[0], [
@@ -418,7 +408,8 @@ class RegistryPageAndFormTests(FormCase):
         for vocab in (RECIPIENTS, SUPPLIERS):
             for language, group_name in (("de", "Stammdaten"),
                                          ("en", "Master data")):
-                accept(language=language)
+                self.enterContext(
+                    override_settings(ORGSYNDB_LANGUAGE=language))
                 root = page(self.client.get(term_url(vocab)))
                 groups = dict(ns.shown(root))
                 entries = [href for href, _ in groups[group_name]]
@@ -427,7 +418,7 @@ class RegistryPageAndFormTests(FormCase):
                     entries.index(term_url(vocab)),
                     entries.index("/lab/registry/reaction-types/"))
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         for vocab, key in ((RECIPIENTS, "weber"), (SUPPLIERS, "tci")):
             self.assertEqual(
                 ns.marks(self.client.get(term_url(vocab))),
@@ -559,7 +550,7 @@ class FormChoiceTests(FormCase):
         for url, chosen in ((HISTORICAL_NOTE, ""),
                             (note_url(note, "edit"), "weber")):
             with self.subTest(url=url):
-                accept(language="de")
+                self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 root = page(response)
@@ -573,14 +564,14 @@ class FormChoiceTests(FormCase):
                      ("production", "Produktion")])
                 self.assertEqual(field_value(root, "recipient"), chosen)
 
-                accept(language="en")
+                self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
                 en_root = page(self.client.get(url))
                 self.assertEqual(
                     _select_options(en_root, "recipient"),
                     [("", "–"), ("production", "Production"),
                      ("weber", "Weber group")])
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.refused(self.client.post(
             HISTORICAL_NOTE,
             note_data((item, 1), recipient="no-such-recipient")),
@@ -621,7 +612,7 @@ class FormChoiceTests(FormCase):
         for url, chosen in ((f"{NEW_BATCH}?source=bought", ""),
                             (batch_url(bought, "edit"), "tci")):
             with self.subTest(url=url):
-                accept(language="de")
+                self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
                 root = page(self.client.get(url))
                 select = root.find("select", name="supplier")
                 self.assertIsNotNone(select)
@@ -632,13 +623,13 @@ class FormChoiceTests(FormCase):
                     [("", "–"), ("sigma", "Aldrich"), ("tci", "TCI DE")])
                 self.assertEqual(field_value(root, "supplier"), chosen)
 
-                accept(language="en")
+                self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
                 en_root = page(self.client.get(url))
                 self.assertEqual(
                     _select_options(en_root, "supplier"),
                     [("", "–"), ("sigma", "Sigma-Aldrich"), ("tci", "TCI")])
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.refused(self.client.post(
             NEW_BATCH, batch_data(source="bought", number="",
                                   supplier="no-such-supplier")), "supplier")
@@ -724,12 +715,12 @@ class OpenDeliveryAndCollectionTests(FormCase):
         item = self.item("CH-0012", quantity=5)
         self.open_delivery(item, 1, TODAY, recipient=first)
         self.open_delivery(item, 1, TODAY, recipient=second)
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertEqual(
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
             ["r1", "r2"])
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
@@ -791,14 +782,14 @@ class ListAndHistoryDisplayTests(FormCase):
                     f"{DELIVERIES}?q={query}")))
                 self.assertEqual([r["Nummer"].text() for r in rows], ["LS-1"])
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         _, de_rows = table(page(self.client.get(DELIVERIES)))
         self.assertEqual(
             {r["Nummer"].text(): r["Empfänger"].text() for r in de_rows},
             {"LS-1": "AK Weber", "LS-2": "Produktion"})
         self.assertIn("AK Weber", page(self.client.get(note_url(n1))).text())
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = table(page(self.client.get(DELIVERIES)))
         self.assertEqual(
             {r["Number"].text(): r["Recipient"].text() for r in en_rows},
@@ -821,7 +812,7 @@ class ListAndHistoryDisplayTests(FormCase):
                     f"{BATCHES}?q={query}")))
                 self.assertEqual([r["Charge"].text() for r in rows], ["B-1"])
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         _, de_rows = table(page(self.client.get(BATCHES)))
         by_batch = {r["Charge"].text(): r for r in de_rows}
         self.assertEqual(by_batch["B-1"]["Herkunft"].text(),
@@ -829,7 +820,7 @@ class ListAndHistoryDisplayTests(FormCase):
         self.assertIn("Deutscher Lieferant",
                       page(self.client.get(batch_url(b1))).text())
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = table(page(self.client.get(BATCHES)))
         by_batch_en = {r["Batch"].text(): r for r in en_rows}
         self.assertEqual(by_batch_en["B-1"]["Source"].text(),
@@ -855,12 +846,12 @@ class ListAndHistoryDisplayTests(FormCase):
         rows = row_map(page(self.client.get(CHEMICALS)))
         self.assertEqual(rows["benzaldehyde"]["Lieferanten"].text(),
                          "Gleiches Labor +1")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(page(self.client.get(CHEMICALS)))
         self.assertEqual(en_rows["benzaldehyde"]["Suppliers"].text(),
                          "Same Lab +1")
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         filtered = row_map(page(self.client.get(f"{CHEMICALS}?supplier=sup-1")))
         self.assertIn("10", filtered["benzaldehyde"]["Menge"].text())
         self.assertEqual(filtered["benzaldehyde"]["Lieferanten"].text(),
@@ -872,10 +863,10 @@ class ListAndHistoryDisplayTests(FormCase):
         b = make_batch(self.kl, "acetophenone", source="bought", supplier=sup,
                        supplier_batch="V-1")
         make_vessel(self.kl, b)
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         _, de_rows = table(page(self.client.get(VESSELS)))
         self.assertEqual(de_rows[0]["Herkunft"].text(), "Deutscher Lief")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = table(page(self.client.get(VESSELS)))
         self.assertEqual(en_rows[0]["Source"].text(), "English Sup")
 
@@ -900,13 +891,13 @@ class ListAndHistoryDisplayTests(FormCase):
         self.assertLess(first[0].changes[0].index("AK Weber (alt)"),
                         first[0].changes[0].index("Produktion"))
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_first = history_entries(page(self.client.get(note_url(note))))
         self.assertIn("Weber group", en_first[0].changes[0])
         self.assertIn("Production", en_first[0].changes[0])
 
         weber.delete()
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         second = history_entries(page(self.client.get(note_url(note))))
         self.assertIn("–", second[0].changes[0])
         self.assertIn("Produktion", second[0].changes[0])
@@ -941,13 +932,13 @@ class OverviewAndPlanningTests(OverviewCase):
         self.deliver(item, 3, date(2026, 5, 1), recipient=w1)
         self.deliver(item, 2, date(2026, 5, 2), recipient=w2)
 
-        accept(language="de")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         _, de_rows = widget_grid(widget(self.get(), "Empfänger 2026"))
         self.assertEqual(
             [(r["Empfänger"].text(), r["Gebinde"].text()) for r in de_rows],
             [("AK Weber", "3"), ("AK Weber", "2")])
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = widget_grid(widget(self.get(), "Recipients in 2026"))
         self.assertEqual(
             [(r["Recipient"].text(), r["Containers"].text()) for r in en_rows],
@@ -1005,7 +996,7 @@ class DemoDataTests(TestCase):
             self.assertIsNotNone(history.history_user)
             self.assertLessEqual(history.history_date.date(), DAY)
 
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_recipient("obsolete", "Obsolete", label_de="Veraltet")
         make_supplier("obsolete", "Obsolete")
         with frozen(noon(DAY)):

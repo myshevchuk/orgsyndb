@@ -1,28 +1,9 @@
-"""Writing the demo data set into the database, and the questions the
-``demo_data`` command asks of it first.
+"""Write and replace the demo data set inside a transaction."""
 
-Every change of ``demo.data.changes`` is made through the application's
-own write paths: the registry through ``registry.snapshot.load``, the
-lab notebooks through their model's save after its own validation, the
-data set's import of the collection through ``collection.importing``,
-as the manifest view receives one, counts and amounts through
-``inventory.bookings``, tasks and their steps through their saves after
-the validation the task form applies, the journal entries of steps
-through ``journal.entries``, and planning parameters through their
-model's save after its own validation.
-Each change is made with ``django.utils.timezone.now`` standing at its
-moment, so that the times the write paths stamp, the
-history records' among them, and the day they take as today are the
-change's.
-"""
-
-import json
-import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -33,12 +14,10 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.utils import timezone
 
-from collection import importing
-from accounts.models import AccessToken
-from collection.models import (EntrySubstance, Import, IssuedId, Outcome,
-                               Procedure, ScopeEntry, Sequence, Step,
-                               Trigger)
-from demo import data
+from accounts.models import User
+from collection.models import (EntrySubstance, Procedure, ScopeEntry,
+                               Sequence, Step)
+from demo import data, fixtures
 from demo.models import DemoMark
 from inventory import bookings
 from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
@@ -49,21 +28,11 @@ from journal.entries import entry_for
 from journal.models import Entry, Notebook
 from orgsyndb_web import lock
 from planning.models import Parameters
-from registry import snapshot
 from registry.models import Substance, SubstanceClass
 from tasks.models import CLOSED_STATES, Counter, Task, TaskStep
 from tasks.steps import StepChange
 from vocabulary.models import ChemicalClass, Group, Project, ReactionType
 
-# The demo registry: the snapshot of the demo collection's registry and
-# the substance new-compound-7.
-REGISTRY = Path(__file__).resolve().parent / "registry.json"
-# The collection half of the demo collection's manifest, as
-# ``tools/orgsyndb manifest`` prints it.
-MANIFEST = Path(__file__).resolve().parent / "manifest.json"
-# The commit the data set's import names, which no collection has.
-DEMO_COMMIT = "0" * 40
-DEMO_RELEASE = "demo"
 TERMS = (ChemicalClass, Group, Project, ReactionType)
 
 
@@ -86,18 +55,13 @@ def histories() -> list[type]:
 
 
 def holds_records() -> bool:
-    """Whether the database holds lab records: an account, access token,
-    lab notebook or its entry, substance, vocabulary term, article,
-    task, item, delivery note, batch, entered consumption value,
-    stored planning parameters, import of the collection, imported
-    procedure or sequence, issued ID, change-history record or the demo
-    mark."""
+    """Return whether the database contains any lab records."""
     return any(model.objects.exists() for model in (
-        get_user_model(), AccessToken, Notebook, Entry, Substance, *TERMS,
+        get_user_model(), Notebook, Entry, Substance, *TERMS,
         ArticleCategory, Recipient, Supplier, StoragePlace, Article, Task,
         Item, DeliveryNote, Batch,
-        EnteredConsumption, Parameters, Import, Procedure, Sequence,
-        IssuedId, DemoMark, *histories()))
+        EnteredConsumption, Parameters, Procedure, Sequence, DemoMark,
+        *histories()))
 
 
 def is_demo() -> bool:
@@ -111,20 +75,8 @@ def clear() -> None:
     transaction, in which the lock (``orgsyndb_web.lock``) is taken
     first.
 
-    Receiving halves of transfers and reversals go before the movements
-    they name, movements before the notes, batches, vessels and task
-    steps they name, delivery lines and shares before the batches and
-    items they name, vessels before their batches, batches before the
-    task steps that made them and the journal entries they name, records
-    before the
-    substances and terms they name,
-    tasks and their steps before the sequences, entries and imports they
-    name, sequence steps before the entries they name, task steps and
-    procedures before the journal entries they name, journal entries
-    before their notebooks, notebooks, issued IDs and access tokens
-    before the accounts they name, and terms and
-    imports are taken out of their trees and chains before they are
-    deleted, as each protects the other otherwise.
+    Delete dependent records before the records they protect. Unlink
+    vocabulary parents before deleting their terms.
     """
     lock.hold()
     Movement.objects.exclude(reverses=None).delete()
@@ -146,8 +98,6 @@ def clear() -> None:
     Procedure.objects.all().delete()
     Entry.objects.all().delete()
     Notebook.objects.all().delete()
-    Import.objects.update(base=None)
-    Import.objects.all().delete()
     EnteredConsumption.objects.all().delete()
     Item.objects.all().delete()
     Article.objects.all().delete()
@@ -166,8 +116,6 @@ def clear() -> None:
     DemoMark.objects.all().delete()
     for model in histories():
         model.objects.all().delete()
-    IssuedId.objects.all().delete()
-    AccessToken.objects.all().delete()
     get_user_model().objects.all().delete()
     Counter.objects.filter(name="task").update(value=0)
 
@@ -181,10 +129,9 @@ def clock(moment: datetime) -> Iterator[None]:
 
 
 def write(today: date, language: str) -> Summary:
-    """Write the data set as of TODAY, its texts and its own import of
-    the demo collection in LANGUAGE, into a database without lab
-    records, and mark the database as a demo database seeded on
-    TODAY.
+    """Seed an empty lab database as of TODAY, with texts in LANGUAGE.
+
+    Mark the database as seeded on TODAY and return the record counts.
 
     The caller provides the transaction. Raise ``bookings.Refused`` or
     ValidationError when a change is refused.
@@ -215,7 +162,7 @@ class _Writer:
     """The records the changes made so far, by their keys."""
 
     def __init__(self) -> None:
-        self.users: dict[str, Any] = {}
+        self.users: dict[str, User] = {}
         self.categories: dict[str, ArticleCategory] = {}
         self.recipients: dict[str, Recipient] = {}
         self.suppliers: dict[str, Supplier] = {}
@@ -235,8 +182,7 @@ class _Writer:
             case data.CreateAccount(account=account):
                 self.users[account.username] = self.account(change)
             case data.LoadRegistry():
-                snapshot.load(json.loads(REGISTRY.read_text(
-                    encoding="utf-8")), user)
+                fixtures.write_registry(self.users, self.users[change.user])
             case data.CreateCategory():
                 category = ArticleCategory(
                     key=change.key, label=change.label,
@@ -271,19 +217,13 @@ class _Writer:
                 place._history_user = user
                 place.save()
                 self.places[change.key] = place
-            case data.RegisterNotebook():
-                notebook = Notebook(code=change.code,
-                                    user=self.users[change.owner])
-                notebook.full_clean()
-                notebook._history_user = user
-                notebook.save()
             case data.NameJournalEntry():
                 step = self.step(change.task, change.position)
                 step.journal_entry = entry_for(change.entry)
                 step._history_user = user
                 step.save(update_fields=["journal_entry"])
-            case data.RecordImport(language=language):
-                record_import(change.moment, language)
+            case data.WriteProcedures():
+                fixtures.write_procedures(self.users)
             case data.SaveParameters(fields=fields):
                 self.save_parameters(user, fields)
             case data.OpenItem():
@@ -476,28 +416,3 @@ class _Writer:
         task.save()
         steps.apply(timezone.localdate(), user)
         self.tasks[key] = task
-
-
-def record_import(moment: datetime, language: str) -> Import:
-    """Record the data set's own accepted import of the demo collection,
-    ``MANIFEST``, committed and received at MOMENT, with the commit and
-    tooling of forty zeros, the release ``demo``, the trigger
-    ``catch-up``, no base, no pusher, the current snapshot's digest and
-    LANGUAGE, through ``collection.importing`` as the manifest view
-    receives a manifest, which adopts the IDs the manifest names; return
-    it. The database must hold the registry the manifest names and no
-    accepted import. Raise ValidationError when
-    the import is not accepted."""
-    collection = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    body = {**collection, "format": importing.FORMAT,
-            "build": str(uuid.uuid4()), "commit": DEMO_COMMIT,
-            "committed_at": moment.isoformat(), "base": None,
-            "snapshot": snapshot.build()["digest"], "tooling": DEMO_COMMIT,
-            "trigger": Trigger.CATCH_UP.value, "pusher": None,
-            "outcome": "built",
-            "release": DEMO_RELEASE, "language": language}
-    _status, answer = importing.receive(importing.read(body))
-    if answer["outcome"] != Outcome.ACCEPTED:
-        raise ValidationError(
-            f"the demo collection was not accepted: {answer}")
-    return Import.objects.get(pk=answer["import"])

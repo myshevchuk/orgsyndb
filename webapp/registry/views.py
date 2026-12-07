@@ -1,5 +1,4 @@
-"""The registry's pages and forms: the substances, the vocabularies and
-the snapshot."""
+"""The substance and vocabulary pages of the registry."""
 
 from collections import Counter
 from decimal import Decimal
@@ -7,7 +6,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from django.db.models import Count
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -24,7 +23,6 @@ from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
-from registry import snapshot
 from registry.forms import SubstanceForm
 from registry.models import Substance, SubstanceClass
 from tasks.models import Task
@@ -466,8 +464,3 @@ def term_edit(request: HttpRequest, vocabulary: str, key: str
     return record_form(
         request, term_form(model, term, data=request.POST or None),
         _("Edit"), page, lambda term: page, context_line=term.key)
-
-
-def snapshot_json(request: HttpRequest) -> JsonResponse:
-    """Answer the registry's snapshot as JSON."""
-    return JsonResponse(snapshot.build())

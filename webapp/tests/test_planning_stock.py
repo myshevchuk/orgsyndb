@@ -4,13 +4,15 @@ Starting from stock, Planning list)."""
 from datetime import timedelta
 from typing import Any
 
+from django.test import override_settings
+
 from planning.plan import Plan
 from tasks.models import Task
 
 from . import (field_value, load_demo_registry, make_demo_accounts,
                make_demo_notebooks, make_task, task_form_data)
-from .collection_support import (accept, import_collection, longer_collection,
-                                 reordered_collection, without_ids)
+from .collection_support import (add_longer_sequences, reorder_osdb_0001,
+                                 seed_base_collection, withdraw)
 from .inventory_support import TODAY
 from .planning_support import NEW_TASK, PLAN, PlanningCase, rows_by_article
 
@@ -37,7 +39,8 @@ class StockCase(PlanningCase):
         load_demo_registry()
         make_demo_accounts()
         make_demo_notebooks()
-        import_collection(longer_collection())
+        seed_base_collection()
+        add_longer_sequences()
 
     def asa(self, quantity: int = 10) -> Any:
         """The item of the article ``CH-0010``, whose priority is high
@@ -58,15 +61,6 @@ class StockCase(PlanningCase):
         row = plan.row(plan.forecast(article))
         return [(key_of(sequence), step, key_of(intermediate))
                 for sequence, step, intermediate in row.starts]
-
-    def english(self) -> None:
-        """Make the site English: an accepted English import, received
-        after every other import."""
-        from collection.models import Import
-        record = accept(language="en")
-        last = Import.objects.order_by("-received_at").first().received_at
-        Import.objects.filter(pk=record.pk).update(
-            received_at=last + timedelta(seconds=1))
 
     def actions(self, article: str = "CH-0010", signed_in: bool = True
                 ) -> Any:
@@ -129,7 +123,7 @@ class StartStepTests(StockCase):
         """Requirement: Starting from stock (the intermediate as
         Sequence continuity defines it: the first of the step's
         products that the next step takes)."""
-        import_collection(reordered_collection())
+        reorder_osdb_0001()
         self.asa()
         self.stock("salicylic-acid")
         self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
@@ -149,7 +143,7 @@ class StartStepTests(StockCase):
         """Requirement: Starting from stock (each sequence that is not
         withdrawn); Requirement: Planning list (when it proposes none,
         the plain action)."""
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         self.asa()
         self.stock("salicylic-acid")
         self.assertEqual(self.starts(), [])
@@ -240,19 +234,19 @@ class ActionTests(StockCase):
         self.assertEqual(self.new_task_links(), [
             NEW_TASK + f"?substance={ASA}&sequence=SEQ-0001&start_step=1"])
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_text(self) -> None:
         """Requirement: Planning list (`Plan synthesis via <ID> from
         step <k>, <name> in stock`)."""
-        self.english()
         self.asa()
         self.stock("salicylic-acid")
         self.assertIn(
             "Plan synthesis via SEQ-0001 from step 2, Salicylic acid in "
             "stock", self.actions().text())
 
+    @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_text_without_stock(self) -> None:
         """Requirement: Planning list (`Plan synthesis via <ID>`)."""
-        self.english()
         self.asa()
         text = self.actions().text()
         self.assertIn("Plan synthesis via SEQ-0001", text)

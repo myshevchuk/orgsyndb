@@ -1,21 +1,19 @@
-"""Tests of the overview and its summary as widgets: the figures strip,
-the stock widget with its legend, the chart with its value labels and
-legend, the tables of the year's lists, and the chart's coordinates
-(lab-overview: Overview page, Summary for the home page; web-app:
-Widgets)."""
+"""Tests of the overview widgets: the figures strip, the stock widget
+with its legend, the chart with its value labels and legend, the tables
+of the year's lists, and the chart's coordinates (lab-overview: Overview
+page; web-app: Widgets)."""
 
 import re
 from datetime import date
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from . import Element, make_recipient, page, slug
-from .collection_support import accept
 from .main_lists_support import (lists_records, key_number, unsorted_reasons)
-from .overview_support import (FIGURES, FIGURES_EN, SUMMARY,
-                               WIDGET_TITLES, YEAR_LISTS, YEAR_LISTS_EN,
-                               OverviewCase, figure_values, figures,
-                               hidden, hrefs, stock_widget)
+from .overview_support import (FIGURES, FIGURES_EN, WIDGET_TITLES,
+                               YEAR_LISTS, YEAR_LISTS_EN, OverviewCase,
+                               figure_values, figures, hidden, hrefs,
+                               stock_widget)
 from .planning_support import has_date
 from .widget_support import (carries, count_of, tile, title_of, tiles,
                              widget, widget_grid, widgets)
@@ -191,7 +189,7 @@ class StripTests(OverviewCase):
 
     def test_the_strip_in_english(self) -> None:
         self.scenario()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get()
         shown = figure_values(root)
         self.assertEqual(list(shown), list(FIGURES_EN))
@@ -205,7 +203,7 @@ class StripTests(OverviewCase):
 
     def test_the_late_badge_in_english(self) -> None:
         self.late_syntheses()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = tile(self.get(), "Syntheses due")
         badges = [n for n in found.walk() if "badge--late" in n.classes]
         self.assertEqual([b.text() for b in badges], ["1 late"])
@@ -283,7 +281,7 @@ class StockWidgetTests(OverviewCase):
 
     def test_the_stock_in_english(self) -> None:
         self.levels()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = stock_widget(self.get())
         self.assertEqual(title_of(found), "Inventory")
         self.assertIn("7 items", found.text())
@@ -375,7 +373,7 @@ class ChartWidgetTests(OverviewCase):
         self.assertNotIn("Der graue Balken", found.text())
 
     def test_the_legend_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         text = widget(self.get(), *CHART).text()
         self.assertIn("Last 12 months", text)
         self.assertIn("Same month a year before", text)
@@ -419,7 +417,7 @@ class YearListTests(OverviewCase):
 
     def test_the_columns_in_english(self) -> None:
         self.scenario()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get()
         self.assertEqual(self.grid("Most requested in 2026", root)[0],
                          ["Article no.", "Substance", "Containers"])
@@ -458,7 +456,7 @@ class YearListTests(OverviewCase):
                 self.assertEqual(found.find_all("td"), [])
 
     def test_an_empty_list_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get()
         for title in YEAR_LISTS_EN:
             with self.subTest(title=title):
@@ -533,7 +531,7 @@ class YearListTests(OverviewCase):
 
     def test_the_link_to_the_delivery_list_in_english(self) -> None:
         self.scenario()
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = widget(self.get(), "Latest delivery notes")
         links = found.find(cls="widget__head").find_all("a")
         self.assertEqual([(a.get("href"), a.text()) for a in links],
@@ -617,82 +615,6 @@ class SortableTablesTests(OverviewCase):
         _, rows = widget_grid(widget(self.get(), "Empfänger 2026"))
         for row in rows:
             self.assertRegex(row["Gebinde"].text(), r"\A\d+\Z")
-
-
-class SummaryWidgetTests(OverviewCase):
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.at_the_seventh()
-
-    def summary(self) -> Element:
-        response = self.client.get(SUMMARY)
-        self.assertEqual(response.status_code, 200)
-        return page(response)
-
-    def test_the_summary_shows_the_strip_and_the_stock_alone(self) -> None:
-        self.scenario()
-        root = self.summary()
-        sections = root.find_all("section", "lab-summary")
-        self.assertEqual(len(sections), 1)
-        section = sections[0]
-        self.assertEqual(len(section.find_all(cls="figures-strip")), 1)
-        self.assertEqual([title_of(w) for w in widgets(root)], ["Bestand"])
-        self.assertTrue(any(w is stock_widget(root)
-                            for w in widgets(section)))
-        self.assertEqual(list(figures(root)), list(FIGURES))
-        self.assertEqual(root.find("base").get("target"), "_top")
-        self.assertEqual(
-            [a for a in root.find_all("a") if a.get("href") == "/lab/"], [])
-        for title in ("Nächste Synthesen", "Abgaben je Monat"):
-            self.assertNotIn(title, [title_of(w) for w in widgets(root)])
-        self.assertIsNone(root.find("table"))
-        self.assertIsNone(root.find("svg"))
-
-    def test_the_summary_shows_what_the_overview_shows(self) -> None:
-        self.scenario()
-        self.with_mean_quarter(self.item("LO-1", quantity=3), 4)
-        shown = self.get()
-        framed = self.summary()
-        self.assertEqual(figure_values(framed), figure_values(shown))
-        self.assertEqual(
-            [hrefs(f) for f in figures(framed).values()],
-            [hrefs(f) for f in figures(shown).values()])
-        self.assertEqual(
-            [(level, entry.text())
-             for level, entry in legend(stock_widget(framed))],
-            [(level, entry.text())
-             for level, entry in legend(stock_widget(shown))])
-        self.assertEqual(bar_levels(stock_widget(framed)),
-                         bar_levels(stock_widget(shown)))
-        self.assertGreater(len(legend(stock_widget(framed))), 0)
-
-    def test_the_summary_names_the_levels_with_their_numbers(self) -> None:
-        for article in ("OK-1", "OK-2"):
-            self.with_mean_quarter(self.item(article, quantity=20), 4)
-        self.with_mean_quarter(self.item("LO-1", quantity=3), 4)
-        found = stock_widget(self.summary())
-        entries = legend(found)
-        self.assertEqual([level for level, _ in entries], ["low", "ok"])
-        self.assertIn("niedrig", entries[0][1].text())
-        self.assertTrue(number_in(entries[0][1].text(), 1))
-        self.assertIn("ausreichend", entries[1][1].text())
-        self.assertTrue(number_in(entries[1][1].text(), 2))
-        self.assertIn("3 Gebinde", found.text())
-
-    def test_the_summary_of_an_empty_lab(self) -> None:
-        root = self.summary()
-        found = stock_widget(root)
-        self.assertEqual(found.find_all("li"), [])
-        self.assertEqual(len(tiles(root)), 4)
-        self.assertEqual(figure_values(root)["Offene Gefäße"], "0")
-
-    def test_the_summary_late_badge(self) -> None:
-        self.planned_item("NV-1", quantity=0)
-        self.running("NV-1", 1)
-        root = self.summary()
-        self.assertTrue(carries(tile(root, "Fällige Synthesen"), "class",
-                                "badge--late"))
 
 
 class ChartCoordinateTests(SimpleTestCase):

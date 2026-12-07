@@ -3,11 +3,13 @@
 import re
 from typing import Any
 
+from django.test import override_settings
+
 from vocabulary.models import Project, ReactionType
 
-from . import (berlin, frozen, make_group, make_batch, make_item,
+from . import (make_group, make_batch, make_item,
                make_substance, make_task, make_vessel, table)
-from .collection_support import accept, make_import, make_procedure
+from .collection_support import make_procedure
 from .demo_support import SeededCase
 from .main_lists_support import (band_nav, band_part, band_tabs,
                                  filter_name, unframed_controls)
@@ -58,7 +60,7 @@ class ListTests(RegistryCase):
             r"(?<!\d)3(?!\d)")
 
     def test_the_heading_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get(REGISTRY)
         heading = root.find("h1")
         self.assertEqual(heading.text(), "Substances")
@@ -70,7 +72,7 @@ class ListTests(RegistryCase):
         self.assertEqual(header, COLUMNS_DE)
 
     def test_the_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         header, _rows = table(self.get(REGISTRY))
         self.assertEqual(header, COLUMNS_EN)
 
@@ -131,7 +133,7 @@ class ListTests(RegistryCase):
         self.assertEqual(link.get("href"), substance_url("new"))
 
     def test_the_new_substance_link_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get(REGISTRY, signed_in=True)
         self.assertTrue([a for a in root.find_all("a")
                          if a.text() == "New substance"])
@@ -148,7 +150,7 @@ class SearchTests(RegistryCase):
         self.assertIn("Substanzen suchen", search.parent.text())
 
     def test_the_search_field_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         search = self.get(REGISTRY).find("main").find("input", name="q")
         self.assertIn("Search substances", search.parent.text())
 
@@ -167,7 +169,7 @@ class SearchTests(RegistryCase):
                          "Name, Kurzname, Schlüssel oder CAS")
 
     def test_the_search_placeholder_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         search = self.get(REGISTRY).find("form", id="filters").find(
             "input", name="q")
         self.assertEqual(search.get("placeholder"),
@@ -224,7 +226,7 @@ class SubstancePageTests(RegistryCase):
             "Acetophenone")
 
     def test_the_heading_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(
             self.get(substance_url("cinnamic-acid")).find("h1").text(),
             "(E)-Cinnamic acid")
@@ -261,56 +263,15 @@ class SubstancePageTests(RegistryCase):
                 if a.text() in ("In der Sammlung", "In the collection")
                 or a.get("href", "").startswith("/compounds/")]
 
-    def test_no_site_link_follows_an_accepted_import(self) -> None:
+    def test_no_collection_site_links_in_either_language(self) -> None:
         """Requirement: Registry pages (no link `In der Sammlung`, no
         path under `/compounds/`), in both languages."""
         for language in ("de", "en"):
-            accept(language=language)
-            for key in ("cinnamic-acid", "acetophenone", "new-compound-7"):
-                with self.subTest(language=language, key=key):
-                    self.assertEqual(self.site_links(key), [])
-
-    def test_no_site_link_without_an_import(self) -> None:
-        """Requirement: Registry pages (no link `In der Sammlung`)."""
-        self.assertEqual(self.site_links("cinnamic-acid"), [])
-
-    def test_a_refused_import_gives_no_link(self) -> None:
-        """Requirement: Registry pages (no link `In der Sammlung`)."""
-        make_import(outcome="refused")
-        self.assertEqual(self.site_links("cinnamic-acid"), [])
-
-    def test_a_substance_added_after_the_import_has_no_link(self) -> None:
-        """Requirement: Registry pages (no link `In der Sammlung`,
-        whenever the substance was created)."""
-        accept(language="de")
-        make_substance("ethyl-acetate", "Ethylacetat")
-        root = self.get(substance_url("ethyl-acetate"))
-        self.assertEqual(root.find("h1").text(), "Ethylacetat")
-        self.assertEqual(self.site_links("ethyl-acetate"), [])
-
-    def test_the_import_and_the_substance_of_one_moment(self) -> None:
-        """Requirement: Registry pages (no link `In der Sammlung`,
-        whatever the import and the creation of the substance)."""
-        with frozen(berlin(2026, 11, 3)):
-            make_substance("same-moment", "Same")
-            accept(language="de")
-        with frozen(berlin(2026, 11, 3, 12, 1)):
-            make_substance("a-minute-later", "Later")
-        for key in ("same-moment", "a-minute-later"):
-            with self.subTest(key=key):
-                self.assertEqual(self.site_links(key), [])
-
-    def test_an_edited_substance_has_no_link(self) -> None:
-        """Requirement: Registry pages (no link `In der Sammlung`,
-        whatever the substance's history)."""
-        with frozen(berlin(2026, 11, 1)):
-            made = make_substance("edited-later", "Edited")
-        with frozen(berlin(2026, 11, 2)):
-            accept(language="de")
-        with frozen(berlin(2026, 11, 3)):
-            made.note = "Changed after the import"
-            made.save()
-        self.assertEqual(self.site_links("edited-later"), [])
+            with override_settings(ORGSYNDB_LANGUAGE=language):
+                for key in ("cinnamic-acid", "acetophenone",
+                            "new-compound-7"):
+                    with self.subTest(language=language, key=key):
+                        self.assertEqual(self.site_links(key), [])
 
     def test_the_edit_link_needs_a_sign_in(self) -> None:
         anonymous = self.get(substance_url("cinnamic-acid"))
@@ -344,7 +305,7 @@ class SectionTests(RegistryCase):
                 self.assertFalse(held.find_all("a"))
 
     def test_the_sections_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get(substance_url("acetophenone"))
         for name in ("Containers", "Batches", "Tasks"):
             with self.subTest(section=name):
@@ -444,7 +405,7 @@ class VocabularyPageTests(RegistryCase):
                 self.assertEqual(
                     self.get(term_url(vocabulary)).find("h1").text(),
                     german)
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         for vocabulary, (german, english) in VOCABULARIES.items():
             with self.subTest(vocabulary=vocabulary, language="en"):
                 self.assertEqual(
@@ -465,7 +426,7 @@ class VocabularyPageTests(RegistryCase):
                                   "Bezeichnung deutsch", "Verwendet"])
 
     def test_the_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         header, _ = table(self.get(term_url("groups")))
         self.assertEqual(header, ["Key", "Label", "German label", "Parent",
                                   "In use"])
@@ -541,7 +502,7 @@ class VocabularyPageTests(RegistryCase):
                                  [term_url(vocabulary, "new")])
 
     def test_the_new_term_link_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get(term_url("groups"), signed_in=True)
         self.assertTrue([a for a in root.find_all("a")
                          if a.text() == "New term"])
@@ -558,10 +519,9 @@ class VocabularyPageTests(RegistryCase):
         esterification = ReactionType.objects.create(
             key="esterification", label="Esterification")
         course = Project.objects.create(key="course", label="Course")
-        received = make_import()
-        make_procedure(received, "OSDB-0002", reaction_type=esterification,
+        make_procedure("OSDB-0002", reaction_type=esterification,
                        project=course)
-        make_procedure(received, "OSDB-0003", reaction_type=esterification,
+        make_procedure("OSDB-0003", reaction_type=esterification,
                        withdrawn=True)
         self.assertEqual(
             {row["Schlüssel"].text(): row["Verwendet"].text()
@@ -659,7 +619,7 @@ class StructureFigureTests(RegistryCase):
                          "Strukturformel von (E)-Zimtsäure")
 
     def test_the_figure_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_substance("cinnamic-acid", molfile=ETHANOL)
         image = self.figure("cinnamic-acid").find("img")
         self.assertEqual(

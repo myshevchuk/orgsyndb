@@ -19,12 +19,6 @@
 @media (max-width: 55rem) {
   .lab-account { grid-column: 2; margin-top: 0; padding-top: 0; border-top: 0; }
 }
-/* On a phone the title's row has room for the initials and the
-   sign-out button only; the access tokens open from the password page,
-   which the initials lead to. */
-@media (max-width: 30rem) {
-  .lab-account-tokens { display: none; }
-}
 .lab-account form { margin: 0; }
 .lab-account > a { text-decoration: none; font-weight: 600; }
 
@@ -2116,8 +2110,7 @@ table.note-lines { padding: 0; }
 .priority--low { background: var(--surface); color: var(--muted); border-color: var(--border); }
 .badge--late { background: var(--banner-bg); color: var(--banner-fg); border-color: var(--banner-border); }
 
-/* The overview at /lab/: the stock bar and its legend, the chart of the
-   deliveries per month, and the summary framed by the site's home page. */
+/* The overview's stock bar, legend and monthly deliveries chart. */
 .stock-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2185,10 +2178,6 @@ table.note-lines { padding: 0; }
 .chart-legend .swatch { width: 0.72rem; height: 0.72rem; border-radius: 0.125rem; }
 .chart-swatch--current { background: var(--link); }
 .chart-swatch--previous { background: var(--border); }
-body.lab-framed { display: block; min-height: 0; margin: 0; padding: 0; max-width: none; }
-body.lab-framed main { padding: 0; }
-body.lab-framed .lab-demo { margin-bottom: var(--space-2); }
-body.lab-framed .figures-strip { margin-bottom: 0.6rem; }
 
 /* Record pages: shared menu band, two-column widget grid, link rule,
    compact consumption widget and widget-local adjustments. */

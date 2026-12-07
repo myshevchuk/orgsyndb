@@ -9,9 +9,8 @@ This repo uses OpenSpec
 - `develop` is the working branch. Commit work that needs no proposal
   on `develop`. A change's branch starts from `develop`; archive the
   change on its branch, then squash-merge it into `develop`.
-- `main` is stable, and every push to it deploys the demo site. Move
-  it only when the owner asks, and only by fast-forward to a commit of
-  `develop`. Never commit on `main` or squash into it.
+- Move stable `main` only when the owner asks, by fast-forward to a
+  commit of `develop`. Never commit on `main` or squash into it.
 - GitHub's default branch is `main`, so open pull requests with
   `--base develop`.
 - Both branches reject force-pushes, deletion, merge commits and
@@ -19,26 +18,20 @@ This repo uses OpenSpec
 
 ## Tests
 
-The repository has two suites: the program's, `python3 -m pytest` at
-the root, and the lab application's, `uv run pytest` in `webapp/`.
-Each takes minutes in full, so a full run happens once per change, and
-on CI.
+Run the lab application suite with `uv run pytest` in `webapp/`. A
+full run takes minutes, so it happens once per change, and on CI.
 
 - While working, run only the tests of the area the change touches:
   the test files named for it (`webapp/tests/test_inventory_*.py` for
   the inventory), and those of anything shared that it edits, such as
-  the page shell, `lab.css`, `lab.js` or the build pipeline. Run them
+  the page shell, `lab.css` or `lab.js`. Run them
   serially.
 - Take the baseline from CI, not from a local run: `gh run list
   --commit <sha>` for the commit the branch grew from. Run a full
   suite locally only when CI has no result for that commit or reports
-  a failure, and run it in parallel then: `uv run pytest -n auto` in
-  `webapp/`, `python3 -m pytest -n auto` at the root.
-- `Lab application` runs on every pushed branch touching `webapp/**`
-  (superseded branch runs cancel automatically). `Program`, `Emacs
-  versions (informational)` and `Demo site` run only via
-  `workflow_dispatch` while the static site and Emacs workflow are set
-  aside.
+  a failure. Run it with `uv run pytest -n auto` in `webapp/`.
+- `Lab application` runs on pushes touching `webapp/**`, `deploy/**`
+  or its workflow. Superseded change-branch runs cancel automatically.
 - For a change branch: archive the change on the branch once its area
   tests pass, push once, and wait for `Lab application` with
   `gh run watch`. When it is green and `develop` has not moved,
@@ -98,6 +91,3 @@ How a document is written depends on its kind:
   only.
 - **Every other document** a person reads is written by the Codex doc
   writer.
-
-Where a spec requires a German version of a document, the spec wins
-(localization "German authoring documentation").

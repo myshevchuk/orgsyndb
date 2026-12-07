@@ -2,10 +2,9 @@
 
 from typing import Any
 
-from registry import snapshot
+from django.test import override_settings
 
 from . import context_form, field_value, page, sent_messages
-from .collection_support import accept
 from .journal_support import (JOURNAL, NEW_NOTEBOOK, JournalCase,
                               control_names, entry_of, notebook_url)
 
@@ -77,7 +76,6 @@ class NewFormTests(FormCase):
     def test_registering_a_notebook(self) -> None:
         """Scenario: Registering a notebook."""
         from journal.models import Notebook
-        before = snapshot.build()["digest"]
         done = self.client.post(NEW_NOTEBOOK, self.new_data())
         found = Notebook.objects.get(code="KL-1")
         self.assertEqual(found.user, self.kl)
@@ -88,7 +86,6 @@ class NewFormTests(FormCase):
                              fetch_redirect_response=False)
         self.assertEqual(
             self.client.get(notebook_url("KL-1")).status_code, 200)
-        self.assertNotEqual(snapshot.build()["digest"], before)
 
     def test_every_field_is_saved(self) -> None:
         """Requirement: Journal forms (the code, the owner and the
@@ -116,7 +113,7 @@ class NewFormTests(FormCase):
 
     def test_the_message_in_english(self) -> None:
         """Requirement: Journal forms (`Lab notebook <code> saved.`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         done = self.client.post(NEW_NOTEBOOK, self.new_data())
         self.assertEqual([str(m) for m in sent_messages(done)],
                          ["Lab notebook KL-1 saved."])
@@ -159,15 +156,6 @@ class NewFormTests(FormCase):
         self.refused(self.client.post(
             NEW_NOTEBOOK, self.new_data(user="")), "user")
         self.assertEqual(Notebook.objects.count(), before)
-
-    def test_the_snapshot_lists_the_new_notebook(self) -> None:
-        """Requirement: Notebooks and entries (the snapshot lists the
-        notebooks, each as its `code` and `user`)."""
-        self.client.post(NEW_NOTEBOOK, self.new_data(note="Eins"))
-        listed = {n["code"]: n["user"]
-                  for n in snapshot.build()["notebooks"]}
-        self.assertEqual(listed, {"AE-1": "kl", "AE-2": "ae",
-                                  "KL-1": "kl"})
 
 
 class EditFormTests(FormCase):
@@ -226,7 +214,7 @@ class EditFormTests(FormCase):
 
     def test_the_message_in_english(self) -> None:
         """Requirement: Journal forms (`Lab notebook <code> saved.`)."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         done = self.client.post(notebook_url("AE-2", "edit"), {
             "user": str(self.ae.pk), "note": "Zweites Buch"})
         self.assertEqual([str(m) for m in sent_messages(done)],
@@ -250,22 +238,6 @@ class EditFormTests(FormCase):
         self.second.refresh_from_db()
         self.assertEqual((self.second.user, self.second.note),
                          (self.ae, "Zweites Buch"))
-
-    def test_the_owner_changes_the_snapshot_and_the_note_does_not(
-            self) -> None:
-        """Scenario: Notebooks in the snapshot (the digest follows the
-        owner, not the note)."""
-        before = snapshot.build()["digest"]
-        self.client.post(notebook_url("AE-2", "edit"), {
-            "user": str(self.ae.pk), "note": "Anderes"})
-        self.assertEqual(snapshot.build()["digest"], before)
-        self.client.post(notebook_url("AE-2", "edit"), {
-            "user": str(self.kl.pk), "note": "Anderes"})
-        after = snapshot.build()
-        self.assertNotEqual(after["digest"], before)
-        self.assertEqual(
-            {n["code"]: n["user"] for n in after["notebooks"]}["AE-2"],
-            "kl")
 
     def test_a_notebook_with_entries_can_be_edited(self) -> None:
         """Requirement: Journal forms (the owner and the note, whatever

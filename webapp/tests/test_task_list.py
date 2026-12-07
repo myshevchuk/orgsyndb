@@ -3,11 +3,10 @@
 from datetime import date
 from urllib.parse import quote
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from . import (field_value, make_batch, make_task, make_user, numbers, page,
                past, substance_for, table, task_url)
-from .collection_support import accept
 from .main_lists_support import (band_controls, band_part, band_tabs,
                                  filter_name, unframed_controls)
 from .task_support import make_product_batch
@@ -212,7 +211,7 @@ class ColumnTests(ListCase):
         self.assertIn("Verworfen", labels["C"])
 
     def test_english_columns_and_texts(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_task(self.kl, substance="Probe", priority="high",
                   assignee=self.ae, started=date(2025, 11, 3),
                   steps=5, done=2, report=True)
@@ -230,7 +229,7 @@ class ColumnTests(ListCase):
                       "0 follow-up", root.text())
 
     def test_english_follow_up_and_new_task_link(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_task(self.kl, substance="Probe", started=past(1), ended=past(2))
         self.client.force_login(self.kl)
         root = self.listing()
@@ -256,7 +255,7 @@ class SubstanceLinkTests(ListCase):
             ["/lab/registry/substances/cinnamic-acid/"])
 
     def test_the_name_is_english_on_an_english_site(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_task(self.kl, substance="CH-0012")
         _, rows = table(self.listing())
         self.assertEqual(rows[0]["Product"].text(), "(E)-Cinnamic acid")
@@ -413,7 +412,7 @@ class FilterTests(ListCase):
         self.assertIn("Suche", search.parent.text())
 
     def test_the_search_placeholder_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         search = self.listing().find("form", id="filters").find(
             "input", name="q")
         self.assertEqual(search.get("placeholder"),

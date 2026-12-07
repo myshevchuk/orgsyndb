@@ -8,8 +8,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.test import override_settings
+
 from . import Element, make_category, page
-from .collection_support import accept
 from .inventory_support import (LEVELS, TODAY, has_amount, has_number,
                                 item_url, set_shares, vessel_url)
 from .main_lists_support import (key_number, lists_records, projected_marks,
@@ -255,7 +256,7 @@ class FiguresStripTests(ItemPageCase):
         self.assertEqual(tile_value(found, THIS_YEAR), "13")
 
     def test_the_english_page_does_not_mark_a_projection(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.item("P-1", quantity=3)
         self.enter(item, 2026, 2, 6)
         root = self.show(item)
@@ -342,7 +343,7 @@ class MovementsTableTests(ItemPageCase):
                                  movement.date.isoformat())
 
     def test_the_date_cells_carry_the_iso_date_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.scenario_item()
         _, rows = grid(self.table(self.show(item)))
         header = next(iter(rows[0]))
@@ -647,7 +648,7 @@ class ForecastWidgetTests(ItemPageCase):
             self.show(item, signed_in=True), "Prognose")))
 
     def test_the_english_page(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.planned_item("NV-1", quantity=10)
         found = widget(self.show(item), "Forecast")
         keys = kv(found)
@@ -776,7 +777,7 @@ class ArticleForecastWidgetTests(ItemPageCase):
         self.assertTrue(has_days(keys["Spielraum"].text(), 13))
 
     def test_the_english_page(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         found = widget(self.get("/lab/inventory/articles/nv-1/"),
                        "Forecast")

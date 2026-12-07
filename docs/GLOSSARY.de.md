@@ -181,7 +181,7 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 |---|---|---|
 |der Ansatz|run; batch (of a reaction)|„ein Ansatz im 50-mmol-Maßstab“; dazu „die Ansatzgröße“|
 |der Maßstab|scale|„im 10-mmol-Maßstab“|
-|die Ansatzgröße|scale (of a run)|Bezeichnung unter dem Titel einer Vorschrift auf der Website|
+|die Ansatzgröße|scale (of a run)||
 |vorlegen|to charge (a flask) first|trennbar; Part. II vorgelegt; „Das Amin in THF vorlegen“|
 |einwiegen|to weigh into|trennbar; Part. II eingewogen|
 |zugeben|to add|trennbar (gibt … zu); Part. II zugegeben|
@@ -341,7 +341,7 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 
 |Deutsch|Englisch|Hinweis|
 |---|---|---|
-|das Lösungsmittel|solvent|„Lösemittel“ (Normen, Industrie) ist seltener; in einer Sammlung einheitlich|
+|das Lösungsmittel|solvent|„Lösemittel“ (Normen, Industrie) ist seltener. Schreiben Sie den Begriff einheitlich.|
 |der Diethylether|diethyl ether|„Ether“ allein ist die Stoffklasse; älter „Äther“|
 |das Tetrahydrofuran|tetrahydrofuran|Abk. THF nach Einführung|
 |das Dichlormethan|dichloromethane|nicht „Methylenchlorid“, nicht „DCM“|
@@ -432,7 +432,7 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 |die Ummetallierung|transmetalation|auch „Transmetallierung“|
 |die Racematspaltung|resolution (of a racemate)||
 |die Schutzgruppe|protecting group|„die Schutzgruppe einführen“, „die Schutzgruppe abspalten“|
-|die Abspaltung der Schutzgruppe|deprotection|in Fließtext; die Website nennt den Reaktionstyp „Entschützung“|
+|die Abspaltung der Schutzgruppe|deprotection|im Fließtext|
 |die Gleichgewichtsreaktion|equilibrium reaction||
 |die Ausbeute|yield|„Ausbeute: 4,56 g (35,0 mmol, 70 %)“|
 
@@ -441,8 +441,8 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 |Deutsch|Englisch|Hinweis|
 |---|---|---|
 |die Stoffmenge|amount of substance|in mmol oder mol|
-|die Molmasse|molar mass|Spaltenkopf „M (g/mol)“|
-|das Äquivalent|equivalent|Abk. „Äquiv.“, wie in der Reagenzientabelle|
+|die Molmasse|molar mass|in g/mol|
+|das Äquivalent|equivalent|Abk. „Äquiv.“|
 |die Stoffmengenkonzentration|molar concentration|„Salzsäure (2 mol/L)“|
 |der Massenanteil|mass fraction|statt „Gewichtsprozent“ („Gew.-%“)|
 |der Volumenanteil|volume fraction|statt „Vol.-%“, wo die Größe zählt|
@@ -451,7 +451,7 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 |der Tropfen|drop|„5 Tropfen“|
 |die Spatelspitze|spatula tip (small amount)|nur für unkritische Mengen; sonst Masse angeben|
 |die Spur|trace|„Spuren von Wasser“|
-|mL|millilitre|„ml“ ist ebenso SI-gerecht; in einer Sammlung einheitlich|
+|mL|millilitre|„ml“ ist ebenso SI-gerecht. Verwenden Sie durchgehend dieselbe Schreibweise.|
 |h|hour|„2 h“; nicht „Std.“|
 |min|minute|„30 min“; nicht „Min.“|
 |°C|degree Celsius|mit Leerzeichen: „25 °C“|
@@ -464,8 +464,8 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 |konz.|conc.|konzentriert; in Tabellen|
 |ges.|sat.|gesättigt; in Tabellen|
 |verd.|dil.|verdünnt; in Tabellen|
-|kat.|cat.|katalytisch; in Spalte mmol und Äquiv. der Reagenzientabelle|
-|Äquiv.|equiv.|Spaltenkopf der Reagenzientabelle; nicht „eq.“|
+|kat.|cat.|katalytisch|
+|Äquiv.|equiv.|Abkürzung für „Äquivalent“|
 |DC|TLC|Dünnschichtchromatographie|
 |RT|rt|Raumtemperatur; im Text ausschreiben|
 |Smp.|m.p.|Schmelzpunkt; auch „Schmp.“; nicht „Fp.“ (auch Flammpunkt)|
@@ -785,7 +785,7 @@ Gründen vermieden.
 |Jargon|das Molsieb|mol sieves|das Molekularsieb||
 |Jargon|auf RT kommen lassen|to let come to rt|sich auf Raumtemperatur erwärmen lassen||
 |Jargon|überkanülieren|to cannulate|über eine Kanüle überführen||
-|Jargon|die Entschützung|deprotection|die Abspaltung der Schutzgruppe|im Druck erst nach 2000 nennenswert belegt; als Reaktionstyp der Website bleibt das Wort|
+|Jargon|die Entschützung|deprotection|die Abspaltung der Schutzgruppe|im Druck erst nach 2000 nennenswert belegt|
 |Jargon|lösen lassen|(have dissolved)|lösen; rühren, bis sich X gelöst hat|„lassen“ nur für Vorgänge, die von selbst ablaufen|
 
 ## Quellen

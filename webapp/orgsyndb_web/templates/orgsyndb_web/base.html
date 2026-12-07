@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{% block title %}{% endblock %} | {{ site_title }}</title>
+<title>{% block title %}{% endblock %} | {% translate "OrgSynDB" %}</title>
 <link rel="stylesheet" href="{% static 'site/tokens.css' %}">
 <link rel="stylesheet" href="{% static 'site/base.css' %}">
 <link rel="stylesheet" href="{% static 'site/screen.css' %}" media="screen">
@@ -22,34 +22,27 @@
 {% block header %}<a class="skip-link" href="#main">{% translate "Skip to content" %}</a>
 <header class="site-header">
 <div class="site-brand">
-<button type="button" class="sidebar-toggle" aria-expanded="true" data-sidebar-toggle>{{ site_strings.nav_toggle }}</button>
-<a class="site-title" href="/">{{ site_title }}</a>
+<button type="button" class="sidebar-toggle" aria-expanded="true" data-sidebar-toggle>{% translate "Menu" %}</button>
+<a class="site-title" href="/lab/">{% translate "OrgSynDB" %}</a>
 </div>
-<form class="site-search" role="search" method="get" action="/procedures/">
-<input type="search" name="q" aria-label="{{ site_strings.search_label }}" placeholder="{{ site_strings.search_placeholder }}">
-<button type="submit">{{ site_strings.search_button }}</button>
-</form>
-<nav aria-label="{{ site_strings.nav_site }}">
+<nav aria-label="{% translate "Site" %}">
 <ul>
-{% for item in navigation %}{% if item.links %}<li class="nav-group"><span class="nav-group-label">{{ item.label }}</span>
+{% for item in navigation %}<li class="nav-group"><span class="nav-group-label">{{ item.label }}</span>
 <ul>
 {% for link in item.links %}<li><a href="{{ link.url }}"{% if link.current %} aria-current="{{ link.current }}"{% endif %}>{{ link.label }}</a></li>
 {% endfor %}</ul>
 </li>
-{% else %}<li><a href="{{ item.url }}"{% if item.current %} aria-current="{{ item.current }}"{% endif %}>{{ item.label }}</a></li>
-{% endif %}{% endfor %}</ul>
+{% endfor %}</ul>
 </nav>
 {% if demo_mark %}<p class="lab-demo">{% blocktranslate with day=demo_mark.seeded_on|date:"SHORT_DATE_FORMAT" %}Demo: All records are invented (as of {{ day }}).{% endblocktranslate %}</p>
 {% endif %}<div class="lab-account">
 {% if user.is_authenticated %}<a href="/lab/accounts/password/" title="{% blocktranslate with name=user.display_name %}{{ name }}: change password{% endblocktranslate %}">{{ user.initials }}</a>
-<a class="lab-account-tokens" href="/lab/accounts/tokens/">{% translate "Access tokens" %}</a>
 <form method="post" action="/lab/accounts/logout/">{% csrf_token %}<button type="submit">{% translate "Sign out" %}</button></form>
 {% else %}<a href="/lab/accounts/login/?next={{ request.path|urlencode }}">{% translate "Sign in" %}</a>
 {% endif %}</div>
 </header>
 {% endblock %}<main id="main">
-{% if demo_mark and request.resolver_match.url_name == "summary" %}<p class="lab-demo">{% blocktranslate with day=demo_mark.seeded_on|date:"SHORT_DATE_FORMAT" %}Demo: All records are invented (as of {{ day }}).{% endblocktranslate %}</p>
-{% endif %}{% block messages %}{% if messages %}<ul class="lab-messages">
+{% block messages %}{% if messages %}<ul class="lab-messages">
 {% for message in messages %}<li class="lab-message lab-message--{{ message.level_tag }}"{% if message.level_tag == "error" %} role="alert"{% else %} role="status"{% endif %}>{{ message }}</li>
 {% endfor %}</ul>
 {% endif %}{% endblock %}{% block main %}{% endblock %}

@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+from django.test import override_settings
 from django.utils import timezone
 
 from collection.models import Sequence
@@ -14,8 +15,7 @@ from . import (berlin, context_form, done_days, edit_data, field_value,
                frozen, make_batch, make_place, make_task, make_vessel,
                make_withdrawal, page, past, sent_messages, substance_for,
                task_form_data, task_steps, task_url)
-from .collection_support import (accept, changed_collection,
-                                 import_collection, without_ids)
+from .collection_support import change_entry, withdraw
 from .task_support import NEW, TaskCase, history_text, make_product_batch
 
 FIELDS = {"substance", "show_all", "priority", "assignee", "started", "ended",
@@ -70,7 +70,7 @@ class CreateTests(FormCase):
                       page(done).text())
 
     def test_the_message_is_english_on_an_english_site(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         done = self.client.post(NEW, task_form_data(), follow=True)
         number = self.only_task().number
         self.assertIn(f"Task {number} saved.", page(done).text())
@@ -328,8 +328,7 @@ class StepsDoneTests(FormCase):
             self.create(steps_total="3", steps_done="1")
         task = self.only_task()
         self.assertEqual(task.steps.count(), 3)
-        self.assertEqual([e for e, _i, _d in task_steps(task)],
-                         [None] * 3)
+        self.assertEqual([e for e, _d in task_steps(task)], [None] * 3)
         with frozen(berlin(2026, 11, 6)):
             self.change(task, steps_done="2")
         self.assertEqual(done_days(self.only_task()),
@@ -479,7 +478,7 @@ class SequenceFieldTests(FormCase):
     def test_the_choice_offers_no_withdrawn_sequence(self) -> None:
         """Requirement: Task forms (the sequences that are not
         withdrawn)."""
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         choices = set(self.options(NEW))
         self.assertEqual(choices, self.expected_choices())
         self.assertNotIn("SEQ-0001", choices)
@@ -491,7 +490,7 @@ class SequenceFieldTests(FormCase):
         task already has)."""
         self.create(sequence="SEQ-0001")
         task = self.only_task()
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         path = task_url(task, "edit")
         choices = set(self.options(path))
         self.assertEqual(choices, self.expected_choices(task))
@@ -526,8 +525,8 @@ class SequenceFieldTests(FormCase):
         done = self.create(sequence="SEQ-0002", steps_total="7")
         self.assertEqual(done.status_code, 302)
         self.assertEqual(task_steps(self.only_task()), [
-            (("OSDB-0004", 1), self.first, None),
-            (("OSDB-0009", 1), self.first, None)])
+            (("OSDB-0004", 1), None),
+            (("OSDB-0009", 1), None)])
 
     def test_an_unknown_sequence(self) -> None:
         """Requirement: Task forms (invalid input shows the form
@@ -538,26 +537,31 @@ class SequenceFieldTests(FormCase):
     def test_a_withdrawn_sequence_is_refused_when_new(self) -> None:
         """Requirement: Task forms (a withdrawn sequence the task did
         not have)."""
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         self.refused(self.create(sequence="SEQ-0001"), "sequence")
         self.assertEqual(Task.objects.count(), 0)
         task = make_task(self.kl, steps=2)
+        before = task_steps(task)
+        self.assertEqual(len(before), 2)
         self.refused(self.change(task, sequence="SEQ-0001"), "sequence")
         task.refresh_from_db()
         self.assertIsNone(task.sequence)
+        self.assertEqual(task_steps(task), before)
 
     def test_a_withdrawn_sequence_is_kept_by_a_save(self) -> None:
         """Scenario: Sequence gone from the collection (through the
         form)."""
         self.create(sequence="SEQ-0001", started="2025-03-01")
         task = self.only_task()
-        import_collection(without_ids("SEQ-0001"))
+        withdraw("SEQ-0001")
         done = self.change(task, report="on")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
         self.assertTrue(task.report)
         self.assertEqual(task.sequence.key, "SEQ-0001")
-        self.assertEqual(task.steps.count(), 2)
+        self.assertEqual(task_steps(task), [
+            (("OSDB-0001", 1), None),
+            (("OSDB-0002", 1), None)])
 
     def test_a_sequence_with_work_done(self) -> None:
         """Scenario: A sequence with work done."""
@@ -595,11 +599,11 @@ class SequenceFieldTests(FormCase):
 
     def test_a_save_that_leaves_the_sequence_changes_no_step(self) -> None:
         """Requirement: Task record (a save that leaves the sequence as
-        it was leaves the steps' entries and imports)."""
+        it was leaves the steps' entries)."""
         self.create(sequence="SEQ-0002")
         task = self.only_task()
         before = task_steps(task)
-        import_collection(changed_collection("OSDB-0009"))
+        change_entry("OSDB-0009")
         done = self.change(task, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()

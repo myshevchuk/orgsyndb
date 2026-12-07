@@ -6,9 +6,10 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from inventory.bookings import reverse, reverse_historical
 
+from django.test import override_settings
+
 from . import (field_value, frozen, make_category, make_place, make_recipient,
                make_substance, make_supplier, page, table)
-from .collection_support import accept
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
                                 OPEN_DELIVERIES, VESSELS, InventoryCase,
@@ -69,7 +70,7 @@ class ItemColumnTests(ListCase):
         self.assertEqual(table(self.listing())[0], COLUMNS_DE)
 
     def test_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item()
         self.assertEqual(table(self.listing())[0], COLUMNS_EN)
 
@@ -138,7 +139,7 @@ class ItemColumnTests(ListCase):
         self.assertTrue(has_amount(rows["S-2"], "10", "g"), rows)
 
     def test_english_numbers(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.means_item("CH-0012")
         row = self.rows()[0]
         self.assertEqual(row["Mean per year"].text(), "18.0")
@@ -344,7 +345,7 @@ class ItemListFurnishingTests(ListCase):
         self.assertEqual([a.text() for a in links], ["Neues Gebinde"])
 
     def test_english_link(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_ITEM)
         self.assertEqual([a.text() for a in links], ["New item"])
@@ -454,7 +455,7 @@ class SectionTabTests(ListCase):
                                  ["Gebinde", "Bulk", "Artikel", "Lieferungen"])
 
     def test_english_tabs(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = self.tabs(BATCHES)
         self.assertEqual([label for label, _, _, _ in found],
                          ["Intermediates", "Commercial chemicals",
@@ -488,7 +489,7 @@ class BatchListTests(InventoryCase):
         self.assertEqual(table(self.listing())[0], BATCHES_DE)
 
     def test_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.batch()
         self.assertEqual(table(self.listing())[0], BATCHES_EN)
 
@@ -552,7 +553,7 @@ class BatchListTests(InventoryCase):
         self.assertEqual(rows["B-S"]["Herkunft"].text(), "gekauft · Sigma")
 
     def test_the_source_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.batch("X-1", number="B-M", source="made")
         self.batch("X-1", source="bought", supplier="sigma",
                    supplier_batch="B-S")
@@ -658,7 +659,7 @@ class BatchListTests(InventoryCase):
         self.assertEqual([a.text() for a in links], ["Neue Charge"])
 
     def test_the_english_link(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_BATCH)
         self.assertEqual([a.text() for a in links], ["New batch"])
@@ -685,7 +686,7 @@ class VesselListTests(InventoryCase):
         self.assertEqual(table(self.listing())[0], VESSELS_DE)
 
     def test_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.vessel()
         self.assertEqual(table(self.listing())[0], VESSELS_EN)
 
@@ -760,7 +761,7 @@ class VesselListTests(InventoryCase):
         self.assertEqual(rows["B-S"]["Herkunft"].find_all("a"), [])
 
     def test_the_english_source_has_no_word_either(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.vessel("X-1", number="B-M", source="made")
         self.vessel("X-1", source="bought", supplier="sigma",
                     supplier_batch="B-S")
@@ -999,7 +1000,7 @@ class DeliveryListTests(InventoryCase):
         self.assertEqual(root.find(id="item-rows").find_all("li"), [])
 
     def test_the_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.item(quantity=20)
         self.deliver(item, 1, number="LS-1")
         self.assertEqual(table(self.listing())[0],
@@ -1203,7 +1204,7 @@ class DeliveryListTests(InventoryCase):
         self.assertFalse(has_number(counted, "3"), row)
 
     def test_english_link(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_NOTE)
         self.assertEqual([a.text() for a in links], ["New delivery note"])
@@ -1213,7 +1214,7 @@ class DeliveryListTests(InventoryCase):
         the delivery notes, under the heading `Endprodukte`")."""
         self.assertEqual(self.listing().find("main").find("h1").text(),
                          "Endprodukte")
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(self.listing().find("main").find("h1").text(),
                          "End products")
 

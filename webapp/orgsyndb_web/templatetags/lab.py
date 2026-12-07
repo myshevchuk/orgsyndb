@@ -6,11 +6,9 @@ from typing import Any
 
 from django import forms, template
 from django.forms import BaseForm, BoundField
-from django.utils.html import format_html
+from django.utils.html import conditional_escape, format_html
 from django.utils.safestring import SafeString, mark_safe
 from django.utils.translation import gettext as _
-
-from orgsyndb_web.context_processors import active_language, site_strings
 
 register = template.Library()
 
@@ -20,14 +18,6 @@ def indent(depth: int) -> str:
     """Return the indent of a term's label at DEPTH in a choice."""
     from vocabulary.forms import INDENT
     return INDENT * depth
-
-
-@register.simple_tag
-def site_string(key: str) -> str:
-    """Return the site's interface string KEY in the active language.
-
-    Raises KeyError when the site has no string KEY."""
-    return site_strings(active_language())[key]
 
 
 def not_in_collection(text: str) -> SafeString:
@@ -53,23 +43,9 @@ def substance(found: Any) -> SafeString:
 
 
 @register.simple_tag
-def procedure(ident: str, known: bool) -> SafeString:
-    """Return the procedure IDENT as HTML: a link to its page when KNOWN,
-    else IDENT with the mark of a name the collection lacks."""
-    if not known:
-        return not_in_collection(ident)
-    return format_html('<a href="/procedures/{}/">{}</a>', ident.lower(),
-                       ident)
-
-
-@register.simple_tag
-def sequence(ident: str, known: bool) -> SafeString:
-    """Return the sequence IDENT as HTML: a link to its page when KNOWN,
-    else IDENT with the mark of a name the collection lacks."""
-    if not known:
-        return not_in_collection(ident)
-    return format_html('<a href="/sequences/{}/">{}</a>', ident.lower(),
-                       ident)
+def collection_id(ident: str, current: bool) -> SafeString:
+    """Render a procedure or sequence ID with a mark if withdrawn."""
+    return conditional_escape(ident) if current else not_in_collection(ident)
 
 
 @register.simple_tag

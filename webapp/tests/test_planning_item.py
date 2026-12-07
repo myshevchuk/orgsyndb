@@ -6,7 +6,7 @@ import re
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from inventory import bookings
 from inventory.bookings import reverse, reverse_historical
@@ -14,7 +14,6 @@ from planning import forecast
 from planning.forecast import OrderModel, QuarterlyModel
 
 from . import make_recipient, make_task
-from .collection_support import accept
 from .inventory_support import (MICRO, TODAY, book_collected_note,
                                 delivery_line, has_amount, has_number,
                                 historical_line, historical_note, item_url,
@@ -365,7 +364,7 @@ class ForecastPageTests(PageCase):
         self.assertEqual(rough_marks(text), 0, text)
 
     def test_the_english_page(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.planned_item("NV-1", quantity=10)
         text = self.prognosis(item).text()
         self.assertTrue(has_days(text, 60), text)
@@ -394,7 +393,7 @@ class ForecastPageTests(PageCase):
         self.assertEqual(rough_marks(text), 0)
 
     def test_an_item_without_demand_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
         self.assertIn(NO_FORECAST_EN, self.prognosis(item).text())
 
@@ -437,7 +436,7 @@ class ArticleForecastPageTests(PageCase):
         self.assertNotIn("Vorgabe", text)
 
     def test_the_english_page(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         text = self.article_prognosis().text()
         self.assertTrue(has_days(text, 60), text)

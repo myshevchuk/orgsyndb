@@ -7,9 +7,10 @@ from urllib.parse import parse_qs, quote, urlsplit
 from inventory.bookings import reverse, reverse_historical
 from inventory.models import Item
 
+from django.test import override_settings
+
 from . import (Element, field_value, make_category, make_substance, make_task,
                page, past, table)
-from .collection_support import accept
 from .inventory_support import (ARTICLES, NEW_ARTICLE, NEW_ITEM,
                                 InventoryCase, historical_line,
                                 historical_note, item_url, newest_movement,
@@ -108,7 +109,7 @@ class ArticleListTests(ArticleListCase):
         `Name`, `Kategorie`, `Eingeführt` and `Erste Lieferung`")."""
         self.item("CH-0012")
         self.assertEqual(table(self.listing())[0], COLUMNS_DE)
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(table(self.listing())[0], COLUMNS_EN)
 
     def test_articles_and_their_dates(self) -> None:
@@ -317,7 +318,8 @@ class ArticleListTests(ArticleListCase):
         for language, label in (("de", "Neuer Artikel"),
                                 ("en", "New article")):
             with self.subTest(language=language):
-                accept(language=language)
+                self.enterContext(
+                    override_settings(ORGSYNDB_LANGUAGE=language))
                 primary = [a for a in band_actions(self.listing())
                            if "lab-button--primary" in a.classes]
                 self.assertEqual([(a.get("href"), a.text()) for a in primary],
@@ -440,7 +442,7 @@ class ArticleDetailTests(ArticleListCase):
         self.assertIn(NO_FORECAST, widget(pane, "Prognose").text())
 
     def test_the_details_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("CH-0012")
         pane = self.pane("cinnamic-acid")
         self.assertEqual(

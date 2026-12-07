@@ -4,7 +4,7 @@
 Draw, in the lab, the ways to make each substance from the collection's procedures the lab keeps, guarded against cycles and bounded in depth and size, as a tree on the substance's page.
 ## Requirements
 ### Requirement: Routes in the lab
-The lab application SHALL draw a substance's route tree from the collection's procedures it keeps (collection-import "Imported rows"), with the depth limit 6 and the step budget 200; `collection.routes.route_tree` draws it for any depth limit and budget by the rules below.
+The lab application SHALL draw a substance's route tree from the procedures it keeps (procedures "Procedure records"), with the depth limit 6 and the step budget 200; `collection.routes.route_tree` draws it for any depth limit and budget by the rules below.
 
 A step to a substance is a specific procedure that is not withdrawn whose entry is not withdrawn and has the substance among its products, or such an entry of a general procedure that is not withdrawn, numbered by its position. The step starts from the entry's substrates, in their order, and from none when it has none; its yield is the product's. The steps to a substance are ordered by procedure ID, the entries of one general procedure by position.
 

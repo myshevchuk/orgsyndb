@@ -7,8 +7,8 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 
 from . import make_task, make_user
-from .collection_support import (ImportCase, accepts, make_import,
-                                 make_procedure, refuses)
+from .collection_support import (CollectionCase, accepts, make_procedure,
+                                 refuses)
 from .journal_support import (JournalCase, entries_named, entry_of,
                               make_notebook)
 
@@ -190,7 +190,7 @@ class EntryModelTests(JournalCase):
         self.assertFalse(Notebook.objects.filter(code="AE-1").exists())
 
 
-class EntryInUseTests(ImportCase):
+class EntryInUseTests(CollectionCase):
     """Requirement: Notebooks and entries (an entry that a procedure or
     task step names cannot be deleted)."""
 
@@ -200,8 +200,7 @@ class EntryInUseTests(ImportCase):
 
     def test_an_entry_a_procedure_names_stays(self) -> None:
         from journal.models import Entry
-        make_procedure(make_import(), "OSDB-0002",
-                       journal_entry=self.entry)
+        make_procedure("OSDB-0002", journal_entry=self.entry)
         with self.assertRaises(ProtectedError):
             self.entry.delete()
         self.assertTrue(Entry.objects.filter(pk=self.entry.pk).exists())

@@ -1,9 +1,8 @@
-"""The overview at /lab/ and its summary at /lab/summary/."""
+"""The overview at /lab/."""
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
-from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from inventory.figures import ConsumptionBatch
 from overview import figures
@@ -32,17 +31,4 @@ def overview(request: HttpRequest) -> HttpResponse:
         "recipients": figures.recipients(deliveries, today.year),
         "latest": figures.latest_notes(),
         "year": today.year,
-    })
-
-
-@xframe_options_sameorigin
-def summary(request: HttpRequest) -> HttpResponse:
-    """Show the overview's summary alone, as a page that a page of the
-    same host may frame."""
-    today = timezone.localdate()
-    batch = ConsumptionBatch.load()
-    return render(request, "overview/summary.html", {
-        "summary": figures.summary(
-            today, Plan(today, batch=batch), figures.end_products(),
-            figures.delivered(batch.all_deliveries), batch=batch),
     })

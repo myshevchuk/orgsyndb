@@ -8,9 +8,10 @@ from urllib.parse import urlencode
 from registry.models import Substance, SubstanceClass
 from vocabulary.models import ChemicalClass, Group
 
+from django.test import override_settings
+
 from . import (context_form, field_value, make_substance, page,
                sent_messages)
-from .collection_support import accept
 from .demo_support import SeededCase
 from .inventory_support import NEW_ARTICLE
 from .registry_support import (NEW_SUBSTANCE, REGISTRY, VOCABULARIES,
@@ -200,7 +201,7 @@ class NewSubstanceTests(FormCase):
                          CLASS_ORDER)
 
     def test_the_form_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get(NEW_SUBSTANCE)
         self.assertIn("Chemical classes", root.text())
 
@@ -702,7 +703,7 @@ class StructureFieldTests(FormCase):
                          "Strukturformel (Molfile)")
 
     def test_the_labels_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         make_substance("cinnamic-acid", molfile=ACETONE)
         root = self.get(substance_url("cinnamic-acid", "edit"))
         self.assertEqual(label_of(root, "molfile"),

@@ -9,8 +9,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from inventory.bookings import reverse
 
+from django.test import override_settings
+
 from . import Element, make_task, page
-from .collection_support import accept
 from .inventory_support import (LEVELS, TODAY, has_amount, has_number,
                                 item_url, newest_movement, num)
 from .main_lists_support import (has_ancestor_class, heading_of, key_number,
@@ -152,7 +153,7 @@ class PaneTests(InspectorCase):
         self.demo_item()
         self.assertIn("(E)-Zimtsäure",
                       heading_of(self.pane("CH-0012")).text())
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertIn("(E)-Cinnamic acid",
                       heading_of(self.pane("CH-0012")).text())
 
@@ -175,7 +176,7 @@ class PaneTests(InspectorCase):
         found = self.pane("NV-1")
         self.assertTrue(containers_of(found).find("table"))
         self.assertTrue(details_of(found).find("table"))
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         found = self.pane("NV-1")
         self.assertTrue(containers_of(found).find("table"))
         self.assertTrue(details_of(found).find("table"))
@@ -241,7 +242,7 @@ class PaneTests(InspectorCase):
         self.assertNotIn("Substanzseite öffnen", texts_of_links(found))
 
     def test_the_pane_links_the_article_page_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.demo_item()
         self.assertEqual(
             texts_of_links(self.pane("CH-0012"))["Open article page"],
@@ -310,7 +311,7 @@ class ContainersTests(InspectorCase):
         self.assertNotIn("4,25", large["Bedarf/Jahr"].text())
 
     def test_the_columns_in_english_with_the_decimal_point(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.article()
         rows = container_rows(self.block("NV-1"))
         self.assertEqual(list(rows[0]), CONTAINER_COLUMNS_EN)
@@ -379,7 +380,7 @@ class DetailsTests(InspectorCase):
         self.assertEqual(keys, DETAIL_KEYS_DE)
 
     def test_the_keys_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         keys = [key for key, _ in kv_rows(
             details_of(self.block("NV-1")))]
@@ -397,7 +398,7 @@ class DetailsTests(InspectorCase):
                                      found.text())
 
     def test_the_priority_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.three()
         found = details_of(self.block("NV-10"))
         self.assertTrue(has_word(found.text(), "high"), found.text())
@@ -411,7 +412,7 @@ class DetailsTests(InspectorCase):
                            "/lab/registry/substances/cinnamic-acid/")])
 
     def test_the_substance_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.demo_item()
         cell = self.details("CH-0012")["Substance"]
         self.assertEqual([a.text() for a in cell.find_all("a")],
@@ -491,7 +492,7 @@ class DetailsTests(InspectorCase):
         self.assertIn("längste der letzten 3 Synthesen", cells["NV-3"])
 
     def test_the_basis_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-1", quantity=10)
         self.planned_item("NV-3", quantity=10)
         for days in (30, 35, 40):
@@ -597,7 +598,7 @@ class InspectorTasksTests(InspectorCase):
         self.assertNotIn("verspätet", parts[running.number])
 
     def test_the_mark_in_english(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-5", quantity=5)
         task = self.running("NV-5", 3)
         cell = details(self.block("NV-5"))["Tasks"]

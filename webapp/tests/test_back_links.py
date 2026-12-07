@@ -4,8 +4,9 @@ links), on the pages of the demo data set."""
 from typing import Iterator
 from urllib.parse import urlsplit
 
+from django.test import override_settings
+
 from . import Element, page
-from .collection_support import accept
 from .demo_support import SeededCase
 from .main_lists_support import marked, must_pane, query_of
 
@@ -131,7 +132,7 @@ class BackLinkTests(SeededCase):
 
     def test_english_back_links(self) -> None:
         """Scenario: English back links."""
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.check_links()
         for kind, wanted in (("article", "End products"),
                              ("substance", "Substances")):

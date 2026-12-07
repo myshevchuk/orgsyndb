@@ -9,13 +9,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from inventory.models import Item
 
 from . import (field_value, make_category, make_place, make_substance, page,
                table)
-from .collection_support import accept
 from .inventory_support import LIST, InventoryCase, fresh
 from .main_lists_support import (band_controls, band_part, band_tabs,
                                  filter_name, must_outer_split, outer_split)
@@ -124,7 +123,7 @@ class ColumnTests(TableCase):
             "Abgegeben": "2026 · Gebinde", "Reichweite": "Quartale"})
 
     def test_the_english_columns(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("T-1", place="cupboard")
         root = self.listing()
         header, _ = table(root)
@@ -321,7 +320,7 @@ class SortTests(TableCase):
                                  f"1 von 1 Gebinde · {order}")
 
     def test_the_english_order_line(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("S-1")
         self.item("S-2")
         self.assertEqual(self.summary(self.listing()),
@@ -634,7 +633,7 @@ class FilterTests(TableCase):
             "popovertarget": "more-filters"}), [])
         self.assertNotIn("Weitere Filter", root.text())
         self.assertEqual(root.find_all("select", name="box"), [])
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertNotIn("More filters", self.listing().text())
 
     def test_locations(self) -> None:
@@ -1202,7 +1201,7 @@ class HeatTests(TableCase):
                      and e not in swatches], [])
 
     def test_the_english_scale(self) -> None:
-        accept(language="en")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.item("S-1")
         note = self.listing().find(cls="lab-table-note")
         self.assertEqual([heat_of(e) for e in note.walk() if heat_of(e)],

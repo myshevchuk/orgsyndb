@@ -5,8 +5,8 @@ while the settings module is still loading. The factories import the
 models when they are called.
 """
 
-import io
 import itertools
+import json
 import re
 import unicodedata
 from datetime import date, datetime, timedelta
@@ -315,15 +315,15 @@ def add_steps(task: Any, count: int, done: int = 0,
             done_on=(done_on or past(2)) if number <= done else None)
 
 
-def task_steps(task: Any) -> list[tuple[Any, Any, Any]]:
-    """The entry, the planned import and the day done of each step of
-    ``task``, in order; the entry is the pair of its procedure's key and
-    its position, or None for a step without one."""
+def task_steps(task: Any) -> list[tuple[Any, Any]]:
+    """The entry and the day done of each step of ``task``, in order;
+    the entry is the pair of its procedure's key and its position, or
+    None for a step without one."""
     return [(None if step.entry is None else
              (step.entry.procedure.key, step.entry.position),
-             step.planned_import, step.done_on)
+             step.done_on)
             for step in task.steps.select_related(
-                "entry__procedure", "planned_import").order_by("position")]
+                "entry__procedure").order_by("position")]
 
 
 def done_days(task: Any) -> list[Any]:
@@ -488,11 +488,48 @@ def make_withdrawal(user: Any, vessel: Any, step: Any, amount: str,
 
 
 def load_demo_registry() -> None:
-    """Load the demo registry into an empty database with
-    ``registry_load``."""
-    from django.core.management import call_command
-    call_command("registry_load", str(DEMO_REGISTRY),
-                 stdout=io.StringIO())
+    """Load the demo registry terms, substances and articles directly."""
+    from decimal import Decimal
+    from inventory.models import Article
+    from registry.models import Substance, SubstanceClass
+    from vocabulary.models import (ChemicalClass, Group, Project,
+                                   ReactionType, is_tree)
+
+    data = json.loads(DEMO_REGISTRY.read_text(encoding="utf-8"))
+    vocabularies = {
+        "chemical-classes": ChemicalClass,
+        "inventory-groups": Group,
+        "projects": Project,
+        "reaction-types": ReactionType,
+    }
+    created: dict[str, dict[str, Any]] = {}
+    for slug, model in vocabularies.items():
+        created[slug] = {}
+        for row in data["vocabularies"][slug]:
+            parent = (created[slug][row["parent"]]
+                      if is_tree(model) and row.get("parent") else None)
+            term = model.objects.create(
+                key=row["key"], label=row["label"],
+                label_de=row.get("label_de") or "",
+                **({"parent": parent} if is_tree(model) else {}))
+            created[slug][term.key] = term
+    text_fields = ("name", "name_de", "short_name", "formula", "smiles",
+                   "molfile", "cas", "note")
+    for row in data["substances"]:
+        mw = row.get("mw")
+        substance = Substance.objects.create(
+            key=row["key"],
+            group=created["inventory-groups"][row["group"]],
+            mw=None if mw is None else Decimal(repr(mw)),
+            mw_override=bool(row.get("mw_override", False)),
+            **{f: row.get(f) or "" for f in text_fields})
+        for key in sorted(set(row["chemical_classes"])):
+            SubstanceClass.objects.create(
+                substance=substance,
+                chemical_class=created["chemical-classes"][key])
+        if row.get("article_number"):
+            Article.objects.create(
+                substance=substance, article_number=row["article_number"])
 
 
 def task_url(task: Any, action: str = "") -> str:

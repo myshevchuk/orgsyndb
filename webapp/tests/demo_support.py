@@ -5,6 +5,7 @@ tests fail on their assertions while the package is missing.
 """
 
 import io
+import json
 import re
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -44,57 +45,40 @@ TASKS = "/lab/tasks/"
 LOGIN = "/lab/accounts/login/"
 
 
-SAMPLES = REPO / "examples" / "demo"
-SEPARATOR = re.compile(r"\|[-+|:\s]+\|?")
+PROCEDURES_JSON = REPO / "webapp" / "demo" / "procedures.json"
 VOLUME = re.compile(r"\d\s*m?L\b")
 
 
-def reagent_rows() -> list[list[str]]:
-    """The cells of every row of the Reagents tables of the demo's
-    sample procedures, read from the English source files, Org and
-    Markdown, without the header and the separator lines."""
-    rows = []
-    for path in sorted([*(SAMPLES / "org" / "procedures").glob("OSDB-*.org"),
-                        *(SAMPLES / "md" / "procedures").glob("OSDB-*.md")]):
-        if ".de." in path.name:
-            continue
-        inside = False
-        for line in path.read_text(encoding="utf-8").splitlines():
-            heading = re.match(r"^(?:##|\*) (.+?)\s*$", line)
-            if heading:
-                inside = heading.group(1) == "Reagents"
-            elif inside and line.startswith("|") \
-                    and not SEPARATOR.fullmatch(line.strip()):
-                cells = [cell.strip()
-                         for cell in line.strip("| \n").split("|")]
-                if cells[0] != "Reagent":
-                    rows.append(cells)
-    return rows
+def demo_procedures() -> dict[str, Any]:
+    """The demo procedures file ``webapp/demo/procedures.json`` as
+    data."""
+    return json.loads(PROCEDURES_JSON.read_text(encoding="utf-8"))
+
+
+def _reagent_key(row: Any) -> str:
+    """The substance key named by a reagent entry in
+    ``procedures.json``."""
+    return row.get("substance") or row.get("compound") or row["key"]
 
 
 def sample_chemicals() -> dict[str, set[str]]:
-    """The substances of the demo registry that the demo's samples use,
-    as sets of keys: ``started`` (the substrates of every procedure and
-    scope entry), ``made`` (their products), ``listed`` (the chemicals
-    of the Reagents tables, by CAS number) and ``by_volume`` (those the
-    tables list by `–` in `mmol` and `Equiv` and give a volume in
-    `Amount`)."""
-    from .collection_support import demo_collection
-    from .registry_support import demo_registry
-    by_cas = {entry["cas"]: entry["key"]
-              for entry in demo_registry()["substances"]
-              if entry.get("cas")}
-    entries = [entry for procedure in demo_collection()["procedures"]
+    """The substances of the demo registry that the demo's procedures
+    use, as sets of keys: ``started`` (the substrates of every procedure
+    and scope entry), ``made`` (their products), ``listed`` (the
+    reagents listed for the procedures) and ``by_volume`` (those given a
+    volume in ``amount``)."""
+    procedures = demo_procedures()["procedures"]
+    entries = [entry for procedure in procedures
                for entry in procedure["entries"]]
-    rows = reagent_rows()
+    reagents = [row for procedure in procedures
+                for row in procedure.get("reagents", ())]
     return {
         "started": {key for entry in entries for key in entry["substrates"]},
         "made": {product["compound"] for entry in entries
                  for product in entry["products"]},
-        "listed": {by_cas[row[1]] for row in rows if row[1] in by_cas},
-        "by_volume": {by_cas[row[1]] for row in rows
-                      if row[1] in by_cas and row[4:] == ["–", "–"]
-                      and VOLUME.search(row[3])},
+        "listed": {_reagent_key(row) for row in reagents},
+        "by_volume": {_reagent_key(row) for row in reagents
+                      if VOLUME.search(str(row.get("amount", "")))},
     }
 
 

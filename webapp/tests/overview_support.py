@@ -1,5 +1,5 @@
-"""Helpers shared by the tests of the lab's overview and its summary
-(lab-overview: Overview page, Summary for the home page)."""
+"""Helpers shared by the tests of the lab's overview
+(lab-overview: Overview page)."""
 
 from datetime import date
 from typing import Any
@@ -10,7 +10,6 @@ from .planning_support import PlanningCase
 from .widget_support import tile_value, tiles, widget
 
 OVERVIEW = "/lab/"
-SUMMARY = "/lab/summary/"
 SEVENTH = date(2026, 11, 7)
 YEAR_LISTS = ("Meistgefragt 2026", "Empfänger 2026", "Letzte Lieferscheine")
 YEAR_LISTS_EN = ("Most requested in 2026", "Recipients in 2026",

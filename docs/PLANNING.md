@@ -241,7 +241,7 @@ apply:
 | **Plan synthesis (Synthese planen)** | Priority is high or medium, no matching task is planned or running, and the amounts in all open vessels of the article's substance can be converted. Open a new task with the article's substance key filled in, together with the sequence and proposed start step when a sequence makes that substance. |
 
 A *sequence* is an ordered route through synthesis steps. For each
-sequence in the collection that makes the article's substance and is not
+sequence that makes the article's substance and is not
 withdrawn, the action reads **Plan synthesis via &lt;ID&gt; (Synthese planen
 über &lt;ID&gt;)**. The actions appear in sequence-ID order. If no sequence
 makes the substance, the action remains **Plan synthesis (Synthese
