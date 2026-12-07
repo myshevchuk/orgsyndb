@@ -406,3 +406,9 @@ msgstr "%(usable)s verwendbar · %(unusable)s nicht verwendbar"
 
 msgid "State"
 msgstr "Status"
+
+msgid "Draft"
+msgstr "Entwurf"
+
+msgid "Checked"
+msgstr "Geprüft"

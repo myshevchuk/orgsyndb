@@ -41,7 +41,9 @@ ACTIVE = _("Active")
 ALL = _("All")
 PROCEDURE_STATES = {
     "active": ACTIVE,
-    **dict(Status.choices),
+    "draft": _("Draft"),
+    "checked": _("Checked"),
+    "withdrawn": WITHDRAWN,
     "all": ALL,
 }
 SEQUENCE_STATES = {
