@@ -44,8 +44,8 @@ msgstr "Abmelden"
 msgid "Sign in"
 msgstr "Anmelden"
 
-msgid "not in the collection"
-msgstr "nicht in der Sammlung"
+msgid "withdrawn"
+msgstr "zurückgezogen"
 
 msgid "yes"
 msgstr "ja"

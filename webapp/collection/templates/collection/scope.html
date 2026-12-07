@@ -1,0 +1,18 @@
+{% load i18n %}
+{% translate "Scope" as scope %}
+<c-widget :title="scope" :heading="widget_heading">
+{% if can_add_entry %}<c-slot name="head_extra"><a class="lab-button" href="{% url 'collection:entry_new' procedure.key %}" data-dialog>{% translate "New entry" %}</a></c-slot>{% endif %}
+{% for entry, editable in entries %}
+<div>
+{% if procedure.general %}<h3>{% blocktranslate with position=entry.position %}Entry {{ position }}{% endblocktranslate %}</h3>{% endif %}
+<p>{{ entry.signature }}</p>
+{% include "collection/scope_substances.html" %}
+{% if active %}
+<p class="actions">
+{% if editable %}<a class="lab-button" href="{% url 'collection:entry_edit' procedure.key entry.pk %}" data-dialog>{% translate "Edit entry" %}</a>{% endif %}
+<a class="lab-button" href="{% url 'collection:entry_withdraw' procedure.key entry.pk %}" data-dialog>{% translate "Withdraw entry" %}</a>
+</p>
+{% endif %}
+</div>
+{% empty %}<p class="muted">–</p>{% endfor %}
+</c-widget>

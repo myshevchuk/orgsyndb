@@ -75,7 +75,7 @@
 <tbody>
 {% for step in detail_steps %}<tr>
 <td>{{ step.position }}</td>
-<td>{% if step.signature %}{{ step.procedure }} {% marked step.signature %}{% elif step.procedure %}{% collection_id step.procedure step.known %}{% if step.number %} {% blocktranslate with number=step.number %}Entry {{ number }}{% endblocktranslate %}{% endif %}{% endif %}</td>
+<td>{% if step.procedure %}{% include "tasks/page.html#step_procedure" %}{% endif %}</td>
 <td{% if step.done_on %} data-sort="{{ step.done_on|date:'Y-m-d' }}"{% endif %}>{{ step.done_on|default_if_none:"" }}</td>
 </tr>
 {% endfor %}</tbody>

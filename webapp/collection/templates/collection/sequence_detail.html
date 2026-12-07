@@ -1,0 +1,37 @@
+{% load i18n lab %}
+{% translate "Open sequence" as open_page %}{% translate "Steps" as steps_title %}
+{% with row=sequence_detail sequence=sequence_detail.record %}
+<aside id="item-detail" class="item-detail" data-refresh data-item="{{ sequence.key }}" aria-labelledby="item-detail-title">
+<c-pane-head title="{{ sequence.key }} {{ sequence.title }}" :href="sequence.get_absolute_url" :page_label="open_page">
+<c-slot name="meta">{% include "collection/sequence_state.html" %}{% if row.state == "unusable" %} · {{ row.reason }}{% endif %}</c-slot>
+</c-pane-head>
+<c-widget-grid>
+{% translate "Details" context "procedure" as details_title %}
+<c-widget :title="details_title" heading="h3" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Target" context "sequence list" %}</th><td>{% substance sequence.target %}</td></tr>
+</tbody></table>
+</c-widget>
+{% if row.step_count %}<c-widget :title="steps_title" heading="h3" flush>
+<div class="table-scroll">
+<table id="sequence-detail-steps" class="aux-table" data-sortable data-controller="sortable-table">
+<thead><tr>
+<th scope="col">{% translate "Step" %}</th>
+<th scope="col">{% translate "Procedure" %}</th>
+<th scope="col">{% translate "Products" %}</th>
+</tr></thead>
+<tbody>
+{% for step in sequence.steps.all %}{% with entry=step.entry procedure=step.entry.procedure %}
+<tr>
+<td>{{ step.position }}</td>
+<td><a href="{{ procedure.get_absolute_url }}">{{ procedure.key }}</a> {{ procedure.shown_title }}{% if procedure.general %} · {% blocktranslate with position=entry.position %}Entry {{ position }}{% endblocktranslate %}{% endif %}</td>
+<td>{% for product in entry.products %}{% substance product.substance %}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
+</tr>
+{% endwith %}{% endfor %}
+</tbody>
+</table>
+</div>
+</c-widget>{% endif %}
+</c-widget-grid>
+</aside>
+{% endwith %}

@@ -313,7 +313,7 @@ class MadeBatch:
 class Step:
     """A step of a task as its page lists it: its ID and POSITION; its
     PROCEDURE's ID, empty for a step without an entry, and whether the
-    procedure is KNOWN, not withdrawn; the NUMBER of its entry, its
+    entry or procedure is WITHDRAWN; the NUMBER of its entry, its
     position, for an entry of a general procedure that is not
     withdrawn, else None; the SIGNATURE of its entry when the entry is
     withdrawn, else empty; the day it was DONE_ON, or None; the BATCHES
@@ -325,7 +325,7 @@ class Step:
     id: int
     position: int
     procedure: str
-    known: bool
+    withdrawn: bool
     number: int | None
     signature: str
     done_on: Any
@@ -379,11 +379,12 @@ def shown_step(step: TaskStep, offer: bool = False,
         "journal_entry": step.journal_entry}
     entry = step.entry
     if entry is None:
-        return Step(procedure="", known=False, number=None, signature="",
-                    **records)
+        return Step(procedure="", withdrawn=False, number=None,
+                    signature="", **records)
     procedure = entry.procedure
     return Step(
-        procedure=procedure.key, known=not procedure.withdrawn,
+        procedure=procedure.key,
+        withdrawn=entry.withdrawn or procedure.withdrawn,
         number=entry.position if procedure.general and not entry.withdrawn
         else None,
         signature=entry.signature if entry.withdrawn else "", **records)
@@ -467,8 +468,6 @@ def task_page(request: HttpRequest, number: str) -> HttpResponse:
         "task": task,
         "steps": shown_steps,
         "recording": recording,
-        "sequence_known": task.sequence is not None
-        and not task.sequence.withdrawn,
         "actions": actions,
         "confirm_failure": any(name == "fail" for name, _ in actions)
         and any(batch.flask is not None for step in shown_steps

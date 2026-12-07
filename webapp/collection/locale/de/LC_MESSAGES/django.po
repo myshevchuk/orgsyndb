@@ -353,3 +353,56 @@ msgstr "Synthesewege"
 
 msgid "Entry %(position)s"
 msgstr "Eintrag %(position)s"
+
+msgid "As of"
+msgstr "Stand"
+
+msgid "Kind"
+msgstr "Art"
+
+msgid "General"
+msgstr "Allgemein"
+
+msgid "Specific"
+msgstr "Spezifisch"
+
+msgid "Usable"
+msgstr "Verwendbar"
+
+msgctxt "sequence list"
+msgid "Target"
+msgstr "Ziel"
+
+msgid "Search procedures"
+msgstr "Vorschriften suchen"
+
+msgid "Search sequences"
+msgstr "Synthesewege suchen"
+
+msgid "Open procedure"
+msgstr "Vorschrift öffnen"
+
+msgid "Open sequence"
+msgstr "Syntheseweg öffnen"
+
+msgid "No procedure is chosen."
+msgstr "Keine Vorschrift ausgewählt."
+
+msgid "No sequence is chosen."
+msgstr "Kein Syntheseweg ausgewählt."
+
+msgid "(draft)"
+msgstr "(Entwurf)"
+
+#, python-format
+msgid "%(checked)s checked · %(drafts)s draft"
+msgid_plural "%(checked)s checked · %(drafts)s drafts"
+msgstr[0] "%(checked)s geprüft · %(drafts)s Entwurf"
+msgstr[1] "%(checked)s geprüft · %(drafts)s Entwürfe"
+
+#, python-format
+msgid "%(usable)s usable · %(unusable)s not usable"
+msgstr "%(usable)s verwendbar · %(unusable)s nicht verwendbar"
+
+msgid "State"
+msgstr "Status"

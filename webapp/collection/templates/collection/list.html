@@ -1,0 +1,72 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
+{% block title %}{{ heading }}{% endblock %}
+{% block body_class %} class="lab-frame"{% endblock %}
+{% block main %}
+<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><p id="{{ count_id }}" class="count lab-count" data-refresh>{% if is_procedure %}{% blocktranslate with checked=counts.checked count drafts=counts.draft %}{{ checked }} checked · {{ drafts }} draft{% plural %}{{ checked }} checked · {{ drafts }} drafts{% endblocktranslate %}{% else %}{% blocktranslate with usable=counts.usable unusable=counts.unusable %}{{ usable }} usable · {{ unusable }} not usable{% endblocktranslate %}{% endif %}</p></c-slot>
+{% if user.is_authenticated %}<c-slot name="actions">
+{% if is_procedure %}<a class="lab-button lab-button--primary" href="{% url 'collection:procedure_new' %}" data-dialog>{% translate "New procedure" %}</a>
+{% else %}<a class="lab-button lab-button--primary" href="{% url 'collection:sequence_new' %}" data-dialog>{% translate "New sequence" %}</a>{% endif %}
+</c-slot>{% endif %}
+<c-filter-bar id="filters" :action="list_url" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="{{ list_url }}" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#{{ count_id }}:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
+<c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_label" />
+{% for filter in filters %}<c-filter-select :name="filter.name" :label="filter.label">
+{% for value, label in filter.options %}<option value="{{ value }}"{% if value == filter.value %} selected{% endif %}{% if value == filter.default %} data-default{% endif %}>{{ label }}</option>
+{% endfor %}</c-filter-select>{% endfor %}
+<c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
+</c-filter-bar>
+</c-menu-band>
+<c-split dir="rows" :major="major" :cookie="split_cookie" outer :view="view" :view_cookie="view_cookie" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-slot name="first"><div class="table-scroll table-sticky">
+<table class="main-table {{ kind }}-table">
+<colgroup>
+<col class="w-8">
+<col>
+{% if is_procedure %}
+<col class="w-10">
+<col class="w-9">
+<col class="w-12">
+<col class="w-6">
+<col class="w-8">
+<col class="w-10">
+{% else %}
+<col class="w-14">
+<col class="w-6">
+<col class="w-12">
+{% endif %}
+</colgroup>
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#{{ count_id }}:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
+</thead>
+<tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
+{% for row in rows %}{% with record=row.record %}<tr id="{{ kind }}-row-{{ record.pk }}" data-item="{{ record.key }}" hx-get="{{ record.get_absolute_url }}detail/" hx-trigger="item-select"{% if record.key == selected %} aria-current="true"{% endif %}>
+<td><a href="{{ record.get_absolute_url }}">{{ record.key }}</a></td>
+{% if is_procedure %}
+<td class="col-strong col-name" title="{{ row.revision.title }}">{{ row.revision.title }}</td>
+<td>{{ record.reaction_type.shown_label }}</td>
+<td>{{ record.project.shown_label|default:"–" }}</td>
+{% with products=row.products|join:", " %}<td title="{{ products }}">{{ products|default:"–" }}</td>{% endwith %}
+<td>{{ row.revision.number }}</td>
+<td data-sort="{{ row.as_of|date:'Y-m-d' }}">{{ row.as_of }}</td>
+<td class="col-strong">{% include "collection/state.html" with procedure=record %}</td>
+{% else %}
+<td class="col-strong col-name" title="{{ record.title }}">{{ record.title }}</td>
+<td>{% substance record.target %}</td>
+<td>{{ row.step_count }}</td>
+<td class="col-strong">{% include "collection/sequence_state.html" %}</td>
+{% endif %}
+</tr>{% endwith %}{% endfor %}
+</tbody>
+</table>
+</div></c-slot>
+<c-slot name="second">
+{% if selected %}
+{% if is_procedure %}{% include "collection/procedure_detail.html" %}{% else %}{% include "collection/sequence_detail.html" %}{% endif %}
+{% else %}
+<aside id="item-detail" class="item-detail" data-refresh>
+<p class="lab-empty">{% if is_procedure %}{% translate "No procedure is chosen." %}{% else %}{% translate "No sequence is chosen." %}{% endif %}</p>
+</aside>
+{% endif %}
+</c-slot>
+</c-split>
+{% endblock %}

@@ -63,7 +63,7 @@
 <thead><tr><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Entry" %}</th><th scope="col" class="num">{% translate "Yield" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
 {% for made in made_by %}<tr>
-<td><strong>{{ made.procedure.key }}</strong> {{ made.procedure.shown_title }}</td>
+<td><strong><a href="{{ made.procedure.get_absolute_url }}">{{ made.procedure.key }}</a></strong> {{ made.procedure.shown_title }}</td>
 <td class="{% if made.entry %}nowrap{% else %}muted{% endif %}"{% if made.entry %} data-sort="{{ made.entry }}"{% endif %}>{% if made.entry %}{% blocktranslate with entry=made.entry %}entry {{ entry }}{% endblocktranslate %}{% else %}–{% endif %}</td>
 <td class="num{% if made.yield_percent is None %} muted{% endif %}"{% if made.yield_percent is not None %} data-sort="{{ made.yield_percent|base_sort }}"{% endif %}>{% if made.yield_percent is not None %}{{ made.yield_percent|decimal }} %{% else %}–{% endif %}</td>
 <td>{% include "collection/state.html" with procedure=made.procedure %}</td>
@@ -78,7 +78,7 @@
 <thead><tr><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
 {% for procedure in used_in %}<tr>
-<td><strong>{{ procedure.key }}</strong> {{ procedure.shown_title }}</td>
+<td><strong><a href="{{ procedure.get_absolute_url }}">{{ procedure.key }}</a></strong> {{ procedure.shown_title }}</td>
 <td>{% include "collection/state.html" with procedure=procedure %}</td>
 </tr>
 {% endfor %}</tbody>
@@ -91,7 +91,7 @@
 <thead><tr><th scope="col">{% translate "Sequence" %}</th></tr></thead>
 <tbody>
 {% for sequence in sequences %}<tr>
-<td><strong>{{ sequence.key }}</strong> {{ sequence.title }}</td>
+<td><strong><a href="{{ sequence.get_absolute_url }}">{{ sequence.key }}</a></strong> {{ sequence.title }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

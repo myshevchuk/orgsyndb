@@ -1,0 +1,3 @@
+{% load i18n %}
+{% blocktranslate with number=revision.number %}Revision {{ number }}{% endblocktranslate %}{% if revision.checked %} · {% partial checked %}{% elif procedure.state != "draft" %} {% translate "(draft)" %}{% endif %}
+{% partialdef checked %}{% blocktranslate with name=revision.checked_by.display_name day=revision.checked_at|date %}checked by {{ name }} on {{ day }}{% endblocktranslate %}{% endpartialdef %}
