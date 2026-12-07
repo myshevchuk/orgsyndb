@@ -103,7 +103,7 @@ Its progress is the number of its steps done divided by the number of its steps,
 - **THEN** the form shows again with an error at the sequence, and the task keeps its steps
 
 #### Scenario: A withdrawn entry
-- **WHEN** a task follows `SEQ-0002`, entry 1 of `OSDB-0009` is withdrawn and a new entry 1 with other substances takes its position, and a test client requests the task's page
+- **WHEN** a task follows `SEQ-0002`, entry 1 of `OSDB-0009` is withdrawn and a new entry with other substances is added, and a test client requests the task's page
 - **THEN** the second step shows `OSDB-0009` with the old entry's signature and the mark `nicht in der Sammlung`, and no `Eintrag 1`
 
 #### Scenario: A journal entry holds the steps
