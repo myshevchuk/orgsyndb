@@ -1,0 +1,7 @@
+{% load i18n inventory lab %}
+<dl>
+<dt>{% translate "Substrates" %}</dt>
+<dd>{% for row in entry.substrates %}{% substance row.substance %}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</dd>
+<dt>{% translate "Products" %}</dt>
+<dd>{% for row in entry.products %}{% substance row.substance %}{% if row.yield_percent is not None %} ({{ row.yield_percent|decimal }} %){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</dd>
+</dl>

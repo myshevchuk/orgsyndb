@@ -1,0 +1,10 @@
+{% load i18n %}
+<button type="submit" class="lab-button" name="preview" value="1">{% translate "Preview" %}</button>
+{% if preview %}
+<section aria-label="{% translate 'Preview' %}">
+  {% for target in preview.missing %}
+  <p class="lab-warning">{% blocktranslate %}Record not found for {{ target }}.{% endblocktranslate %}</p>
+  {% endfor %}
+  {{ preview.html }}
+</section>
+{% endif %}

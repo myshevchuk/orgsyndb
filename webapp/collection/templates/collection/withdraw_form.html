@@ -1,0 +1,17 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% partialdef form inline %}
+<div class="lab-form-root lab-dialog--narrow">
+{% include "orgsyndb_web/form_parts.html#head" %}
+<form class="lab-form" method="post" action="{{ request.get_full_path }}"
+      {% if dialog %}hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML"{% endif %}>
+{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#summary" %}
+<p>{% translate "Withdraw this record?" %}</p>
+{% translate "Withdraw" context "collection" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}
+</form>
+</div>
+{% endpartialdef %}
+{% endblock %}

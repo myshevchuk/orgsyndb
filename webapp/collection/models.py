@@ -1,14 +1,23 @@
 """The lab's procedures, scope entries and synthesis sequences."""
 
+from decimal import Decimal
+from itertools import pairwise
+from typing import Any
+
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import (MaxValueValidator, MinValueValidator,
                                     RegexValidator)
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
-from django.utils.translation import gettext_lazy as _
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
+from orgsyndb_web import lock
+from orgsyndb_web.history import RecordedHistory
 from registry.models import Substance
-from vocabulary.models import Project, ReactionType, german
+from vocabulary.models import Project, ReactionType
 
 KEY_LENGTH = 50
 
@@ -16,7 +25,7 @@ KEY_LENGTH = 50
 class Status(models.TextChoices):
     DRAFT = "draft", _("draft")
     CHECKED = "checked", _("checked")
-    RETIRED = "retired", _("retired")
+    WITHDRAWN = "withdrawn", _("Withdrawn")
 
 
 class Role(models.TextChoices):
@@ -44,14 +53,12 @@ class Procedure(models.Model):
         _("ID"), max_length=KEY_LENGTH, unique=True,
         validators=[RegexValidator(
             r"\AOSDB-[0-9]{4}\Z", _("Enter OSDB- and four digits."))])
-    title = models.TextField(_("Title"))
-    title_de = models.TextField(_("German title"), blank=True)
-    status = models.CharField(_("Status"), max_length=10,
-                              choices=Status.choices, blank=True)
+    language = models.CharField(_("Language"), max_length=2, default="de",
+                                editable=False)
     reaction_type = models.ForeignKey(
         ReactionType, verbose_name=_("Reaction type"),
         on_delete=models.PROTECT, related_name="procedures")
-    general = models.BooleanField(_("General"))
+    general = models.BooleanField(_("General procedure"), default=False)
     journal_entry = models.ForeignKey(
         "journal.Entry", verbose_name=_("Lab notebook entry"), null=True,
         blank=True, on_delete=models.PROTECT, related_name="procedures")
@@ -59,12 +66,15 @@ class Procedure(models.Model):
         Project, verbose_name=_("Project"), null=True, blank=True,
         on_delete=models.PROTECT, related_name="procedures")
     withdrawn = models.BooleanField(_("Withdrawn"), default=False)
+    history = RecordedHistory()
 
     class Meta:
         ordering = ["key"]
         verbose_name = _("procedure")
         verbose_name_plural = _("procedures")
         constraints = [
+            models.CheckConstraint(condition=Q(language="de"),
+                                   name="collection_procedure_german"),
             models.UniqueConstraint(
                 fields=["journal_entry"],
                 condition=Q(journal_entry__isnull=False, withdrawn=False),
@@ -76,42 +86,267 @@ class Procedure(models.Model):
     def __str__(self) -> str:
         return self.key
 
+    def get_absolute_url(self) -> str:
+        return reverse("collection:procedure", args=[self.key])
+
+    @property
+    def draft(self) -> "ProcedureRevision | None":
+        return next((row for row in self.revisions.all()
+                     if not row.checked), None)
+
+    @property
+    def shown_revision(self) -> "ProcedureRevision | None":
+        rows = list(self.revisions.all())
+        return next((row for row in rows if row.checked),
+                    rows[0] if rows else None)
+
     @property
     def shown_title(self) -> str:
-        """The title in the active language: ``title_de`` on a German
-        site when there is one, else ``title``."""
-        return self.title_de if german() and self.title_de else self.title
+        revision = self.shown_revision
+        return revision.title if revision is not None else ""
+
+    @property
+    def state(self) -> Status:
+        if self.withdrawn:
+            return Status.WITHDRAWN
+        revision = self.shown_revision
+        return Status.CHECKED if revision and revision.checked else Status.DRAFT
+
+    @property
+    def state_label(self) -> str:
+        return self.state.label
 
 
-class ProcedureAuthor(models.Model):
-    """An account credited as an author of a procedure, at its
-    ``position`` among the procedure's authors, from 1; each account is
-    an author of a procedure once."""
+SECTIONS = {
+    "summary": _("Summary"),
+    "procedure": pgettext_lazy("section", "Procedure"),
+    "workup": _("Workup and purification"),
+    "characterization": _("Characterization"),
+    "notes": _("Notes"),
+    "hazards": _("Hazards and waste disposal"),
+    "references": _("References"),
+}
+FROZEN = _("A checked revision cannot be changed.")
 
-    procedure = models.ForeignKey(Procedure, verbose_name=_("procedure"),
-                                  on_delete=models.CASCADE,
-                                  related_name="authors")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL,
-                             verbose_name=_("Account"),
-                             on_delete=models.PROTECT, related_name="+")
-    position = models.PositiveIntegerField(
-        _("Position"), validators=[MinValueValidator(1)])
+
+class ProcedureRevision(models.Model):
+    """The text and reviewed details of one numbered procedure revision."""
+
+    procedure = models.ForeignKey(
+        Procedure, verbose_name=_("procedure"), on_delete=models.CASCADE,
+        related_name="revisions")
+    number = models.PositiveIntegerField(
+        _("Revision"), validators=[MinValueValidator(1)])
+    title = models.TextField(_("Title"))
+    scale = models.TextField(_("Scale"), blank=True)
+    working_time = models.DecimalField(
+        _("Working time"), max_digits=10, decimal_places=3,
+        null=True, blank=True, validators=[MinValueValidator(0)])
+    inert_atmosphere = models.BooleanField(_("Inert atmosphere"), default=False)
+    summary = models.TextField(SECTIONS["summary"], blank=True)
+    procedure_text = models.TextField(SECTIONS["procedure"], blank=True)
+    workup = models.TextField(SECTIONS["workup"], blank=True)
+    characterization = models.TextField(SECTIONS["characterization"], blank=True)
+    notes = models.TextField(SECTIONS["notes"], blank=True)
+    hazards = models.TextField(SECTIONS["hazards"], blank=True)
+    references = models.TextField(SECTIONS["references"], blank=True)
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name=_("Checked by"),
+        on_delete=models.PROTECT, related_name="+", null=True, blank=True)
+    checked_at = models.DateTimeField(_("Checked at"), null=True, blank=True)
+    edited_at = models.DateTimeField(_("Edited at"), default=timezone.now,
+                                     editable=False)
+    history = RecordedHistory()
 
     class Meta:
-        ordering = ["procedure__key", "position"]
-        verbose_name = _("procedure author")
-        verbose_name_plural = _("procedure authors")
+        ordering = ["-number"]
+        verbose_name = _("procedure revision")
+        verbose_name_plural = _("procedure revisions")
         constraints = [
-            models.UniqueConstraint(fields=["procedure", "user"],
-                                    name="collection_procedureauthor_once"),
-            models.UniqueConstraint(
-                fields=["procedure", "position"],
-                name="collection_procedureauthor_place"),
-            from_one("collection_procedureauthor_position"),
+            models.UniqueConstraint(fields=["procedure", "number"],
+                                    name="collection_revision_number"),
+            models.UniqueConstraint(fields=["procedure"],
+                                    condition=Q(checked_by__isnull=True),
+                                    name="collection_revision_one_draft"),
+            models.CheckConstraint(condition=Q(number__gte=1),
+                                   name="collection_revision_from_one"),
+            models.CheckConstraint(condition=Q(working_time__gte=0)
+                                   | Q(working_time__isnull=True),
+                                   name="collection_revision_working_time"),
+            models.CheckConstraint(
+                condition=Q(checked_by__isnull=True, checked_at__isnull=True)
+                | Q(checked_by__isnull=False, checked_at__isnull=False),
+                name="collection_revision_check"),
         ]
 
     def __str__(self) -> str:
-        return f"{self.procedure.key} {self.position}"
+        return f"{self.procedure.key} · {self.number}"
+
+    def get_absolute_url(self) -> str:
+        return reverse("collection:revision",
+                       args=[self.procedure.key, self.number])
+
+    @property
+    def checked(self) -> bool:
+        return self.checked_by_id is not None
+
+    def clean(self) -> None:
+        super().clean()
+        if self.procedure_id and self.number is not None:
+            others = self.procedure.revisions.exclude(pk=self.pk)
+            if ((not self.checked and others.filter(
+                    checked_by__isnull=False, number__gte=self.number).exists())
+                    or (self.checked and others.filter(
+                        checked_by__isnull=True, number__lte=self.number
+                    ).exists())):
+                raise ValidationError(
+                    _("The draft must follow all checked revisions."))
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Save a revision and update its edit time, or refuse a frozen row."""
+        with transaction.atomic():
+            lock.hold()
+            if self.pk and type(self).objects.filter(
+                    pk=self.pk, checked_by__isnull=False).exists():
+                raise ValidationError(FROZEN)
+            self.clean()
+            self.edited_at = timezone.now()
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "edited_at"}
+            super().save(*args, **kwargs)
+
+
+class RevisionRow(models.Model):
+    """A row whose writes are allowed only while its revision is a draft."""
+
+    class Meta:
+        abstract = True
+
+    def _drafts(self) -> Any:
+        ids = {self.revision_id}
+        if self.pk:
+            ids.update(type(self).objects.filter(pk=self.pk).values_list(
+                "revision_id", flat=True))
+        revisions = ProcedureRevision.objects.filter(pk__in=ids)
+        if revisions.filter(checked_by__isnull=False).exists():
+            raise ValidationError(FROZEN)
+        return revisions
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        with transaction.atomic():
+            lock.hold()
+            revisions = self._drafts()
+            super().save(*args, **kwargs)
+            now = timezone.now()
+            revisions.update(edited_at=now)
+            if "revision" in self._state.fields_cache:
+                self.revision.edited_at = now
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        with transaction.atomic():
+            lock.hold()
+            revisions = self._drafts()
+            deleted = super().delete(*args, **kwargs)
+            now = timezone.now()
+            revisions.update(edited_at=now)
+            if "revision" in self._state.fields_cache:
+                self.revision.edited_at = now
+            return deleted
+
+
+class RevisionAuthor(RevisionRow):
+    """An account credited at a position in the revision's author list."""
+
+    revision = models.ForeignKey(
+        ProcedureRevision, verbose_name=_("procedure revision"),
+        on_delete=models.CASCADE, related_name="authors")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name=_("Account"),
+        on_delete=models.PROTECT, related_name="+")
+    position = models.PositiveIntegerField(
+        _("Position"), validators=[MinValueValidator(1)])
+    history = RecordedHistory()
+
+    class Meta:
+        ordering = ["position"]
+        verbose_name = _("revision author")
+        verbose_name_plural = _("revision authors")
+        constraints = [
+            models.UniqueConstraint(fields=["revision", "user"],
+                                    name="collection_revisionauthor_once"),
+            models.UniqueConstraint(fields=["revision", "position"],
+                                    name="collection_revisionauthor_place"),
+            from_one("collection_revisionauthor_position"),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.user)
+
+
+class ReagentUnit(models.TextChoices):
+    MG = "mg", "mg"
+    G = "g", "g"
+    KG = "kg", "kg"
+    MICROLITRE = "µL", "µL"
+    ML = "mL", "mL"
+    L = "L", "L"
+    MMOL = "mmol", "mmol"
+    MOL = "mol", "mol"
+
+
+
+class Reagent(RevisionRow):
+    """A substance and its optional quantity and note in a revision."""
+
+    revision = models.ForeignKey(
+        ProcedureRevision, verbose_name=_("procedure revision"),
+        on_delete=models.CASCADE, related_name="reagents")
+    position = models.PositiveIntegerField(
+        _("Position"), validators=[MinValueValidator(1)])
+    substance = models.ForeignKey(
+        Substance, verbose_name=_("Substance"),
+        on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField(
+        _("Amount"), max_digits=18, decimal_places=9, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.000000001"))])
+    unit = models.CharField(_("Unit"), max_length=4, blank=True,
+                            choices=ReagentUnit.choices)
+    note = models.TextField(_("Note"), blank=True)
+    history = RecordedHistory()
+
+    class Meta:
+        ordering = ["position"]
+        verbose_name = _("reagent")
+        verbose_name_plural = _("reagents")
+        constraints = [
+            models.UniqueConstraint(fields=["revision", "position"],
+                                    name="collection_reagent_place"),
+            from_one("collection_reagent_position"),
+            models.CheckConstraint(
+                condition=Q(amount__isnull=True, unit="")
+                | (Q(amount__isnull=False, amount__gt=0)
+                   & Q(*(("unit", unit) for unit in ReagentUnit.values),
+                       _connector=Q.OR)),
+                name="collection_reagent_amount_unit"),
+        ]
+
+    @property
+    def mmol(self) -> Decimal | None:
+        """Return the quantity in mmol if the amount and unit determine it."""
+        if self.amount is None:
+            return None
+        amount = Decimal(self.amount)
+        if self.unit == ReagentUnit.MMOL:
+            return amount
+        if self.unit == ReagentUnit.MOL:
+            return amount * 1000
+        mass_factor = {"mg": 1, "g": 1000, "kg": 1000000}.get(self.unit)
+        if mass_factor and self.substance.mw:
+            return amount * mass_factor / self.substance.mw
+        return None
+
+    def __str__(self) -> str:
+        return self.substance.shown_name
 
 
 class ScopeEntry(models.Model):
@@ -126,6 +361,7 @@ class ScopeEntry(models.Model):
     position = models.PositiveIntegerField(
         _("Position"), validators=[MinValueValidator(1)])
     withdrawn = models.BooleanField(_("Withdrawn"), default=False)
+    history = RecordedHistory()
 
     class Meta:
         ordering = ["procedure__key", "position", "pk"]
@@ -140,6 +376,31 @@ class ScopeEntry(models.Model):
     def __str__(self) -> str:
         return f"{self.procedure.key}: {self.signature}"
 
+    def clean(self) -> None:
+        super().clean()
+        if (self.procedure_id and not self.procedure.general
+                and self.procedure.entries.exclude(pk=self.pk).exists()):
+            raise ValidationError(
+                _("A specific procedure can have only one scope entry."))
+
+    @property
+    def in_use(self) -> bool:
+        from tasks.models import TaskStep
+
+        return (Step.objects.filter(entry=self).exists()
+                or TaskStep.objects.filter(entry=self).exists())
+
+    @property
+    def substrates(self) -> list["EntrySubstance"]:
+        return [row for row in self.substances.all()
+                if row.role == Role.SUBSTRATE]
+
+    @property
+    def products(self) -> list["EntrySubstance"]:
+        return [row for row in self.substances.all()
+                if row.role == Role.PRODUCT]
+
+
 
 class EntrySubstance(models.Model):
     """A substance of a scope entry in one ROLE, at its ``position``
@@ -153,6 +414,7 @@ class EntrySubstance(models.Model):
                                   on_delete=models.PROTECT,
                                   related_name="+")
     role = models.CharField(_("Role"), max_length=10, choices=Role.choices)
+    history = RecordedHistory()
     yield_percent = models.FloatField(
         _("Yield (%)"), null=True, blank=True,
         validators=[MinValueValidator(0), MaxValueValidator(100)])
@@ -185,10 +447,10 @@ class Sequence(models.Model):
         validators=[RegexValidator(
             r"\ASEQ-[0-9]{4}\Z", _("Enter SEQ- and four digits."))])
     title = models.TextField(_("Title"))
-    title_de = models.TextField(_("German title"), blank=True)
     target = models.ForeignKey(Substance, verbose_name=_("Target"),
                                on_delete=models.PROTECT, related_name="+")
     withdrawn = models.BooleanField(_("Withdrawn"), default=False)
+    history = RecordedHistory()
 
     class Meta:
         ordering = ["key"]
@@ -198,11 +460,57 @@ class Sequence(models.Model):
     def __str__(self) -> str:
         return self.key
 
+    def get_absolute_url(self) -> str:
+        return reverse("collection:sequence", args=[self.key])
+
     @property
     def shown_title(self) -> str:
-        """The title in the active language: ``title_de`` on a German
-        site when there is one, else ``title``."""
-        return self.title_de if german() and self.title_de else self.title
+        return self.title
+
+    @property
+    def unusable_reason(self) -> str:
+        if self.withdrawn:
+            return _("Withdrawn")
+        entries = [step.entry for step in self.steps.all()]
+        if not entries:
+            return _("The sequence has no steps.")
+        if any(entry.withdrawn or entry.procedure.withdrawn
+               for entry in entries):
+            return _("A step uses a withdrawn procedure or scope entry.")
+        if any(item is None for item in intermediates(entries)):
+            return BROKEN_CHAIN
+        if not makes(entries[-1], self.target_id):
+            return WRONG_TARGET
+        return ""
+
+
+BROKEN_CHAIN = _("The preceding step makes none of this step's substrates.")
+WRONG_TARGET = _("The last step does not make the target.")
+
+
+def makes(entry: ScopeEntry, substance_id: int) -> bool:
+    """Tell whether ENTRY makes the given substance."""
+    return any(row.substance_id == substance_id for row in entry.products)
+
+
+def intermediates(entries: list[ScopeEntry]) -> list[Substance | None]:
+    """Return each transition's first shared substance, or None if absent."""
+    found = []
+    for before, after in pairwise(entries):
+        substrates = {row.substance_id for row in after.substrates}
+        found.append(next((row.substance for row in before.products
+                           if row.substance_id in substrates), None))
+    return found
+
+
+def usable_sequences() -> list[Sequence]:
+    """Return usable sequences in ID order with their steps and substances."""
+    steps = Step.objects.select_related("entry__procedure").prefetch_related(
+        models.Prefetch("entry__substances", queryset=(
+            EntrySubstance.objects.select_related("substance"))))
+    sequences = Sequence.objects.filter(withdrawn=False).select_related(
+        "target").prefetch_related(models.Prefetch("steps", queryset=steps))
+    return [sequence for sequence in sequences if not sequence.unusable_reason]
 
 
 class Step(models.Model):
@@ -216,6 +524,7 @@ class Step(models.Model):
         _("Position"), validators=[MinValueValidator(1)])
     entry = models.ForeignKey(ScopeEntry, verbose_name=_("scope entry"),
                               on_delete=models.PROTECT, related_name="+")
+    history = RecordedHistory()
 
     class Meta:
         ordering = ["sequence", "position"]

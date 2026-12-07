@@ -1,0 +1,492 @@
+"""The lab's procedure and sequence pages and forms."""
+
+from collections.abc import Callable
+from decimal import Decimal
+from functools import wraps
+from typing import Any
+
+from django import forms
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Count, Max, Prefetch
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import formats, timezone
+from django.utils.translation import gettext as _, pgettext
+from django.views.decorators.http import require_POST, require_safe
+from django_htmx.http import HttpResponseClientRedirect
+
+from collection import markdown
+from collection.forms import (
+    DETAILS, AuthorsForm, ClassificationForm, DetailsForm, NewProcedureForm,
+    ReagentsForm, ScopeForm, SectionForm, SequenceForm, StepsForm, section_field,
+)
+from collection.history import history_for
+from collection.models import (
+    SECTIONS, EntrySubstance, Procedure, ProcedureRevision, Reagent,
+    RevisionAuthor, Role, ScopeEntry, Sequence, Status, Step,
+)
+from orgsyndb_web import dialogs, lock
+
+ROWS = "collection/rows_form.html"
+STALE = "The draft has been changed or checked meanwhile; please open it again."
+AUTHOR = "Only someone who is not an author can check."
+WITHDRAWN = "The procedure is withdrawn."
+ENTRY_IN_USE = ("A task or sequence uses this entry; withdraw it and add a "
+                "new one.")
+
+
+def write_view(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """Require sign-in and serialize the complete read and write of a POST."""
+    @dialogs.form_view
+    @wraps(view)
+    def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if request.method == "POST":
+            with transaction.atomic():
+                lock.hold()
+                return view(request, *args, **kwargs)
+        return view(request, *args, **kwargs)
+    return wrapped
+
+
+def _save(record: Any, request: HttpRequest,
+          fields: dict[str, Any] | None = None) -> None:
+    for name, value in (fields or {}).items():
+        setattr(record, name, value)
+    record._history_user = request.user
+    record.save()
+
+
+def _remove(rows: Any, request: HttpRequest) -> None:
+    for row in rows:
+        row._history_user = request.user
+        row.delete()
+
+
+def _form(request: HttpRequest, form: forms.Form, title: str, cancel: str,
+          save: Callable[[dict[str, Any]], HttpResponse], *,
+          template: str = dialogs.FORM_TEMPLATE,
+          **context: Any) -> HttpResponse:
+    return dialogs.form_page(request, form, save, {
+        "title": title, "cancel": cancel, **context,
+    }, template)
+
+
+def _go(request: HttpRequest, target: str) -> HttpResponse:
+    if dialogs.for_dialog(request):
+        return HttpResponseClientRedirect(target, status=204)
+    return redirect(target)
+
+
+def _next_key(model: type[Procedure] | type[Sequence], prefix: str) -> str:
+    key = model.objects.aggregate(last=Max("key"))["last"]
+    number = int(key.removeprefix(prefix)) + 1 if key else 1
+    if number > 9999:
+        raise ValidationError(_("No more IDs are available."))
+    return f"{prefix}{number:04d}"
+
+
+def _object(model: type, key: str) -> Any:
+    return get_object_or_404(model, key=key)
+
+
+def _revision(procedure: Procedure, number: int) -> ProcedureRevision:
+    return get_object_or_404(procedure.revisions, number=number)
+
+
+def _draft_url(procedure: Procedure) -> str:
+    return reverse("collection:draft", args=[procedure.key])
+
+
+def _shown_draft_url(procedure: Procedure) -> str:
+    shown = procedure.shown_revision
+    return _draft_url(procedure) if shown and shown.checked else (
+        procedure.get_absolute_url())
+
+
+def _matches(request: HttpRequest, revision: ProcedureRevision) -> bool:
+    return (not revision.checked
+            and request.POST.get("seen") == revision.edited_at.isoformat())
+
+
+@require_safe
+def catalogue(request: HttpRequest) -> HttpResponse:
+    procedures = (Procedure.objects.select_related("reaction_type")
+                  .prefetch_related("revisions"))
+    sequences = Sequence.objects.select_related("target").annotate(
+        step_count=Count("steps"))
+    return render(request, "collection/catalogue.html", {
+        "procedures": [row for row in procedures if row.shown_revision],
+        "sequences": sequences,
+    })
+
+
+def _reagent_table(revision: ProcedureRevision) -> list[dict[str, Any]]:
+    rows = [(row, row.mmol)
+            for row in revision.reagents.select_related("substance")]
+    reference = next((mmol for _, mmol in rows if mmol is not None), None)
+    figures = []
+    for row, mmol in rows:
+        amount = (f"{formats.number_format(row.amount.normalize())} {row.unit}"
+                  if row.amount is not None else "")
+        if mmol is None:
+            shown_mmol = equivalents = "–"
+        else:
+            rounded = Decimal(format(mmol, ".3g"))
+            shown_mmol = formats.number_format(rounded)
+            ratio = format(mmol / reference, ".2f")
+            ratio = ratio[:-1] if ratio.endswith("0") else ratio
+            equivalents = formats.number_format(Decimal(ratio))
+        figures.append({
+            "row": row, "amount": ", ".join(filter(None, (amount, row.note))),
+            "mmol": shown_mmol, "equivalents": equivalents,
+        })
+    return figures
+
+
+@require_safe
+def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
+                   number: int | None = None) -> HttpResponse:
+    procedure = get_object_or_404(
+        Procedure.objects.select_related(
+            "reaction_type", "project", "journal_entry__notebook"
+        ).prefetch_related(Prefetch("revisions", queryset=(
+            ProcedureRevision.objects.select_related("checked_by")))), key=key)
+    draft = procedure.draft
+    if mode == "shown":
+        revision = procedure.shown_revision
+    elif mode == "draft":
+        revision = draft
+    else:
+        revision = next((row for row in procedure.revisions.all()
+                         if row.number == number), None)
+    if revision is None:
+        raise Http404
+    showing_draft = mode != "revision" and not revision.checked
+    signed_in = request.user.is_authenticated
+    active = signed_in and mode != "revision" and not procedure.withdrawn
+    authors = list(revision.authors.select_related("user"))
+    entries = procedure.entries.filter(withdrawn=False).prefetch_related(
+        Prefetch("substances", queryset=EntrySubstance.objects.select_related(
+            "substance")))
+    return render(request, "collection/procedure.html", {
+        "procedure": procedure, "revision": revision, "authors": authors,
+        "mode": mode, "draft": draft, "active": active,
+        "can_restore": signed_in and mode != "revision" and procedure.withdrawn,
+        "edit_draft": active and showing_draft,
+        "is_author": any(row.user_id == request.user.pk for row in authors),
+        "seen": revision.edited_at.isoformat(),
+        "entries": [(entry, active and not entry.in_use) for entry in entries],
+        "can_add_entry": active and (
+            procedure.general or not procedure.entries.exists()),
+        "reagents": _reagent_table(revision),
+        "sections": [(slug, heading, markdown.render_section(value).html
+                      if value else "") for slug, heading in SECTIONS.items()
+                     if (value := getattr(revision, section_field(slug)))
+                     or showing_draft],
+        "history": history_for(revision if mode == "draft" else procedure),
+    })
+
+
+@write_view
+def procedure_new(request: HttpRequest) -> HttpResponse:
+    form = NewProcedureForm(request.POST if request.method == "POST" else None,
+                            auto_id=dialogs.dialog_auto_id(request))
+
+    def save(data: dict[str, Any]) -> HttpResponse:
+        fields = {name: value for name, value in data.items() if name != "title"}
+        procedure = Procedure(key=_next_key(Procedure, "OSDB-"), **fields)
+        _save(procedure, request)
+        revision = ProcedureRevision(
+            procedure=procedure, number=1, title=data["title"])
+        _save(revision, request)
+        _save(RevisionAuthor(revision=revision, user=request.user, position=1),
+              request)
+        return _go(request, procedure.get_absolute_url())
+
+    return _form(request, form, _("New procedure"),
+                 reverse("collection:catalogue"), save)
+
+
+@write_view
+def draft_edit(request: HttpRequest, key: str, number: int, part: str,
+               section: str | None = None) -> HttpResponse:
+    procedure = _object(Procedure, key)
+    revision = _revision(procedure, number)
+    if procedure.withdrawn or (request.method != "POST" and revision.checked):
+        raise Http404
+    kwargs = {"revision": revision, "auto_id": dialogs.dialog_auto_id(request)}
+    posted = request.POST if request.method == "POST" else None
+    target = _shown_draft_url(procedure)
+    context = {"cancel": target, "context_line": str(revision)}
+    template = dialogs.FORM_TEMPLATE
+    if part == "section":
+        if section not in SECTIONS:
+            raise Http404
+        title = SECTIONS[section]
+        form = SectionForm(posted, section=section, heading=title, **kwargs)
+        context["preview_template"] = "collection/preview.html"
+    elif part == "details":
+        title = _("Edit details")
+        form = DetailsForm(posted, **kwargs)
+    elif part == "authors":
+        title = _("Edit authors")
+        form = AuthorsForm(posted, **kwargs)
+    else:
+        title = _("Edit reagents")
+        form = ReagentsForm(posted, **kwargs)
+        template = ROWS
+    context["title"] = title
+
+    if posted is not None:
+        if not _matches(request, revision):
+            form.add_error(None, _(STALE))
+        elif form.is_valid():
+            data = form.cleaned_data
+            if part == "section":
+                preview = markdown.render_section(data["text"])
+                if "preview" in posted:
+                    context["preview"] = preview
+                elif preview.missing:
+                    for href in preview.missing:
+                        form.add_error("text", _("Record not found for %(target)s.")
+                                       % {"target": href})
+                else:
+                    _save(revision, request, {section_field(section): data["text"]})
+                    return dialogs.finish(request, target)
+            elif part == "details":
+                _save(revision, request, {name: data[name] for name in DETAILS})
+                return dialogs.finish(request, target)
+            else:
+                if part == "authors":
+                    _remove(revision.authors.all(), request)
+                    rows = [RevisionAuthor(revision=revision, position=position,
+                                           user=user)
+                            for position, user in enumerate(data["authors"], 1)]
+                else:
+                    _remove(revision.reagents.all(), request)
+                    rows = [Reagent(revision=revision, position=position, **row)
+                            for position, row in enumerate(data["reagents"], 1)]
+                for row in rows:
+                    _save(row, request)
+                if not rows:
+                    _save(revision, request, {})
+                return dialogs.finish(request, target)
+    return dialogs.render_form(request, form, context, template)
+
+
+@write_view
+@require_POST
+def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
+    procedure = _object(Procedure, key)
+    revision = _revision(procedure, number)
+    shown = procedure.shown_revision
+    from_draft = (shown and shown.pk != revision.pk) or (
+        dialogs.safe_next(request) == _draft_url(procedure))
+    target = procedure.get_absolute_url()
+    if procedure.withdrawn:
+        messages.error(request, _(WITHDRAWN))
+    elif not _matches(request, revision):
+        messages.error(request, _(STALE))
+    elif revision.authors.filter(user=request.user).exists():
+        messages.error(request, _(AUTHOR))
+    else:
+        _save(revision, request, {
+            "checked_by": request.user, "checked_at": timezone.now()})
+        messages.success(request, _("%(key)s revision %(number)s checked.")
+                         % {"key": key, "number": number})
+        return redirect(target)
+    return redirect(_draft_url(procedure) if from_draft and procedure.draft
+                    else target)
+
+
+@write_view
+@require_POST
+def draft_new(request: HttpRequest, key: str) -> HttpResponse:
+    procedure = _object(Procedure, key)
+    source = procedure.shown_revision
+    if source is None:
+        raise Http404
+    if procedure.withdrawn:
+        messages.error(request, _(WITHDRAWN))
+    elif procedure.draft:
+        messages.error(request, _("%(key)s already has a draft.") % {"key": key})
+    else:
+        fields = (*DETAILS, *(section_field(slug) for slug in SECTIONS))
+        revision = ProcedureRevision(
+            procedure=procedure, number=source.number + 1,
+            **{name: getattr(source, name) for name in fields})
+        _save(revision, request)
+        for manager, model, names in (
+                (source.authors, RevisionAuthor, ("position", "user_id")),
+                (source.reagents, Reagent,
+                 ("position", "substance_id", "amount", "unit", "note"))):
+            for row in manager.values(*names):
+                _save(model(revision=revision, **row), request)
+        return redirect(_draft_url(procedure))
+    return redirect(procedure)
+
+
+@write_view
+def classification(request: HttpRequest, key: str) -> HttpResponse:
+    procedure = _object(Procedure, key)
+    if procedure.withdrawn:
+        raise Http404
+    form = ClassificationForm(
+        request.POST if request.method == "POST" else None,
+        procedure=procedure, auto_id=dialogs.dialog_auto_id(request))
+    target = procedure.get_absolute_url()
+
+    def save(data: dict[str, Any]) -> HttpResponse:
+        _save(procedure, request, data)
+        return dialogs.finish(request, target)
+
+    return _form(request, form, _("Edit classification"), target, save)
+
+
+@write_view
+def scope_edit(request: HttpRequest, key: str,
+               entry_id: int | None = None) -> HttpResponse:
+    procedure = _object(Procedure, key)
+    if procedure.withdrawn:
+        raise Http404
+    entry = (get_object_or_404(procedure.entries, pk=entry_id, withdrawn=False)
+             if entry_id is not None else None)
+    if entry is None and not procedure.general and procedure.entries.exists():
+        raise Http404
+    posted = request.POST if request.method == "POST" else None
+    if posted is None and entry and entry.in_use:
+        raise Http404
+    form = ScopeForm(posted, procedure=procedure, entry=entry,
+                     auto_id=dialogs.dialog_auto_id(request))
+    title = _("Edit entry") if entry else _("New entry")
+    target = procedure.get_absolute_url()
+    if posted is not None and entry and entry.in_use:
+        form.add_error(None, _(ENTRY_IN_USE))
+
+    def save(data: dict[str, Any]) -> HttpResponse:
+        scope = entry
+        if scope is None:
+            last = procedure.entries.aggregate(last=Max("position"))["last"]
+            scope = ScopeEntry(procedure=procedure, position=(last or 0) + 1)
+        _save(scope, request, {"signature": data["signature"]})
+        # Keep unchanged substances and their history when replacing a row list.
+        for role, desired in (
+                (Role.SUBSTRATE, [(substance, None)
+                                  for substance in data["substrates"]]),
+                (Role.PRODUCT, [(row["product"], row["yield"])
+                                for row in data["products"]])):
+            current = {row.substance_id: row for row in scope.substances.filter(
+                role=role)}
+            for position, (substance, yield_percent) in enumerate(desired, 1):
+                row = current.pop(substance.pk, None)
+                if row is None:
+                    row = EntrySubstance(entry=scope, role=role,
+                                         substance=substance)
+                if not row.pk or (row.position, row.yield_percent) != (
+                        position, yield_percent):
+                    _save(row, request, {"position": position,
+                                         "yield_percent": yield_percent})
+            _remove(current.values(), request)
+        return dialogs.finish(request, target)
+
+    return _form(request, form, title, target, save, template=ROWS)
+
+
+@require_safe
+def sequence_page(request: HttpRequest, key: str) -> HttpResponse:
+    sequence = get_object_or_404(Sequence.objects.select_related("target")
+        .prefetch_related(Prefetch("steps", queryset=Step.objects
+            .select_related("entry__procedure").prefetch_related(
+                "entry__procedure__revisions", Prefetch(
+                    "entry__substances", queryset=(
+                        EntrySubstance.objects.select_related("substance")))))),
+        key=key)
+    return render(request, "collection/sequence.html", {
+        "sequence": sequence, "reason": sequence.unusable_reason,
+        "history": history_for(sequence),
+    })
+
+
+@write_view
+def sequence_edit(request: HttpRequest, key: str | None = None) -> HttpResponse:
+    sequence = _object(Sequence, key) if key else None
+    if sequence and sequence.withdrawn:
+        raise Http404
+    form = SequenceForm(request.POST if request.method == "POST" else None,
+                        sequence=sequence, auto_id=dialogs.dialog_auto_id(request))
+    title = _("Edit details") if sequence else _("New sequence")
+    target = sequence.get_absolute_url() if sequence else (
+        reverse("collection:catalogue"))
+
+    def save(data: dict[str, Any]) -> HttpResponse:
+        if sequence:
+            _save(sequence, request, data)
+            return dialogs.finish(request, target)
+        created = Sequence(key=_next_key(Sequence, "SEQ-"), **data)
+        _save(created, request)
+        return _go(request, created.get_absolute_url())
+
+    return _form(request, form, title, target, save)
+
+
+@write_view
+def sequence_steps(request: HttpRequest, key: str) -> HttpResponse:
+    sequence = _object(Sequence, key)
+    if sequence.withdrawn:
+        raise Http404
+    form = StepsForm(request.POST if request.method == "POST" else None,
+                     sequence=sequence, auto_id=dialogs.dialog_auto_id(request))
+    target = sequence.get_absolute_url()
+
+    def save(data: dict[str, Any]) -> HttpResponse:
+        _remove(sequence.steps.all(), request)
+        for position, entry in enumerate(data["entries"], 1):
+            _save(Step(sequence=sequence, entry=entry, position=position), request)
+        return dialogs.finish(request, target)
+
+    return _form(request, form, _("Edit steps"), target, save, template=ROWS)
+
+
+@write_view
+def withdraw(request: HttpRequest, key: str, kind: str,
+             entry_id: int | None = None) -> HttpResponse:
+    parent = _object(Sequence if kind == "sequence" else Procedure, key)
+    if parent.withdrawn:
+        raise Http404
+    record = (get_object_or_404(parent.entries, pk=entry_id, withdrawn=False)
+              if entry_id is not None else parent)
+    title = _("Withdraw entry") if entry_id is not None else pgettext("collection", "Withdraw")
+    selected = dialogs.safe_next(request)
+    target = parent.get_absolute_url()
+    if entry_id is not None and selected == _draft_url(parent):
+        target = selected
+    form = forms.Form(request.POST if request.method == "POST" else None)
+
+    def save(data: dict[str, Any]) -> HttpResponse:
+        _save(record, request, {"withdrawn": True})
+        if entry_id is None and dialogs.for_dialog(request):
+            current = request.htmx.current_url_abs_path
+            if current and current != target:
+                return _go(request, target)
+        return dialogs.finish(request, target)
+
+    return _form(request, form, title, target, save,
+                 template="collection/withdraw_form.html",
+                 context_line=str(record))
+
+
+@write_view
+@require_POST
+def restore(request: HttpRequest, key: str, kind: str) -> HttpResponse:
+    record = _object(Sequence if kind == "sequence" else Procedure, key)
+    if isinstance(record, Procedure) and record.journal_entry_id and (
+            Procedure.objects.filter(
+                withdrawn=False, journal_entry_id=record.journal_entry_id)
+            .exclude(pk=record.pk).exists()):
+        messages.error(request, _("Another procedure names this lab notebook entry."))
+    elif record.withdrawn:
+        _save(record, request, {"withdrawn": False})
+    return redirect(record)

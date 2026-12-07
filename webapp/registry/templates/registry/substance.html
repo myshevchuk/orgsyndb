@@ -66,7 +66,7 @@
 <td><strong>{{ made.procedure.key }}</strong> {{ made.procedure.shown_title }}</td>
 <td class="{% if made.entry %}nowrap{% else %}muted{% endif %}"{% if made.entry %} data-sort="{{ made.entry }}"{% endif %}>{% if made.entry %}{% blocktranslate with entry=made.entry %}entry {{ entry }}{% endblocktranslate %}{% else %}–{% endif %}</td>
 <td class="num{% if made.yield_percent is None %} muted{% endif %}"{% if made.yield_percent is not None %} data-sort="{{ made.yield_percent|base_sort }}"{% endif %}>{% if made.yield_percent is not None %}{{ made.yield_percent|decimal }} %{% else %}–{% endif %}</td>
-<td{% if not made.procedure.status %} class="muted"{% endif %}>{% if made.procedure.status %}<span class="badge badge--{{ made.procedure.status }}">{{ made.procedure.get_status_display }}</span>{% else %}–{% endif %}</td>
+<td>{% include "collection/state.html" with procedure=made.procedure %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
@@ -79,7 +79,7 @@
 <tbody>
 {% for procedure in used_in %}<tr>
 <td><strong>{{ procedure.key }}</strong> {{ procedure.shown_title }}</td>
-<td{% if not procedure.status %} class="muted"{% endif %}>{% if procedure.status %}<span class="badge badge--{{ procedure.status }}">{{ procedure.get_status_display }}</span>{% else %}–{% endif %}</td>
+<td>{% include "collection/state.html" with procedure=procedure %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
@@ -91,7 +91,7 @@
 <thead><tr><th scope="col">{% translate "Sequence" %}</th></tr></thead>
 <tbody>
 {% for sequence in sequences %}<tr>
-<td><strong>{{ sequence.key }}</strong> {{ sequence.shown_title }}</td>
+<td><strong>{{ sequence.key }}</strong> {{ sequence.title }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

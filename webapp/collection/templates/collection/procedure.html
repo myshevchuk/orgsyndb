@@ -1,0 +1,97 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n inventory lab %}
+{% block title %}{{ procedure.key }} {{ revision.title }}{% endblock %}
+{% block main %}
+<div id="procedure-content" data-refresh>
+{% url 'collection:catalogue' as back %}{% translate "Procedures" as back_label %}
+<c-record-band :back_url="back" :back_text="back_label">
+<c-slot name="title_slot">{{ procedure.key }} {{ revision.title }}</c-slot>
+<c-slot name="badges">{% include "collection/state.html" %}</c-slot>
+<p>{% blocktranslate with number=revision.number %}Revision {{ number }}{% endblocktranslate %}{% if revision.checked %} · {% include "collection/procedure.html#checked" %}{% endif %}</p>
+{% if mode == "shown" and revision.checked and draft %}<p><a href="{% url 'collection:draft' procedure.key %}">{% blocktranslate with number=draft.number %}Draft (revision {{ number }}){% endblocktranslate %}</a></p>{% endif %}
+<div class="actions">
+{% if can_restore %}
+<form method="post" action="{% url 'collection:procedure_restore' procedure.key %}">{% csrf_token %}
+<button class="lab-button" type="submit">{% translate "Restore" %}</button></form>
+{% elif active %}
+{% if edit_draft %}{% if is_author %}
+<p>{% translate "Only someone who is not an author can check." %}</p>
+{% else %}<form method="post" action="{% url 'collection:check' procedure.key revision.number %}">{% csrf_token %}
+<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="next" value="{{ request.path }}">
+<button class="lab-button lab-button--primary" type="submit">{% translate "Check" %}</button></form>
+{% endif %}{% endif %}
+{% if mode == "shown" and not draft %}
+<form method="post" action="{% url 'collection:draft_new' procedure.key %}">{% csrf_token %}
+<button class="lab-button lab-button--primary" type="submit">{% translate "Start a new draft" %}</button></form>
+{% endif %}
+<a class="lab-button" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
+{% endif %}
+</div>
+</c-record-band>
+
+<div class="record-body">
+<div class="record-grid">
+<div class="record-main">
+{% include "collection/reagents.html" %}
+{% translate "Scope" as scope %}
+<c-widget :title="scope">
+{% if can_add_entry %}<c-slot name="head_extra"><a class="lab-button" href="{% url 'collection:entry_new' procedure.key %}" data-dialog>{% translate "New entry" %}</a></c-slot>{% endif %}
+{% for entry, editable in entries %}
+<div>
+{% if procedure.general %}<h3>{% blocktranslate with position=entry.position %}Entry {{ position }}{% endblocktranslate %}</h3>{% endif %}
+<p>{{ entry.signature }}</p>
+{% include "collection/scope_substances.html" %}
+{% if active %}
+<p class="actions">
+{% if editable %}<a class="lab-button" href="{% url 'collection:entry_edit' procedure.key entry.pk %}" data-dialog>{% translate "Edit entry" %}</a>{% endif %}
+<a class="lab-button" href="{% url 'collection:entry_withdraw' procedure.key entry.pk %}" data-dialog>{% translate "Withdraw entry" %}</a>
+</p>
+{% endif %}
+</div>
+{% empty %}<p class="muted">–</p>{% endfor %}
+</c-widget>
+
+{% for slug, heading, html in sections %}
+<section class="widget">
+<div>
+<h2 class="widget__head">{{ heading }}</h2>
+<div class="widget__body">{% if html %}{{ html }}{% else %}<p class="muted">–</p>{% endif %}</div>
+</div>
+{% if edit_draft %}<p class="widget__foot"><a class="lab-button" href="{% url 'collection:section' procedure.key revision.number slug %}" data-dialog>{% translate "Edit section" %}</a></p>{% endif %}
+</section>
+{% endfor %}
+{% translate "Revisions" as revisions %}
+<c-widget :title="revisions">
+<ul>{% for revision in procedure.revisions.all %}
+<li><a href="{{ revision.get_absolute_url }}">{% blocktranslate with number=revision.number %}Revision {{ number }}{% endblocktranslate %}</a>
+ · {% if revision.checked %}{% translate "checked" %} · {% include "collection/procedure.html#checked" %}{% else %}{% translate "draft" %}{% endif %}</li>
+{% endfor %}</ul>
+</c-widget>
+{% include "inventory/history.html" %}
+</div>
+<aside class="record-aside">
+{% translate "Details" context "procedure" as details %}
+<c-widget :title="details" flush>
+{% if active %}<c-slot name="head_extra">
+{% if edit_draft %}
+<a class="lab-button" href="{% url 'collection:details' procedure.key revision.number %}" data-dialog>{% translate "Edit details" %}</a>
+<a class="lab-button" href="{% url 'collection:authors' procedure.key revision.number %}" data-dialog>{% translate "Edit authors" %}</a>
+{% endif %}
+<a class="lab-button" href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Edit classification" %}</a>
+</c-slot>{% endif %}
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Reaction type" %}</th><td>{{ procedure.reaction_type.shown_label }}</td></tr>
+<tr><th scope="row">{% translate "General procedure" %}</th><td>{{ procedure.general|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "Project" %}</th><td>{{ procedure.project.shown_label|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Lab notebook entry" %}</th><td>{{ procedure.journal_entry|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Scale" %}</th><td>{{ revision.scale|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Working time" %}</th><td>{% if revision.working_time is not None %}{{ revision.working_time|decimal }} h{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Inert atmosphere" %}</th><td>{{ revision.inert_atmosphere|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "Authors" %}</th><td>{% for row in authors %}{{ row.user.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
+</tbody></table>
+</c-widget>
+</aside>
+</div>
+</div>
+</div>
+{% endblock %}
+{% partialdef checked %}{% blocktranslate with name=revision.checked_by.display_name day=revision.checked_at|date %}checked by {{ name }} on {{ day }}{% endblocktranslate %}{% endpartialdef %}

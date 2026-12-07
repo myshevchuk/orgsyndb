@@ -13,14 +13,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from functools import cached_property
-from itertools import pairwise
 from typing import Any, NamedTuple
 from urllib.parse import urlencode
 
 from django.utils.translation import gettext as _
 
-from collection.models import EntrySubstance, Sequence
-from collection.models import Step as SequenceStep
+from collection.models import Sequence, intermediates, usable_sequences
 from inventory.figures import (Consumption, ConsumptionBatch, bulk, convert,
                                molar_mass, vessels_by_substance)
 from inventory.models import BASE_UNIT, Article, Item, Level, Unit, Vessel
@@ -321,33 +319,12 @@ class Plan:
 
     @cached_property
     def sequences(self) -> dict[int, list[tuple[Sequence, list[Any]]]]:
-        """The sequences of the collection that are not withdrawn, by the
-        ID of their target, each in order of ID with the intermediate of
-        each of its steps but the last, in order: the first of the
-        step's products, read from the entry it names, that the next
-        step's entry takes, or None when none does."""
-        sequences = list(Sequence.objects.filter(withdrawn=False)
-                         .select_related("target").order_by("key"))
-        entries: dict[int, list[int]] = {}
-        for sequence_id, entry_id in SequenceStep.objects.filter(
-                sequence__in=sequences).order_by("position").values_list(
-                    "sequence_id", "entry_id"):
-            entries.setdefault(sequence_id, []).append(entry_id)
-        roles: dict[tuple[int, str], list[Any]] = {}
-        for row in EntrySubstance.objects.filter(
-                entry__in={entry for found in entries.values()
-                           for entry in found}).select_related(
-                    "substance").order_by("position"):
-            roles.setdefault((row.entry_id, row.role), []).append(
-                row.substance)
+        """The usable sequences by target ID, with each step transition."""
         found: dict[int, list[tuple[Sequence, list[Any]]]] = {}
-        for sequence in sequences:
-            chain = entries.get(sequence.pk, [])
-            found.setdefault(sequence.target_id, []).append((sequence, [
-                next((product for product in roles.get((made, "product"), [])
-                      if product in roles.get((taken, "substrate"), [])),
-                     None)
-                for made, taken in pairwise(chain)]))
+        for sequence in usable_sequences():
+            entries = [step.entry for step in sequence.steps.all()]
+            found.setdefault(sequence.target_id, []).append(
+                (sequence, intermediates(entries)))
         return found
 
     def starts(self, found: ArticleForecast) -> list[Start]:

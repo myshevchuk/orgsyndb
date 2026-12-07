@@ -7,11 +7,11 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from accounts.forms import AssigneeField
-from collection.models import EntrySubstance, Role, Sequence
+from collection.models import (EntrySubstance, Role, Sequence,
+                               usable_sequences)
 from inventory.bookings import close_flasks
 from inventory.models import Source
 from registry.forms import SubstanceKeyField
@@ -45,16 +45,14 @@ def lab_made_substance_keys() -> set[str]:
 
 class SequenceField(forms.ModelChoiceField):
     """A choice of a sequence by its key, each shown as its ID and its
-    title in the active language, marked as a searchable choice."""
+    title, marked as a searchable choice."""
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
-        title = obj.title_de if get_language() == "de" and obj.title_de \
-            else obj.title
-        return f"{obj.key} – {title}"
+        return f"{obj.key} – {obj.title}"
 
 
 class TaskForm(forms.ModelForm):
@@ -62,8 +60,8 @@ class TaskForm(forms.ModelForm):
 
     The substance is named by its key. When lab-made substances exist,
     the picker starts with them and offers a toggle to show all choices.
-    The sequence is one of the collection's sequences that are not
-    withdrawn, or the one the task already has. ``start_step`` is the
+    The sequence is one of the collection's usable sequences or the one
+    the task already has. ``start_step`` is the
     sequence's step the task starts at, 1 when left empty, and is stored
     as 1 without a sequence.
     ``steps_total`` sets the number of plain steps of a task without a
@@ -120,8 +118,9 @@ class TaskForm(forms.ModelForm):
         lab_made = lab_made_substance_keys()
         if lab_made:
             self._set_up_substance_filter(lab_made)
+        usable = [sequence.pk for sequence in usable_sequences()]
         self.fields["sequence"].queryset = Sequence.objects.filter(
-            Q(withdrawn=False) | Q(pk=task.sequence_id)).order_by("key")
+            Q(pk__in=usable) | Q(pk=task.sequence_id)).order_by("key")
         if task.sequence_id is not None:
             self.initial["sequence"] = task.sequence.key
         if task.pk:

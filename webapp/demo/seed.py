@@ -223,7 +223,7 @@ class _Writer:
                 step._history_user = user
                 step.save(update_fields=["journal_entry"])
             case data.WriteProcedures():
-                fixtures.write_procedures(self.users)
+                fixtures.write_procedures(self.users, user)
             case data.SaveParameters(fields=fields):
                 self.save_parameters(user, fields)
             case data.OpenItem():

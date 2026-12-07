@@ -23,14 +23,8 @@ msgstr "Entwurf"
 msgid "checked"
 msgstr "Geprüft"
 
-msgid "retired"
-msgstr "Zurückgezogen"
-
 msgid "Title"
 msgstr "Titel"
-
-msgid "German title"
-msgstr "Titel deutsch"
 
 msgid "Reaction type"
 msgstr "Reaktionstyp"
@@ -52,12 +46,6 @@ msgstr "Position"
 
 msgid "Account"
 msgstr "Konto"
-
-msgid "procedure author"
-msgstr "Autor einer Vorschrift"
-
-msgid "procedure authors"
-msgstr "Autoren von Vorschriften"
 
 msgid "scope entry"
 msgstr "Eintrag des Anwendungsbereichs"
@@ -92,9 +80,6 @@ msgstr "Stufe"
 msgid "steps"
 msgstr "Stufen"
 
-msgid "General"
-msgstr "Allgemein"
-
 msgid "Lab notebook entry"
 msgstr "Eintrag im Laborjournal"
 
@@ -112,3 +97,256 @@ msgstr "SEQ- und vier Ziffern eingeben."
 
 msgid "Collection"
 msgstr "Sammlung"
+
+msgid "Procedures"
+msgstr "Vorschriften"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "General procedure"
+msgstr "Allgemeine Vorschrift"
+
+msgid "Summary"
+msgstr "Zusammenfassung"
+
+msgctxt "section"
+msgid "Procedure"
+msgstr "Durchführung"
+
+msgid "Workup and purification"
+msgstr "Aufarbeitung und Reinigung"
+
+msgid "Characterization"
+msgstr "Charakterisierung"
+
+msgid "Notes"
+msgstr "Anmerkungen"
+
+msgid "Hazards and waste disposal"
+msgstr "Gefahren und Entsorgung"
+
+msgid "References"
+msgstr "Literatur"
+
+msgid "Revision"
+msgstr "Revision"
+
+msgid "Revisions"
+msgstr "Revisionen"
+
+msgid "Scale"
+msgstr "Ansatzgröße"
+
+msgid "Working time"
+msgstr "Arbeitszeit"
+
+msgid "Working time (h)"
+msgstr "Arbeitszeit (h)"
+
+msgid "Inert atmosphere"
+msgstr "Schutzgas"
+
+msgid "Checked by"
+msgstr "Geprüft von"
+
+msgid "Checked at"
+msgstr "Geprüft am"
+
+msgid "Edited at"
+msgstr "Bearbeitet am"
+
+msgid "procedure revision"
+msgstr "Revision einer Vorschrift"
+
+msgid "procedure revisions"
+msgstr "Revisionen von Vorschriften"
+
+msgid "revision author"
+msgstr "Autor einer Revision"
+
+msgid "revision authors"
+msgstr "Autoren von Revisionen"
+
+msgid "reagent"
+msgstr "Reagenz"
+
+msgid "reagents"
+msgstr "Reagenzien"
+
+msgid "Reagent"
+msgstr "Reagenz"
+
+msgid "Reagents"
+msgstr "Reagenzien"
+
+msgid "Equiv."
+msgstr "Äquiv."
+
+msgid "Unit"
+msgstr "Einheit"
+
+msgid "Authors"
+msgstr "Autoren"
+
+msgid "A checked revision cannot be changed."
+msgstr "Eine geprüfte Revision kann nicht geändert werden."
+
+msgid "The draft must follow all checked revisions."
+msgstr "Der Entwurf muss auf alle geprüften Revisionen folgen."
+
+msgid "A specific procedure can have only one scope entry."
+msgstr "Eine spezifische Vorschrift kann nur einen Eintrag im Anwendungsbereich haben."
+
+msgid "The sequence has no steps."
+msgstr "Der Syntheseweg hat keine Schritte."
+
+msgid "A step uses a withdrawn procedure or scope entry."
+msgstr "Ein Schritt verwendet eine zurückgezogene Vorschrift oder einen zurückgezogenen Eintrag."
+
+msgid "The preceding step makes none of this step's substrates."
+msgstr "Der vorherige Schritt stellt keines der Edukte dieses Schritts her."
+
+msgid "The last step does not make the target."
+msgstr "Der letzte Schritt stellt das Ziel nicht her."
+
+msgid "Not usable"
+msgstr "Nicht verwendbar"
+
+msgid "Edit steps"
+msgstr "Schritte bearbeiten"
+
+msgid "New sequence"
+msgstr "Neuer Syntheseweg"
+
+msgid "New procedure"
+msgstr "Neue Vorschrift"
+
+msgid "Edit details"
+msgstr "Angaben bearbeiten"
+
+msgid "Edit section"
+msgstr "Abschnitt bearbeiten"
+
+msgid "Edit reagents"
+msgstr "Reagenzien bearbeiten"
+
+msgid "Edit authors"
+msgstr "Autoren bearbeiten"
+
+msgid "Edit classification"
+msgstr "Einordnung bearbeiten"
+
+msgid "Edit entry"
+msgstr "Eintrag bearbeiten"
+
+msgid "New entry"
+msgstr "Neuer Eintrag"
+
+msgid "Withdraw entry"
+msgstr "Eintrag zurückziehen"
+
+msgid "Withdraw this record?"
+msgstr "Diesen Datensatz zurückziehen?"
+
+msgctxt "collection"
+msgid "Withdraw"
+msgstr "Zurückziehen"
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+msgid "Check"
+msgstr "Prüfen"
+
+msgid "Start a new draft"
+msgstr "Neuen Entwurf beginnen"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgctxt "procedure"
+msgid "Details"
+msgstr "Angaben"
+
+msgid "Scope"
+msgstr "Anwendungsbereich"
+
+msgid "Scope entry"
+msgstr "Eintrag"
+
+msgid "Scope entry %(row)s"
+msgstr "Eintrag %(row)s"
+
+msgid "Substrates"
+msgstr "Edukte"
+
+msgid "Products"
+msgstr "Produkte"
+
+msgid "Add row"
+msgstr "Zeile hinzufügen"
+
+msgid "Remove row"
+msgstr "Zeile entfernen"
+
+msgid "Choose a unit."
+msgstr "Wählen Sie eine Einheit aus."
+
+msgid "Enter an amount."
+msgstr "Geben Sie eine Menge ein."
+
+msgid "The draft has been changed or checked meanwhile; please open it again."
+msgstr "Der Entwurf wurde inzwischen geändert oder geprüft; bitte neu öffnen."
+
+msgid "Only someone who is not an author can check."
+msgstr "Prüfen kann nur, wer nicht Autor ist."
+
+msgid "The procedure is withdrawn."
+msgstr "Die Vorschrift ist zurückgezogen."
+
+msgid "A task or sequence uses this entry; withdraw it and add a new one."
+msgstr "Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an."
+
+msgid "No more IDs are available."
+msgstr "Es sind keine weiteren IDs verfügbar."
+
+msgid "Too many rows."
+msgstr "Zu viele Zeilen."
+
+msgid "This signature is already used."
+msgstr "Diese Signatur wird bereits verwendet."
+
+msgid "A substance cannot be both a substrate and a product."
+msgstr "Eine Substanz kann nicht zugleich Edukt und Produkt sein."
+
+msgid "This substance is already a product."
+msgstr "Diese Substanz ist bereits als Produkt aufgeführt."
+
+msgid "Record not found for %(target)s."
+msgstr "Kein Datensatz für %(target)s gefunden."
+
+msgid "%(key)s revision %(number)s checked."
+msgstr "%(key)s Revision %(number)s geprüft."
+
+msgid "%(key)s already has a draft."
+msgstr "%(key)s hat schon einen Entwurf."
+
+msgid "Draft (revision %(number)s)"
+msgstr "Entwurf (Revision %(number)s)"
+
+msgid "checked by %(name)s on %(day)s"
+msgstr "geprüft von %(name)s am %(day)s"
+
+msgid "Step %(position)s · %(key)s"
+msgstr "Schritt %(position)s · %(key)s"
+
+msgid "%(subject)s removed"
+msgstr "%(subject)s entfernt"
+
+msgctxt "collection"
+msgid "Sequences"
+msgstr "Synthesewege"
+
+msgid "Entry %(position)s"
+msgstr "Eintrag %(position)s"
