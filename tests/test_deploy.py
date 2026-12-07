@@ -337,7 +337,9 @@ class DockerfileTests(unittest.TestCase):
                     if (d / "__init__.py").is_file() and d.name != "tests"}
         self.assertEqual(admitted,
                          packages | {"pyproject.toml", "uv.lock", "manage.py"})
+        last_admitted = max(i for i, line in enumerate(lines)
+                            if line.startswith("!"))
         for cache in ("**/__pycache__/", "**/.pytest_cache/",
                       "**/.ruff_cache/"):
             with self.subTest(cache=cache):
-                self.assertIn(cache, lines)
+                self.assertIn(cache, lines[last_admitted:])
