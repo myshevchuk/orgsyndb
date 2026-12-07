@@ -508,13 +508,18 @@ class StoppingTests(BackupCase):
             except (ProcessLookupError, PermissionError):
                 pass
 
+    @staticmethod
+    def _reset_signals() -> None:
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_DFL)
+
     def launch(self, *args: str) -> subprocess.Popen:
         out = open(self.tmp / "out.log", "w")
         self.addCleanup(out.close)
         process = subprocess.Popen(
             ["sh", str(BACKUP), *args], env=self.env,
             stdin=subprocess.DEVNULL, stdout=out, stderr=out,
-            start_new_session=True)
+            start_new_session=True, preexec_fn=self._reset_signals)
         self.addCleanup(self.stop, process)
         return process
 
@@ -545,14 +550,18 @@ class StoppingTests(BackupCase):
         time.sleep(0.2)
         self.assertFalse(running(dump), "the fake pg_dump still runs")
 
-    def test_sigterm_stops_once_and_run(self) -> None:
-        for subcommand in ("once", "run"):
-            with self.subTest(subcommand=subcommand):
-                self.pidfile.unlink(missing_ok=True)
-                process = self.launch(subcommand)
-                dump = self.sleeping_dump(process)
-                process.send_signal(signal.SIGTERM)
-                self.assert_stopped(process, dump)
+    def test_signals_stop_once_and_run(self) -> None:
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            for subcommand in ("once", "run"):
+                with self.subTest(signal=sig.name, subcommand=subcommand):
+                    self.pidfile.unlink(missing_ok=True)
+                    process = self.launch(subcommand)
+                    try:
+                        dump = self.sleeping_dump(process)
+                        process.send_signal(sig)
+                        self.assert_stopped(process, dump)
+                    finally:
+                        self.stop(process)
 
 
 class RestoreTests(BackupCase):
@@ -604,8 +613,13 @@ class RestoreTests(BackupCase):
         return None
 
     def test_a_restore(self) -> None:
-        self.make_lab_set()
-        done = self.run_script("restore", self.SET)
+        self.fill_settings()
+        backup = self.once()
+        self.assertEqual(backup.returncode, 0, self.output(backup))
+        created = self.the_set()
+        dump_path = str(created / "lab.dump")
+        self.log.unlink()
+        done = self.run_script("restore", created.name)
         self.assertEqual(done.returncode, 0, self.output(done))
         steps = [("drop", "labdb", ""), ("create", "labdb", "labuser"),
                  ("restore", "labdb", "")]
@@ -613,6 +627,8 @@ class RestoreTests(BackupCase):
         for step, place in zip(steps, found):
             self.assertIsNotNone(place, f"{step} not found in {self.calls()}")
         self.assertEqual(found, sorted(found), f"out of order: {steps}")
+        (restore_call,) = self.calls("pg_restore")
+        self.assertIn(dump_path, restore_call["args"])
         self.assertEqual([c for c in self.calls() if c["db"] == "forge"], [])
         text = self.output(done)
         self.assertRegex(text, r"(?i)start")

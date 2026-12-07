@@ -6,6 +6,7 @@ Web server and Compose file, Application image).
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -67,28 +68,97 @@ def comment_above(path: Path, key: str) -> str:
     return "\n".join(comment)
 
 
+def parse_caddyfile(text: str) -> list[tuple[list[str], list | None]]:
+    """Parse a Caddyfile into a tree of ``(tokens, children)`` nodes,
+    where ``children`` is None for a directive line and a list for a
+    braced block."""
+    stack: list[list[tuple[list[str], list | None]]] = [[]]
+    for raw in text.splitlines():
+        line = re.sub(r"(?:^|\s)#.*$", "", raw).strip()
+        if not line:
+            continue
+        if line == "}":
+            assert len(stack) > 1, "unmatched closing brace in Caddyfile"
+            stack.pop()
+            continue
+        if line.endswith("{"):
+            head = shlex.split(line[:-1].strip())
+            children: list[tuple[list[str], list | None]] = []
+            stack[-1].append((head, children))
+            stack.append(children)
+            continue
+        stack[-1].append((shlex.split(line), None))
+    assert len(stack) == 1, "unclosed brace in Caddyfile"
+    return stack[0]
+
+
+def caddy_block(nodes: list[tuple[list[str], list | None]],
+                *head: str) -> list[tuple[list[str], list | None]]:
+    """Return the body of the unique Caddyfile block matching HEAD."""
+    found = [children for tokens, children in nodes
+             if children is not None and tokens == list(head)]
+    assert len(found) == 1, f"expected one {head} block, got {found}"
+    return found[0]
+
+
 class CaddyfileTests(unittest.TestCase):
     """Scenario: Caddyfile."""
 
     def test_caddyfile_routes_only_the_lab_and_redirects_root(self) -> None:
         text = CADDYFILE.read_text(encoding="utf-8")
-        self.assertRegex(
-            text, r"\blog\s*\{[^}]*output\s+\{\$ORGSYNDB_ACCESS_LOG:discard\}")
-        self.assertGreater(text.index("output {$ORGSYNDB_ACCESS_LOG"),
-                           text.index("{$ORGSYNDB_ADDRESS"))
-        self.assertRegex(
-            text, r'header\s+(@\S+\s+)?Cache-Control\s+"no-cache"')
-        self.assertIn("/lab/*", text)
-        self.assertIn("reverse_proxy", text)
-        self.assertIn("ORGSYNDB_APP_UPSTREAM", text)
-        self.assertIn("app:8000", text)
-        self.assertRegex(text, r"admin\s+off")
+        nodes = parse_caddyfile(text)
+        global_block = caddy_block(nodes)
+        self.assertIn((["admin", "off"], None), global_block)
+
+        site = caddy_block(nodes, "{$ORGSYNDB_ADDRESS::8080}")
+        log_block = caddy_block(site, "log")
+        self.assertIn((["output", "{$ORGSYNDB_ACCESS_LOG:discard}"], None),
+                      log_block)
+
+        matchers = {
+            tokens[0]: tokens[2:]
+            for tokens, children in site
+            if children is None and len(tokens) >= 2
+            and tokens[0].startswith("@") and tokens[1] == "path"
+        }
+        redirs = [tokens for tokens, children in site
+                  if children is None and tokens[:1] == ["redir"]]
+        self.assertEqual(len(redirs), 1, redirs)
+        self.assertEqual(redirs[0][2:], ["/lab/"], redirs)
+        self.assertIn(redirs[0][1], matchers)
+        self.assertEqual(set(matchers[redirs[0][1]]), {"/", "/lab"})
+
+        lab_handle = caddy_block(site, "handle", "/lab/*")
+        self.assertIn(
+            (["reverse_proxy", "{$ORGSYNDB_APP_UPSTREAM:app:8000}"], None),
+            lab_handle)
+        top_directives = [tokens[0] for tokens, children in site
+                          if children is None]
+        self.assertNotIn("reverse_proxy", top_directives)
+
+        fallback_handle = caddy_block(site, "handle")
+        self.assertIn((["respond", "404"], None), fallback_handle)
+
         self.assertNotRegex(text, r"handle_path\s+/lab")
         self.assertNotIn("strip_prefix", text)
-        self.assertRegex(text, r"redir\s+.*\/lab\/")
         for removed in ("file_server", "/git", "/pdf"):
             with self.subTest(removed=removed):
                 self.assertNotIn(removed, text)
+
+    def test_cache_control_defers_unless_already_set(self) -> None:
+        """Requirement: Web server and Compose file (`?Cache-Control`
+        with `defer` so application headers survive)."""
+        site = caddy_block(
+            parse_caddyfile(CADDYFILE.read_text(encoding="utf-8")),
+            "{$ORGSYNDB_ADDRESS::8080}")
+        header_blocks = [
+            (tokens, children) for tokens, children in site
+            if children is not None and tokens[:1] == ["header"]
+        ]
+        self.assertEqual(len(header_blocks), 1, header_blocks)
+        head, body = header_blocks[0]
+        self.assertEqual(head, ["header", "?Cache-Control", "no-cache"])
+        self.assertIn((["defer"], None), body)
 
     def test_caddyfile_adapts(self) -> None:
         if shutil.which("caddy") is None:

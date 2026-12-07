@@ -91,6 +91,12 @@ class DetailsOfATaskTests(TaskDetailsCase):
         self.assertEqual(self.steps(found), [
             ["1", "OSDB-0004", "03.11.2026"],
             ["2", "OSDB-0009 Eintrag 1", ""]])
+        steps_table = next(
+            grid for grid in found.find_all("table")
+            if headers_of(grid) == ["Stufe", "Vorschrift", "Erledigt"])
+        self.assertEqual(steps_table.find_all("a"), [])
+        for anchor in found.find_all("a"):
+            self.assertNotRegex(anchor.text(), r"\b(?:OSDB|SEQ)-\d{4}\b")
         links = texts_of_links(found)
         self.assertNotIn("OSDB-0004", links)
         self.assertNotIn("OSDB-0009", links)

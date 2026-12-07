@@ -57,6 +57,14 @@ class ComposeTextTests(unittest.TestCase):
         declared = re.findall(r"(?m)^  ([A-Za-z0-9_-]+):", vols.group(1))
         self.assertEqual(sorted(declared), ["caddy", "db"])
 
+    def script_dir(self, name: str) -> str:
+        """The mounted directory holding ``orgsyndb-backup`` for the
+        service ``name``."""
+        entry = command_words(name, "entrypoint")
+        scripts = [w for w in entry if w.endswith("/orgsyndb-backup")]
+        self.assertEqual(len(scripts), 1, entry)
+        return str(Path(scripts[0]).parent)
+
     def test_backup_mounts_script_directory_and_settings(self) -> None:
         """Requirement: Web server and Compose file (`backup` script,
         `deploy/backups/` at `/backups` and `orgsyndb.env` read-only at
@@ -64,10 +72,8 @@ class ComposeTextTests(unittest.TestCase):
         found = mounts("backup")
         self.assertEqual(found.get(SETTINGS), ("./orgsyndb.env", "ro"), found)
         self.assertEqual(found.get("/backups"), ("./backups", "rw"), found)
-        scripts = [m for m in found.values()
-                   if "orgsyndb-backup" in m[0] or m[0] == "./backup"]
-        self.assertEqual(len(scripts), 1, found)
-        self.assertEqual(scripts[0][1], "ro")
+        self.assertEqual(
+            found.get(self.script_dir("backup")), ("./backup", "ro"), found)
 
     def test_restore_is_in_profile_restore_waiting_for_db(self) -> None:
         """Requirement: Web server and Compose file (`restore` only in
@@ -79,9 +85,7 @@ class ComposeTextTests(unittest.TestCase):
         self.assertIsNotNone(profiles, "restore has no profiles")
         self.assertIn("restore", profiles.group(1))
         self.assertRegex(block, r"(?m)^    image: postgres:\S+$")
-        entry = command_words("restore", "entrypoint")
-        self.assertTrue(any(w.endswith("orgsyndb-backup") for w in entry),
-                        entry)
+        script_dir = self.script_dir("restore")
         self.assertEqual(command_words("restore", "command")[-1:],
                          ["restore"])
         self.assertRegex(block, r"(?m)^    env_file: orgsyndb\.env$")
@@ -89,6 +93,7 @@ class ComposeTextTests(unittest.TestCase):
             block, r"(?s)depends_on:.*db:\s*\n\s*condition: service_healthy")
         found = mounts("restore")
         self.assertEqual(found.get("/backups"), ("./backups", "ro"), found)
+        self.assertEqual(found.get(script_dir), ("./backup", "ro"), found)
 
 
 class ComposeConfigTests(unittest.TestCase):
@@ -137,6 +142,10 @@ class ComposeConfigTests(unittest.TestCase):
         backup_vols = self.volumes(config, "backup")
         self.assertEqual(backup_vols["/backups"]["type"], "bind")
         self.assertFalse(backup_vols["/backups"].get("read_only"))
+        backup_script_dir = str(Path(backup["entrypoint"][1]).parent)
+        self.assertTrue(
+            backup_vols[backup_script_dir]["source"].endswith("/backup"))
+        self.assertTrue(backup_vols[backup_script_dir]["read_only"])
         settings = backup_vols[SETTINGS]
         self.assertTrue(settings["source"].endswith("/orgsyndb.env"))
         self.assertTrue(settings["read_only"])
@@ -149,3 +158,7 @@ class ComposeConfigTests(unittest.TestCase):
                          "service_healthy")
         restore_vols = self.volumes(config, "restore")
         self.assertTrue(restore_vols["/backups"]["read_only"])
+        restore_script_dir = str(Path(restore["entrypoint"][1]).parent)
+        self.assertTrue(
+            restore_vols[restore_script_dir]["source"].endswith("/backup"))
+        self.assertTrue(restore_vols[restore_script_dir]["read_only"])

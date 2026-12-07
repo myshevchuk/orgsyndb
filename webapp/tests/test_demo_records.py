@@ -2,14 +2,19 @@
 Demo inventory, Demo tasks and parameters, Recorded past, Language of
 the demo texts)."""
 
+import json
 import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 import pytest
+from django.conf import settings
+from django.db import transaction
 from django.test import TestCase, override_settings
 
-from . import BERLIN, DEMO_NOTEBOOKS, frozen, make_category, page, table
+from . import (BERLIN, DEMO_NOTEBOOKS, DEMO_REGISTRY, frozen, make_category,
+               page, table)
 from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
                            NUMBERLESS, TASKS, SeededCase, demo_procedures,
@@ -168,16 +173,32 @@ class RegistryTests(SeededCase):
 
     def test_the_registry_holds_the_demo_vocabularies(self) -> None:
         from vocabulary.models import (ChemicalClass, Group, Project,
-                                       ReactionType)
+                                       ReactionType, is_tree)
         expected = demo_registry()["vocabularies"]
         for slug, model in (("chemical-classes", ChemicalClass),
                             ("inventory-groups", Group),
                             ("projects", Project),
                             ("reaction-types", ReactionType)):
             with self.subTest(vocabulary=slug):
-                self.assertEqual(
-                    sorted(model.objects.values_list("key", flat=True)),
-                    sorted(t["key"] for t in expected[slug]))
+                actual = {
+                    row.key: (
+                        row.label,
+                        row.label_de,
+                        (row.parent.key if row.parent_id else None)
+                        if is_tree(model) else None,
+                    )
+                    for row in model.objects.select_related(
+                        *(("parent",) if is_tree(model) else ()))
+                }
+                wanted = {
+                    term["key"]: (
+                        term["label"],
+                        term["label_de"] or "",
+                        term.get("parent"),
+                    )
+                    for term in expected[slug]
+                }
+                self.assertEqual(actual, wanted)
 
     def test_the_registry_file_lists_the_demo_accounts(self) -> None:
         """Requirement: Demo accounts (the registry file lists the five
@@ -197,12 +218,37 @@ class RegistryTests(SeededCase):
 
     def test_the_registry_holds_the_substances_of_the_collection(
             self) -> None:
+        from inventory.models import Article
         from registry.models import Substance
+        expected = json.loads(
+            DEMO_REGISTRY.read_text(encoding="utf-8"),
+            parse_float=Decimal)["substances"]
         keys = set(Substance.objects.values_list("key", flat=True))
         self.assertLessEqual({"cinnamic-acid", "new-compound-7",
                               NUMBERLESS[1]}, keys)
-        self.assertEqual(
-            keys, {entry["key"] for entry in demo_registry()["substances"]})
+        self.assertEqual(keys, {entry["key"] for entry in expected})
+        articles = dict(Article.objects.exclude(
+            article_number__isnull=True).values_list(
+                "substance__key", "article_number"))
+        for entry in expected:
+            with self.subTest(substance=entry["key"]):
+                row = Substance.objects.select_related("group").get(
+                    key=entry["key"])
+                self.assertEqual(row.group.key, entry["group"])
+                self.assertEqual(
+                    sorted(row.chemical_classes.values_list("key", flat=True)),
+                    sorted(entry["chemical_classes"]))
+                self.assertEqual(row.mw, entry["mw"])
+                self.assertEqual(row.mw_override, entry["mw_override"])
+                for field in ("name", "name_de", "short_name", "formula",
+                              "smiles", "molfile", "cas", "note"):
+                    self.assertEqual(getattr(row, field), entry[field] or "")
+                if entry["molfile"]:
+                    self.assertIn("<svg", row.structure_svg)
+                else:
+                    self.assertEqual(row.structure_svg, "")
+                self.assertEqual(
+                    articles.get(entry["key"]), entry["article_number"])
 
     def test_the_registry_is_klehmanns_first_change_on_the_opening_day(
             self) -> None:
@@ -1629,6 +1675,47 @@ class LanguageTests(TestCase):
                                  expected)
                 self.assertEqual(snapshot(), german)
 
+    def test_same_records_from_fresh_seeds_and_notes_follow_language(
+            self) -> None:
+        """Scenarios: Same records whatever the language; Language of the
+        demo texts (persisted free texts and notes)."""
+        self.assertEqual(settings.ORGSYNDB_LANGUAGE, "de")
+        with transaction.atomic():
+            with frozen(noon(DAY)):
+                run()
+            default_snap = snapshot()
+            default_notes = persisted_notes()
+            transaction.set_rollback(True)
+
+        with transaction.atomic():
+            with override_settings(ORGSYNDB_LANGUAGE="en"), \
+                    frozen(noon(DAY)):
+                run()
+            english_snap = snapshot()
+            english_notes = persisted_notes()
+            transaction.set_rollback(True)
+
+        self.assertEqual(english_snap, default_snap)
+        self.assertEqual(default_notes["correction"],
+                         ["Inventur: ein Gebinde fehlt."])
+        self.assertEqual(english_notes["correction"],
+                         ["Stocktaking: one container missing."])
+        self.assertEqual(default_notes["reversal"],
+                         ["Falscher Empfänger, Gebinde zurückgenommen."])
+        self.assertEqual(english_notes["reversal"],
+                         ["Wrong recipient; container taken back."])
+        self.assertEqual(default_notes["vessel_correction"], ["Nachgewogen."])
+        self.assertEqual(english_notes["vessel_correction"],
+                         ["Weighed again."])
+        self.assertTrue(
+            any(n.startswith("Doppelt erfasst")
+                for n in default_notes["note_reversal"]))
+        self.assertTrue(
+            any(n.startswith("Entered twice")
+                for n in english_notes["note_reversal"]))
+        self.assertTrue(default_notes["tasks"])
+        self.assertNotEqual(english_notes["tasks"], default_notes["tasks"])
+
     def test_the_substances_have_names_in_both_languages(self) -> None:
         from registry.models import Substance
         seed_once(DAY)
@@ -1661,6 +1748,25 @@ class LanguageTests(TestCase):
         en_categories = list(ArticleCategory.objects.order_by("key")
                              .values_list("key", "label", "label_de"))
         self.assertEqual(en_categories, de_categories)
+
+
+def persisted_notes() -> dict[str, list]:
+    """The persisted free-text notes written by the demo seed."""
+    from inventory.models import DeliveryNote, Movement, VesselMovement
+    from tasks.models import Task
+    return {
+        "correction": list(Movement.objects.filter(
+            kind=Movement.Kind.CORRECTION).values_list("note", flat=True)),
+        "reversal": list(Movement.objects.filter(
+            kind=Movement.Kind.REVERSAL).values_list("note", flat=True)),
+        "vessel_correction": list(VesselMovement.objects.filter(
+            kind=VesselMovement.Kind.CORRECTION).values_list(
+                "note", flat=True)),
+        "note_reversal": list(DeliveryNote.objects.exclude(
+            reversal_note="").values_list("reversal_note", flat=True)),
+        "tasks": list(Task.objects.exclude(note="").order_by("number")
+                      .values_list("number", "note")),
+    }
 
 
 def snapshot() -> dict:

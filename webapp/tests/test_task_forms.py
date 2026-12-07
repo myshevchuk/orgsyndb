@@ -541,9 +541,12 @@ class SequenceFieldTests(FormCase):
         self.refused(self.create(sequence="SEQ-0001"), "sequence")
         self.assertEqual(Task.objects.count(), 0)
         task = make_task(self.kl, steps=2)
+        before = task_steps(task)
+        self.assertEqual(len(before), 2)
         self.refused(self.change(task, sequence="SEQ-0001"), "sequence")
         task.refresh_from_db()
         self.assertIsNone(task.sequence)
+        self.assertEqual(task_steps(task), before)
 
     def test_a_withdrawn_sequence_is_kept_by_a_save(self) -> None:
         """Scenario: Sequence gone from the collection (through the
@@ -556,7 +559,9 @@ class SequenceFieldTests(FormCase):
         task = self.only_task()
         self.assertTrue(task.report)
         self.assertEqual(task.sequence.key, "SEQ-0001")
-        self.assertEqual(task.steps.count(), 2)
+        self.assertEqual(task_steps(task), [
+            (("OSDB-0001", 1), None),
+            (("OSDB-0002", 1), None)])
 
     def test_a_sequence_with_work_done(self) -> None:
         """Scenario: A sequence with work done."""

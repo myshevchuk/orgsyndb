@@ -202,6 +202,22 @@ class SignInTests(TestCase):
         self.assertTrue(self.signed_in())
         self.assertEqual(self.client.get("/lab/tasks/new/").status_code, 200)
 
+    def test_cookie_path(self) -> None:
+        """Scenario: Cookie path."""
+        form = self.client.get(LOGIN)
+        self.assertEqual(form.status_code, 200)
+        token = field_value(page(form), "csrfmiddlewaretoken")
+        done = self.client.post(
+            LOGIN,
+            {"username": "kl", "password": PASSWORD,
+             "csrfmiddlewaretoken": token})
+        self.assertEqual(done.status_code, 302)
+        self.assertTrue(self.signed_in())
+        self.assertIn("sessionid", self.client.cookies)
+        self.assertIn("csrftoken", self.client.cookies)
+        self.assertEqual(self.client.cookies["sessionid"]["path"], "/lab/")
+        self.assertEqual(self.client.cookies["csrftoken"]["path"], "/lab/")
+
     def test_sign_in_follows_next(self) -> None:
         done = self.client.post(LOGIN, {"username": "kl",
                                         "password": PASSWORD,

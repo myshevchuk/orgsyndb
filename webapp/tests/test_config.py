@@ -161,6 +161,16 @@ class LanguageTests(SimpleTestCase):
     def test_the_project_reads_the_setting(self) -> None:
         self.assertEqual(settings.ORGSYNDB_LANGUAGE, "de")
 
+    def test_empty_or_whitespace_language_defaults_to_german(self) -> None:
+        """Requirement: Settings from the environment (`ORGSYNDB_LANGUAGE`
+        defaults to `de` when empty or whitespace)."""
+        for value in ("", "   "):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    settings_from({**BASE, "ORGSYNDB_LANGUAGE": value}
+                                  )["ORGSYNDB_LANGUAGE"],
+                    "de")
+
 
 class ApplicationProjectTests(SimpleTestCase):
 

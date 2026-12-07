@@ -9,7 +9,8 @@ from django.test import TestCase, override_settings
 from . import (BERLIN, frozen, make_category, make_group, make_substance,
                make_task, make_user)
 from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
-                                 make_procedure)
+                                 author_rows, dump, make_author, make_entry,
+                                 make_procedure, make_sequence, make_step)
 from .demo_support import (ACCOUNTS, DAY, demo_procedures, lab_records, noon,
                            opening, run, seed_once, task_counter)
 from .registry_support import demo_registry
@@ -17,9 +18,9 @@ from .registry_support import demo_registry
 # Every test runs the command and writes the data set: on demand only.
 pytestmark = pytest.mark.demo_data
 
-# An ID the demo collection does not use, for the stray procedures added
-# in tests.
+# IDs the demo collection does not use, for stray records added in tests.
 STRAY = "OSDB-0099"
+STRAY_SEQUENCE = "SEQ-0099"
 
 EMPTY = {"accounts": 0, "substances": 0, "terms": 0, "articles": 0,
          "tasks": 0, "items": 0, "stocks": 0, "movements": 0, "notes": 0,
@@ -355,14 +356,28 @@ class FailureTests(TestCase):
 
     def test_failure_under_replace(self) -> None:
         """Scenario: Failure changes nothing (replace)."""
+        from collection.models import Procedure, Sequence
         from tasks.models import Task
         seed_once(DAY)
+        stray_proc = make_procedure(STRAY)
+        stray_entry = make_entry(stray_proc, "methyl-salicylate >> aspirin")
+        make_author(stray_proc, "klehmann")
+        stray_seq = make_sequence(STRAY_SEQUENCE)
+        make_step(stray_seq, stray_entry)
+        self.assertTrue(Procedure.objects.filter(key=STRAY).exists())
+        self.assertTrue(Sequence.objects.filter(key=STRAY_SEQUENCE).exists())
         before = lab_records()
+        collection_before = dump()
+        authors_before = author_rows()
         histories = Task.history.count()
         counter = task_counter()
         with frozen(noon(DAY)), self.failing_notes(), \
                 self.assertRaises(CommandError):
             run("--replace")
+        self.assertTrue(Procedure.objects.filter(key=STRAY).exists())
+        self.assertTrue(Sequence.objects.filter(key=STRAY_SEQUENCE).exists())
+        self.assertEqual(dump(), collection_before)
+        self.assertEqual(author_rows(), authors_before)
         self.assertEqual(lab_records(), before)
         self.assertEqual(Task.history.count(), histories)
         self.assertEqual(task_counter(), counter)
@@ -458,9 +473,13 @@ class DataSetProceduresTests(TestCase):
         seed_once(DAY)
         data = demo_procedures()
         make_procedure(STRAY)
+        make_sequence(STRAY_SEQUENCE)
+        self.assertTrue(Procedure.objects.filter(key=STRAY).exists())
+        self.assertTrue(Sequence.objects.filter(key=STRAY_SEQUENCE).exists())
         with frozen(noon(DAY)):
             run("--replace")
         self.assertFalse(Procedure.objects.filter(key=STRAY).exists())
+        self.assertFalse(Sequence.objects.filter(key=STRAY_SEQUENCE).exists())
         self.assertEqual(
             set(Procedure.objects.values_list("key", flat=True)),
             {p["id"] for p in data["procedures"]})
@@ -469,7 +488,14 @@ class DataSetProceduresTests(TestCase):
             {s["id"] for s in data["sequences"]})
 
     def test_a_database_holding_a_procedure_has_lab_records(self) -> None:
-        """Requirement: Demo data command (procedures are lab records)."""
+        """Requirement: Demo data command (procedures are lab records).
+
+        ``Procedure.reaction_type`` is a non-nullable foreign key to
+        ``ReactionType``, and ``demo.seed.holds_records`` also checks
+        ``ReactionType`` (in ``TERMS``), so a ``Procedure`` cannot be
+        created in PostgreSQL without that single required reaction type
+        already triggering the guard.
+        """
         from vocabulary.models import ReactionType
         ReactionType.objects.get_or_create(
             key="acylation", defaults={"label": "Acylation"})
@@ -480,6 +506,7 @@ class DataSetProceduresTests(TestCase):
         with frozen(noon(DAY)):
             run("--if-empty")
         self.assertEqual(lab_records()["accounts"], 0)
+        self.assertEqual(lab_records()["terms"], 1)
         self.assertEqual(collection_counts()["Procedure"], 1)
         self.assertEqual(demo_marks(), 0)
 

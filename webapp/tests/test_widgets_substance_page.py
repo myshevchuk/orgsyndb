@@ -403,6 +403,13 @@ class EmptyWidgetsTests(SubstanceCase):
             self.assertNotIn(title, titles(root))
 
 
+def assert_no_collection_links(case, root: Element) -> None:
+    """Assert that no anchor element in ROOT encloses any procedure or
+    sequence ID."""
+    for anchor in root.find_all("a"):
+        case.assertNotRegex(anchor.text(), r"\b(?:OSDB|SEQ)-\d{4}\b")
+
+
 class ProcedureTablesTests(SeededCase):
     """Scenario: Procedures beside a substance."""
 
@@ -413,6 +420,7 @@ class ProcedureTablesTests(SeededCase):
         found = widget(self.show("acetylsalicylic-acid"),
                        "Hergestellt nach")
         self.assertEqual(found.tag, "section")
+        assert_no_collection_links(self, found)
         header, rows = widget_grid(found)
         self.assertEqual(header,
                          ["Vorschrift", "Eintrag", "Ausbeute", "Status"])
@@ -430,6 +438,7 @@ class ProcedureTablesTests(SeededCase):
     def test_an_entry_of_a_general_procedure(self) -> None:
         found = widget(self.show("1-biphenyl-4-yl-ethanol"),
                        "Hergestellt nach")
+        assert_no_collection_links(self, found)
         _header, rows = widget_grid(found)
         self.assertEqual([row["Vorschrift"].find_all("a") for row in rows],
                          [[], []])
@@ -487,6 +496,7 @@ class ProcedureTablesTests(SeededCase):
     def test_used_in_columns_and_cells(self) -> None:
         found = widget(self.show("salicylic-acid"), "Verwendet in")
         self.assertEqual(found.tag, "section")
+        assert_no_collection_links(self, found)
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Vorschrift", "Status"])
         (row,) = rows
@@ -505,6 +515,7 @@ class ProcedureTablesTests(SeededCase):
     def test_the_sequences(self) -> None:
         found = widget(self.show("acetylsalicylic-acid"), "Synthesewege")
         self.assertEqual(found.tag, "section")
+        assert_no_collection_links(self, found)
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Syntheseweg"])
         (row,) = rows
@@ -561,11 +572,15 @@ class RouteWidgetTests(SeededCase):
             len([e for e in root.walk() if e.get("id") == wanted]), 1)
 
     def test_it_holds_the_tree(self) -> None:
-        tree = self.route().find("ul", cls="route-tree")
+        route = self.route()
+        assert_no_collection_links(self, route)
+        tree = route.find("ul", cls="route-tree")
         self.assertIsNotNone(tree)
         self.assertEqual(
-            [a.get("href") for a in tree.find_all("a")
-             if a.get("href", "").startswith("/procedures/")], [])
+            [a.get("href") for a in tree.find_all("a")],
+            [substance_url("salicylic-acid"),
+             substance_url("methyl-salicylate"),
+             substance_url("acetic-anhydride")])
         (top,) = [li for li in tree.children
                   if isinstance(li, Element) and li.tag == "li"]
         self.assertIn("route-step", top.classes)

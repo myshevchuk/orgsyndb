@@ -76,6 +76,7 @@ class ShellTests(TestCase):
             with self.subTest(signed_in=signed_in):
                 self.client.logout()
                 root = self.shell(signed_in)
+                self.assert_skip_link(root)
                 header, links = self.nav_links(root)
                 self.assertEqual(ns.shown(root), ns.expected("de"))
                 self.assertEqual(ns.nav(root).get("aria-label"),
@@ -258,9 +259,22 @@ class ShellTests(TestCase):
         with self.subTest(path="/lab/accounts/login/"):
             self.assert_shell(self.client.get("/lab/accounts/login/"))
 
+    def assert_skip_link(self, root: Element) -> None:
+        """Every page outside the admin holds a skip link to ``#main``
+        and one ``main`` element with ``id="main"``."""
+        links = [a for a in root.find_all("a") if a.get("href") == "#main"]
+        self.assertEqual(len(links), 1, links)
+        self.assertTrue(links[0].text().strip())
+        mains = root.find_all("main")
+        self.assertEqual(len(mains), 1, mains)
+        self.assertEqual(mains[0].get("id"), "main")
+        elements = list(root.walk())
+        self.assertLess(elements.index(links[0]), elements.index(mains[0]))
+
     def assert_shell(self, response) -> None:
         self.assertEqual(response.status_code, 200)
         root = page(response)
+        self.assert_skip_link(root)
         self.assertIsNotNone(root.find("header", cls="site-header"))
         body = root.find("body")
         self.assertIsNotNone(body)
@@ -346,6 +360,7 @@ class InventoryShellTests(TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 root = page(response)
+                ShellTests.assert_skip_link(self, root)
                 shell_scripts(root)
                 self.assertNotIn("hx-ext", root.find("body").attrs)
                 self.assertIsNotNone(root.find("header", cls="site-header"))
@@ -400,6 +415,7 @@ class PlanningShellTests(TestCase):
             with self.subTest(signed_in=signed_in):
                 response = self.client.get("/lab/planning/")
                 root = page(response)
+                ShellTests.assert_skip_link(self, root)
                 shell_scripts(root)
                 self.assertNotIn("hx-ext", root.find("body").attrs)
                 self.assertIsNotNone(root.find("header", cls="site-header"))
@@ -453,6 +469,7 @@ class RegistryShellTests(TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 root = page(response)
+                ShellTests.assert_skip_link(self, root)
                 shell_scripts(root)
                 self.assertNotIn("hx-ext", root.find("body").attrs)
                 self.assertIsNotNone(root.find("header", cls="site-header"))
@@ -601,3 +618,17 @@ class LanguageTests(TestCase):
         self.assertEqual(root.find("html").get("lang"), "en")
         header = root.find("header", cls="site-header")
         self.assertIn("Sign in", [a.text() for a in header.find_all("a")])
+
+    def test_admin_index_shows_collection_as_sammlung(self) -> None:
+        """Requirement: Interface language (the admin index in German
+        shows the collection app as `Sammlung`)."""
+        staff = make_user("boss", "BO", is_staff=True, is_superuser=True)
+        self.client.force_login(staff)
+        with override_settings(ORGSYNDB_LANGUAGE="de"):
+            response = self.client.get("/lab/admin/")
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        links = [a for a in root.find_all("a")
+                 if a.get("href") == "/lab/admin/collection/"]
+        self.assertEqual(len(links), 1, links)
+        self.assertEqual(links[0].text(), "Sammlung")
