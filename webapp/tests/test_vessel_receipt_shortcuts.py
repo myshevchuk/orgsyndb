@@ -37,7 +37,7 @@ from .test_inventory_dialogs import CONTROLS, HTMX, heading_of, vary_of
 BULK = f"{LIST}bulk/"
 NEW_VESSEL = f"{VESSELS}new/"
 NEW_SUPPLIER = term_url("suppliers", "new")
-SUBDIALOG = {**HTMX, "HTTP_HX_TARGET": "lab-subdialog-body"}
+SUBDIALOG = {**HTMX, "HTTP_HX_TARGET": "div#lab-subdialog-body"}
 BOUGHT_FIELDS = ("supplier", "supplier_article_number", "supplier_batch")
 MADE_FIELDS = ("number", "journal_entry")
 

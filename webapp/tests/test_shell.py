@@ -12,7 +12,7 @@ from django.contrib.staticfiles import finders
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase
 
-from . import (HTMX, IDIOMORPH, REPO, SHELL_SCRIPT, STIMULUS, berlin,
+from . import (HTMX, REPO, SHELL_SCRIPT, STIMULUS, Element, berlin,
                frozen, make_item, make_task, make_user, make_vessel, page,
                shell_scripts, substance_for, table, task_url, ticking)
 from . import navigation_support as ns
@@ -21,7 +21,19 @@ from .collection_support import accept, make_import
 CSS = REPO / "site" / "assets" / "css"
 JS = REPO / "site" / "assets" / "js"
 STYLESHEETS = ["tokens.css", "base.css", "screen.css", "print.css"]
-ALLOWED_MORPH_SWAPS = ("morph", "morph:outerHTML", "morph:innerHTML")
+REMOVED_HTMX_SETTINGS = {
+    "allowEval", "historyCacheSize", "refreshOnHistoryMiss",
+    "includeIndicatorStyles",
+}
+INHERITED_LIST_ATTRIBUTES = {
+    **dict.fromkeys(("item-head", "stock-entries"), {
+        "hx-target", "hx-select", "hx-select-oob", "hx-swap",
+        "hx-push-url", "hx-sync",
+    }),
+    **dict.fromkeys(("item-rows", "lot-rows"), {
+        "hx-target", "hx-swap", "hx-sync", "hx-indicator",
+    }),
+}
 
 
 def site_strings(language: str) -> dict:
@@ -182,6 +194,7 @@ class ShellTests(TestCase):
         self.assertEqual(response.status_code, 200)
         root = page(response)
         for script in root.find_all("script"):
+            self.assertNotIn("/idiomorph/", script.get("src") or "")
             self.assertTrue(script.get("src", "").startswith("/lab/static/"),
                             script.get("src"))
             self.assertEqual(script.text(), "")
@@ -190,20 +203,31 @@ class ShellTests(TestCase):
                 self.assertFalse(
                     name.startswith(("on", "hx-on", "data-hx-on")),
                     f"<{element.tag}> carries {name}")
-            for attr in ("hx-swap", "data-hx-swap"):
+            self.assertNotIn("hx-ext", element.attrs)
+            self.assertNotIn("hx-disabled-elt", element.attrs)
+            inherited = {name.removesuffix(":inherited")
+                         for name in element.attrs
+                         if name.endswith(":inherited")}
+            allowed = INHERITED_LIST_ATTRIBUTES.get(element.get("id"), set())
+            self.assertLessEqual(inherited, allowed)
+            for attr in ("hx-swap", "data-hx-swap", "hx-swap:inherited"):
                 if attr in element.attrs:
-                    tokens = element.attrs[attr].split()
-                    style = tokens[0] if tokens else ""
-                    if style.startswith("morph"):
-                        self.assertIn(
-                            style, ALLOWED_MORPH_SWAPS,
-                            f"<{element.tag}> carries {attr}={style!r}")
+                    style = element.attrs[attr].partition(" ")[0]
+                    self.assertFalse(style.startswith("morph"), style)
+        ShellTests.assert_htmx_config(self, root)
+
+    def test_the_htmx_configuration(self) -> None:
+        """Scripts and Live lists: configure htmx 4 history and swaps."""
+        self.assert_htmx_config(self.shell(signed_in=True))
+
+    def assert_htmx_config(self, root: Element) -> None:
         config = root.find("meta", attrs={"name": "htmx-config"})
         self.assertIsNotNone(config, "no meta htmx-config")
         htmx_config = json.loads(config.get("content"))
-        self.assertIs(htmx_config.get("allowEval"), False)
-        self.assertIs(htmx_config.get("historyCacheSize"), 0)
-        self.assertIs(htmx_config.get("refreshOnHistoryMiss"), True)
+        self.assertEqual(htmx_config.get("history"), "reload")
+        self.assertIs(htmx_config.get("includeIndicatorCSS"), False)
+        self.assertEqual(htmx_config.get("noSwap"), [204, 304, "4xx", "5xx"])
+        self.assertEqual(REMOVED_HTMX_SETTINGS & htmx_config.keys(), set())
 
     def test_the_sidebar_toggle(self) -> None:
         for signed_in, language in ((False, "de"), (True, "en")):
@@ -225,8 +249,8 @@ class ShellTests(TestCase):
                     [c.tag for c in brand.children if not isinstance(c, str)],
                     ["button", "a"])
 
-    def test_body_carries_morph_extension(self) -> None:
-        """The page shell enables the idiomorph hx-ext on body."""
+    def test_shell_uses_no_hx_ext(self) -> None:
+        """Page shell: the page uses htmx's built-in morph swaps."""
         for signed_in in (True, False):
             with self.subTest(signed_in=signed_in):
                 self.client.logout()
@@ -234,7 +258,7 @@ class ShellTests(TestCase):
                 shell_scripts(root)
                 body = root.find("body")
                 self.assertIsNotNone(body)
-                self.assertEqual(body.get("hx-ext"), "morph")
+                self.assertNotIn("hx-ext", body.attrs)
 
     def test_every_page_carries_the_shell(self) -> None:
         paths = [task_url(self.task), "/lab/tasks/new/",
@@ -253,7 +277,7 @@ class ShellTests(TestCase):
         self.assertIsNotNone(root.find("header", cls="site-header"))
         body = root.find("body")
         self.assertIsNotNone(body)
-        self.assertEqual(body.get("hx-ext"), "morph")
+        self.assertNotIn("hx-ext", body.attrs)
         hrefs = [e.get("href") for e in root.find_all("link")
                  if e.get("rel") == "stylesheet"]
         self.assertEqual(hrefs[-1], "/lab/static/lab.css")
@@ -337,7 +361,7 @@ class InventoryShellTests(TestCase):
                 response = self.client.get(path)
                 root = page(response)
                 shell_scripts(root)
-                self.assertEqual(root.find("body").get("hx-ext"), "morph")
+                self.assertNotIn("hx-ext", root.find("body").attrs)
                 self.assertIsNotNone(root.find("header", cls="site-header"))
                 hrefs = [e.get("href") for e in root.find_all("link")
                          if e.get("rel") == "stylesheet"]
@@ -391,7 +415,7 @@ class PlanningShellTests(TestCase):
                 response = self.client.get("/lab/planning/")
                 root = page(response)
                 shell_scripts(root)
-                self.assertEqual(root.find("body").get("hx-ext"), "morph")
+                self.assertNotIn("hx-ext", root.find("body").attrs)
                 self.assertIsNotNone(root.find("header", cls="site-header"))
                 hrefs = [e.get("href") for e in root.find_all("link")
                          if e.get("rel") == "stylesheet"]
@@ -444,7 +468,7 @@ class RegistryShellTests(TestCase):
                 response = self.client.get(path)
                 root = page(response)
                 shell_scripts(root)
-                self.assertEqual(root.find("body").get("hx-ext"), "morph")
+                self.assertNotIn("hx-ext", root.find("body").attrs)
                 self.assertIsNotNone(root.find("header", cls="site-header"))
                 hrefs = [e.get("href") for e in root.find_all("link")
                          if e.get("rel") == "stylesheet"]
@@ -473,11 +497,11 @@ class StaticFilesTests(SimpleTestCase):
         self.assertTrue(found, f"{HTMX} is not found")
         self.assertTrue((Path(found).parent / "LICENSE").is_file())
 
-    def test_idiomorph_kept_with_its_licence(self) -> None:
-        """Scenario: idiomorph kept with its licence (web-app: Scripts)."""
-        found = finders.find(IDIOMORPH.removeprefix("/lab/static/"))
-        self.assertTrue(found, f"{IDIOMORPH} is not found")
-        self.assertTrue((Path(found).parent / "LICENSE").is_file())
+    def test_idiomorph_is_absent_from_static_files(self) -> None:
+        """Scripts: htmx supplies morphing without an idiomorph bundle."""
+        paths = {path for finder in finders.get_finders()
+                 for path, _ in finder.list([])}
+        self.assertFalse(any(path.startswith("idiomorph/") for path in paths))
 
     def test_stimulus_kept_with_its_licence(self) -> None:
         """Scenario: Stimulus kept with its licence (web-app: Scripts)."""
@@ -498,9 +522,9 @@ class ScriptsHelperTests(SimpleTestCase):
     def _page_with_swap(self, attr: str, value: str) -> HttpResponse:
         escaped = html.escape(value, quote=True)
         config = json.dumps({
-            "allowEval": False,
-            "historyCacheSize": 0,
-            "refreshOnHistoryMiss": True,
+            "history": "reload",
+            "includeIndicatorCSS": False,
+            "noSwap": [204, 304, "4xx", "5xx"],
         })
         return HttpResponse(
             "<html><head>"
@@ -509,9 +533,8 @@ class ScriptsHelperTests(SimpleTestCase):
 
     def test_assert_scripts_rejects_disallowed_morph_swaps(self) -> None:
         for attr in ("hx-swap", "data-hx-swap"):
-            for value in ('morph:{morphStyle:"innerHTML"}',
-                          "morph:custom",
-                          "morph:{morphStyle: 'innerHTML'} scroll:top"):
+            for value in ("morph", "morph:outerHTML", "morph:innerHTML",
+                          "morph:outerHTML scroll:top"):
                 with self.subTest(attr=attr, value=value):
                     with self.assertRaises(AssertionError):
                         ShellTests.assert_scripts(
@@ -519,10 +542,7 @@ class ScriptsHelperTests(SimpleTestCase):
 
     def test_assert_scripts_allows_standard_morph_swaps(self) -> None:
         for attr in ("hx-swap", "data-hx-swap"):
-            for value in ("morph",
-                          "morph:outerHTML",
-                          "morph:innerHTML",
-                          "morph:outerHTML scroll:top",
+            for value in ("outerMorph", "innerMorph", "outerMorph scroll:top",
                           "outerHTML"):
                 with self.subTest(attr=attr, value=value):
                     ShellTests.assert_scripts(

@@ -266,7 +266,7 @@ class NewItemTests(FormCase):
     def test_subdialog_uses_distinct_ids_and_omits_inline_creation(
             self) -> None:
         response = self.client.get(NEW_ITEM, HTTP_HX_REQUEST="true",
-                                   HTTP_HX_TARGET="lab-subdialog-body")
+                                   HTTP_HX_TARGET="div#lab-subdialog-body")
         self.assertEqual(response.status_code, 200)
         self.assertIn("hx-target", {
             name.strip().lower() for name in response["Vary"].split(",")})
@@ -439,7 +439,7 @@ class NewArticleTests(FormCase):
 
     def test_subdialog_form_has_distinct_ids_and_no_nested_opener(self) -> None:
         dialog = {"HTTP_HX_REQUEST": "true"}
-        subdialog = {**dialog, "HTTP_HX_TARGET": "lab-subdialog-body"}
+        subdialog = {**dialog, "HTTP_HX_TARGET": "div#lab-subdialog-body"}
         top = self.client.get(NEW_ARTICLE, **dialog)
         self.assertEqual(top.status_code, 200)
         root = page(top)
@@ -469,7 +469,7 @@ class NewArticleTests(FormCase):
             self) -> None:
         done = self.client.post(NEW_ARTICLE, {
             "substance": self.cinnamic.key, "article_number": "CH-0012"},
-            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="lab-subdialog-body")
+            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
         self.assertEqual(done.status_code, 204)
         self.assertTrue(
             Article.objects.filter(substance=self.cinnamic).exists())

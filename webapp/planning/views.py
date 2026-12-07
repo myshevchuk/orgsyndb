@@ -83,7 +83,7 @@ def _matches_show(row: Row, show: str) -> bool:
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def planning_list(request: HttpRequest) -> HttpResponse:
     """List the articles with a forecast whose priority is high or medium
     or for which an action is due, every one with ``all=1``, filtered by

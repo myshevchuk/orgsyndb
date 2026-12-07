@@ -21,7 +21,7 @@ from .registry_support import (REGISTRY, VOCABULARIES, build_registry,
                                substance_url, term_url, vocabulary_model)
 from .test_inventory_dialogs import HTMX
 
-SUBDIALOG = {**HTMX, "HTTP_HX_TARGET": "lab-subdialog-body"}
+SUBDIALOG = {**HTMX, "HTTP_HX_TARGET": "div#lab-subdialog-body"}
 
 
 class VesselOpeningHistoryTests(FormCase):

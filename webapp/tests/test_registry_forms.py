@@ -119,8 +119,8 @@ class NewSubstanceTests(FormCase):
                 self.assertTrue(Substance.objects.filter(key=key).exists())
 
     def test_subdialog_ids_and_saved_choice(self) -> None:
-        for target, field_id in (("lab-dialog-body", "id_key"),
-                                 ("lab-subdialog-body", "id_sub_key")):
+        for target, field_id in (("div#lab-dialog-body", "id_key"),
+                                 ("div#lab-subdialog-body", "id_sub_key")):
             with self.subTest(target=target):
                 response = self.client.get(NEW_SUBSTANCE,
                                            HTTP_HX_REQUEST="true",
@@ -133,11 +133,11 @@ class NewSubstanceTests(FormCase):
                 self.assertEqual(root.find("input", name="key").get("id"),
                                  field_id)
                 self.assertEqual(root.find("form").get("hx-target"),
-                                 f"#{target}")
+                                 "#" + target.partition("#")[2])
 
         done = self.client.post(
             NEW_SUBSTANCE, self.data(name_de="Ethylacetat"),
-            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="lab-subdialog-body")
+            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
         self.assertEqual(done.status_code, 204)
         self.assertTrue(
             Substance.objects.filter(key="ethyl-acetate").exists())

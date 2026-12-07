@@ -20,17 +20,18 @@ from .planning_support import (COLUMNS_DE, COLUMNS_EN, HTMX, PARAMETERS_TITLES,
                                PlanningCase, detail_url, has_date, has_word,
                                list_table, pane_of, priority_of,
                                rows_by_article, task_texts)
-from .test_inventory_dialogs import RESTORE, vary_of
-from .test_inventory_live_lists import LiveListAssertions
+from .test_inventory_dialogs import vary_of
+from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
+                                        LiveListAssertions)
 from .widget_support import grid, kv_rows, title_of, widget, widgets
 
 CHECK_DE = "Bulk prüfen"
 PLAN_DE = "Synthese planen"
 NEW_TASK = "/lab/tasks/new/"
-FORM_OOB = ["#planning-count:morph", "#item-head:morph",
-            "#item-detail:morph", "#filter-selected:morph"]
-LINK_OOB = ["#planning-count:morph", "#item-head:morph",
-            "#item-detail:morph", "#filters:morph"]
+FORM_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
+            "#item-detail:outerMorph", "#filter-selected:outerMorph"]
+LINK_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
+            "#item-detail:outerMorph", "#filters:outerMorph"]
 NO_MATCH = "Keine Zeile passt zum Filter."
 URGENT = "Kein Artikel braucht eine Synthese oder eine andere Maßnahme."
 EVERY = "Kein Artikel hat eine Prognose."
@@ -90,7 +91,7 @@ class SelectionTests(ListCase):
                          ["NV-10", "NV-15", "NV-25"])
 
 
-class MainTableTests(ListCase):
+class MainTableTests(LiveListAssertions, ListCase):
     """The list as a main table in the split layout."""
 
     def setUp(self) -> None:
@@ -182,7 +183,10 @@ class MainTableTests(ListCase):
                 self.assertEqual(list(row), COLUMNS_DE)
 
     def test_a_row_requests_the_details_of_its_article(self) -> None:
-        rows = rows_by_article(self.get(PLAN))
+        root = self.get(PLAN)
+        self.assert_inherited_list_attributes(root.find(id="item-rows"),
+                                              ROW_ATTRIBUTES)
+        rows = rows_by_article(root)
         for article, row in rows.items():
             with self.subTest(article=article):
                 self.assertEqual(row.element.get("data-item"), article)
@@ -274,16 +278,15 @@ class FilterFormTests(LiveListAssertions, ListCase):
             form, root, expected_get=PLAN, target="#item-rows",
             required_oob=set(FORM_OOB))
         self.assertEqual(entries, FORM_OOB)
-        self.assertEqual(
-            form.get("hx-trigger"),
-            "submit, change target:(select, input[type=checkbox])")
         self.assert_scoped_triggers(form, has_search=False, has_select=True,
                                     has_checkbox=True)
         self.assertIsNotNone(root.find(id="planning-count"))
 
     def test_the_header_links_update_the_list_in_place(self) -> None:
         root, _ = self.form()
-        links = head_of(root).find_all("a")
+        head = head_of(root)
+        self.assert_inherited_list_attributes(head, SORT_ATTRIBUTES)
+        links = head.find_all("a")
         self.assertEqual(len(links), 6)
         for link in links:
             with self.subTest(link=link.text()):
@@ -713,16 +716,20 @@ class CanonicalAddressTests(LiveListAssertions, ListCase):
                 res = self.client.get(PLAN + query, **HTMX)
                 self.assertEqual(res["HX-Push-Url"], PLAN + pushed)
 
-    def test_restore_and_plain_requests_push_nothing(self) -> None:
+    def test_only_htmx_requests_push_the_canonical_address(self) -> None:
+        """Planning list: the canonical address accompanies HTMX GETs."""
         query = "?all=1&show=late"
-        htmx, restore, plain = (self.client.get(PLAN + query, **extra)
-                                for extra in (HTMX, RESTORE, {}))
+        htmx, plain = (self.client.get(PLAN + query, **extra)
+                       for extra in (HTMX, {}))
         self.assertIn("HX-Push-Url", htmx)
-        self.assertNotIn("HX-Push-Url", restore)
+        obsolete_header = self.client.get(
+            PLAN + query, **HTMX, HTTP_HX_HISTORY_RESTORE_REQUEST="true")
+        self.assertEqual(obsolete_header.get("HX-Push-Url"),
+                         htmx["HX-Push-Url"])
         self.assertNotIn("HX-Push-Url", plain)
-        for res in (htmx, restore, plain):
-            self.assertLessEqual({"hx-request", "hx-history-restore-request"},
-                                 vary_of(res))
+        for res in (htmx, plain):
+            self.assertIn("hx-request", vary_of(res))
+            self.assertNotIn("hx-history-restore-request", vary_of(res))
             root = page(res)
             self.assertIsNotNone(root.find("html"))
             self.assertIsNotNone(root.find("main", id="main"))

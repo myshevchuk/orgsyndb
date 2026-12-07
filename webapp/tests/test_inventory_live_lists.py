@@ -1,5 +1,5 @@
-"""Tests of HTMX live inventory lists, canonical HX-Push-Url, history
-restore, and split-view HX-Replace-Url (web-app: Live lists;
+"""Tests of HTMX live inventory lists, canonical HX-Push-Url, and
+split-view HX-Replace-Url (web-app: Live lists;
 end-product-inventory: Live inventory lists).
 """
 
@@ -24,45 +24,51 @@ from .inventory_support import (
 )
 from . import test_shell
 from .test_inventory_categories import CHEMICALS, INTERMEDIATES
-from .test_inventory_dialogs import HTMX, RESTORE, current, vary_of
+from .test_inventory_dialogs import HTMX, current, vary_of
 from .test_inventory_lists import BULK
 
-MORPH_OOB = re.compile(r"^#[A-Za-z0-9_-]+:morph$")
+SORT_ATTRIBUTES = {"hx-target", "hx-select", "hx-select-oob",
+                   "hx-swap", "hx-push-url", "hx-sync"}
+ROW_ATTRIBUTES = {"hx-target", "hx-swap", "hx-sync", "hx-indicator"}
+
+MORPH_OOB = re.compile(r"^#[A-Za-z0-9_-]+:outerMorph$")
 ITEM_LIST_OOB = {
-    "#item-count:morph",
-    "#list-summary:morph",
-    "#item-cols:morph",
-    "#item-head:morph",
-    "#item-detail:morph",
-    "#stock-filter:morph",
-    "#stock-entries:morph",
-    "#filter-location-slot:morph",
-    "#filter-place:morph",
-    "#filter-selected:morph",
-    "#filter-hidden:morph",
+    "#item-count:outerMorph",
+    "#list-summary:outerMorph",
+    "#item-cols:outerMorph",
+    "#item-head:outerMorph",
+    "#item-detail:outerMorph",
+    "#stock-filter:outerMorph",
+    "#stock-entries:outerMorph",
+    "#filter-location-slot:outerMorph",
+    "#filter-place:outerMorph",
+    "#filter-selected:outerMorph",
+    "#filter-hidden:outerMorph",
 }
 ITEM_RESET_OOB = (ITEM_LIST_OOB - {
-    "#filter-location-slot:morph", "#filter-place:morph",
-    "#filter-selected:morph", "#filter-hidden:morph",
-}) | {"#filters:morph"}
+    "#filter-location-slot:outerMorph", "#filter-place:outerMorph",
+    "#filter-selected:outerMorph", "#filter-hidden:outerMorph",
+}) | {"#filters:outerMorph"}
 # What the item list's live parts no longer name: the popover of the
 # more filters is gone.
-MORE_FILTERS_OOB = {"#more-filters-button:morph", "#more-filters:morph"}
+MORE_FILTERS_OOB = {
+    "#more-filters-button:outerMorph", "#more-filters:outerMorph",
+}
 
 
 def form_oob(count: str) -> set[str]:
     """The parts a filter form of a main list updates out of band: the
     count COUNT, ``#item-head``, ``#item-detail`` and
     ``#filter-selected``."""
-    return {f"#{count}:morph", "#item-head:morph", "#item-detail:morph",
-            "#filter-selected:morph"}
+    return {f"#{count}:outerMorph", "#item-head:outerMorph",
+            "#item-detail:outerMorph", "#filter-selected:outerMorph"}
 
 
 def link_oob(count: str) -> set[str]:
     """The parts a header link of a main list updates out of band: the
     count COUNT, ``#item-head``, ``#item-detail`` and ``#filters``."""
-    return {f"#{count}:morph", "#item-head:morph", "#item-detail:morph",
-            "#filters:morph"}
+    return {f"#{count}:outerMorph", "#item-head:outerMorph",
+            "#item-detail:outerMorph", "#filters:outerMorph"}
 
 
 CATEGORY_OOB = form_oob("category-count")
@@ -74,26 +80,10 @@ VESSEL_OOB = form_oob("vessel-count")
 
 
 def triggers_of(element: Element) -> list[str]:
-    """Return stripped top-level comma-separated trigger clauses from
-    ``hx-trigger`` (preserving commas inside parenthesized selectors)."""
+    """Return trigger clauses with quoted selector commas kept intact."""
     raw = element.get("hx-trigger") or ""
-    clauses: list[str] = []
-    depth = 0
-    start = 0
-    for idx, ch in enumerate(raw):
-        if ch in "({":
-            depth += 1
-        elif ch in ")}":
-            depth = max(0, depth - 1)
-        elif ch == "," and depth == 0:
-            part = raw[start:idx].strip()
-            if part:
-                clauses.append(part)
-            start = idx + 1
-    tail = raw[start:].strip()
-    if tail:
-        clauses.append(tail)
-    return clauses
+    return [clause.strip() for clause in re.split(
+        r""",(?=(?:[^"']|"[^"]*"|'[^']*')*$)""", raw) if clause.strip()]
 
 
 def oob_entries(value: str | None) -> list[str]:
@@ -103,11 +93,14 @@ def oob_entries(value: str | None) -> list[str]:
 
 
 def effective_hx(element: Element, attr: str) -> str | None:
-    """Return ATTR from ELEMENT or its nearest ancestor inside ``main``."""
+    """Return ATTR or its explicit inherited value from the nearest host."""
+    if attr in element.attrs:
+        return element.get(attr)
+    inherited = f"{attr}:inherited"
     node: Element | None = element
     while node is not None and node.tag != "#root":
-        if attr in node.attrs:
-            return node.get(attr)
+        if inherited in node.attrs:
+            return node.get(inherited)
         if node.tag == "main":
             break
         node = node.parent
@@ -167,8 +160,12 @@ class LiveListAssertions:
                              f"multiple form change clauses collide in htmx: "
                              f"{form_change}")
         if has_select and has_checkbox:
-            self.assertIn("change target:(select, input[type=checkbox])",
-                          triggers)
+            self.assertEqual(len(form_change), 1)
+            self.assertRegex(
+                form_change[0],
+                r"""^change target:(["'])select,\s*"""
+                r"""input\[type=checkbox\]\1$""",
+            )
         elif has_select:
             self.assertIn("change target:select", triggers)
         elif has_checkbox:
@@ -211,6 +208,13 @@ class LiveListAssertions:
                 )
         return entries
 
+    def assert_inherited_list_attributes(
+        self, container: Element, attributes: set[str]
+    ) -> None:
+        """Live lists: only the designated attributes inherit on a host."""
+        actual = {name for name in container.attrs if name.startswith("hx-")}
+        self.assertEqual(actual, {f"{attr}:inherited" for attr in attributes})
+
     def assert_live_element(
         self,
         element: Element,
@@ -226,7 +230,7 @@ class LiveListAssertions:
         self.assertEqual(effective_hx(element, "hx-sync"), "#main:replace")
         self.assertEqual(effective_hx(element, "hx-target"), target)
         self.assertEqual(effective_hx(element, "hx-select"), target)
-        self.assertEqual(effective_hx(element, "hx-swap"), "morph:outerHTML")
+        self.assertEqual(effective_hx(element, "hx-swap"), "outerMorph")
         entries = self.assert_disjoint_oob(
             root, effective_hx(element, "hx-select-oob"), target)
         entry_set = set(entries)
@@ -412,9 +416,18 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                 count_id = BY_PATH[url].count
                 count_el = band_part(root, "summary").find(id=count_id)
                 self.assertIsNotNone(count_el, f"{url} #{count_id}")
-                self.assertIn(f"#{count_id}:morph", entries)
+                self.assertIn(f"#{count_id}:outerMorph", entries)
                 if spec["split_view"]:
-                    self.assertEqual(tbody.get("hx-sync"), "#main:replace")
+                    self.assert_inherited_list_attributes(
+                        tbody, ROW_ATTRIBUTES)
+                    self.assertEqual(tbody.get("hx-sync:inherited"),
+                                     "#main:replace")
+                    self.assertEqual(tbody.get("hx-target:inherited"),
+                                     "#item-detail")
+                    self.assertEqual(tbody.get("hx-swap:inherited"),
+                                     "outerHTML")
+                    self.assertEqual(tbody.get("hx-indicator:inherited"),
+                                     "#item-detail")
                     selected_wrap = form.find(id="filter-selected")
                     self.assertIsNotNone(selected_wrap)
                     self.assertEqual(
@@ -433,6 +446,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                 root = page(self.client.get(url, **HTMX))
                 head = root.find(id="item-head")
                 self.assertIsNotNone(head)
+                self.assert_inherited_list_attributes(head, SORT_ATTRIBUTES)
                 links = head.find_all("a")
                 self.assertTrue(links)
                 for link in links:
@@ -442,29 +456,29 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                             link, root, expected_get=link.get("href"),
                             target="#item-rows",
                             required_oob=spec["link_oob"],
-                            forbidden_oob={"#filter-selected:morph"})
+                            forbidden_oob={"#filter-selected:outerMorph"})
 
-    def test_plain_get_htmx_get_and_history_restore_on_all_lists(self) -> None:
-        """Scenario: Live list filter request and history restore."""
+    def test_plain_and_htmx_get_on_all_lists(self) -> None:
+        """Live list filter request: every HTMX GET pushes its address."""
         for spec in self.list_specs():
             url = spec["url"]
             full_url = url + spec["active_query"]
             with self.subTest(url=url):
                 htmx_res = self.client.get(full_url, **HTMX)
-                restore_res = self.client.get(full_url, **RESTORE)
                 plain_res = self.client.get(full_url)
+                obsolete_header = self.client.get(
+                    full_url, **HTMX, HTTP_HX_HISTORY_RESTORE_REQUEST="true")
                 self.assertIn("HX-Push-Url", htmx_res)
-                self.assertNotIn("HX-Push-Url", restore_res)
+                self.assertEqual(obsolete_header.get("HX-Push-Url"),
+                                 htmx_res["HX-Push-Url"])
                 self.assertNotIn("HX-Push-Url", plain_res)
                 for label, res in (("htmx", htmx_res),
-                                   ("restore", restore_res),
                                    ("plain", plain_res)):
                     with self.subTest(kind=label):
                         test_shell.ShellTests.assert_scripts(self, res)
-                        self.assertLessEqual(
-                            {"hx-request", "hx-history-restore-request"},
-                            vary_of(res),
-                        )
+                        self.assertIn("hx-request", vary_of(res))
+                        self.assertNotIn("hx-history-restore-request",
+                                         vary_of(res))
                         root = page(res)
                         self.assertIsNotNone(root.find("html"))
                         self.assertIsNotNone(root.find("main", id="main"))
@@ -475,8 +489,7 @@ class LiveListContractTests(LiveListAssertions, InventoryCase):
                         self.assert_no_submit_control(form)
                         meta = root.find("meta", attrs={"name": "htmx-config"})
                         cfg = json.loads(meta.get("content"))
-                        self.assertIs(cfg.get("historyCacheSize"), 0)
-                        self.assertIs(cfg.get("refreshOnHistoryMiss"), True)
+                        self.assertEqual(cfg.get("history"), "reload")
 
 
 class ItemListLiveTests(LiveListAssertions, InventoryCase):
@@ -663,6 +676,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
 
         head = root.find(id="item-head")
         self.assertIsNotNone(head)
+        self.assert_inherited_list_attributes(head, SORT_ATTRIBUTES)
         sort_links = head.find_all("a")
         self.assertEqual(len(sort_links), 10)
         for link in sort_links:
@@ -671,13 +685,14 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                 self.assert_live_element(
                     link, root, expected_get=link.get("href"),
                     target="#item-rows", required_oob=ITEM_RESET_OOB,
-                    forbidden_oob={"#filter-selected:morph",
-                                   "#filter-hidden:morph"}
+                    forbidden_oob={"#filter-selected:outerMorph",
+                                   "#filter-hidden:outerMorph"}
                     | MORE_FILTERS_OOB,
                 )
 
         entries = root.find(id="stock-entries")
         self.assertIsNotNone(entries)
+        self.assert_inherited_list_attributes(entries, SORT_ATTRIBUTES)
         stock_links = entries.find_all("a")
         self.assertEqual(len(stock_links), 8)
         for link in stock_links:
@@ -686,8 +701,8 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                 self.assert_live_element(
                     link, root, expected_get=link.get("href"),
                     target="#item-rows", required_oob=ITEM_RESET_OOB,
-                    forbidden_oob={"#filter-selected:morph",
-                                   "#filter-hidden:morph"}
+                    forbidden_oob={"#filter-selected:outerMorph",
+                                   "#filter-hidden:outerMorph"}
                     | MORE_FILTERS_OOB,
                 )
 
@@ -703,14 +718,11 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
             expected_get=reset.get("href"),
             target="#item-rows",
             required_oob=ITEM_RESET_OOB,
-            forbidden_oob={"#filter-selected:morph", "#filter-hidden:morph"}
+            forbidden_oob={"#filter-selected:outerMorph",
+                           "#filter-hidden:outerMorph"}
             | MORE_FILTERS_OOB,
         )
-        # `#list-summary:morph` removes the Reset link from the DOM
-        # before htmx runs the main `morph:outerHTML` swap; htmx looks
-        # up `hx-ext` on the detached context element, so the link must
-        # carry `hx-ext="morph"` itself rather than relying on `<body>`.
-        self.assertEqual(reset.get("hx-ext"), "morph")
+        self.assertNotIn("hx-ext", reset.attrs)
 
     def test_canonical_push_url_cleaning_and_empty_selection(self) -> None:
         acids = make_category("acids", "Acids", label_de="Säuren")

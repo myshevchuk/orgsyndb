@@ -546,7 +546,7 @@ def category_lot_detail_response(request: HttpRequest, category: str,
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def intermediate_list(request: HttpRequest) -> HttpResponse:
     """List the substances with an open intermediate vessel, one row per
     substance, with filters, summaries and the details view."""
@@ -570,7 +570,7 @@ def intermediate_lot_detail(request: HttpRequest, key: str, pk: int
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def chemical_list(request: HttpRequest) -> HttpResponse:
     """List the substances with an open commercial chemical vessel, one
     row per substance, with filters, summaries and the details view."""

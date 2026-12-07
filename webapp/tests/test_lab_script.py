@@ -633,6 +633,7 @@ class FakeElement {
     this.parent = parent;
     this.hidden = false;
   }
+  get parentElement() { return this.parent; }
   getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; }
   hasAttribute(name) { return name in this.attrs; }
   setAttribute(name, val) { this.attrs[name] = String(val); }
@@ -647,6 +648,9 @@ class FakeElement {
         && "hx-get" in this.attrs;
     }
     if (selector === "#filter-q") return this.id === "filter-q";
+    if (/^\[hx-sync(?:\\:inherited)?\]$/.test(selector)) {
+      return this.hasAttribute(selector.slice(1, -1).replace("\\:", ":"));
+    }
     if (selector === "tr[data-item][hx-get]") {
       return this.tagName === "TR" && "data-item" in this.attrs
         && "hx-get" in this.attrs;
@@ -660,7 +664,9 @@ class FakeElement {
     return null;
   }
   querySelectorAll() { return []; }
-  querySelector() { return null; }
+  querySelector(selector) {
+    return this.elements?.find((el) => el.matches(selector)) ?? null;
+  }
   addEventListener() {}
 }
 
@@ -674,6 +680,8 @@ const search = new FakeElement("input", {
 search.name = "q";
 search.type = "search";
 search.value = "";
+search.defaultValue = "";
+search.setAttribute("value", "");
 const category = new FakeElement("select", { name: "category" }, form);
 category.name = "category";
 category.type = "select-one";
@@ -681,15 +689,17 @@ category.value = "";
 form.elements = [search, category];
 
 const tbody = new FakeElement("tbody", {
-  id: "item-rows", "hx-sync": "#main:replace",
+  id: "item-rows", "hx-sync:inherited": "#main:replace",
 });
 const row = new FakeElement("tr", {
   "data-item": "42", "hx-get": "/lab/inventory/items/42/detail/",
 }, tbody);
+const head = new FakeElement("thead", {
+  id: "item-head", "hx-sync:inherited": "#main:replace",
+});
 const link = new FakeElement("a", {
   href: "/lab/inventory/?sort=name", "hx-get": "/lab/inventory/?sort=name",
-  "hx-sync": "#main:replace",
-});
+}, head);
 const spanInLink = new FakeElement("span", {}, link);
 const plainLink = new FakeElement("a", { href: "/lab/inventory/items/1/" });
 
@@ -750,51 +760,93 @@ function fire(type, event, captureOnly = false) {
   return { prevented, stopped };
 }
 
-// 1. Stale delayed search timer cancelled after a newer sort click
-fire("input", { target: search });
-const sortConfirm = fire("htmx:confirm", {
-  target: link,
-  detail: { elt: link, triggeringEvent: { type: "click" } },
-});
-const staleSearch = fire("htmx:confirm", {
-  target: form,
-  detail: { elt: form, triggeringEvent: { type: "input" } },
-});
-// 2. Fresh input after the sort click is NOT cancelled, and survives an
-// older sort response morphing #filters before the debounce expires
+function config(sourceElement, type, target = tbody) {
+  const ctx = {
+    sourceElement, target,
+    sourceEvent: {type, target: type === "input" ? search : sourceElement},
+    request: {
+      method: "GET", action: sourceElement.getAttribute("hx-get"),
+      body: new FormData(),
+    },
+    swap: "outerMorph",
+  };
+  return [ctx, requestEvent("htmx:config:request", ctx)];
+}
+
+function requestEvent(type, ctx, extra = {}) {
+  return fire(type, {target: ctx.sourceElement, detail: {ctx, ...extra}});
+}
+
+function filtersSwapped(ctx, liveValue) {
+  const main = {type: "main", target: tbody, swapSpec: {style: "outerMorph"},
+                sourceElement: ctx.sourceElement};
+  const markup = new FakeElement("input", {id: "filter-q", value: ""});
+  const replacement = new FakeElement("form", {id: "filters"});
+  replacement.elements = [markup];
+  const fragment = {
+    firstElementChild: replacement,
+    querySelector: (selector) => replacement.querySelector(selector),
+  };
+  const oob = {...main, type: "oob", target: form, fragment};
+  const settle = (task) => fire("htmx:after:settle", {
+    target: task.target, detail: {task, newContent: [task.target],
+                                settleTasks: []},
+  });
+  ctx.response = {status: 200};
+  requestEvent("htmx:after:request", ctx);
+  requestEvent("htmx:before:swap", ctx, {tasks: [main, oob]});
+  settle(main);
+  search.setAttribute("value", "");
+  search.defaultValue = "";
+  search.value = liveValue;
+  settle(oob);
+  requestEvent("htmx:after:swap", ctx);
+  requestEvent("htmx:finally:swap", ctx);
+  requestEvent("htmx:finally:request", ctx);
+}
+
+// An input delivered after the sort's configuration is stale.
+fire("input", {target: search});
+const [sortCtx, sortConfig] = config(link, "click");
+const [, staleSearch] = config(form, "input");
+
+// Fresh input survives an older sort response and may issue a request.
 search.value = "abc";
-fire("input", { target: search });
-fire("htmx:oobBeforeSwap", { target: form, detail: { target: form } });
-search.value = "";
-fire("htmx:oobAfterSwap", { target: form, detail: { target: form } });
+fire("input", {target: search});
+filtersSwapped(sortCtx, "");
 const preservedSearch = search.value;
-const freshSearch = fire("htmx:confirm", {
-  target: form,
-  detail: { elt: form, triggeringEvent: { type: "input" } },
+const [freshCtx, freshSearch] = config(form, "input");
+requestEvent("htmx:finally:request", freshCtx);
+
+// Reset's response can keep the same attribute while clearing a live value.
+const reset = new FakeElement("a", {
+  href: "/lab/inventory/", "hx-get": "/lab/inventory/",
+  "hx-sync": "#main:replace",
 });
-fire("htmx:afterSettle", { target: tbody, detail: { target: tbody } });
-// 3. Reset click clears #filter-q when no newer input arrived after Reset
-fire("htmx:confirm", {
-  target: link,
-  detail: { elt: link, triggeringEvent: { type: "click" } },
-});
-fire("htmx:oobBeforeSwap", { target: form, detail: { target: form } });
-search.value = "";
-fire("htmx:oobAfterSwap", { target: form, detail: { target: form } });
+const [resetCtx] = config(reset, "click");
+filtersSwapped(resetCtx, "abc");
 const resetSearch = search.value;
-fire("htmx:afterSettle", { target: tbody, detail: { target: tbody } });
-// 4. Row selection cancelling an in-flight filter restores applied controls
+
+// A row selection displacing a pending filter restores applied controls.
 category.value = "Ester";
-fire("htmx:confirm", {
-  target: form,
-  detail: { elt: form, triggeringEvent: { type: "change" } },
-});
-fire("htmx:beforeRequest", { target: form, detail: { elt: form } });
-fire("htmx:confirm", {
-  target: row,
-  detail: { elt: row, triggeringEvent: { type: "item-select" } },
-});
+const [filterCtx] = config(form, "change");
+requestEvent("htmx:before:request", filterCtx);
+config(row, "item-select", new FakeElement("aside", {id: "item-detail"}));
+requestEvent("htmx:finally:request", filterCtx);
 const restoredCategory = category.value;
+
+// A replaced filter request ends after its replacement started; a row
+// selected then still finds the replacement pending.
+category.value = "Ester";
+const [olderCtx] = config(form, "change");
+requestEvent("htmx:before:request", olderCtx);
+category.value = "Amine";
+const [newerCtx] = config(form, "change");
+requestEvent("htmx:before:request", newerCtx);
+requestEvent("htmx:finally:request", olderCtx);
+config(row, "item-select", new FakeElement("aside", {id: "item-detail"}));
+const restoredAfterReplaced = category.value;
+requestEvent("htmx:finally:request", newerCtx);
 // 5. Modified and non-primary clicks on a[href][hx-get] stop propagation
 const clicks = {
   ctrl: fire("click", { target: spanInLink, ctrlKey: true, button: 0 }, true),
@@ -807,12 +859,13 @@ const clicks = {
 };
 
 process.stdout.write(JSON.stringify({
-  sortPrevented: sortConfirm.prevented,
+  sortPrevented: sortConfig.prevented,
   staleSearchPrevented: staleSearch.prevented,
   preservedSearch,
   freshSearchPrevented: freshSearch.prevented,
   resetSearch,
   restoredCategory,
+  restoredAfterReplaced,
   clicks,
 }));
 """
@@ -823,6 +876,7 @@ class LiveListScriptTests(TestCase):
     """Live-list event guards in ``lab.js`` (web-app: Live lists)."""
 
     def test_stale_search_cancellation_and_modified_clicks(self) -> None:
+        """Live lists: order requests, apply filters and keep native clicks."""
         done = subprocess.run(
             [NODE, "-e", LIVE_LIST_RUNNER, str(SCRIPT)],
             capture_output=True, text=True, check=True)
@@ -833,6 +887,7 @@ class LiveListScriptTests(TestCase):
         self.assertFalse(result["freshSearchPrevented"])
         self.assertEqual(result["resetSearch"], "")
         self.assertEqual(result["restoredCategory"], "")
+        self.assertEqual(result["restoredAfterReplaced"], "")
         for key in ("ctrl", "meta", "shift", "alt", "middle"):
             with self.subTest(click=key):
                 self.assertTrue(result["clicks"][key]["stopped"])

@@ -1033,7 +1033,7 @@ class LivePlaceFilterTests(LiveListAssertions, InventoryCase):
                 self.assertEqual(select.get("id"), "filter-place")
                 oob = form.get("hx-select-oob")
                 self.assert_disjoint_oob(root, oob, "#item-rows")
-                self.assertIn("#filter-place:morph", oob_entries(oob))
+                self.assertIn("#filter-place:outerMorph", oob_entries(oob))
                 self.assertCountEqual(_select_options(root, "place"), expected)
 
     def test_bulk_list_htmx_updates_location_choices_out_of_band(
@@ -1073,7 +1073,7 @@ class LivePlaceFilterTests(LiveListAssertions, InventoryCase):
                 self.assertTrue(loc_id, "missing id on bulk location select")
                 oob = form.get("hx-select-oob")
                 self.assert_disjoint_oob(root, oob, "#item-rows")
-                self.assertIn(f"#{loc_id}:morph", oob_entries(oob))
+                self.assertIn(f"#{loc_id}:outerMorph", oob_entries(oob))
                 self.assertEqual(_select_options(root, "location"), expected)
 
 

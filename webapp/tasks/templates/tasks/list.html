@@ -5,7 +5,7 @@
 {% translate "Tasks" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><p id="task-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/tasks/new/" data-dialog>{% translate "New task" %}</a></c-slot>{% endif %}
-{% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/lab/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#task-counts:morph,#item-head:morph,#item-detail:morph,#filter-selected:morph">
+{% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/lab/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="state" :label="state_label">
 {% for value, label in state_filters %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}{% if value == "active" %} data-default{% endif %}>{{ label }}</option>
@@ -38,10 +38,10 @@
 <col class="w-6">
 <col class="w-8">
 </colgroup>
-<thead id="item-head" hx-target="#item-rows" hx-select="#item-rows" hx-swap="morph:outerHTML" hx-select-oob="#task-counts:morph,#item-head:morph,#item-detail:morph,#filters:morph" hx-push-url="true" hx-sync="#main:replace">
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
-<tbody id="item-rows" data-refresh hx-target="#item-detail" hx-swap="outerHTML" hx-sync="#main:replace" hx-indicator="#item-detail">
+<tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
 {% for task, shown, batches in tasks %}<tr id="task-row-{{ task.pk }}" data-state="{{ task.state }}" data-item="{{ task.number }}" hx-get="/lab/tasks/{{ task.number }}/detail/" hx-trigger="item-select"{% if task == detail_task %} aria-current="true"{% endif %}>
 <td><a href="/lab/tasks/{{ task.number }}/">{{ task.number }}</a></td>
 <td class="col-strong col-name" title="{{ task.substance.shown_name }}">{% substance task.substance %}</td>

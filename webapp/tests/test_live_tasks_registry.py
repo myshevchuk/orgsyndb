@@ -1,4 +1,4 @@
-"""Tests of HTMX live filtering, canonical HX-Push-Url, and history restore
+"""Tests of HTMX live filtering and canonical HX-Push-Url
 on /lab/tasks/ and /lab/registry/ (task-tracker: Live task list;
 lab-registry: Live substance list).
 """
@@ -8,18 +8,19 @@ from typing import Any
 
 from . import field_value, make_task, page, past, test_shell
 from .main_lists_support import unframed_controls
-from .test_inventory_dialogs import HTMX, RESTORE, vary_of
-from .test_inventory_live_lists import LiveListAssertions
+from .test_inventory_dialogs import HTMX, vary_of
+from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
+                                        LiveListAssertions)
 from .test_registry_pages import RegistryCase
 from .test_task_list import ListCase
 
 TASKS_URL = "/lab/tasks/"
 REGISTRY_URL = "/lab/registry/"
 MIDDLE_DOT = "·"
-TASK_OOB = ["#task-counts:morph", "#item-head:morph", "#item-detail:morph",
-            "#filter-selected:morph"]
-SUBSTANCE_OOB = ["#substance-count:morph", "#item-head:morph",
-                 "#item-detail:morph", "#filter-selected:morph"]
+TASK_OOB = ["#task-counts:outerMorph", "#item-head:outerMorph",
+            "#item-detail:outerMorph", "#filter-selected:outerMorph"]
+SUBSTANCE_OOB = ["#substance-count:outerMorph", "#item-head:outerMorph",
+                 "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 
 
 class LivePageContractMixin(LiveListAssertions):
@@ -74,10 +75,11 @@ class LivePageContractMixin(LiveListAssertions):
         root = page(self.client.get(url + "?state=all", **HTMX))
         head = root.find(id="item-head")
         self.assertIsNotNone(head)
+        self.assert_inherited_list_attributes(head, SORT_ATTRIBUTES)
         links = head.find_all("a")
         self.assertEqual(len(links), sortable)
-        wanted = [f"#{count}:morph", "#item-head:morph",
-                  "#item-detail:morph", "#filters:morph"]
+        wanted = [f"#{count}:outerMorph", "#item-head:outerMorph",
+                  "#item-detail:outerMorph", "#filters:outerMorph"]
         for link in links:
             with self.subTest(link=link.text()):
                 self.assertTrue(link.get("href"))
@@ -96,23 +98,22 @@ class LivePageContractMixin(LiveListAssertions):
         oob_entries: list[str],
     ) -> None:
         htmx_res = self.client.get(full_url, **HTMX)
-        restore_res = self.client.get(full_url, **RESTORE)
         plain_res = self.client.get(full_url)
+        obsolete_header = self.client.get(
+            full_url, **HTMX, HTTP_HX_HISTORY_RESTORE_REQUEST="true")
         self.assertIn("HX-Push-Url", htmx_res)
         self.assertEqual(htmx_res["HX-Push-Url"], expected_push_url)
-        self.assertNotIn("HX-Push-Url", restore_res)
+        self.assertEqual(obsolete_header.get("HX-Push-Url"),
+                         expected_push_url)
         self.assertNotIn("HX-Push-Url", plain_res)
         for label, res in (
             ("htmx", htmx_res),
-            ("restore", restore_res),
             ("plain", plain_res),
         ):
             with self.subTest(kind=label):
                 test_shell.ShellTests.assert_scripts(self, res)
-                self.assertLessEqual(
-                    {"hx-request", "hx-history-restore-request"},
-                    vary_of(res),
-                )
+                self.assertIn("hx-request", vary_of(res))
+                self.assertNotIn("hx-history-restore-request", vary_of(res))
                 root = page(res)
                 self.assertIsNotNone(root.find("html"))
                 self.assertIsNotNone(root.find("main", id="main"))
@@ -123,14 +124,15 @@ class LivePageContractMixin(LiveListAssertions):
                     target=target,
                     oob_entries=oob_entries,
                 )
+                self.assert_inherited_list_attributes(
+                    root.find(id="item-rows"), ROW_ATTRIBUTES)
                 meta = root.find("meta", attrs={"name": "htmx-config"})
                 cfg = json.loads(meta.get("content"))
-                self.assertIs(cfg.get("historyCacheSize"), 0)
-                self.assertIs(cfg.get("refreshOnHistoryMiss"), True)
+                self.assertEqual(cfg.get("history"), "reload")
 
 
 class TaskListLiveTests(LivePageContractMixin, ListCase):
-    """Live filtering, canonical HX-Push-Url, and history restore on
+    """Live filtering and canonical HX-Push-Url on
     ``/lab/tasks/`` (task-tracker: Live task list).
     """
 
@@ -234,10 +236,8 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
                         + f"selected={chosen}"
                 res = self.client.get(query, **HTMX)
                 test_shell.ShellTests.assert_scripts(self, res)
-                self.assertLessEqual(
-                    {"hx-request", "hx-history-restore-request"},
-                    vary_of(res),
-                )
+                self.assertIn("hx-request", vary_of(res))
+                self.assertNotIn("hx-history-restore-request", vary_of(res))
                 self.assert_push_url(
                     res, TASKS_URL, expected_q, exact_url=exact_url,
                 )
@@ -273,7 +273,8 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
         self.assertEqual((found.get("sort"), found.get("dir")),
                          ("number", "desc"))
 
-    def test_htmx_get_history_restore_and_plain_get(self) -> None:
+    def test_htmx_get_and_plain_get(self) -> None:
+        """Scenario: Live filtering and canonical URL."""
         self.assert_complete_page_variants(
             base_url=TASKS_URL,
             full_url=f"{TASKS_URL}?state=running",
@@ -285,8 +286,8 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
 
 
 class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
-    """Live filtering, unknown filter preservation, canonical HX-Push-Url,
-    and history restore on ``/lab/registry/`` (lab-registry: Live substance
+    """Live filtering, unknown filter preservation, and canonical
+    HX-Push-Url on ``/lab/registry/`` (lab-registry: Live substance
     list).
     """
 
@@ -418,10 +419,8 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
                         + f"selected={chosen}"
                 res = self.client.get(query, **HTMX)
                 test_shell.ShellTests.assert_scripts(self, res)
-                self.assertLessEqual(
-                    {"hx-request", "hx-history-restore-request"},
-                    vary_of(res),
-                )
+                self.assertIn("hx-request", vary_of(res))
+                self.assertNotIn("hx-history-restore-request", vary_of(res))
                 self.assert_push_url(
                     res, REGISTRY_URL, expected_q, exact_url=exact_url,
                 )
@@ -453,7 +452,8 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
     def test_the_header_links_update_the_list_in_place(self) -> None:
         self.assert_live_header_links(REGISTRY_URL, "substance-count", 6)
 
-    def test_htmx_get_history_restore_and_plain_get(self) -> None:
+    def test_htmx_get_and_plain_get(self) -> None:
+        """Scenario: Live filtering and canonical URL."""
         self.assert_complete_page_variants(
             base_url=REGISTRY_URL,
             full_url=f"{REGISTRY_URL}?q=zimt",

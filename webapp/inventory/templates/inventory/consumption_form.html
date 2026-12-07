@@ -3,7 +3,7 @@
 {% block main %}
 <h1>{{ title }}</h1>
 {% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"sheet" }}{% endif %}">
-{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post" action="{{ request.get_full_path }}"{% if dialog %} hx-post="{{ request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post" action="{{ request.get_full_path }}"{% if dialog %} hx-post="{{ request.get_full_path }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disable="#lab-dialog button"{% endif %}>{% csrf_token %}
 {% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
 {% if fixed %}<p class="lab-quarter"><strong>Q{{ fixed.1 }} {{ fixed.0|unlocalize }}</strong></p>
 {% if stored is not None %}<p class="lab-help">{% blocktranslate %}A save replaces the entered value {{ stored }}.{% endblocktranslate %}</p>

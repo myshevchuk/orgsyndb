@@ -1180,7 +1180,7 @@ class OpenFormTests(FormCase):
         self.assertEqual(parse_qs(target.query).get("next"), [url])
 
         nested = self.client.get(
-            url, **{**HTMX, "HTTP_HX_TARGET": "lab-subdialog-body"})
+            url, **{**HTMX, "HTTP_HX_TARGET": "div#lab-subdialog-body"})
         self.assertEqual(nested.status_code, 200)
         nested_form = page(nested).find("form")
         self.assertIsNotNone(nested_form.find("select", name="recipient"))

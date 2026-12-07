@@ -61,7 +61,6 @@ from .widget_support import grid
 from .test_inventory_dialogs import (
     HTMX,
     LOGIN,
-    RESTORE,
     controls_of,
     current,
     errors_at,
@@ -1347,22 +1346,23 @@ class VesselDialogTests(FormCase):
                 self.assertEqual(form.get("action"), url)
                 self.assertEqual(form.get("method"), "post")
                 self.assertIn("hx-target", form.attrs)
-                self.assertIn("hx-disabled-elt", form.attrs)
+                self.assertEqual(form.get("hx-disable"), "#lab-dialog button")
+                self.assertNotIn("hx-disabled-elt", form.attrs)
                 self.assertEqual(
                     controls_of(form), controls_of(whole.find("main")))
-                self.assertLessEqual(
-                    {"hx-request", "hx-history-restore-request"},
-                    vary_of(response))
+                self.assertIn("hx-request", vary_of(response))
+                self.assertNotIn("hx-history-restore-request",
+                                 vary_of(response))
 
-    def test_vessel_forms_page_and_history_restore(self) -> None:
+    def test_vessel_forms_as_pages(self) -> None:
+        """Inventory forms: a plain GET returns a complete form page."""
         for name, url in self.urls().items():
-            for extra in ({}, RESTORE):
-                with self.subTest(form=name, restore=bool(extra)):
-                    root = page(self.client.get(url, **extra))
-                    self.assertIsNotNone(root.find("html"))
-                    form = root.find("main").find("form")
-                    self.assertEqual(
-                        [n for n in form.attrs if n.startswith("hx-")], [])
+            with self.subTest(form=name):
+                root = page(self.client.get(url))
+                self.assertIsNotNone(root.find("html"))
+                form = root.find("main").find("form")
+                self.assertEqual(
+                    [n for n in form.attrs if n.startswith("hx-")], [])
 
     def test_vessel_dialog_errors_and_saves(self) -> None:
         bad = {
@@ -1394,9 +1394,9 @@ class VesselDialogTests(FormCase):
                 self.assertEqual(done.content, b"")
                 payload = json.loads(done["HX-Trigger"])
                 self.assertIn("lab-saved", payload)
-                self.assertLessEqual(
-                    {"hx-request", "hx-history-restore-request"},
-                    vary_of(done))
+                self.assertIn("hx-request", vary_of(done))
+                self.assertNotIn("hx-history-restore-request",
+                                 vary_of(done))
 
     def test_signed_out_vessel_dialog_redirects_to_login(self) -> None:
         self.client.logout()
@@ -1598,10 +1598,14 @@ class LotSplitTests(LotCase):
         body = root.find("tbody", id="lot-rows")
         self.assertIsNotNone(body)
         self.assertEqual(
-            {name: body.get(name) for name in (
+            {name: body.get(f"{name}:inherited") for name in (
                 "hx-target", "hx-swap", "hx-sync", "hx-indicator")},
             {"hx-target": "#lot-detail", "hx-swap": "outerHTML",
              "hx-sync": "#main:replace", "hx-indicator": "#lot-detail"})
+        self.assertEqual({name for name in body.attrs
+                          if name.startswith("hx-")},
+                         {"hx-target:inherited", "hx-swap:inherited",
+                          "hx-sync:inherited", "hx-indicator:inherited"})
         self.assertEqual(lot_ids(root), [str(v.pk) for v in self.lots])
         for row, vessel in zip(lot_rows(root), self.lots):
             self.assertEqual(

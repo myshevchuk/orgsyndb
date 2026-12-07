@@ -3,7 +3,7 @@
 {% block main %}
 <h1>{{ title }}</h1>
 {% partialdef form inline %}<div class="lab-form-root{% if dialog %} lab-dialog--{{ width|default:"sheet" }}{% endif %}">
-{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post" action="{{ action }}"{% if dialog %} hx-post="{{ action }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disabled-elt="#lab-dialog button"{% endif %}>{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#head" %}<form class="lab-form" method="post" action="{{ action }}"{% if dialog %} hx-post="{{ action }}" hx-target="#lab-dialog-body" hx-swap="innerHTML" hx-disable="#lab-dialog button"{% endif %}>{% csrf_token %}
 {% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}{% for field in form.head %}{% include "orgsyndb_web/form_parts.html#field" %}
 {% endfor %}{% include "orgsyndb_web/form_parts.html#field" with field=form.delivery %}
 {% translate "Save" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}</form>

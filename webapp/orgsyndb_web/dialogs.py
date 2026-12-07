@@ -40,17 +40,15 @@ SELECTION: dict[str, tuple[str, str]] = {
 
 
 def for_dialog(request: HttpRequest) -> bool:
-    """Tell whether REQUEST asks for a form to show in the lab's dialog.
-
-    That is an htmx request that is not htmx's reload of a page from its
-    history, which needs the complete page.
-    """
-    return bool(request.htmx and not request.htmx.history_restore_request)
+    """Tell whether REQUEST asks for a form to show in the lab's dialog."""
+    return bool(request.htmx)
 
 
 def is_subdialog(request: HttpRequest) -> bool:
     """Tell whether REQUEST targets the lab's nested form dialog."""
-    return for_dialog(request) and request.htmx.target == "lab-subdialog-body"
+    return (for_dialog(request)
+            and (request.htmx.target or "").partition("#")[1:]
+            == ("#", "lab-subdialog-body"))
 
 
 def dialog_auto_id(request: HttpRequest) -> str:
@@ -101,13 +99,12 @@ def form_view(view: Callable[..., HttpResponse]
     dialog GET answers ``204 No Content`` with ``HX-Redirect`` to the
     sign-in page, whose ``next`` is the address of the page that made
     the request (see ``sign_in_next``). Every answer varies with the
-    headers ``HX-Request``, ``HX-History-Restore-Request`` and
-    ``HX-Target``.
+    headers ``HX-Request`` and ``HX-Target``.
     """
     signed_in = login_required(view)
 
     @wraps(view)
-    @vary_on_headers("HX-Request", "HX-History-Restore-Request", "HX-Target")
+    @vary_on_headers("HX-Request", "HX-Target")
     def wrapper(request: HttpRequest, *args: Any, **kwargs: Any
                 ) -> HttpResponse:
         if for_dialog(request) and not request.user.is_authenticated:

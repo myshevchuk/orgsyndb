@@ -548,8 +548,9 @@ class RowTests(DetailCase):
         root = self.listing("?category=esters")
         grid = root.find("table")
         body = grid.find("tbody")
+        # The rows take these from the body (htmx 4: `:inherited`).
         self.assertEqual(
-            {name: body.get(name) for name in (
+            {name: body.get(f"{name}:inherited") for name in (
                 "hx-target", "hx-swap", "hx-sync", "hx-indicator")},
             {"hx-target": "#item-detail", "hx-swap": "outerHTML",
              "hx-sync": "#main:replace", "hx-indicator": "#item-detail"})

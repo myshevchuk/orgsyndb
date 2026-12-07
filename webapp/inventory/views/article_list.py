@@ -95,7 +95,7 @@ def article_rows() -> list[ArticleRow]:
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def article_list(request: HttpRequest) -> HttpResponse:
     """List the articles in the requested or default order, with the
     days they were introduced and first delivered; ``q``, ``category``

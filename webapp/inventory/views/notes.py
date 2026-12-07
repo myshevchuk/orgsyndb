@@ -97,7 +97,7 @@ def note_context(note: DeliveryNote, *, state: str | None = None,
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def note_list(request: HttpRequest) -> HttpResponse:
     """List the delivery notes, newest date first by default, then newest
     booking first; ``q`` selects those whose number or recipient holds

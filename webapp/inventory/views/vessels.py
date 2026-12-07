@@ -83,7 +83,7 @@ class VesselLedgerRow:
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def vessel_list(request: HttpRequest) -> HttpResponse:
     """List the open vessels of every substance, and the used-up ones
     too with ``empty=1``, by the substance's name regardless of case by

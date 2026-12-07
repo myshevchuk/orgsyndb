@@ -116,7 +116,7 @@ def bulk_order(vessel: Vessel) -> tuple[Any, ...]:
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def bulk_list(request: HttpRequest) -> HttpResponse:
     """List the open vessels of the substances that have an article, in
     the requested or default order, with the containers each would fill;

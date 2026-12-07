@@ -389,9 +389,9 @@ def pairs_data_sort(pairs: Sequence[tuple[Decimal, str]]) -> str:
 
 def htmx_list_push_url(request: HttpRequest, response: HttpResponse,
                        canonical_url: str) -> HttpResponse:
-    """Set ``HX-Push-Url`` to CANONICAL_URL on RESPONSE for a non-restore
-    htmx request, and return RESPONSE."""
-    if request.htmx and not request.htmx.history_restore_request:
+    """Set ``HX-Push-Url`` to CANONICAL_URL on RESPONSE for an htmx
+    request, and return RESPONSE."""
+    if request.htmx:
         response["HX-Push-Url"] = canonical_url
     return response
 

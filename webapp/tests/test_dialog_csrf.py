@@ -36,7 +36,7 @@ class DialogCsrfTests(TestCase):
 
     def assert_dialog_csrf(self, url: str, data: dict[str, Any],
                            records: Any) -> None:
-        headers = {"HX-Request": "true", "HX-Target": "lab-dialog-body"}
+        headers = {"HX-Request": "true", "HX-Target": "div#lab-dialog-body"}
         form = self.client.get(url, headers=headers)
         self.assertEqual(form.status_code, 200)
         rendered = page(form).find("form", method="post")

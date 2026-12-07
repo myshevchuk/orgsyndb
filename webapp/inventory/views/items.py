@@ -464,7 +464,7 @@ def row_of(item: Item, today: date, vessels: list[Vessel],
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def item_list(request: HttpRequest) -> HttpResponse:
     """List the items the query's filters select, with their figures,
     heats and bulk, in the order the query names, in the view the cookie

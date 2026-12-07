@@ -226,7 +226,7 @@ def _task_detail_context(task: Task,
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def task_list(request: HttpRequest) -> HttpResponse:
     """List the tasks the query's filters select, in the requested or
     default order, each with its priority, computed or entered, and the

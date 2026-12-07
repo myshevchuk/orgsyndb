@@ -83,7 +83,7 @@ class FillingRow:
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def batch_list(request: HttpRequest) -> HttpResponse:
     """List the batches of every substance, newest date first by default
     and undated ones last, then newest recorded first, each with the

@@ -43,7 +43,6 @@ from .main_lists_support import must_outer_split
 from .test_inventory_detail import pane_of
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-RESTORE = {**HTMX, "HTTP_HX_HISTORY_RESTORE_REQUEST": "true"}
 LOGIN = "/lab/accounts/login/"
 CONTROLS = ("input", "select", "textarea")
 FORM_NAMES = ("edit", "fill", "correct", "consumption", "reverse")
@@ -204,7 +203,8 @@ class TheFormAloneTests(DialogCase):
                 self.assertEqual(form.get("action"), url)
                 self.assertEqual(form.get("method"), "post")
                 self.assertIn("hx-target", form.attrs)
-                self.assertIn("hx-disabled-elt", form.attrs)
+                self.assertEqual(form.get("hx-disable"), "#lab-dialog button")
+                self.assertNotIn("hx-disabled-elt", form.attrs)
                 self.assertIsNotNone(root.find(
                     "input", name="csrfmiddlewaretoken"))
                 self.assertEqual(controls_of(form),
@@ -222,25 +222,17 @@ class TheFormAloneTests(DialogCase):
                 title = page(response).find("main").find("h1").text()
                 self.assert_complete_page(response, url, title)
 
-    def test_a_history_restore_answers_the_complete_page(self) -> None:
-        for name, url in self.urls().items():
-            with self.subTest(form=name):
-                title = page(self.client.get(url)).find("main").find(
-                    "h1").text()
-                self.assert_complete_page(
-                    self.client.get(url, **RESTORE), url, title)
-
-    def test_the_answers_vary_on_both_headers(self) -> None:
-        want = {"hx-request", "hx-history-restore-request"}
+    def test_the_answers_vary_on_hx_request(self) -> None:
         for name, url in self.urls().items():
             answers = {
                 "page": self.client.get(url),
                 "dialog": self.client.get(url, **HTMX),
-                "restore": self.client.get(url, **RESTORE),
                 "refused": self.client.post(url, {}, **HTMX)}
             for kind, response in answers.items():
                 with self.subTest(form=name, answer=kind):
-                    self.assertLessEqual(want, vary_of(response))
+                    self.assertIn("hx-request", vary_of(response))
+                    self.assertNotIn("hx-history-restore-request",
+                                     vary_of(response))
 
     def test_the_form_page_posts_as_a_page(self) -> None:
         """Scenario: The form page posts as a page (the redirect)."""
@@ -366,24 +358,17 @@ class ErrorsInTheDialogTests(DialogCase):
         self.assertNotIn("hx-post", root.find("main").find("form").attrs)
         self.assertEqual(field_value(root, "amount"), "7,408")
 
-    def test_propose_amount_after_a_history_restore_answers_the_page(
-            self) -> None:
-        vessel = self.vessel("CH-0012", "mg", "50")
-        done = self.client.post(self.urls()["fill"], fill_data(
-            count="5", vessel=str(vessel.pk), propose="1"), **RESTORE)
-        self.assertIsNotNone(page(done).find("html"))
-
-    def test_the_propose_answer_varies_on_both_headers(self) -> None:
+    def test_the_propose_answer_varies_on_hx_request(self) -> None:
         vessel = self.vessel("CH-0012", "mg", "50")
         done = self.client.post(self.urls()["fill"], fill_data(
             count="5", vessel=str(vessel.pk), propose="1"), **HTMX)
-        self.assertLessEqual(
-            {"hx-request", "hx-history-restore-request"}, vary_of(done))
+        self.assertIn("hx-request", vary_of(done))
+        self.assertNotIn("hx-history-restore-request", vary_of(done))
 
 
 class NewBatchSubdialogTests(FormCase):
 
-    headers = {**HTMX, "HTTP_HX_TARGET": "lab-subdialog-body"}
+    headers = {**HTMX, "HTTP_HX_TARGET": "div#lab-subdialog-body"}
 
     def test_the_form_targets_the_subdialog_with_distinct_field_ids(
             self) -> None:
@@ -395,7 +380,8 @@ class NewBatchSubdialogTests(FormCase):
         form = root.find("form")
         self.assertIsNotNone(form)
         self.assertEqual(form.get("hx-target"), "#lab-subdialog-body")
-        self.assertEqual(form.get("hx-disabled-elt"), "#lab-subdialog button")
+        self.assertEqual(form.get("hx-disable"), "#lab-subdialog button")
+        self.assertNotIn("hx-disabled-elt", form.attrs)
         title = root.find("h2", id="lab-subdialog-title")
         self.assertIsNotNone(title)
         self.assertEqual(title.text(), "Neue Charge")
@@ -480,8 +466,8 @@ class SavedInTheDialogTests(DialogCase):
         self.assertEqual(str(saved["lab-saved"]["item"]),
                          str(self.target.pk))
         self.assertEqual(fresh(self.target).quantity, 4)
-        self.assertLessEqual(
-            {"hx-request", "hx-history-restore-request"}, vary_of(done))
+        self.assertIn("hx-request", vary_of(done))
+        self.assertNotIn("hx-history-restore-request", vary_of(done))
 
     def test_the_message_shows_on_the_next_page_once(self) -> None:
         done = self.client.post(self.urls()["correct"], correction(),
@@ -501,13 +487,6 @@ class SavedInTheDialogTests(DialogCase):
                              fetch_redirect_response=False)
         self.assertNotIn("HX-Trigger", done)
         self.assertEqual(fresh(self.target).quantity, 4)
-
-    def test_a_history_restore_request_is_redirected(self) -> None:
-        done = self.client.post(self.urls()["correct"], correction(),
-                                **RESTORE)
-        self.assertRedirects(done, item_url(self.target),
-                             fetch_redirect_response=False)
-        self.assertNotIn("HX-Trigger", done)
 
     def test_every_item_form_answers_a_save_with_204(self) -> None:
         posts = self.valid_posts()
@@ -671,14 +650,6 @@ class SignedOutTests(InventoryCase):
                     self.assertEqual(done["Location"],
                                      f"{LOGIN}?next={path}")
         self.assertEqual(snapshot(), before)
-
-    def test_a_history_restore_is_redirected_as_before(self) -> None:
-        path = item_url(self.target, "fill")
-        done = self.client.get(path, **{
-            **RESTORE, "HTTP_HX_CURRENT_URL":
-            "http://testserver/lab/inventory/end-products/"})
-        self.assertEqual(done.status_code, 302)
-        self.assertEqual(done["Location"], f"{LOGIN}?next={path}")
 
     def test_a_delivery_note_dialog_leads_to_sign_in_and_back(self) -> None:
         before = snapshot()

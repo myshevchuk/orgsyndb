@@ -1,13 +1,14 @@
 // The lab application's script, loaded with defer on every page of the
-// shell after htmx, idiomorph, Stimulus, and Tom Select.
+// shell after htmx, Stimulus, and Tom Select.
 //
 // Exports six pure helpers on globalThis.OrgSynLab (place, paramSearch,
 // narrowBatches, sortOrder, planStep, renumberRowAttr) so tests can run
-// them without a DOM. In a browser document, installs the no-eval htmx
-// morph extension, print-time collapsible widget fallback, live-list
-// document guards, and the opening of a filter's select from its name,
-// then starts Stimulus with actionAttribute "data-lab-action" and
-// registers eight controllers:
+// them without a DOM. In a browser document, installs the lab htmx
+// extension (no code evaluation in attributes, widget open preservation,
+// morph access for in-place refreshes), print-time collapsible widget
+// fallback, live-list document guards, and the opening of a filter's
+// select from its name, then starts Stimulus with actionAttribute
+// "data-lab-action" and registers its controllers:
 //   - popover-anchor: CSS Anchor Positioning with OrgSynLab.place fallback
 //   - batch-narrow: substance-scoped optgroup narrowing on [data-batch-for]
 //   - searchable-choice: Tom Select wrapper with substring search, Escape
@@ -202,32 +203,29 @@
     && CSS.supports("top", "anchor(bottom)")
     && CSS.supports("position-try-fallbacks", "flip-block");
 
-  // Restrict htmx's morph extension to the three literal styles so no
-  // custom morph: suffix ever reaches Function() under allowEval: false.
-  const setupMorphExtension = () => {
-    if (typeof htmx === "undefined" || typeof Idiomorph === "undefined") {
+  let htmxMorph = null;
+
+  // Registers the lab htmx 4 extension: keeps htmx's morph function for
+  // in-place refreshes, disables code compilation from attributes, and
+  // keeps a collapsible widget's open state across every morph.
+  const setupLabExtension = () => {
+    if (typeof htmx === "undefined"
+        || typeof htmx.registerExtension !== "function") {
       return;
     }
-    const morphConfig = (swapStyle) => {
-      if (swapStyle === "morph" || swapStyle === "morph:outerHTML") {
-        return { morphStyle: "outerHTML" };
-      }
-      if (swapStyle === "morph:innerHTML") {
-        return { morphStyle: "innerHTML" };
-      }
-      return null;
+    const refuse = function refuse() {
+      throw new Error("Code evaluation in htmx attributes is disabled");
     };
-    htmx.defineExtension("morph", {
-      isInlineSwap: (swapStyle) => {
-        const config = morphConfig(swapStyle);
-        return Boolean(config && config.morphStyle === "outerHTML");
+    htmx.registerExtension("lab", {
+      init(api) {
+        htmxMorph = api.morph;
+        api.initSecurity?.(null, refuse, refuse);
       },
-      handleSwap: (swapStyle, target, fragment) => {
-        const config = morphConfig(swapStyle);
-        if (config) {
-          return Idiomorph.morph(target, fragment.children, config);
+      htmx_before_morph_attr(elt, detail) {
+        if (detail?.attrName === "open"
+            && elt.matches?.("details.widget")) {
+          return false;
         }
-        return false;
       },
     });
   };
@@ -259,8 +257,9 @@
   const setupLiveListGuards = () => {
     let actionSeq = 0;
     let lastInputSeq = 0;
-    let filterInFlight = false;
+    let filterInFlight = null;
     let pendingSearch = null;
+    let resetFilters = false;
     let appliedFilters = null;
 
     const liveFilterForm = () =>
@@ -311,27 +310,38 @@
         lastInputSeq = ++actionSeq;
       }
     });
-    document.addEventListener("htmx:beforeRequest", (event) => {
-      const elt = event.detail && event.detail.elt;
+    document.addEventListener("htmx:before:request", (event) => {
+      const elt = event.detail?.ctx?.sourceElement;
       if (elt instanceof Element && elt.matches("form.lab-filters[hx-get]")) {
-        filterInFlight = true;
+        filterInFlight = event.detail.ctx;
       }
     });
-    for (const type of [
-      "htmx:afterRequest", "htmx:responseError", "htmx:sendError",
-      "htmx:abort",
-    ]) {
-      document.addEventListener(type, (event) => {
-        const elt = event.detail && event.detail.elt;
-        if (elt instanceof Element
-            && elt.matches("form.lab-filters[hx-get]")) {
-          filterInFlight = false;
+    // A replaced request ends after its replacement has started: only
+    // the request in flight clears the mark.
+    document.addEventListener("htmx:finally:request", (event) => {
+      if (filterInFlight && event.detail?.ctx === filterInFlight) {
+        filterInFlight = null;
+      }
+    });
+    // An error answer swaps nothing (noSwap), so it must not move the
+    // address either.
+    document.addEventListener("htmx:before:swap", (event) => {
+      const ctx = event.detail?.ctx;
+      if (ctx && ctx.response?.status >= 400) {
+        ctx.push = null;
+        ctx.replace = null;
+        if (ctx.hx) {
+          ctx.hx.pushurl = null;
+          ctx.hx.replaceurl = null;
         }
-      });
-    }
-    document.addEventListener("htmx:oobBeforeSwap", (event) => {
-      const target = event.detail && event.detail.target;
-      if (!target || target.id !== "filters") return;
+      }
+    });
+    document.addEventListener("htmx:before:swap", (event) => {
+      const tasks = event.detail?.tasks;
+      if (!Array.isArray(tasks)) return;
+      const filtersTask = tasks.find(
+        (task) => task?.target?.id === "filters" || task?.target === "#filters");
+      if (!filtersTask) return;
       if (lastInputSeq > 0 && lastInputSeq === actionSeq) {
         const input = document.getElementById("filter-q");
         if (input) {
@@ -341,34 +351,72 @@
             end: input.selectionEnd,
           };
         }
+        resetFilters = false;
+      } else {
+        resetFilters = true;
       }
     });
-    document.addEventListener("htmx:oobAfterSwap", (event) => {
-      const target = event.detail && event.detail.target;
-      if (!target || target.id !== "filters" || !pendingSearch) return;
-      const input = document.getElementById("filter-q");
-      if (input) {
-        input.value = pendingSearch.value;
-        if (typeof input.setSelectionRange === "function"
-            && typeof pendingSearch.start === "number"
-            && typeof pendingSearch.end === "number"
-            && document.activeElement === input) {
-          input.setSelectionRange(pendingSearch.start, pendingSearch.end);
+    // A morph leaves a control's live state alone where its markup did
+    // not change: make every control show what the response says.
+    const followMarkup = (form, typing = null) => {
+      for (const control of form.elements ?? []) {
+        if (control === typing || control.type === "hidden"
+            || control.tagName === "BUTTON") {
+          continue;
+        }
+        if (control.type === "checkbox" || control.type === "radio") {
+          control.checked = control.hasAttribute("checked");
+        } else if (control.tagName === "SELECT") {
+          const options = [...(control.options ?? [])];
+          const chosen = options.find((o) => o.hasAttribute("selected"))
+            ?? options[0];
+          if (chosen && !chosen.selected) chosen.selected = true;
+        } else {
+          const value = control.getAttribute("value") ?? "";
+          if (control.value !== value) control.value = value;
         }
       }
-      pendingSearch = null;
+    };
+    document.addEventListener("htmx:after:settle", (event) => {
+      const target = event.detail?.task?.target;
+      if (!target || target.id !== "filters") return;
+      const input = document.getElementById("filter-q");
+      // Text typed while the request ran stays; the other controls
+      // follow the response.
+      if (pendingSearch || resetFilters) {
+        followMarkup(target, pendingSearch ? input : null);
+        resetFilters = false;
+      }
+      if (pendingSearch) {
+        if (input) {
+          input.value = pendingSearch.value;
+          if (typeof input.setSelectionRange === "function"
+              && typeof pendingSearch.start === "number"
+              && typeof pendingSearch.end === "number"
+              && document.activeElement === input) {
+            input.setSelectionRange(pendingSearch.start, pendingSearch.end);
+          }
+        }
+        pendingSearch = null;
+      }
     });
-    document.addEventListener("htmx:afterSettle", (event) => {
-      const target = event.detail && event.detail.target;
-      if (target && target.id === "item-rows") {
+    document.addEventListener("htmx:after:swap", (event) => {
+      const ctx = event.detail?.ctx;
+      const target = ctx?.target;
+      if (target && target.id === "item-rows"
+          && !(ctx.response?.status >= 400)) {
         snapshotFilters();
       }
     });
-    document.addEventListener("htmx:confirm", (event) => {
-      const detail = event.detail;
-      const elt = detail && detail.elt;
+    document.addEventListener("htmx:finally:swap", () => {
+      pendingSearch = null;
+      resetFilters = false;
+    });
+    document.addEventListener("htmx:config:request", (event) => {
+      const ctx = event.detail?.ctx;
+      const elt = ctx?.sourceElement;
       if (!(elt instanceof Element)) return;
-      const trigType = detail.triggeringEvent && detail.triggeringEvent.type;
+      const trigType = ctx.sourceEvent?.type;
       if (elt.matches("form.lab-filters[hx-get]") && trigType === "input"
           && lastInputSeq < actionSeq) {
         event.preventDefault();
@@ -378,12 +426,12 @@
           && (filterInFlight
               || (lastInputSeq > 0 && lastInputSeq === actionSeq))) {
         restoreFilters();
-        filterInFlight = false;
+        filterInFlight = null;
       }
-      const syncHost = elt.getAttribute("hx-sync") === "#main:replace"
-        ? elt
-        : (elt.closest ? elt.closest("[hx-sync]") : null);
-      if (syncHost && syncHost.getAttribute("hx-sync") === "#main:replace") {
+      const syncValue = elt.getAttribute("hx-sync")
+        ?? elt.closest?.("[hx-sync\\:inherited]")
+          ?.getAttribute("hx-sync:inherited");
+      if (syncValue === "#main:replace") {
         actionSeq += 1;
       }
     });
@@ -416,7 +464,7 @@
     });
   };
 
-  setupMorphExtension();
+  setupLabExtension();
   setupPrintWidgets();
   setupLiveListGuards();
   setupFilterControls();
@@ -603,14 +651,6 @@
     th.setAttribute("aria-sort", descending ? "descending" : "ascending");
   };
 
-  const REFRESH_MORPH = {
-    callbacks: {
-      beforeAttributeUpdated: (attr, node) => !(
-        attr === "open" && node.matches("details.widget")
-      ),
-    },
-  };
-
   // Morphs every element of the page marked data-refresh in place
   // against the matching element of FRESH, replaces the messages, and
   // returns the morphed elements. An element FRESH lacks is removed.
@@ -619,7 +659,9 @@
     for (const old of document.querySelectorAll("[data-refresh][id]")) {
       const next = fresh.getElementById(old.id);
       if (next) {
-        Idiomorph.morph(old, next, REFRESH_MORPH);
+        const fragment = document.createDocumentFragment();
+        fragment.append(document.adoptNode(next));
+        htmxMorph(old, fragment, false);
         added.push(old);
       } else {
         old.remove();
@@ -1579,12 +1621,12 @@
       this.element.addEventListener("click", this._onClick);
       // A morph keeps the table but drops its script-added buttons.
       this._onSettle = () => enhanceSortable(this.element);
-      document.addEventListener("htmx:afterSettle", this._onSettle);
+      document.addEventListener("htmx:after:settle", this._onSettle);
     }
 
     disconnect() {
       this.element.removeEventListener("click", this._onClick);
-      document.removeEventListener("htmx:afterSettle", this._onSettle);
+      document.removeEventListener("htmx:after:settle", this._onSettle);
     }
   }
 
@@ -1727,35 +1769,40 @@
         }
 
         this._onConfigRequest = (event) => {
-          const elt = event.detail && event.detail.elt;
+          const ctx = event.detail?.ctx;
+          const elt = ctx?.sourceElement;
           if (elt instanceof Element && elt.matches(OWN_LINKS)) {
             const next = elt.getAttribute("hx-get");
-            if (next) event.detail.path = next;
+            if (next) ctx.request.action = next;
           }
         };
         this._onBeforeSwap = (event) => {
-          if (event.detail && event.detail.target
-              && event.detail.target.id === this.rowsValue) {
+          if (event.detail?.ctx?.target?.id === this.rowsValue) {
             this._liveTicked = new Set(
               [...document.querySelectorAll("input[name=item]:checked")]
                 .map((box) => box.value));
           }
         };
-        document.addEventListener("htmx:configRequest", this._onConfigRequest);
-        document.addEventListener("htmx:beforeSwap", this._onBeforeSwap);
+        document.addEventListener("htmx:config:request", this._onConfigRequest);
+        document.addEventListener("htmx:before:swap", this._onBeforeSwap);
       }
 
       this._onBeforeRequest = (event) => {
         const pane = document.getElementById(this.paneValue);
-        if (pane && event.target && event.target.matches
-            && event.target.matches(this._rowSelector())) {
+        const elt = event.detail?.ctx?.sourceElement;
+        if (pane && elt instanceof Element
+            && elt.matches(this._rowSelector())) {
+          this._rowRequest = event.detail.ctx;
           pane.inert = true;
         }
       };
-      this._onAfterRequest = (event) => {
+      // Only the row request in flight frees the pane; one it replaced
+      // ends after its replacement has started.
+      this._onFinallyRequest = (event) => {
         const pane = document.getElementById(this.paneValue);
-        if (pane && event.target && event.target.matches
-            && event.target.matches(this._rowSelector())) {
+        if (pane && this._rowRequest
+            && event.detail?.ctx === this._rowRequest) {
+          this._rowRequest = null;
           pane.inert = false;
         }
       };
@@ -1806,8 +1853,8 @@
         htmx.trigger(rows[next], "item-select");
       };
       this._onAfterSwap = (event) => {
-        const target = event.detail && event.detail.target;
-        if (target && target.id === this.rowsValue) {
+        const ctx = event.detail?.ctx;
+        if (ctx?.target?.id === this.rowsValue) {
           if (this._isOuter() && this._liveTicked) {
             for (const box of document.querySelectorAll("input[name=item]")) {
               box.checked = this._liveTicked.has(box.value);
@@ -1815,25 +1862,25 @@
             this._liveTicked = null;
           }
           makeFocusable(this._rows());
+          this._syncRows(this._paneItem());
           return;
         }
-        const row = event.detail && event.detail.requestConfig
-          && event.detail.requestConfig.elt;
-        if (row && row.matches && row.matches(this._rowSelector())) {
-          this._follow(this._paneItem());
+        const row = ctx?.sourceElement;
+        if (row instanceof Element && row.matches(this._rowSelector())) {
+          // An error answer left the pane as it was: nothing to follow.
+          if (!(ctx.response?.status >= 400)) this._follow(this._paneItem());
           return;
         }
         makeFocusable(this._rows());
       };
       this._onRefocusable = () => this._syncRows(this._paneItem());
 
-      document.addEventListener("htmx:beforeRequest", this._onBeforeRequest);
-      document.addEventListener("htmx:afterRequest", this._onAfterRequest);
+      document.addEventListener("htmx:before:request", this._onBeforeRequest);
+      document.addEventListener("htmx:finally:request", this._onFinallyRequest);
       document.addEventListener("click", this._onClick);
       document.addEventListener("keydown", this._onKeydown);
-      document.addEventListener("htmx:afterSwap", this._onAfterSwap);
-      document.addEventListener("htmx:oobAfterSwap", this._onRefocusable);
-      document.addEventListener("htmx:afterSettle", this._onRefocusable);
+      document.addEventListener("htmx:after:swap", this._onAfterSwap);
+      document.addEventListener("htmx:after:settle", this._onRefocusable);
     }
 
     disconnect() {
@@ -1844,19 +1891,19 @@
       }
       if (this._onConfigRequest) {
         document.removeEventListener(
-          "htmx:configRequest", this._onConfigRequest);
+          "htmx:config:request", this._onConfigRequest);
       }
       if (this._onBeforeSwap) {
-        document.removeEventListener("htmx:beforeSwap", this._onBeforeSwap);
+        document.removeEventListener("htmx:before:swap", this._onBeforeSwap);
       }
       document.removeEventListener(
-        "htmx:beforeRequest", this._onBeforeRequest);
-      document.removeEventListener("htmx:afterRequest", this._onAfterRequest);
+        "htmx:before:request", this._onBeforeRequest);
+      document.removeEventListener(
+        "htmx:finally:request", this._onFinallyRequest);
       document.removeEventListener("click", this._onClick);
       document.removeEventListener("keydown", this._onKeydown);
-      document.removeEventListener("htmx:afterSwap", this._onAfterSwap);
-      document.removeEventListener("htmx:oobAfterSwap", this._onRefocusable);
-      document.removeEventListener("htmx:afterSettle", this._onRefocusable);
+      document.removeEventListener("htmx:after:swap", this._onAfterSwap);
+      document.removeEventListener("htmx:after:settle", this._onRefocusable);
     }
   }
 
@@ -1911,12 +1958,13 @@
     }
 
     _configRequest(event) {
-      const detail = event.detail;
-      if (!detail || detail.target !== this._body) return;
-      detail.timeout = DIALOG_TIMEOUT_MS;
-      if (String(detail.verb).toLowerCase() === "post" && detail.parameters) {
+      const ctx = event.detail?.ctx;
+      if (!ctx || ctx.target !== this._body) return;
+      ctx.request.timeout = DIALOG_TIMEOUT_MS;
+      if (String(ctx.request?.method).toLowerCase() === "post"
+          && ctx.request.body) {
         const token = cookieValue("csrftoken");
-        if (token) detail.parameters.csrfmiddlewaretoken = token;
+        if (token) ctx.request.body.set("csrfmiddlewaretoken", token);
       }
     }
 
@@ -1936,8 +1984,8 @@
     }
 
     _noticeKind(event) {
-      return event.type === "htmx:responseError"
-        && event.detail?.xhr?.status === 401 ? "session" : "failed";
+      return event.type === "htmx:response:error"
+        && event.detail?.ctx?.response?.status === 401 ? "session" : "failed";
     }
 
     _requestClose() {
@@ -2083,7 +2131,9 @@
       this._loading = null;
       this._saving = false;
       this._posting = false;
+      this._postSwapped = false;
       this._savedAgain = false;
+      this._replaying = null;
       this._resetInput();
 
       this._onDocClick = (event) => {
@@ -2124,17 +2174,14 @@
 
       this._onInput = (event) => this._markChanged(event);
 
-      this._onConfirm = (event) => {
-        const detail = event.detail;
-        if (!this._changed || !detail || !this._body.contains(detail.elt)
-            || String(detail.verb).toLowerCase() !== "get") {
+      this._onBodyAfterSwap = (event) => {
+        const ctx = event.detail?.ctx;
+        if (!ctx || ctx.target !== this._body || ctx.swap === "none") return;
+        if (String(ctx.request?.method).toLowerCase() === "post") {
+          this._postSwapped = true;
+          this._changed = true;
           return;
         }
-        event.preventDefault();
-        this._askBeforeDiscarding(() => detail.issueRequest());
-      };
-
-      this._onBodyAfterSwap = () => {
         const opening = this._loading !== null;
         this._loading = null;
         this._resetInput();
@@ -2143,7 +2190,7 @@
 
       this._onUnopened = (event) => {
         if (this._loading === null
-            || !event.detail || event.detail.target !== this._body) {
+            || event.detail?.ctx?.target !== this._body) {
           return;
         }
         const href = this._loading;
@@ -2153,25 +2200,56 @@
 
       this._onClose = () => {
         this._savedAgain = false;
+        this._postSwapped = false;
+        this._replaying = null;
         this._body.replaceChildren();
         this._resetInput();
       };
       this._onCancel = (event) => this._cancel(event);
       this._onDialogKeydown = (event) => this._escape(event);
 
-      this._onConfigRequest = (event) => this._configRequest(event);
+      this._onConfigRequest = (event) => {
+        const ctx = event.detail?.ctx;
+        if (ctx && this._changed && ctx.sourceElement !== this._body
+            && this._body.contains(ctx.sourceElement)
+            && String(ctx.request?.method).toLowerCase() === "get") {
+          if (this._replaying === ctx.sourceElement) {
+            this._replaying = null;
+          } else {
+            event.preventDefault();
+            const { sourceElement, target, swap } = ctx;
+            const action = ctx.request.action;
+            this._askBeforeDiscarding(() => {
+              this._replaying = sourceElement;
+              htmx.ajax("GET", action, { source: sourceElement, target, swap });
+            });
+            return;
+          }
+        }
+        this._configRequest(event);
+      };
 
       this._onBeforeRequest = (event) => {
-        const config = event.detail && event.detail.requestConfig;
-        if (!config || String(config.verb).toLowerCase() !== "post") return;
+        const ctx = event.detail?.ctx;
+        if (!ctx || ctx.target !== this._body
+            || String(ctx.request?.method).toLowerCase() !== "post") {
+          return;
+        }
         this._clearNotice();
         this._posting = true;
+        this._postSwapped = false;
         this._savedAgain = false;
         this._guardBody();
       };
 
       this._onSaveError = (event) => {
-        if (!this.element.open || event.detail?.target !== this._body) return;
+        const ctx = event.detail?.ctx;
+        if (!this.element.open || ctx?.target !== this._body) return;
+        // A GET failing while a save runs leaves the save in charge.
+        if (this._posting
+            && String(ctx.request?.method).toLowerCase() !== "post") {
+          return;
+        }
         this._posting = false;
         this._savedAgain = false;
         this._guardBody();
@@ -2179,10 +2257,12 @@
         this.showNotice(this._noticeKind(event));
       };
 
-      this._onAfterRequest = (event) => {
-        const config = event.detail && event.detail.requestConfig;
-        const posted = Boolean(config)
-          && String(config.verb).toLowerCase() === "post";
+      this._onFinallyRequest = (event) => {
+        const ctx = event.detail?.ctx;
+        if (!ctx || ctx.target !== this._body) return;
+        const posted = String(ctx.request?.method).toLowerCase() === "post";
+        // A GET ending while a save runs leaves the save in charge.
+        if (!posted && this._posting) return;
         this._posting = false;
         if (this._saving) {
           this._lockDialog(true);
@@ -2190,9 +2270,12 @@
           this._finishAgain();
         } else {
           this._guardBody();
-          if (posted && this.element.open) this._changed = true;
-          if (this.element.open) this._focusError();
+          if (posted && this._postSwapped && this.element.open) {
+            this._changed = true;
+            this._focusError();
+          }
         }
+        this._postSwapped = false;
       };
 
       this._onSaved = async (event) => {
@@ -2223,52 +2306,47 @@
 
       document.addEventListener("click", this._onDocClick);
       document.addEventListener("submit", this._onDocSubmit);
-      document.addEventListener("htmx:responseError", this._onUnopened);
-      document.addEventListener("htmx:sendError", this._onUnopened);
-      document.addEventListener("htmx:timeout", this._onUnopened);
+      document.addEventListener("htmx:response:error", this._onUnopened);
+      document.addEventListener("htmx:error", this._onUnopened);
+      document.addEventListener(
+        "htmx:finally:request", this._onFinallyRequest);
       document.addEventListener("lab-saved", this._onSaved);
-      this._body.addEventListener("htmx:afterSwap", this._onBodyAfterSwap);
+      this._body.addEventListener("htmx:after:swap", this._onBodyAfterSwap);
       this._body.addEventListener("input", this._onInput);
       this._body.addEventListener("change", this._onInput);
       this.element.addEventListener("close", this._onClose);
       this.element.addEventListener("cancel", this._onCancel);
       this.element.addEventListener("keydown", this._onDialogKeydown);
-      this.element.addEventListener("htmx:confirm", this._onConfirm);
       this.element.addEventListener(
-        "htmx:configRequest", this._onConfigRequest);
+        "htmx:config:request", this._onConfigRequest);
       this.element.addEventListener(
-        "htmx:beforeRequest", this._onBeforeRequest);
-      this.element.addEventListener("htmx:responseError", this._onSaveError);
-      this.element.addEventListener("htmx:sendError", this._onSaveError);
-      this.element.addEventListener("htmx:timeout", this._onSaveError);
-      this.element.addEventListener("htmx:afterRequest", this._onAfterRequest);
+        "htmx:before:request", this._onBeforeRequest);
+      this.element.addEventListener("htmx:response:error", this._onSaveError);
+      this.element.addEventListener("htmx:error", this._onSaveError);
     }
 
     disconnect() {
       if (!this._body) return;
       document.removeEventListener("click", this._onDocClick);
       document.removeEventListener("submit", this._onDocSubmit);
-      document.removeEventListener("htmx:responseError", this._onUnopened);
-      document.removeEventListener("htmx:sendError", this._onUnopened);
-      document.removeEventListener("htmx:timeout", this._onUnopened);
+      document.removeEventListener("htmx:response:error", this._onUnopened);
+      document.removeEventListener("htmx:error", this._onUnopened);
+      document.removeEventListener(
+        "htmx:finally:request", this._onFinallyRequest);
       document.removeEventListener("lab-saved", this._onSaved);
-      this._body.removeEventListener("htmx:afterSwap", this._onBodyAfterSwap);
+      this._body.removeEventListener("htmx:after:swap", this._onBodyAfterSwap);
       this._body.removeEventListener("input", this._onInput);
       this._body.removeEventListener("change", this._onInput);
       this.element.removeEventListener("close", this._onClose);
       this.element.removeEventListener("cancel", this._onCancel);
       this.element.removeEventListener("keydown", this._onDialogKeydown);
-      this.element.removeEventListener("htmx:confirm", this._onConfirm);
       this.element.removeEventListener(
-        "htmx:configRequest", this._onConfigRequest);
+        "htmx:config:request", this._onConfigRequest);
       this.element.removeEventListener(
-        "htmx:beforeRequest", this._onBeforeRequest);
+        "htmx:before:request", this._onBeforeRequest);
       this.element.removeEventListener(
-        "htmx:responseError", this._onSaveError);
-      this.element.removeEventListener("htmx:sendError", this._onSaveError);
-      this.element.removeEventListener("htmx:timeout", this._onSaveError);
-      this.element.removeEventListener(
-        "htmx:afterRequest", this._onAfterRequest);
+        "htmx:response:error", this._onSaveError);
+      this.element.removeEventListener("htmx:error", this._onSaveError);
       this._body = null;
     }
 
@@ -2502,6 +2580,7 @@
       this._opener = null;
       this._loading = null;
       this._posting = false;
+      this._postSwapped = false;
       this._resetInput();
       this._listeners = [
         [document, "click", (event) => this._click(event)],
@@ -2510,23 +2589,24 @@
         [this.element, "keydown", (event) => this._escape(event)],
         [this._body, "input", (event) => this._markChanged(event)],
         [this._body, "change", (event) => this._markChanged(event)],
-        [this._body, "htmx:afterSwap", () => this._afterSwap()],
-        [this.element, "htmx:configRequest",
+        [this._body, "htmx:after:swap", (event) => this._afterSwap(event)],
+        [this.element, "htmx:config:request",
           (event) => this._configRequest(event)],
-        [this.element, "htmx:beforeRequest", (event) => {
+        [this.element, "htmx:before:request", (event) => {
           if (!this._isPost(event)) return;
           this._clearNotice();
           this._posting = true;
+          this._postSwapped = false;
           this._guardBody();
         }],
-        [this.element, "htmx:afterRequest", (event) => {
+        [document, "htmx:finally:request", (event) => {
           if (!this._isPost(event)) return;
           this._unlockPost();
-          if (this.element.open) this._focusError();
+          if (this._postSwapped && this.element.open) this._focusError();
+          this._postSwapped = false;
         }],
-        [this.element, "htmx:responseError", (event) => this._failed(event)],
-        [this.element, "htmx:sendError", (event) => this._failed(event)],
-        [this.element, "htmx:timeout", (event) => this._failed(event)],
+        [this.element, "htmx:response:error", (event) => this._failed(event)],
+        [this.element, "htmx:error", (event) => this._failed(event)],
         [this.element, "lab-saved", (event) => this._saved(event)],
       ];
       for (const [node, type, listener] of this._listeners) {
@@ -2567,7 +2647,14 @@
       }
     }
 
-    _afterSwap() {
+    _afterSwap(event) {
+      const ctx = event.detail?.ctx;
+      if (!ctx || ctx.target !== this._body || ctx.swap === "none") return;
+      if (String(ctx.request?.method).toLowerCase() === "post") {
+        this._postSwapped = true;
+        this._changed = true;
+        return;
+      }
       if (!this._loading) return;
       this._loading = null;
       this._resetInput();
@@ -2575,8 +2662,9 @@
     }
 
     _isPost(event) {
-      return event.detail?.target === this._body
-        && String(event.detail.requestConfig?.verb).toLowerCase() === "post";
+      const ctx = event.detail?.ctx;
+      return ctx?.target === this._body
+        && String(ctx.request?.method).toLowerCase() === "post";
     }
 
     _unlockPost() {
@@ -2586,7 +2674,7 @@
     }
 
     _failed(event) {
-      if (event.detail?.target !== this._body) return;
+      if (event.detail?.ctx?.target !== this._body) return;
       if (this._loading && !this.element.open) {
         const kind = this._noticeKind(event);
         const host = this._opener?.closest("dialog");
@@ -2620,6 +2708,7 @@
     _closed() {
       this._body.replaceChildren();
       this._posting = false;
+      this._postSwapped = false;
       this._guardBody();
       this._resetInput();
       if (this._opener?.isConnected) this._opener.focus({ preventScroll: true });
@@ -2679,6 +2768,8 @@
   // a page of the list it leads to, so the list keeps its state. The
   // page marks the history entry it loaded in; from a later entry of the
   // same page, such as one a skip link added, the link is followed.
+  // htmx 4 stamps {htmx: true} onto history.state on its first swap, so
+  // keep backEntry across any swap that does not push a new entry.
   if (document.querySelector("a[data-back]")) {
     try {
       history.replaceState({ ...(history.state || {}), backEntry: true }, "");
@@ -2686,6 +2777,27 @@
       // History state unavailable: the links are followed.
     }
   }
+  let swapHadBack = false;
+  let swapPushed = false;
+  document.addEventListener("htmx:before:swap", () => {
+    swapHadBack = Boolean(history.state && history.state.backEntry);
+    swapPushed = false;
+  });
+  document.addEventListener("htmx:after:history:push", () => {
+    swapPushed = true;
+  });
+  document.addEventListener("htmx:finally:swap", () => {
+    if (swapHadBack && !swapPushed
+        && !(history.state && history.state.backEntry)) {
+      try {
+        history.replaceState({ ...(history.state || {}), backEntry: true }, "");
+      } catch {
+        // History state unavailable: the links are followed.
+      }
+    }
+    swapHadBack = false;
+    swapPushed = false;
+  });
   document.addEventListener("click", (event) => {
     if (!plain(event) || !(event.target instanceof Element)) return;
     const link = event.target.closest("a[data-back]");

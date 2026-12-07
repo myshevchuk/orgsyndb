@@ -103,7 +103,7 @@ def _substance_detail_context(substance: Substance) -> dict[str, Any]:
 
 
 @vary_on_cookie
-@vary_on_headers("HX-Request", "HX-History-Restore-Request")
+@vary_on_headers("HX-Request")
 def substance_list(request: HttpRequest) -> HttpResponse:
     """List the substances, by name regardless of case by default: those
     whose key, names, short name or CAS number hold the query's ``q``

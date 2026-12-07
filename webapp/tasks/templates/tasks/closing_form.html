@@ -6,7 +6,7 @@
 {% include "orgsyndb_web/form_parts.html#head" %}
 {% if refusal %}<div class="lab-error-summary" role="alert"><p>{{ refusal }}</p></div>
 <div class="lab-dialog-foot"><p class="lab-buttons"><a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p></div>
-{% else %}{% form_controllers form as controllers %}<form class="lab-form" method="post"{% if controllers %} data-controller="{{ controllers }}"{% endif %}{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disabled-elt="#{{ dialog_id }} button"{% endif %}>{% csrf_token %}
+{% else %}{% form_controllers form as controllers %}<form class="lab-form" method="post"{% if controllers %} data-controller="{{ controllers }}"{% endif %}{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}>{% csrf_token %}
 {% if flask_warning %}<div class="lab-warning" role="alert"><p>{{ flask_warning }}</p></div>
 <input type="hidden" name="confirm_flasks" value="{{ confirm_flasks }}">
 {% endif %}{% for field in form %}{% include "orgsyndb_web/form_parts.html#field" %}{% endfor %}

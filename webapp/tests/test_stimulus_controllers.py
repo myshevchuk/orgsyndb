@@ -48,7 +48,7 @@ EXPECTED_CONTROLLERS = [
     "substance-filter",
 ]
 
-# Minimal DOM, selector, MutationObserver, DOMParser, and Idiomorph harness
+# Minimal DOM, selector, MutationObserver, DOMParser, and htmx harness
 # for loading real stimulus.umd.js and lab.js inside Node vm.
 DOM_HARNESS = r"""
 const fs = require("fs");
@@ -987,18 +987,17 @@ function createHarness(options = {}) {
     }
   }
 
-  function morphNode(oldNode, newNode, callbacks) {
-    const beforeAttr = callbacks && callbacks.beforeAttributeUpdated;
+  function morphNode(oldNode, newNode, beforeAttr) {
     for (const { name, value } of newNode.attributes) {
       if (oldNode.getAttribute(name) === value) continue;
-      if (beforeAttr && beforeAttr(name, oldNode, "update") === false) {
+      if (beforeAttr(oldNode, {attrName: name, newValue: value}) === false) {
         continue;
       }
       oldNode.setAttribute(name, value);
     }
     for (const { name } of oldNode.attributes) {
       if (!newNode.hasAttribute(name)) {
-        if (beforeAttr && beforeAttr(name, oldNode, "remove") === false) {
+        if (beforeAttr(oldNode, {attrName: name, newValue: null}) === false) {
           continue;
         }
         oldNode.removeAttribute(name);
@@ -1018,7 +1017,7 @@ function createHarness(options = {}) {
       } else if (prev.nodeType === 1 && next.nodeType === 1
                  && prev.tagName === next.tagName
                  && (!prev.id || prev.id === next.id)) {
-        morphNode(prev, next, callbacks);
+        morphNode(prev, next, beforeAttr);
       } else {
         const clone = oldNode.ownerDocument.adoptNode(next.cloneNode(true));
         prev.replaceWith(clone);
@@ -1035,6 +1034,7 @@ function createHarness(options = {}) {
     origin: "http://testserver",
     search: options.search || "",
     hash: options.hash || "",
+    reload() {},
     get href() {
       return `http://testserver${this.pathname}${this.search}${this.hash}`;
     },
@@ -1068,20 +1068,35 @@ function createHarness(options = {}) {
   if (options.bodyHtml) parseHTMLInto(options.bodyHtml, doc, doc.body);
 
   const htmxCalls = [];
+  const morphCalls = [];
+  const extensions = new Map();
   const htmxObj = {
-    defineExtension() {},
+    registerExtension(name, extension) {
+      extensions.set(name, extension);
+      extension.init?.({
+        initSecurity() {},
+        attributeValue(element, name) {
+          const inherited = name + ":inherited";
+          return element.getAttribute(name) ??
+            element.closest(`[${inherited}]`)?.getAttribute(inherited);
+        },
+        morph(oldNode, fragment, inner) {
+          if (fragment.nodeType !== 11 || inner !== false) {
+            throw new Error("expected an outer morph with a fragment");
+          }
+          const next = fragment.children[0];
+          morphCalls.push({oldId: oldNode.id, newId: next.id});
+          const beforeAttr = (node, detail) => [...extensions.values()].every(
+            (ext) => ext.htmx_before_morph_attr?.(node, detail) !== false);
+          return morphNode(oldNode, next, beforeAttr);
+        },
+      });
+    },
     process() {},
     trigger(el, name) { htmxCalls.push({ kind: "trigger", el, name }); },
     ajax(method, url, opts) {
       htmxCalls.push({ kind: "ajax", method, url, opts });
       return Promise.resolve();
-    },
-  };
-  const morphCalls = [];
-  const idiomorphObj = {
-    morph(oldNode, newNode, opts = {}) {
-      morphCalls.push({ oldId: oldNode.id, newId: newNode.id });
-      return morphNode(oldNode, newNode, opts.callbacks);
     },
   };
   const cssObj = {
@@ -1096,6 +1111,7 @@ function createHarness(options = {}) {
   win.CustomEvent = CustomEvent;
   win.MutationObserver = MutationObserver;
   win.DOMParser = DOMParser;
+  win.htmx = htmxObj;
   win.localStorage = localStorageObj;
   win.location = locationObj;
   win.history = historyObj;
@@ -1123,7 +1139,6 @@ function createHarness(options = {}) {
     location: locationObj,
     history: historyObj,
     htmx: htmxObj,
-    Idiomorph: idiomorphObj,
     fetch: options.fetch || (() => Promise.reject(new Error("no fetch"))),
     URL,
     URLSearchParams,
@@ -1136,6 +1151,8 @@ function createHarness(options = {}) {
     setTimeout,
     clearTimeout,
     queueMicrotask,
+    AbortController,
+    FormData,
     requestAnimationFrame: (fn) => setTimeout(fn, 0),
     cancelAnimationFrame: (id) => clearTimeout(id),
   };
@@ -1177,11 +1194,100 @@ function createHarness(options = {}) {
     return ev;
   }
 
+  // Use htmx 4's context and event order while supplying the test DOM.
+  function requestContext(sourceElement, target, method = "GET", action) {
+    const controller = new AbortController();
+    return {
+      sourceElement, target, sourceEvent: {},
+      status: "created",
+      swap: sourceElement.getAttribute("hx-swap") ?? "innerHTML",
+      request: {
+        method, action: action ?? sourceElement.getAttribute(
+          method === "GET" ? "hx-get" : "hx-post"),
+        headers: {"HX-Request": "true"},
+        body: new FormData(),
+        signal: controller.signal, abort: controller.abort.bind(controller),
+      },
+    };
+  }
+
+  function requestEvent(type, ctx, extra = {}) {
+    if (type === "htmx:before:request") ctx.status = "issuing";
+    return fireCustom(ctx.sourceElement.isConnected ? ctx.sourceElement : doc,
+                      type, {ctx, ...extra});
+  }
+
+  function settled(task) {
+    fireCustom(task.target, "htmx:after:settle", {
+      task, newContent: [...task.target.children], settleTasks: [],
+    });
+  }
+
+  function swapped(ctx, target = ctx.target, apply = () => {}) {
+    const task = {type: "main", target: ctx.target,
+                  sourceElement: ctx.sourceElement,
+                  swapSpec: {style: ctx.swap}};
+    ctx.response = {status: 200};
+    requestEvent("htmx:after:request", ctx);
+    ctx.status = "response received";
+    requestEvent("htmx:before:swap", ctx, {tasks: [task]});
+    apply();
+    task.target = target;
+    settled(task);
+    if (!ctx.sourceElement.isConnected) ctx.sourceElement = target;
+    requestEvent("htmx:after:swap", ctx);
+    requestEvent("htmx:finally:swap", ctx);
+    ctx.status = "swapped";
+    requestEvent("htmx:finally:request", ctx);
+  }
+
+  function failed(ctx, status, failure = "network") {
+    if (status) {
+      ctx.response = {status};
+      requestEvent("htmx:after:request", ctx);
+      requestEvent("htmx:response:error", ctx);
+      noSwap(ctx);
+    } else {
+      const error = new Error(failure);
+      if (failure === "timeout") {
+        error.name = "AbortError";
+        ctx.request.abort("timeout");
+      } else {
+        error.name = "TypeError";
+      }
+      ctx.status = "error: " + error;
+      requestEvent("htmx:error", ctx, {error});
+    }
+    requestEvent("htmx:finally:request", ctx);
+  }
+
+  function noSwap(ctx) {
+    ctx.status = "response received";
+    ctx.swap = "none";
+    const task = {type: "main", target: ctx.target,
+                  sourceElement: ctx.sourceElement,
+                  swapSpec: {style: "none"}};
+    requestEvent("htmx:before:swap", ctx, {tasks: [task]});
+    requestEvent("htmx:after:swap", ctx);
+    requestEvent("htmx:finally:swap", ctx);
+    ctx.status = "swapped";
+  }
+
+  function saved(ctx, detail = {}) {
+    ctx.response = {status: 204};
+    ctx.hx = {trigger: JSON.stringify({"lab-saved": detail})};
+    requestEvent("htmx:after:request", ctx);
+    noSwap(ctx);
+    fireCustom(ctx.sourceElement, "lab-saved", detail);
+    requestEvent("htmx:finally:request", ctx);
+  }
+
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   return {
     context, doc, win, startedApps, htmxCalls, morphCalls,
     historyObj, locationObj, localStorageObj, fire, fireCustom, flush,
+    requestContext, requestEvent, settled, swapped, failed, saved,
   };
 }
 """
@@ -1197,7 +1303,8 @@ def run_node_test(body: str) -> dict:
     done = subprocess.run(
         [NODE, "-e", script, str(STIMULUS_JS), str(LAB_JS),
          str(TOM_SELECT_JS)],
-        capture_output=True, text=True, check=True)
+        capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
 
@@ -1385,11 +1492,10 @@ const search = () => new URLSearchParams(h.locationObj.search);
 // What htmx does once the row ROW has asked for PANE: the request, the
 // swap of the pane and the end of the request.
 const flow = (row, pane, old) => {
-  h.fireCustom(row, "htmx:beforeRequest", { elt: row });
-  old.replaceWith(pane);
-  h.fireCustom(pane, "htmx:afterSwap", {
-    target: pane, requestConfig: { elt: row } });
-  h.fireCustom(row, "htmx:afterRequest", { elt: row });
+  const ctx = h.requestContext(row, old);
+  ctx.swap = "outerHTML";
+  h.requestEvent("htmx:before:request", ctx);
+  h.swapped(ctx, pane, () => old.replaceWith(pane));
 };
 const paneLike = (id, item) => {
   const found = h.doc.createElement("aside");
@@ -1758,11 +1864,13 @@ const row2 = h.doc.getElementById("row-2");
 const detail = h.doc.getElementById("item-detail");
 const selInput = () => h.doc.querySelector(
   "#filter-selected input[name=selected]");
+let pick = h.requestContext(row2, detail);
+pick.swap = "outerHTML";
 
-// 1. Click row 2 -> triggers item-select; beforeRequest makes pane inert
+// 1. Click row 2 -> triggers item-select; before:request makes pane inert
 // without mutating mark, URL, hidden input, or OWN_LINKS while pending.
 h.fire(row2, "click", { button: 0 });
-h.fireCustom(row2, "htmx:beforeRequest", { elt: row2 });
+h.requestEvent("htmx:before:request", pick);
 const whilePending = {
   triggers: h.htmxCalls.filter((c) => c.kind === "trigger").length,
   inert: detail.inert,
@@ -1773,8 +1881,9 @@ const whilePending = {
   sortHref: h.doc.getElementById("sort-link").getAttribute("href"),
 };
 
-// 2. Failed/aborted request: afterRequest fires without afterSwap.
-h.fireCustom(row2, "htmx:afterRequest", { elt: row2 });
+// 2. A replacement abort goes straight to finally:request.
+pick.request.abort();
+h.requestEvent("htmx:finally:request", pick);
 const afterAbort = {
   inert: detail.inert,
   row1Current: row1.getAttribute("aria-current"),
@@ -1784,17 +1893,26 @@ const afterAbort = {
   sortHref: h.doc.getElementById("sort-link").getAttribute("href"),
 };
 
+// 2b. A replaced row request ends after its replacement started: the
+// pane stays inert until the replacement ends.
+const first = h.requestContext(row1, detail);
+const second = h.requestContext(row2, detail);
+h.requestEvent("htmx:before:request", first);
+h.requestEvent("htmx:before:request", second);
+h.requestEvent("htmx:finally:request", first);
+const afterReplaced = detail.inert;
+h.requestEvent("htmx:finally:request", second);
+const afterReplacement = detail.inert;
+
 // 3. Successful swap with updated #item-detail[data-item="2"].
+pick = h.requestContext(row2, detail);
+pick.swap = "outerHTML";
 h.fire(row2, "click", { button: 0 });
-h.fireCustom(row2, "htmx:beforeRequest", { elt: row2 });
+h.requestEvent("htmx:before:request", pick);
 const nextDetail = h.doc.createElement("aside");
 nextDetail.id = "item-detail";
 nextDetail.setAttribute("data-item", "2");
-detail.replaceWith(nextDetail);
-h.fireCustom(nextDetail, "htmx:afterSwap", {
-  target: nextDetail, requestConfig: { elt: row2 },
-});
-h.fireCustom(row2, "htmx:afterRequest", { elt: row2 });
+h.swapped(pick, nextDetail, () => detail.replaceWith(nextDetail));
 const afterSuccess = {
   inert: nextDetail.inert,
   row1Current: row1.getAttribute("aria-current"),
@@ -1846,7 +1964,7 @@ h.fire(detailsRadio, "change");
 const strayDisabledInDetails = strayButton.disabled;
 
 process.stdout.write(JSON.stringify({
-  whilePending, afterAbort, afterSuccess,
+  whilePending, afterAbort, afterSuccess, afterReplaced, afterReplacement,
   viewWhileDisconnected, triggersWhileDisconnected,
   ...reconnected, strayDisabledInDetails,
 }));
@@ -1860,6 +1978,9 @@ process.stdout.write(JSON.stringify({
             "hiddenVal": "1",
             "sortHref": "/lab/inventory/end-products/?sort=name&selected=1",
         })
+        # A replaced request does not free the pane its replacement holds.
+        self.assertTrue(result["afterReplaced"])
+        self.assertFalse(result["afterReplacement"])
         self.assertEqual(result["afterAbort"], {
             "inert": False,
             "row1Current": "true",
@@ -1967,6 +2088,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["focused"], "r2")
 
     def test_dialog_and_sortable_table_morph_and_reconnect(self) -> None:
+        """Form dialogs: refresh in place and preserve open widgets."""
         result = run_node_test(r"""
 const refreshedHtml = `<!DOCTYPE html><html><head><title>Updated</title>
 </head><body><main id="main">
@@ -1975,6 +2097,9 @@ const refreshedHtml = `<!DOCTYPE html><html><head><title>Updated</title>
     <p id="record-state">Aufgebraucht</p>
     <a id="edit-link" href="/lab/inventory/items/1/changed/"
        data-dialog>Bestand korrigieren</a>
+    <details id="stock-widget" class="widget">
+      <summary>Stock</summary><p>New stock</p>
+    </details>
     <div class="table-scroll">
       <table id="movements" data-sortable data-controller="sortable-table">
         <thead><tr>
@@ -2015,6 +2140,9 @@ const h = createHarness({
         <p id="record-state">Verfügbar</p>
         <a id="edit-link" href="/lab/inventory/items/1/edit/"
            data-dialog>Edit</a>
+        <details id="stock-widget" class="widget" open>
+          <summary>Stock</summary><p>Old stock</p>
+        </details>
         <div class="table-scroll">
           <table id="movements" data-sortable
                  data-controller="sortable-table">
@@ -2062,19 +2190,25 @@ const saveBtn = h.doc.createElement("button");
 saveBtn.type = "submit";
 form.appendChild(saveBtn);
 dialogBody.appendChild(form);
-h.fireCustom(dialogBody, "htmx:afterSwap", { target: dialogBody });
+h.swapped(h.requestContext(dialogBody, dialogBody));
 const openAfterSwap = dialog.open;
 
 // Posting makes body inert and blocks cancel
-h.fireCustom(dialog, "htmx:beforeRequest", {
-  requestConfig: { verb: "post" },
-});
+const post = h.requestContext(form, dialogBody, "POST");
+h.requestEvent("htmx:before:request", post);
 const inertWhilePosting = dialogBody.inert;
 const cancelWhilePosting = h.fire(dialog, "cancel", { cancelable: true });
 
+// A GET into the same body failing or ending while the save runs
+// leaves the save locked.
+const get = h.requestContext(dialogBody, dialogBody);
+get.response = { status: 500 };
+h.requestEvent("htmx:response:error", get);
+h.requestEvent("htmx:finally:request", get);
+const inertAfterFailedGet = dialogBody.inert;
+
 // Saving locks dialog and guards inert/cancel while refresh is pending
-h.fireCustom(dialog, "htmx:afterRequest");
-h.fireCustom(form, "lab-saved");
+h.saved(post);
 await h.flush();
 const cancelWhileSaving = h.fire(dialog, "cancel", { cancelable: true });
 const closeBtn = dialog.querySelector(".lab-dialog-close");
@@ -2101,6 +2235,9 @@ const recordBand = (document) => {
 };
 const afterSave = {
   morphCount: h.morphCalls.length,
+  widgetOpen: h.doc.getElementById("stock-widget").hasAttribute("open"),
+  widgetText: h.doc.getElementById("stock-widget").querySelector("p")
+    .textContent,
   sameTableNode: h.doc.getElementById("movements") === movements,
   headerButtonCounts: [...movements.tHead.rows[0].cells].map(
     (th) => th.querySelectorAll("button.sort-header").length),
@@ -2156,6 +2293,7 @@ process.stdout.write(JSON.stringify({
   recordBand: recordBand(h.doc),
   freshRecordBand: recordBand(fresh),
   inertWhilePosting,
+  inertAfterFailedGet,
   cancelPreventedWhilePosting: cancelWhilePosting.defaultPrevented,
   whileSaving,
   afterSave,
@@ -2173,6 +2311,7 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(result["openAfterSwap"])
         self.assertEqual(result["recordBand"], result["freshRecordBand"])
         self.assertTrue(result["inertWhilePosting"])
+        self.assertTrue(result["inertAfterFailedGet"])
         self.assertTrue(result["cancelPreventedWhilePosting"])
         self.assertEqual(result["whileSaving"], {
             "dialogOpen": True,
@@ -2182,6 +2321,8 @@ process.stdout.write(JSON.stringify({
         })
         self.assertEqual(result["afterSave"], {
             "morphCount": 1,
+            "widgetOpen": True,
+            "widgetText": "New stock",
             "sameTableNode": True,
             "headerButtonCounts": [1, 1, 0],
             "ariaSort": "ascending",
@@ -2386,14 +2527,16 @@ const row = h.doc.getElementById("l3");
 const lotPane = h.doc.getElementById("lot-detail");
 const outerPane = h.doc.getElementById("item-detail");
 h.fire(h.doc.getElementById("lc3"), "click", { button: 0 });
-h.fireCustom(row, "htmx:beforeRequest", { elt: row });
+const pick = h.requestContext(row, h.doc.getElementById("lot-detail"));
+h.requestEvent("htmx:before:request", pick);
 const pending = {
   current: ["o1", "l1", "l2", "l3"].map(
     (id) => h.doc.getElementById(id).getAttribute("aria-current")),
   search: h.locationObj.search,
   lot: field("lot"),
 };
-h.fireCustom(row, "htmx:afterRequest", { elt: row });
+pick.request.abort();
+h.requestEvent("htmx:finally:request", pick);
 const aborted = { search: h.locationObj.search, lot: field("lot") };
 h.fire(h.doc.getElementById("lc3"), "click", { button: 0 });
 flow(row, paneLike("lot-detail", "3"), lotPane);
@@ -2456,9 +2599,9 @@ process.stdout.write(JSON.stringify({
         result = run_node_test(nested_script(r"""
 const lotPane = h.doc.getElementById("lot-detail");
 const next = paneLike("lot-detail", "1");
-lotPane.replaceWith(next);
-h.fireCustom(next, "htmx:afterSwap", {
-  target: next, requestConfig: { elt: h.doc.getElementById("l1") } });
+const ctx = h.requestContext(h.doc.getElementById("l1"), lotPane);
+ctx.swap = "outerHTML";
+h.swapped(ctx, next, () => lotPane.replaceWith(next));
 process.stdout.write(JSON.stringify({
   current: ["l1", "l2", "l3"].map(
     (id) => h.doc.getElementById(id).getAttribute("aria-current")),
@@ -2485,10 +2628,11 @@ for (const id of ["n1", "n2"]) {
 }
 await h.flush();
 const pane = h.doc.getElementById("item-detail");
-for (const name of ["htmx:oobAfterSwap", "htmx:afterSwap",
-                    "htmx:afterSettle"]) {
-  h.fireCustom(pane, name, { target: pane, elt: pane });
-}
+const ctx = h.requestContext(pane, pane);
+const oob = {type: "oob", target: body, sourceElement: pane,
+             swapSpec: {style: "outerMorph"}};
+h.settled(oob);
+h.requestEvent("htmx:after:swap", ctx);
 await h.flush();
 const lotClick = clicked("n2");
 process.stdout.write(JSON.stringify({
@@ -2642,13 +2786,13 @@ const lotLeft = popovers["item-actions"]._popoverOpen;
 const dialog = h.doc.getElementById("lab-dialog");
 // Close the dialog again and open another from the outer pane.
 const body = h.doc.getElementById("lab-dialog-body");
-h.fireCustom(body, "htmx:afterSwap", { target: body });
+h.swapped(h.requestContext(body, body));
 dialog.close();
 order.length = 0;
 popovers["item-actions"]._popoverOpen = true;
 h.fire(h.doc.getElementById("item-edit"), "click", { button: 0 });
 const afterItem = [...order];
-h.fireCustom(body, "htmx:afterSwap", { target: body });
+h.swapped(h.requestContext(body, body));
 dialog.close();
 order.length = 0;
 h.fire(h.doc.getElementById("outside-link"), "click", { button: 0 });
@@ -2675,7 +2819,7 @@ for (const row of rowsOf(["o1", "o2", "l1", "l2", "l3"])) {
 h.fire(h.doc.getElementById("__OPENER__"), "click", { button: 0 });
 const form = h.doc.createElement("form");
 body.appendChild(form);
-h.fireCustom(body, "htmx:afterSwap", { target: body });
+h.swapped(h.requestContext(body, body));
 h.fireCustom(form, "lab-saved");
 await new Promise((resolve) => setTimeout(resolve, 20));
 await h.flush();
@@ -2975,7 +3119,7 @@ cancel.textContent = "Abbrechen";
 buttons.appendChild(cancel);
 form.appendChild(buttons);
 body.appendChild(form);
-h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.swapped(h.requestContext(body, body));
 const button = (label) => [...dialog.querySelectorAll("button")]
   .find((element) => element.textContent.trim() === label
     && !element.closest("[hidden]"));
@@ -3053,17 +3197,11 @@ process.stdout.write(JSON.stringify({opened, ...state()}));
 
     def test_a_form_returned_by_a_post_asks_before_closing(self) -> None:
         result = self.dialog_flow(r"""
-h.fireCustom(form, "htmx:beforeRequest", {
-  requestConfig: {verb: "post"}, target: body,
-});
+const post = h.requestContext(form, body, "POST");
+h.requestEvent("htmx:before:request", post);
 const reply = form.cloneNode(true);
-body.replaceChildren(reply);
 reply.querySelector("input").value = "7";
-h.fireCustom(body, "htmx:afterSwap", {target: body});
-h.fireCustom(dialog, "htmx:afterRequest", {
-  requestConfig: {verb: "post"}, target: body, successful: true,
-  xhr: {status: 200},
-});
+h.swapped(post, body, () => body.replaceChildren(reply));
 click(reply.querySelector("a"));
 process.stdout.write(JSON.stringify({
   open: dialog.open,
@@ -3102,7 +3240,7 @@ const event = h.fire(form, "submit", {submitter: form.querySelector("button")});
 const request = h.htmxCalls.find((call) => call.kind === "ajax");
 const url = request && new URL(request.url, h.locationObj.href);
 const target = request?.opts?.target;
-if (request) h.fireCustom(body, "htmx:afterSwap", {target: body});
+if (request) h.swapped(h.requestContext(body, body));
 process.stdout.write(JSON.stringify({
   prevented: event.defaultPrevented,
   method: request?.method ?? null,
@@ -3121,52 +3259,67 @@ process.stdout.write(JSON.stringify({
         })
 
     def test_changing_quarter_waits_for_discard(self) -> None:
+        """Form dialogs: cancel the quarter GET and replay it on discard."""
         result = self.dialog_flow(r"""
 const quarter = h.doc.createElement("a");
 const url = "/lab/inventory/items/1/consumption/?year=2026&quarter=2";
 quarter.setAttribute("href", url);
 quarter.setAttribute("hx-get", url);
 quarter.setAttribute("hx-target", "#lab-dialog-body");
+quarter.setAttribute("hx-swap", "innerHTML");
 quarter.textContent = "Ändern";
 body.appendChild(quarter);
 let loads = 0;
-const swapQuarter = () => {
+const swapQuarter = (ctx) => {
   loads += 1;
   const title = h.doc.createElement("h2");
   title.textContent = "Q2 2026";
-  body.replaceChildren(title);
-  h.fireCustom(body, "htmx:afterSwap", {target: body});
+  h.swapped(ctx, body, () => body.replaceChildren(title));
 };
-// htmx issues a request for an hx-get link unless htmx:confirm is canceled.
+const configured = (ctx) => h.requestEvent("htmx:config:request", ctx);
+const ajax = h.context.htmx.ajax;
+h.context.htmx.ajax = (method, path, opts) => {
+  ajax(method, path, opts);
+  const target = typeof opts.target === "string"
+    ? h.doc.querySelector(opts.target) : opts.target;
+  const source = typeof opts.source === "string"
+    ? h.doc.querySelector(opts.source) : opts.source;
+  if (method.toUpperCase() !== "GET" ||
+      new URL(path, h.locationObj.href).href !==
+        new URL(url, h.locationObj.href).href ||
+      source !== quarter || target !== body ||
+      (opts.swap ?? source.getAttribute("hx-swap")) !== "innerHTML") {
+    return Promise.resolve();
+  }
+  const ctx = h.requestContext(source, target, "GET", path);
+  if (!configured(ctx).defaultPrevented) swapQuarter(ctx);
+  return Promise.resolve();
+};
 quarter.addEventListener("click", (event) => {
-  if (event.defaultPrevented) return;
-  const confirmation = h.fireCustom(quarter, "htmx:confirm", {
-    elt: quarter, target: body, path: url, verb: "get",
-    triggeringEvent: event, issueRequest: swapQuarter,
-  });
-  if (!confirmation.defaultPrevented) swapQuarter();
   event.preventDefault();
+  const ctx = h.requestContext(quarter, body, "GET", url);
+  ctx.sourceEvent = event;
+  if (!configured(ctx).defaultPrevented) swapQuarter(ctx);
 });
 input.value = "6";
 h.fire(input, "change");
 click(quarter);
 const beforeDiscard = {loads, ...state()};
 click(discard());
-if (h.htmxCalls.some((call) => call.kind === "ajax"
-    && new URL(call.url, h.locationObj.href).pathname ===
-       new URL(url, h.locationObj.href).pathname
-    && new URL(call.url, h.locationObj.href).search === "?year=2026&quarter=2")) {
-  swapQuarter();
-}
+await h.flush();
+const replays = h.htmxCalls.filter(
+  (call) => call.kind === "ajax" && call.url.includes("quarter=2")).length;
 process.stdout.write(JSON.stringify({
-  beforeDiscard, loads, open: dialog.open, title: body.textContent.trim(),
+  beforeDiscard, loads, replays, open: dialog.open,
+  title: body.textContent.trim(),
   address: h.locationObj.search,
 }));
 """)
         self.assertEqual(result, {
             "beforeDiscard": {"loads": 0, "open": True, "prompt": True,
                               "keepFocused": True, "count": "6"},
-            "loads": 1, "open": True, "title": "Q2 2026", "address": "",
+            "loads": 1, "replays": 1, "open": True, "title": "Q2 2026",
+            "address": "",
         })
 
 
@@ -3217,7 +3370,7 @@ const body = h.doc.getElementById("lab-dialog-body");
 h.fire(h.doc.getElementById("opener"), "click", {button: 0});
 const form = h.doc.createElement("form");
 body.appendChild(form);
-h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.swapped(h.requestContext(body, body));
 h.fireCustom(form, "lab-saved", {select: {kind, value: created}});
 await h.flush();
 const search = new URLSearchParams(h.locationObj.search);
@@ -3533,7 +3686,7 @@ const openBatch = async (beforeFields = "") => {
     <div class="lab-dialog-head"><h2 id="lab-subdialog-title">Batch</h2></div>
     <form method="post" action="${opener.href}"
           hx-post="${opener.href}" hx-target="#lab-subdialog-body"
-          hx-disabled-elt="#lab-subdialog button">
+          hx-disable="#lab-subdialog button">
       ${beforeFields}
       <input id="id_sub_date" name="date">
       <select id="id_sub_substance" name="substance"
@@ -3548,7 +3701,7 @@ const openBatch = async (beforeFields = "") => {
   `, "text/html");
   body.replaceChildren(...[...parsed.body.childNodes].map(
     (node) => h.doc.adoptNode(node)));
-  h.fireCustom(body, "htmx:afterSwap", {target: body});
+  h.swapped(h.requestContext(body, body));
   await h.flush();
   return body.querySelector("form");
 };
@@ -3580,15 +3733,14 @@ class SubdialogControllerTests(SimpleTestCase):
     def test_the_dirty_parent_does_not_confirm_the_subdialog_get(
             self) -> None:
         result = run_node_test(SUBDIALOG_SCRIPT + r"""
-let parentConfirm = 0;
-parent.addEventListener("htmx:confirm", () => { parentConfirm += 1; });
+let parentConfig = 0;
+parent.addEventListener("htmx:config:request", () => { parentConfig += 1; });
 const ajax = h.context.htmx.ajax;
 h.context.htmx.ajax = (method, url, opts) => {
   ajax(method, url, opts);
   const source = opts.source || opener;
-  h.fireCustom(source, "htmx:confirm", {
-    elt: source, target: opts.target, verb: method, issueRequest() {},
-  });
+  h.requestEvent("htmx:config:request",
+                 h.requestContext(source, opts.target, method, url));
   return Promise.resolve();
 };
 const clickEvent = click(opener);
@@ -3601,14 +3753,14 @@ process.stdout.write(JSON.stringify({
   urlMatches: request?.url === opener.href,
   sourceMatches: request?.opts.source === body,
   targetMatches: request?.opts.target === body,
-  parentConfirm,
+  parentConfig,
   parentIntact: parentIntact(),
 }));
 """)
         self.assertEqual(result, {
             "clickPrevented": True, "calls": 1, "method": "GET",
             "urlMatches": True, "sourceMatches": True, "targetMatches": True,
-            "parentConfirm": 0, "parentIntact": True,
+            "parentConfig": 0, "parentIntact": True,
         })
 
     def test_escape_closes_an_unchanged_subdialog(self) -> None:
@@ -3690,15 +3842,13 @@ process.stdout.write(JSON.stringify({
         })
 
     def test_a_failed_load_preserves_the_parent_draft(self) -> None:
-        for error in ("htmx:responseError", "htmx:sendError"):
-            with self.subTest(error=error):
+        for status in (500, 0):
+            with self.subTest(status=status):
                 result = run_node_test(
-                    f"const error = {json.dumps(error)};\n"
+                    f"const status = {status};\n"
                     + SUBDIALOG_SCRIPT + r"""
 click(opener);
-h.fireCustom(body, error, {
-  elt: body, target: body, requestConfig: {verb: "get"},
-});
+h.failed(h.requestContext(body, body, "GET", opener.href), status);
 await h.flush();
 process.stdout.write(JSON.stringify({
   closed: !dialog.open, parentIntact: parentIntact(),
@@ -3714,21 +3864,16 @@ process.stdout.write(JSON.stringify({
 
     def test_a_failed_post_leaves_the_parent_and_allows_cancelling(
             self) -> None:
-        for error in ("htmx:responseError", "htmx:sendError"):
-            with self.subTest(error=error):
+        for status in (500, 0):
+            with self.subTest(status=status):
                 result = run_node_test(
-                    f"const error = {json.dumps(error)};\n"
+                    f"const status = {status};\n"
                     + SUBDIALOG_SCRIPT + r"""
 const form = await openBatch();
 const opened = dialog.open;
-const request = {
-  elt: form, target: body, requestConfig: {verb: "post"},
-  xhr: {status: error === "htmx:sendError" ? 0 : 500},
-  failed: true, successful: false,
-};
-h.fireCustom(form, "htmx:beforeRequest", request);
-h.fireCustom(form, error, request);
-h.fireCustom(form, "htmx:afterRequest", request);
+const post = h.requestContext(form, body, "POST");
+h.requestEvent("htmx:before:request", post);
+h.failed(post, status);
 await h.flush();
 const unlocked = !dialog.inert && !body.inert
   && !form.querySelector("button").disabled;
@@ -3879,7 +4024,7 @@ form.addEventListener("change", (event) => {
 h.fire(h.doc.getElementById("article-link"), "click", {button: 0});
 const child = h.doc.createElement("form");
 body.appendChild(child);
-h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.swapped(h.requestContext(body, body));
 const opened = subdialog.open;
 h.fireCustom(child, "lab-saved", {
   key: "acetophenone", label: "CH-0002 · Acetophenon", substance: "acetophenone",
@@ -4210,7 +4355,7 @@ const openForm = async (formHtml) => {
     formHtml, "text/html");
   body.replaceChildren(
     ...[...parsed.body.childNodes].map((node) => h.doc.adoptNode(node)));
-  h.fireCustom(body, "htmx:afterSwap", {target: body});
+  h.swapped(h.requestContext(body, body));
   await h.flush();
 };
 const button = (label) => [...dialog.querySelectorAll("button")]
@@ -5072,15 +5217,12 @@ class DialogSaveNoticeTests(SimpleTestCase):
         actual = {}
         expected = {}
         for child in (False, True):
-            for error_event, status in (
-                    ("htmx:responseError", 401),
-                    ("htmx:responseError", 403),
-                    ("htmx:responseError", 500),
-                    ("htmx:sendError", 0),
-                    ("htmx:timeout", 0)):
-                args = json.dumps([child, error_event, status])
+            for status, failure in (
+                    (401, "HTTP"), (403, "HTTP"), (500, "HTTP"),
+                    (0, "network"), (0, "timeout")):
+                args = json.dumps([child, status, failure])
                 result = run_node_test(
-                    f"const [child, error, status] = {args};\n"
+                    f"const [child, status, failure] = {args};\n"
                     + SUBDIALOG_SCRIPT + r"""
 if (child) await openBatch();
 const active = child ? dialog : parent;
@@ -5090,15 +5232,10 @@ const field = child ? form.querySelector("#id_sub_date") : draft;
 const button = form.querySelector('button[type="submit"]');
 field.value = "typed value";
 h.fire(field, "input");
-const request = {
-  elt: form, target: activeBody, requestConfig: {verb: "post"},
-  xhr: {status}, failed: true, successful: false,
-};
-h.fireCustom(form, "htmx:beforeRequest", request);
+const post = h.requestContext(form, activeBody, "POST");
+h.requestEvent("htmx:before:request", post);
 const wasLocked = activeBody.inert;
-if (error === "htmx:responseError") h.fireCustom(form, error, request);
-h.fireCustom(form, "htmx:afterRequest", request);
-if (error !== "htmx:responseError") h.fireCustom(form, error, request);
+h.failed(post, status, failure);
 const notice = activeBody.querySelector(".lab-dialog-notice");
 const title = activeBody.querySelector("h2");
 const sequence = activeBody.querySelectorAll("h2, .lab-dialog-notice, input");
@@ -5122,20 +5259,18 @@ const asks = cancel.defaultPrevented
   && Boolean(activeBody.querySelector(".lab-discard"));
 const keep = activeBody.querySelector(".lab-discard__keep");
 if (keep) click(keep);
-h.fireCustom(form, "htmx:beforeRequest", request);
+const retry = h.requestContext(form, activeBody, "POST");
+h.requestEvent("htmx:before:request", retry);
 const clearedOnRetry = !activeBody.querySelector(".lab-dialog-notice");
-h.fireCustom(form, "lab-saved", {});
-h.fireCustom(form, "htmx:afterRequest", {
-  ...request, xhr: {status: 204}, failed: false, successful: true,
-});
+h.saved(retry);
 await h.flush();
 process.stdout.write(JSON.stringify({
   afterError, asks, clearedOnRetry, closed: !active.open, navigation,
   parentIntact: !child || parentIntact(),
 }));
 """)
-                actual[(child, error_event, status)] = result
-                expected[(child, error_event, status)] = {
+                actual[(child, status, failure)] = result
+                expected[(child, status, failure)] = {
                     "afterError": {
                         "wasLocked": True, "open": True,
                         "originalForm": True, "input": "typed value",
@@ -5156,7 +5291,7 @@ process.stdout.write(JSON.stringify({
     def test_expired_subdialog_get_keeps_the_parent_form(self) -> None:
         """Scenario: Signed out before opening a sub-dialog."""
         result = run_node_test(SUBDIALOG_SCRIPT + r"""
-h.context.htmx.ajax = () => Promise.reject(new Error("401"));
+h.context.htmx.ajax = () => Promise.resolve();
 const form = parentBody.querySelector("form");
 const category = h.doc.createElement("select");
 category.name = "category";
@@ -5164,10 +5299,7 @@ category.innerHTML = '<option value="reference">Reference</option>';
 form.appendChild(category);
 h.fire(category, "change");
 click(opener);
-h.fireCustom(body, "htmx:responseError", {
-  elt: body, target: body, requestConfig: {verb: "get"},
-  xhr: {status: 401}, failed: true, successful: false,
-});
+h.failed(h.requestContext(body, body, "GET", opener.href), 401);
 await h.flush();
 const notice = parentBody.querySelector(".lab-dialog-notice");
 process.stdout.write(JSON.stringify({
@@ -5186,23 +5318,20 @@ process.stdout.write(JSON.stringify({
     def test_a_failed_subdialog_get_keeps_the_parent_form(self) -> None:
         """A sub-dialog that fails to open leaves its parent with a notice."""
         actual = {}
-        for case, fire in (
-                ("500", 'h.fireCustom(body, "htmx:responseError", {elt: body,'
-                        ' target: body, requestConfig: {verb: "get"},'
-                        ' xhr: {status: 500}});'),
-                ("timeout", 'h.fireCustom(body, "htmx:timeout", {elt: body,'
-                            ' target: body, requestConfig: {verb: "get"}});'),
-                ("untouched 401", None)):
-            script = SUBDIALOG_SCRIPT + r"""
+        for case, status in (("500", 500), ("timeout", 0),
+                             ("untouched 401", 401)):
+            args = json.dumps([case, status])
+            script = (f"const [scenario, status] = {args};\n"
+                      + SUBDIALOG_SCRIPT + r"""
 h.context.htmx.ajax = () => new Promise(() => {});
-const untouched = CASE === "untouched 401";
+const untouched = scenario === "untouched 401";
 if (untouched) {
   draft.value = draft.defaultValue = "1";
   h.startedApps[0].getControllerForElementAndIdentifier(
     parent, "dialog")._changed = false;
 }
 click(opener);
-FIRE
+h.failed(h.requestContext(body, body, "GET", opener.href), status, "timeout");
 await h.flush();
 const notice = parentBody.querySelector(".lab-dialog-notice");
 process.stdout.write(JSON.stringify({
@@ -5211,10 +5340,7 @@ process.stdout.write(JSON.stringify({
   changed: h.startedApps[0].getControllerForElementAndIdentifier(
     parent, "dialog")._changed,
 }));
-""".replace("CASE", f'"{case}"').replace("FIRE", fire or (
-                'h.fireCustom(body, "htmx:responseError", {elt: body,'
-                ' target: body, requestConfig: {verb: "get"},'
-                ' xhr: {status: 401}});'))
+""")
             actual[case] = run_node_test(script)
         self.assertEqual(actual, {
             "500": {"open": False, "navigation": [],
@@ -5233,10 +5359,7 @@ h.context.htmx.ajax = () => new Promise(() => {});
 h.doc.body.appendChild(opener);
 parent.close?.();
 click(opener);
-h.fireCustom(body, "htmx:responseError", {
-  elt: body, target: body, requestConfig: {verb: "get"},
-  xhr: {status: 401},
-});
+h.failed(h.requestContext(body, body, "GET", opener.href), 401);
 await h.flush();
 process.stdout.write(JSON.stringify({open: dialog.open, navigation}));
 """)
@@ -5248,26 +5371,27 @@ process.stdout.write(JSON.stringify({open: dialog.open, navigation}));
 
     def test_dialog_requests_have_a_timeout_and_posts_use_the_cookie(
             self) -> None:
+        """Form dialogs: limit requests and configure CSRF on dialog POSTs."""
         result = run_node_test(SUBDIALOG_SCRIPT + r"""
 await openBatch();
-const getConfig = (source, target, verb) => {
-  const detail = {
-    elt: source, target, verb, timeout: 0,
-    parameters: {csrfmiddlewaretoken: "stale", note: "typed value"},
-  };
-  h.fireCustom(source, "htmx:configRequest", detail);
-  return [detail.timeout, detail.parameters.csrfmiddlewaretoken,
-          detail.parameters.note];
+const getConfig = (source, target, method) => {
+  const ctx = h.requestContext(source, target, method);
+  ctx.request.body.set("csrfmiddlewaretoken", "stale");
+  ctx.request.body.set("note", "typed value");
+  h.requestEvent("htmx:config:request", ctx);
+  return [ctx.request.timeout ?? null,
+          ctx.request.body.get("csrfmiddlewaretoken"),
+          ctx.request.body.get("note")];
 };
 const mainForm = parentBody.querySelector("form");
 const subForm = body.querySelector("form");
 h.doc.cookie = "other=unrelated; csrftoken=rotated; trailing=other";
 process.stdout.write(JSON.stringify({
-  dialogPost: getConfig(mainForm, parentBody, "post"),
-  subdialogPost: getConfig(subForm, body, "post"),
-  dialogGet: getConfig(parentBody, parentBody, "get"),
-  subdialogGet: getConfig(body, body, "get"),
-  pagePost: getConfig(h.doc.body, h.doc.body, "post"),
+  dialogPost: getConfig(mainForm, parentBody, "POST"),
+  subdialogPost: getConfig(subForm, body, "POST"),
+  dialogGet: getConfig(parentBody, parentBody, "GET"),
+  subdialogGet: getConfig(body, body, "GET"),
+  pagePost: getConfig(h.doc.body, h.doc.body, "POST"),
 }));
 """)
         self.assertEqual(result, {
@@ -5275,7 +5399,7 @@ process.stdout.write(JSON.stringify({
             "subdialogPost": [30000, "rotated", "typed value"],
             "dialogGet": [30000, "stale", "typed value"],
             "subdialogGet": [30000, "stale", "typed value"],
-            "pagePost": [0, "stale", "typed value"],
+            "pagePost": [None, "stale", "typed value"],
         })
 
 
@@ -5350,15 +5474,16 @@ h.fire(h.doc.getElementById("opener"), "click", {button: 0});
 const body = h.doc.getElementById("lab-dialog-body");
 const form = h.doc.createElement("form");
 body.appendChild(form);
-h.fireCustom(body, "htmx:afterSwap", {target: body});
+h.swapped(h.requestContext(body, body));
 h.fireCustom(form, "lab-saved", {select: {kind: "batch", value: "2"}});
 await h.flush();
 const row = box.querySelector('tr[data-item="2"]');
-const rect = row.getBoundingClientRect();
+const rect = row?.getBoundingClientRect();
 process.stdout.write(JSON.stringify({
-  selected: row.getAttribute("aria-current") === "true",
+  selected: row?.getAttribute("aria-current") === "true",
   address: new URLSearchParams(h.locationObj.search).get("selected"),
-  visible: rect.top >= header._rect.bottom && rect.bottom <= box._rect.bottom,
+  visible: Boolean(rect && rect.top >= header._rect.bottom
+    && rect.bottom <= box._rect.bottom),
   scrollChanged: box.scrollTop !== savedTop,
   left: box.scrollLeft, page: h.win.scrollY, reloaded,
 }));
