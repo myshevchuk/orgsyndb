@@ -59,7 +59,9 @@ procedures in the database.
 - **Procedures in the database, before 1.0.** This is done before the
   beta. The Hugo site, Org export, Emacs package and collection tools go
   with this change. Their planned cleanups are dropped. Forgejo goes
-  with the static site, and `django-oauth-toolkit` with it.
+  with the static site, and `django-oauth-toolkit` with it. The
+  application moves to the repository root. Procedures are edited in
+  a plain text field with a server-rendered preview.
 
 ## 1.0
 
@@ -73,6 +75,8 @@ procedures in the database.
   notes that show them.
 - **Printing delivery notes.**
 - **A tutorial for the application.**
+- **A current Markdown editor for procedures, before 1.0.** It
+  replaces the beta's plain text field.
 - **Container labels.** Every vessel has a short label that is never
   reused; an item's packages have none.
 - **Mass conservation, before 1.0.** Material enters the stock only

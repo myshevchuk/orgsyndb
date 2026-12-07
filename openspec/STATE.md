@@ -13,29 +13,42 @@ leaves this file then.
   metadata. The Hugo site, the Org export, the Emacs package, the
   collection's validation and the collection import go; rendering,
   the catalogue, search, printing and PDFs move into the application.
-  Plain text and Git stay as an export: every save writes the
-  procedure as Markdown with front matter into a Git repository and
-  commits it. The file format is laid out for a later import back
-  into the application (each file carries the procedure's number and
-  the revision it was exported from; references in the body name
-  records by id, the link text filled in on export), though only the
-  export is wanted for now. Once no file refers to them, the keys of
-  the registry's vocabularies and substances lose their last outside
-  reader, so the question of human-typed keys (suggested from the
-  label, or plain ids) is settled with this change. Open: the body
-  format (Markdown with which extensions), the editor in the browser,
-  the review workflow behind `Entwurf`, `Geprüft` and
-  `Zurückgezogen`, the export repository and its credentials, a
-  one-time import of the current collection, and the order of the
-  changes. It overtakes, and when taken up rewords or drops, the
-  items below on sequences in Org, cross-references in procedure
-  bodies, the reagents-table helper in Emacs, preview in either
-  language, procedure history from Git, compounds back into a static
-  collection, the GitHub Pages demo, one PDF per sequence, and the
-  layout-fixing site-theme and site-catalogue requirements. The owner
-  decided on 2026-12-05 that Forgejo goes with the static site before
-  1.0; the lab's OpenID Connect provider exists only for Forgejo's
-  sign-in, so `django-oauth-toolkit` goes with it.
+  The tag `static-collection` marks the last commit with the static
+  side. The owner settled the design on 2026-12-07:
+  - Each section of the procedure template is a Markdown field of
+    its own; reagents are structured rows (substance, amount, unit,
+    with CAS, molar mass, mmol and equivalents from the registry),
+    never a Markdown table.
+  - Markdown with tables, sub- and superscript, and links by id
+    (`[](procedure:42)`, `[](substance:17)`) whose text the
+    application fills in; no images for the beta.
+  - The editor is a plain text field with a preview the server
+    renders for the beta; a current external Markdown editor
+    replaces it before 1.0.
+  - No language choice: the language field is hidden and defaults to
+    German, and the demo procedures are German only.
+  - Review: a draft is edited freely; someone who is not an author
+    checks it (`Geprüft`), which freezes that revision and raises the
+    revision number; editing a checked procedure starts a new draft
+    while the checked revision stays shown and printed;
+    `Zurückgezogen` withdraws it.
+  - The registry's substances and vocabularies drop their
+    human-typed keys for plain ids and the displayed name.
+  - No Git export and no import of the current collection before the
+    beta; `demo_data` creates the demo procedures directly.
+  - Order: remove Forgejo and the lab's OpenID Connect provider
+    (`django-oauth-toolkit`, which exists only for Forgejo's
+    sign-in); edit procedures in the application; show them (pages,
+    catalogue, search, PDF); remove the static side; move `webapp/`
+    to the repository root.
+- **Git export of procedures, maybe after 1.0.** Every save writes
+  the procedure as Markdown with front matter into a Git repository
+  and commits it. The file format is laid out for a later import
+  back into the application: each file carries the procedure's
+  number and the revision it was exported from, and references in
+  the body name records by id, the link text filled in on export.
+- **Import of procedures from Markdown, maybe after 1.0.** Reads the
+  export format back into the application.
 - **One PDF per synthesis sequence.** The sequence page prints on its
   own; a single document joining the sequence page and its steps'
   procedures, in order, would need WeasyPrint to render and merge
