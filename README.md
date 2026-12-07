@@ -213,7 +213,8 @@ a batch its steps recorded.
 
 In **Sequence**, choose a synthesis sequence by ID and title,
 or leave it empty to plan steps yourself. The sequence must make the
-task's substance and must be active.
+task's substance and must be usable (see
+[Procedures and synthesis sequences](#procedures-and-synthesis-sequences)).
 **Start at step** (**Beginn ab Stufe**) sets where you begin in that
 sequence: enter a whole number from 1, or leave it empty for step 1.
 Earlier steps are skipped and their product taken from stock. The task
@@ -226,7 +227,7 @@ fills in all three fields.
 Each step from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
 procedure. Setting or changing the sequence or the start step plans the
-steps anew. At that save, the sequence must be active, make the task's
+steps anew. At that save, the sequence must be usable, make the task's
 substance and have at least that many steps.
 You can set, change or clear the sequence, or change the start step,
 only while none of the task's steps is done, has made a batch, has
@@ -345,7 +346,7 @@ one to open the withdrawal dialog with the step filled in.
 
 The app marks a withdrawn sequence, procedure or scope entry. For a
 withdrawn scope entry, the step shows the procedure ID and the entry's
-signature in place of its number. The signature has
+signature in place of its number. In the demo data a signature has
 the substrate keys, ` >> ` and the product keys; each side is sorted and
 joined by ` + `. The task page's history combines task and step changes,
 including start-step changes, newest first. Step changes are headed
@@ -416,7 +417,8 @@ database from [`webapp/demo/procedures.json`](webapp/demo/procedures.json).
 It also records each procedure's first revision, a draft, with its
 authors, sections and reagents, its scope entries and notebook
 references, and the sequences' steps. The demo's free text uses
-`ORGSYNDB_LANGUAGE`, except the procedures, which are German only. Substance names are available in both languages.
+`ORGSYNDB_LANGUAGE`, except the procedures and sequences, which are
+German only. Substance names are available in both languages.
 Stock quantities and the keys used to identify records are the same
 in either language.
 
@@ -821,13 +823,13 @@ gas. Use **Autoren bearbeiten** (**Edit authors**) to choose the authors.
 Write the procedure in German. Each of the seven sections has its own
 **Abschnitt bearbeiten** (**Edit section**) dialog.
 
-- **Zusammenfassung** (Summary)
-- **Durchführung** (Procedure)
-- **Aufarbeitung und Reinigung** (Workup and purification)
-- **Charakterisierung** (Characterization)
-- **Anmerkungen** (Notes)
-- **Gefahren und Entsorgung** (Hazards and waste disposal)
-- **Literatur** (References)
+- **Zusammenfassung** (**Summary**)
+- **Durchführung** (**Procedure**)
+- **Aufarbeitung und Reinigung** (**Workup and purification**)
+- **Charakterisierung** (**Characterization**)
+- **Anmerkungen** (**Notes**)
+- **Gefahren und Entsorgung** (**Hazards and waste disposal**)
+- **Literatur** (**References**)
 
 Enter plain-text Markdown. **Vorschau** (**Preview**) sends the text to
 the server and shows the rendered result in the same dialog. Choose
@@ -869,9 +871,9 @@ Use **Eintrag bearbeiten** (**Edit entry**) for an active entry that no
 task or sequence step uses. Once a step uses the entry, the app keeps its
 signature and substances so the step continues to refer to the same
 chemistry. Use **Eintrag zurückziehen** (**Withdraw entry**) to retire
-it. A general procedure can then take a new entry. To replace the
-entry of a specific procedure, create a new procedure. Update any
-sequence that should use the replacement.
+it, then choose **Neuer Eintrag** (**New entry**) for its replacement;
+a specific procedure counts only its entry that is not withdrawn.
+Update any sequence that should use the replacement.
 
 #### Check a draft or start a new revision
 
@@ -882,8 +884,10 @@ recent checked revision, or the draft if no revision has been checked.
 Under **Revisionen** (**Revisions**), choose a revision number to read
 that version and see who checked it and when.
 
-Choose **Neuen Entwurf beginnen** (**Start a new draft**) to copy a
-checked revision into the next numbered draft. While you work, readers
+On the procedure page, choose **Neuen Entwurf beginnen** (**Start a new
+draft**) to copy the latest checked revision into the next numbered
+draft. The button shows only while the procedure has no draft; older
+revisions' pages offer no actions. While you work, readers
 still see the checked text. Choose **Entwurf (Revision …)** (**Draft
 (revision …)**) on the procedure page to return to the draft.
 
@@ -899,7 +903,8 @@ bearbeiten** (**Edit steps**) and add a scope entry for each step in
 order. Each step after the first must use a product of the preceding
 step as a substrate. The last step must make the target. The form
 flags a gap or a target mismatch at the affected row. Use **Angaben
-bearbeiten** (**Edit details**) to change the title or target.
+bearbeiten** (**Edit details**) to change the title or target; a new
+target must be made by the last step.
 
 Planning and new tasks can use a sequence once it has at least one
 step, the steps connect and make the target, and the sequence and all
@@ -2017,7 +2022,7 @@ Use the actions offered for each article:
   (**Plan synthesis via &lt;ID&gt;**), in sequence-ID order.
   The link opens the task dialog with the substance key, sequence ID and
   proposed start step filled in.
-  When no sequence makes the substance, **Synthese planen**
+  When no usable sequence makes the substance, **Synthese planen**
   (**Plan synthesis**) opens the dialog with only the substance key filled
   in.
 
@@ -2064,18 +2069,18 @@ docker compose run --rm backup once
 docker compose up -d --build app
 ```
 
-After upgrading to the version with editable procedures, reseed an
-existing demo database once `app` finishes starting. Startup runs
-`demo_data --if-empty`, which seeds only a database without lab
-records. From `deploy/`, run the following command on the demo stack.
+Startup runs `demo_data --if-empty`, which seeds only a database
+without lab records, so a demo database keeps the data set it was
+seeded with. When an update changes the demo data set or the records
+it holds, reseed the demo database once `app` finishes starting. From
+`deploy/`, run the following command on the demo stack.
 
 ```sh
 docker compose exec app python manage.py demo_data --replace
 ```
 
 This replaces all demo lab records and their histories, including
-records you added after seeding. The new data set writes all 30
-procedures as German drafts at revision 1.
+records you added after seeding.
 
 ### Back up and restore
 
