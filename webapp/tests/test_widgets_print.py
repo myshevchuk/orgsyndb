@@ -78,7 +78,8 @@ def column_width_classes() -> set[str]:
     text = CSS.read_text(encoding="utf-8")
     return {match[1] for block in screen_blocks(text)
             for names, declarations in rules(block)
-            if re.fullmatch(r"\d*\.?\d+rem", declarations.get("width", ""))
+            if re.fullmatch(r"\d*\.?\d+rem|calc\(\d+ \* var\(--col\)\)",
+                            declarations.get("width", ""))
             for selector in names
             if (match := re.search(r"(?:^|[ >])col\.([\w-]+)$", selector))}
 
