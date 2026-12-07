@@ -1526,7 +1526,9 @@ class StockedStepTests(SeededCase):
         root = self.get(f"/lab/tasks/{self.planned().number}/")
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
         items = root.find("ol").find_all("li")
-        self.assertEqual([item.find_all("a") for item in items], [[]])
+        self.assertEqual(
+            [[a.get("href") for a in item.find_all("a")] for item in items],
+            [["/lab/procedures/OSDB-0002/"]])
         self.assertIn("OSDB-0002", items[0].text())
 
     def test_an_earlier_task_made_the_batch_it_starts_from(self) -> None:
