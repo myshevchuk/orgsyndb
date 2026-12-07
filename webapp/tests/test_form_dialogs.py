@@ -102,7 +102,7 @@ class FormDialogTests(FormCase):
             NEW_TASK, task_url(self.task, "edit"), NEW_SUBSTANCE,
             substance_url(self.cinnamic.key, "edit"),
             NEW_NOTEBOOK, notebook_url(self.notebook.code, "edit"),
-            NEW_ARTICLE, "/lab/inventory/articles/cinnamic-acid/edit/",
+            NEW_ARTICLE, "/inventory/articles/cinnamic-acid/edit/",
             NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?step={self.step.pk}",
             batch_url(self.batch_record, "edit"),
             batch_url(self.batch_record, "vessels/new"),
@@ -303,7 +303,7 @@ class FormDialogTests(FormCase):
                                  str(getattr(created[0], attr)))
 
     def test_article_edit_does_not_send_a_created_selection(self) -> None:
-        url = "/lab/inventory/articles/cinnamic-acid/edit/"
+        url = "/inventory/articles/cinnamic-acid/edit/"
         event = self.saved_event(self.client.post(
             url, {"category": ""}, **HTMX))
         self.assertEqual(event["article"], self.first.article_id)
@@ -393,7 +393,7 @@ class FormDialogTests(FormCase):
         note_reverse = note_url(self.note, "reverse")
         notebook_edit = notebook_url(self.notebook.code, "edit")
         key = bare.article.substance.key
-        article_page = f"/lab/inventory/articles/{key}/"
+        article_page = f"/inventory/articles/{key}/"
         article_actions = (article_page + "number/",
                            f"{NEW_ITEM}?article={key}", article_page + "edit/")
         pages = {
@@ -426,8 +426,8 @@ class FormDialogTests(FormCase):
             note_url(self.note): (note_edit, note_reverse),
             OPEN_DELIVERIES: (NEW_OPEN, collect_url()),
             MAINTENANCE: (HISTORICAL_NOTE,),
-            "/lab/procedures/": ("/lab/procedures/new/",),
-            "/lab/sequences/": ("/lab/sequences/new/",),
+            "/procedures/": ("/procedures/new/",),
+            "/sequences/": ("/sequences/new/",),
         }
         for vocabulary, term in self.terms.items():
             pages[term_url(vocabulary)] = (
@@ -460,7 +460,7 @@ class FormDialogTests(FormCase):
                     path = urlsplit(href).path
                     if href in labels:
                         self.assertEqual(link.text(), labels[href])
-                    if not path.startswith("/lab/"):
+                    if not path.startswith("/"):
                         continue
                     try:
                         name = resolve(path).url_name
@@ -471,7 +471,7 @@ class FormDialogTests(FormCase):
                 account_dialogs = [
                     link.get("href") for link in root.find_all(
                         "a", attrs={"data-dialog": True})
-                    if link.get("href", "").startswith("/lab/accounts/")
+                    if link.get("href", "").startswith("/accounts/")
                 ]
                 self.assertEqual(account_dialogs, [])
                 self.assertEqual(missing, [], "form links missing data-dialog")

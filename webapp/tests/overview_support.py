@@ -9,7 +9,7 @@ from .inventory_support import historical_line, historical_note
 from .planning_support import PlanningCase
 from .widget_support import tile_value, tiles, widget
 
-OVERVIEW = "/lab/"
+OVERVIEW = "/"
 SEVENTH = date(2026, 11, 7)
 YEAR_LISTS = ("Meistgefragt 2026", "Empfänger 2026", "Letzte Lieferscheine")
 YEAR_LISTS_EN = ("Most requested in 2026", "Recipients in 2026",

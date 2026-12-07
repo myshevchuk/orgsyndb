@@ -74,7 +74,7 @@ class DetailsOfABatchTests(BatchDetailsCase):
         self.assertEqual(heading.text(), "KL0412")
         self.assertEqual(link_in(heading).get("href"), batch_url(batch))
         links = texts_of_links(found)
-        self.assertEqual(links["AE-1/9"], "/lab/journal/AE-1/")
+        self.assertEqual(links["AE-1/9"], "/journal/AE-1/")
         self.assertIn("CH-0012", found.text())
         self.assertEqual(links[OPEN_PAGE], batch_url(batch))
         self.assertEqual(links[f"#{self.stored.pk}"],
@@ -90,7 +90,7 @@ class DetailsOfABatchTests(BatchDetailsCase):
         batch = self.made()
         found = self.details(batch)
         link = [a for a in found.find_all("a")
-                if a.get("href") == "/lab/registry/substances/cinnamic-acid/"]
+                if a.get("href") == "/registry/substances/cinnamic-acid/"]
         self.assertEqual(len(link), 1)
         self.assertIn(link[0].text(), ("(E)-Zimtsäure",))
         self.assertIn("CH-0012", found.text())
@@ -116,7 +116,7 @@ class DetailsOfABatchTests(BatchDetailsCase):
         self.assertIn("Sigma", found.text())
         self.assertEqual(
             [a for a in found.find_all("a")
-             if a.get("href", "").startswith("/lab/journal/")], [])
+             if a.get("href", "").startswith("/journal/")], [])
 
     def test_each_field_without_a_value_reads_a_dash(self) -> None:
         batch = make_batch(self.kl, "CH-0012", source="bought")
@@ -209,9 +209,9 @@ class SignedInLinksTests(BatchDetailsCase):
         batch = self.made()
         links = texts_of_links(self.details(batch, signed_in=True))
         self.assertEqual(links["Bearbeiten"],
-                         f"/lab/inventory/batches/{batch.pk}/edit/")
+                         f"/inventory/batches/{batch.pk}/edit/")
         self.assertEqual(links["Neues Gefäß"],
-                         f"/lab/inventory/batches/{batch.pk}/vessels/new/")
+                         f"/inventory/batches/{batch.pk}/vessels/new/")
 
     def test_a_visitor_may_not(self) -> None:
         links = texts_of_links(self.details(self.made()))
@@ -220,7 +220,7 @@ class SignedInLinksTests(BatchDetailsCase):
 
 
 class EndpointTests(BatchDetailsCase):
-    """``/lab/inventory/batches/<id>/detail/``."""
+    """``/inventory/batches/<id>/detail/``."""
 
     def test_htmx_gets_the_pane_alone(self) -> None:
         batch = self.made()

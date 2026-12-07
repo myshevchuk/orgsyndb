@@ -1,5 +1,5 @@
 """Tests of the details of an article in the planning list
-(production-planning: Planning list), which ``/lab/planning/<article
+(production-planning: Planning list), which ``/planning/<article
 number>/detail/`` answers with."""
 
 import math
@@ -42,7 +42,7 @@ class InspectorCase(PlanningCase):
 
 
 class EndpointTests(InspectorCase):
-    """The endpoint ``/lab/planning/<article number>/detail/``."""
+    """The endpoint ``/planning/<article number>/detail/``."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -165,7 +165,7 @@ class PaneTests(InspectorCase):
         title = head.find("h2", id="item-detail-title")
         self.assertIsNotNone(title, "the head has no title")
         self.assertEqual(title.find("a").get("href"),
-                         "/lab/inventory/articles/cinnamic-acid/")
+                         "/inventory/articles/cinnamic-acid/")
         self.assertTrue(pane_widgets(found))
         for each in pane_widgets(found):
             self.assertIsNotNone(each.find(cls="widget__head").find("h3"))
@@ -202,7 +202,7 @@ class PaneTests(InspectorCase):
         self.assertEqual(len(root.find_all(id="item-detail")), 1)
         self.assertEqual(len(root.find_all("table", cls="kv-table")), 2)
         for article in ("NV-10", "NV-25"):
-            self.assertNotIn(f"/lab/planning/{article}/",
+            self.assertNotIn(f"/planning/{article}/",
                              " ".join(a.get("href", "") for a in
                                       pane_of(root).find_all("a")))
 
@@ -238,7 +238,7 @@ class PaneTests(InspectorCase):
         self.demo_item()
         found = self.pane("CH-0012")
         self.assertEqual(texts_of_links(found)["Artikelseite öffnen"],
-                         "/lab/inventory/articles/cinnamic-acid/")
+                         "/inventory/articles/cinnamic-acid/")
         self.assertNotIn("Substanzseite öffnen", texts_of_links(found))
 
     def test_the_pane_links_the_article_page_in_english(self) -> None:
@@ -246,7 +246,7 @@ class PaneTests(InspectorCase):
         self.demo_item()
         self.assertEqual(
             texts_of_links(self.pane("CH-0012"))["Open article page"],
-            "/lab/inventory/articles/cinnamic-acid/")
+            "/inventory/articles/cinnamic-acid/")
 
     def test_the_article_page_link_is_the_only_one_of_the_head(
             self) -> None:
@@ -254,13 +254,13 @@ class PaneTests(InspectorCase):
         head = pane_head(self.pane("CH-0012"))
         self.assertEqual(
             {a.get("href") for a in head.find_all("a")},
-            {"/lab/inventory/articles/cinnamic-acid/"})
+            {"/inventory/articles/cinnamic-acid/"})
 
     def test_the_substance_is_still_linked_in_the_details(self) -> None:
         self.demo_item()
         links = texts_of_links(details_of(self.pane("CH-0012")))
         self.assertEqual(links["(E)-Zimtsäure"],
-                         "/lab/registry/substances/cinnamic-acid/")
+                         "/registry/substances/cinnamic-acid/")
 
 
 class ContainersTests(InspectorCase):
@@ -409,7 +409,7 @@ class DetailsTests(InspectorCase):
         links = cell.find_all("a")
         self.assertEqual([(a.text(), a.get("href")) for a in links],
                          [("(E)-Zimtsäure",
-                           "/lab/registry/substances/cinnamic-acid/")])
+                           "/registry/substances/cinnamic-acid/")])
 
     def test_the_substance_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -547,11 +547,11 @@ class InspectorTasksTests(InspectorCase):
         root = self.get(PLAN + "?all=1")
         cell = details(self.pane("NV-1"))["Aufgaben"]
         links = [a for a in cell.find_all("a")
-                 if a.get("href", "").startswith("/lab/tasks/")]
+                 if a.get("href", "").startswith("/tasks/")]
         self.assertEqual([a.text() for a in links],
                          [running.number, planned.number, other.number])
         self.assertEqual([a.get("href") for a in links],
-                         [f"/lab/tasks/{t.number}/"
+                         [f"/tasks/{t.number}/"
                           for t in (running, planned, other)])
         listed = rows_by_article(root)["NV-1"]["Aufgaben"]
         self.assertEqual(list(task_texts(listed)),

@@ -10,7 +10,7 @@ from . import (PASSWORD, done_days, edit_data, field_value, make_task,
                make_user, page, substance_for, task_form_data, task_url)
 
 User = get_user_model()
-LOGIN = "/lab/accounts/login/"
+LOGIN = "/accounts/login/"
 
 
 def validation_errors(user) -> dict:
@@ -111,7 +111,7 @@ class UserNameTests(TestCase):
 class UserNameAdminTests(TestCase):
     """Scenario: User names (in the admin)."""
 
-    ADD = "/lab/admin/accounts/user/add/"
+    ADD = "/admin/accounts/user/add/"
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -141,7 +141,7 @@ class UserNameAdminTests(TestCase):
         self.assertIsNotNone(shown.find("input", name="username"))
 
     def change_url(self, user) -> str:
-        return f"/lab/admin/accounts/user/{user.pk}/change/"
+        return f"/admin/accounts/user/{user.pk}/change/"
 
     def test_the_user_name_of_an_account_cannot_be_changed(self) -> None:
         """Scenario: User names (then changes the user name of
@@ -200,7 +200,7 @@ class SignInTests(TestCase):
                                         "password": PASSWORD})
         self.assertEqual(done.status_code, 302)
         self.assertTrue(self.signed_in())
-        self.assertEqual(self.client.get("/lab/tasks/new/").status_code, 200)
+        self.assertEqual(self.client.get("/tasks/new/").status_code, 200)
 
     def test_cookie_path(self) -> None:
         """Scenario: Cookie path."""
@@ -215,15 +215,15 @@ class SignInTests(TestCase):
         self.assertTrue(self.signed_in())
         self.assertIn("sessionid", self.client.cookies)
         self.assertIn("csrftoken", self.client.cookies)
-        self.assertEqual(self.client.cookies["sessionid"]["path"], "/lab/")
-        self.assertEqual(self.client.cookies["csrftoken"]["path"], "/lab/")
+        self.assertEqual(self.client.cookies["sessionid"]["path"], "/")
+        self.assertEqual(self.client.cookies["csrftoken"]["path"], "/")
 
     def test_sign_in_follows_next(self) -> None:
         done = self.client.post(LOGIN, {"username": "kl",
                                         "password": PASSWORD,
-                                        "next": "/lab/tasks/new/"})
+                                        "next": "/tasks/new/"})
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(done["Location"], "/lab/tasks/new/")
+        self.assertEqual(done["Location"], "/tasks/new/")
 
     def test_wrong_password_does_not_sign_in(self) -> None:
         done = self.client.post(LOGIN, {"username": "kl",
@@ -233,18 +233,18 @@ class SignInTests(TestCase):
 
     def test_sign_out_is_a_post(self) -> None:
         self.client.force_login(self.kl)
-        self.client.get("/lab/accounts/logout/")
+        self.client.get("/accounts/logout/")
         self.assertTrue(self.signed_in())
-        self.client.post("/lab/accounts/logout/")
+        self.client.post("/accounts/logout/")
         self.assertFalse(self.signed_in())
-        self.assertEqual(self.client.get("/lab/tasks/new/").status_code, 302)
+        self.assertEqual(self.client.get("/tasks/new/").status_code, 302)
 
     def test_password_change(self) -> None:
         self.client.force_login(self.kl)
-        shown = self.client.get("/lab/accounts/password/")
+        shown = self.client.get("/accounts/password/")
         self.assertEqual(shown.status_code, 200)
         new = "Another-Quite-Long-Phrase-47"
-        done = self.client.post("/lab/accounts/password/", {
+        done = self.client.post("/accounts/password/", {
             "old_password": PASSWORD, "new_password1": new,
             "new_password2": new})
         self.assertEqual(done.status_code, 302)
@@ -255,7 +255,7 @@ class SignInTests(TestCase):
     def test_password_change_needs_the_old_password(self) -> None:
         self.client.force_login(self.kl)
         new = "Another-Quite-Long-Phrase-47"
-        done = self.client.post("/lab/accounts/password/", {
+        done = self.client.post("/accounts/password/", {
             "old_password": "wrong", "new_password1": new,
             "new_password2": new})
         self.assertEqual(done.status_code, 200)
@@ -263,14 +263,14 @@ class SignInTests(TestCase):
         self.assertTrue(self.kl.check_password(PASSWORD))
 
     def test_password_change_needs_a_sign_in(self) -> None:
-        done = self.client.get("/lab/accounts/password/")
+        done = self.client.get("/accounts/password/")
         self.assertEqual(done.status_code, 302)
         self.assertEqual(
-            done["Location"], f"{LOGIN}?next=/lab/accounts/password/")
+            done["Location"], f"{LOGIN}?next=/accounts/password/")
 
     def test_there_is_no_page_for_creating_an_account(self) -> None:
-        for path in ("/lab/accounts/register/", "/lab/accounts/signup/",
-                     "/lab/accounts/new/", "/lab/accounts/create/"):
+        for path in ("/accounts/register/", "/accounts/signup/",
+                     "/accounts/new/", "/accounts/create/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
 
@@ -298,7 +298,7 @@ class AccountWithoutPasswordTests(TestCase):
     def test_the_account_is_offered_as_assignee(self) -> None:
         """Scenario: Account without a password (assignee)."""
         self.client.force_login(self.kl)
-        shown = page(self.client.get("/lab/tasks/new/"))
+        shown = page(self.client.get("/tasks/new/"))
         select = shown.find("select", name="assignee")
         options = [o.text() for o in select.find_all("option")]
         self.assertTrue(any("ST" in o and "Sven Thom" in o
@@ -307,7 +307,7 @@ class AccountWithoutPasswordTests(TestCase):
     def test_the_account_can_be_named_on_a_task(self) -> None:
         self.client.force_login(self.kl)
         substance_for("Aspirin")
-        done = self.client.post("/lab/tasks/new/", task_form_data(
+        done = self.client.post("/tasks/new/", task_form_data(
             assignee=str(self.student.pk)))
         self.assertEqual(done.status_code, 302)
         from tasks.models import Task
@@ -320,7 +320,7 @@ class DisplayNameTests(TestCase):
         kl = make_user("kl", "KL", "Klara", "Lehmann")
         make_user("plain", "PL")
         self.client.force_login(kl)
-        shown = page(self.client.get("/lab/tasks/new/"))
+        shown = page(self.client.get("/tasks/new/"))
         options = {o.text() for o in
                    shown.find("select", name="assignee").find_all("option")}
         self.assertTrue(any("KL" in o and "Klara Lehmann" in o
@@ -345,7 +345,7 @@ class PermissionTests(TestCase):
         """Scenario: Form without sign-in."""
         from tasks.models import Task
         before = Task.objects.count()
-        path = "/lab/tasks/new/"
+        path = "/tasks/new/"
         self.redirected_to_sign_in(self.client.get(path), path)
         self.redirected_to_sign_in(
             self.client.post(path, task_form_data()), path)
@@ -372,7 +372,7 @@ class PermissionTests(TestCase):
         self.assertEqual(self.task.history.count(), 1)
 
     def test_pages_that_show_data_need_no_sign_in(self) -> None:
-        for path in ("/lab/tasks/", task_url(self.task), LOGIN):
+        for path in ("/tasks/", task_url(self.task), LOGIN):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
 
@@ -380,7 +380,7 @@ class PermissionTests(TestCase):
         self.client.force_login(make_user("boss", "BO", is_staff=True,
                                           is_superuser=True))
         for path in (task_url(self.task, "delete"),
-                     task_url(self.task, "remove"), "/lab/tasks/delete/"):
+                     task_url(self.task, "remove"), "/tasks/delete/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.post(path).status_code, 404)
         self.task.refresh_from_db()
@@ -452,7 +452,7 @@ class EmailAddressAdminTests(TestCase):
         self.client.force_login(self.staff)
 
     def give(self, user, address: str):
-        url = f"/lab/admin/accounts/user/{user.pk}/change/"
+        url = f"/admin/accounts/user/{user.pk}/change/"
         data = form_data(page(self.client.get(url)))
         data["email"] = address
         return self.client.post(url, data)
@@ -488,7 +488,7 @@ class UserNameCaseTests(TestCase):
     def test_the_admin_refuses_the_second_account(self) -> None:
         self.client.force_login(self.staff)
         for name, initials in (("alice", "AL"), ("Alice", "A2")):
-            answer = self.client.post("/lab/admin/accounts/user/add/", {
+            answer = self.client.post("/admin/accounts/user/add/", {
                 "username": name, "initials": initials,
                 "first_name": "Test", "last_name": "Name",
                 "usable_password": "false"})

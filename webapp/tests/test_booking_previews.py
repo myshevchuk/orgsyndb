@@ -61,7 +61,7 @@ def assert_preview_only(test: FormCase, response: Any) -> Element:
 
 
 class FillPreviewTests(FormCase):
-    """Booking previews for ``/lab/inventory/items/<id>/fill/``."""
+    """Booking previews for ``/inventory/items/<id>/fill/``."""
 
     def fill_post(self, **data: str) -> dict[str, str]:
         payload = {
@@ -195,7 +195,7 @@ class FillPreviewTests(FormCase):
 
 
 class ItemCorrectionPreviewTests(FormCase):
-    """Booking previews for ``/lab/inventory/items/<id>/correct/``."""
+    """Booking previews for ``/inventory/items/<id>/correct/``."""
 
     def setUp(self) -> None:
         super().setUp()

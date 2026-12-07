@@ -16,7 +16,7 @@ from .collection_support import (CollectionCase, accepts, counts, make_entry,
 from .demo_support import SeededCase
 from .journal_support import entry_of
 
-ADMIN = "/lab/admin/collection/"
+ADMIN = "/admin/collection/"
 
 
 class AppTests(TestCase):
@@ -430,7 +430,7 @@ class AdminTests(CollectionCase):
                 self.assertIn(done.status_code, (302, 403))
                 if done.status_code == 302:
                     self.assertTrue(done["Location"].startswith(
-                        "/lab/admin/login/"))
+                        "/admin/login/"))
 
     def test_read_only_in_the_admin(self) -> None:
         """Scenario: Read-only in the admin."""

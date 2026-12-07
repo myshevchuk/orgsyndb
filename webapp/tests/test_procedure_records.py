@@ -21,7 +21,7 @@ from .collection_support import (CollectionCase, accepts, entry_row_fields,
                                  make_sequence, make_step, option_value,
                                  refuses)
 
-ADMIN = "/lab/admin/collection/"
+ADMIN = "/admin/collection/"
 
 
 class RevisionModelTests(CollectionCase):
@@ -302,7 +302,7 @@ class ScopeEntryRulesTests(CollectionCase):
         e1 = make_entry(proc, "a >> b", position=1)
         e2 = make_entry(proc, "c >> d", position=2, withdrawn=True)
         self.assertEqual((e1.position, e2.position), (1, 2))
-        url = f"/lab/procedures/{proc.key}/entries/new/"
+        url = f"/procedures/{proc.key}/entries/new/"
         resp = self.client.get(url)
         form_root = page(resp) if resp.status_code == 200 else None
         prod_field, yield_field = entry_row_fields(form_root)
@@ -343,7 +343,7 @@ class UsableSequenceTests(CollectionCase):
         self.seq = make_sequence("SEQ-0001", target="acetylsalicylic-acid")
 
     def offered_on_new_task(self) -> set[str]:
-        select = page(self.client.get("/lab/tasks/new/")).find(
+        select = page(self.client.get("/tasks/new/")).find(
             "select", name="sequence")
         return {o.get("value") for o in select.find_all("option")
                 if o.get("value")}
@@ -353,26 +353,26 @@ class UsableSequenceTests(CollectionCase):
         # No steps -> not usable
         self.assertNotIn("SEQ-0001", self.offered_on_new_task())
         self.assertIn("Nicht verwendbar", page(self.client.get(
-            "/lab/sequences/SEQ-0001/")).text())
+            "/sequences/SEQ-0001/")).text())
 
         # Step whose entry does not make target -> not usable
         s1 = make_step(self.seq, self.e1, position=1)
         self.assertNotIn("SEQ-0001", self.offered_on_new_task())
         self.assertIn("Nicht verwendbar", page(self.client.get(
-            "/lab/sequences/SEQ-0001/")).text())
+            "/sequences/SEQ-0001/")).text())
 
         # Complete steps -> usable
         make_step(self.seq, self.e2, position=2)
         self.assertIn("SEQ-0001", self.offered_on_new_task())
         self.assertNotIn("Nicht verwendbar", page(self.client.get(
-            "/lab/sequences/SEQ-0001/")).text())
+            "/sequences/SEQ-0001/")).text())
 
         # Procedure withdrawn -> not usable
         self.p1.withdrawn = True
         self.p1.save()
         self.assertNotIn("SEQ-0001", self.offered_on_new_task())
         self.assertIn("Nicht verwendbar", page(self.client.get(
-            "/lab/sequences/SEQ-0001/")).text())
+            "/sequences/SEQ-0001/")).text())
 
         # Restored, then entry withdrawn -> not usable
         self.p1.withdrawn = False
@@ -394,11 +394,11 @@ class IdAllocationTests(CollectionCase):
         self.reaction = ReactionType.objects.get(key="acylation")
 
     def _new_proc_post(self, title: str) -> Any:
-        resp = self.client.get("/lab/procedures/new/")
+        resp = self.client.get("/procedures/new/")
         root = page(resp) if resp.status_code == 200 else None
         rt_val = option_value(
             root, "reaction_type", self.reaction.key, self.reaction.pk)
-        return self.client.post("/lab/procedures/new/", {
+        return self.client.post("/procedures/new/", {
             "title": title,
             "reaction_type": rt_val,
         })
@@ -419,7 +419,7 @@ class IdAllocationTests(CollectionCase):
     def test_sequence_ids_start_at_0001_and_never_reuse(self) -> None:
         from collection.models import Sequence
         with mock.patch("orgsyndb_web.lock.hold") as hold:
-            done = self.client.post("/lab/sequences/new/", {
+            done = self.client.post("/sequences/new/", {
                 "title": "Erster Weg",
                 "target": "acetylsalicylic-acid",
             })
@@ -428,7 +428,7 @@ class IdAllocationTests(CollectionCase):
         self.assertTrue(Sequence.objects.filter(key="SEQ-0001").exists())
 
         make_sequence("SEQ-0006", target="cinnamic-acid", withdrawn=True)
-        done = self.client.post("/lab/sequences/new/", {
+        done = self.client.post("/sequences/new/", {
             "title": "Nächster Weg",
             "target": "acetylsalicylic-acid",
         })

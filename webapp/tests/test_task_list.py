@@ -27,7 +27,7 @@ class ListCase(TestCase):
         cls.ae = make_user("ae", "AE", "Anna", "Eisele")
 
     def listing(self, query: str = ""):
-        response = self.client.get("/lab/tasks/" + query)
+        response = self.client.get("/tasks/" + query)
         self.assertEqual(response.status_code, 200)
         return page(response)
 
@@ -115,10 +115,10 @@ class DefaultViewTests(ListCase):
 
     def test_the_link_to_a_new_task_is_for_signed_in_users(self) -> None:
         root = self.listing()
-        self.assertIsNone(root.find("a", href="/lab/tasks/new/"))
+        self.assertIsNone(root.find("a", href="/tasks/new/"))
         self.client.force_login(self.kl)
         root = self.listing()
-        links = root.find_all("a", href="/lab/tasks/new/")
+        links = root.find_all("a", href="/tasks/new/")
         self.assertEqual([a.text() for a in links], ["Neue Aufgabe"])
 
 
@@ -142,7 +142,7 @@ class ColumnTests(ListCase):
         self.assertIn("Probe", row["Produkt"].text())
         self.assertEqual(
             [a.get("href") for a in row["Produkt"].find_all("a")],
-            ["/lab/registry/substances/probe/"])
+            ["/registry/substances/probe/"])
         self.assertIn("hoch", row["Priorität"].text())
         self.assertIn("manuell", row["Priorität"].text())
         cell = row["Bearbeitung"]
@@ -236,7 +236,7 @@ class ColumnTests(ListCase):
         _, rows = table(root)
         self.assertIn("Follow-up", rows[0]["State"].text())
         self.assertEqual(
-            [a.text() for a in root.find_all("a", href="/lab/tasks/new/")],
+            [a.text() for a in root.find_all("a", href="/tasks/new/")],
             ["New task"])
 
 
@@ -252,7 +252,7 @@ class SubstanceLinkTests(ListCase):
         self.assertEqual(cinnamic["Produkt"].text(), "(E)-Zimtsäure")
         self.assertEqual(
             [a.get("href") for a in cinnamic["Produkt"].find_all("a")],
-            ["/lab/registry/substances/cinnamic-acid/"])
+            ["/registry/substances/cinnamic-acid/"])
 
     def test_the_name_is_english_on_an_english_site(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -343,8 +343,8 @@ class CountTests(ListCase):
         self.assertEqual(len(numbers(root)), 6)
         tabs = band_tabs(root)
         self.assertEqual([tab[:2] for tab in tabs],
-                         [("Planung", "/lab/planning/"),
-                          ("Aufgaben", "/lab/tasks/")])
+                         [("Planung", "/planning/"),
+                          ("Aufgaben", "/tasks/")])
         self.assertEqual([tab[3] for tab in tabs], [None, "page"])
         self.assertEqual(tabs[1][2], 6)
         planned = self.listing("?state=planned")

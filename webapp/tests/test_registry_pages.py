@@ -119,8 +119,8 @@ class ListTests(RegistryCase):
         imports above the table)."""
         main = self.get(REGISTRY).find("main")
         self.assertEqual([h for h in hrefs(main)
-                          if h.startswith(("/lab/journal/",
-                                           "/lab/collection/"))], [])
+                          if h.startswith(("/journal/",
+                                           "/collection/"))], [])
 
     def test_the_new_substance_link_needs_a_sign_in(self) -> None:
         anonymous = self.get(REGISTRY)
@@ -320,9 +320,9 @@ class SectionTests(RegistryCase):
         held = self.sections("cinnamic-acid")["Gebinde"]
         self.assertEqual(
             sorted(a.get("href") for a in held.find_all("a")),
-            sorted([f"/lab/inventory/items/{item.pk}/"
+            sorted([f"/inventory/items/{item.pk}/"
                     for item in (small, large)]
-                   + ["/lab/inventory/articles/cinnamic-acid/"]))
+                   + ["/inventory/articles/cinnamic-acid/"]))
         self.assertNotIn("Keine", held.text())
 
     def test_the_batches_of_the_substance(self) -> None:
@@ -340,7 +340,7 @@ class SectionTests(RegistryCase):
         held = self.sections("cinnamic-acid")["Chargen"]
         self.assertEqual(
             [a.get("href") for a in held.find_all("a")],
-            [f"/lab/inventory/batches/{batch.pk}/"
+            [f"/inventory/batches/{batch.pk}/"
              for batch in (newer, older, undated)])
         self.assertNotIn("Keine", held.text())
 
@@ -363,7 +363,7 @@ class SectionTests(RegistryCase):
                            number="B-1")
         held = self.sections("cinnamic-acid")["Chargen"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
-                         [f"/lab/inventory/batches/{batch.pk}/"])
+                         [f"/inventory/batches/{batch.pk}/"])
 
     def test_the_batches_of_a_substance_without_an_article(self) -> None:
         batch = make_batch(self.kl,
@@ -371,7 +371,7 @@ class SectionTests(RegistryCase):
                            number="B-1")
         held = self.sections("acetophenone")["Chargen"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
-                         [f"/lab/inventory/batches/{batch.pk}/"])
+                         [f"/inventory/batches/{batch.pk}/"])
         self.assertIn("Keine", self.sections("acetophenone")["Gebinde"]
                       .text())
 
@@ -384,7 +384,7 @@ class SectionTests(RegistryCase):
         make_task(self.kl, self.records["acetophenone"])
         held = self.sections("cinnamic-acid")["Aufträge"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
-                         [f"/lab/tasks/{task.number}/"])
+                         [f"/tasks/{task.number}/"])
 
 
 class VocabularyPageTests(RegistryCase):
@@ -550,7 +550,7 @@ class DemoRegistryPageTests(SeededCase):
         row = found["cinnamic-acid"]
         self.assertEqual(
             [a.get("href") for a in row["Name"].find_all("a")],
-            ["/lab/registry/substances/cinnamic-acid/"])
+            ["/registry/substances/cinnamic-acid/"])
         self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
         from registry.models import Substance
         for key in found:
@@ -565,32 +565,32 @@ class DemoRegistryPageTests(SeededCase):
 
     def test_substance_page(self) -> None:
         """Scenario: Substance page."""
-        root = self.get("/lab/registry/substances/cinnamic-acid/")
+        root = self.get("/registry/substances/cinnamic-acid/")
         self.assertEqual(root.find("h1").text(), "(E)-Zimtsäure")
         content = root.find("main")
         self.assertEqual([h for h in hrefs(content)
                           if h.startswith("/compounds/")], [])
-        self.assertIn("/lab/procedures/OSDB-0008/", hrefs(content))
+        self.assertIn("/procedures/OSDB-0008/", hrefs(content))
         self.assertFalse([a for a in content.find_all("a") if a.text()
                           in ("In der Sammlung", "In the collection")])
         self.assertEqual(
             kv(widget(root, "Verbindung"))["Artikelnr."].text(), "CH-0012")
         held = widget(root, "Gebinde")
         links = [a.get("href") for a in held.find_all("a")]
-        self.assertIn("/lab/inventory/articles/cinnamic-acid/", links)
+        self.assertIn("/inventory/articles/cinnamic-acid/", links)
         self.assertTrue(all(
-            re.fullmatch(r"/lab/inventory/items/\d+/", href)
+            re.fullmatch(r"/inventory/items/\d+/", href)
             for href in links
-            if href != "/lab/inventory/articles/cinnamic-acid/"))
+            if href != "/inventory/articles/cinnamic-acid/"))
 
     def test_item_names_link_to_their_articles(self) -> None:
-        header, rows = table(self.get("/lab/inventory/end-products/"))
+        header, rows = table(self.get("/inventory/end-products/"))
         for row in rows:
             link = row[header[1]].find("a")
             with self.subTest(name=row[header[1]].text()):
                 self.assertIsNotNone(link)
                 self.assertRegex(link.get("href"),
-                                 r"/lab/inventory/articles/[^/]+/\Z")
+                                 r"/inventory/articles/[^/]+/\Z")
 
 
 def figures(root: Any) -> list[Any]:
@@ -615,7 +615,7 @@ class StructureFigureTests(RegistryCase):
         self.assertEqual(len(image), 1)
         self.assertEqual(
             image[0].get("src"),
-            "/lab/registry/substances/cinnamic-acid/structure.svg")
+            "/registry/substances/cinnamic-acid/structure.svg")
         self.assertEqual(image[0].get("alt"),
                          "Strukturformel von (E)-Zimtsäure")
 
@@ -625,7 +625,7 @@ class StructureFigureTests(RegistryCase):
         image = self.figure("cinnamic-acid").find("img")
         self.assertEqual(
             image.get("src"),
-            "/lab/registry/substances/cinnamic-acid/structure.svg")
+            "/registry/substances/cinnamic-acid/structure.svg")
         self.assertEqual(image.get("alt"),
                          "Structure of (E)-Cinnamic acid")
 
@@ -664,7 +664,7 @@ class DemoStructureFigureTests(SeededCase):
         self.assertEqual(len(images), 1)
         self.assertEqual(
             images[0].get("src"),
-            "/lab/registry/substances/isopentyl-acetate/structure.svg")
+            "/registry/substances/isopentyl-acetate/structure.svg")
         self.assertEqual(images[0].get("alt"),
                          "Strukturformel von Isopentylacetat")
 

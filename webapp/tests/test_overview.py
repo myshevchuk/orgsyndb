@@ -1,5 +1,5 @@
-"""Tests of the lab's overview at /lab/
-(lab-overview: Overview page; web-app: Paths under /lab/, Page shell,
+"""Tests of the lab's overview at /
+(lab-overview: Overview page; web-app: Paths under /, Page shell,
 Widgets)."""
 
 from datetime import date
@@ -75,8 +75,8 @@ class StockBarTests(OverviewCase):
                           for a in links],
                          [(["level-low"], "1"), (["level-ok"], "2")])
         self.assertEqual([a.get("href") for a in links], [
-            "/lab/inventory/end-products/?stock=low",
-            "/lab/inventory/end-products/?stock=ok"])
+            "/inventory/end-products/?stock=low",
+            "/inventory/end-products/?stock=ok"])
         self.assertEqual([a.get("title") for a in links],
                          ["niedrig: 1", "ausreichend: 2"])
         self.assertEqual([a.get("style") for a in links],
@@ -131,9 +131,9 @@ class FigureTests(OverviewCase):
         links = {label: hrefs(each)[0]
                  for label, each in figures(root).items() if hrefs(each)}
         self.assertEqual(links, {
-            "Fällige Synthesen": "/lab/planning/",
-            "Aufgaben": "/lab/tasks/",
-            "Offene Gefäße": "/lab/inventory/vessels/"})
+            "Fällige Synthesen": "/planning/",
+            "Aufgaben": "/tasks/",
+            "Offene Gefäße": "/inventory/vessels/"})
         requested = rows(root, "Meistgefragt 2026")
         self.assertEqual([r["Artikelnr."].text() for r in requested],
                          ["CH-0012", "CH-0010"])
@@ -209,7 +209,7 @@ class FigureTests(OverviewCase):
         weber_schulz = make_recipient("weber-schulz", "AK Weber-Schulz")
         note = self.collect([delivery], date(2026, 10, 2))
         self.client.force_login(self.kl)
-        self.client.post(f"/lab/inventory/deliveries/{note.pk}/edit/", {
+        self.client.post(f"/inventory/deliveries/{note.pk}/edit/", {
             "number": "LS-001", "recipient": "weber-schulz", "note": ""})
         self.assertEqual(DeliveryNote.objects.get().recipient,
                          weber_schulz)
@@ -247,7 +247,7 @@ class FigureTests(OverviewCase):
         from inventory.models import DeliveryNote
         first = rows(self.get(), "Letzte Lieferscheine")[0]["Beleg"]
         self.assertEqual(first.find("a").get("href"),
-                         f"/lab/inventory/deliveries/"
+                         f"/inventory/deliveries/"
                          f"{DeliveryNote.objects.get(number='LS-3').pk}/")
 
     def test_a_note_without_number(self) -> None:
@@ -257,14 +257,14 @@ class FigureTests(OverviewCase):
         cell = rows(root, "Letzte Lieferscheine")[0]["Beleg"]
         self.assertEqual(cell.find("a").text(), f"#{note.pk}")
         self.assertEqual(cell.find("a").get("href"),
-                         f"/lab/inventory/deliveries/{note.pk}/")
+                         f"/inventory/deliveries/{note.pk}/")
         head = widget(root, "Letzte Lieferscheine").find(
             cls="widget__head")
-        link = head.find("a", href="/lab/inventory/deliveries/")
+        link = head.find("a", href="/inventory/deliveries/")
         self.assertIsNotNone(link)
         self.assertEqual(link.text(), "Alle →")
         self.assertEqual(
-            len(head.find_all("a", href="/lab/inventory/deliveries/")), 1)
+            len(head.find_all("a", href="/inventory/deliveries/")), 1)
 
     def test_historical_notes_count(self) -> None:
         item = self.item("CH-0012", quantity=5)
@@ -366,7 +366,7 @@ class NextSynthesesTests(OverviewCase):
         self.assertEqual(wanted[0], "NV-1")
         first = found[0]["Aufgabe"]
         self.assertEqual(first.find("a").get("href"),
-                         f"/lab/tasks/{task.number}/")
+                         f"/tasks/{task.number}/")
         self.assertIn("verspätet", first.text())
         self.assertEqual(found[1]["Aufgabe"].text(), "–")
         due = sum(each.priority in (Priority.HIGH, Priority.MEDIUM)
@@ -375,7 +375,7 @@ class NextSynthesesTests(OverviewCase):
         self.assertRegex(value, rf"^{due}(?!\d)")
         self.assertIn("1 verspätet", value)
         self.assertEqual(widget(root, "Nächste Synthesen").find(
-            "a", href="/lab/planning/").text(), "Zur Planung")
+            "a", href="/planning/").text(), "Zur Planung")
 
     def test_the_name_is_the_substances(self) -> None:
         self.planned_item("NV-1", quantity=0, name="Erste")
@@ -389,7 +389,7 @@ class NextSynthesesTests(OverviewCase):
         found = rows(self.get(), "Nächste Synthesen")
         self.assertEqual(
             [a.get("href") for a in found[0]["Artikelnr."].find_all("a")],
-            ["/lab/inventory/articles/nv-1/"])
+            ["/inventory/articles/nv-1/"])
 
 
 class EmptyTests(OverviewCase):
@@ -450,7 +450,7 @@ class PathTests(OverviewCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             len(page(response).find_all("section", "lab-overview")), 1)
-        for path in ("/procedures/", "/lab/summary/", "/"):
+        for path in ("/summary/", "/lab", "/lab/", "/lab/tasks/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
 

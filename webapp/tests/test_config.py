@@ -1,5 +1,5 @@
 """Tests of the application's settings (web-app: Settings from the
-environment, Paths under /lab/)."""
+environment, Paths under /)."""
 
 
 import tomllib
@@ -196,7 +196,7 @@ class AppliedSettingsTests(SimpleTestCase):
         self.assertEqual(settings.SECURE_PROXY_SSL_HEADER,
                          ("HTTP_X_FORWARDED_PROTO", "https"))
         self.assertEqual(settings.AUTH_USER_MODEL, "accounts.User")
-        self.assertEqual(settings.STATIC_URL, "/lab/static/")
+        self.assertEqual(settings.STATIC_URL, "/static/")
         self.assertIn("lab.example.org", settings.ALLOWED_HOSTS)
 
 
@@ -208,11 +208,11 @@ class ProxyTests(TestCase):
 
     def sign_in(self, client: Client, host: str, origin: str):
         headers = {"HTTP_HOST": host, "HTTP_X_FORWARDED_PROTO": "https"}
-        form = client.get("/lab/accounts/login/", **headers)
+        form = client.get("/accounts/login/", **headers)
         self.assertEqual(form.status_code, 200)
         token = field_value(page(form), "csrfmiddlewaretoken")
         return client.post(
-            "/lab/accounts/login/",
+            "/accounts/login/",
             {"username": "kl", "password": PASSWORD,
              "csrfmiddlewaretoken": token},
             HTTP_ORIGIN=origin, **headers)
@@ -227,7 +227,7 @@ class ProxyTests(TestCase):
         """Scenario: Requests through the proxy (other host)."""
         client = Client(enforce_csrf_checks=True)
         done = client.post(
-            "/lab/accounts/login/",
+            "/accounts/login/",
             {"username": "kl", "password": PASSWORD},
             HTTP_HOST="other.example.org", HTTP_X_FORWARDED_PROTO="https",
             HTTP_ORIGIN="https://other.example.org")
@@ -238,8 +238,8 @@ class PathTests(TestCase):
 
     def test_entry_and_other_paths_answer_404(self) -> None:
         """Scenario: Entry and outside paths."""
-        self.assertEqual(self.client.get("/lab/").status_code, 200)
-        for path in ("/procedures/", "/lab/summary/", "/", "/lab/nowhere/",
-                     "/tasks/", "/compounds/"):
+        self.assertEqual(self.client.get("/").status_code, 200)
+        for path in ("/summary/", "/lab", "/lab/", "/lab/tasks/",
+                     "/nowhere/", "/compounds/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)

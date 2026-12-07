@@ -450,7 +450,7 @@ class PageTests(StartCase):
         self.assertEqual(
             [a.get("href") for a in root.find_all("a")
              if a.text() == "SEQ-0001"],
-            ["/lab/sequences/SEQ-0001/"])
+            ["/sequences/SEQ-0001/"])
         self.assertEqual(
             root.find_all("a", href="/sequences/seq-0001/"), [])
 
@@ -480,7 +480,7 @@ class PageTests(StartCase):
         items = self.show(task).find("ol").find_all("li")
         self.assertEqual(
             [[a.get("href") for a in item.find_all("a")] for item in items],
-            [["/lab/procedures/OSDB-0007/"], ["/lab/procedures/OSDB-0008/"]])
+            [["/procedures/OSDB-0007/"], ["/procedures/OSDB-0008/"]])
         self.assertIn("OSDB-0007", items[0].text())
         self.assertIn("OSDB-0008", items[1].text())
         self.assertIn("SEQ-0993 ab Stufe 2", self.show(task).text())
@@ -499,7 +499,7 @@ class PageTests(StartCase):
         self.assertEqual(
             [a.get("href") for a in root.find_all("a")
              if a.text() == "SEQ-0001"],
-            ["/lab/sequences/SEQ-0001/"])
+            ["/sequences/SEQ-0001/"])
 
 
 class AdminBase(StartCase):
@@ -512,7 +512,7 @@ class AdminBase(StartCase):
 
     def change_page(self, task: Task) -> Any:
         self.client.force_login(self.staff)
-        return self.client.get(f"/lab/admin/tasks/task/{task.pk}/change/")
+        return self.client.get(f"/admin/tasks/task/{task.pk}/change/")
 
     def posted(self, response: Any, **over: Any) -> dict[str, Any]:
         """The change page's form as it stands, with OVER applied: every
@@ -556,7 +556,7 @@ class AdminTests(AdminBase):
         task = self.followed(start_step="2")
         response = self.change_page(task)
         done = self.client.post(
-            f"/lab/admin/tasks/task/{task.pk}/change/",
+            f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, note="Aus dem Admin"))
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
@@ -572,7 +572,7 @@ class AdminTests(AdminBase):
         task.start_step = 1
         task.save()
         self.client.force_login(self.staff)
-        path = (f"/lab/admin/tasks/task/{task.pk}/history/"
+        path = (f"/admin/tasks/task/{task.pk}/history/"
                 f"{first.history_id}/")
         shown = self.client.get(path)
         self.assertEqual(shown.status_code, 200)
@@ -586,7 +586,7 @@ class AdminTests(AdminBase):
         task = self.followed(start_step="2")
         response = self.change_page(task)
         done = self.client.post(
-            f"/lab/admin/tasks/task/{task.pk}/change/",
+            f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, substance=Substance.objects.get(
                 key="aspirin").pk))
         self.assertEqual(done.status_code, 200)
@@ -605,7 +605,7 @@ class AdminTests(AdminBase):
         task = make_task(self.kl, "Aspirin", steps=1)
         response = self.change_page(task)
         done = self.client.post(
-            f"/lab/admin/tasks/task/{task.pk}/change/",
+            f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, substance=Substance.objects.get(
                 key=CINNAMIC).pk))
         self.assertEqual(done.status_code, 302)
@@ -624,7 +624,7 @@ class AdminClosingTests(AdminBase):
     def post(self, task: Task, **over: Any) -> Any:
         response = self.change_page(task)
         return self.client.post(
-            f"/lab/admin/tasks/task/{task.pk}/change/",
+            f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, **over))
 
     def newest(self, vessel: Any) -> Any:

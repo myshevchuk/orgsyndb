@@ -360,7 +360,7 @@ class OverlapTests(TransactionTestCase):
         stands with OVER applied, by a client of its own."""
         client = Client()
         client.force_login(self.boss)
-        url = f"/lab/admin/tasks/task/{task.pk}/change/"
+        url = f"/admin/tasks/task/{task.pk}/change/"
         try:
             page = client.get(url)
             form = page.context["adminform"].form

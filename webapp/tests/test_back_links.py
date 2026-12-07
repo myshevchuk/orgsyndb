@@ -41,26 +41,26 @@ class BackLinkTests(SeededCase):
         item = Item.objects.first()
         return [
             ("article",
-             f"/lab/inventory/articles/{item.article.substance.key}/",
-             "/lab/inventory/end-products/articles/"),
-            ("item", f"/lab/inventory/items/{item.pk}/",
-             f"/lab/inventory/articles/{item.article.substance.key}/"),
+             f"/inventory/articles/{item.article.substance.key}/",
+             "/inventory/end-products/articles/"),
+            ("item", f"/inventory/items/{item.pk}/",
+             f"/inventory/articles/{item.article.substance.key}/"),
             ("batch",
-             f"/lab/inventory/batches/{Batch.objects.first().pk}/",
-             "/lab/inventory/batches/"),
+             f"/inventory/batches/{Batch.objects.first().pk}/",
+             "/inventory/batches/"),
             ("vessel",
-             f"/lab/inventory/vessels/{Vessel.objects.first().pk}/",
-             "/lab/inventory/vessels/"),
+             f"/inventory/vessels/{Vessel.objects.first().pk}/",
+             "/inventory/vessels/"),
             ("delivery note",
-             f"/lab/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
-             "/lab/inventory/deliveries/"),
-            ("task", f"/lab/tasks/{Task.objects.first().number}/",
-             "/lab/tasks/"),
+             f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
+             "/inventory/deliveries/"),
+            ("task", f"/tasks/{Task.objects.first().number}/",
+             "/tasks/"),
             ("substance",
-             f"/lab/registry/substances/{Substance.objects.first().key}/",
-             "/lab/registry/"),
-            ("notebook", f"/lab/journal/{Notebook.objects.first().code}/",
-             "/lab/journal/"),
+             f"/registry/substances/{Substance.objects.first().key}/",
+             "/registry/"),
+            ("notebook", f"/journal/{Notebook.objects.first().code}/",
+             "/journal/"),
         ]
 
     def url_of(self, kind: str) -> str:
@@ -158,14 +158,14 @@ class BackLinkTests(SeededCase):
     def test_the_addresses_name_the_record_in_selected(self) -> None:
         """Requirement: Back links (the table of addresses)."""
         wanted = {
-            "article": "/lab/inventory/end-products/articles/?selected={}",
-            "item": "/lab/inventory/articles/{}/",
-            "batch": "/lab/inventory/batches/?selected={}",
-            "vessel": "/lab/inventory/vessels/?{}selected={}",
-            "delivery note": "/lab/inventory/deliveries/?selected={}",
-            "task": "/lab/tasks/?{}selected={}",
-            "substance": "/lab/registry/?selected={}",
-            "notebook": "/lab/journal/",
+            "article": "/inventory/end-products/articles/?selected={}",
+            "item": "/inventory/articles/{}/",
+            "batch": "/inventory/batches/?selected={}",
+            "vessel": "/inventory/vessels/?{}selected={}",
+            "delivery note": "/inventory/deliveries/?selected={}",
+            "task": "/tasks/?{}selected={}",
+            "substance": "/registry/?selected={}",
+            "notebook": "/journal/",
         }
         from inventory.models import Vessel
         from tasks.models import Task
@@ -190,9 +190,9 @@ class BackLinkTests(SeededCase):
 
     def test_the_notebook_link_carries_no_selected(self) -> None:
         from journal.models import Notebook
-        root = self.get(f"/lab/journal/{Notebook.objects.first().code}/")
+        root = self.get(f"/journal/{Notebook.objects.first().code}/")
         href = self.back_link(root).find("a").get("href")
-        self.assertEqual(href, "/lab/journal/")
+        self.assertEqual(href, "/journal/")
         self.assertEqual(query_of(href), {})
 
     def test_each_list_selects_the_record_its_back_link_names(
@@ -230,7 +230,7 @@ class BackLinkTests(SeededCase):
         """Requirement: Back links (after the notices of the page
         shell: the demo note and the messages)."""
         self.client.force_login(self.account("tbauer"))
-        response = self.client.post("/lab/tasks/T-001/start/", follow=True)
+        response = self.client.post("/tasks/T-001/start/", follow=True)
         self.assertEqual(response.status_code, 200)
         root = page(response)
         note = root.find("p", "lab-demo")
@@ -246,11 +246,11 @@ class BackLinkTests(SeededCase):
 
     def test_the_notebook_page_keeps_no_plain_link(self) -> None:
         """Requirement: Back links (the notebook page's former plain
-        link to ``/lab/journal/`` is gone)."""
+        link to ``/journal/`` is gone)."""
         from journal.models import Notebook
-        root = self.get(f"/lab/journal/{Notebook.objects.first().code}/")
+        root = self.get(f"/journal/{Notebook.objects.first().code}/")
         links = [a for a in root.find_all("a")
-                 if a.get("href") == "/lab/journal/"
+                 if a.get("href") == "/journal/"
                  and not in_navigation(a)]
         self.assertEqual(len(links), 1)
         self.assertIsNotNone(links[0].closest("p"))

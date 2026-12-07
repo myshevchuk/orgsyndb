@@ -44,7 +44,7 @@ from .test_inventory_forms import (assert_editable_number,
 MONDAY = date(2026, 10, 26)
 WEDNESDAY = date(2026, 10, 28)
 FRIDAY = date(2026, 10, 30)
-LOGIN = "/lab/accounts/login/"
+LOGIN = "/accounts/login/"
 
 
 def block_around(node: Element, others: list[Element]) -> Element:
@@ -885,7 +885,7 @@ class OverlapTests(TransactionTestCase):
 
 
 class OpenListTests(OpenCase):
-    """``/lab/inventory/deliveries/open/``."""
+    """``/inventory/deliveries/open/``."""
 
     def show(self, signed_in: bool = True) -> Element:
         if signed_in:
@@ -896,7 +896,7 @@ class OpenListTests(OpenCase):
 
     def reversal_links(self, root: Element) -> list[str]:
         return [h for h in link_hrefs(root)
-                if h.startswith("/lab/inventory/items/")
+                if h.startswith("/inventory/items/")
                 and h.endswith("/reverse/")]
 
     def layout(self, root: Element) -> list[tuple[str, str]]:
@@ -908,7 +908,7 @@ class OpenListTests(OpenCase):
             href = link.get("href", "")
             if urlsplit(href).path == NEW_NOTE and recipient_of(link):
                 found.append(("collect", recipient_of(link)))
-            elif href.startswith("/lab/inventory/items/") \
+            elif href.startswith("/inventory/items/") \
                     and href.endswith("/reverse/"):
                 found.append(("reverse", href))
         return found
@@ -1132,7 +1132,7 @@ class OpenListTests(OpenCase):
 
 
 class OpenFormTests(FormCase):
-    """``/lab/inventory/deliveries/open/new/``."""
+    """``/inventory/deliveries/open/new/``."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -1175,7 +1175,7 @@ class OpenFormTests(FormCase):
         self.assertIs(recipient.parent.find(
             "a", attrs={"data-subdialog": True}), link)
         target = urlsplit(link.get("href"))
-        self.assertEqual(target.path, "/lab/registry/recipients/new/")
+        self.assertEqual(target.path, "/registry/recipients/new/")
         self.assertEqual(parse_qs(target.query).get("next"), [url])
 
         nested = self.client.get(
@@ -1495,7 +1495,7 @@ class CollectFormCase(FormCase):
 
 
 class CollectFormTests(CollectFormCase):
-    """``/lab/inventory/deliveries/new/?recipient=<recipient>``."""
+    """``/inventory/deliveries/new/?recipient=<recipient>``."""
 
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         root = page(self.client.get(collect_url()))

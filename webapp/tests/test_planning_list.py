@@ -28,7 +28,7 @@ from .widget_support import grid, kv_rows, title_of, widget, widgets
 
 CHECK_DE = "Bulk prüfen"
 PLAN_DE = "Synthese planen"
-NEW_TASK = "/lab/tasks/new/"
+NEW_TASK = "/tasks/new/"
 FORM_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
             "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 LINK_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
@@ -154,7 +154,7 @@ class MainTableTests(LiveListAssertions, ListCase):
                 self.assertEqual(band_tabs(root)[0],
                                  ("Planung", PLAN, 2, "page"))
                 self.assertEqual(band_tabs(root)[1][:2],
-                                 ("Aufgaben", "/lab/tasks/"))
+                                 ("Aufgaben", "/tasks/"))
 
     def test_the_default_order_is_marked_in_the_latest_start(self) -> None:
         root = self.get(PLAN + "?all=1")
@@ -505,7 +505,7 @@ class ArticleCellTests(ListCase):
         self.planned_item("NV-1", quantity=10, name="Probe Eins")
         cell = self.articles()["NV-1"]["Artikel"]
         link = self.link_of(cell, "Probe Eins")
-        self.assertEqual(link.get("href"), "/lab/inventory/articles/nv-1/")
+        self.assertEqual(link.get("href"), "/inventory/articles/nv-1/")
         self.assertTrue(has_word(cell.text(), "NV-1"), cell.text())
 
     def test_the_number_comes_first_on_one_line(self) -> None:
@@ -538,7 +538,7 @@ class ArticleCellTests(ListCase):
         self.assertTrue(links)
         for link in links:
             self.assertEqual(link.get("href"),
-                             "/lab/inventory/articles/nv-1/")
+                             "/inventory/articles/nv-1/")
 
     def test_the_name_is_that_of_the_substance(self) -> None:
         self.item("NV-1", "Erste", "5", "mg", 1)
@@ -551,7 +551,7 @@ class ArticleCellTests(ListCase):
         link = self.link_of(self.articles()["CH-0012"]["Artikel"],
                             "(E)-Zimtsäure")
         self.assertEqual(link.get("href"),
-                         "/lab/inventory/articles/cinnamic-acid/")
+                         "/inventory/articles/cinnamic-acid/")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.link_of(self.articles()["CH-0012"]["Article"],
                      "(E)-Cinnamic acid")
@@ -901,11 +901,11 @@ class TasksColumnTests(ListCase):
         self.synthesis("NV-1", 10, date(2026, 9, 1))
         cell = self.cell()
         links = [a for a in cell.find_all("a")
-                 if a.get("href", "").startswith("/lab/tasks/")]
+                 if a.get("href", "").startswith("/tasks/")]
         self.assertEqual([a.text() for a in links],
                          [running.number, planned.number, other.number])
         self.assertEqual([a.get("href") for a in links],
-                         [f"/lab/tasks/{t.number}/"
+                         [f"/tasks/{t.number}/"
                           for t in (running, planned, other)])
 
     def test_each_task_shows_its_state(self) -> None:

@@ -638,7 +638,7 @@ class SignInTests(RegistryCase):
     def test_form_without_sign_in(self) -> None:
         before = (Substance.objects.count(), Group.objects.count())
         for path, data in self.paths().items():
-            login = f"/lab/accounts/login/?next={path}"
+            login = f"/accounts/login/?next={path}"
             with self.subTest(path=path, method="GET"):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)

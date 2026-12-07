@@ -333,7 +333,7 @@ class NoteBatchTests(BatchFormCase):
             date="2025-03-12"))
         self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
-        self.assertRedirects(done, f"/lab/inventory/deliveries/{note.pk}/",
+        self.assertRedirects(done, f"/inventory/deliveries/{note.pk}/",
                              fetch_redirect_response=False)
         self.assertEqual(
             sorted((line.batch_id, line.count) for line in note.lines.all()),

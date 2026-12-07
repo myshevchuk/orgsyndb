@@ -372,7 +372,7 @@ class ItemPageLinkTests(WidgetCase):
                 self.assertIn("data-dialog", link.attrs)
         self.assertEqual(
             form_url(item, 2026, 3),
-            f"/lab/inventory/items/{item.pk}/consumption/"
+            f"/inventory/items/{item.pk}/consumption/"
             "?year=2026&quarter=3")
 
     def test_a_quarter_with_a_historical_note_has_no_link(self) -> None:

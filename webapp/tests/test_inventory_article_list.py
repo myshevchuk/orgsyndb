@@ -35,11 +35,11 @@ def detail_url(key: str) -> str:
 
 
 def page_url(key: str) -> str:
-    return f"/lab/inventory/articles/{key}/"
+    return f"/inventory/articles/{key}/"
 
 
 def number_url(key: str) -> str:
-    return f"/lab/inventory/articles/{key}/number/"
+    return f"/inventory/articles/{key}/number/"
 
 
 def key_of(item: Item) -> str:
@@ -437,7 +437,7 @@ class ArticleDetailTests(ArticleListCase):
         self.assertIsNotNone(
             widget(pane, "Bulk").find("a", href=vessel_url(vessel)))
         self.assertIsNotNone(widget(pane, "Aufgaben").find(
-            "a", href=f"/lab/tasks/{task.number}/"))
+            "a", href=f"/tasks/{task.number}/"))
         self.assertIn("Ester", widget(pane, "Artikeldaten").text())
         self.assertIn(NO_FORECAST, widget(pane, "Prognose").text())
 

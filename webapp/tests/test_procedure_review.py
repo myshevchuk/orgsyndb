@@ -49,26 +49,26 @@ class ProcedureReviewTests(CollectionCase):
     def test_review_actions_require_sign_in(self) -> None:
         """Requirement: Procedure review (signed-in user required)."""
         for url in (
-                "/lab/procedures/OSDB-0031/revisions/1/check/",
-                "/lab/procedures/OSDB-0031/draft/new/",
-                "/lab/procedures/OSDB-0031/withdraw/",
-                "/lab/procedures/OSDB-0031/restore/"):
+                "/procedures/OSDB-0031/revisions/1/check/",
+                "/procedures/OSDB-0031/draft/new/",
+                "/procedures/OSDB-0031/withdraw/",
+                "/procedures/OSDB-0031/restore/"):
             with self.subTest(url=url):
                 resp = self.client.post(url, {})
                 self.assertEqual(resp.status_code, 302)
-                self.assertIn("/lab/accounts/login/", resp["Location"])
+                self.assertIn("/accounts/login/", resp["Location"])
 
     def test_checked_by_someone_else(self) -> None:
         """Scenario: Checked by someone else."""
         self.client.force_login(self.tb)
-        seen = self._seen_on("/lab/procedures/OSDB-0031/")
+        seen = self._seen_on("/procedures/OSDB-0031/")
         with mock.patch("orgsyndb_web.lock.hold") as hold:
             done = self.client.post(
-                "/lab/procedures/OSDB-0031/revisions/1/check/",
+                "/procedures/OSDB-0031/revisions/1/check/",
                 {"seen": seen})
         self.assertTrue(hold.called)
         self.assertRedirects(
-            done, "/lab/procedures/OSDB-0031/",
+            done, "/procedures/OSDB-0031/",
             fetch_redirect_response=False)
         self.rev.refresh_from_db()
         self.assertEqual(self.rev.checked_by, self.tb)
@@ -80,10 +80,10 @@ class ProcedureReviewTests(CollectionCase):
     def test_checked_message_in_english(self) -> None:
         """Requirement: Procedure review (English message)."""
         self.client.force_login(self.tb)
-        seen = self._seen_on("/lab/procedures/OSDB-0031/")
+        seen = self._seen_on("/procedures/OSDB-0031/")
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             done = self.client.post(
-                "/lab/procedures/OSDB-0031/revisions/1/check/",
+                "/procedures/OSDB-0031/revisions/1/check/",
                 {"seen": seen})
         self.assertIn("OSDB-0031 revision 1 checked.",
                       [str(m) for m in sent_messages(done)])
@@ -91,9 +91,9 @@ class ProcedureReviewTests(CollectionCase):
     def test_an_author_cannot_check(self) -> None:
         """Scenario: An author cannot check."""
         self.client.force_login(self.tb)
-        seen = self._seen_on("/lab/procedures/OSDB-0031/draft/")
+        seen = self._seen_on("/procedures/OSDB-0031/draft/")
         self.client.force_login(self.kl)
-        draft_resp = self.client.get("/lab/procedures/OSDB-0031/draft/")
+        draft_resp = self.client.get("/procedures/OSDB-0031/draft/")
         self.assertEqual(draft_resp.status_code, 200)
         root = page(draft_resp)
         self.assertIn("Prüfen kann nur, wer nicht Autor ist.", root.text())
@@ -101,12 +101,12 @@ class ProcedureReviewTests(CollectionCase):
             [b for b in root.find_all("button") if b.text() == "Prüfen"], [])
 
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            en_root = page(self.client.get("/lab/procedures/OSDB-0031/draft/"))
+            en_root = page(self.client.get("/procedures/OSDB-0031/draft/"))
         self.assertIn("Only someone who is not an author can check.",
                       en_root.text())
 
         done = self.client.post(
-            "/lab/procedures/OSDB-0031/revisions/1/check/",
+            "/procedures/OSDB-0031/revisions/1/check/",
             {"seen": seen}, follow=True)
         self.rev.refresh_from_db()
         self.assertIsNone(self.rev.checked_by)
@@ -117,16 +117,16 @@ class ProcedureReviewTests(CollectionCase):
             self, form_path: str, data: dict[str, Any]) -> None:
         """Open the check, save an edit, and submit the original check."""
         self.client.force_login(self.tb)
-        seen = self._seen_on("/lab/procedures/OSDB-0031/")
+        seen = self._seen_on("/procedures/OSDB-0031/")
 
         self.client.force_login(self.kl)
-        url = f"/lab/procedures/OSDB-0031/revisions/1/{form_path}/"
+        url = f"/procedures/OSDB-0031/revisions/1/{form_path}/"
         saved = self.client.post(url, {**data, "seen": self._seen_on(url)})
         self.assertEqual(saved.status_code, 302)
 
         self.client.force_login(self.tb)
         refused = self.client.post(
-            "/lab/procedures/OSDB-0031/revisions/1/check/",
+            "/procedures/OSDB-0031/revisions/1/check/",
             {"seen": seen}, follow=True)
         self.rev.refresh_from_db()
         self.assertIsNone(self.rev.checked_by)
@@ -164,9 +164,9 @@ class ProcedureReviewTests(CollectionCase):
         self.rev.save()
 
         self.client.force_login(self.kl)
-        done = self.client.post("/lab/procedures/OSDB-0031/draft/new/")
+        done = self.client.post("/procedures/OSDB-0031/draft/new/")
         self.assertRedirects(
-            done, "/lab/procedures/OSDB-0031/draft/",
+            done, "/procedures/OSDB-0031/draft/",
             fetch_redirect_response=False)
 
         rev2 = self.proc.revisions.get(number=2)
@@ -181,7 +181,7 @@ class ProcedureReviewTests(CollectionCase):
              rev2.references),
             ("Kurz", "Aufarbeiten", "NMR", "Notiz", "Gefahr", "Lit"))
         draft_text = page(
-            self.client.get("/lab/procedures/OSDB-0031/draft/")).text()
+            self.client.get("/procedures/OSDB-0031/draft/")).text()
         self.assertIn("Lang", draft_text)
         self.assertEqual(
             [a.user.username for a in rev2.authors.order_by("position")],
@@ -192,7 +192,7 @@ class ProcedureReviewTests(CollectionCase):
              r2_reagent.note),
             ("salicylic-acid", Decimal("1.38"), "g", "trocken"))
 
-        sec_url = "/lab/procedures/OSDB-0031/revisions/2/sections/summary/"
+        sec_url = "/procedures/OSDB-0031/revisions/2/sections/summary/"
         sec_resp = self.client.get(sec_url)
         sec_root = page(sec_resp) if sec_resp.status_code == 200 else None
         field_name = (sec_root.find("textarea").get("name")
@@ -205,13 +205,13 @@ class ProcedureReviewTests(CollectionCase):
         self.assertEqual(rev2.summary, "Neue Zusammenfassung")
 
         shown_text = page(
-            self.client.get("/lab/procedures/OSDB-0031/")).text()
+            self.client.get("/procedures/OSDB-0031/")).text()
         self.assertIn("Kurz", shown_text)
         self.assertNotIn("Neue Zusammenfassung", shown_text)
 
         # Second draft refused
         dup = self.client.post(
-            "/lab/procedures/OSDB-0031/draft/new/", follow=True)
+            "/procedures/OSDB-0031/draft/new/", follow=True)
         self.assertEqual(self.proc.revisions.count(), 2)
         self.assertIn("OSDB-0031 hat schon einen Entwurf.",
                       page(dup).text())
@@ -227,42 +227,42 @@ class ProcedureReviewTests(CollectionCase):
 
         self.client.force_login(self.tb)
         confirm = self.client.get(
-            "/lab/procedures/OSDB-0031/withdraw/", **HTMX)
+            "/procedures/OSDB-0031/withdraw/", **HTMX)
         self.assertEqual(confirm.status_code, 200)
         self.assertIsNotNone(page(confirm).find("form"))
 
         withdrawn = self.client.post(
-            "/lab/procedures/OSDB-0031/withdraw/", {})
+            "/procedures/OSDB-0031/withdraw/", {})
         self.assertRedirects(
-            withdrawn, "/lab/procedures/OSDB-0031/",
+            withdrawn, "/procedures/OSDB-0031/",
             fetch_redirect_response=False)
         self.proc.refresh_from_db()
         self.assertTrue(self.proc.withdrawn)
         self.assertEqual(self.proc.state, "withdrawn")
 
-        w_page = page(self.client.get("/lab/procedures/OSDB-0031/"))
+        w_page = page(self.client.get("/procedures/OSDB-0031/"))
         self.assertIn("Zurückgezogen", w_page.text())
         self.assertIn("Wiederherstellen", w_page.text())
         self.assertNotIn("Neuen Entwurf beginnen", w_page.text())
 
         # Refuses draft/new while withdrawn
-        self.client.post("/lab/procedures/OSDB-0031/draft/new/")
+        self.client.post("/procedures/OSDB-0031/draft/new/")
         self.assertEqual(self.proc.revisions.count(), 1)
 
         # Restore works when journal entry is free
-        restored = self.client.post("/lab/procedures/OSDB-0031/restore/", {})
+        restored = self.client.post("/procedures/OSDB-0031/restore/", {})
         self.assertRedirects(
-            restored, "/lab/procedures/OSDB-0031/",
+            restored, "/procedures/OSDB-0031/",
             fetch_redirect_response=False)
         self.proc.refresh_from_db()
         self.assertFalse(self.proc.withdrawn)
         self.assertEqual(self.proc.state, "checked")
 
         # Withdraw again, let another procedure take AE-1/1 -> restore refused
-        self.client.post("/lab/procedures/OSDB-0031/withdraw/", {})
+        self.client.post("/procedures/OSDB-0031/withdraw/", {})
         make_procedure("OSDB-0032", journal_entry=entry_of("AE-1/1"))
         blocked = self.client.post(
-            "/lab/procedures/OSDB-0031/restore/", {}, follow=True)
+            "/procedures/OSDB-0031/restore/", {}, follow=True)
         self.proc.refresh_from_db()
         self.assertTrue(self.proc.withdrawn)
         self.assertIn(

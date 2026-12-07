@@ -46,7 +46,7 @@ class NewFormTests(FormCase):
         self.assertEqual(Notebook.objects.count(), before)
 
     def test_the_form_holds_the_code_the_owner_and_the_note(self) -> None:
-        """Requirement: Journal forms (`/lab/journal/new/`: the code; the
+        """Requirement: Journal forms (`/journal/new/`: the code; the
         owner; and the note)."""
         root = page(self.client.get(NEW_NOTEBOOK))
         form = root.find("input", name="code").closest("form")
@@ -181,7 +181,7 @@ class EditFormTests(FormCase):
             "user": str(self.kl.pk), "note": ""}).status_code, 404)
 
     def test_the_form_holds_the_owner_and_the_note(self) -> None:
-        """Requirement: Journal forms (`/lab/journal/<code>/edit/`: the
+        """Requirement: Journal forms (`/journal/<code>/edit/`: the
         owner and the note, the code shown and not editable)."""
         root = page(self.client.get(notebook_url("AE-2", "edit")))
         form = root.find("select", name="user").closest("form")

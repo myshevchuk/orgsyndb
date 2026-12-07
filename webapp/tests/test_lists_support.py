@@ -68,7 +68,7 @@ class SplitMajorTests(SimpleTestCase):
     remembers it."""
 
     def major(self, value: str | None, default: str = "first") -> str:
-        request = RequestFactory().get("/lab/")
+        request = RequestFactory().get("/")
         if value is not None:
             request.COOKIES["item-list-split"] = value
         return lists.split_major(request, "item-list-split", default)
@@ -92,7 +92,7 @@ class SplitMajorTests(SimpleTestCase):
                     self.assertEqual(self.major(value, default), default)
 
     def test_only_the_named_cookie_counts(self) -> None:
-        request = RequestFactory().get("/lab/")
+        request = RequestFactory().get("/")
         request.COOKIES["task-list-split"] = "second"
         self.assertEqual(
             lists.split_major(request, "item-list-split", "first"), "first")

@@ -66,8 +66,8 @@ from .test_inventory_live_lists import LiveListAssertions, oob_entries
 from .widget_support import history_entries, kv
 
 VOCABULARY = "storage-places"
-ADMIN_PLACES = "/lab/admin/inventory/storageplace/"
-BULK = "/lab/inventory/end-products/bulk/"
+ADMIN_PLACES = "/admin/inventory/storageplace/"
+BULK = "/inventory/end-products/bulk/"
 
 
 def _place_model() -> type[Any]:
@@ -286,7 +286,7 @@ class LockTests(TransactionTestCase):
 
 
 class RegistryPageAndFormTests(FormCase):
-    """Tests of ``/lab/registry/storage-places/``, its term forms and its
+    """Tests of ``/registry/storage-places/``, its term forms and its
     menu entry (tasks 1.2)."""
 
     def test_the_storage_places_page(self) -> None:
@@ -471,7 +471,7 @@ class AdminTests(InventoryCase):
         vessel = self.vessel("CH-0012", location=shelf, number="KL01")
 
         with self.subTest(view="vessel_changelist"):
-            changelist = page(self.client.get("/lab/admin/inventory/vessel/"))
+            changelist = page(self.client.get("/admin/inventory/vessel/"))
             results = changelist.find(id="result_list")
             self.assertIsNotNone(results)
             _, rows = table(results.parent)
@@ -485,13 +485,13 @@ class AdminTests(InventoryCase):
         }
         with self.subTest(view="item_change_form"):
             item_form = page(self.client.get(
-                f"/lab/admin/inventory/item/{item.pk}/change/"))
+                f"/admin/inventory/item/{item.pk}/change/"))
             self.assertEqual(
                 {v: t for v, t in _select_options(item_form, "place") if v},
                 expected)
         with self.subTest(view="vessel_change_form"):
             vessel_form = page(self.client.get(
-                f"/lab/admin/inventory/vessel/{vessel.pk}/change/"))
+                f"/admin/inventory/vessel/{vessel.pk}/change/"))
             self.assertEqual(
                 {v: t for v, t in _select_options(vessel_form, "location")
                  if v},
@@ -782,7 +782,7 @@ class ItemListAndDetailsTests(InventoryCase):
         self.item("CH-0003", place=box2)
 
         _, vocab_rows = table(page(self.client.get(
-            "/lab/registry/storage-places/")))
+            "/registry/storage-places/")))
         self.assertEqual(
             [row["Schlüssel"].text() for row in vocab_rows],
             ["cupboard-1", "shelf-1", "box-1", "box-2", "box-16"],

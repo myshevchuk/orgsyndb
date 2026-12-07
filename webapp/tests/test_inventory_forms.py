@@ -85,7 +85,7 @@ class PermissionTests(InventoryCase):
         today = TODAY.isoformat()
         return {
             NEW_ARTICLE: {"substance": "fresh"},
-            "/lab/inventory/articles/cinnamic-acid/edit/": {"category": ""},
+            "/inventory/articles/cinnamic-acid/edit/": {"category": ""},
             NEW_ITEM: item_data(size="50"),
             item_url(item, "edit"): {"status": "active", "note": ""},
             HISTORICAL_NOTE: note_data((item, 1)),
@@ -116,7 +116,7 @@ class PermissionTests(InventoryCase):
         paths = self.paths()
         before = snapshot()
         for path, data in paths.items():
-            login = f"/lab/accounts/login/?next={path}"
+            login = f"/accounts/login/?next={path}"
             with self.subTest(path=path, method="GET"):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)
@@ -131,7 +131,7 @@ class PermissionTests(InventoryCase):
         item = self.item("CH-0012", quantity=9)
         note = self.deliver(item, 1)
         vessel = self.vessel("CH-0012")
-        for path in (LIST, BATCHES, VESSELS, "/lab/inventory/deliveries/",
+        for path in (LIST, BATCHES, VESSELS, "/inventory/deliveries/",
                      item_url(item), batch_url(vessel.batch),
                      vessel_url(vessel), note_url(note)):
             with self.subTest(path=path):
@@ -142,20 +142,20 @@ class PermissionTests(InventoryCase):
         movement = self.deliver_movement(item, 1)
         self.client.force_login(self.kl)
         missing = [
-            "/lab/inventory/items/9999/edit/",
-            "/lab/inventory/items/9999/fill/",
-            "/lab/inventory/items/9999/correct/",
-            "/lab/inventory/items/9999/consumption/",
-            f"/lab/inventory/items/9999/movements/{movement.pk}/reverse/",
-            f"/lab/inventory/items/{item.pk}/movements/9999/reverse/",
-            "/lab/inventory/deliveries/9999/edit/",
-            "/lab/inventory/deliveries/9999/reverse/",
-            "/lab/inventory/batches/9999/edit/",
-            "/lab/inventory/batches/9999/vessels/new/",
-            "/lab/inventory/vessels/9999/edit/",
-            "/lab/inventory/vessels/9999/correct/",
-            "/lab/inventory/vessels/9999/transfer/",
-            "/lab/inventory/vessels/9999/withdraw/"]
+            "/inventory/items/9999/edit/",
+            "/inventory/items/9999/fill/",
+            "/inventory/items/9999/correct/",
+            "/inventory/items/9999/consumption/",
+            f"/inventory/items/9999/movements/{movement.pk}/reverse/",
+            f"/inventory/items/{item.pk}/movements/9999/reverse/",
+            "/inventory/deliveries/9999/edit/",
+            "/inventory/deliveries/9999/reverse/",
+            "/inventory/batches/9999/edit/",
+            "/inventory/batches/9999/vessels/new/",
+            "/inventory/vessels/9999/edit/",
+            "/inventory/vessels/9999/correct/",
+            "/inventory/vessels/9999/transfer/",
+            "/inventory/vessels/9999/withdraw/"]
         before = snapshot()
         for path in missing:
             with self.subTest(path=path, method="GET"):
@@ -374,7 +374,7 @@ class NewArticleTests(FormCase):
         done = self.client.post(NEW_ARTICLE, {
             "substance": self.cinnamic.key, "article_number": "",
             "category": acids.key})
-        self.assertRedirects(done, "/lab/inventory/articles/cinnamic-acid/",
+        self.assertRedirects(done, "/inventory/articles/cinnamic-acid/",
                              fetch_redirect_response=False)
         article = Article.objects.get(substance=self.cinnamic)
         self.assertIsNone(article.article_number)
@@ -408,7 +408,7 @@ class NewArticleTests(FormCase):
                 self.assertEqual(snapshot(), before)
         done = self.client.post(NEW_ARTICLE, {
             "substance": self.cinnamic.key, "article_number": "ART-1-X"})
-        self.assertRedirects(done, "/lab/inventory/articles/cinnamic-acid/",
+        self.assertRedirects(done, "/inventory/articles/cinnamic-acid/",
                              fetch_redirect_response=False)
         article = Article.objects.get(substance=self.cinnamic)
         self.assertEqual(article.article_number, "ART-1-X")
@@ -433,7 +433,7 @@ class NewArticleTests(FormCase):
                                  local if next_path == local else fallback)
                 done = self.client.post(url, {"substance": key})
                 expected = (local if next_path == local else
-                            f"/lab/inventory/articles/{key}/")
+                            f"/inventory/articles/{key}/")
                 self.assertRedirects(done, expected,
                                      fetch_redirect_response=False)
 
@@ -481,7 +481,7 @@ class NewArticleTests(FormCase):
 
     def test_the_key_new_still_addresses_its_article(self) -> None:
         make_article(make_substance("new", "Neuer Stoff"), "CH-0099")
-        response = self.client.get("/lab/inventory/articles/new/")
+        response = self.client.get("/inventory/articles/new/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(page(response).find("h1").text(),
                          "CH-0099 · Neuer Stoff")
@@ -496,7 +496,7 @@ class ArticleEditTests(FormCase):
             self) -> None:
         for key in ("missing", self.cinnamic.key):
             with self.subTest(key=key):
-                url = f"/lab/inventory/articles/{key}/edit/"
+                url = f"/inventory/articles/{key}/edit/"
                 self.assertEqual(self.client.get(url).status_code, 404)
                 self.assertEqual(self.client.post(
                     url, {"category": ""}).status_code, 404)
@@ -1226,7 +1226,7 @@ class FillFormTests(FormCase):
         self.assertEqual(snapshot(), before)
 
     def test_vessel_in_the_url_is_chosen(self) -> None:
-        """Requirement: Inventory forms ("`/lab/inventory/items/<id>/fill/`:
+        """Requirement: Inventory forms ("`/inventory/items/<id>/fill/`:
         its vessel chosen among the open vessels of the item's substance, or
         given as `?vessel=<id>`, which chooses that vessel when the form
         offers it")."""

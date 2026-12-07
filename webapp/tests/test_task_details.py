@@ -19,7 +19,7 @@ from .main_lists_support import (body_of, cells, has_ancestor_class,
 from .task_support import StepCase, make_product_batch, steps_of
 from .test_inventory_dialogs import current
 
-TASKS = "/lab/tasks/"
+TASKS = "/tasks/"
 OPEN_PAGE = "Aufgabenseite öffnen"
 ISO = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
 
@@ -99,11 +99,11 @@ class DetailsOfATaskTests(TaskDetailsCase):
             if headers_of(grid) == ["Stufe", "Vorschrift", "Erledigt"])
         self.assertEqual(
             [(a.text(), a.get("href")) for a in steps_table.find_all("a")],
-            [("OSDB-0004", "/lab/procedures/OSDB-0004/"),
-             ("OSDB-0009", "/lab/procedures/OSDB-0009/")])
+            [("OSDB-0004", "/procedures/OSDB-0004/"),
+             ("OSDB-0009", "/procedures/OSDB-0009/")])
         links = texts_of_links(found)
-        self.assertEqual(links["OSDB-0004"], "/lab/procedures/OSDB-0004/")
-        self.assertEqual(links["OSDB-0009"], "/lab/procedures/OSDB-0009/")
+        self.assertEqual(links["OSDB-0004"], "/procedures/OSDB-0004/")
+        self.assertEqual(links["OSDB-0009"], "/procedures/OSDB-0009/")
         self.assertEqual(links[OPEN_PAGE], f"{TASKS}{task.number}/")
         self.assertNotIn("Bearbeiten", links)
 
@@ -123,8 +123,8 @@ class DetailsOfATaskTests(TaskDetailsCase):
         self.assertIn("zurückgezogen", steps[1][1])
         self.assertNotIn("Eintrag 1", steps[1][1])
         links = texts_of_links(found)
-        self.assertEqual(links["OSDB-0004"], "/lab/procedures/OSDB-0004/")
-        self.assertEqual(links["OSDB-0009"], "/lab/procedures/OSDB-0009/")
+        self.assertEqual(links["OSDB-0004"], "/procedures/OSDB-0004/")
+        self.assertEqual(links["OSDB-0009"], "/procedures/OSDB-0009/")
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_found = self.details(task)
         self.assertIn("withdrawn", en_found.text())
@@ -179,7 +179,7 @@ class DetailsOfATaskTests(TaskDetailsCase):
         batch = make_product_batch(task)
         links = texts_of_links(self.details(task))
         self.assertEqual(links[batch.number],
-                         f"/lab/inventory/batches/{batch.pk}/")
+                         f"/inventory/batches/{batch.pk}/")
 
     def test_a_task_without_steps_has_no_steps_table(self) -> None:
         task = make_task(self.kl, "Aspirin")
@@ -204,7 +204,7 @@ class DetailsOfATaskTests(TaskDetailsCase):
 
 
 class EndpointTests(TaskDetailsCase):
-    """``/lab/tasks/<number>/detail/``."""
+    """``/tasks/<number>/detail/``."""
 
     def test_htmx_gets_the_pane_alone(self) -> None:
         task = self.sequenced()

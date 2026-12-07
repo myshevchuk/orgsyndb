@@ -277,7 +277,7 @@ class TaskHistoryTests(HistoryAssertions, TaskCase):
 
     def show(self, task: Any) -> Element:
         self.client.logout()
-        response = self.client.get(f"/lab/tasks/{task.number}/")
+        response = self.client.get(f"/tasks/{task.number}/")
         self.assertEqual(response.status_code, 200)
         return page(response)
 

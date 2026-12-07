@@ -99,7 +99,7 @@ class AccountTests(SeededCase):
                 self.assertTrue(self.client.login(
                     username=username, password=DEMO_PASSWORD))
                 if username == "klehmann":
-                    response = self.client.get("/lab/admin/")
+                    response = self.client.get("/admin/")
                     self.assertEqual(response.status_code, 200)
                 self.client.logout()
         self.assertFalse(self.client.login(username="mwolf",
@@ -424,7 +424,7 @@ class InventoryTests(SeededCase):
         item = Item.objects.get(article__article_number__isnull=True)
         self.assertEqual(
             [a.get("href") for a in last[header[1]].find_all("a")],
-            [f"/lab/inventory/articles/{item.article.substance.key}/"])
+            [f"/inventory/articles/{item.article.substance.key}/"])
         keys = compound_keys()
         for row in numbered:
             article = row[header[0]].text()
@@ -433,7 +433,7 @@ class InventoryTests(SeededCase):
                 link = name.find("a")
                 self.assertIsNotNone(link)
                 self.assertEqual(link.get("href"),
-                                 f"/lab/inventory/articles/"
+                                 f"/inventory/articles/"
                                  f"{keys[article]}/")
                 if article == "NV-0007":
                     self.assertEqual(name.text(), "Neuverbindung 7")
@@ -845,21 +845,21 @@ class InventoryTests(SeededCase):
         self.assertTrue(unknown, "no item holds containers of unknown "
                         "batch")
         item = two[0]
-        shares = widget(self.get(f"/lab/inventory/items/{item.pk}/"),
+        shares = widget(self.get(f"/inventory/items/{item.pk}/"),
                         "Gebinde nach Charge")
         hrefs = [a.get("href") for a in shares.find_all("a")]
         for stock in item.stocks.filter(quantity__gt=0,
                                         batch__isnull=False):
             with self.subTest(batch=stock.batch_id):
-                self.assertIn(f"/lab/inventory/batches/{stock.batch_id}/",
+                self.assertIn(f"/inventory/batches/{stock.batch_id}/",
                               hrefs)
-        shares = widget(self.get(f"/lab/inventory/items/{unknown[0].pk}/"),
+        shares = widget(self.get(f"/inventory/items/{unknown[0].pk}/"),
                         "Gebinde nach Charge")
         self.assertIn("unbekannt", shares.text())
         assigned = Movement.objects.filter(
             kind=Movement.Kind.ASSIGNMENT).first()
         self.assertIsNotNone(assigned)
-        rows = self.get(f"/lab/inventory/items/{assigned.item_id}/"
+        rows = self.get(f"/inventory/items/{assigned.item_id}/"
                         ).find_all("tr")
         self.assertTrue(any("Zuordnung" in row.text() for row in rows))
 
@@ -1046,10 +1046,10 @@ class InventoryTests(SeededCase):
         hrefs = {a.get("href") for a in root.find_all("a")}
         for movement in opened:
             with self.subTest(listed=movement.pk):
-                self.assertIn(f"/lab/inventory/items/{movement.item_id}/",
+                self.assertIn(f"/inventory/items/{movement.item_id}/",
                               hrefs)
                 self.assertIn(
-                    f"/lab/inventory/batches/{movement.batch_id}/", hrefs)
+                    f"/inventory/batches/{movement.batch_id}/", hrefs)
         self.assertEqual({recipient_of(a) for a in collect_links(root)},
                          {movement.recipient.key for movement in opened})
         link = self.get(DELIVERIES).find("a", href=OPEN_DELIVERIES)
@@ -1348,12 +1348,12 @@ class TaskTests(SeededCase):
                 "task_step__task"):
             task = batch.task_step.task
             with self.subTest(batch=str(batch)):
-                self.assertIn(f"/lab/inventory/batches/{batch.pk}/", [
+                self.assertIn(f"/inventory/batches/{batch.pk}/", [
                     a.get("href") for a in
-                    self.get(f"/lab/tasks/{task.number}/").find_all("a")])
-                self.assertIn(f"/lab/tasks/{task.number}/", [
+                    self.get(f"/tasks/{task.number}/").find_all("a")])
+                self.assertIn(f"/tasks/{task.number}/", [
                     a.get("href") for a in self.get(
-                        f"/lab/inventory/batches/{batch.pk}/").find_all("a")])
+                        f"/inventory/batches/{batch.pk}/").find_all("a")])
 
     def test_ended_tasks_have_their_batches(self) -> None:
         """Scenario: Ended tasks have their batches (every ended task
@@ -1400,7 +1400,7 @@ class TaskTests(SeededCase):
         self.assertIsNotNone(task.ended)
         self.assertFalse(task.needs_follow_up)
         self.assertIn("Fehlgeschlagen",
-                      self.get(f"/lab/tasks/{task.number}/").text())
+                      self.get(f"/tasks/{task.number}/").text())
 
     def test_no_flask_of_a_closed_task_holds_an_amount(self) -> None:
         """Scenario: Ended tasks have their batches (no flask of a task
@@ -1457,7 +1457,7 @@ class TaskTests(SeededCase):
                     flask.movements.get(
                         kind=VesselMovement.Kind.OPENING).amount)
                 self.assertEqual(flask.amount, taken.amount_after)
-                text = self.get(f"/lab/inventory/batches/{batch.pk}/").text()
+                text = self.get(f"/inventory/batches/{batch.pk}/").text()
                 self.assertIn(task.number, text)
 
     def test_numbers_follow_creation(self) -> None:
@@ -1523,12 +1523,12 @@ class StockedStepTests(SeededCase):
     def test_the_task_page_names_the_step(self) -> None:
         """Scenario: A demo task from stock (it shows `SEQ-0001 ab Stufe
         2` and one step, of `OSDB-0002`)."""
-        root = self.get(f"/lab/tasks/{self.planned().number}/")
+        root = self.get(f"/tasks/{self.planned().number}/")
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
         items = root.find("ol").find_all("li")
         self.assertEqual(
             [[a.get("href") for a in item.find_all("a")] for item in items],
-            [["/lab/procedures/OSDB-0002/"]])
+            [["/procedures/OSDB-0002/"]])
         self.assertIn("OSDB-0002", items[0].text())
 
     def test_an_earlier_task_made_the_batch_it_starts_from(self) -> None:
@@ -1557,7 +1557,7 @@ class StockedStepTests(SeededCase):
                 self.assertLess(vessel.batch.date,
                                 self.planned().created_at.date())
                 text = self.get(
-                    f"/lab/inventory/batches/{vessel.batch_id}/").text()
+                    f"/inventory/batches/{vessel.batch_id}/").text()
                 self.assertIn(step.task.number, text)
 
 
@@ -1581,7 +1581,7 @@ class RecordedPastTests(SeededCase):
         from inventory.models import Item
         item = next(item for item in Item.objects.all()
                     if item.movements.order_by("id").first().date == O)
-        text = self.get(f"/lab/inventory/items/{item.pk}/").text()
+        text = self.get(f"/inventory/items/{item.pk}/").text()
         self.assertIn(O.strftime("%d.%m.%Y"), text)
 
     def test_task_history(self) -> None:

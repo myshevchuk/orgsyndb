@@ -195,13 +195,13 @@ class NotePageStockTests(StockPageCase):
 
     def row_of(self, note: Any) -> str:
         """The text of the row of NOTE in the delivery list's table."""
-        root = self.show("/lab/inventory/deliveries/")
+        root = self.show("/inventory/deliveries/")
         return row_for(root, str(note.pk)).text()
 
     def details_of(self, note: Any) -> Element:
         """The details pane of the delivery list with NOTE selected."""
         return must_pane(self.show(
-            f"/lab/inventory/deliveries/?selected={note.pk}"))
+            f"/inventory/deliveries/?selected={note.pk}"))
 
     def lines_of(self, root: Element, *batches: Any) -> list[Element]:
         """The first row of a note's page that links each batch of

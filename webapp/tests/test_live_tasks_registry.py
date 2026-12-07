@@ -1,5 +1,5 @@
 """Tests of HTMX live filtering and canonical HX-Push-Url
-on /lab/tasks/ and /lab/registry/ (task-tracker: Live task list;
+on /tasks/ and /registry/ (task-tracker: Live task list;
 lab-registry: Live substance list).
 """
 
@@ -14,8 +14,8 @@ from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
 from .test_registry_pages import RegistryCase
 from .test_task_list import ListCase
 
-TASKS_URL = "/lab/tasks/"
-REGISTRY_URL = "/lab/registry/"
+TASKS_URL = "/tasks/"
+REGISTRY_URL = "/registry/"
 MIDDLE_DOT = "·"
 TASK_OOB = ["#task-counts:outerMorph", "#item-head:outerMorph",
             "#item-detail:outerMorph", "#filter-selected:outerMorph"]
@@ -133,7 +133,7 @@ class LivePageContractMixin(LiveListAssertions):
 
 class TaskListLiveTests(LivePageContractMixin, ListCase):
     """Live filtering and canonical HX-Push-Url on
-    ``/lab/tasks/`` (task-tracker: Live task list).
+    ``/tasks/`` (task-tracker: Live task list).
     """
 
     @classmethod
@@ -287,7 +287,7 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
 
 class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
     """Live filtering, unknown filter preservation, and canonical
-    HX-Push-Url on ``/lab/registry/`` (lab-registry: Live substance
+    HX-Push-Url on ``/registry/`` (lab-registry: Live substance
     list).
     """
 
@@ -303,7 +303,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
     def test_the_filter_controls_are_inline(self) -> None:
         for kind, extra in (("plain", {}), ("htmx", HTMX)):
             with self.subTest(kind=kind):
-                root = page(self.client.get("/lab/registry/", **extra))
+                root = page(self.client.get("/registry/", **extra))
                 form = root.find("form", id="filters")
                 self.assertTrue(form.find("select"))
                 self.assertEqual(unframed_controls(form), [])

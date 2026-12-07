@@ -14,7 +14,7 @@ from .inventory_support import (InventoryCase, book_collected_note,
                                 count_after, delivery_line, historical_line,
                                 historical_note, set_shares, shares)
 
-ADMIN = "/lab/admin/inventory/"
+ADMIN = "/admin/inventory/"
 ARTICLES = ADMIN + "article/"
 ITEMS = ADMIN + "item/"
 BATCHES = ADMIN + "batch/"
@@ -68,7 +68,7 @@ class AccessTests(AdminCase):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)
                 self.assertTrue(
-                    done["Location"].startswith("/lab/admin/login/"))
+                    done["Location"].startswith("/admin/login/"))
 
     def test_users_without_staff_status_are_kept_out(self) -> None:
         self.client.force_login(self.worker)
@@ -78,7 +78,7 @@ class AccessTests(AdminCase):
                 self.assertIn(done.status_code, (302, 403))
                 if done.status_code == 302:
                     self.assertTrue(
-                        done["Location"].startswith("/lab/admin/login/"))
+                        done["Location"].startswith("/admin/login/"))
 
 
 class ListTests(AdminCase):

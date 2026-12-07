@@ -84,7 +84,7 @@ class ItemColumnTests(ListCase):
         self.assertEqual(link.text(), "CH-0012")
         self.assertEqual(link.get("href"), item_url(item))
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/lab/inventory/articles/cinnamic-acid/"])
+                         ["/inventory/articles/cinnamic-acid/"])
         self.assertFalse([a for a in row["Name"].find_all("a")
                           if COMPOUND_PAGE.match(a.get("href", ""))])
         self.assertIn("Zimtsäure", row["Name"].text())
@@ -150,7 +150,7 @@ class ItemColumnTests(ListCase):
         self.item("X-9999", name="Neu")
         row = self.rows()[0]
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/lab/inventory/articles/x-9999/"])
+                         ["/inventory/articles/x-9999/"])
         self.assertIn("Neu", row["Name"].text())
 
     def test_every_name_links_its_article_page(self) -> None:
@@ -168,7 +168,7 @@ class ItemColumnTests(ListCase):
             self.assertEqual(len(hrefs), 1)
         self.assertEqual(
             sorted(hrefs[0] for hrefs in found),
-            sorted(f"/lab/inventory/articles/{item.article.substance.key}/"
+            sorted(f"/inventory/articles/{item.article.substance.key}/"
                    for item in Item.objects.all()))
 
 
@@ -354,10 +354,10 @@ class ItemListFurnishingTests(ListCase):
         item = self.item()
         detail = self.listing().find("aside", id="item-detail")
         self.assertEqual(texts_of_links(detail)["Gebindeseite öffnen"],
-                         f"/lab/inventory/items/{item.pk}/")
+                         f"/inventory/items/{item.pk}/")
 
     def test_the_inventory_redirects_to_the_list(self) -> None:
-        done = self.client.get("/lab/inventory/")
+        done = self.client.get("/inventory/")
         self.assertIn(done.status_code, (301, 302))
         self.assertEqual(done["Location"], LIST)
 
@@ -395,9 +395,9 @@ class ItemListFurnishingTests(ListCase):
         self.assertNotIn("projected", by_article["P-3"]["Reichweite"].classes)
 
 
-BULK = "/lab/inventory/end-products/bulk/"
-INTERMEDIATES = "/lab/inventory/intermediates/"
-CHEMICALS = "/lab/inventory/chemicals/"
+BULK = "/inventory/end-products/bulk/"
+INTERMEDIATES = "/inventory/intermediates/"
+CHEMICALS = "/inventory/chemicals/"
 HTMX = {"HTTP_HX_REQUEST": "true"}
 DELIVERY_COOKIE = "delivery-list-view"
 VIEWS = (None, "table", "details")
@@ -466,7 +466,7 @@ class SectionTabTests(ListCase):
 
 
 class OldAddressTests(InventoryCase):
-    """The old `/lab/inventory/bulk/` addresses are gone."""
+    """The old `/inventory/bulk/` addresses are gone."""
 
 class BatchListTests(InventoryCase):
 
@@ -529,10 +529,10 @@ class BatchListTests(InventoryCase):
         self.assertEqual(second["Herkunft"].text(),
                          f"hergestellt · {task.number}")
         self.assertEqual([a.get("href") for a in second["Herkunft"].find_all(
-            "a")], [f"/lab/tasks/{task.number}/"])
+            "a")], [f"/tasks/{task.number}/"])
         self.assertEqual(second["Laborjournal"].text(), "AE-1/9")
         self.assertEqual([a.get("href") for a in second[
-            "Laborjournal"].find_all("a")], ["/lab/journal/AE-1/"])
+            "Laborjournal"].find_all("a")], ["/journal/AE-1/"])
         self.assertEqual(second["Datum"].text(), "30.10.2026")
         self.assertTrue(has_amount(second["Ausbeute"].text(), "2", "g"))
         self.assertTrue(has_amount(second["Bestand"].text(), "2", "g"))
@@ -540,7 +540,7 @@ class BatchListTests(InventoryCase):
             "a")], [batch_url(made)])
         self.assertEqual(second["Name"].text(), "Zimtsäure")
         self.assertEqual([a.get("href") for a in second["Name"].find_all(
-            "a")], ["/lab/registry/substances/cinnamic-acid/"])
+            "a")], ["/registry/substances/cinnamic-acid/"])
 
     def test_the_source_and_the_supplier(self) -> None:
         self.batch("X-1", number="B-M", source="made")
@@ -703,7 +703,7 @@ class VesselListTests(InventoryCase):
                          [vessel_url(vessel)])
         self.assertEqual(row["Name"].text(), "Zimtsäure")
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/lab/registry/substances/cinnamic-acid/"])
+                         ["/registry/substances/cinnamic-acid/"])
         self.assertEqual(row["Art"].text(), "Endprodukt")
         self.assertEqual([a.get("href") for a in row["Charge"].find_all(
             "a")], [batch_url(vessel.batch)])
@@ -754,7 +754,7 @@ class VesselListTests(InventoryCase):
         rows = self.rows()
         self.assertEqual(rows["B-T"]["Herkunft"].text(), task.number)
         self.assertEqual([a.get("href") for a in rows["B-T"][
-            "Herkunft"].find_all("a")], [f"/lab/tasks/{task.number}/"])
+            "Herkunft"].find_all("a")], [f"/tasks/{task.number}/"])
         self.assertEqual(rows["B-M"]["Herkunft"].text(), "")
         self.assertEqual(rows["B-B"]["Herkunft"].text(), "")
         self.assertEqual(rows["B-S"]["Herkunft"].text(), "Sigma")
@@ -918,7 +918,7 @@ class VesselListTests(InventoryCase):
                 self.assertEqual("checked" in flask.attrs, checked)
 
     def test_the_link_to_a_new_vessel_is_for_signed_in_users(self) -> None:
-        new_vessel = "/lab/inventory/vessels/new/"
+        new_vessel = "/inventory/vessels/new/"
         self.vessel()
         self.assertIsNone(self.listing().find("a", href=new_vessel))
         self.client.force_login(self.kl)
@@ -1046,7 +1046,7 @@ class DeliveryListTests(InventoryCase):
         self.assertIsNotNone(title, "the head has no title")
         self.assertIn("LS-9", title.text())
         self.assertEqual(title.find("a").get("href"),
-                         f"/lab/inventory/deliveries/{note.pk}/")
+                         f"/inventory/deliveries/{note.pk}/")
         found = pane_widgets(pane)
         self.assertTrue(found)
         for each in found:
@@ -1210,7 +1210,7 @@ class DeliveryListTests(InventoryCase):
         self.assertEqual([a.text() for a in links], ["New delivery note"])
 
     def test_heading_is_end_products(self) -> None:
-        """Requirement: Delivery list ("`/lab/inventory/deliveries/` SHALL list
+        """Requirement: Delivery list ("`/inventory/deliveries/` SHALL list
         the delivery notes, under the heading `Endprodukte`")."""
         self.assertEqual(self.listing().find("main").find("h1").text(),
                          "Endprodukte")
@@ -1267,7 +1267,7 @@ class DeliveryListTests(InventoryCase):
                     self.assertEqual(len(marked), 1)
                     self.assertEqual(
                         marked[0].get("hx-get"),
-                        f"/lab/inventory/deliveries/{target.pk}/detail/")
+                        f"/inventory/deliveries/{target.pk}/detail/")
                     aside = root.find("main").find("aside")
                     self.assertIsNotNone(aside)
                     self.assertIsNotNone(
@@ -1296,7 +1296,7 @@ class DeliveryListTests(InventoryCase):
         self.assertTrue(has_number(text, "2"), text)
         self.assertTrue(has_number(text, "3"), text)
         self.assertIsNotNone(aside.find("a", href=note_url(note)))
-        detail = f"/lab/inventory/deliveries/{note.pk}/detail/"
+        detail = f"/inventory/deliveries/{note.pk}/detail/"
         fragment = self.client.get(detail, **HTMX)
         self.assertEqual(fragment.status_code, 200)
         frag_root = page(fragment)
@@ -1311,6 +1311,6 @@ class DeliveryListTests(InventoryCase):
         self.assertEqual(parse_qs(target.query), {"selected": [str(note.pk)]})
         self.assertEqual(
             self.client.get(
-                f"/lab/inventory/deliveries/{note.pk + 999}/detail/",
+                f"/inventory/deliveries/{note.pk + 999}/detail/",
                 **HTMX).status_code,
             404)

@@ -38,11 +38,11 @@ NUMBERLESS = ("1-Phenylethanol", "1-phenylethanol")
 LEVELS = ["out", "critical", "low", "watch", "ok", "undelivered",
           "dormant"]
 NOTE_NUMBER = re.compile(r"^LS-(\d{4})-(\d{3})$")
-PLAN = "/lab/planning/"
-ITEMS = "/lab/inventory/end-products/"
-DELIVERIES = "/lab/inventory/deliveries/"
-TASKS = "/lab/tasks/"
-LOGIN = "/lab/accounts/login/"
+PLAN = "/planning/"
+ITEMS = "/inventory/end-products/"
+DELIVERIES = "/inventory/deliveries/"
+TASKS = "/tasks/"
+LOGIN = "/accounts/login/"
 
 
 PROCEDURES_JSON = REPO / "webapp" / "demo" / "procedures.json"

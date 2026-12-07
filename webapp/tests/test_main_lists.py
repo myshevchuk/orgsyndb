@@ -352,20 +352,20 @@ class SplitTests(MainListCase):
 
 # The links of a signed-in user's actions in the band, by list and text.
 ACTION_LINKS = {
-    "item": {"Neues Gebinde": "/lab/inventory/end-products/new/"},
-    "bulk": {"Neues Gefäß": "/lab/inventory/vessels/new/?scope=bulk"},
+    "item": {"Neues Gebinde": "/inventory/end-products/new/"},
+    "bulk": {"Neues Gefäß": "/inventory/vessels/new/?scope=bulk"},
     "article": {"Neuer Artikel":
-                "/lab/inventory/end-products/new-article/"},
-    "delivery": {"Neuer Lieferschein": "/lab/inventory/deliveries/new/"},
-    "intermediate": {"Neue Charge": "/lab/inventory/batches/new/"},
-    "chemical": {"Wareneingang": "/lab/inventory/batches/new/"
+                "/inventory/end-products/new-article/"},
+    "delivery": {"Neuer Lieferschein": "/inventory/deliveries/new/"},
+    "intermediate": {"Neue Charge": "/inventory/batches/new/"},
+    "chemical": {"Wareneingang": "/inventory/batches/new/"
                  "?source=bought"},
-    "batch": {"Neue Charge": "/lab/inventory/batches/new/"},
-    "vessel": {"Neues Gefäß": "/lab/inventory/vessels/new/"},
-    "task": {"Neue Aufgabe": "/lab/tasks/new/"},
-    "substance": {"Neue Substanz": "/lab/registry/substances/new/"},
-    "procedure": {"Neue Vorschrift": "/lab/procedures/new/"},
-    "sequence": {"Neuer Syntheseweg": "/lab/sequences/new/"},
+    "batch": {"Neue Charge": "/inventory/batches/new/"},
+    "vessel": {"Neues Gefäß": "/inventory/vessels/new/"},
+    "task": {"Neue Aufgabe": "/tasks/new/"},
+    "substance": {"Neue Substanz": "/registry/substances/new/"},
+    "procedure": {"Neue Vorschrift": "/procedures/new/"},
+    "sequence": {"Neuer Syntheseweg": "/sequences/new/"},
 }
 
 
@@ -544,7 +544,7 @@ class MenuBandTests(MainListCase):
                          ("button", "submit"))
         form = root.find("form", id="pick")
         self.assertEqual((form.get("method"), form.get("action")),
-                         ("get", "/lab/inventory/deliveries/open/new/"))
+                         ("get", "/inventory/deliveries/open/new/"))
         self.assertTrue(button.closest("form") is form
                         or button.get("form") == "pick")
         boxes = root.find_all("input", name="item")
@@ -588,21 +588,21 @@ class EnglishMenuBandTests(InventoryCase):
 
 
 PAGES_OF = {
-    "item": r"^/lab/inventory/items/{key}/$",
-    "bulk": r"^/lab/inventory/vessels/{key}/$",
-    "article": r"^/lab/inventory/articles/{key}/$",
-    "delivery": r"^/lab/inventory/deliveries/{key}/$",
-    "intermediate": r"^/lab/registry/substances/{key}/$",
-    "chemical": r"^/lab/registry/substances/{key}/$",
-    "batch": r"^/lab/inventory/batches/{key}/$",
-    "vessel": r"^/lab/inventory/vessels/{key}/$",
+    "item": r"^/inventory/items/{key}/$",
+    "bulk": r"^/inventory/vessels/{key}/$",
+    "article": r"^/inventory/articles/{key}/$",
+    "delivery": r"^/inventory/deliveries/{key}/$",
+    "intermediate": r"^/registry/substances/{key}/$",
+    "chemical": r"^/registry/substances/{key}/$",
+    "batch": r"^/inventory/batches/{key}/$",
+    "vessel": r"^/inventory/vessels/{key}/$",
     # The planning list is keyed by article number: its pane links to the
     # article's page, which the substance's key addresses.
-    "planning": r"^/lab/inventory/articles/[a-z0-9-]+/$",
-    "task": r"^/lab/tasks/{key}/$",
-    "substance": r"^/lab/registry/substances/{key}/$",
-    "procedure": r"^/lab/procedures/{key}/$",
-    "sequence": r"^/lab/sequences/{key}/$",
+    "planning": r"^/inventory/articles/[a-z0-9-]+/$",
+    "task": r"^/tasks/{key}/$",
+    "substance": r"^/registry/substances/{key}/$",
+    "procedure": r"^/procedures/{key}/$",
+    "sequence": r"^/sequences/{key}/$",
 }
 
 
@@ -792,7 +792,7 @@ class HeaderTests(MainListCase):
         own = Task.objects.filter(assignee__initials="KL").first()
         self.assertIsNotNone(own)
         root = self.fetch(
-            f"/lab/tasks/?state=all&person=KL&selected={own.number}")
+            f"/tasks/?state=all&person=KL&selected={own.number}")
         links = [cell.find("a") for cell in head_cells(root)
                  if cell.find("a") is not None]
         self.assertTrue(links, "the task list has no header links")
@@ -803,7 +803,7 @@ class HeaderTests(MainListCase):
             self.assertEqual(found.get("selected"), [own.number])
         self.assertEqual(must_pane(root).get("data-item"), own.number)
         other = self.fetch(
-            f"/lab/tasks/?state=all&person=KL&sort=number&dir=desc"
+            f"/tasks/?state=all&person=KL&sort=number&dir=desc"
             f"&selected={own.number}")
         form = hidden_fields(other)
         self.assertEqual((form.get("sort"), form.get("dir")),
@@ -811,11 +811,11 @@ class HeaderTests(MainListCase):
 
     def test_an_unknown_key_in_the_substance_and_planning_lists(self) -> None:
         """Scenario: An unknown sort key."""
-        registry = self.fetch("/lab/registry/?sort=nothing")
+        registry = self.fetch("/registry/?sort=nothing")
         by_name = aria_sorts(registry)
         self.assertEqual(by_name[0], "ascending")
         self.assertEqual(by_name.count(None), len(by_name) - 1)
-        planning = self.fetch("/lab/planning/?sort=actions")
+        planning = self.fetch("/planning/?sort=actions")
         cells = head_cells(planning)
         self.assertEqual(cells[3].get("aria-sort"), "ascending")
         self.assertEqual(cells[3].text(), "Spätester Start")
@@ -1144,7 +1144,7 @@ class MainTableLookTests(MainListCase):
 
 
 class TableClassesTests(MainListCase):
-    """Every table of the pages under ``/lab/`` is a main table or an
+    """Every table of the pages under ``/`` is a main table or an
     auxiliary one."""
 
     @classmethod
@@ -1227,19 +1227,19 @@ class TableClassesTests(MainListCase):
         self.assertGreater(task.steps.count(), 1)
         item = Item.objects.order_by("pk").first()
         paths = [
-            "/lab/",
-            f"/lab/inventory/items/{item.pk}/",
-            f"/lab/inventory/batches/{batch.pk}/",
-            f"/lab/inventory/vessels/{batch.vessels.first().pk}/",
-            f"/lab/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
-            f"/lab/tasks/{task.number}/",
-            "/lab/registry/substances/acetylsalicylic-acid/",
-            "/lab/registry/substances/cinnamic-acid/",
-            f"/lab/inventory/items/{item.pk}/consumption/",
-            "/lab/inventory/deliveries/historical/",
-            "/lab/journal/",
-            f"/lab/journal/{Notebook.objects.first().code}/",
-            "/lab/registry/groups/",
+            "/",
+            f"/inventory/items/{item.pk}/",
+            f"/inventory/batches/{batch.pk}/",
+            f"/inventory/vessels/{batch.vessels.first().pk}/",
+            f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
+            f"/tasks/{task.number}/",
+            "/registry/substances/acetylsalicylic-acid/",
+            "/registry/substances/cinnamic-acid/",
+            f"/inventory/items/{item.pk}/consumption/",
+            "/inventory/deliveries/historical/",
+            "/journal/",
+            f"/journal/{Notebook.objects.first().code}/",
+            "/registry/groups/",
         ]
         self.assertTrue(Vessel.objects.exists())
         for path in paths:
@@ -1247,7 +1247,7 @@ class TableClassesTests(MainListCase):
                 self.assert_classes(self.fetch(path), path)
 
     def test_key_value_tables_are_auxiliary_tables(self) -> None:
-        root = self.fetch("/lab/registry/substances/cinnamic-acid/")
+        root = self.fetch("/registry/substances/cinnamic-acid/")
         found = root.find_all("table", cls="kv-table")
         self.assertTrue(found)
         for grid in found:
@@ -1263,9 +1263,9 @@ class SortingScenarioTests(InventoryCase):
     """The scenarios of web-app: Main lists, Sorting, on records the test
     makes."""
 
-    BATCHES = "/lab/inventory/batches/"
-    VESSELS = "/lab/inventory/vessels/"
-    ITEMS = "/lab/inventory/end-products/"
+    BATCHES = "/inventory/batches/"
+    VESSELS = "/inventory/vessels/"
+    ITEMS = "/inventory/end-products/"
 
     def keys(self, path: str) -> list[str]:
         response = self.client.get(path)
@@ -1331,7 +1331,7 @@ class SortingScenarioTests(InventoryCase):
         self.assertEqual(sorted(query_of(response["HX-Push-Url"])),
                          ["selected"])
 
-    CHEMICALS = "/lab/inventory/chemicals/"
+    CHEMICALS = "/inventory/chemicals/"
 
     def amounts(self) -> dict[str, Any]:
         """Open vessels of 1 g, 500 mg and 20 µmol of one article."""
@@ -1407,11 +1407,11 @@ class SortingScenarioTests(InventoryCase):
         substance_for("zz-1", "zebra")
         substance_for("aa-1", "Alpha")
         substance_for("mm-1", "middle")
-        response = self.client.get("/lab/registry/?sort=name&dir=desc")
+        response = self.client.get("/registry/?sort=name&dir=desc")
         keys = row_keys(page(response))
         self.assertEqual(keys[:3], ["zz-1", "mm-1", "aa-1"])
         self.assertEqual(
-            row_keys(page(self.client.get("/lab/registry/")))[:3],
+            row_keys(page(self.client.get("/registry/")))[:3],
             ["aa-1", "mm-1", "zz-1"])
 
 
@@ -1420,8 +1420,8 @@ class ColumnOrderTests(InventoryCase):
     text (web-app: Main lists, "A column orders its rows by the value
     its cells show")."""
 
-    TASKS = "/lab/tasks/"
-    BATCHES = "/lab/inventory/batches/"
+    TASKS = "/tasks/"
+    BATCHES = "/inventory/batches/"
 
     def numbers(self, path: str) -> list[str]:
         response = self.client.get(path)

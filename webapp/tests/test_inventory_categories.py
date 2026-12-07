@@ -71,9 +71,9 @@ from .test_inventory_dialogs import (
 )
 from .test_inventory_table import body_rows
 
-INTERMEDIATES = "/lab/inventory/intermediates/"
-CHEMICALS = "/lab/inventory/chemicals/"
-BULK = "/lab/inventory/end-products/bulk/"
+INTERMEDIATES = "/inventory/intermediates/"
+CHEMICALS = "/inventory/chemicals/"
+BULK = "/inventory/end-products/bulk/"
 INTERMEDIATE_COOKIE = "intermediate-list-view"
 CHEMICAL_COOKIE = "chemical-list-view"
 VIEWS = (None, "table", "details")
@@ -309,7 +309,7 @@ class IntermediateListTests(InventoryCase):
 
     def test_heading_new_batch_link_for_signed_in_user_only(self) -> None:
         """Requirement: Lists by substance ("A signed-in user sees a link
-        `Neue Charge` (`New batch`) to `/lab/inventory/batches/new/` on the
+        `Neue Charge` (`New batch`) to `/inventory/batches/new/` on the
         intermediate list")."""
         make_vessel(self.kl, substance=make_substance("s1", "S1"))
         self.assertIsNone(self.listing().find("a", href=NEW_BATCH))
@@ -336,7 +336,7 @@ class IntermediateListTests(InventoryCase):
         row = row_map(self.listing("?flask=1"))["sub-1"]
         cell = row["Substanz"]
         self.assertEqual([a.get("href") for a in cell.find_all("a")],
-                         ["/lab/registry/substances/sub-1/"])
+                         ["/registry/substances/sub-1/"])
         text = cell.text()
         self.assertIn("Carbonsäuren", text)
         self.assertIn("Ketone", text)
@@ -453,8 +453,8 @@ class IntermediateListTests(InventoryCase):
         cell = rows["a-many"]["Herkunft"]
         links = cell.find_all("a")
         self.assertEqual([(a.text(), a.get("href")) for a in links], [
-            ("T-008", "/lab/tasks/T-008/"),
-            ("T-021", "/lab/tasks/T-021/"),
+            ("T-008", "/tasks/T-008/"),
+            ("T-021", "/tasks/T-021/"),
         ])
         self.assertNotIn("T-1000", cell.text())
         self.assertIn("+1", cell.text())
@@ -788,7 +788,7 @@ class CommercialListTests(InventoryCase):
 
     def test_heading_goods_receipt_link_for_signed_in_user_only(self) -> None:
         """Requirement: Lists by substance ("`Wareneingang` (`Goods receipt`)
-        to `/lab/inventory/batches/new/?source=bought` on the commercial
+        to `/inventory/batches/new/?source=bought` on the commercial
         chemical list")."""
         make_vessel(self.kl, substance=make_substance("s1", "S1"),
                     source="bought")
@@ -815,7 +815,7 @@ class CommercialListTests(InventoryCase):
         row = row_map(self.listing("?sealed=1"))["benzaldehyde"]
         cell = row["Substanz"]
         self.assertEqual([a.get("href") for a in cell.find_all("a")],
-                         ["/lab/registry/substances/benzaldehyde/"])
+                         ["/registry/substances/benzaldehyde/"])
         text = cell.text()
         self.assertIn("BZA", text)
         self.assertIn("100-52-7", text)
@@ -1210,7 +1210,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         int_root = page(self.client.get(INTERMEDIATES))
         int_pane = pane_of(int_root)
         self.assertIsNotNone(int_pane.find(
-            "a", href="/lab/registry/substances/acetophenone/"))
+            "a", href="/registry/substances/acetophenone/"))
         int_head, int_rows = detail_table(int_pane)
         self.assertEqual(int_head, DETAIL_COLS_INT_DE)
         self.assertEqual(
@@ -1227,7 +1227,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         self.assertIn("AE-1/9", r_old["Herkunft"].text())
         self.assertEqual(
             [a.get("href") for a in r_old["Herkunft"].find_all("a")],
-            ["/lab/tasks/T-007/", "/lab/journal/AE-1/"])
+            ["/tasks/T-007/", "/journal/AE-1/"])
         self.assertEqual(r_old["Datum"].text(), "05.01.2026")
         self.assertNotIn("Bemerkung", int_head)
         self.assertNotIn("alt", [cell.text() for cell in r_old.values()])
@@ -1242,7 +1242,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         self.assertIn("AE-1/9", r_none["Herkunft"].text())
         self.assertEqual(
             [a.get("href") for a in r_none["Herkunft"].find_all("a")],
-            ["/lab/journal/AE-1/"])
+            ["/journal/AE-1/"])
 
         chem_root = page(self.client.get(CHEMICALS))
         chem_pane = pane_of(chem_root)

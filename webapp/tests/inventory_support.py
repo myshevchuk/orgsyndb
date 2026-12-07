@@ -16,25 +16,25 @@ from . import (berlin, context_form, make_batch, make_item, make_recipient,
 NOW = berlin(2026, 11, 4, 8)
 TODAY = date(2026, 11, 4)
 MICRO = "µ"
-LIST = "/lab/inventory/end-products/"
-ARTICLES = "/lab/inventory/end-products/articles/"
-BATCHES = "/lab/inventory/batches/"
-VESSELS = "/lab/inventory/vessels/"
-DELIVERIES = "/lab/inventory/deliveries/"
-NEW_ARTICLE = "/lab/inventory/end-products/new-article/"
-NEW_ITEM = "/lab/inventory/end-products/new/"
-NEW_NOTE = "/lab/inventory/deliveries/new/"
-HISTORICAL_NOTE = "/lab/inventory/deliveries/historical/"
-MAINTENANCE = "/lab/maintenance/"
-OPEN_DELIVERIES = "/lab/inventory/deliveries/open/"
-NEW_OPEN = "/lab/inventory/deliveries/open/new/"
+LIST = "/inventory/end-products/"
+ARTICLES = "/inventory/end-products/articles/"
+BATCHES = "/inventory/batches/"
+VESSELS = "/inventory/vessels/"
+DELIVERIES = "/inventory/deliveries/"
+NEW_ARTICLE = "/inventory/end-products/new-article/"
+NEW_ITEM = "/inventory/end-products/new/"
+NEW_NOTE = "/inventory/deliveries/new/"
+HISTORICAL_NOTE = "/inventory/deliveries/historical/"
+MAINTENANCE = "/maintenance/"
+OPEN_DELIVERIES = "/inventory/deliveries/open/"
+NEW_OPEN = "/inventory/deliveries/open/new/"
 # The key of the recipient of the open deliveries that the helpers book
 # when a test names none.
 RECIPIENT = "production"
-NEW_BATCH = "/lab/inventory/batches/new/"
+NEW_BATCH = "/inventory/batches/new/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
-SUBSTANCE_PAGE = re.compile(r"/lab/registry/substances/[^/]+/\Z")
-NOTE_PAGE = re.compile(r"/lab/inventory/deliveries/\d+/\Z")
+SUBSTANCE_PAGE = re.compile(r"/registry/substances/[^/]+/\Z")
+NOTE_PAGE = re.compile(r"/inventory/deliveries/\d+/\Z")
 KINDS = {"opening": "Anfangsbestand", "delivery": "Abgabe",
          "assignment": "Zuordnung", "filling": "Abfüllung",
          "correction": "Korrektur", "reversal": "Storno"}
@@ -69,31 +69,31 @@ def visible_text(element: Any) -> str:
 
 
 def item_url(item: Any, action: str = "") -> str:
-    return f"/lab/inventory/items/{item.pk}/" + (
+    return f"/inventory/items/{item.pk}/" + (
         f"{action}/" if action else "")
 
 
 def movement_url(movement: Any, action: str = "reverse") -> str:
-    return (f"/lab/inventory/items/{movement.item_id}/movements/"
+    return (f"/inventory/items/{movement.item_id}/movements/"
             f"{movement.pk}/{action}/")
 
 
 def batch_url(batch: Any, action: str = "") -> str:
-    return f"/lab/inventory/batches/{batch.pk}/" + (
+    return f"/inventory/batches/{batch.pk}/" + (
         f"{action}/" if action else "")
 
 
 def vessel_url(vessel: Any, action: str = "") -> str:
-    return f"/lab/inventory/vessels/{vessel.pk}/" + (
+    return f"/inventory/vessels/{vessel.pk}/" + (
         f"{action}/" if action else "")
 
 
 def vessel_movement_url(movement: Any, action: str = "reverse") -> str:
-    return f"/lab/inventory/vessels/movements/{movement.pk}/{action}/"
+    return f"/inventory/vessels/movements/{movement.pk}/{action}/"
 
 
 def note_url(note: Any, action: str = "") -> str:
-    return f"/lab/inventory/deliveries/{note.pk}/" + (
+    return f"/inventory/deliveries/{note.pk}/" + (
         f"{action}/" if action else "")
 
 

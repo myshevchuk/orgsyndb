@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 from . import Element
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-LAB = "/lab/"
+LAB = "/"
 
 
 @dataclass(frozen=True)
@@ -70,93 +70,93 @@ def _under(prefix: str, suffix: str = "") -> Callable[[str], str]:
 
 MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
     MainList(
-        "item", "/lab/inventory/end-products/",
+        "item", "/inventory/end-products/",
         ("number", "name", "category", "container", "stock", "mean_year",
          "this_year", "coverage", "place", "bulk"),
         "category", "item-list-view",
-        _under("/lab/inventory/items/", "detail/"), "item-count",
+        _under("/inventory/items/", "detail/"), "item-count",
         strong=("name", "container"), capped="name"),
     MainList(
-        "bulk", "/lab/inventory/end-products/bulk/",
+        "bulk", "/inventory/end-products/bulk/",
         ("article", "vessel", "batch", "source", "amount", "location",
          "date", "fills"),
         "article", "bulk-list-view",
-        _under("/lab/inventory/end-products/bulk/"), "bulk-count",
+        _under("/inventory/end-products/bulk/"), "bulk-count",
         unsorted=frozenset({"fills"}), strong=("article", "amount"),
         capped="article"),
     MainList(
-        "article", "/lab/inventory/end-products/articles/",
+        "article", "/inventory/end-products/articles/",
         ("number", "name", "category", "introduced", "first_delivery"),
         "number", "article-list-view",
-        _under("/lab/inventory/end-products/articles/"), "article-count",
+        _under("/inventory/end-products/articles/"), "article-count",
         strong=("name",), capped="name"),
     MainList(
-        "delivery", "/lab/inventory/deliveries/",
+        "delivery", "/inventory/deliveries/",
         ("number", "date", "recipient", "lines"),
         "date", "delivery-list-view",
-        _under("/lab/inventory/deliveries/", "detail/"), "note-count",
+        _under("/inventory/deliveries/", "detail/"), "note-count",
         descending=True, strong=("number", "recipient")),
     MainList(
-        "intermediate", "/lab/inventory/intermediates/",
+        "intermediate", "/inventory/intermediates/",
         ("substance", "amount", "vessels", "location", "source", "age"),
         "substance", "intermediate-list-view",
-        _under("/lab/inventory/intermediates/"), "category-count",
+        _under("/inventory/intermediates/"), "category-count",
         strong=("substance", "amount"), capped="substance"),
     MainList(
-        "chemical", "/lab/inventory/chemicals/",
+        "chemical", "/inventory/chemicals/",
         ("substance", "group", "amount", "vessels", "location",
          "suppliers", "opened"),
         "substance", "chemical-list-view",
-        _under("/lab/inventory/chemicals/"), "category-count",
+        _under("/inventory/chemicals/"), "category-count",
         strong=("substance", "amount"), capped="substance"),
     MainList(
-        "batch", "/lab/inventory/batches/",
+        "batch", "/inventory/batches/",
         ("batch", "name", "article", "source", "notebook", "date",
          "yield", "stock"),
         "date", "batch-list-view",
-        _under("/lab/inventory/batches/", "detail/"), "batch-count",
+        _under("/inventory/batches/", "detail/"), "batch-count",
         descending=True, strong=("name", "stock"), capped="name"),
     MainList(
-        "vessel", "/lab/inventory/vessels/",
+        "vessel", "/inventory/vessels/",
         ("vessel", "name", "kind", "batch", "source", "amount", "location",
          "date"),
         "name", "vessel-list-view",
-        _under("/lab/inventory/vessels/", "detail/"), "vessel-count",
+        _under("/inventory/vessels/", "detail/"), "vessel-count",
         searches=(), strong=("name", "amount")),
     MainList(
-        "planning", "/lab/planning/",
+        "planning", "/planning/",
         ("article", "runway", "synthesis", "start", "priority", "tasks",
          "actions"),
         "start", "planning-list-view",
-        lambda number: f"/lab/planning/{number}/detail/", "planning-count",
+        lambda number: f"/planning/{number}/detail/", "planning-count",
         unsorted=frozenset({"actions"}), opens="details", searches=(),
         strong=("article", "start"), capped="article"),
     MainList(
-        "task", "/lab/tasks/",
+        "task", "/tasks/",
         ("number", "product", "priority", "assignee", "started", "ended",
          "progress", "batch", "report", "qc", "state"),
         "priority", "task-list-view",
-        _under("/lab/tasks/", "detail/"), "task-counts",
+        _under("/tasks/", "detail/"), "task-counts",
         strong=("product", "priority"), capped="product"),
     MainList(
-        "substance", "/lab/registry/",
+        "substance", "/registry/",
         ("name", "short_name", "group", "classes", "formula",
          "molar_mass"),
         "name", "substance-list-view",
-        _under("/lab/registry/substances/", "detail/"),
+        _under("/registry/substances/", "detail/"),
         "substance-count", strong=("name", "formula"), capped="name"),
     MainList(
-        "procedure", "/lab/procedures/",
+        "procedure", "/procedures/",
         ("id", "title", "reaction_type", "project", "products",
          "revision", "date", "state"),
         "id", "procedure-list-view",
-        _under("/lab/procedures/", "detail/"), "procedure-counts",
+        _under("/procedures/", "detail/"), "procedure-counts",
         strong=("title", "state"), capped="title"),
     MainList(
-        "sequence", "/lab/sequences/",
+        "sequence", "/sequences/",
         ("id", "title", "target", "steps", "state"),
         "id", "sequence-list-view",
-        _under("/lab/sequences/", "detail/"), "sequence-counts",
+        _under("/sequences/", "detail/"), "sequence-counts",
         strong=("title", "state"), capped="title"),
 )}
 
@@ -580,19 +580,19 @@ def strong_columns(root: Element) -> tuple[list[str], list[str]]:
 # ---------------------------------------------------------------------------
 # The menu band (lab-menu design: The menu band)
 
-ITEMS = "/lab/inventory/end-products/"
-BULK = "/lab/inventory/end-products/bulk/"
-ARTICLES = "/lab/inventory/end-products/articles/"
-DELIVERIES = "/lab/inventory/deliveries/"
-INTERMEDIATES = "/lab/inventory/intermediates/"
-CHEMICALS = "/lab/inventory/chemicals/"
-BATCHES = "/lab/inventory/batches/"
-VESSELS = "/lab/inventory/vessels/"
-PLANNING = "/lab/planning/"
-TASKS = "/lab/tasks/"
-PROCEDURES = "/lab/procedures/"
-SEQUENCES = "/lab/sequences/"
-SUBSTANCES = "/lab/registry/"
+ITEMS = "/inventory/end-products/"
+BULK = "/inventory/end-products/bulk/"
+ARTICLES = "/inventory/end-products/articles/"
+DELIVERIES = "/inventory/deliveries/"
+INTERMEDIATES = "/inventory/intermediates/"
+CHEMICALS = "/inventory/chemicals/"
+BATCHES = "/inventory/batches/"
+VESSELS = "/inventory/vessels/"
+PLANNING = "/planning/"
+TASKS = "/tasks/"
+PROCEDURES = "/procedures/"
+SEQUENCES = "/sequences/"
+SUBSTANCES = "/registry/"
 
 # Each section of the band: the label of its ``nav.menu-tabs`` and its
 # tabs by label and address, in order, in German and in English.

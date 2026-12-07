@@ -33,7 +33,7 @@ def drawn(*, wrapping: bool = True) -> Any:
 
 
 class ImageTests(RegistryCase):
-    """The answer of ``/lab/registry/substances/<key>/structure.svg``."""
+    """The answer of ``/registry/substances/<key>/structure.svg``."""
 
     @classmethod
     def setUpTestData(cls) -> None:

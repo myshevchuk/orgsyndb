@@ -18,9 +18,9 @@ from .widget_support import (body_rows, cells_of, grid, kv, kv_rows,
                              title_of, widgets)
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-PLAN = "/lab/planning/"
-VESSEL_LIST = "/lab/inventory/vessels/"
-NEW_TASK = "/lab/tasks/new/"
+PLAN = "/planning/"
+VESSEL_LIST = "/inventory/vessels/"
+NEW_TASK = "/tasks/new/"
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 COLUMNS_DE = ["Artikel", "Reichweite", "Synthesedauer", "Spätester Start",
               "Priorität", "Aufgaben", "Maßnahmen"]
@@ -324,7 +324,7 @@ def task_texts(cell: Element) -> dict[str, str]:
     text = cell.text()
     spots, position = [], 0
     for link in cell.find_all("a"):
-        if not link.get("href", "").startswith("/lab/tasks/"):
+        if not link.get("href", "").startswith("/tasks/"):
             continue
         number = link.text()
         position = text.index(number, position)

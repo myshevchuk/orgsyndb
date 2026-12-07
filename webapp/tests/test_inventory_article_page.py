@@ -15,8 +15,8 @@ from .planning_support import PlanningCase, has_date, has_days, metadata
 from .widget_support import (body_rows, cells_of, history_entries, kv_rows,
                              title_of, widget, widgets)
 
-ARTICLES = "/lab/inventory/articles/"
-LIST = "/lab/inventory/end-products/articles/"
+ARTICLES = "/inventory/articles/"
+LIST = "/inventory/end-products/articles/"
 TITLES_DE = ["Gebinde", "Prognose", "Bulk", "Aufgaben", "Änderungen"]
 TITLES_EN = ["Containers", "Forecast", "Bulk", "Tasks", "History"]
 NO_FORECAST = "Kein Verbrauch, keine Prognose."
@@ -45,7 +45,7 @@ class ArticleCase(PlanningCase):
         for row in self.containers(root):
             links = [a.get("href") for a in row.find_all("a")
                      if a.get("href", "").startswith(
-                         "/lab/inventory/items/")]
+                         "/inventory/items/")]
             self.assertEqual(len(links), 1, row.text())
             found.append(links[0])
         return found
@@ -88,7 +88,7 @@ class HeadingTests(ArticleCase):
         self.item("CH-0012")
         root = self.show("cinnamic-acid")
         links = [a for a in root.find_all("a")
-                 if a.get("href") == "/lab/registry/substances/"
+                 if a.get("href") == "/registry/substances/"
                  "cinnamic-acid/"]
         self.assertTrue(links, "the page links no substance")
         self.assertIn("(E)-Zimtsäure", [a.text() for a in links])
@@ -332,7 +332,7 @@ class BulkTests(ArticleCase):
         for vessel in (stored, flask, bare):
             self.assertIn(vessel_url(vessel), links)
         self.assertEqual(len([h for h in links
-                              if h.startswith("/lab/inventory/vessels/")]),
+                              if h.startswith("/inventory/vessels/")]),
                          3)
         text = found.text()
         for shown in ("Regal 1", "Kolben", "nicht hinterlegt", "B-1",
@@ -360,7 +360,7 @@ class TaskTests(ArticleCase):
     def numbers(self, root: Element) -> list[str]:
         found = widget(root, "Aufgaben", "Tasks")
         return [a.get("href").split("/")[3] for a in found.find_all("a")
-                if a.get("href", "").startswith("/lab/tasks/")]
+                if a.get("href", "").startswith("/tasks/")]
 
     def test_the_tasks_of_the_article_in_order(self) -> None:
         self.planned_item("NV-1", quantity=10)
@@ -383,7 +383,7 @@ class TaskTests(ArticleCase):
         its number, its state and its mark, by number."""
         found = {}
         for link in widget(root, "Aufgaben", "Tasks").find_all("a"):
-            if link.get("href", "").startswith("/lab/tasks/"):
+            if link.get("href", "").startswith("/tasks/"):
                 found[link.text()] = (link.closest("li")
                                       or link.closest("tr")
                                       or link.parent)
@@ -496,7 +496,7 @@ class ForecastTests(ArticleCase):
     def test_the_forecast_agrees_with_the_planning_list(self) -> None:
         self.planned_item("NV-1", quantity=10)
         found = self.forecast("nv-1")
-        listed = self.get("/lab/planning/?all=1")
+        listed = self.get("/planning/?all=1")
         row = [tr for tr in listed.find_all("tr")
                if tr.get("data-item") == "NV-1"][0]
         self.assertTrue(has_days(row.text(), 60), row.text())

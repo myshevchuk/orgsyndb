@@ -93,8 +93,8 @@ class DayChecks:
                       "Salicylsäure vorrätig", cell.text())
         self.assertEqual(
             [a.get("href") for a in cell.find_all("a")
-             if a.get("href", "").startswith("/lab/tasks/new/")],
-            ["/lab/tasks/new/?substance=acetylsalicylic-acid"
+             if a.get("href", "").startswith("/tasks/new/")],
+            ["/tasks/new/?substance=acetylsalicylic-acid"
              "&sequence=SEQ-0001&start_step=2"])
 
     def test_ch_0010_offers_the_first_step_without_stock(self: Any
@@ -110,8 +110,8 @@ class DayChecks:
         self.assertNotIn("ab Stufe", cell.text())
         self.assertEqual(
             [a.get("href") for a in cell.find_all("a")
-             if a.get("href", "").startswith("/lab/tasks/new/")],
-            ["/lab/tasks/new/?substance=acetylsalicylic-acid"
+             if a.get("href", "").startswith("/tasks/new/")],
+            ["/tasks/new/?substance=acetylsalicylic-acid"
              "&sequence=SEQ-0001&start_step=1"])
 
     def test_ch_0016(self: Any) -> None:
@@ -145,7 +145,7 @@ class DayChecks:
                          [NUMBERLESS[0]])
         for item in items:
             with self.subTest(item=str(item)):
-                text = self.get(f"/lab/inventory/items/{item.pk}/").text()
+                text = self.get(f"/inventory/items/{item.pk}/").text()
                 self.assertIn("Kein Verbrauch, keine Prognose.", text)
 
     def test_no_flask_of_a_closed_task_holds_an_amount(self: Any) -> None:

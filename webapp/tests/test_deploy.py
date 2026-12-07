@@ -104,7 +104,7 @@ def caddy_block(nodes: list[tuple[list[str], list | None]],
 class CaddyfileTests(unittest.TestCase):
     """Scenario: Caddyfile."""
 
-    def test_caddyfile_routes_only_the_lab_and_redirects_root(self) -> None:
+    def test_caddyfile_forwards_every_path(self) -> None:
         text = CADDYFILE.read_text(encoding="utf-8")
         nodes = parse_caddyfile(text)
         global_block = caddy_block(nodes)
@@ -115,31 +115,13 @@ class CaddyfileTests(unittest.TestCase):
         self.assertIn((["output", "{$ORGSYNDB_ACCESS_LOG:discard}"], None),
                       log_block)
 
-        matchers = {
-            tokens[0]: tokens[2:]
-            for tokens, children in site
-            if children is None and len(tokens) >= 2
-            and tokens[0].startswith("@") and tokens[1] == "path"
-        }
-        redirs = [tokens for tokens, children in site
-                  if children is None and tokens[:1] == ["redir"]]
-        self.assertEqual(len(redirs), 1, redirs)
-        self.assertEqual(redirs[0][2:], ["/lab/"], redirs)
-        self.assertIn(redirs[0][1], matchers)
-        self.assertEqual(set(matchers[redirs[0][1]]), {"/", "/lab"})
-
-        lab_handle = caddy_block(site, "handle", "/lab/*")
         self.assertIn(
             (["reverse_proxy", "{$ORGSYNDB_APP_UPSTREAM:app:8000}"], None),
-            lab_handle)
-        top_directives = [tokens[0] for tokens, children in site
-                          if children is None]
-        self.assertNotIn("reverse_proxy", top_directives)
-
-        fallback_handle = caddy_block(site, "handle")
-        self.assertIn((["respond", "404"], None), fallback_handle)
-
-        self.assertNotRegex(text, r"handle_path\s+/lab")
+            site)
+        directives = {tokens[0] for tokens, _ in site}
+        for absent in ("redir", "handle", "handle_path", "respond"):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, directives)
         self.assertNotIn("strip_prefix", text)
         for removed in ("file_server", "/git", "/pdf"):
             with self.subTest(removed=removed):
@@ -169,7 +151,7 @@ class CaddyfileTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("/lab/*", done.stdout)
+        self.assertIn("/*", done.stdout)
         self.assertIn("reverse_proxy", done.stdout)
 
 

@@ -13,7 +13,7 @@ from django.test import TestCase
 from . import (DEMO_REGISTRY, make_article, make_class, make_group,
                make_substance, make_user, parse)
 
-REGISTRY = "/lab/registry/"
+REGISTRY = "/registry/"
 NEW_SUBSTANCE = REGISTRY + "substances/new/"
 VOCABULARIES = {
     "chemical-classes": ("Stoffklassen", "Chemical classes"),

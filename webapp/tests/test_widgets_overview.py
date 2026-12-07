@@ -115,7 +115,7 @@ class OverviewLayoutTests(OverviewCase):
     def test_the_next_syntheses_link_the_planning(self) -> None:
         self.planned_item("NV-1", quantity=0)
         link = widget(self.get(), "Nächste Synthesen").find(
-            "a", href="/lab/planning/")
+            "a", href="/planning/")
         self.assertIsNotNone(link)
         self.assertEqual(link.text(), "Zur Planung")
 
@@ -156,7 +156,7 @@ class StripTests(OverviewCase):
             self) -> None:
         self.late_syntheses()
         found = tile(self.get(), "Fällige Synthesen")
-        self.assertEqual(hrefs(found), ["/lab/planning/"])
+        self.assertEqual(hrefs(found), ["/planning/"])
         self.assertNotIn("verspätet", found.find("a").text())
         badges = [n for n in found.walk() if "badge--late" in n.classes]
         self.assertEqual([b.text() for b in badges], ["1 verspätet"])
@@ -171,13 +171,13 @@ class StripTests(OverviewCase):
     def test_tasks_are_one_link_reading_running_and_planned(self) -> None:
         self.scenario()
         found = tile(self.get(), "Aufgaben")
-        self.assertEqual(hrefs(found), ["/lab/tasks/"])
+        self.assertEqual(hrefs(found), ["/tasks/"])
         self.assertEqual(found.find("a").text(), "1 laufend · 2 geplant")
 
     def test_open_vessels_are_a_number_linking_the_vessels(self) -> None:
         self.scenario()
         found = tile(self.get(), "Offene Gefäße")
-        self.assertEqual(hrefs(found), ["/lab/inventory/vessels/"])
+        self.assertEqual(hrefs(found), ["/inventory/vessels/"])
         self.assertEqual(figure_values(self.get())["Offene Gefäße"], "1")
 
     def test_an_empty_lab_reads_zeros(self) -> None:
@@ -267,7 +267,7 @@ class StockWidgetTests(OverviewCase):
                 (level,) = levels_of(each)
                 self.assertEqual(
                     each.get("href"),
-                    f"/lab/inventory/end-products/?stock={level}")
+                    f"/inventory/end-products/?stock={level}")
                 self.assertEqual(each.get("style"),
                                  f"flex-grow: {each.text()}")
                 self.assertTrue(each.get("title").endswith(
@@ -471,7 +471,7 @@ class YearListTests(OverviewCase):
         link = found[0]["Artikelnr."].find("a")
         self.assertEqual(link.text(), "CH-0012")
         self.assertEqual(link.get("href"),
-                         "/lab/inventory/articles/cinnamic-acid/")
+                         "/inventory/articles/cinnamic-acid/")
 
     def test_the_two_rankings_draw_a_bar_in_proportion(self) -> None:
         self.ranked()
@@ -527,7 +527,7 @@ class YearListTests(OverviewCase):
         found = widget(self.get(), "Letzte Lieferscheine")
         links = found.find(cls="widget__head").find_all("a")
         self.assertEqual([(a.get("href"), a.text()) for a in links],
-                         [("/lab/inventory/deliveries/", "Alle →")])
+                         [("/inventory/deliveries/", "Alle →")])
 
     def test_the_link_to_the_delivery_list_in_english(self) -> None:
         self.scenario()
@@ -535,7 +535,7 @@ class YearListTests(OverviewCase):
         found = widget(self.get(), "Latest delivery notes")
         links = found.find(cls="widget__head").find_all("a")
         self.assertEqual([(a.get("href"), a.text()) for a in links],
-                         [("/lab/inventory/deliveries/", "All →")])
+                         [("/inventory/deliveries/", "All →")])
 
     def test_the_link_to_the_delivery_list_stands_without_notes(
             self) -> None:
@@ -543,7 +543,7 @@ class YearListTests(OverviewCase):
         self.assertEqual(
             [a.get("href") for a in found.find(
                 cls="widget__head").find_all("a")],
-            ["/lab/inventory/deliveries/"])
+            ["/inventory/deliveries/"])
 
     def test_no_other_year_list_links_the_delivery_list(self) -> None:
         self.scenario()
@@ -551,7 +551,7 @@ class YearListTests(OverviewCase):
         for title in ("Meistgefragt 2026", "Empfänger 2026"):
             with self.subTest(title=title):
                 self.assertIsNone(widget(root, title).find(
-                    "a", href="/lab/inventory/deliveries/"))
+                    "a", href="/inventory/deliveries/"))
 
     def test_the_recipients_leave_out_notes_without_one(self) -> None:
         self.scenario()

@@ -318,7 +318,7 @@ class PageCase(PlanningCase):
                           signed_in: bool = False):
         """The forecast widget of the page of the article of the
         substance ``article``."""
-        return widget(self.get(f"/lab/inventory/articles/{article}/",
+        return widget(self.get(f"/inventory/articles/{article}/",
                                signed_in), "Prognose", "Forecast")
 
 
@@ -506,7 +506,7 @@ class ArticleForecastPageTests(PageCase):
 
     def test_the_forecast_has_a_heading_of_its_own(self) -> None:
         self.planned_item("NV-1", quantity=10)
-        root = self.get("/lab/inventory/articles/nv-1/")
+        root = self.get("/inventory/articles/nv-1/")
         headings = [h.text() for h in root.find_all(("h2", "h3"))]
         self.assertIn("Prognose", headings)
 

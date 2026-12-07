@@ -14,7 +14,7 @@ from . import (context_form, field_value, make_article, make_item,
 from .demo_support import SeededCase
 from .inventory_support import NEW_ARTICLE
 
-SUBSTANCE_PAGE = "/lab/registry/substances/cinnamic-acid/"
+SUBSTANCE_PAGE = "/registry/substances/cinnamic-acid/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
 
 
@@ -27,7 +27,7 @@ class LinkCase(TestCase):
         cls.other = make_task(cls.kl, substance="Neuverbindung 7")
 
     def product_cells(self) -> dict:
-        _, rows = table(page(self.client.get("/lab/tasks/")))
+        _, rows = table(page(self.client.get("/tasks/")))
         return {(row["Nr."] if "Nr." in row else row["No."]).text():
                 row["Produkt"] if "Produkt" in row else row["Product"]
                 for row in rows}
@@ -44,7 +44,7 @@ class TaskLinkTests(LinkCase):
         other = cells[self.other.number]
         self.assertEqual(
             [a.get("href") for a in other.find_all("a")],
-            ["/lab/registry/substances/neuverbindung-7/"])
+            ["/registry/substances/neuverbindung-7/"])
 
     def test_the_task_page(self) -> None:
         root = page(self.client.get(task_url(self.known)))
@@ -66,7 +66,7 @@ class TaskLinkTests(LinkCase):
     def test_the_name_follows_the_language_of_the_site(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         cells = {row["No."].text(): row["Product"] for row in
-                 table(page(self.client.get("/lab/tasks/")))[1]}
+                 table(page(self.client.get("/tasks/")))[1]}
         known = cells[self.known.number]
         self.assertEqual([a.text() for a in known.find_all("a")],
                          ["(E)-Cinnamic acid"])
@@ -95,12 +95,12 @@ class InventoryLinkTests(TestCase):
         batch, a vessel or a task)."""
         item = make_item(self.kl, "CH-0012")
         vessel = make_vessel(self.kl, article="CH-0012", number="B-1")
-        for path in (f"/lab/inventory/items/{item.pk}/",
-                     f"/lab/inventory/batches/{vessel.batch_id}/",
-                     f"/lab/inventory/vessels/{vessel.pk}/",
-                     "/lab/inventory/batches/",
-                     "/lab/inventory/vessels/",
-                     "/lab/inventory/end-products/"):
+        for path in (f"/inventory/items/{item.pk}/",
+                     f"/inventory/batches/{vessel.batch_id}/",
+                     f"/inventory/vessels/{vessel.pk}/",
+                     "/inventory/batches/",
+                     "/inventory/vessels/",
+                     "/inventory/end-products/"):
             with self.subTest(path=path):
                 root = page(self.client.get(path))
                 hrefs = [a.get("href") for a in root.find_all("a")]
@@ -130,7 +130,7 @@ class SubstanceChoiceTests(TestCase):
         return {o.get("value"): o.text() for o in options if o.get("value")}
 
     def test_every_substance_is_offered_by_key_with_its_name(self) -> None:
-        for path in ("/lab/tasks/new/", "/lab/inventory/batches/new/"):
+        for path in ("/tasks/new/", "/inventory/batches/new/"):
             with self.subTest(path=path):
                 self.assertEqual(self.options(path), {
                     "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
@@ -147,13 +147,13 @@ class SubstanceChoiceTests(TestCase):
 
     def test_labels_are_in_the_language_of_the_site(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        self.assertEqual(self.options("/lab/tasks/new/"), {
+        self.assertEqual(self.options("/tasks/new/"), {
             "cinnamic-acid": "(E)-Cinnamic acid · CH-0012 · cinnamic-acid",
             "acetophenone": "Acetophenone · acetophenone"})
 
     def test_a_new_substance_is_offered_at_once(self) -> None:
         make_substance("added", "Added")
-        self.assertIn("added", self.options("/lab/tasks/new/"))
+        self.assertIn("added", self.options("/tasks/new/"))
 
     def test_an_unknown_key_is_an_error_at_the_field(self) -> None:
         response = self.client.post(
@@ -167,7 +167,7 @@ class DemoLinkTests(SeededCase):
 
     def test_a_tasks_substance(self) -> None:
         """Scenario: A task's substance."""
-        _, rows = table(self.get("/lab/tasks/?state=all"))
+        _, rows = table(self.get("/tasks/?state=all"))
         cinnamic = [row for row in rows
                     if row["Produkt"].find("a") is not None
                     and row["Produkt"].find("a").get("href")

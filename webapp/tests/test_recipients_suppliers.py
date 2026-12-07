@@ -43,11 +43,11 @@ from .widget_support import history_entries, widget_grid, widget
 
 RECIPIENTS = "recipients"
 SUPPLIERS = "suppliers"
-ADMIN_RECIPIENTS = "/lab/admin/inventory/recipient/"
-ADMIN_SUPPLIERS = "/lab/admin/inventory/supplier/"
-ADMIN_BATCHES = "/lab/admin/inventory/batch/"
-ADMIN_VESSELS = "/lab/admin/inventory/vessel/"
-ADMIN_NOTES = "/lab/admin/inventory/deliverynote/"
+ADMIN_RECIPIENTS = "/admin/inventory/recipient/"
+ADMIN_SUPPLIERS = "/admin/inventory/supplier/"
+ADMIN_BATCHES = "/admin/inventory/batch/"
+ADMIN_VESSELS = "/admin/inventory/vessel/"
+ADMIN_NOTES = "/admin/inventory/deliverynote/"
 
 
 def _recipient_model() -> type[Any]:
@@ -247,8 +247,8 @@ class LockTests(TransactionTestCase):
 
 
 class RegistryPageAndFormTests(FormCase):
-    """Tests of ``/lab/registry/recipients/``,
-    ``/lab/registry/suppliers/``, their term forms and Stammdaten menu
+    """Tests of ``/registry/recipients/``,
+    ``/registry/suppliers/``, their term forms and Stammdaten menu
     entries (task 1.2)."""
 
     def test_the_recipients_page(self) -> None:
@@ -416,7 +416,7 @@ class RegistryPageAndFormTests(FormCase):
                 self.assertIn(term_url(vocab), entries)
                 self.assertGreater(
                     entries.index(term_url(vocab)),
-                    entries.index("/lab/registry/reaction-types/"))
+                    entries.index("/registry/reaction-types/"))
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         for vocab, key in ((RECIPIENTS, "weber"), (SUPPLIERS, "tci")):

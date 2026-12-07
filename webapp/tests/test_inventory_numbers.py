@@ -22,8 +22,8 @@ from .main_lists_support import must_pane
 from .test_inventory_forms import (assert_editable_number,
                                    assert_suggested_number)
 
-ADMIN_ITEMS = "/lab/admin/inventory/item/"
-ADMIN_ARTICLES = "/lab/admin/inventory/article/"
+ADMIN_ITEMS = "/admin/inventory/item/"
+ADMIN_ARTICLES = "/admin/inventory/article/"
 
 
 def numberless(user: Any, name: str = "Neuverbindung 9", size: str = "10",
@@ -35,7 +35,7 @@ def numberless(user: Any, name: str = "Neuverbindung 9", size: str = "10",
 
 def number_url(item: Item) -> str:
     """The address of the article number form of ITEM's article."""
-    return f"/lab/inventory/articles/{item.article.substance.key}/number/"
+    return f"/inventory/articles/{item.article.substance.key}/number/"
 
 
 def edit_data(item: Item, **over: str) -> dict[str, str]:
@@ -235,7 +235,7 @@ class EditTests(FormCase):
         self.assertEqual(self.client.get(number_url(numbered)).status_code,
                          404)
         self.assertEqual(self.client.get(
-            "/lab/inventory/articles/nope/number/").status_code, 404)
+            "/inventory/articles/nope/number/").status_code, 404)
 
     def test_a_visitor_has_no_form(self) -> None:
         item = numberless(self.kl)
@@ -249,18 +249,18 @@ class EditTests(FormCase):
         numbered = self.item("CH-0012")
         key = item.article.substance.key
         links = {a.text(): a for a in page(self.client.get(
-            f"/lab/inventory/articles/{key}/")).find_all("a")}
+            f"/inventory/articles/{key}/")).find_all("a")}
         self.assertEqual(links["Artikelnr. eintragen"].get("href"),
                          number_url(item))
         self.assertIsNotNone(
             links["Artikelnr. eintragen"].get("data-dialog"))
         numbered_key = numbered.article.substance.key
         self.assertNotIn("Artikelnr. eintragen", [a.text() for a in page(
-            self.client.get(f"/lab/inventory/articles/{numbered_key}/")
+            self.client.get(f"/inventory/articles/{numbered_key}/")
         ).find_all("a")])
         self.client.logout()
         self.assertNotIn("Artikelnr. eintragen", [a.text() for a in page(
-            self.client.get(f"/lab/inventory/articles/{key}/")
+            self.client.get(f"/inventory/articles/{key}/")
         ).find_all("a")])
 
     def test_saved_in_the_dialog(self) -> None:
@@ -284,7 +284,7 @@ class EditTests(FormCase):
     def test_the_article_page_refreshes_in_place(self) -> None:
         item = numberless(self.kl)
         root = page(self.client.get(
-            f"/lab/inventory/articles/{item.article.substance.key}/"))
+            f"/inventory/articles/{item.article.substance.key}/"))
         part = root.find(id="article-refresh")
         self.assertIsNotNone(part)
         self.assertIsNotNone(part.get("data-refresh"))
@@ -309,7 +309,7 @@ class EditTests(FormCase):
         substance = make_substance("new-compound-9", "Neuverbindung 9")
         done = self.client.post(NEW_ARTICLE, {
             "substance": substance.key, "article_number": ""})
-        self.assertRedirects(done, "/lab/inventory/articles/new-compound-9/",
+        self.assertRedirects(done, "/inventory/articles/new-compound-9/",
                              fetch_redirect_response=False)
         response = self.client.post(NEW_ITEM, item_data(
             article=substance.key, size="10",
@@ -388,7 +388,7 @@ class SubstanceChoiceTests(FormCase):
         self.assertNotIn("CH-0012", options)
 
     def test_the_task_form_offers_the_substances_too(self) -> None:
-        options = self.options("/lab/tasks/new/")
+        options = self.options("/tasks/new/")
         self.assertEqual(
             options.get("cinnamic-acid"),
             "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
@@ -416,14 +416,14 @@ class ListTests(InventoryCase):
         for row, item in zip(rows[2:], (early, late)):
             self.assertEqual(
                 [a.get("href") for a in row[header[1]].find_all("a")],
-                ["/lab/inventory/articles/"
+                ["/inventory/articles/"
                  f"{item.article.substance.key}/"])
 
     def test_a_numbered_name_links_its_article(self) -> None:
         self.item("CH-0012", "Zimtsäure")
         header, rows = table(page(self.client.get(LIST)))
         self.assertEqual(rows[0][header[1]].find("a").get("href"),
-                         "/lab/inventory/articles/cinnamic-acid/")
+                         "/inventory/articles/cinnamic-acid/")
 
     def test_the_search_finds_them_by_name(self) -> None:
         numberless(self.kl, "Neuverbindung 9")
@@ -442,7 +442,7 @@ class PageTests(FormCase):
                          substance=substance)
         root = page(self.client.get(item_url(item)))
         self.assertEqual(root.find("h1").text(), "Neuverbindung 9")
-        self.assertIn("/lab/registry/substances/new-compound-9/",
+        self.assertIn("/registry/substances/new-compound-9/",
                       [a.get("href") for a in root.find_all("a")])
         links = {a.text(): a.get("href") for a in
                  root.find("div", "lab-actions").find_all("a")}
@@ -451,7 +451,7 @@ class PageTests(FormCase):
         self.assertNotIn("Verbrauch nachtragen", links)
         self.assertNotIn("Abfüllen", links)
         self.assertFalse([a for a in root.find_all("a") if a.get(
-            "href", "").startswith("/lab/inventory/batches/new/")])
+            "href", "").startswith("/inventory/batches/new/")])
 
     def test_a_numbered_page_keeps_its_links(self) -> None:
         item = self.item("CH-0012", "Zimtsäure")

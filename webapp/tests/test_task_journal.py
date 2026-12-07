@@ -30,7 +30,7 @@ def buttons(form: Any) -> list[str]:
 def journal_links(item: Any) -> list[Any]:
     """The links of a step's list item to a notebook's page."""
     return [a for a in item.find_all("a")
-            if a.get("href", "").startswith("/lab/journal/")]
+            if a.get("href", "").startswith("/journal/")]
 
 
 class StepJournalCase(TaskCase):
@@ -136,7 +136,7 @@ class SetByPostTests(StepJournalCase):
         links = journal_links(second)
         self.assertEqual([a.text() for a in links],
                          ["Laborjournal CE-3/5"])
-        self.assertEqual(hrefs(second).count("/lab/journal/CE-3/"), 1)
+        self.assertEqual(hrefs(second).count("/journal/CE-3/"), 1)
 
     def test_the_entry_in_english(self) -> None:
         """Requirement: Task page (`Lab notebook <entry>`)."""
@@ -191,7 +191,7 @@ class SetByPostTests(StepJournalCase):
 
     def test_an_unknown_step_answers_404(self) -> None:
         self.assertEqual(self.post(self.first, "CE-3/5").status_code, 302)
-        done = self.client.post("/lab/tasks/steps/999999/journal/",
+        done = self.client.post("/tasks/steps/999999/journal/",
                                 {"journal_entry": "CE-3/5"})
         self.assertEqual(done.status_code, 404)
 
@@ -245,7 +245,7 @@ class RefusedValueTests(StepJournalCase):
 
 class StepFormOnThePageTests(StepJournalCase):
     """Requirement: Task page (a form per step, for a signed-in user,
-    posting `journal_entry` to `/lab/tasks/steps/<id>/journal/`)."""
+    posting `journal_entry` to `/tasks/steps/<id>/journal/`)."""
 
     def form_of(self, item: Any) -> Any:
         control = item.find(("input", "select", "textarea"),
@@ -320,7 +320,7 @@ class StepFormOnThePageTests(StepJournalCase):
         self.assertEqual([a.text() for a in links],
                          ["Laborjournal AE-2/3"])
         self.assertEqual([a.get("href") for a in links],
-                         ["/lab/journal/AE-2/"])
+                         ["/journal/AE-2/"])
 
 
 class StepSequenceTests(StepJournalCase):
@@ -460,7 +460,7 @@ class DemoStepTests(SeededCase):
         links = [a for a in item.find_all("a")
                  if a.text() == "Laborjournal CE-3/5"]
         self.assertEqual([a.get("href") for a in links],
-                         ["/lab/journal/CE-3/"])
+                         ["/journal/CE-3/"])
         self.assertEqual(entries_named("CE-3/5"), 1)
         newest = TaskStep.objects.get(pk=step.pk).history.order_by(
             "-history_id").first()

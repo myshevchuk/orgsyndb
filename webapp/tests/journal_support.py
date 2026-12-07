@@ -12,9 +12,9 @@ from django.test import TestCase
 
 from . import make_user, parse
 
-JOURNAL = "/lab/journal/"
+JOURNAL = "/journal/"
 NEW_NOTEBOOK = JOURNAL + "new/"
-ADMIN = "/lab/admin/journal/"
+ADMIN = "/admin/journal/"
 NOTEBOOKS = ADMIN + "notebook/"
 ENTRIES = ADMIN + "entry/"
 
@@ -27,7 +27,7 @@ def notebook_url(code: str, action: str = "") -> str:
 
 def step_journal_url(step: Any) -> str:
     """The path that sets the journal entry of the task step ``step``."""
-    return f"/lab/tasks/steps/{step.pk}/journal/"
+    return f"/tasks/steps/{step.pk}/journal/"
 
 
 def make_notebook(code: str = "AE-1", user: Any = None, note: str = "",

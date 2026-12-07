@@ -43,8 +43,8 @@ class ReadPathQueryCountTests(InventoryCase):
         first = self._add_article(ARTICLES[0], date(2026, 2, 10))
         paths = [
             LIST,
-            "/lab/planning/",
-            "/lab/",
+            "/planning/",
+            "/",
             item_url(first),
         ]
         one_article = {path: self._query_count(path) for path in paths}
@@ -122,9 +122,9 @@ class ReadPathQueryCountTests(InventoryCase):
             TaskStep.objects.create(task=task, position=2)
 
         add_task(ARTICLES[0])
-        one = self._query_count("/lab/admin/tasks/task/")
+        one = self._query_count("/admin/tasks/task/")
 
         for number in ARTICLES[1:]:
             add_task(number)
-        four = self._query_count("/lab/admin/tasks/task/")
+        four = self._query_count("/admin/tasks/task/")
         self.assertEqual(four, one)
