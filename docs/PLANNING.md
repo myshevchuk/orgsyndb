@@ -307,7 +307,7 @@ reversed historical notes do not count.
 
 Staff with access to the administration change one shared **Planning
 parameters (Planungsparameter)** record at
-`/lab/admin/planning/parameters/`. Its change history records changes to
+`/admin/planning/parameters/`. Its change history records changes to
 the assumptions. The planning page shows the values in use. Without a
 saved record, the defaults apply.
 

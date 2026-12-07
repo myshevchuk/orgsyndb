@@ -332,7 +332,7 @@ und stornierte nachgetragene Lieferscheine zählen nicht.
 ## Wer die Annahmen ändert
 
 Personal mit Zugang zur Verwaltung ändert einen gemeinsamen Datensatz
-**Planungsparameter** unter `/lab/admin/planning/parameters/`. Seine
+**Planungsparameter** unter `/admin/planning/parameters/`. Seine
 Änderungshistorie hält Änderungen der Annahmen fest. Die Planungsseite
 zeigt die verwendeten Werte. Ohne gespeicherten Datensatz gelten die
 Vorgabewerte.
