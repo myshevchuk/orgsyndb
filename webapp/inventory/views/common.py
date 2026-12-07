@@ -14,15 +14,15 @@ from inventory.models import (Article, Batch, DeliveryNote, Item, Source,
 from orgsyndb_web.lists import Section, section
 from vocabulary.models import KEY_PATTERN, descendant_ids, tree_order
 
-LIST = "/lab/inventory/end-products/"
-INTERMEDIATES = "/lab/inventory/intermediates/"
-CHEMICALS = "/lab/inventory/chemicals/"
-BATCHES = "/lab/inventory/batches/"
-VESSELS = "/lab/inventory/vessels/"
-DELIVERIES = "/lab/inventory/deliveries/"
+LIST = "/inventory/end-products/"
+INTERMEDIATES = "/inventory/intermediates/"
+CHEMICALS = "/inventory/chemicals/"
+BATCHES = "/inventory/batches/"
+VESSELS = "/inventory/vessels/"
+DELIVERIES = "/inventory/deliveries/"
 OPEN_DELIVERIES = f"{DELIVERIES}open/"
-BULK = "/lab/inventory/end-products/bulk/"
-ARTICLES = "/lab/inventory/end-products/articles/"
+BULK = "/inventory/end-products/bulk/"
+ARTICLES = "/inventory/end-products/articles/"
 
 VIEW_COOKIE = "item-list-view"
 BULK_COOKIE = "bulk-list-view"
@@ -127,13 +127,13 @@ def substance_vessels(substance_id: int | None = None) -> list[Vessel]:
 
 def item_url(item: Item, action: str = "") -> str:
     """Return the path of ITEM's page, or of its form ACTION."""
-    return f"/lab/inventory/items/{item.pk}/" + (f"{action}/" if action
+    return f"/inventory/items/{item.pk}/" + (f"{action}/" if action
                                                  else "")
 
 
 def article_url(article: Article) -> str:
     """Return the path of ARTICLE's page."""
-    return f"/lab/inventory/articles/{article.substance.key}/"
+    return f"/inventory/articles/{article.substance.key}/"
 
 
 def consumption_url(item: Item, year: int, quarter: int) -> str:
@@ -145,19 +145,19 @@ def consumption_url(item: Item, year: int, quarter: int) -> str:
 
 def batch_url(batch: Batch, action: str = "") -> str:
     """Return the path of BATCH's page, or of its form ACTION."""
-    return f"/lab/inventory/batches/{batch.pk}/" + (
+    return f"/inventory/batches/{batch.pk}/" + (
         f"{action}/" if action else "")
 
 
 def vessel_url(vessel: Vessel, action: str = "") -> str:
     """Return the path of VESSEL's page, or of its form ACTION."""
-    return f"/lab/inventory/vessels/{vessel.pk}/" + (
+    return f"/inventory/vessels/{vessel.pk}/" + (
         f"{action}/" if action else "")
 
 
 def note_url(note: DeliveryNote, action: str = "") -> str:
     """Return the path of NOTE's page, or of its form ACTION."""
-    return f"/lab/inventory/deliveries/{note.pk}/" + (
+    return f"/inventory/deliveries/{note.pk}/" + (
         f"{action}/" if action else "")
 
 

@@ -4,8 +4,8 @@
 {% block main %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="bulk-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/vessels/new/?scope=bulk" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
-{% translate "Search" as search_label %}{% translate "Name, article no., batch" as search_placeholder %}{% translate "Location" as location_label %}{% translate "Source" as source_label %}{% translate "Flasks only" as flask_label %}<c-filter-bar id="filters" action="/lab/inventory/end-products/bulk/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/end-products/bulk/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#bulk-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-location:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/vessels/new/?scope=bulk" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
+{% translate "Search" as search_label %}{% translate "Name, article no., batch" as search_placeholder %}{% translate "Location" as location_label %}{% translate "Source" as source_label %}{% translate "Flasks only" as flask_label %}<c-filter-bar id="filters" action="/inventory/end-products/bulk/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/end-products/bulk/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#bulk-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-location:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-location" name="location" :label="location_label" data-refresh>
 <option value=""{% if not location %} selected{% endif %}>{% translate "All" %}</option>
@@ -36,10 +36,10 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with vessel=row.vessel batch=row.vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="/lab/inventory/end-products/bulk/{{ vessel.pk }}/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with vessel=row.vessel batch=row.vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="/inventory/end-products/bulk/{{ vessel.pk }}/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{% if batch.substance.article.article_number %}{{ batch.substance.article.article_number }} {% endif %}{{ batch.substance.shown_name }}"><span class="article-number">{{ batch.substance.article.article_number|default_if_none:_("no number") }}</span> {% article batch.substance %}</td>
-<td><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
-<td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
+<td><a href="/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
+<td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td>{% include "inventory/batch_source.html" %}</td>
 <td class="number col-strong">{{ vessel.amount|in_vessel_unit:vessel }}</td>
 <td>{% if vessel.flask %}<span class="badge badge--flask">{% translate "Flask" %}</span>{% elif vessel.location %}{{ vessel.location.path }}{% endif %}</td>
@@ -50,7 +50,7 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if chosen %}{% with vessel=chosen.vessel batch=chosen.vessel.batch %}{% translate "Open vessel page" as open_page %}{% translate "Newest movements" as movements_title %}{% translate "Vessel details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ vessel.pk }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="vessel" href="/lab/inventory/vessels/{{ vessel.pk }}/" :page_label="open_page">
+<c-pane-head :title="vessel" href="/inventory/vessels/{{ vessel.pk }}/" :page_label="open_page">
 <c-slot name="meta">{{ batch.substance.article.article_number|default_if_none:_("no number") }} · {{ batch.substance.shown_name }}</c-slot>
 </c-pane-head>
 <c-widget-grid columns="2">
@@ -74,7 +74,7 @@
 </c-widget>
 <c-widget :title="details_title" heading="h3" flush>
 <table class="aux-table kv-table"><tbody>
-<tr><th scope="row">{% translate "Batch" %}</th><td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td></tr>
+<tr><th scope="row">{% translate "Batch" %}</th><td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td></tr>
 <tr><th scope="row">{% translate "Source" %}</th><td>{% include "inventory/batch_source.html" %}</td></tr>
 <tr><th scope="row">{% translate "Amount" %}</th><td>{{ vessel.amount|in_vessel_unit:vessel }}</td></tr>
 <tr><th scope="row">{% translate "Location" %}</th><td>{% if vessel.flask %}{% translate "Flask" %}{% elif vessel.location %}{{ vessel.location.path }}{% else %}–{% endif %}</td></tr>
@@ -88,5 +88,5 @@
 </aside>
 {% endif %}{% endpartialdef %}</c-slot>
 </c-split>
-{% partialdef fills %}{% for fill in row.fills %}{% if not forloop.first %} {% translate "or" %} {% endif %}{% if fill.count is None %}<span class="badge badge--warning">{% translate "Molar mass missing" %}</span> {{ fill.item.container }}{% elif user.is_authenticated %}<a href="/lab/inventory/items/{{ fill.item.pk }}/fill/?vessel={{ row.vessel.pk }}" data-dialog>{{ fill.count }} × {{ fill.item.container }}</a>{% else %}{{ fill.count }} × {{ fill.item.container }}{% endif %}{% endfor %}{% endpartialdef %}
+{% partialdef fills %}{% for fill in row.fills %}{% if not forloop.first %} {% translate "or" %} {% endif %}{% if fill.count is None %}<span class="badge badge--warning">{% translate "Molar mass missing" %}</span> {{ fill.item.container }}{% elif user.is_authenticated %}<a href="/inventory/items/{{ fill.item.pk }}/fill/?vessel={{ row.vessel.pk }}" data-dialog>{{ fill.count }} × {{ fill.item.container }}</a>{% else %}{{ fill.count }} × {{ fill.item.container }}{% endif %}{% endfor %}{% endpartialdef %}
 {% endblock %}

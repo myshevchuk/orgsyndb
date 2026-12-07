@@ -1454,7 +1454,7 @@
       const params = new URLSearchParams({
         substance, next: this.element.getAttribute("action"),
       });
-      const path = this.batchUrlValue || "/lab/inventory/batches/new/";
+      const path = this.batchUrlValue || "/inventory/batches/new/";
       link.href = `${path}?${params}`;
     }
 
@@ -2694,7 +2694,7 @@
         }
         if (kind === "session") {
           this._loading = this._opener = null;
-          location.assign("/lab/accounts/login/?next="
+          location.assign("/accounts/login/?next="
             + encodeURIComponent(location.pathname + location.search));
           return;
         }

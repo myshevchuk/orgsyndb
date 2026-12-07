@@ -4,7 +4,7 @@
 {% block main %}
 {% translate "Planning" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="planning-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} article{% plural %}{{ count }} articles{% endblocktranslate %}</span></c-slot>
-{% translate "Show" as show_label %}{% translate "All articles" as all_label %}<c-filter-bar id="filters" action="/lab/planning/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/planning/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#planning-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
+{% translate "Show" as show_label %}{% translate "All articles" as all_label %}<c-filter-bar id="filters" action="/planning/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/planning/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#planning-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
 <c-filter-select name="show" :label="show_label">
 {% for value, label in show_choices %}<option value="{{ value }}"{% if value == show %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
@@ -28,20 +28,20 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with found=row.forecast %}<tr data-item="{{ found.article_number }}" hx-get="/lab/planning/{{ found.article_number|urlencode:"" }}/detail/{{ row_query }}" hx-trigger="item-select"{% if found.article_number == selected %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with found=row.forecast %}<tr data-item="{{ found.article_number }}" hx-get="/planning/{{ found.article_number|urlencode:"" }}/detail/{{ row_query }}" hx-trigger="item-select"{% if found.article_number == selected %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{{ found.article_number }} {{ found.substance.shown_name }}"><span class="article-number">{{ found.article_number }}</span> {% article found.substance %}</td>
 <td class="num">{{ found.runway|days }}{{ found.rough|rough }}</td>
 <td class="num">{{ found.synthesis_days|days }}</td>
 <td class="col-strong {% if found.latest_start %}nowrap{% else %}muted{% endif %}">{{ found.latest_start|default_if_none:"–" }}</td>
 <td><span class="badge priority priority--{{ found.priority }}">{{ found.priority_label }}</span></td>
 <td{% if not row.tasks %} class="muted"{% endif %}>{% if row.tasks %}<ul class="planning-lines">
-{% for line in row.tasks %}<li><a href="/lab/tasks/{{ line.task.number }}/">{{ line.task.number }}</a> {% include "tasks/state.html" with task=line.task %}{% if line.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</li>
+{% for line in row.tasks %}<li><a href="/tasks/{{ line.task.number }}/">{{ line.task.number }}</a> {% include "tasks/state.html" with task=line.task %}{% if line.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</li>
 {% endfor %}</ul>{% else %}–{% endif %}</td>
 <td{% if not row.fill and not row.check_bulk and not row.plan_synthesis %} class="muted"{% endif %}>{% if row.fill or row.check_bulk or row.plan_synthesis %}<ul class="planning-lines">
-{% for item in row.fill %}<li><a href="/lab/inventory/items/{{ item.pk }}/fill/" data-dialog>{% blocktranslate with container=item.container %}Fill {{ container }}{% endblocktranslate %}</a></li>
-{% endfor %}{% if row.check_bulk %}<li><a href="/lab/inventory/vessels/">{% translate "Check bulk" %}</a></li>
+{% for item in row.fill %}<li><a href="/inventory/items/{{ item.pk }}/fill/" data-dialog>{% blocktranslate with container=item.container %}Fill {{ container }}{% endblocktranslate %}</a></li>
+{% endfor %}{% if row.check_bulk %}<li><a href="/inventory/vessels/">{% translate "Check bulk" %}</a></li>
 {% endif %}{% if row.plan_synthesis %}{% for start in row.starts %}<li>{% if user.is_authenticated %}<a href="{{ start.link }}" data-dialog>{{ start.label }}</a>{% else %}{{ start.label }}{% endif %}</li>
-{% empty %}<li>{% if user.is_authenticated %}<a href="/lab/tasks/new/?substance={{ found.substance.key|urlencode }}" data-dialog>{% translate "Plan synthesis" %}</a>{% else %}{% translate "Plan synthesis" %}{% endif %}</li>
+{% empty %}<li>{% if user.is_authenticated %}<a href="/tasks/new/?substance={{ found.substance.key|urlencode }}" data-dialog>{% translate "Plan synthesis" %}</a>{% else %}{% translate "Plan synthesis" %}{% endif %}</li>
 {% endfor %}{% endif %}</ul>{% else %}–{% endif %}</td>
 </tr>
 {% endwith %}{% empty %}<tr><td colspan="7" class="lab-empty">{% if show and has_unfiltered %}{% translate "No row matches the filter." %}{% elif all %}{% translate "No article has a forecast." %}{% else %}{% translate "No article needs a synthesis or another action." %}{% endif %}</td></tr>
@@ -49,7 +49,7 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_row %}{% with row=detail_row found=detail_row.forecast %}{% translate "Open article page" as open_page %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ found.article_number }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="found.substance.shown_name" href="/lab/inventory/articles/{{ found.substance.key }}/" :page_label="open_page">
+<c-pane-head :title="found.substance.shown_name" href="/inventory/articles/{{ found.substance.key }}/" :page_label="open_page">
 <c-slot name="title_extra"> <span class="kv-sub compound-key">{{ found.article_number }}</span></c-slot>
 </c-pane-head>
 <c-widget-grid columns="2">
@@ -61,7 +61,7 @@
 </thead>
 <tbody>
 {% for entry in found.items %}<tr>
-<td class="nowrap" data-sort="{{ entry.item|container_sort }}"><a href="/lab/inventory/items/{{ entry.item.pk }}/">{{ entry.item.container }}</a></td>
+<td class="nowrap" data-sort="{{ entry.item|container_sort }}"><a href="/inventory/items/{{ entry.item.pk }}/">{{ entry.item.container }}</a></td>
 <td data-sort="{{ entry.item.quantity }}"><span class="stock level-{{ entry.figures.level }}">{{ entry.item.quantity }} <span class="level-label">{{ entry.figures.level|level_label }}</span></span></td>
 <td class="num{% if entry.runway_on_hand is None %} muted{% endif %}"{% if entry.runway_on_hand is not None %} data-sort="{{ entry.runway_on_hand|whole_days }}"{% endif %}>{% if entry.runway_on_hand is not None %}{{ entry.runway_on_hand|days }}{% else %}–{% endif %}</td>
 <td class="num{% if entry.per_year is None %} muted{% endif %}">{% if entry.per_year is not None %}{{ entry.per_year|decimal }}{% else %}–{% endif %}</td>
@@ -80,7 +80,7 @@
 <tr><th scope="row">{% translate "Synthesis time" %}</th><td><strong>{{ found.synthesis_days|days }}</strong> <span class="kv-sub">{% include "planning/basis.html" %}</span></td></tr>
 <tr><th scope="row">{% translate "Latest start" %}</th><td{% if not found.latest_start %} class="muted"{% endif %}>{% if found.latest_start %}<strong>{{ found.latest_start }}</strong>{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Tasks" %}</th><td{% if not row.tasks %} class="muted"{% endif %}>{% if row.tasks %}<ul class="planning-lines">
-{% for line in row.tasks %}<li><a href="/lab/tasks/{{ line.task.number }}/">{{ line.task.number }}</a> {% include "tasks/state.html" with task=line.task %}{% if line.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %} <span class="kv-sub">{% blocktranslate with end=line.end|date:"SHORT_DATE_FORMAT" %}expected end {{ end }}{% endblocktranslate %}</span></li>
+{% for line in row.tasks %}<li><a href="/tasks/{{ line.task.number }}/">{{ line.task.number }}</a> {% include "tasks/state.html" with task=line.task %}{% if line.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %} <span class="kv-sub">{% blocktranslate with end=line.end|date:"SHORT_DATE_FORMAT" %}expected end {{ end }}{% endblocktranslate %}</span></li>
 {% endfor %}</ul>{% else %}–{% endif %}</td></tr>
 </tbody></table>
 </c-widget>

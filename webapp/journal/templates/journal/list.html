@@ -5,7 +5,7 @@
 <div class="lab-heading">
 <h1>{% translate "Lab notebooks" %}</h1>
 <span class="lab-count">{{ notebooks|length }}</span>
-{% if user.is_authenticated %}<p class="actions"><a href="/lab/journal/new/" data-dialog>{% translate "New lab notebook" %}</a></p>
+{% if user.is_authenticated %}<p class="actions"><a href="/journal/new/" data-dialog>{% translate "New lab notebook" %}</a></p>
 {% endif %}</div>
 <div class="table-scroll">
 <table class="aux-table registry-table">
@@ -14,7 +14,7 @@
 </thead>
 <tbody>
 {% for notebook in notebooks %}<tr>
-<td><a href="/lab/journal/{{ notebook.code }}/">{{ notebook.code }}</a></td>
+<td><a href="/journal/{{ notebook.code }}/">{{ notebook.code }}</a></td>
 <td>{% person notebook.user %} {{ notebook.user.display_name }}</td>
 <td class="number">{{ notebook.entry_count }}</td>
 <td>{{ notebook.note }}</td>

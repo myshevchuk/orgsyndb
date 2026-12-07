@@ -3,12 +3,12 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="note-refresh" class="record-refresh" data-refresh>
-{% translate "End products" as back %}<c-record-band back_url="/lab/inventory/deliveries/" :back_text="back" :back_key="note.pk">
+{% translate "End products" as back %}<c-record-band back_url="/inventory/deliveries/" :back_text="back" :back_key="note.pk">
 <c-slot name="title_slot">{% translate "Delivery note" %} {{ note }}</c-slot>
 <c-slot name="badges">{% include "inventory/note_marks.html" %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a class="lab-button" href="/lab/inventory/deliveries/{{ note.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
-{% if note.historical and not note.reversed %}<a class="lab-button lab-button--danger" href="/lab/inventory/deliveries/{{ note.pk }}/reverse/" data-dialog>{% translate "Reverse" %}</a>
+<a class="lab-button" href="/inventory/deliveries/{{ note.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% if note.historical and not note.reversed %}<a class="lab-button lab-button--danger" href="/inventory/deliveries/{{ note.pk }}/reverse/" data-dialog>{% translate "Reverse" %}</a>
 {% endif %}</div>
 {% endif %}</c-record-band>
 <div class="record-body">
@@ -22,10 +22,10 @@
 </thead>
 <tbody>
 {% for line, deliveries, line_state in lines %}<tr>
-<td class="nowrap"><a href="/lab/inventory/items/{{ line.item.pk }}/">{{ line.item.article_number }}</a></td>
+<td class="nowrap"><a href="/inventory/items/{{ line.item.pk }}/">{{ line.item.article_number }}</a></td>
 <td>{{ line.item.name }}</td>
 <td class="number">{{ line.item.container }}</td>
-<td class="{% if line.batch %}nowrap{% else %}muted{% endif %}">{% if line.batch %}<a href="/lab/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% else %}–{% endif %}</td>
+<td class="{% if line.batch %}nowrap{% else %}muted{% endif %}">{% if line.batch %}<a href="/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% else %}–{% endif %}</td>
 <td class="nowrap">{% if line.item.place %}{{ line.item.place.path }}{% endif %}</td>
 <td class="number">{{ line.count }}{% include "inventory/note_marks.html#reversal" with state=line_state %}</td>
 {% if not note.historical %}<td class="nowrap">{% include "inventory/note_marks.html#deliveries" %}</td>{% endif %}

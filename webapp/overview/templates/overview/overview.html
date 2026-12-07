@@ -8,7 +8,7 @@
 <div class="overview-col">
 {% include "overview/_stock.html" %}
 {% translate "Next syntheses" as next_title %}<c-widget :title="next_title" flush>
-<c-slot name="note_slot"><a href="/lab/planning/">{% translate "To planning" %}</a></c-slot>
+<c-slot name="note_slot"><a href="/planning/">{% translate "To planning" %}</a></c-slot>
 {% if next %}<div class="table-scroll">
 <table id="overview-next" class="aux-table" data-sortable data-controller="sortable-table">
 <thead>
@@ -16,11 +16,11 @@
 </thead>
 <tbody>
 {% for entry in next %}<tr>
-<td class="nowrap"><a href="/lab/inventory/articles/{{ entry.forecast.substance.key }}/">{{ entry.forecast.article_number }}</a></td>
+<td class="nowrap"><a href="/inventory/articles/{{ entry.forecast.substance.key }}/">{{ entry.forecast.article_number }}</a></td>
 <td>{% substance entry.forecast.substance %}</td>
 <td data-sort="{{ entry.forecast.priority|priority_rank }}">{{ entry.forecast.priority_label }}</td>
 <td class="nowrap"{% if entry.forecast.latest_start %} data-sort="{{ entry.forecast.latest_start|date:'Y-m-d' }}"{% endif %}>{{ entry.forecast.latest_start|default_if_none:"–" }}</td>
-<td class="nowrap">{% if entry.task %}<a href="/lab/tasks/{{ entry.task.task.number }}/">{{ entry.task.task.number }}</a> {{ entry.state }}{% if entry.task.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+<td class="nowrap">{% if entry.task %}<a href="/tasks/{{ entry.task.task.number }}/">{{ entry.task.task.number }}</a> {{ entry.state }}{% if entry.task.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
@@ -56,7 +56,7 @@
 </thead>
 <tbody>
 {% for entry in requested %}<tr>
-<td class="nowrap"><a href="/lab/inventory/articles/{{ entry.item.substance.key }}/">{{ entry.article_number }}</a></td>
+<td class="nowrap"><a href="/inventory/articles/{{ entry.item.substance.key }}/">{{ entry.article_number }}</a></td>
 <td>{% substance entry.item.substance %}</td>
 <td class="num"><span class="rank-cell"><span class="rank-bar" aria-hidden="true"><span style="width: {% widthratio entry.count top 100 %}%"></span></span><strong>{{ entry.count }}</strong></span></td>
 </tr>
@@ -82,7 +82,7 @@
 {% else %}<p class="lab-empty">{% translate "No deliveries." %}</p>
 {% endif %}</c-widget>
 {% translate "Latest delivery notes" as latest_title %}<c-widget :title="latest_title" count="{% if latest %}{{ latest|length }}{% endif %}" flush>
-<c-slot name="note_slot"><a href="/lab/inventory/deliveries/">{% translate "All →" %}</a></c-slot>
+<c-slot name="note_slot"><a href="/inventory/deliveries/">{% translate "All →" %}</a></c-slot>
 {% if latest %}<div class="table-scroll">
 <table id="overview-latest" class="aux-table" data-sortable data-controller="sortable-table">
 <thead>
@@ -90,7 +90,7 @@
 </thead>
 <tbody>
 {% for entry in latest %}<tr>
-<td class="nowrap"><a href="/lab/inventory/deliveries/{{ entry.note.pk }}/">{{ entry.note }}</a></td>
+<td class="nowrap"><a href="/inventory/deliveries/{{ entry.note.pk }}/">{{ entry.note }}</a></td>
 <td class="nowrap" data-sort="{{ entry.note.date|date:'Y-m-d' }}">{{ entry.note.date }}</td>
 <td{% if not entry.note.recipient %} class="muted"{% endif %}>{% if entry.note.recipient %}{{ entry.note.recipient.shown_label }}{% else %}–{% endif %}</td>
 <td class="num">{{ entry.count }}</td>

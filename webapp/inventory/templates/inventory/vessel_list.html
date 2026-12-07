@@ -4,8 +4,8 @@
 {% block main %}
 {% translate "Vessels" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="vessel-count" class="lab-count" data-refresh>{% blocktranslate count count=vessels|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
-{% translate "Kind" as kind_label %}{% translate "Flasks only" as flask_label %}{% translate "Used-up vessels too" as empty_label %}<c-filter-bar id="filters" action="/lab/inventory/vessels/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/vessels/" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#vessel-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
+{% translate "Kind" as kind_label %}{% translate "Flasks only" as flask_label %}{% translate "Used-up vessels too" as empty_label %}<c-filter-bar id="filters" action="/inventory/vessels/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/vessels/" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#vessel-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-select name="kind" :label="kind_label">
 <option value=""{% if not kind %} selected{% endif %}>{% translate "All kinds" %}</option>
 {% for value, label in kinds %}<option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ label }}</option>
@@ -32,12 +32,12 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for vessel in vessels %}{% with batch=vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="/lab/inventory/vessels/{{ vessel.pk }}/detail/" hx-trigger="item-select"{% if vessel == detail_vessel %} aria-current="true"{% endif %}>
-<td><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
+{% for vessel in vessels %}{% with batch=vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="/inventory/vessels/{{ vessel.pk }}/detail/" hx-trigger="item-select"{% if vessel == detail_vessel %} aria-current="true"{% endif %}>
+<td><a href="/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td class="col-strong">{% substance batch.substance %}</td>
 <td>{{ vessel.kind_label }}{% if vessel.flask %} <span class="badge badge--flask">{% translate "Flask" %}</span>{% endif %}</td>
-<td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
-<td>{% if batch.source == "made" and batch.task_step %}<a href="/lab/tasks/{{ batch.task_step.task.number }}/">{{ batch.task_step.task.number }}</a>{% elif batch.source == "bought" and batch.supplier %}{{ batch.supplier.shown_label }}{% endif %}</td>
+<td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
+<td>{% if batch.source == "made" and batch.task_step %}<a href="/tasks/{{ batch.task_step.task.number }}/">{{ batch.task_step.task.number }}</a>{% elif batch.source == "bought" and batch.supplier %}{{ batch.supplier.shown_label }}{% endif %}</td>
 <td class="number col-strong">{{ vessel.amount|in_vessel_unit:vessel }}{% if not vessel.amount %} <span class="lab-mark">{% translate "used up" %}</span>{% endif %}</td>
 <td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td>{{ batch.date|default_if_none:"" }}</td>

@@ -22,7 +22,7 @@ def article(found: Any) -> SafeString:
     """Return the article of the substance FOUND as HTML: the
     substance's name in the active language, linking to the article's
     page."""
-    return format_html('<a href="/lab/inventory/articles/{}/">{}</a>',
+    return format_html('<a href="/inventory/articles/{}/">{}</a>',
                        found.key, found.shown_name)
 
 

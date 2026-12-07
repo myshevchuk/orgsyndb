@@ -6,7 +6,7 @@
 </thead>
 <tbody>
 {% for size in sizes %}{% with item=size.item figures=size.consumption %}<tr>
-<td class="nowrap" data-sort="{{ item|container_sort }}"><a href="/lab/inventory/items/{{ item.pk }}/">{{ item.container }}</a>{% if item.status != "active" %} <span class="badge badge--reversed">{{ item.get_status_display }}</span>{% endif %}</td>
+<td class="nowrap" data-sort="{{ item|container_sort }}"><a href="/inventory/items/{{ item.pk }}/">{{ item.container }}</a>{% if item.status != "active" %} <span class="badge badge--reversed">{{ item.get_status_display }}</span>{% endif %}</td>
 <td data-sort="{{ item.quantity }}"><span class="stock level-{{ figures.level }}">{{ item.quantity }} <span class="level-label">{{ figures.level|level_label }}</span></span></td>
 <td class="num{% if figures.mean_year is None %} muted{% endif %}">{% if figures.mean_year is not None %}{{ figures.mean_year|floatformat:1 }}{% else %}–{% endif %}</td>
 <td class="num">{{ figures.this_year }}</td>
@@ -23,7 +23,7 @@
 <thead><tr><th scope="col">{% translate "Task" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
 {% for row in tasks %}<tr>
-<td class="nowrap"><a href="/lab/tasks/{{ row.task.number }}/">{{ row.task.number }}</a></td>
+<td class="nowrap"><a href="/tasks/{{ row.task.number }}/">{{ row.task.number }}</a></td>
 <td>{% include "tasks/state.html" with task=row.task %}{% if row.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
@@ -40,7 +40,7 @@
 {% partialdef forecast %}{% include "planning/article_forecast.html" %}{% endpartialdef %}
 {% partialdef bulk %}{% translate "Bulk" as bulk_title %}<c-widget :title="bulk_title" :heading="widget_heading" count="{% if vessels %}{{ vessels|length }}{% endif %}" flush>
 {% if vessels %}<ul class="pane-list">
-{% for vessel in vessels %}<li><strong>{% if vessel.location %}{{ vessel.location.path }}{% elif vessel.flask %}{% translate "Flask" %}{% else %}{% translate "not recorded" %}{% endif %}</strong> <a href="/lab/inventory/vessels/{{ vessel.pk }}/">{{ vessel }}</a> · {{ vessel.amount|in_vessel_unit:vessel }}</li>
+{% for vessel in vessels %}<li><strong>{% if vessel.location %}{{ vessel.location.path }}{% elif vessel.flask %}{% translate "Flask" %}{% else %}{% translate "not recorded" %}{% endif %}</strong> <a href="/inventory/vessels/{{ vessel.pk }}/">{{ vessel }}</a> · {{ vessel.amount|in_vessel_unit:vessel }}</li>
 {% endfor %}</ul>
 {% else %}<p class="lab-empty">{% translate "None" %}</p>
 {% endif %}</c-widget>{% endpartialdef %}

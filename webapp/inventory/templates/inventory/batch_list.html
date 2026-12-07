@@ -4,8 +4,8 @@
 {% block main %}
 {% translate "Batches" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="batch-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} batch{% plural %}{{ count }} batches{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/lab/inventory/batches/new/" data-dialog>{% translate "New batch" %}</a></c-slot>{% endif %}
-{% translate "Search" as search_label %}{% translate "Batch, substance or supplier" as search_placeholder %}<c-filter-bar id="filters" action="/lab/inventory/batches/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/batches/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#batch-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/batches/new/" data-dialog>{% translate "New batch" %}</a></c-slot>{% endif %}
+{% translate "Search" as search_label %}{% translate "Batch, substance or supplier" as search_placeholder %}<c-filter-bar id="filters" action="/inventory/batches/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/batches/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#batch-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" autocomplete="off" />
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
@@ -27,12 +27,12 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for batch, stock in rows %}<tr data-item="{{ batch.pk }}" hx-get="/lab/inventory/batches/{{ batch.pk }}/detail/" hx-trigger="item-select"{% if batch == detail_batch %} aria-current="true"{% endif %}>
-<td><a href="/lab/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
+{% for batch, stock in rows %}<tr data-item="{{ batch.pk }}" hx-get="/inventory/batches/{{ batch.pk }}/detail/" hx-trigger="item-select"{% if batch == detail_batch %} aria-current="true"{% endif %}>
+<td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td class="col-strong col-name" title="{{ batch.substance.shown_name }}">{% substance batch.substance %}</td>
 <td>{{ batch.article_number|default_if_none:"" }}</td>
 <td>{% include "inventory/batch_source.html" %}</td>
-<td>{% if batch.journal_entry %}<a href="/lab/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% endif %}</td>
+<td>{% if batch.journal_entry %}<a href="/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% endif %}</td>
 <td>{{ batch.date|default_if_none:"" }}</td>
 <td class="number">{{ batch|in_yield_unit }}</td>
 <td class="number col-strong">{% for amount, unit in stock %}{{ amount|decimal }} {{ unit }}{% if not forloop.last %} · {% endif %}{% empty %}–{% endfor %}</td>
@@ -41,10 +41,10 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_batch %}{% with batch=detail_batch %}{% translate "Open batch page" as open_page %}{% translate "Open vessels" as vessels_title %}{% translate "Batch details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ batch.pk }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="batch" href="/lab/inventory/batches/{{ batch.pk }}/" :page_label="open_page">
+<c-pane-head :title="batch" href="/inventory/batches/{{ batch.pk }}/" :page_label="open_page">
 <c-slot name="meta">{% substance batch.substance %}{% if batch.article_number %} · {{ batch.article_number }}{% endif %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="primary"><a class="pane-head__btn" href="/lab/inventory/batches/{{ batch.pk }}/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>
-<c-slot name="menu"><a href="/lab/inventory/batches/{{ batch.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="primary"><a class="pane-head__btn" href="/inventory/batches/{{ batch.pk }}/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>
+<c-slot name="menu"><a href="/inventory/batches/{{ batch.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <c-widget :title="vessels_title" heading="h3" flush>
@@ -57,7 +57,7 @@
 </tr></thead>
 <tbody>
 {% for vessel in detail_vessels %}<tr>
-<td><a href="/lab/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
+<td><a href="/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td data-sort="{{ vessel.kind_label }}">{{ vessel.kind_label }}{% if vessel.flask %} <span class="badge badge--flask">{% translate "Flask" %}</span>{% endif %}</td>
 <td>{% if vessel.location %}{{ vessel.location.path }}{% else %}–{% endif %}</td>
 <td class="number" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>
@@ -69,7 +69,7 @@
 <c-widget :title="details_title" heading="h3" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Source" %}</th><td>{% include "inventory/batch_source.html" %}</td></tr>
-{% if batch.source == "made" %}<tr><th scope="row">{% translate "Lab notebook" %}</th><td>{% if batch.journal_entry %}<a href="/lab/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% else %}–{% endif %}</td></tr>
+{% if batch.source == "made" %}<tr><th scope="row">{% translate "Lab notebook" %}</th><td>{% if batch.journal_entry %}<a href="/journal/{{ batch.journal_entry.notebook.code }}/">{{ batch.journal_entry }}</a>{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Yield" %}</th><td>{% if batch.yield_amount is not None %}{{ batch|in_yield_unit }}{% else %}–{% endif %}</td></tr>
 {% endif %}<tr><th scope="row">{% translate "Date" %}</th><td>{% if batch.date %}{{ batch.date }}{% else %}–{% endif %}</td></tr>
 </tbody></table>

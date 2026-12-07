@@ -6,7 +6,7 @@
 </thead>
 <tbody>
 {% for line in articles %}<tr>
-<td class="nowrap"><a href="/lab/planning/">{{ line.article_number }}</a></td>
+<td class="nowrap"><a href="/planning/">{{ line.article_number }}</a></td>
 {% if line.forecast %}{% with found=line.forecast %}<td class="num">{{ found.runway|days }}{{ found.rough|rough }}</td>
 <td class="num">{{ found.synthesis_days|days }}</td>
 <td class="num"><strong>{{ found.slack|days }}</strong></td>

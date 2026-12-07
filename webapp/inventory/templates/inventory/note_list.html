@@ -4,8 +4,8 @@
 {% block main %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="note-count" class="lab-count" data-refresh>{% blocktranslate count count=notes|length %}{{ count }} delivery note{% plural %}{{ count }} delivery notes{% endblocktranslate %}</span> · <a id="open-delivery-count" href="{% url 'open_list' %}" data-refresh>{% translate "Open deliveries" %} ({{ open_count }})</a></c-slot>
-<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="/lab/inventory/deliveries/new/" data-dialog>{% translate "New delivery note" %}</a>{% endif %}</c-slot>
-{% translate "Item" as item_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/lab/inventory/deliveries/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/lab/inventory/deliveries/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#note-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="/inventory/deliveries/new/" data-dialog>{% translate "New delivery note" %}</a>{% endif %}</c-slot>
+{% translate "Item" as item_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/inventory/deliveries/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/deliveries/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#note-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="item" :label="item_label">
 <option value=""{% if not chosen %} selected{% endif %}>{% translate "All" %}</option>
@@ -27,8 +27,8 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for note, state in notes %}<tr data-item="{{ note.pk }}" hx-get="/lab/inventory/deliveries/{{ note.pk }}/detail/" hx-trigger="item-select"{% if note == selected_note %} aria-current="true"{% endif %}>
-<td class="col-strong"><a href="/lab/inventory/deliveries/{{ note.pk }}/">{{ note }}</a>{% include "inventory/note_marks.html" %}</td>
+{% for note, state in notes %}<tr data-item="{{ note.pk }}" hx-get="/inventory/deliveries/{{ note.pk }}/detail/" hx-trigger="item-select"{% if note == selected_note %} aria-current="true"{% endif %}>
+<td class="col-strong"><a href="/inventory/deliveries/{{ note.pk }}/">{{ note }}</a>{% include "inventory/note_marks.html" %}</td>
 <td>{{ note.date }}</td>
 <td class="col-strong">{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td>
 <td class="number">{{ note.line_count }}</td>
@@ -37,7 +37,7 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if note %}{% translate "Open delivery note" as open_page %}{% translate "Delivery note" as note_title %}{% translate "Lines" as lines_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ note.pk }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="note" href="/lab/inventory/deliveries/{{ note.pk }}/" :page_label="open_page">
+<c-pane-head :title="note" href="/inventory/deliveries/{{ note.pk }}/" :page_label="open_page">
 <c-slot name="title_extra">{% include "inventory/note_marks.html" %}</c-slot>
 <c-slot name="meta">{{ note.date }}{% if note.recipient %} · {{ note.recipient.shown_label }}{% endif %}</c-slot>
 </c-pane-head>
@@ -64,7 +64,7 @@
 <td>{{ line.item.article_number|default_if_none:"" }}</td>
 <td>{{ line.item.name }}</td>
 <td data-sort="{{ line.item|container_sort }}">{{ line.item.container }}</td>
-<td>{% if line.batch %}<a href="/lab/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% endif %}</td>
+<td>{% if line.batch %}<a href="/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% endif %}</td>
 <td class="number" data-sort="{{ line.count }}">{{ line.count }}{% include "inventory/note_marks.html#reversal" with state=line_state %}</td>
 {% if not note.historical %}<td>{% include "inventory/note_marks.html#deliveries" %}</td>{% endif %}
 </tr>

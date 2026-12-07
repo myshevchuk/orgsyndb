@@ -1,4 +1,4 @@
-"""The inventory's URLs, below /lab/inventory/."""
+"""The inventory's URLs, below /inventory/."""
 
 from django.urls import path
 from django.views.generic import RedirectView

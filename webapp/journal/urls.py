@@ -1,4 +1,4 @@
-"""The journal's URLs, below /lab/journal/."""
+"""The journal's URLs, below /journal/."""
 
 from django.urls import path
 

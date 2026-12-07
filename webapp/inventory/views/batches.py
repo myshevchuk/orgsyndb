@@ -269,11 +269,11 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     if step is None and not is_subdialog(request):
         query = urlencode({"next": request.get_full_path()})
         subdialogs = {
-            "supplier_subdialog_url": f"/lab/registry/suppliers/new/?{query}",
+            "supplier_subdialog_url": f"/registry/suppliers/new/?{query}",
         }
         if not articles_only:
             subdialogs["substance_subdialog_url"] = (
-                f"/lab/registry/substances/new/?{query}")
+                f"/registry/substances/new/?{query}")
     suggestion = (next_batch_number(request.user)
                   if not posted and not goods_receipt
                   else None)

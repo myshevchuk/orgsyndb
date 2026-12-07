@@ -1,4 +1,4 @@
-"""The overview at /lab/."""
+"""The overview at /."""
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render

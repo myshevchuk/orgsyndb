@@ -1,4 +1,4 @@
-"""The registry's URLs, below /lab/registry/."""
+"""The registry's URLs, below /registry/."""
 
 from django.urls import path, re_path
 
