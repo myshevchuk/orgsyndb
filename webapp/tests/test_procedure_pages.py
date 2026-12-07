@@ -1,5 +1,5 @@
-"""Tests of the procedure list, procedure, draft and revision pages
-(procedures: Procedure pages)."""
+"""Tests of procedure, draft and revision pages (procedures: Procedure
+pages)."""
 
 from decimal import Decimal
 
@@ -7,16 +7,13 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.utils import timezone
 
-from registry.models import Substance
-from vocabulary.models import Project, ReactionType
+from vocabulary.models import Project
 
-from . import Element, berlin, frozen, page, table, ticking
+from . import Element, berlin, frozen, page, ticking
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
-                                 make_sequence, make_step, option_value,
-                                 seen_value)
-from .demo_support import SeededCase, demo_procedures
+                                 option_value, seen_value)
 from .journal_support import entry_of
 from .registry_support import substance_url
 from .task_support import history_text
@@ -40,98 +37,6 @@ def _action_texts(root: Element) -> list[str]:
     """Texts of links and buttons inside ``main``."""
     main = root.find("main") or root
     return [e.text() for e in main.find_all(("a", "button"))]
-
-
-class ProcedureListTests(CollectionCase):
-    """Requirement: Procedure pages (/lab/procedures/ list)."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.kl = get_user_model().objects.get(username="klehmann")
-        self.as_user = get_user_model().objects.get(username="aschmidt")
-
-        self.draft = make_procedure("OSDB-0001", title="Erste")
-        self.checked = make_procedure("OSDB-0002", title="Alt")
-        rev1 = self.checked.revisions.get()
-        rev1.checked_by = self.kl
-        rev1.checked_at = timezone.now()
-        rev1.save()
-        make_revision(self.checked, number=2, title="Neu")
-
-        self.withdrawn = make_procedure(
-            "OSDB-0003", title="Zurück", withdrawn=True)
-
-        self.seq = make_sequence(
-            "SEQ-0001", target="acetylsalicylic-acid", title="Aspirinweg")
-        e1 = make_entry(self.draft, "a >> b", 1)
-        make_step(self.seq, e1, 1)
-        self.withdrawn_seq = make_sequence(
-            "SEQ-0002", target="cinnamic-acid", title="Alter Weg",
-            withdrawn=True)
-
-    def test_list_requires_no_sign_in_and_lists_procedures_and_sequences(
-            self) -> None:
-        """Requirement: Procedure pages (/lab/procedures/ lists procedures
-        and sequences; action links only for signed-in users)."""
-        anon_resp = self.client.get("/lab/procedures/")
-        self.assertEqual(anon_resp.status_code, 200)
-        anon = page(anon_resp)
-        self.assertNotIn("/lab/procedures/new/", _hrefs(anon))
-        self.assertNotIn("/lab/sequences/new/", _hrefs(anon))
-        self.assertNotIn("Neue Vorschrift", anon.text())
-        self.assertNotIn("Neuer Syntheseweg", anon.text())
-
-        text = anon.text()
-        self.assertIn("Vorschriften", text)
-        self.assertIn("Synthesewege", text)
-        self.assertIn("OSDB-0001", text)
-        self.assertIn("Erste", text)
-        self.assertIn("OSDB-0002", text)
-        self.assertIn("Alt", text)
-        self.assertNotIn("Neu", text)
-        self.assertIn("Entwurf", text)
-        self.assertIn("Geprüft", text)
-        self.assertIn("Zurückgezogen", text)
-
-        for key in ("OSDB-0001", "OSDB-0002", "OSDB-0003"):
-            self.assertIn(f"/lab/procedures/{key}/", _hrefs(anon))
-        for key in ("SEQ-0001", "SEQ-0002"):
-            self.assertIn(f"/lab/sequences/{key}/", _hrefs(anon))
-        self.assertIn(substance_url("acetylsalicylic-acid"), _hrefs(anon))
-
-        self.client.force_login(self.kl)
-        signed = page(self.client.get("/lab/procedures/"))
-        self.assertIn("/lab/procedures/new/", _hrefs(signed))
-        self.assertIn("/lab/sequences/new/", _hrefs(signed))
-        self.assertIn("Neue Vorschrift", signed.text())
-        self.assertIn("Neuer Syntheseweg", signed.text())
-
-        with override_settings(ORGSYNDB_LANGUAGE="en"):
-            en_signed = page(self.client.get("/lab/procedures/"))
-        en_text = en_signed.text()
-        for expected in ("Procedures", "Sequences", "New procedure",
-                         "New sequence"):
-            self.assertIn(expected, en_text)
-
-
-class DemoProcedureListTests(SeededCase):
-    """Scenario: Procedure list."""
-
-    def test_procedure_list(self) -> None:
-        """Scenario: Procedure list."""
-        response = self.client.get("/lab/procedures/")
-        self.assertEqual(response.status_code, 200)
-        root = page(response)
-        hrefs = set(_hrefs(root))
-        data = demo_procedures()
-        for proc in data["procedures"]:
-            with self.subTest(procedure=proc["id"]):
-                self.assertIn(f"/lab/procedures/{proc['id']}/", hrefs)
-        for seq in data["sequences"]:
-            with self.subTest(sequence=seq["id"]):
-                self.assertIn(f"/lab/sequences/{seq['id']}/", hrefs)
-        self.assertNotIn("Neue Vorschrift", root.text())
-        self.assertNotIn("Neuer Syntheseweg", root.text())
 
 
 class ProcedurePageTests(CollectionCase):
@@ -176,6 +81,7 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("OSDB-0002 Alt", main_root.find("h1").text())
         main_text = main_root.text()
         self.assertIn("Revision 1", main_text)
+        self.assertNotIn("(Entwurf)", main_text)
         self.assertIn("geprüft von Tobias Bauer am 05.11.2026", main_text)
         draft_links = [
             a for a in main_root.find_all("a")
@@ -185,15 +91,52 @@ class ProcedurePageTests(CollectionCase):
 
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_root = page(self.client.get("/lab/procedures/OSDB-0002/"))
+            en_draft = page(
+                self.client.get("/lab/procedures/OSDB-0002/draft/"))
         en_text = en_root.text()
         self.assertIn("checked by Tobias Bauer on 2026-11-05", en_text)
+        self.assertNotIn("(draft)", en_text)
         self.assertIn("Draft (revision 2)", en_text)
+        self.assertIn("Revision 2 (draft)", en_draft.text())
 
         draft_resp = self.client.get("/lab/procedures/OSDB-0002/draft/")
         self.assertEqual(draft_resp.status_code, 200)
         draft_root = page(draft_resp)
         self.assertIn("OSDB-0002 Neu", draft_root.find("h1").text())
-        self.assertIn("Revision 2", draft_root.text())
+        self.assertIn("Revision 2 (Entwurf)", draft_root.text())
+
+    def test_draft_mark_only_when_procedure_state_is_not_draft(self) -> None:
+        """Requirement: Procedure pages (`(Entwurf)` / `(draft)` on a
+        draft revision of a procedure whose state is not `Entwurf`)."""
+        draft_only = make_procedure("OSDB-0001", title="Nur Entwurf")
+        self.assertNotIn(
+            "(Entwurf)",
+            page(self.client.get(f"/lab/procedures/{draft_only.key}/")).text())
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            self.assertNotIn(
+                "(draft)",
+                page(self.client.get(f"/lab/procedures/{draft_only.key}/"))
+                .text())
+
+        proc = make_procedure("OSDB-0003", title="Alt")
+        rev1 = proc.revisions.get()
+        rev1.checked_by = self.tb
+        rev1.checked_at = berlin(2026, 11, 5, 10)
+        rev1.save()
+        make_revision(proc, number=2, title="Neu")
+
+        self.assertNotIn(
+            "(Entwurf)",
+            page(self.client.get("/lab/procedures/OSDB-0003/revisions/1/"))
+            .text())
+        rev2_text = page(
+            self.client.get("/lab/procedures/OSDB-0003/revisions/2/")).text()
+        self.assertIn("Revision 2 (Entwurf)", rev2_text)
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_rev2 = page(
+                self.client.get("/lab/procedures/OSDB-0003/revisions/2/")
+            ).text()
+        self.assertIn("Revision 2 (draft)", en_rev2)
 
     def test_an_old_revision(self) -> None:
         """Scenario: An old revision."""

@@ -175,7 +175,8 @@ class NotebookPageTests(DemoJournalCase):
                                      "OSDB-0003")):
             with self.subTest(ident=ident):
                 self.assertEqual(row["Vorschrift"].text(), ident)
-                self.assertEqual(row["Vorschrift"].find_all("a"), [])
+                self.assertEqual(hrefs(row["Vorschrift"]),
+                                 [f"/lab/procedures/{ident}/"])
 
     def test_the_heading_the_owner_and_the_note(self) -> None:
         """Requirement: Journal pages (the code as heading, the owner
@@ -247,6 +248,8 @@ class NotebookPageTests(DemoJournalCase):
         step.save()
         row = rows_of(self.anonymous(notebook_url("AE-1")))["AE-1/1"]
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001")
+        self.assertEqual(hrefs(row["Vorschrift"]),
+                         ["/lab/procedures/OSDB-0001/"])
         self.assertEqual(hrefs(row["Aufgabenschritte"]),
                          [task_url(step.task)])
 
@@ -265,16 +268,17 @@ class NotebookPageTests(DemoJournalCase):
 
     def test_a_withdrawn_procedure_is_marked(self) -> None:
         """Requirement: Journal pages (a withdrawn procedure with the
-        mark `nicht in der Sammlung` and no link)."""
+        mark `zurückgezogen`, linking to its page)."""
         withdraw("OSDB-0002", "SEQ-0001")
         rows = rows_of(self.anonymous(notebook_url("AE-1")))
         gone = rows["AE-1/2"]["Vorschrift"]
         self.assertIn("OSDB-0002", gone.text())
-        self.assertIn(NOT_IN_COLLECTION["de"], gone.text())
-        self.assertEqual(gone.find_all("a"), [])
+        self.assertIn("zurückgezogen", gone.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], gone.text())
+        self.assertEqual(hrefs(gone), ["/lab/procedures/OSDB-0002/"])
         kept = rows["AE-1/3"]["Vorschrift"]
-        self.assertNotIn(NOT_IN_COLLECTION["de"], kept.text())
-        self.assertEqual(kept.find_all("a"), [])
+        self.assertNotIn("zurückgezogen", kept.text())
+        self.assertEqual(hrefs(kept), ["/lab/procedures/OSDB-0003/"])
 
     def test_a_withdrawn_procedure_in_english(self) -> None:
         """Requirement: Journal pages (the mark in English)."""
@@ -282,8 +286,9 @@ class NotebookPageTests(DemoJournalCase):
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             gone = rows_of(self.anonymous(notebook_url("AE-1")))[
                 "AE-1/2"]["Procedure"]
-        self.assertIn(NOT_IN_COLLECTION["en"], gone.text())
-        self.assertEqual(gone.find_all("a"), [])
+        self.assertIn("withdrawn", gone.text())
+        self.assertNotIn(NOT_IN_COLLECTION["en"], gone.text())
+        self.assertEqual(hrefs(gone), ["/lab/procedures/OSDB-0002/"])
 
     def test_an_entry_nothing_names_shows_empty_cells(self) -> None:
         """Requirement: Journal pages (an entry that no procedure or

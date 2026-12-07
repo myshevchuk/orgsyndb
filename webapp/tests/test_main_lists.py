@@ -1,4 +1,4 @@
-"""Tests of what the eleven main lists share (web-app: Main lists): the main
+"""Tests of what the thirteen main lists share (web-app: Main lists): the main
 table, sorting, the canonical address, the selection, the views, the
 details endpoints and the two table classes.
 
@@ -42,7 +42,7 @@ PAGES: dict[str, Element] = {}
 
 def per_list(test: Callable[..., None]) -> Callable[[Any], None]:
     """The test method TEST, which takes a main list, as a method that
-    runs it for each of the eleven lists, each in its own subtest."""
+    runs it for each of the lists, each in its own subtest."""
     def run(self: Any) -> None:
         for spec in MAIN_LISTS.values():
             with self.subTest(list=spec.name):
@@ -64,7 +64,7 @@ def link_of(cell: Element) -> Element:
 
 
 class MainListCase(SeededCase):
-    """The demo data set, which fills each of the eleven lists."""
+    """The demo data set, which fills each of the main lists."""
 
     def fetch(self, path: str, **extra: Any) -> Element:
         """The parsed page at PATH. A page of a visitor without cookies
@@ -195,6 +195,7 @@ SPLIT_COOKIES = {
     "chemical": "chemical-list-split", "batch": "batch-list-split",
     "vessel": "vessel-list-split", "planning": "planning-list-split",
     "task": "task-list-split", "substance": "substance-list-split",
+    "procedure": "procedure-list-split", "sequence": "sequence-list-split",
 }
 # The values of the controller `master-detail` on the outer split.
 OUTER_VALUES = {
@@ -363,6 +364,8 @@ ACTION_LINKS = {
     "vessel": {"Neues Gefäß": "/lab/inventory/vessels/new/"},
     "task": {"Neue Aufgabe": "/lab/tasks/new/"},
     "substance": {"Neue Substanz": "/lab/registry/substances/new/"},
+    "procedure": {"Neue Vorschrift": "/lab/procedures/new/"},
+    "sequence": {"Neuer Syntheseweg": "/lab/sequences/new/"},
 }
 
 
@@ -373,7 +376,7 @@ def summary_has(summary: Element, number: int) -> bool:
 
 
 class MenuBandTests(MainListCase):
-    """One menu band opens each of the eleven lists: the section's tabs
+    """One menu band opens each of the main lists: the section's tabs
     with their counts, the summary, the actions and the filters (lab-menu
     design: The menu band)."""
 
@@ -448,9 +451,13 @@ class MenuBandTests(MainListCase):
         self.assertLess(shown, len(row_keys(root)))
         self.assertEqual(band_tabs(narrowed), band_tabs(root))
         summary = band_part(narrowed, "summary")
-        self.assertNotEqual(summary.text(),
-                            band_part(root, "summary").text())
-        self.assertTrue(summary_has(summary, shown), summary.text())
+        if spec.name in ("procedure", "sequence"):
+            self.assertEqual(summary.text(),
+                             band_part(root, "summary").text())
+        else:
+            self.assertNotEqual(summary.text(),
+                                band_part(root, "summary").text())
+            self.assertTrue(summary_has(summary, shown), summary.text())
 
     @per_list
     def test_the_summary_holds_the_counts_with_their_ids(
@@ -594,6 +601,8 @@ PAGES_OF = {
     "planning": r"^/lab/inventory/articles/[a-z0-9-]+/$",
     "task": r"^/lab/tasks/{key}/$",
     "substance": r"^/lab/registry/substances/{key}/$",
+    "procedure": r"^/lab/procedures/{key}/$",
+    "sequence": r"^/lab/sequences/{key}/$",
 }
 
 
@@ -938,7 +947,8 @@ class ViewTests(MainListCase):
 class DetailsEndpointTests(MainListCase):
     """The details endpoints of the six lists that gain one."""
 
-    NEW = ("task", "substance", "batch", "vessel", "planning", "article")
+    NEW = ("task", "substance", "batch", "vessel", "planning", "article",
+           "procedure", "sequence")
 
     def test_details_requested_without_htmx_redirect_to_the_list(
             self) -> None:

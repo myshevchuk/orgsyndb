@@ -442,11 +442,15 @@ class PageTests(StartCase):
         return page(response)
 
     def test_the_page_shows_where_the_task_starts(self) -> None:
-        """Requirement: Task page (the sequence's ID followed by `ab
-        Stufe <k>` when its `start_step` is above 1)."""
+        """Requirement: Task page (the sequence's ID links to its page,
+        followed by `ab Stufe <k>` when its `start_step` is above 1)."""
         task = self.followed("SEQ-0001", "2", substance=ASA)
         root = self.show(task)
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
+        self.assertEqual(
+            [a.get("href") for a in root.find_all("a")
+             if a.text() == "SEQ-0001"],
+            ["/lab/sequences/SEQ-0001/"])
         self.assertEqual(
             root.find_all("a", href="/sequences/seq-0001/"), [])
 
@@ -474,20 +478,28 @@ class PageTests(StartCase):
         order)."""
         task = self.followed(start_step="2")
         items = self.show(task).find("ol").find_all("li")
-        self.assertEqual([item.find_all("a") for item in items], [[], []])
+        self.assertEqual(
+            [[a.get("href") for a in item.find_all("a")] for item in items],
+            [["/lab/procedures/OSDB-0007/"], ["/lab/procedures/OSDB-0008/"]])
         self.assertIn("OSDB-0007", items[0].text())
         self.assertIn("OSDB-0008", items[1].text())
         self.assertIn("SEQ-0993 ab Stufe 2", self.show(task).text())
 
     def test_a_withdrawn_sequence_keeps_the_start_on_the_page(
             self) -> None:
-        """Requirement: Task page (a withdrawn sequence shows with the
-        mark and no link)."""
+        """Requirement: Task page (a withdrawn sequence links with the
+        mark `zurückgezogen`)."""
         task = self.followed("SEQ-0001", "2", substance=ASA)
         withdraw("SEQ-0001")
-        text = self.show(task).text()
-        self.assertIn(NOT_IN_COLLECTION["de"], text)
+        root = self.show(task)
+        text = root.text()
+        self.assertIn("zurückgezogen", text)
+        self.assertNotIn(NOT_IN_COLLECTION["de"], text)
         self.assertIn("ab Stufe 2", text)
+        self.assertEqual(
+            [a.get("href") for a in root.find_all("a")
+             if a.text() == "SEQ-0001"],
+            ["/lab/sequences/SEQ-0001/"])
 
 
 class AdminBase(StartCase):

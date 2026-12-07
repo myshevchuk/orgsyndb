@@ -5,9 +5,12 @@ import re
 from datetime import date
 from typing import Any
 
+from django.test import override_settings
+
 from tasks.models import Task
 
 from . import Element, make_task, page, past
+from .collection_support import change_entry, withdraw
 from .main_lists_support import (body_of, cells, has_ancestor_class,
                                  headers_of, heading_of, HTMX, link_in,
                                  must_pane, pane_head, pane_widgets,
@@ -94,14 +97,37 @@ class DetailsOfATaskTests(TaskDetailsCase):
         steps_table = next(
             grid for grid in found.find_all("table")
             if headers_of(grid) == ["Stufe", "Vorschrift", "Erledigt"])
-        self.assertEqual(steps_table.find_all("a"), [])
-        for anchor in found.find_all("a"):
-            self.assertNotRegex(anchor.text(), r"\b(?:OSDB|SEQ)-\d{4}\b")
+        self.assertEqual(
+            [(a.text(), a.get("href")) for a in steps_table.find_all("a")],
+            [("OSDB-0004", "/lab/procedures/OSDB-0004/"),
+             ("OSDB-0009", "/lab/procedures/OSDB-0009/")])
         links = texts_of_links(found)
-        self.assertNotIn("OSDB-0004", links)
-        self.assertNotIn("OSDB-0009", links)
+        self.assertEqual(links["OSDB-0004"], "/lab/procedures/OSDB-0004/")
+        self.assertEqual(links["OSDB-0009"], "/lab/procedures/OSDB-0009/")
         self.assertEqual(links[OPEN_PAGE], f"{TASKS}{task.number}/")
         self.assertNotIn("Bearbeiten", links)
+
+    def test_withdrawn_procedure_and_entry_in_details(self) -> None:
+        """Requirement: Task details (withdrawn procedure and withdrawn
+        entry link with mark `zurückgezogen`)."""
+        task = self.sequenced()
+        withdraw("OSDB-0004")
+        change_entry("OSDB-0009")
+        found = self.details(task)
+        steps = self.steps(found)
+        self.assertIn("OSDB-0004", steps[0][1])
+        self.assertIn("zurückgezogen", steps[0][1])
+        self.assertIn("OSDB-0009", steps[1][1])
+        self.assertIn("4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol",
+                      steps[1][1])
+        self.assertIn("zurückgezogen", steps[1][1])
+        self.assertNotIn("Eintrag 1", steps[1][1])
+        links = texts_of_links(found)
+        self.assertEqual(links["OSDB-0004"], "/lab/procedures/OSDB-0004/")
+        self.assertEqual(links["OSDB-0009"], "/lab/procedures/OSDB-0009/")
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_found = self.details(task)
+        self.assertIn("withdrawn", en_found.text())
 
     def test_a_signed_in_user_may_edit(self) -> None:
         task = self.sequenced()

@@ -1,9 +1,9 @@
 """Fixtures and helpers shared by the tests of the main lists (web-app:
 Main lists).
 
-The table ``MAIN_LISTS`` states each of the eleven lists as that requirement
-does: its path, its columns by key, its default order, its details
-endpoint and its view cookie. Nothing here imports Django.
+The table ``MAIN_LISTS`` states each of the thirteen lists as that
+requirement does: its path, its columns by key, its default order, its
+details endpoint and its view cookie. Nothing here imports Django.
 """
 
 import re
@@ -145,6 +145,19 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         "name", "substance-list-view",
         _under("/lab/registry/substances/", "detail/"),
         "substance-count", strong=("name", "formula"), capped="name"),
+    MainList(
+        "procedure", "/lab/procedures/",
+        ("id", "title", "reaction_type", "project", "products",
+         "revision", "date", "state"),
+        "id", "procedure-list-view",
+        _under("/lab/procedures/", "detail/"), "procedure-counts",
+        strong=("title", "state"), capped="title"),
+    MainList(
+        "sequence", "/lab/sequences/",
+        ("id", "title", "target", "steps", "state"),
+        "id", "sequence-list-view",
+        _under("/lab/sequences/", "detail/"), "sequence-counts",
+        strong=("title", "state"), capped="title"),
 )}
 
 BY_PATH = {spec.path: spec for spec in MAIN_LISTS.values()}
@@ -577,6 +590,8 @@ BATCHES = "/lab/inventory/batches/"
 VESSELS = "/lab/inventory/vessels/"
 PLANNING = "/lab/planning/"
 TASKS = "/lab/tasks/"
+PROCEDURES = "/lab/procedures/"
+SEQUENCES = "/lab/sequences/"
 SUBSTANCES = "/lab/registry/"
 
 # Each section of the band: the label of its ``nav.menu-tabs`` and its
@@ -585,6 +600,8 @@ SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
     "de": {
         "synthesis": ("Synthese", [("Planung", PLANNING),
                                    ("Aufgaben", TASKS)]),
+        "procedures": ("Vorschriften", [("Vorschriften", PROCEDURES),
+                                        ("Synthesewege", SEQUENCES)]),
         "end": ("Endprodukte", [("Gebinde", ITEMS), ("Bulk", BULK),
                                 ("Artikel", ARTICLES),
                                 ("Lieferungen", DELIVERIES)]),
@@ -597,6 +614,8 @@ SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
     "en": {
         "synthesis": ("Synthesis", [("Planning", PLANNING),
                                     ("Tasks", TASKS)]),
+        "procedures": ("Procedures", [("Procedures", PROCEDURES),
+                                      ("Sequences", SEQUENCES)]),
         "end": ("End products", [("Containers", ITEMS), ("Bulk", BULK),
                                  ("Articles", ARTICLES),
                                  ("Deliveries", DELIVERIES)]),
@@ -612,7 +631,8 @@ SECTION_OF = {"item": "end", "bulk": "end", "article": "end",
               "delivery": "end",
               "intermediate": "lab", "chemical": "lab", "batch": "lab",
               "vessel": "lab", "planning": "synthesis",
-              "task": "synthesis", "substance": "substances"}
+              "task": "synthesis", "substance": "substances",
+              "procedure": "procedures", "sequence": "procedures"}
 # The text of each list's hidden ``h1``, in German and in English.
 HEADINGS = {
     "de": {"item": "Endprodukte", "bulk": "Endprodukte",
@@ -620,13 +640,15 @@ HEADINGS = {
            "intermediate": "Zwischenprodukte",
            "chemical": "Handelschemikalien", "batch": "Chargen",
            "vessel": "Gefäße", "planning": "Planung", "task": "Aufgaben",
-           "substance": "Substanzen"},
+           "substance": "Substanzen", "procedure": "Vorschriften",
+           "sequence": "Synthesewege"},
     "en": {"item": "End products", "bulk": "End products",
            "article": "End products", "delivery": "End products",
            "intermediate": "Intermediates",
            "chemical": "Commercial chemicals", "batch": "Batches",
            "vessel": "Vessels", "planning": "Planning", "task": "Tasks",
-           "substance": "Substances"},
+           "substance": "Substances", "procedure": "Procedures",
+           "sequence": "Sequences"},
 }
 # The primary actions a signed-in user sees in the band, by list, in
 # German and in English; a list that has none is left out.
@@ -636,13 +658,17 @@ ACTIONS = {
            "delivery": ["Neuer Lieferschein"],
            "intermediate": ["Neue Charge"], "chemical": ["Wareneingang"],
            "batch": ["Neue Charge"], "vessel": ["Neues Gefäß"],
-           "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"]},
+           "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"],
+           "procedure": ["Neue Vorschrift"],
+           "sequence": ["Neuer Syntheseweg"]},
     "en": {"item": ["Deliver selection", "New item"],
            "bulk": ["New vessel"], "article": ["New article"],
            "delivery": ["New delivery note"],
            "intermediate": ["New batch"], "chemical": ["Goods receipt"],
            "batch": ["New batch"], "vessel": ["New vessel"],
-           "task": ["New task"], "substance": ["New substance"]},
+           "task": ["New task"], "substance": ["New substance"],
+           "procedure": ["New procedure"],
+           "sequence": ["New sequence"]},
 }
 # A request that narrows each list: it lists fewer rows than the list
 # without filters, which the demo data set gives every list.
@@ -651,10 +677,11 @@ NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "article": "?q=zzzz",
              "intermediate": "?q=zzzz", "chemical": "?q=zzzz",
              "batch": "?q=zzzz", "vessel": "?flask=1",
              "planning": "?show=late", "task": "?q=zzzz",
-             "substance": "?q=zzzz"}
+             "substance": "?q=zzzz", "procedure": "?q=zzzz",
+             "sequence": "?q=zzzz"}
 # The lists that have a search field.
 SEARCHED = ("item", "bulk", "article", "delivery", "intermediate", "chemical",
-            "batch", "task", "substance")
+            "batch", "task", "substance", "procedure", "sequence")
 
 
 def band(root: Element) -> Element:

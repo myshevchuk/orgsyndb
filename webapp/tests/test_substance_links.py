@@ -53,13 +53,15 @@ class TaskLinkTests(LinkCase):
         self.assertIn(SUBSTANCE_PAGE, hrefs)
         self.assertFalse([h for h in hrefs if COMPOUND_PAGE.match(h)])
 
-    def test_no_substance_is_marked_as_outside_the_collection(self) -> None:
-        for language, mark in (("de", "nicht in der Sammlung"),
-                               ("en", "not in the collection")):
+    def test_no_substance_is_marked_as_withdrawn_or_outside(self) -> None:
+        for language, marks in (
+                ("de", ("nicht in der Sammlung", "zurückgezogen")),
+                ("en", ("not in the collection", "withdrawn"))):
             self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             with self.subTest(language=language):
                 for cell in self.product_cells().values():
-                    self.assertNotIn(mark, cell.text())
+                    for mark in marks:
+                        self.assertNotIn(mark, cell.text())
 
     def test_the_name_follows_the_language_of_the_site(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
