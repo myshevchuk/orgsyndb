@@ -8,8 +8,8 @@ from django.test import SimpleTestCase
 
 from . import REPO
 
-CSS = REPO / "webapp" / "orgsyndb_web" / "static" / "lab.css"
-SITE_CSS = (REPO / "webapp" / "orgsyndb_web" / "static" / "site"
+CSS = REPO / "orgsyndb_web" / "static" / "lab.css"
+SITE_CSS = (REPO / "orgsyndb_web" / "static" / "site"
             / "screen.css")
 
 

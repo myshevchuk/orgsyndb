@@ -21,7 +21,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 BACKUP = REPO / "deploy" / "backup" / "orgsyndb-backup"
 
 SET_NAME = re.compile(r"^orgsyndb-(\d{8}T\d{6}Z)$")

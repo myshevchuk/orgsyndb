@@ -22,7 +22,7 @@ from .main_lists_support import must_outer_split
 from .planning_support import PLAN, PlanningCase
 
 NODE = shutil.which("node")
-STATIC = REPO / "webapp" / "orgsyndb_web" / "static"
+STATIC = REPO / "orgsyndb_web" / "static"
 STIMULUS_DIR = STATIC / "stimulus"
 STIMULUS_JS = STIMULUS_DIR / "stimulus.umd.js"
 STIMULUS_LICENSE = STIMULUS_DIR / "LICENSE"

@@ -514,7 +514,7 @@ class StaticFilesTests(SimpleTestCase):
                 self.assertTrue(found, f"site/{name} is not found")
                 self.assertEqual(
                     Path(found).resolve(),
-                    (REPO / "webapp" / "orgsyndb_web" / "static"
+                    (REPO / "orgsyndb_web" / "static"
                      / "site" / name).resolve())
 
     def test_the_applications_stylesheet_is_collected(self) -> None:
@@ -543,7 +543,7 @@ class StaticFilesTests(SimpleTestCase):
         self.assertTrue(found, f"{SHELL_SCRIPT} is not found")
         self.assertEqual(
             Path(found).resolve(),
-            (REPO / "webapp" / "orgsyndb_web" / "static"
+            (REPO / "orgsyndb_web" / "static"
              / "site" / "site.js").resolve())
 
 

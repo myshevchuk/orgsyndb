@@ -45,12 +45,12 @@ TASKS = "/tasks/"
 LOGIN = "/accounts/login/"
 
 
-PROCEDURES_JSON = REPO / "webapp" / "demo" / "procedures.json"
+PROCEDURES_JSON = REPO / "demo" / "procedures.json"
 VOLUME = re.compile(r"\d\s*[mµ]?L\b")
 
 
 def demo_procedures() -> dict[str, Any]:
-    """The demo procedures file ``webapp/demo/procedures.json`` as
+    """The demo procedures file ``demo/procedures.json`` as
     data."""
     return json.loads(PROCEDURES_JSON.read_text(encoding="utf-8"))
 
