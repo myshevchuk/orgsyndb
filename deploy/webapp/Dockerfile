@@ -13,11 +13,12 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/orgsyndb/venv \
     UV_LINK_MODE=copy \
     PATH=/opt/orgsyndb/venv/bin:$PATH \
     PYTHONUNBUFFERED=1
-WORKDIR /opt/orgsyndb/webapp
-COPY webapp/pyproject.toml webapp/uv.lock ./
+WORKDIR /opt/orgsyndb/app
+COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 
-COPY webapp/ /opt/orgsyndb/webapp/
+# Dockerfile.dockerignore admits the application's files alone.
+COPY . ./
 # collectstatic needs settings but no database.
 RUN ORGSYNDB_SECRET_KEY=collectstatic ORGSYNDB_ALLOWED_HOSTS=localhost \
     python manage.py collectstatic --noinput

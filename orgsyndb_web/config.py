@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
-WEBAPP = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 DEBUG_SECRET_KEY = "django-insecure-orgsyndb-debug-only"
 DEBUG_HOSTS = ["localhost", "127.0.0.1"]
 LOCAL_DATABASE = "postgres://lab:lab@localhost:5432/lab"

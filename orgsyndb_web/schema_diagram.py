@@ -23,8 +23,8 @@ from django.utils import translation
 from django.utils.safestring import SafeString, mark_safe
 from simple_history.models import HistoricalChanges
 
-WEBAPP = Path(__file__).resolve().parents[1]
-OUTPUT = WEBAPP / "docs" / "database-schema.html"
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "docs" / "database-schema.html"
 
 # The table every record names a person by; its links have a kind of
 # their own.
@@ -358,7 +358,7 @@ def column_of(field: models.Field,
 
 def own(model: type[models.Model]) -> bool:
     """Whether MODEL belongs to a package of the application."""
-    return Path(model._meta.app_config.path).parent == WEBAPP
+    return Path(model._meta.app_config.path).parent == ROOT
 
 
 def history_model(model: type[models.Model]) -> type[models.Model] | None:

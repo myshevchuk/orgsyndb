@@ -1,9 +1,20 @@
+# The build context is the repository root; the image takes the
+# application's files alone. A new package is added here.
 *
-!webapp/
-webapp/.venv/
-webapp/staticfiles/
-webapp/tests/
-webapp/test-results/
+!pyproject.toml
+!uv.lock
+!manage.py
+!accounts/
+!collection/
+!demo/
+!inventory/
+!journal/
+!orgsyndb_web/
+!overview/
+!planning/
+!registry/
+!tasks/
+!vocabulary/
 **/__pycache__/
 **/.pytest_cache/
 **/.ruff_cache/
