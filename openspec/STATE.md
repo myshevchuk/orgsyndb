@@ -44,9 +44,9 @@ leaves this file then.
     sequences are edited and reviewed in the application
     (`edit-procedures`), listed, printed and linked
     (`show-procedures`); the application is served from `/`, old
-    `/lab/` addresses answering 404 (`app-at-root`).
-  - Still to come, in order: move `webapp/` to the repository root;
-    the registry's plain ids.
+    `/lab/` addresses answering 404 (`app-at-root`); the application
+    lives at the repository root (`app-at-repo-root`).
+  - Still to come: the registry's plain ids.
 - **Git export of procedures, maybe after 1.0.** Every save writes
   the procedure as Markdown with front matter into a Git repository
   and commits it. The file format is laid out for a later import

@@ -4,18 +4,18 @@
 Draw the lab application's tables as a standalone page generated from its models: the boxes, columns, keys and links of the diagram, the kinds of line and their switches, their arrangement on a hand-kept grid and the routing of its lines, the page's lists of constraints, delete rules, history tables, docstrings and Django's tables, and the command that writes the page and checks that it is current.
 ## Requirements
 ### Requirement: Diagram command
-`manage.py schema_diagram` SHALL write the table diagram to `webapp/docs/database-schema.html`, creating `webapp/docs/` when it does not exist, and print the path it wrote; `--output <path>` names another file in its place. With `--check` it writes nothing: it exits 0 when the file holds exactly the text the command would write, and otherwise exits 1 with a message naming the file and the command that regenerates it. The text depends only on the models and the generator: it carries no date, commit or path of the machine. The suite runs the check against the committed file, so a change of the models that leaves the diagram stale fails the suite.
+`manage.py schema_diagram` SHALL write the table diagram to `docs/database-schema.html`, creating `docs/` when it does not exist, and print the path it wrote; `--output <path>` names another file in its place. With `--check` it writes nothing: it exits 0 when the file holds exactly the text the command would write, and otherwise exits 1 with a message naming the file and the command that regenerates it. The text depends only on the models and the generator: it carries no date, commit or path of the machine. The suite runs the check against the committed file, so a change of the models that leaves the diagram stale fails the suite.
 
 #### Scenario: Writing and checking
 - **WHEN** a test runs `schema_diagram` with the output path pointed into an empty temporary directory, then `schema_diagram --check` on that path, then changes one byte of the file and checks again, then removes it and checks again
 - **THEN** the first run creates the file and prints its path, the first check exits 0, and the second and third exit 1 naming the file and `schema_diagram`
 
 #### Scenario: The committed diagram is current
-- **WHEN** the suite runs `schema_diagram --check` against `webapp/docs/database-schema.html`
+- **WHEN** the suite runs `schema_diagram --check` against `docs/database-schema.html`
 - **THEN** it exits 0
 
 ### Requirement: Tables and columns
-The diagram SHALL show one box per table of the application's own models, the models the packages under `webapp/` declare, and no other: not the history tables of django-simple-history, not the many-to-many tables Django creates for a model of those packages, and not the models of Django or other dependencies. A box is headed by the table's name and lists the table's columns in the order the model declares its fields, which may differ from the order of the columns in a database the migrations built. Each row shows:
+The diagram SHALL show one box per table of the application's own models, the models the application's packages declare, and no other: not the history tables of django-simple-history, not the many-to-many tables Django creates for a model of those packages, and not the models of Django or other dependencies. A box is headed by the table's name and lists the table's columns in the order the model declares its fields, which may differ from the order of the columns in a database the migrations built. Each row shows:
 
 - the column name;
 - its type as PostgreSQL creates it, with `timestamp with time zone` written `timestamptz`, `double precision` written `float8`, and no spaces in type arguments, such as `numeric(10,3)`; and `?` after the type when the column is nullable;
@@ -120,7 +120,7 @@ A declared link is routed the same way, from and to the rows of the columns it n
 - **THEN** each raises an error naming the table
 
 ### Requirement: Page
-`webapp/docs/database-schema.html` SHALL be a standalone HTML document with a doctype, `<html lang="en">`, a UTF-8 charset, a viewport and the `title` `OrgSynDB tables`. It loads nothing from other hosts except one Google Fonts stylesheet, and every face it names has a local fallback. It follows the reader's light or dark colour scheme. Under its `h1` it holds:
+`docs/database-schema.html` SHALL be a standalone HTML document with a doctype, `<html lang="en">`, a UTF-8 charset, a viewport and the `title` `OrgSynDB tables`. It loads nothing from other hosts except one Google Fonts stylesheet, and every face it names has a local fallback. It follows the reader's light or dark colour scheme. Under its `h1` it holds:
 
 - a line counting the application's tables, their packages and the history tables, and a key of each package's colour;
 - a legend of the key marks, the line ends, the line of a link to `accounts_user`, the dashed lines and `?`;
