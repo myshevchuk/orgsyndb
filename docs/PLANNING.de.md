@@ -262,7 +262,7 @@ zutreffen:
 | **Synthese planen** | Die Priorität ist hoch oder mittel, keine passende Aufgabe ist geplant oder läuft, und die Mengen in allen offenen Gefäßen der Substanz des Artikels lassen sich umrechnen. Öffnen Sie eine neue Aufgabe mit ausgefülltem Substanzschlüssel sowie Syntheseweg und vorgeschlagener Anfangsstufe, wenn ein Syntheseweg diese Substanz herstellt. |
 
 Ein *Syntheseweg* ist eine geordnete Folge von Synthesestufen. Für jeden
-Syntheseweg in der Sammlung, der die Substanz des Artikels herstellt und
+Syntheseweg, der die Substanz des Artikels herstellt und
 nicht zurückgezogen ist, heißt die Maßnahme **Synthese planen über
 &lt;ID&gt;**. Die Maßnahmen erscheinen nach Syntheseweg-ID sortiert. Wenn
 kein Syntheseweg die Substanz herstellt, bleibt es bei **Synthese planen**;

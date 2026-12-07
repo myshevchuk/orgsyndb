@@ -52,35 +52,14 @@ leaves this file then.
 - **Link and reference completion in procedures, after 1.0.** While
   typing a procedure, the editor completes links to procedures and
   substances by id and literature references.
-- **One PDF per synthesis sequence.** The sequence page prints on its
-  own; a single document joining the sequence page and its steps'
-  procedures, in order, would need WeasyPrint to render and merge
-  several pages.
-- **Synthesis sequences written in Org.** Sequences are Markdown only;
-  an Org source would need the export to handle `org/sequences/`.
-- **Cross-references in procedure bodies.** Body text names procedures
-  and compounds as plain text, such as "the product of OSDB-0004".
-  Markdown links `[](compound:<key>)` and `[](procedure:OSDB-NNNN)`, and
-  Org link types `[[compound:<key>]]` and `[[procedure:OSDB-NNNN]]`
-  exported to the same Markdown, would let a Hugo render hook link the
-  target and fill an empty link text with its name, and let the
-  validator report unknown targets. Still open: whether a mention also
-  relates the two pages, such as a "Mentioned in" list. Editor
-  completion of these links waits on them.
-- **Reagents-table helper in Emacs.** Insert a Reagents row for a
-  registry compound, with its name in the procedure's language, CAS and
-  MW, and compute mmol and equivalents from a typed amount. Open: the
-  density a volume needs, significant figures, decimal commas, the
-  reference row, and whether Org tables use spreadsheet formulas.
-- **Preview in either language.** The site has one language, `locale`
-  in the application's `site/hugo.toml`, so a preview shows the
-  variant that suits it. A `serve --locale` option would preview the
-  other language's variants without editing that file.
+- **One PDF per synthesis sequence.** Once the application shows
+  sequences, a single document joining a sequence and its steps'
+  procedures, in order.
 - **Lab records in the web application.** The rest of the concept in
   `ideas/inventory-app.org`, after `task-tracker` and
   `end-product-inventory`: the intermediates, QC, the catalogue's
   properties as compound fields, commercial reagents, Excel import and
-  export, and links from the site's navigation to the application.
+  export.
 - **Printing delivery notes.** Once `end-product-inventory` keeps
   delivery notes, the application should print one: its number, date,
   recipient and lines (article number, name, container size, count),
@@ -185,26 +164,6 @@ leaves this file then.
   complete quarters, so an item first delivered in the current quarter
   has no forecast until the quarter ends, though the item list projects
   its means from the current year.
-- **Specs that fix layout.** Specs should keep general design rules,
-  not positions, breakpoints or element-by-element page structure.
-  Requirements that fix layout today:
-  - site-theme "Measure and tables": the 96rem shell, the 55rem
-    breakpoint, `grid-template-columns` and `display` of named
-    classes, and the "Desktop workspace" scenario's left and right
-    columns;
-  - site-theme "Home page": every element and class in order, and its
-    layout from 70rem up;
-  - site-theme "Procedure page structure" and "Metadata panel": the
-    title block's left and right halves and the element tree;
-  - site-theme "Procedure section tabs": one row above the `h1`;
-  - site-catalogue "Catalogue controls": the facets hidden below
-    55rem.
-
-  Wanted: cut each to its rule, such as "wide tables scroll in their
-  own box" or "a narrow window keeps the reading order", and leave
-  measurements to the stylesheets. The diagram's band layout
-  (database-diagram) and A4 printing (print-layout) are what those
-  specs are about, and stay.
 - **Sorting and filtering the item list in place.** Sorting and
   filtering reload the whole list. Wanted: htmx partial swaps of the
   table and its counts. The owner decided on 2026-11-21 to swap them
@@ -323,25 +282,3 @@ leaves this file then.
     about 16 s; one regenerated migration per app would save about
     5 s of it, `--nomigrations` about 16 s (measured 2026-11-29).
     Not worth it for speed alone.
-  - The root suite was measured on 2026-11-29 (`docs/DEVELOPMENT.md`,
-    "The root suite, measured"); about 4 min on CI, not worth more
-    work while the lab suite takes longer.
-
-- **Procedure history from Git.** The collection's history is in Git,
-  so the lab could show how a procedure changed between versions.
-- **Compounds back into a static collection.** Once the lab's
-  substance pages replace the site's compound pages, an export of the
-  compounds into a static collection may be wanted. Open: what for,
-  and in which form.
-- **Retire the GitHub Pages demo.** The site need not work without the
-  lab application, the owner decided on 2026-11-15. Once the change
-  that regroups the menu and merges the substance views is done, take
-  the demo down: unpublish GitHub Pages in the repository's settings;
-  delete `.github/workflows/demo-site.yml` and
-  `tests/test_demo_site.py`; and drop the demo site from `README.md`
-  (the live-demo link, the path-prefix note, the deployment section)
-  and from `AGENTS.md` (pushes to `main` deploy it). Open, following
-  from the decision: whether the build without the lab goes too
-  (`ORGSYNDB_LAB`, the build without the lab in site-theme
-  "Navigation", site-build and build-script), and what an author's
-  local preview (`orgsyndb serve`) does with links to the lab.

@@ -5,22 +5,13 @@ formuliert wird. Er richtet sich an deutschsprachige und nicht
 deutschsprachige Autorinnen und Autoren sowie an Chemikerinnen und Chemiker,
 die vor allem mit englischsprachiger Literatur arbeiten.
 
-Der Ratgeber ergänzt die [Schema-Referenz](SCHEMA.de.md), ersetzt sie aber
-nicht. Das Schema legt unter anderem die Abschnittsnamen, die Spalten
-`Reagenz | CAS | M (g/mol) | Menge | mmol | Äquiv.`, `kat.` für
-Katalysatoren sowie Dezimalkommas im deutschen Text und Dezimalpunkte in
-Zahlen des Datenblocks fest. Siehe dazu
-[Abschnitte des Textes](SCHEMA.de.md#abschnitte-des-textes) und
-[Sprachen und Fassungen](SCHEMA.de.md#sprachen-und-fassungen). Den
-Arbeitsablauf vom Gerüst bis zur Prüfung und Vorschau beschreiben die
-Anleitungen für [Markdown](AUTHORING.de.md) und
-[Org](AUTHORING-ORG.de.org). Fachwörter, feste Wendungen und Mustersätze
-finden Sie im [Glossar](GLOSSARY.de.md).
+Fachwörter, feste Wendungen und Mustersätze finden Sie im
+[Glossar](GLOSSARY.de.md).
 
 Die Regeln beruhen auf deutschen präparativen Lehr- und Handbüchern des
 20. Jahrhunderts und auf Worthäufigkeiten im deutschen Korpus von Google
 Books. Einzelheiten stehen unter [Quellen](#quellen). Die deutschen
-Beispielvorschriften der Demo-Sammlung wurden bewusst nicht als Vorbild
+Beispielvorschriften der Demodaten wurden bewusst nicht als Vorbild
 verwendet.
 
 ## Kurzfassung
@@ -145,10 +136,10 @@ lassen“, sondern „sich auf Raumtemperatur erwärmen lassen“.
 ### Mengen im Text
 
 Nennen Sie einen Stoff bei der ersten Erwähnung in einem Schritt und setzen
-Sie seine Menge in Klammern dahinter. Geben Sie wie in der
-Reagenzientabelle zuerst Masse oder Volumen und dann die Stoffmenge an:
-„Benzaldehyd (5,31 g, 50,0 mmol)“. Verwenden Sie bei späteren Erwähnungen
-den bestimmten Artikel ohne Mengenangabe: „den Benzaldehyd“.
+Sie seine Menge in Klammern dahinter. Geben Sie zuerst Masse oder
+Volumen und dann die Stoffmenge an, etwa „Benzaldehyd (5,31 g, 50,0 mmol)“.
+Verwenden Sie bei späteren Erwähnungen den bestimmten Artikel ohne
+Mengenangabe, etwa „den Benzaldehyd“.
 
 Ältere deutsche Literatur setzt die Menge vor den Stoff: „20 g Anilin
 werden mit 30 g Eisessig … gekocht“, Fischer 1922. Erkennen Sie diese Form,
@@ -214,18 +205,16 @@ Alles, was keine Anweisung ist, steht im Präsens.
   Einatmen.“, EUH014 „Reagiert heftig mit Wasser.“, EUH019 „Kann
   explosionsfähige Peroxide bilden.“ Maßnahmen und Entsorgung stehen wie
   die P-Sätze im Infinitiv: „Im Abzug arbeiten.“, „Die wässrigen Phasen
-  neutralisieren und als wässrigen Abfall entsorgen.“ Das Feld `hazards`
-  im Datenblock übernimmt denselben Wortlaut.
+  neutralisieren und als wässrigen Abfall entsorgen.“
 - **Literatur:** Zitieren Sie ein Werk in seiner Sprache. Verwenden Sie für
   deutsche Werke die deutschen bibliografischen Abkürzungen „Aufl.“,
   „Bd.“, „S.“, „Hrsg.“.
 
 ## Zahlen, Einheiten und Abkürzungen
 
-Verwenden Sie im deutschen Text das Dezimalkomma. Zahlen im Datenblock
-behalten nach dem Schema den Dezimalpunkt. Setzen Sie bei Tausendern ein
-schmales Leerzeichen oder kein Trennzeichen, aber keinen Punkt: „1013 hPa“,
-„12 500 g“.
+Verwenden Sie im deutschen Text das Dezimalkomma. Setzen Sie bei Tausendern
+ein schmales Leerzeichen oder lassen Sie das Trennzeichen weg, wie in
+„12 500 g“ und „1013 hPa“.
 
 Zwischen Zahl und Einheit steht ein Leerzeichen, auch vor °C und %:
 „25 °C“, „70 %“, „2,5 g“. Verwenden Sie ein geschütztes Leerzeichen, wenn
@@ -246,8 +235,8 @@ verwechselt werden.
 
 - **Volumen:** Verwenden Sie „mL“. Diese Form ist neben „1“ und „I“ in
   serifenloser Schrift eindeutig. „ml“ ist die traditionelle deutsche
-  Form und ebenso SI-konform. Verwenden Sie innerhalb einer Sammlung nur
-  eine Form. Im Korpus 2000–2019 stehen „ml“ 13 465 und „mL“ 507 Mal je
+  Form und ebenso SI-konform. Verwenden Sie durchgehend dieselbe
+  Schreibweise. Im Korpus 2000–2019 stehen „ml“ 13 465 und „mL“ 507 Mal je
   10⁹ Wörter. Die Empfehlung beruht daher auf Lesbarkeit, nicht auf
   Häufigkeit. `ccm` bedeutet in älterer Literatur mL.
 - **Zeit:** Verwenden Sie mit Zahlen „h“, „min“ und „s“. Schreiben Sie die
@@ -266,9 +255,9 @@ verwechselt werden.
   eindeutig, schlicht „%“. Verwenden Sie nicht „Gew.-%“; diese Form ist
   nach DIN 1310 nicht normgerecht. Schreiben Sie Lösungsmittelgemische als
   „Petrolether/Ethylacetat 4:1 (v/v)“.
-- **Äquivalente und Katalysatoren:** Verwenden Sie entsprechend der
-  Schemaspalte „Äquiv.“ und nicht „eq.“. Katalysatoren erhalten „kat.“;
-  Katalysatorbeladungen stehen in „mol-%“.
+- **Äquivalente und Katalysatoren:** Kürzen Sie „Äquivalent“ mit „Äquiv.“
+  und „katalytisch“ mit „kat.“ ab. Geben Sie Katalysatorbeladungen in
+  „mol-%“ an.
 - **Ausbeute:** Schreiben Sie „Ausbeute: 4,56 g (35,0 mmol, 70 %)“.
   Verwenden Sie nicht „% d. Th.“. Das ältere „der Theorie“ ist heute
   redundant.
@@ -476,9 +465,9 @@ Entsprechung gibt: „vorlegen“ (einen Stoff zuerst in den Kolben geben),
 „anspringen“ (die Reaktion setzt ein), „ausölen“, „anreiben“ und
 „Siedeverzug“.
 
-Die Reaktionstypen der Website heißen „Schützung“ und „Entschützung“ und
-bleiben so erhalten. Im Fließtext sind „die Schutzgruppe einführen“ und
-„die Schutzgruppe abspalten“ klarer. Beide Formen werden verstanden.
+Schreiben Sie im Fließtext „die Schutzgruppe einführen“ und „die
+Schutzgruppe abspalten“. Auch „Schützung“ und „Entschützung“ werden
+verstanden.
 „Entschützung“ wird erst nach 2000 nennenswert gedruckt; für 2000–2019
 stehen 10,5 Vorkommen je 10⁹ Wörter 1,3 Vorkommen von „Abspaltung der
 Schutzgruppe“ gegenüber. Zuvor war das Verhältnis umgekehrt.
