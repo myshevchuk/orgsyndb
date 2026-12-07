@@ -98,7 +98,7 @@ The task list SHALL be a main list (web-app "Main lists") whose details of a tas
 - the two flags as `ja` or `nein` (`yes`, `no`);
 - its note;
 - each field `–` when it has no value;
-- its steps, when it has any, in a table with the columns `Stufe`, `Vorschrift` and `Erledigt` (`Step`, `Procedure`, `Done`): the step's position; its procedure's ID as the task page shows it, followed for a general procedure by `Eintrag <n>`, or empty for a step without an entry; and the date the step was done, or empty;
+- its steps, when it has any, in a table with the columns `Stufe`, `Vorschrift` and `Erledigt` (`Step`, `Procedure`, `Done`): the step's position; its procedure as the task page shows it: the ID linking to the procedure's page, followed for an entry of a general procedure that is not withdrawn by `Eintrag <n>`, and for a withdrawn entry by the entry's signature and the mark `zurückgezogen`; or empty for a step without an entry; and the date the step was done, or empty;
 - a link `Aufgabenseite öffnen` (`Open task page`) to the task's page.
 
 For a signed-in user the details also link `Bearbeiten` (`Edit`) to the task's edit form. The details endpoint answers only GET, other methods with 405, and its path is never read as a task action.

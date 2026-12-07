@@ -1,5 +1,146 @@
 ## MODIFIED Requirements
 
+### Requirement: Form dialogs
+Every link, and every button of a form that only requests a form, on a lab page that leads a signed-in user to a form for entering, changing, booking or reversing data SHALL open that form in a modal dialog over the page, wherever it is offered: in a list, its details, a record page, the planning list, a task's steps or the open-delivery list. The forms of the accounts (sign-in, access tokens) and the admin are pages; a button that acts at once, without fields, such as a task's `Beginnen`, stays a button, and a form that is part of a page, such as a step's journal entry on the task page, stays in its page. A link inside a form shown in the dialog that leads to another state of the same form, such as a quarter of the consumption form or a recipient's collection on the new delivery note form, or from a form with nothing to enter to the form that books it, such as `Abgabe buchen` where no open delivery is left to collect, shows it in the same dialog. A link inside a form that opens an auxiliary form, such as `Neue Charge` on a delivery row, `Neue Substanz` on the new-article form, or `Neuer Artikel` on the new-item form, opens it in a nested modal sub-dialog over the form without discarding the underlying form's input; saving in the sub-dialog closes it and passes the saved record's details to the underlying form (adding and selecting the new option in the target choice and updating dependent choices) without reloading the background page or queuing a session message, and closing or cancelling it leaves the underlying form unchanged. A form already shown inside the nested sub-dialog does not offer another sub-dialog link. The page stays as it is behind the dialog, and the address does not change. The dialog is headed by the form's title and holds the form's fields and buttons. Each field the form always requires is marked `*`, a group of check boxes of which at least one must be checked at its legend; a field required only in some cases, such as a recipient that own use makes unnecessary or a row of a delivery note, is not marked; a form with a marked field notes `* Pflichtfeld` (`* Required field`). Marks change nothing that a form accepts or refuses. `Abbrechen` (`Cancel`), the Escape key and the dialog's close button close it and save nothing. Once a field of the form has been changed, or the form has come back with the user's input, after errors or a button that only fills it in, each of them, and a link that would show another state of the form, first asks in the dialog whether to discard the input, offering `Weiter bearbeiten` (`Keep editing`), which has the focus and which the Escape key chooses, and `Änderungen verwerfen` (`Discard changes`), which goes on; a form left unchanged closes at once. Invalid input, and a booking the application refuses, show the form again in the dialog with the errors beside their fields, listed in a summary above the fields that links each field error to its field, and save nothing; a button that only fills in the form, such as `Menge vorschlagen` (`Propose amount`), fills it in the dialog. Once the form is saved, the page shows what a reload would show, without being loaded anew, and then the dialog closes: the message naming the record shows as it does above a page, and every part of the page that the save changed, such as the record's heading, its state and actions, the rows and their order, colours and counts of a list, and the choices of its filters, shows its new state. Its scroll position and the selections and view controls a user set in it stay as they were. A save whose form's spec leads to the new record's page, such as `Neue Vorschrift` and `Neuer Syntheseweg` (procedures "Procedure forms", "Sequence pages and forms"), leads there from a list too. Otherwise a main list (Main lists) selects, after the save: the record the form created, when the form creates a record of the kind the list lists (including an article on the article list, by its substance's key) and the list shows it; otherwise the record selected before, while the list still shows it; otherwise the record a reload would select; and the address names the record selected; when the selected record's row lies outside the list's visible rows, the list scrolls it into view, leaving the page's scroll position as it was. A form may offer beside its button that saves one that saves and starts again, such as `Speichern und weitere` (`Save and add another`): saved in a dialog with it, the page shows its new state and the message as after any save, and the dialog stays open, showing the form again as it is requested without input, unchanged, so that closing it asks nothing; its first field has the focus. Where a spec says where a saved form leads, it leads there as a page; saved in a dialog, it leaves the page it was opened from in place. A user who is no longer signed in when a form is requested from a page is led to the sign-in page, which leads back to the page with its address unchanged (Permissions); one requested from inside a dialog, a nested sub-dialog's form, leaves the dialog with its form and input and shows the notice `Sitzung abgelaufen` described below. A form saved in the dialog by a user who is no longer signed in saves nothing: the dialog keeps the form with its input and shows at its top, above the fields, the notice `Sitzung abgelaufen` (`Session expired`), saying that the input is kept, with a link `In neuem Tab anmelden` (`Sign in in a new tab`) that opens the sign-in page in a new tab; once the user has signed in there, saving the form again in the dialog saves it, the dialog sending the security token the new sign-in issued. The same holds in a nested sub-dialog. A save in the dialog that gets an answer the form cannot show, such as a server error, or no answer within 30 seconds, likewise keeps the form with its input and shows at the dialog's top the notice `Speichern fehlgeschlagen` (`Saving failed`), saying that the input is kept; the page is not reloaded. Either notice leaves the form changed, so closing it asks first, and goes once the form is saved or shown again. A form opened so keeps its URL: requested as a page, by a reload or a link opened in a new tab, it shows as a complete page that posts as a page and leads where it led before (Scripts).
+
+#### Scenario: The form alone for a dialog
+- **WHEN** a signed-in user's page requests the filling form of an item for a dialog, and requests the same URL as a page
+- **THEN** the first answer holds the form headed by its title and no page header or navigation, and the second is the complete form page
+
+#### Scenario: Every form answers for a dialog
+- **WHEN** a signed-in user's page requests for a dialog the forms for a new task and a task's edit, a new substance and a substance's edit, a new term and a term's edit in each of the four vocabularies, a new lab notebook and a notebook's edit, a new article and an article's edit, a new item, a new batch, a batch from a task's step and a batch's edit, a new vessel of a batch, a historical delivery note, open deliveries with two items given as `item`, a new delivery note for a recipient with open deliveries, a delivery note's edit and the reversal of a historical note
+- **THEN** each answer holds the form alone, headed by its title, posting into the dialog, and the same URLs requested as pages are complete pages
+
+#### Scenario: Form links open a dialog
+- **WHEN** a signed-in user requests: the task list with a task selected, and the page of a running task whose last step can record a batch and is offered an open vessel; the planning list with an article offered `Abfüllen <size>`, one offered `Synthese planen` and one offered `Synthese planen über <sequence>`; the substance list with a substance selected, a substance's page and each vocabulary's page; the lab notebook list and a notebook's page; the item list with an item selected, the article list with an article without a number selected, the batch, bulk, vessel, intermediate and commercial chemical lists each with a record selected, and the pages of an article, an item, a batch and an open vessel; the delivery list with a note selected, a historical note's page, the open-delivery list with a recipient and the maintenance page
+- **THEN** every link among them to a form for entering, changing, booking or reversing data, among them `Neuer Artikel`, `Charge erfassen`, the step's withdrawal links, `Abfüllen <size>`, both `Synthese planen` links, `Abgabe buchen`, `Lieferschein erstellen` and `Historischer Lieferschein`, and the item list's form of `Auswahl abgeben`, opens it in a dialog; none leads to an account's form so
+
+#### Scenario: Errors stay in the dialog
+- **WHEN** a signed-in user's page posts the count correction of an item for a dialog with a count that is not a number
+- **THEN** the answer is the form alone with the error at the count and a summary above the fields linking to the count, and the item's count is unchanged
+
+#### Scenario: Errors of a task form in the dialog
+- **WHEN** a signed-in user's page posts the new-task form for a dialog with the substance `no-such-substance`
+- **THEN** the answer is the form alone with the error at the substance and a summary linking to it, and no task is created
+
+#### Scenario: Required fields marked
+- **WHEN** a signed-in user's page requests for a dialog the filling form of an item, the new-substance form and the open-delivery form
+- **THEN** the labels of the filling's count, date and vessel carry `*` and its note's does not; the substance form marks its name, its inventory group and its chemical classes; the open-delivery form marks none of its rows' fields and not the recipient; and each form with a mark notes `* Pflichtfeld`
+
+#### Scenario: Closing a changed form asks first
+- **WHEN** the page's script shows a form in the dialog, the user changes a field and presses `Abbrechen`, then `Weiter bearbeiten`, then presses Escape, then Escape again, then the close button and `Änderungen verwerfen`
+- **THEN** the dialog asks after `Abbrechen`, stays open with the input after `Weiter bearbeiten`, asks after the first Escape and keeps editing after the second, and closes after `Änderungen verwerfen`, saving nothing
+
+#### Scenario: Closing an unchanged form
+- **WHEN** the page's script shows a form in the dialog and the user presses Escape without changing a field
+- **THEN** the dialog closes without asking
+
+#### Scenario: Another quarter of a changed form
+- **WHEN** the page's script shows an item's consumption form in the dialog, the user changes its count and follows the link of another quarter
+- **THEN** the dialog asks first, and shows the other quarter's form only after `Änderungen verwerfen`
+
+#### Scenario: Saved in a dialog
+- **WHEN** a signed-in user's page posts a valid count correction of an item for a dialog
+- **THEN** the count is corrected, the answer shows nothing in the dialog and tells the page that the item was saved, and the next page the user requests shows the message `Bestand von <item> korrigiert.`
+
+#### Scenario: A task saved in a dialog
+- **WHEN** a signed-in user's page posts a valid edit of a task for a dialog
+- **THEN** the task is saved, the answer shows nothing in the dialog and tells the page that it was saved, and the next page the user requests shows the message `Aufgabe <number> gespeichert.`
+
+#### Scenario: Open deliveries saved in a dialog
+- **WHEN** a signed-in user's page posts valid open deliveries for a dialog
+- **THEN** they are booked, the answer shows nothing in the dialog and tells the page that they were saved
+
+#### Scenario: Nothing to collect in a dialog
+- **WHEN** no open delivery exists, the page's script shows the new delivery note form in a dialog over the delivery list, and the user follows `Abgabe buchen`
+- **THEN** the dialog shows the open-delivery form, and the page behind it stays as it was
+
+#### Scenario: A created record named for its list
+- **WHEN** a signed-in user's page posts for a dialog a valid new task, a new substance, a new batch, a new article, a new item and a historical delivery note
+- **THEN** each answer tells the page the record was created, naming the selection of the task list by the task's number, of the substance list and article list by the substance's key, and of the batch, item and delivery lists by the record's id
+
+#### Scenario: Main lists name the records they list
+- **WHEN** a test client requests the item list, the article list, the batch list, the delivery list, the task list and the substance list
+- **THEN** each list's master–detail element names the kind of record it lists, as the answer to a created record names it, and the planning list and the other lists name none of those kinds
+
+#### Scenario: The created record selected
+- **WHEN** the page's script shows the task list with a task selected, the user creates a task in the dialog, then sets the filter `state` to `running`, selects a running task and creates another
+- **THEN** after the first save the list selects the new, planned task and the address names it, and after the second, whose task the list does not show, the running task selected before stays selected
+
+#### Scenario: Signed out meanwhile
+- **WHEN** the page `/lab/inventory/end-products/?q=CH&selected=3`, without a signed-in user, requests an item's filling form for a dialog
+- **THEN** the answer leads the page to `/lab/accounts/login/` with `next` the page's whole address
+
+#### Scenario: Signed out before saving
+- **WHEN** a dialog shows an item's filling form with a count entered, the user's session ends, and the form is saved; then the user signs in in another tab and saves the form again
+- **THEN** the first save books nothing, the page stays, and the dialog keeps the count and shows `Sitzung abgelaufen` with `In neuem Tab anmelden` opening the sign-in page in a new tab; the second save books the filling and closes the dialog
+
+#### Scenario: Signed out before opening a sub-dialog
+- **WHEN** a dialog shows the new-article form with a category chosen, the user's session ends, and `Neue Substanz` is chosen
+- **THEN** no sub-dialog opens, the page stays, and the dialog keeps the category and shows `Sitzung abgelaufen`
+
+#### Scenario: A save that fails
+- **WHEN** a dialog's save of a batch's edit gets a server error, another fails to reach the server, and a third gets no answer within 30 seconds
+- **THEN** each keeps the form with its input in the dialog and shows `Speichern fehlgeschlagen` at its top, the page is not reloaded, and closing the dialog asks whether to discard the input
+
+#### Scenario: The form page posts as a page
+- **WHEN** a signed-in user requests the filling form of an item, the new-task form and the new-notebook form as pages, and posts each validly
+- **THEN** each form posts to its URL without htmx, and the posts redirect to the item's page, the task's page and the notebook's page
+
+#### Scenario: Refreshed parts come from the page
+- **WHEN** a signed-in user requests the item list, the article list, an item's page, and the pages of a task, a substance, a batch, an open vessel, a delivery note and a lab notebook, the lab notebook list and a vocabulary's page
+- **THEN** the item list marks as refreshed parts its count, its summary, its stock filter, its table body and its details, the article list its category filter among its parts, and each of the other pages a part holding its heading, its state, its actions and everything below them, with a stable `id`, present also when the page lists nothing
+
+#### Scenario: Saved and started again in a dialog
+- **WHEN** the page's script shows the open-delivery form in a dialog over the open-delivery list, and the user books a delivery to a recipient with `Speichern und weitere`, then presses Escape
+- **THEN** after the save the list shows the new delivery under its recipient, and the message, and the dialog shows the fresh form with its defaults and its first field focused; Escape closes it without asking
+
+#### Scenario: Auxiliary form in a sub-dialog
+- **WHEN** a signed-in user's page requests `/lab/inventory/batches/new/?substance=cinnamic-acid` targeting the sub-dialog and posts a valid batch there
+- **THEN** the form targets the sub-dialog with distinct field IDs, saving answers `204 No Content` with `lab-saved` naming the batch's ID, label and substance, and no session message is queued
+
+#### Scenario: Inline sub-dialog updates target choice
+- **WHEN** a signed-in user opens `Neues Gebinde` in a dialog, follows `Neuer Artikel` to open `/lab/inventory/end-products/new-article/` in the sub-dialog, and saves a new article for a substance
+- **THEN** the new-article form inside the sub-dialog omits `Neue Substanz`, saving closes the sub-dialog without queuing a session message, appends and selects the new article in the item form's `article` choice with `data-substance` preserved in Tom Select, and narrows the item form's `batch` choice to that substance
+
+#### Scenario: The selected record brought into view
+- **WHEN** the batch list shows more batches than fit its visible rows, and a signed-in user saves `Neue Charge` in a dialog for a batch whose row falls below them
+- **THEN** the list selects the new batch and scrolls its row into view, and the page's scroll position is unchanged
+
+### Requirement: Widgets
+The item page (end-product-inventory "Item page"), the change history of every record page (Change history), and every page whose spec says it shows its data in widgets SHALL show each widget as a `section.widget`, or, when it is collapsible, a `details.widget`, headed by a title bar holding the widget's title and, where the page gives them, a count and a short note; the title bar of a collapsible widget is its `summary`. The history widget is collapsible and closed when the page loads, and its count is the number of its entries. The same kind of data shows in the same kind of widget on every such page. A collapsible widget's content is part of the page whether it is open or closed. Printing the page from a browser prints every collapsible widget open, except a widget a page's spec leaves off paper, such as the change history of a procedure's pages (procedures "Procedure pages"), and every sortable table with its column headers.
+
+Every auxiliary table (Main lists) in a widget, or in the details pane of a main list, that lists records one per row, and every lot table (end-product-inventory "Lists by substance"), is marked `data-sortable`, binds the script's sorting to itself, and carries an `id` that is unique on its page. Three kinds are excepted: the key–value tables; the consumption tables, which list quarters or years headed by row headers; and the change history, whose rows of one save share cells. A cell whose text is not its value carries `data-sort`: a date or time, an amount, whose key is its value in mg, or in µmol for an amount of substance, and a cell of amounts in several units, whose key is its masses summed in mg, or, without a mass, its amounts of substance summed in µmol, and a cell holding more than its value, such as a quantity with its level or a count with a mark, whose key is that value.
+
+A table marked `data-sortable` sorts in the browser when a user activates one of its column headers: by that column ascending, then descending on each further activation, alternating. The header of the sorted column carries `aria-sort`, and no other header does. A cell's sort key is its `data-sort` attribute when it has one, otherwise its text; a template gives `data-sort` to every cell whose text is not its value: amounts in different units, and dates and times, whose key is ISO 8601 in every language. A key reads as a number when it is one, with a sign and a decimal comma or point; as a date when it reads `YYYY-MM-DD` or `DD.MM.YYYY`, either with an optional time `HH:MM`; and otherwise as text. Ascending, numbers come first by value, then dates by their order, then text by the language's collation; descending reverses that whole order. Empty keys and keys reading `–` come last in either direction, and rows of equal key keep their order. Until a user sorts it, the table shows the order its page's spec states.
+
+A collapsible widget's open or closed state and a sortable table's sorting are view controls (Form dialogs): when a part of the page is refreshed after a form saved in a dialog, each widget and table that the new part holds under the same `id` keeps them, its rows sorted anew, and its headers sort as before.
+
+#### Scenario: Change history as a collapsible widget
+- **WHEN** a test client requests the page of an item created in the compartment `Fach 1` of the storage location `Schrank` with the note `a`, which a signed-in user `KL` then changed, in one save, to the compartment `Fach 2` of `Schrank` and the note `b`
+- **THEN** the page holds one `details.widget` without `open`, titled `Änderungen` with the count 2, holding a table of three rows, newest first: two of the save naming `KL`, one the field `Lagerort` with `Schrank › Fach 1` and `Schrank › Fach 2`, the other `Bemerkung` with `a` and `b`, and the creation's reading `Angelegt`
+
+#### Scenario: Removed step in a task's history
+- **WHEN** a test client requests the page of a task one of whose steps was removed
+- **THEN** its history widget holds a row with the subject `Stufe <n> entfernt` and an empty change cell
+
+#### Scenario: Numbers, dates and text
+- **WHEN** the sorting function of `lab.js` orders the keys `Abgabe`, `10`, `2026-01-02T09:15`, `–`, `-3,5`, `01.01.2026`, an empty key and `2` ascending, and then descending
+- **THEN** the order is `-3,5`, `2`, `10`, `01.01.2026`, `2026-01-02T09:15`, `Abgabe`, `–`, the empty key, and then `Abgabe`, `2026-01-02T09:15`, `01.01.2026`, `10`, `2`, `-3,5`, `–`, the empty key
+
+#### Scenario: Equal keys keep their order
+- **WHEN** the sorting function orders the keys `b`, `a`, `b` and `a` ascending
+- **THEN** the order is the second, the fourth, the first and the third
+
+#### Scenario: Initial server order
+- **WHEN** a test client requests the page of an item with three movements booked in the order of the dates 2026-03-01, 2026-01-15 and 2026-02-10
+- **THEN** its movements table carries `data-sortable` and an `id`, no header carries `aria-sort`, its rows run newest booking first, 2026-02-10, 2026-01-15, 2026-03-01, and each date cell's `data-sort` is its ISO date
+
+#### Scenario: Widget and pane tables sort in the browser
+- **WHEN** the demo data set is written and a test client requests the page of an item, of `cinnamic-acid`, the overview, and every main list's details of a record that has rows in each of their tables
+- **THEN** every `table.aux-table` in a widget or in `#item-detail` that is not a `kv-table`, a consumption table or the change history carries `data-sortable`, `data-controller="sortable-table"` and an `id` unique on its page, every cell showing a date or time carries a `data-sort` key in ISO 8601, and no cell showing text such as `versiegelt`, or nothing, carries a date as its key
+- **AND** the change history's table and every `kv-table` carry no `data-sortable`
+
 ### Requirement: Main lists
 The lists of this table SHALL be the lab's main lists:
 
@@ -21,7 +162,7 @@ The lists of this table SHALL be the lab's main lists:
 
 The keys name a list's columns in the order its spec states them. A key in parentheses names a column that does not sort; a key in brackets names a column shown conditionally as the list's spec states (`location` on the item list when items span more than one top-level storage location or when `location` is filtered).
 
-**The main table.** Each main list shows its records in one table, its main table, a `table.main-table`. Its header row is in `#item-head` and its body is `#item-rows`. Each row of the body holds one record and carries `data-item` with the record's key: the id of an item, vessel, delivery note or batch, the key of a substance, the key of an article's substance on the article list, the number of a task, or the article number of an article on the planning list. The table shares a split layout with the details pane `#item-detail`, which carries `data-item` with the key of the record whose details it holds. The list marks its count, `#item-rows` and `#item-detail` as refreshed parts (Form dialogs). On screen, `.main-table` uses `table-layout: fixed` with ellipsis overflow and explicit `<colgroup>` column widths on every main list table (keeping a flexible column for the primary name/label) so filtering or sorting does not shift column widths; on paper, the table keeps automatic layout and cell wrapping.
+**The main table.** Each main list shows its records in one table, its main table, a `table.main-table`. Its header row is in `#item-head` and its body is `#item-rows`. Each row of the body holds one record and carries `data-item` with the record's key: the id of an item, vessel, delivery note or batch, the key of a substance, the key of an article's substance on the article list, the number of a task, the ID of a procedure or sequence, or the article number of an article on the planning list. The table shares a split layout with the details pane `#item-detail`, which carries `data-item` with the key of the record whose details it holds. The list marks its count, `#item-rows` and `#item-detail` as refreshed parts (Form dialogs). On screen, `.main-table` uses `table-layout: fixed` with ellipsis overflow and explicit `<colgroup>` column widths on every main list table (keeping a flexible column for the primary name/label) so filtering or sorting does not shift column widths; on paper, the table keeps automatic layout and cell wrapping.
 
 **Sorting.** `sort=<key>`, naming a column that sorts, puts the list in that column's order, ascending, and with `dir=desc` descending. Without `sort`, or with a key naming no column that sorts, the list is in its default order. That order is the one its spec states, and it runs in the default column's order in the stated direction. The header of each column that sorts holds a link to the list in that column's order: descending when that column is in force ascending, and ascending otherwise. The link keeps the filters in force and the `selected` record. The header of the column in force carries `aria-sort`, `ascending` or `descending`, and no other header does. The filter form keeps the order in force in hidden fields `sort` and `dir`, present only while the order is not the default, so filtering keeps it.
 

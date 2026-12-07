@@ -16,4 +16,4 @@ The journal's pages SHALL need no sign-in:
 
 #### Scenario: Entries of a notebook
 - **WHEN** the demo data set is written and a test client requests `/lab/journal/AE-1/`
-- **THEN** the entries are `AE-1/1`, `AE-1/2` and `AE-1/3`, naming `OSDB-0001`, `OSDB-0002` and `OSDB-0003`, none a link
+- **THEN** the entries are `AE-1/1`, `AE-1/2` and `AE-1/3`, naming `OSDB-0001`, `OSDB-0002` and `OSDB-0003`, each linking to its procedure's page
