@@ -74,7 +74,7 @@ def settings_from(environ: Mapping[str, str]) -> dict[str, Any]:
     ``ORGSYNDB_DATABASE_URL`` (by default ``LOCAL_DATABASE``, the local
     development database), ``ORGSYNDB_DEMO`` from the flag of that name,
     whether to write demo data, and ``ORGSYNDB_LANGUAGE``, the
-    interface language, German by default. With debug on, the secret
+    interface language, German when unset or empty. With debug on, the secret
     key and hosts may be omitted. Raise ImproperlyConfigured naming the
     variable when a setting is invalid or a required value is missing.
     """
@@ -97,7 +97,7 @@ def settings_from(environ: Mapping[str, str]) -> dict[str, Any]:
         hosts = list(DEBUG_HOSTS)
     url = environ.get("ORGSYNDB_DATABASE_URL", "").strip() \
         or LOCAL_DATABASE
-    language = environ.get("ORGSYNDB_LANGUAGE", "de").strip()
+    language = environ.get("ORGSYNDB_LANGUAGE", "").strip() or "de"
     if language not in ("de", "en"):
         raise ImproperlyConfigured("ORGSYNDB_LANGUAGE must be de or en")
     return {

@@ -109,3 +109,6 @@ msgstr "OSDB- und vier Ziffern eingeben."
 
 msgid "Enter SEQ- and four digits."
 msgstr "SEQ- und vier Ziffern eingeben."
+
+msgid "Collection"
+msgstr "Sammlung"

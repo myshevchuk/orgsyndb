@@ -42,8 +42,7 @@
 {% endif %}</div>
 </header>
 {% endblock %}<main id="main">
-{% if demo_mark and request.resolver_match.url_name == "summary" %}<p class="lab-demo">{% blocktranslate with day=demo_mark.seeded_on|date:"SHORT_DATE_FORMAT" %}Demo: All records are invented (as of {{ day }}).{% endblocktranslate %}</p>
-{% endif %}{% block messages %}{% if messages %}<ul class="lab-messages">
+{% block messages %}{% if messages %}<ul class="lab-messages">
 {% for message in messages %}<li class="lab-message lab-message--{{ message.level_tag }}"{% if message.level_tag == "error" %} role="alert"{% else %} role="status"{% endif %}>{{ message }}</li>
 {% endfor %}</ul>
 {% endif %}{% endblock %}{% block main %}{% endblock %}

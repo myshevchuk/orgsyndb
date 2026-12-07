@@ -57,9 +57,6 @@ msgstr "nein"
 msgid "Demo: All records are invented (as of %(day)s)."
 msgstr "Demo: Alle Einträge sind erfunden (Stand: %(day)s)."
 
-msgid "Access tokens"
-msgstr "Zugangsschlüssel"
-
 msgid "Open batch page"
 msgstr "Chargenseite öffnen"
 

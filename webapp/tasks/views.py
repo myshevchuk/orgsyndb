@@ -489,8 +489,7 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
 
     A posted form is checked and saved in one transaction that holds
     the transaction lock and, for an existing task, its row, so that the
-    steps it checks are the steps it changes and a sequence's steps
-    and the latest accepted import are read as one import left them.
+    steps it checks are the steps it changes.
     """
     created = task.pk is None
     context = {"title": title,

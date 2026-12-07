@@ -94,8 +94,6 @@ input[type="search"], select {
 
 main { padding: var(--space-3) 0 var(--space-5); }
 
-.print-only { display: none; }
-
 .actions { margin: 0; }
 .badge {
   display: inline-block;

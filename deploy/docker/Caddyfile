@@ -4,8 +4,8 @@
 # on ports 80 and 443. ORGSYNDB_APP_UPSTREAM is the application's
 # address, app:8000 by default. Mount your own file over
 # /etc/caddy/Caddyfile for other settings.
-# Cache-Control: no-cache makes browsers revalidate every file, so they
-# show a new version at once.
+# Cache-Control: no-cache, unless the application set its own, makes
+# browsers revalidate every file, so they show a new version at once.
 {
 	admin off
 }
@@ -16,7 +16,7 @@
 	log {
 		output {$ORGSYNDB_ACCESS_LOG:discard}
 	}
-	header Cache-Control "no-cache" {
+	header ?Cache-Control "no-cache" {
 		defer
 	}
 

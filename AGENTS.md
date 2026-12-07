@@ -24,7 +24,7 @@ full run takes minutes, so it happens once per change, and on CI.
 - While working, run only the tests of the area the change touches:
   the test files named for it (`webapp/tests/test_inventory_*.py` for
   the inventory), and those of anything shared that it edits, such as
-  the page shell, `lab.css`, `lab.js` or the build pipeline. Run them
+  the page shell, `lab.css` or `lab.js`. Run them
   serially.
 - Take the baseline from CI, not from a local run: `gh run list
   --commit <sha>` for the commit the branch grew from. Run a full
