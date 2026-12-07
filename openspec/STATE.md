@@ -23,8 +23,11 @@ leaves this file then.
     (`[](procedure:42)`, `[](substance:17)`) whose text the
     application fills in; no images for the beta.
   - The editor is a plain text field with a preview the server
-    renders for the beta; a current external Markdown editor
-    replaces it before 1.0.
+    renders for the beta. Before 1.0 OverType replaces it (owner,
+    2026-12-07): a small editor without dependencies that styles the
+    Markdown as it is typed and stays a text field, so the stored
+    source is exactly what was typed; the server's preview stays for
+    the exact rendering.
   - No language choice: the language field is hidden and defaults to
     German, and the demo procedures are German only.
   - Review: a draft is edited freely; someone who is not an author
@@ -42,8 +45,9 @@ leaves this file then.
     (`edit-procedures`).
   - Still to come, in order: show them (the catalogue's filters and
     search, printing and PDFs, links to procedures from the
-    substance page, routes and tasks); the registry's plain ids; move
-    `webapp/` to the repository root.
+    substance page, routes and tasks); the registry's plain ids; the
+    application at `/` instead of `/lab/`, old `/lab/` addresses
+    answering 404; move `webapp/` to the repository root.
 - **Git export of procedures, maybe after 1.0.** Every save writes
   the procedure as Markdown with front matter into a Git repository
   and commits it. The file format is laid out for a later import
@@ -55,6 +59,12 @@ leaves this file then.
 - **Link and reference completion in procedures, after 1.0.** While
   typing a procedure, the editor completes links to procedures and
   substances by id and literature references.
+- **Context menus, after 1.0.** Right-clicking a list row, or the
+  Menu key or Shift+F10 on it, opens a menu of the actions its
+  details offer, built on the popover the lab already uses, without
+  a library. The browser's own menu stays on links, selected text and
+  form fields, and every action stays reachable elsewhere, since
+  touch screens have no right click (owner, 2026-12-07).
 - **One PDF per synthesis sequence.** Once the application shows
   sequences, a single document joining a sequence and its steps'
   procedures, in order.
