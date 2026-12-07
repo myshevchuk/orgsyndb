@@ -10,10 +10,10 @@ name: Demo data (informational)
 on:
   push:
     paths:
-      - "webapp/**/*.py"
-      - "webapp/demo/**"
-      - "webapp/pyproject.toml"
-      - "webapp/uv.lock"
+      - "**/*.py"
+      - "demo/**"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/demo-data.yml"
   workflow_dispatch:
 
@@ -42,9 +42,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    defaults:
-      run:
-        working-directory: webapp
     env:
       ORGSYNDB_DATABASE_URL: postgres://lab:lab@localhost:5432/lab
     steps:

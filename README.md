@@ -405,7 +405,7 @@ ORGSYNDB_DEMO is not true; nothing written.
 ```
 
 After creating the accounts, the command writes the registry from
-[`webapp/demo/registry.json`](webapp/demo/registry.json). It contains
+[`demo/registry.json`](demo/registry.json). It contains
 110 substances and four vocabularies. The history of `new-compound-7`
 (**Neuverbindung 7** / **New compound 7**) starts on the demo's opening
 day, recorded by `klehmann`.
@@ -415,7 +415,7 @@ The command registers four notebooks on the opening day, created by
 of `AE-2` is `aschmidt`, of `CE-1` is `jkoch` and of `CE-3` is `mwolf`.
 
 The command writes 30 procedures and six sequences directly to the
-database from [`webapp/demo/procedures.json`](webapp/demo/procedures.json).
+database from [`demo/procedures.json`](demo/procedures.json).
 It also records each procedure's first revision, a draft, with its
 authors, sections and reagents, its scope entries and notebook
 references, and the sequences' steps. The demo's free text uses
@@ -2234,8 +2234,8 @@ The restore replaces the current lab database. Run these steps from
 ### Start the lab locally
 
 Use Python 3.14 or later and uv, the Python project manager. The
-application declares its dependencies in `webapp/pyproject.toml` and
-locks them in `webapp/uv.lock`.
+application declares its dependencies in `pyproject.toml` and
+locks them in `uv.lock`.
 
 Run a local PostgreSQL server. For example, start PostgreSQL 18 with
 Podman or use the same command with `docker`.
@@ -2252,7 +2252,6 @@ connect to another database. From the repository root, run the following
 commands.
 
 ```sh
-cd webapp
 export ORGSYNDB_DEBUG=true
 uv run python manage.py migrate
 uv run python manage.py runserver
@@ -2266,7 +2265,7 @@ separate database, for example `demo` on the same PostgreSQL server.
 podman exec orgsyndb-pg createdb -U lab demo
 ```
 
-From `webapp/`, use that database and seed it before starting the
+At the repository root, use that database and seed it before starting the
 server.
 
 ```sh
@@ -2286,7 +2285,7 @@ database.
 
 ### Run the tests
 
-Run tests from `webapp/` against a local PostgreSQL server. Django creates
+Run tests at the repository root against a local PostgreSQL server. Django creates
 a separate test database, `test_lab` for the local `lab` database, so the
 database user needs permission to create databases. While working, run
 the tests for the area you change, for example
@@ -2308,21 +2307,22 @@ uv run pytest -m browser
 For a parallel browser run, use
 `uv run pytest -m browser -n auto --dist=loadscope` to keep each test
 class on one worker. For a failed browser test, look in
-`webapp/test-results/<test id>/` for `screenshot.png` and the Playwright
+`test-results/<test id>/` for `screenshot.png` and the Playwright
 trace. Open the trace with `uv run playwright show-trace <path>/trace.zip`
 using that test's results directory. To test writing the demo data set
 locally, run `uv run pytest -m demo_data`.
 
 [Lab application](.github/workflows/webapp.yml) runs the default suite and
 the browser tests in parallel jobs on PostgreSQL 18. It runs on pushes
-that touch `webapp/`, `deploy/` or the workflow itself.
+except those that change only specifications (`openspec/`), ideas
+(`ideas/`) or Markdown files.
 [Demo data (informational)](.github/workflows/demo-data.yml) runs the
 demo data tests separately. See [Development notes](docs/DEVELOPMENT.md)
 for test setup and CI details.
 
 ### Lab application commands
 
-Run Django commands from `webapp/` with
+Run Django commands at the repository root with
 `uv run python manage.py <command>`. In a container deployment, run them
 from `deploy/` with `docker compose exec app python manage.py <command>`.
 
@@ -2334,10 +2334,10 @@ from `deploy/` with `docker compose exec app python manage.py <command>`.
 | `demo_data [--replace \| --if-empty]` | Writes invented lab records. See [Demo deployment](#demo-deployment) for the flag and replacement rules. |
 | `schema_diagram [--check] [--output PATH]` | Writes the database diagram or checks it with `--check`. `--output PATH` chooses another file. |
 
-The standalone [database diagram](webapp/docs/database-schema.html) shows
+The standalone [database diagram](docs/database-schema.html) shows
 the lab application's tables and relationships. The test suite checks
 that it matches the models. After changing a model, regenerate the
-diagram from `webapp/` and commit the file.
+diagram at the repository root and commit the file.
 
 ```sh
 ORGSYNDB_DEBUG=true uv run python manage.py schema_diagram
@@ -2345,7 +2345,7 @@ ORGSYNDB_DEBUG=true uv run python manage.py schema_diagram
 
 Use `--check` to check the file without writing it. The command exits
 with status 1 if the file is missing or out of date. To move a table in
-the diagram, edit `GRID` in `webapp/orgsyndb_web/schema_diagram.py` before
+the diagram, edit `GRID` in `orgsyndb_web/schema_diagram.py` before
 regenerating.
 
 ## German procedure writing

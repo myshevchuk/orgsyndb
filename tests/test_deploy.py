@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 DEPLOY = REPO / "deploy"
 COMPOSE = DEPLOY / "compose.yaml"
 DOCKER = DEPLOY / "docker"
@@ -314,7 +314,8 @@ class DockerfileTests(unittest.TestCase):
         self.assertNotIn("ORGSYNDB_INDEX", text)
         self.assertNotIn("index.json", text)
         self.assertRegex(text, r"(?:--uid[= ]|-u\s*)1000\b")
-        self.assertRegex(text, r"(?m)^\s*(COPY|ADD)\s+.*\bwebapp/?\s")
+        self.assertRegex(text, r"(?m)^COPY pyproject\.toml uv\.lock \./$")
+        self.assertRegex(text, r"(?m)^COPY \. \./$")
         command = text[text.rindex("CMD"):]
         self.assertLess(command.index("migrate"), command.index("demo_data"))
         self.assertLess(
@@ -322,3 +323,23 @@ class DockerfileTests(unittest.TestCase):
         ignore = (WEBAPP_DOCKERFILE.parent
                   / "Dockerfile.dockerignore").read_text(encoding="utf-8")
         self.assertNotIn("site/", ignore)
+
+    def test_the_image_takes_the_application_alone(self) -> None:
+        """Scenario: Image inputs (the ignore file's allowlist)."""
+        lines = [line.strip() for line in (
+            WEBAPP_DOCKERFILE.parent / "Dockerfile.dockerignore"
+        ).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")]
+        self.assertEqual(lines[0], "*")
+        admitted = {line[1:].rstrip("/") for line in lines
+                    if line.startswith("!")}
+        packages = {d.name for d in REPO.iterdir()
+                    if (d / "__init__.py").is_file() and d.name != "tests"}
+        self.assertEqual(admitted,
+                         packages | {"pyproject.toml", "uv.lock", "manage.py"})
+        last_admitted = max(i for i, line in enumerate(lines)
+                            if line.startswith("!"))
+        for cache in ("**/__pycache__/", "**/.pytest_cache/",
+                      "**/.ruff_cache/"):
+            with self.subTest(cache=cache):
+                self.assertIn(cache, lines[last_admitted:])

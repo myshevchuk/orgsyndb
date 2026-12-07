@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl
 
 from . import REPO
 
-SCRIPT = REPO / "webapp" / "orgsyndb_web" / "static" / "lab.js"
+SCRIPT = REPO / "orgsyndb_web" / "static" / "lab.js"
 NODE = shutil.which("node")
 RUNNER = r"""
 const fs = require("fs");

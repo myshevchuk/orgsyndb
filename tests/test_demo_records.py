@@ -209,7 +209,7 @@ class RegistryTests(SeededCase):
              for user in sorted(ACCOUNTS)])
 
     def test_the_registry_file_lists_the_demo_notebooks(self) -> None:
-        """Requirement: Demo notebooks (`webapp/demo/registry.json` lists
+        """Requirement: Demo notebooks (`demo/registry.json` lists
         them as the snapshot does)."""
         self.assertEqual(
             demo_registry().get("notebooks"),
@@ -364,7 +364,7 @@ class NotebookTests(SeededCase):
 
     def test_every_procedure_names_the_entry_of_procedures_json(
             self) -> None:
-        """Requirement: Demo notebooks (`webapp/demo/procedures.json`
+        """Requirement: Demo notebooks (`demo/procedures.json`
         gives every procedure the entry its `notebook` names, and its
         project)."""
         from .collection_support import journal_of

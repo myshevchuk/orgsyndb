@@ -9,7 +9,7 @@ import os
 
 from django.utils.translation import gettext_lazy as _
 
-from orgsyndb_web.config import WEBAPP, settings_from
+from orgsyndb_web.config import ROOT, settings_from
 
 globals().update(settings_from(os.environ))
 
@@ -98,7 +98,7 @@ TIME_ZONE = "Europe/Berlin"
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATIC_ROOT = WEBAPP / "staticfiles"
+STATIC_ROOT = ROOT / "staticfiles"
 # Files keep their names, so pages link the stylesheets and scripts by
 # them.
 STORAGES = {

@@ -16,12 +16,12 @@ from typing import Any, Iterator
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 BERLIN = ZoneInfo("Europe/Berlin")
 PASSWORD = "Tr4ck-Lab-Zebra-91"
 NOT_IN_COLLECTION = {"de": "nicht in der Sammlung",
                      "en": "not in the collection"}
-DEMO_REGISTRY = REPO / "webapp" / "demo" / "registry.json"
+DEMO_REGISTRY = REPO / "demo" / "registry.json"
 
 # ---------------------------------------------------------------------------
 # Time

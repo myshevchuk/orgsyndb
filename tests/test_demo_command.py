@@ -403,7 +403,7 @@ def collection_counts() -> dict[str, int]:
 
 class DataSetProceduresTests(TestCase):
     """The data set writes the demo procedures and sequences from
-    ``webapp/demo/procedures.json`` (lab-demo: Demo data command)."""
+    ``demo/procedures.json`` (lab-demo: Demo data command)."""
 
     def test_the_data_sets_procedures(self) -> None:
         """Scenario: The data set's procedures."""

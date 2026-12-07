@@ -13,7 +13,7 @@ from orgsyndb_web.schema_diagram import OUTPUT, generate
 
 class Command(BaseCommand):
     help = ("Write the table diagram from the models to "
-            "webapp/docs/database-schema.html, or check that it is "
+            "docs/database-schema.html, or check that it is "
             "current.")
 
     def add_arguments(self, parser: ArgumentParser) -> None:
@@ -24,7 +24,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--output", type=Path, default=OUTPUT,
             help="The file to write or check, in place of "
-                 "webapp/docs/database-schema.html.")
+                 "docs/database-schema.html.")
 
     def handle(self, *args: Any, check: bool, output: Path,
                **options: Any) -> None:
@@ -44,7 +44,7 @@ class Command(BaseCommand):
                     command += f" --output {shlex.quote(str(output))}"
                 raise CommandError(
                     f"{output} is not current; regenerate it with "
-                    f"`{command}` in webapp/", returncode=1)
+                    f"`{command}` at the repository root", returncode=1)
             self.stdout.write(f"{output} is current")
             return
         output.parent.mkdir(parents=True, exist_ok=True)

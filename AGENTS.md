@@ -18,20 +18,21 @@ This repo uses OpenSpec
 
 ## Tests
 
-Run the lab application suite with `uv run pytest` in `webapp/`. A
-full run takes minutes, so it happens once per change, and on CI.
+Run the lab application suite with `uv run pytest` at the repository
+root. A full run takes minutes, so it happens once per change, and on CI.
 
 - While working, run only the tests of the area the change touches:
-  the test files named for it (`webapp/tests/test_inventory_*.py` for
+  the test files named for it (`tests/test_inventory_*.py` for
   the inventory), and those of anything shared that it edits, such as
   the page shell, `lab.css` or `lab.js`. Run them
   serially.
 - Take the baseline from CI, not from a local run: `gh run list
   --commit <sha>` for the commit the branch grew from. Run a full
   suite locally only when CI has no result for that commit or reports
-  a failure. Run it with `uv run pytest -n auto` in `webapp/`.
-- `Lab application` runs on pushes touching `webapp/**`, `deploy/**`
-  or its workflow. Superseded change-branch runs cancel automatically.
+  a failure. Run it with `uv run pytest -n auto` at the repository root.
+- `Lab application` runs on every push except those changing only
+  `openspec/**`, `ideas/**` or Markdown files. Superseded change-branch
+  runs cancel automatically.
 - For a change branch: archive the change on the branch once its area
   tests pass, push once, and wait for `Lab application` with
   `gh run watch`. When it is green and `develop` has not moved,
@@ -83,7 +84,7 @@ How a document is written depends on its kind:
 - **Technical references** serve the application's developers and
   operators, and are closer to code comments than to a manual. They
   include the generated table diagram
-  `webapp/docs/database-schema.html` and any other strictly technical
+  `docs/database-schema.html` and any other strictly technical
   file, such as installation instructions or a command reference kept
   in a file of its own. Whoever changes the code updates them, with no
   Codex doc-writer pass, and they are in English only.

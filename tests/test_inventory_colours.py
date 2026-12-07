@@ -8,7 +8,7 @@ from django.test import SimpleTestCase
 
 from . import REPO
 
-CSS = REPO / "webapp" / "orgsyndb_web" / "static" / "lab.css"
+CSS = REPO / "orgsyndb_web" / "static" / "lab.css"
 LEVELS = ("out", "critical", "low", "watch", "ok", "undelivered",
           "dormant")
 MINIMUM = 4.5

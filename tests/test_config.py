@@ -177,7 +177,7 @@ class ApplicationProjectTests(SimpleTestCase):
     def test_pyproject_dependencies(self) -> None:
         """Scenario: Project file."""
         data = tomllib.loads(
-            (REPO / "webapp" / "pyproject.toml").read_text(encoding="utf-8"))
+            (REPO / "pyproject.toml").read_text(encoding="utf-8"))
         project = data["project"]
         self.assertTrue(project.get("requires-python"))
         deps = [d.split(">=")[0].split("[")[0].split("<")[0].strip().lower()
