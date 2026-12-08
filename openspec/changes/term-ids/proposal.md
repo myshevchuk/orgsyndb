@@ -19,12 +19,14 @@ the inventory group `synthesised`, which it finds by key.
   `type`, `project`, `category`, `location`, `place`, `supplier` and
   `recipient`; every term choice; `lab-saved` after a term sub-dialog.
   A path whose ID is not a number answers 404; a filter value naming no
-  term lists none and is kept selected, as an unknown key is today.
+  term acts in each list as an unknown key does today: the procedure
+  list ignores it, the other lists show none.
 - **BREAKING** Duplicate terms are refused: two terms of one vocabulary
   under the same parent, or both at the top, may not show the same
-  label on an English site nor on a German one, regardless of case and
-  surrounding spaces. Forms and admin show the error at the label or
-  the German label; the database enforces it too.
+  label on an English site nor on a German one, regardless of case
+  (letters compared in lower case) and surrounding spaces. Forms and
+  admin show the error at the label or the German label; the database
+  enforces it too, however a term is written.
 - A term shows as its shown label (a storage place as its path)
   wherever it is named, messages and procedure history included.
   Siblings are ordered by shown label as main lists order text, then by

@@ -12,7 +12,8 @@
 
 - [ ] 2.1 Registry: term paths by ID, no key field or column, label
       links, duplicates refused among siblings in both languages (new,
-      edit, admin), filters `group` and `class` by ID, sibling order by
+      edit, admin; padded and space-only German labels; the database
+      refusing a direct write), filters `group` and `class` by ID, sibling order by
       shown label, `lab-saved` with the ID, admin without key
 - [ ] 2.2 Inventory: `category`, `location`, `place`, `supplier` and
       `recipient` by ID, choices posting IDs, unknown values kept

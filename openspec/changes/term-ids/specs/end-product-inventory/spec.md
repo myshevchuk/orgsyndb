@@ -60,7 +60,7 @@ A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of ea
 
 #### Scenario: Locations split for multiple storage locations
 - **WHEN** one item is kept in `Schrank 1 › Fach 2 › Box 7` (`c1-2-7`), another directly in `Schrank 1` (`c1`), and a third in `Schrank 2 › Fach 1` (`c2-1`), and a test client requests the list, then with `location=<c1>`, then with `location=<c2>&place=<c1-2-7>` (with `HX-Request: true`), then with `location=<c1>&place=<c1>`, and then with `location=<c1-2-7>`, a term's name in angle brackets in a query, such as `<c1>`, standing for that term's ID
-- **THEN** the first response shows both `Lagerort` and `Fach / Box` columns and filters, with `Schrank 1` / `Fach 2 › Box 7`, `Schrank 1` / empty, and `Schrank 2` / `Fach 1`; the second lists only the two `Schrank 1` items and narrows `Fach / Box` options to `Schrank 1`'s sub-places labelled by sub-path; the third clears the mismatched `place` from the rows, `HX-Push-Url`, header links, and stock links and lists the `Schrank 2` item; the fourth keeps `place=<c1>` selected and lists both `Schrank 1` items; and the fifth lists no items while keeping `c1-2-7` offered in `Lagerort`
+- **THEN** the first response shows both `Lagerort` and `Fach / Box` columns and filters, with `Schrank 1` / `Fach 2 › Box 7`, `Schrank 1` / empty, and `Schrank 2` / `Fach 1`; the second lists only the two `Schrank 1` items and narrows `Fach / Box` options to `Schrank 1`'s sub-places labelled by sub-path; the third clears the mismatched `place` from the rows, `HX-Push-Url`, header links, and stock links and lists the `Schrank 2` item; the fourth keeps `place=<c1>` selected and lists both `Schrank 1` items; and the fifth lists no items while keeping `Schrank 1 › Fach 2 › Box 7` offered in `Lagerort`
 
 #### Scenario: Ticking rows
 - **WHEN** a signed-in user requests the list holding items `CH-0012` and `CH-0010` and an item without an article number
@@ -123,7 +123,7 @@ Every form above but the reversal of a withdrawal, a button, opens in a dialog o
 A batch of another substance than the item's is refused at the batch, on the new-item form and in a delivery row (Delivery rows). A delivery row offers only the batches of the substance of the item chosen in it, and the new-item form only those of the article's substance chosen in it, and a batch chosen that is no longer offered is cleared. A substance is chosen among every substance (web-app "Searchable choices"), each offered as its shown name, its article number where it has one, and `ID <id>`, `<id>` its ID, joined by ` · `, in order of the shown name regardless of case and then of the ID, each option naming its substance's ID for the scripts; the choice starts empty unless the form fills it in, so that an untouched required choice is an error at the field, a `?substance=` value that names no substance fills in nothing, and the edit of a record shows its substance chosen; the form submits the substance's ID, and a value that names no substance is an error at the field. A batch recorded from a step starts with the step's first product chosen and may be changed to another product of the step. Invalid input shows the form again with the errors beside their fields and saves nothing. A saved form leads, with a message naming the record, to the page of the delivery note for the forms of notes, to the page of the batch for the new-batch form (or to its valid `next` path when given), to the article's page for the new-article and article-edit forms (or to its valid `next` path when given on the new-article form), and to the page of the item, batch or vessel for every other (or to its valid `next` path when given on `/inventory/vessels/new/`); a form saved in a dialog leaves the page it was opened from in place instead. On an item's page and in the item list's details, the links to the item's edit form, its filling (when an open vessel exists), its count correction and its consumption, each link `Stornieren` beside a movement on its page, and `Abgabe buchen`, open those forms in a dialog over the page (web-app "Form dialogs"); so does the item list's `Auswahl abgeben` (Item list), which opens the open-delivery form for the ticked items.
 
 #### Scenario: New article
-- **WHEN** user `KL` requests `/inventory/end-products/new-article/` while `(E)-Cinnamic acid` already has an article and `New compound 9` does not, and posts `New compound 9` with an empty article number and category `acids`, then posts `(E)-Cinnamic acid`
+- **WHEN** user `KL` requests `/inventory/end-products/new-article/` while `(E)-Cinnamic acid` already has an article and `New compound 9` does not, and posts `New compound 9` with an empty article number and category `<acids>`, then posts `(E)-Cinnamic acid`, a term's name in angle brackets in a post, such as `<acids>`, standing for that term's ID
 - **THEN** the form offers `New compound 9` and not `(E)-Cinnamic acid`, offers a `Neue Substanz` sub-dialog link to `/registry/substances/new/`, the first post creates the article without an article number in `acids` and redirects to `/inventory/articles/<id>/`, `<id>` the ID of `New compound 9`, and the second post refuses `(E)-Cinnamic acid` with an error at `substance`
 
 #### Scenario: Article paths take IDs
@@ -432,11 +432,11 @@ For a signed-in user, the application SHALL offer:
 - **THEN** the item has 3, its newest movement is a delivery of 2 dated 2026-11-25 to `AK Weber` naming no delivery note, the open-delivery list lists it under `AK Weber`, and no delivery note exists
 
 #### Scenario: A recipient is required
-- **WHEN** the recipient `weber` exists and a signed-in user posts the open-delivery form with a row of 2 containers, once with no recipient and without `Eigener Bedarf`, and once with the recipient `weber` and `Eigener Bedarf` checked
+- **WHEN** the recipient `weber` exists and a signed-in user posts the open-delivery form with a row of 2 containers, once with no recipient and without `Eigener Bedarf`, and once with the recipient `<weber>` and `Eigener Bedarf` checked, a term's name in angle brackets in a post, such as `<weber>`, standing for that term's ID
 - **THEN** each time the form shows an error at the recipient and the item keeps its quantity
 
 #### Scenario: Recipients offered
-- **WHEN** the recipients `production`, labelled `Produktion`, and `weber`, labelled `AK Weber`, exist, and a signed-in user requests the open-delivery form and then posts it with a row and the recipient `no-such-recipient`
+- **WHEN** the recipients `production`, labelled `Produktion`, and `weber`, labelled `AK Weber`, exist, and a signed-in user requests the open-delivery form and then posts it with a row and a recipient value that names no recipient
 - **THEN** its recipient is a searchable choice offering `AK Weber` and `Produktion`, in that order, with an empty option, and the post shows an error at the recipient and books nothing
 
 #### Scenario: Own use
@@ -536,7 +536,7 @@ The `inventory` package SHALL keep the article categories (`Artikelkategorien`, 
 - **THEN** its category is a searchable choice offering both by their shown labels, with an empty option, and a post naming `no-such-category` shows an error at the category
 
 #### Scenario: Category chosen and cleared on the article edit form
-- **WHEN** the article of `(E)-Cinnamic acid` in `acids` has items of 50 µmol and 100 µmol, and a signed-in user requests the article's edit form, posts it with the category `esters`, and then posts it again with the category empty
+- **WHEN** the article of `(E)-Cinnamic acid` in `acids` has items of 50 µmol and 100 µmol, and a signed-in user requests the article's edit form, posts it with the category `<esters>`, a term's name in angle brackets in a post, such as `<esters>`, standing for that term's ID, and then posts it again with the category empty
 - **THEN** the form offers the category as a searchable choice with `acids` chosen, after the first post both items show `Ester`, and after the second neither shows a category
 
 ### Requirement: Recipients and suppliers
@@ -569,4 +569,36 @@ The `inventory` package SHALL keep the storage places (`Lagerorte`, `Storage pla
 #### Scenario: Natural order of storage places
 - **WHEN** a compartment holds boxes `box-1` (`Box 1`), `box-16` (`Box 16`) and `box-2` (`Box 2`), each holding an item, and a test client requests the storage places page, the item list filter and a form's place choice
 - **THEN** all three list `Box 1`, `Box 2`, `Box 16` in that order
+
+### Requirement: Item movements
+Every change of an item's quantity SHALL be a movement holding `kind`, `count`, `quantity_after`, `batch`, `date`, `booked_at`, `user`, `note`, and `delivery_note`, `recipient`, `own_use`, `vessel_movement` and `reverses` where they apply. `batch` is the batch whose share the movement changes, and none for the share of unknown batch (Stock by batch):
+
+- `opening` (`Anfangsbestand`, `Opening count`): the first movement of every item, its `count` the quantity entered on creation, in the batch entered or of unknown batch;
+- `delivery` (`Abgabe`, `Delivery`): `count` containers out of the share of its batch, more than zero and at most what that share holds after any assignment, booked either as an open delivery (Open deliveries), naming no delivery note until a note collects it and dated the day it was made, or as a delivery for own use (Open deliveries), `own_use` on, naming no delivery note, ever, and dated the day it was made. A delivery's recipient is its delivery note's when it names one, `Eigener Bedarf` (`Own use`) for a delivery for own use, and otherwise the `recipient` chosen when it was booked (Recipients and suppliers);
+- `assignment` (`Zuordnung`, `Assignment`): `count` containers of unknown batch, more than zero, given the batch the movement names. It is booked before the delivery it serves, with an open delivery or a delivery for own use, naming no delivery note, ever, and dated as that delivery. It leaves the quantity unchanged;
+- `filling` (`Abfüllung`, `Filling`): `count` containers in, more than zero, taken from a vessel (Filling from bulk) into the share of the vessel's batch, `vessel_movement` the vessel's filling;
+- `correction` (`Korrektur`, `Correction`): `count` the containers counted in the share the movement names, at least zero; the quantity changes by the difference, and a note is required;
+- `reversal` (`Storno`, `Reversal`): undoes one delivery or filling, named by `reverses`, adding a delivery's count back to its batch's share or taking a filling's back from its batch's share, and returning a filling's amount to its vessel with a vessel reversal; a movement is reversed at most once, a reversal of a filling is refused when its batch's share holds fewer containers than it took in, and a note is required.
+
+`date` is the day the movement took place, today by default and never after today; `booked_at` is the time it was booked. The quantity and the shares a movement changes are changed by atomic conditional updates in the transaction that stores the movement. Two bookings prepared from the same stock can therefore never take more than a share holds. `quantity_after` is the quantity after those updates. A refused movement changes nothing. Movements are never edited or deleted, in the views or the admin, except that a delivery note collecting an open delivery sets that delivery's `delivery_note`, once (Open deliveries), and that deleting an item in the admin deletes its opening movement with it.
+
+#### Scenario: Delivery
+- **WHEN** user `KL` books an open delivery to `Produktion` of 2 containers of the batch `KL0412` of an item holding 5 of that batch, and a note `LS-2026-117` then collects it
+- **THEN** the item has 3, and its newest movement is a delivery of 2 with `quantity_after` 3, by `KL`, naming `KL0412` and that note
+
+#### Scenario: Concurrent deliveries
+- **WHEN** two deliveries of 4 of one batch are validated against an item holding 5 of that batch and none of unknown batch, and then stored one after the other
+- **THEN** the first is stored, the second is refused, and the item has 1
+
+#### Scenario: Correction needs a note
+- **WHEN** a signed-in user posts a correction to 4 without a note
+- **THEN** the form shows an error at the note and nothing changes
+
+#### Scenario: Reversing a delivery
+- **WHEN** a signed-in user reverses a delivery of 2 dated in the third quarter of 2026, with the note `falsch gebucht`
+- **THEN** the item has 2 containers more, in the delivery's batch, the delivery no longer counts in that quarter's consumption, and a second reversal of it is refused
+
+#### Scenario: A delivery takes its note's recipient
+- **WHEN** an open delivery to the recipient `weber` is collected by a note, and a signed-in user then changes the note's recipient to `<weber-schulz>`, a term's name in angle brackets in a post, such as `<weber-schulz>`, standing for that term's ID
+- **THEN** the delivery's recipient is `weber-schulz`
 

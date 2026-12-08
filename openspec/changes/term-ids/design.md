@@ -43,8 +43,9 @@ handles for items, batches and terms.
    `/registry/projects/teaching/edit/` answers 404 without a view; an
    ID of no term of that vocabulary answers 404 too. A filter parses
    its value as a number; a value that is not one, or names no term,
-   lists none and is kept as the selected option, as an unknown key is
-   today, so a live edit of `q` keeps it until `Alle` is chosen.
+   acts as an unknown key does today in that list: the procedure list
+   cleans it to the default (`clean_choice`), the registry and
+   inventory lists show none.
    *Rejected:* a separate public number: nothing outside the
    application refers to terms.
 2. **The term choice fields drop `to_field_name`**, so they post the
@@ -62,11 +63,14 @@ handles for items, batches and terms.
    validation (`BaseTerm` and `BaseTreeTerm`), which forms and admin
    both run, and raises the error at `label` for an English clash and
    at `label_de` for a German one when the term has a German label,
-   else at `label`. Forms strip surrounding spaces as Django's
-   `CharField` does. Two functional unique constraints per model,
-   `Lower(label)` and `Lower(Coalesce(NullIf(label_de, ''), label))`,
-   each with `parent` and `nulls_distinct=False` for trees, guard
-   against concurrent saves; Django's own validation of those
+   else at `label`. Two functional unique constraints per model,
+   `Lower(Trim(label))` and
+   `Lower(Coalesce(NullIf(Trim(label_de), ''), Trim(label)))`, each
+   with `parent` and `nulls_distinct=False` for trees, enforce the rule
+   for every write, direct ones included. The model's check queries
+   with the same expressions, so the two agree: PostgreSQL's `lower`
+   decides case (`Straße` and `STRASSE` differ), and a German label of
+   spaces only counts as none. Django's own validation of the
    constraints would report non-field errors, so the model's check runs
    first and names the field. *Rejected:* uniqueness across the whole
    vocabulary (storage places repeat `Fach 1` and `Box 1` under
@@ -83,7 +87,11 @@ handles for items, batches and terms.
    `natural_tree_order` goes. `Meta.ordering` becomes `label`, `id`;
    `SubstanceClass` orders by the class's `label` and ID; sorts that
    tie-break on the key (`items.py`, `article_list.py`,
-   `categories.py`, `summaries.py`, `SubstanceForm.save`) use the ID.
+   `categories.py`, `summaries.py`, `SubstanceForm.save`) use the ID. Key readers besides those of
+   the Context: `collection/forms.py` (initial reaction type and
+   project), `collection/lists.py` (`_term_choices`, the reaction-type
+   match), `inventory/templates/inventory/open_list.html` (collection
+   links).
 6. **Vocabulary page and admin.** The `Schlüssel` column goes and the
    label cell links to the edit form for a signed-in user. The admin
    lists `label`, `label_de` and, for trees, `parent`, searches the
