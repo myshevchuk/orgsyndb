@@ -16,7 +16,7 @@
       without key, admin search
 - [ ] 2.2 Inventory, tasks, planning, procedures, routes, overview,
       journal, dialogs and main lists: paths, parameters, choices,
-      `data-item`, `lab-saved` and searches by ID
+      `data-item`, `data-substance` and `lab-saved` as ID strings
 - [ ] 2.3 Demo: the modules, distinct demo names, the data set as before
 
 ## 3. Implementation

@@ -103,7 +103,7 @@ The list implements live list updates (web-app "Live lists") as the task list do
 - **THEN** the table lists the checked and the draft procedure by ID, each ID linking to its page, with the badges `Geprüft` and `Entwurf`, not the withdrawn one, the count reads `1 geprüft · 1 Entwurf`, and without sign-in there is no `Neue Vorschrift`
 
 #### Scenario: Searching by substance
-- **WHEN** the demo data set is written and a test client requests `/procedures/?q=acetic-anhydride`
+- **WHEN** the demo data set is written and a test client requests `/procedures/?q=essigsäureanhydrid`
 - **THEN** the table lists `OSDB-0002` and `OSDB-0025` and no other procedure, though neither title holds the text
 
 #### Scenario: Filters together

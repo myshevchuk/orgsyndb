@@ -101,7 +101,7 @@ A signed-in user SHALL create and edit substances and terms through these forms,
 
 A term's key that breaks its pattern or is taken, a molar mass that is not a number above zero, a CAS number of the wrong form or with a wrong check digit, and a structure file that is larger than 1 MB, is not UTF-8 text, holds a NUL character, or from which RDKit reads no molecule with at least one atom or, without the box `Molmasse abweichend von der Strukturformel` checked, derives no molar mass above zero, or that is chosen while the box is checked, show an error at their field and save nothing. A number may be entered with a decimal comma.
 
-A substance form whose fields are otherwise valid warns of possible duplicates: other substances one of whose `name` and `name_de` equals one of the substance's, regardless of case and of surrounding spaces, or whose CAS number or formula equals the substance's, its formula being the one the save would keep (Substances); empty values match nothing. On the edit form a value counts only when the post changes it. While there is such a substance, the form saves nothing and shows again with the warning `Mögliche Dublette` (`Possible duplicate`), listing each such substance as `<shown_name> · ID <id>`, linking to its page, followed by what it shares, among `Name`, `CAS-Nummer` (`CAS number`) and `Summenformel` (`Formula`), and with a check box `Trotzdem speichern` (`Save anyway`); posted with that box checked, the form saves without the warning. In a sub-dialog the form shows again in the sub-dialog.
+A substance form whose fields are otherwise valid warns of possible duplicates: other substances one of whose `name` and `name_de` equals one of the substance's, regardless of case and of surrounding spaces, or whose CAS number or formula equals the substance's, its formula being the one the save would keep (Substances); empty values match nothing. On the edit form a value counts only when it differs from the substance's stored value, compared the same way: a name only when it differs regardless of case and of surrounding spaces, the formula only when the one the save would keep differs from the stored formula, however the molfile changes; a substance that shares only values that do not count is not listed, and a listed substance is followed only by the values that count. While there is such a substance, the form saves nothing and shows again with the warning `Mögliche Dublette` (`Possible duplicate`), listing each such substance as `<shown_name> · ID <id>`, linking to its page, followed by what it shares, among `Name`, `CAS-Nummer` (`CAS number`) and `Summenformel` (`Formula`), and with a check box `Trotzdem speichern` (`Save anyway`); posted with that box checked, the form saves without the warning. In a sub-dialog the form shows again in the sub-dialog.
 
 #### Scenario: New substance
 - **WHEN** a signed-in user posts the new-substance form with the name `Ethyl acetate`, the group `reagents`, the chemical class `esters` and the molar mass `88,11`
@@ -130,6 +130,14 @@ A substance form whose fields are otherwise valid warns of possible duplicates: 
 #### Scenario: Duplicate already there
 - **WHEN** two substances share the CAS number `64-17-5`, and a signed-in user posts the edit form of one of them changing only its note
 - **THEN** the form saves without a warning
+
+#### Scenario: Edit adds a name match
+- **WHEN** the substances `A` and `B` share the CAS number `64-17-5`, a substance `Ethanol` exists, and a signed-in user posts the edit form of `A` changing its name to `ethanol`, then the edit form of `Ethanol` changing its name to `ETHANOL`
+- **THEN** the first answer shows `Mögliche Dublette` listing `Ethanol` followed by `Name` alone and not listing `B`, and saves nothing; the second saves without a warning
+
+#### Scenario: Edit changes the structure
+- **WHEN** a substance with a molfile of formula `C2H6O` and another substance with the formula `C3H8O` exist, and a signed-in user posts the edit form of the first with a new molfile of formula `C2H6O`, then with a molfile of formula `C3H8O`
+- **THEN** the first post saves without a warning, and the second shows `Mögliche Dublette` naming the other substance followed by `Summenformel` and saves nothing
 
 #### Scenario: Shared formula
 - **WHEN** the demo data set is written and a signed-in user posts the new-substance form with the name `Isomer`, the formula `C9H8O2` and otherwise the values of "New substance"

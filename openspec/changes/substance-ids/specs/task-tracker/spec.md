@@ -148,7 +148,7 @@ An unknown value of a filter is ignored, with the default in its place.
 
 #### Scenario: Substance chosen in the task form
 - **WHEN** the demo data set is written and a signed-in user requests the new-task form
-- **THEN** its substance choice offers `(E)-Cinnamic acid` as `(E)-Zimtsäure · CH-0012 · cinnamic-acid`, and a post naming `no-such-substance` shows an error at the substance
+- **THEN** its substance choice offers `(E)-Cinnamic acid` as `(E)-Zimtsäure · CH-0012 · ID <id>`, `<id>` its ID, and a post naming `no-such-substance` shows an error at the substance
 
 #### Scenario: Lab-made substance filter and show-all toggle
 - **WHEN** the database holds a lab-made substance `(E)-Cinnamic acid` (in `synthesised` or with an article) and a commercial substance `Benzaldehyde` (in `reagents` with no article, made batch, or procedure product), and a signed-in user requests `/tasks/new/` and `/tasks/new/?substance=<id>`, `<id>` the ID of `Benzaldehyde`
