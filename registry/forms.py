@@ -176,6 +176,7 @@ class SubstanceForm(forms.ModelForm):
     """
 
     tracks_structure = True
+    pending_molfile = ""
 
     group = TermChoiceField(queryset=Group.objects.all(),
                             label=_("Inventory group"), empty_label="–")
@@ -217,7 +218,8 @@ class SubstanceForm(forms.ModelForm):
 
         self.removing_structure = (self.has_stored_structure
                                    and bool(self["remove_structure"].value()))
-        has_upload = self.is_bound and bool(self["molfile"].data)
+        has_upload = self.is_bound and bool(
+            self["molfile"].data or self._pending())
         has_structure = (has_upload or self.has_stored_structure) \
             and not self.removing_structure
         override = has_structure and bool(self["mw_override"].value())
@@ -249,6 +251,13 @@ class SubstanceForm(forms.ModelForm):
         invalid UTF-8, or a file chosen while the remove box is checked.
         """
         chosen = self.cleaned_data.get("molfile")
+        if chosen is None and not self.removing_structure:
+            pending = self._pending()
+            if len(pending.encode("utf-8")) > MOLFILE_LIMIT:
+                raise forms.ValidationError(
+                    _("The file is larger than 1 MB."), code="too_large")
+            if pending:
+                return structures.lf(pending)
         if chosen is None or isinstance(chosen, str):
             return "" if self.removing_structure else chosen or ""
         if self.removing_structure:
@@ -270,10 +279,22 @@ class SubstanceForm(forms.ModelForm):
                                         code="invalid")
         return text
 
+    def _pending(self) -> str:
+        """Return the structure text a duplicate warning carried over from
+        an earlier post, or an empty string."""
+        return self.data.get(self.add_prefix("pending_molfile"), "") \
+            if self.is_bound else ""
+
     def _post_clean(self) -> None:
-        """Require confirmation for duplicates after model validation."""
+        """Require confirmation for duplicates after model validation.
+
+        While the warning shows, ``pending_molfile`` holds a newly given
+        structure, which the shown form posts back since a browser does
+        not keep a chosen file.
+        """
         stored = (self.instance.name, self.instance.name_de,
                   self.instance.cas, self.instance.formula)
+        stored_molfile = self.instance.molfile
         super()._post_clean()
         if self.errors:
             return
@@ -284,6 +305,8 @@ class SubstanceForm(forms.ModelForm):
         matches = self._duplicates(stored)
         if matches:
             self.fields["save_anyway"] = confirm
+            if self.instance.molfile != stored_molfile:
+                self.pending_molfile = self.instance.molfile
             links = format_html_join(
                 "", '<li><a href="{}">{} · ID {}</a> ({})</li>',
                 ((reverse("substance", args=[found.pk]), found.shown_name,

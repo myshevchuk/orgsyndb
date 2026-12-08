@@ -335,10 +335,14 @@ class EditSubstanceTests(FormCase):
     def test_id_fixed(self) -> None:
         cinnamic = self.records["cinnamic"]
         other = self.records["acetophenone"]
-        done = self.client.post(self.url(), self.data(id=str(other.pk)))
+        done = self.client.post(self.url(), self.data(
+            id=str(other.pk), note="Edited here"))
         cinnamic.refresh_from_db()
+        other.refresh_from_db()
         self.assertRedirects(done, substance_url(cinnamic),
                              fetch_redirect_response=False)
+        self.assertEqual(cinnamic.note, "Edited here")
+        self.assertNotEqual(other.note, "Edited here")
 
     def test_a_change_is_saved_with_its_history(self) -> None:
         cinnamic = self.records["cinnamic"]
@@ -481,12 +485,13 @@ class DuplicateWarningTests(FormCase):
                 root = page(warn)
                 text = root.text()
                 self.assertIn("Mögliche Dublette", text)
-                self.assertIn("Name", text)
                 link = next(
                     (a for a in root.find("main").find_all("a")
                      if a.get("href") == substance_url(match)), None)
                 self.assertIsNotNone(link)
                 self.assertEqual(link.text(), shown)
+                self.assertEqual(link.closest("li").text(),
+                                 f"{shown} (Name)")
                 box_name, box_value = confirm_box(root, "Trotzdem speichern")
                 done = self.client.post(
                     NEW_SUBSTANCE,
@@ -539,6 +544,28 @@ class DuplicateWarningTests(FormCase):
         self.assertEqual(
             Substance.objects.get(name="Ethyl acetate").formula, "C2H6O")
 
+    def test_structure_kept_through_the_warning(self) -> None:
+        """Scenario: Structure kept through the warning."""
+        make_substance("Ethanol match", formula="C2H6O")
+        warn = self.client.post(
+            NEW_SUBSTANCE, self.data(molfile=upload(ETHANOL)))
+        self.assertEqual(warn.status_code, 200)
+        self.assertFalse(Substance.objects.filter(
+            name="Ethyl acetate").exists())
+        root = page(warn)
+        box_name, box_value = confirm_box(root, "Trotzdem speichern")
+        hidden = {box.get("name"): box.get("value") or ""
+                  for box in root.find_all("input")
+                  if box.get("type") == "hidden" and box.get("name")
+                  and box.get("name") != "csrfmiddlewaretoken"}
+        retry = {**filled(root), **hidden}
+        done = self.client.post(NEW_SUBSTANCE,
+                                {**retry, box_name: box_value})
+        self.assertEqual(done.status_code, 302)
+        saved = Substance.objects.get(name="Ethyl acetate")
+        self.assertEqual(saved.formula, "C2H6O")
+        self.assertEqual(saved.molfile, ETHANOL.replace("\r\n", "\n"))
+
     def test_empty_cas_and_empty_formula_match_nothing(self) -> None:
         done = self.client.post(
             NEW_SUBSTANCE, self.data(name="Diethyl ether", cas="", formula=""))
@@ -571,6 +598,8 @@ class DuplicateWarningTests(FormCase):
         self.assertIn("Name", text)
         self.assertNotIn(f"Second dup · ID {second.pk}", text)
         self.assertNotIn("(CAS-Nummer)", text)
+        first.refresh_from_db()
+        self.assertEqual(first.name, "First dup")
 
         own_done = self.client.post(
             substance_url(ethanol, "edit"),
@@ -597,6 +626,8 @@ class DuplicateWarningTests(FormCase):
         self.assertIn("Mögliche Dublette", text)
         self.assertIn("Summenformel", text)
         self.assertIn(f"Other C3H6O · ID {other_c3.pk}", text)
+        target.refresh_from_db()
+        self.assertEqual(target.formula, "C2H6O")
 
     def test_duplicate_warning_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
