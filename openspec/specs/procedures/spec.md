@@ -28,7 +28,7 @@ Each step of a sequence after the first starts from a product of the step before
 - **THEN** the change page shows no editable field and no save button, and the add and delete pages answer 403
 
 #### Scenario: A substance in use
-- **WHEN** the demo data set is written, naming `acetic-anhydride` as a substrate, and a test deletes that substance
+- **WHEN** the demo data set is written, naming `Acetic anhydride` as a substrate, and a test deletes that substance
 - **THEN** the deletion raises a protected error and the substance stays
 
 #### Scenario: A checked revision is frozen
@@ -197,7 +197,7 @@ None of them acts on a withdrawn procedure but `Wiederherstellen`.
 - `Zurückziehen` (`Withdraw`), `/sequences/<ID>/withdraw/`, after confirmation in a dialog, and `Wiederherstellen` (`Restore`), `/sequences/<ID>/restore/`, both leading to the sequence's page. A withdrawn sequence offers no other form. Changing the target refuses a target the last step does not make, with the same error at the target.
 
 #### Scenario: A new sequence with steps
-- **WHEN** a signed-in user creates a sequence targeting `acetylsalicylic-acid` and saves its steps as the entries of `OSDB-0001` and `OSDB-0002`
+- **WHEN** a signed-in user creates a sequence targeting `Acetylsalicylic acid` and saves its steps as the entries of `OSDB-0001` and `OSDB-0002`
 - **THEN** the sequence has the next `SEQ-` ID and those two steps, and its page lists them in order
 
 #### Scenario: A broken chain
@@ -228,7 +228,7 @@ Rows are ordered by ID. Above the table a line `#procedure-counts` counts the pr
 
 The list filters with GET parameters in a form above it, and each filter keeps its value in the form:
 
-- `q`, a search field labelled `Vorschriften suchen` (`Search procedures`): text found, regardless of case, in the ID, the shown title, or the key, name, German name, short name or CAS number of a substance of one of the procedure's scope entries that are not withdrawn or of a reagent of its shown revision;
+- `q`, a search field labelled `Vorschriften suchen` (`Search procedures`): text found, regardless of case, in the ID, the shown title, or the name, German name, short name or CAS number of a substance of one of the procedure's scope entries that are not withdrawn or of a reagent of its shown revision;
 - `type`, a choice `Reaktionstyp` (`Reaction type`) offering `Alle` (`All`) and the reaction types: the procedures of that reaction type;
 - `project`, a choice `Projekt` (`Project`) offering `Alle` and the projects in the order of their page: the procedures filed under that project or a project below it, at any depth;
 - `state`, a choice `Status` (`State`): `active`, `Aktiv` (`Active`), the procedures that are not withdrawn, the default; `draft`, `checked` and `withdrawn`, the procedures in that state; and `all`, `Alle`;
@@ -243,7 +243,7 @@ The list implements live list updates (web-app "Live lists") as the task list do
 - **THEN** the table lists the checked and the draft procedure by ID, each ID linking to its page, with the badges `Geprüft` and `Entwurf`, not the withdrawn one, the count reads `1 geprüft · 1 Entwurf`, and without sign-in there is no `Neue Vorschrift`
 
 #### Scenario: Searching by substance
-- **WHEN** the demo data set is written and a test client requests `/procedures/?q=acetic-anhydride`
+- **WHEN** the demo data set is written and a test client requests `/procedures/?q=essigsäureanhydrid`
 - **THEN** the table lists `OSDB-0002` and `OSDB-0025` and no other procedure, though neither title holds the text
 
 #### Scenario: Filters together
@@ -294,7 +294,7 @@ Rows are ordered by ID. Above the table a line `#sequence-counts` counts the seq
 
 The list filters with GET parameters in a form above it, and each filter keeps its value in the form:
 
-- `q`, a search field labelled `Synthesewege suchen` (`Search sequences`): text found, regardless of case, in the ID, the title, the key, name, German name, short name or CAS number of the target, or the ID of a step's procedure;
+- `q`, a search field labelled `Synthesewege suchen` (`Search sequences`): text found, regardless of case, in the ID, the title, the name, German name, short name or CAS number of the target, or the ID of a step's procedure;
 - `state`, a choice `Status` (`State`): `active`, `Aktiv` (`Active`), the sequences that are not withdrawn, the default; `usable`, `Verwendbar`; `unusable`, `Nicht verwendbar`, those not withdrawn and not usable; `withdrawn`, `Zurückgezogen`; and `all`, `Alle`.
 
 An unknown value of a filter is ignored, with the default in its place. The list implements live list updates as the procedure list does, with `/sequences/` in its place, rows carrying `id="sequence-row-<pk>"` and `data-item` with the sequence's ID, `#sequence-counts` in place of `#procedure-counts`, and the cleaned query `state` unless `active`, trimmed non-empty `q`, `sort`, `dir` and the resolved `selected`.

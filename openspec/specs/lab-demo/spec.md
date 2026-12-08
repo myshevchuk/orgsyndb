@@ -25,7 +25,7 @@ A database SHALL be a demo database when it holds the demo mark, which the demo 
 - `--replace` deletes every lab record, with the movements, lines and change histories that belong to them, sets the task counter to zero and writes the data set, when the database is a demo database or holds no lab records. On any other database it exits 1 with a message saying it replaces only a demo database, and changes nothing; when `ORGSYNDB_DEMO` is not true, it exits 1 as above;
 - `--if-empty` writes the data set when `ORGSYNDB_DEMO` is true and the database holds no lab records, and otherwise exits 0, saying why, without changing anything.
 
-`--replace` and `--if-empty` together are refused as a usage error, changing nothing. After the accounts, as the data set's first changes, on `O` and made by `klehmann` (Recorded past), the command writes the demo registry, the substances and vocabulary terms of `demo/registry.json`, each with its key, labels, structure and fields, and registers the demo notebooks (Demo notebooks). Then, on `O`, it writes the procedures of `demo/procedures.json`, each with its scope entries and its revision 1, a draft, holding its title, scale, working time, inert atmosphere, authors, German sections and reagents, and the sequences with their steps, none withdrawn, each through the model's own validation. On success it prints how many accounts, substances, items, delivery notes and tasks it wrote.
+`--replace` and `--if-empty` together are refused as a usage error, changing nothing. After the accounts, as the data set's first changes, on `O` and made by `klehmann` (Recorded past), the command writes the demo registry, the substances and vocabulary terms the module `demo/registry.py` lists, each term with its key and labels and each substance with its fields and structure, and registers the demo notebooks (Demo notebooks). Then, on `O`, it writes the procedures the module `demo/procedures.py` lists, each with its scope entries and its revision 1, a draft, holding its title, scale, working time, inert atmosphere, authors, German sections and reagents, and the sequences with their steps, none withdrawn, each through the model's own validation. On success it prints how many accounts, substances, items, delivery notes and tasks it wrote.
 
 #### Scenario: Flag off
 - **WHEN** `ORGSYNDB_DEMO` is unset and `demo_data` runs once without options and once with `--replace` on an empty database
@@ -57,11 +57,11 @@ A database SHALL be a demo database when it holds the demo mark, which the demo 
 
 #### Scenario: The data set's procedures
 - **WHEN** `ORGSYNDB_DEMO` is true and `demo_data` runs on an empty database
-- **THEN** it exits 0, and every procedure of `demo/procedures.json` exists with its journal entry and scope entries, each entry with its signature, substrates and products with their yields, and with revision 1, a draft, holding its title, authors, reagents in order with their amounts, units and notes, and its sections, its summary and procedure sections not empty; `OSDB-0004`'s revision has the scale `10 mmol`, the working time 6 h and inert atmosphere, its first reagent is `4-bromoacetophenone`, `1.99 g`, with the note `im Mörser fein gepulvert`, showing `10,0` mmol and equivalents `1,0`; `OSDB-0001`'s first reagent is `methyl-salicylate`, `7.61 g`, with the note `6,48 mL`; and `OSDB-0009`'s fourth reagent is `ethyl-acetate` with no amount and the note `2 × 30 mL und etwas zum Umkristallisieren und für DC`, and every sequence with its target and steps, none withdrawn: 30 procedures, 32 scope entries, 6 sequences and 18 steps
+- **THEN** it exits 0, and every procedure `demo/procedures.py` lists exists with its journal entry and scope entries, each entry with its signature, substrates and products with their yields, and with revision 1, a draft, holding its title, authors, reagents in order with their amounts, units and notes, and its sections, its summary and procedure sections not empty; `OSDB-0004`'s revision has the scale `10 mmol`, the working time 6 h and inert atmosphere, its first reagent is `4′-Bromoacetophenone`, `1.99 g`, with the note `im Mörser fein gepulvert`, showing `10,0` mmol and equivalents `1,0`; `OSDB-0001`'s first reagent is `Methyl salicylate`, `7.61 g`, with the note `6,48 mL`; and `OSDB-0009`'s fourth reagent is `Ethyl acetate` with no amount and the note `2 × 30 mL und etwas zum Umkristallisieren und für DC`, and every sequence with its target and steps, none withdrawn: 30 procedures, 32 scope entries, 6 sequences and 18 steps
 
 #### Scenario: Replacing removes other procedures
 - **WHEN** the demo data set is written, a test adds a procedure `OSDB-0099`, and `demo_data --replace` runs with `ORGSYNDB_DEMO` true
-- **THEN** it exits 0 and no procedure or sequence remains that `demo/procedures.json` lacks
+- **THEN** it exits 0 and no procedure or sequence remains that `demo/procedures.py` lacks
 
 ### Requirement: Demo accounts
 The data set SHALL hold five accounts:
@@ -91,8 +91,8 @@ Each account has, whenever the data set is written, the primary key of its row i
 ### Requirement: Demo inventory
 The data set SHALL open the inventory on the opening day `O`, `D` less 400 days, and hold:
 
-- items of the articles of the substances that have an article number in the demo registry, among them `CH-0001`, `CH-0002`, `CH-0010`, `CH-0012`, `CH-0013` and `CH-0016`; and `NV-0007`, the article of the substance `new-compound-7`, `Neuverbindung 7` (`New compound 7`), which the demo registry adds. At least one article has three sizes, and the sizes use the units `mg`, `g` and `umol`;
-- one item of the substance `1-phenylethanol`, whose article has no article number, opened after `O`, filled 89 days before `D` from the flask of the product batch of its task, which ends after that filling, and never delivered;
+- items of the articles of the substances that have an article number in the demo registry, among them `CH-0001`, `CH-0002`, `CH-0010`, `CH-0012`, `CH-0013` and `CH-0016`; and `NV-0007`, the article of the substance `New compound 7`, `Neuverbindung 7` (`New compound 7`), which the demo registry adds. At least one article has three sizes, and the sizes use the units `mg`, `g` and `umol`;
+- one item of the substance `1-Phenylethanol`, whose article has no article number, opened after `O`, filled 89 days before `D` from the flask of the product batch of its task, which ends after that filling, and never delivered;
 - sizes that planning leaves out: `CH-0012` in 1 g, `discontinued`, and `CH-0010` in 25 g, `not_needed`, each set aside after its opening count and never delivered; and `CH-0001` in 250 mg, whose consumption is entered for the four quarters from the eighth to the fifth before the quarter of `O` and is none since;
 - `CH-0013` in 1 g, opened 60 days before `D`, with a delivery of one container every 15 days from then on;
 - each item's opening count, dated `O`, or later for a size added afterwards, of unknown batch, and a place, a box of a compartment of a storage location, the sizes of an article in one compartment;
@@ -106,7 +106,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - one delivery reversed with a note after a note collected it, and one correction with a note;
 - batches and vessels: made batches recorded from task steps, each naming its step's journal entry where the step names one, two of them naming one entry; made batches recorded without a step of two kinds: some each with its number, the date it was made and a stored vessel with a location, and others with their number alone and no vessel, the batches printed on old containers, among them one of every substance with delivered items that no task makes; a batch of `NV-0007` with a vessel in `umol`; a batch bought from a supplier, with the supplier's article number and batch; and an open vessel of a made batch of a substance that has no article;
 - fillings, each from a vessel and naming its movement; one vessel used up, one corrected with a note, and one transfer from a flask into a stored vessel;
-- on `D`, an open vessel of every substance that a demo procedure starts from or that `demo/procedures.json` lists among a procedure's reagents, each reagent with its amount as the procedure states it, so that a reagent measured by volume is a liquid: of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
+- on `D`, an open vessel of every substance that a demo procedure starts from or that `demo/procedures.py` lists among a procedure's reagents, each reagent with its amount as the procedure states it, so that a reagent measured by volume is a liquid: of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
 - on `D`, an open vessel of a bought batch of every commercial chemical of the demo registry that no sample names, some substances with two or more vessels in different locations;
 - among the open vessels of bought batches on `D`, opened ones, each with the day it was opened, and sealed ones, some substances with one of each;
 - on `D`, open vessels of made batches of several substances that have no article;
@@ -148,7 +148,7 @@ The data set SHALL hold tasks for the articles of the demo inventory and for its
 - tasks of the sequences `SEQ-0001`, of the substance of `CH-0010`, and `SEQ-0002`, of the substance of `CH-0002`, each with one step per step of its sequence from the one it starts at (task-tracker "Task record"); the first step of an ended task of `SEQ-0001` made a batch of salicylic acid, stored in a vessel, from which the planned task of `SEQ-0001` starts at its second step; one of them running with the first of its two steps done, which made a batch of its intermediate whose flask was withdrawn in part into its second step;
 - one task without an assignee;
 - a running task following a sequence of at least three steps, with its first two steps done, each naming a journal entry and having made a batch of its intermediate stored in a vessel;
-- an ended task of `1-phenylethanol`, whose article has no article number, with its product batch;
+- an ended task of `1-Phenylethanol`, whose article has no article number, with its product batch;
 - every other ended task that has not failed with a product batch recorded from its last step, so that each such task lists its batches and each batch its task;
 - no flask of a task that is ended, failed or cancelled holding an amount.
 
@@ -168,7 +168,7 @@ The planning parameters are stored, created with `target_days` 180 more than a y
 
 #### Scenario: A demo task from stock
 - **WHEN** the demo data set is written and a test client requests the page of the planned task of `SEQ-0001`
-- **THEN** it shows `SEQ-0001 ab Stufe 2` and one step, of `OSDB-0002`, and an open vessel of `salicylic-acid` belongs to a batch whose page names the first step of an ended task of `SEQ-0001` as the step that made it
+- **THEN** it shows `SEQ-0001 ab Stufe 2` and one step, of `OSDB-0002`, and an open vessel of `Salicylic acid` belongs to a batch whose page names the first step of an ended task of `SEQ-0001` as the step that made it
 
 ### Requirement: Demo planning
 On `D`, under the data set's parameters, the planning list SHALL show without `all=1`, among others, the articles `CH-0012`, `CH-0013`, `CH-0010`, `CH-0016` and `NV-0007`:
@@ -216,9 +216,9 @@ The data set's free texts and notes SHALL be written in the interface language, 
 - **THEN** both databases hold the same categories, recipients, suppliers and storage places, the places with the same parents, each category, recipient and place with an English and a German label, and neither holds `obsolete`
 
 ### Requirement: Demo notebooks
-The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, as `demo/registry.json` lists them. The procedures of `demo/procedures.json` name the entries their `notebook` gives, and the done first step of the running task of `SEQ-0002` names the entry `CE-3/2`.
+The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, as `demo/registry.py` lists them. The procedures `demo/procedures.py` lists name the entries their notebook gives, and the done first step of the running task of `SEQ-0002` names the entry `CE-3/2`.
 
 #### Scenario: Notebooks of the demo
 - **WHEN** the demo data set is written
-- **THEN** the notebooks are those of `demo/registry.json`, and the notebook `CE-3` has the entries 1, named by `OSDB-0009`, and 2, named by that task step
+- **THEN** the notebooks are those `demo/registry.py` lists, and the notebook `CE-3` has the entries 1, named by `OSDB-0009`, and 2, named by that task step
 
