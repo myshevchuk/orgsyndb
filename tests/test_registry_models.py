@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase, override_settings
+from django.utils import translation
 
 from registry.models import Substance, SubstanceClass
 
@@ -245,10 +246,10 @@ class StrAndOrderingTests(TestCase):
     def test_str_is_the_shown_name(self) -> None:
         cinnamic = make_substance("(E)-Cinnamic acid", name_de="(E)-Zimtsäure")
         acetophenone = make_substance("Acetophenone")
-        with override_settings(ORGSYNDB_LANGUAGE="de"):
+        with translation.override("de"):
             self.assertEqual(str(cinnamic), "(E)-Zimtsäure")
             self.assertEqual(str(acetophenone), "Acetophenone")
-        with override_settings(ORGSYNDB_LANGUAGE="en"):
+        with translation.override("en"):
             self.assertEqual(str(cinnamic), "(E)-Cinnamic acid")
             self.assertEqual(str(acetophenone), "Acetophenone")
 

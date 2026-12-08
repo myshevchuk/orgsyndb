@@ -45,7 +45,7 @@ class ArticleTests(PlanningCase):
         for size in ("10", "50"):
             self.planned_item("CH-0012", size=size, unit="umol",
                               quantity=3)
-        task = make_task(self.kl, substance="(E)-Cinnamic acid")
+        task = make_task(self.kl, substance="CH-0012")
         make_task(self.kl, substance="Aspirin")
         root = self.get(PLAN + "?all=1")
         row = rows_by_article(root)["CH-0012"]

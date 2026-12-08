@@ -264,13 +264,13 @@ class SubstancePageTests(RegistryCase):
         self.assertRegex(text, r"148[,.]16")
 
     def test_a_missing_value_shows_a_dash(self) -> None:
-        text = self.get(substance_url(self.records["new"])).text()
+        text = self.get(substance_url(self.records["bare"])).text()
         # German name, short name, classes, formula, molar mass, SMILES,
         # CAS number, note and article number.
         self.assertGreaterEqual(text.count("–"), 9)
 
     def test_a_full_substance_shows_few_dashes(self) -> None:
-        bare = self.get(substance_url(self.records["new"])).text()
+        bare = self.get(substance_url(self.records["bare"])).text()
         full = self.get(substance_url(self.records["cinnamic"])).text()
         self.assertLess(full.count("–"), bare.count("–"))
 
@@ -290,7 +290,7 @@ class SubstancePageTests(RegistryCase):
         path under `/compounds/`), in both languages."""
         for language in ("de", "en"):
             with override_settings(ORGSYNDB_LANGUAGE=language):
-                for name in ("cinnamic", "acetophenone", "new"):
+                for name in ("cinnamic", "acetophenone", "bare"):
                     with self.subTest(language=language, name=name):
                         self.assertEqual(
                             self.site_links(self.records[name]), [])
@@ -668,7 +668,7 @@ class StructureFigureTests(RegistryCase):
             "Strukturformel von Acetophenone")
 
     def test_no_figure_without_a_molfile(self) -> None:
-        for name in ("cinnamic", "new"):
+        for name in ("cinnamic", "bare"):
             with self.subTest(name=name):
                 self.assertEqual(
                     figures(self.get(substance_url(self.records[name]))), [])

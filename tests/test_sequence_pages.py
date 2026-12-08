@@ -236,7 +236,9 @@ class SequenceFormsTests(SequencePageCase):
         from collection.models import ScopeEntry, Sequence
         from tasks.models import Task
         self.client.post("/tasks/new/", task_form_data(
-            substance="Acetylsalicylic acid", sequence="SEQ-0001"))
+            substance=str(Substance.objects.get(
+                name="Acetylsalicylic acid").pk),
+            sequence="SEQ-0001"))
         task = Task.objects.get()
         before = task_steps(task)
 

@@ -251,17 +251,51 @@ def demo_article(text: str) -> tuple[str, str, str] | None:
 def substance_for(text: str, name: str | None = None,
                   **fields: Any) -> Any:
     """The substance a test names by ``text``, created when there is
-    none: the demo substance of an article number or English name in
-    ``DEMO_ARTICLES``, else the substance named ``name`` or ``text``."""
+    none: the substance of the article numbered ``text``, else the
+    substance named ``text``, else the demo substance of an article
+    number or English name in ``DEMO_ARTICLES``, else a new substance
+    named ``name`` or ``text``. How a test names a substance by an
+    article number or a plain name; ``name`` names a new substance
+    without making it the one ``text`` finds."""
+    from inventory.models import Article
     from registry.models import Substance
+    article = Article.objects.filter(article_number=text).first()
+    found = (article.substance if article is not None
+             else Substance.objects.filter(name=text).first())
+    if found is not None:
+        return _with_fields(found, **fields)
     known = demo_article(text)
-    target_name = name or (known[0] if known else text)
-    if Substance.objects.filter(name=target_name).exists():
-        return make_substance(target_name, **fields)
     if known is None:
-        return make_substance(target_name, **fields)
-    return make_substance(target_name, **{
+        return _new_substance(name or text, **fields)
+    found = Substance.objects.filter(name=known[0]).first()
+    if found is not None:
+        return _with_fields(found, **fields)
+    return _new_substance(name or known[0], **{
         "name_de": "" if name else known[1], "mw": known[2], **fields})
+
+
+def _with_fields(substance: Any, **fields: Any) -> Any:
+    """``substance`` with ``fields`` set and saved when any are given;
+    ``mw`` may be a string or a number."""
+    from decimal import Decimal
+    if fields.get("mw") is not None:
+        fields["mw"] = Decimal(str(fields["mw"]))
+    for field, value in fields.items():
+        setattr(substance, field, value)
+    if fields:
+        substance.save()
+    return substance
+
+
+def _new_substance(name: str, **fields: Any) -> Any:
+    """A new substance named ``name``, even when one of that name
+    exists, as ``make_substance`` makes it."""
+    from decimal import Decimal
+    from registry.models import Substance
+    if fields.get("mw") is not None:
+        fields["mw"] = Decimal(str(fields["mw"]))
+    return Substance.objects.create(name=name, group=make_group(),
+                                    **fields)
 
 
 def make_article(substance: Any, number: str | None = None,

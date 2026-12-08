@@ -53,8 +53,8 @@ class DemoRegistryModuleTests(TestCase):
         from demo import registry
 
         vocab = registry.VOCABULARIES
-        groups = {t["key"] for t in vocab["groups"]}
-        classes = {t["key"] for t in vocab["chemical_classes"]}
+        groups = {t["key"] for t in vocab["inventory-groups"]}
+        classes = {t["key"] for t in vocab["chemical-classes"]}
         for substance in registry.SUBSTANCES:
             with self.subTest(substance=substance.name):
                 self.assertIn(substance.group, groups)

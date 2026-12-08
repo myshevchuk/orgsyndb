@@ -961,7 +961,7 @@ class TasksColumnTests(ListCase):
 
     def test_a_task_of_the_substance_is_listed_with_the_article(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        task = make_task(self.kl, substance="(E)-Cinnamic acid")
+        task = make_task(self.kl, substance="CH-0012")
         self.assertIn(task.number, self.cell("CH-0012").text())
 
     def test_other_articles_tasks_are_not_listed(self) -> None:
@@ -1139,7 +1139,7 @@ class ActionTests(ListCase):
 
     def test_a_task_of_the_same_substance_stops_the_offer(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        make_task(self.kl, substance="(E)-Cinnamic acid")
+        make_task(self.kl, substance="CH-0012")
         self.assertNotIn(PLAN_DE, self.actions("CH-0012", True).text())
 
     def test_a_vessel_that_does_not_convert_stops_the_offer(self) -> None:

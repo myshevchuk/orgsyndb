@@ -5,7 +5,8 @@ from django.test import TestCase
 
 from tasks.models import Task
 
-from . import add_steps, make_batch, make_task, make_user, page
+from . import (add_steps, make_batch, make_substance, make_task, make_user,
+               page)
 
 ADMIN = "/admin/"
 TASKS = "/admin/tasks/task/"

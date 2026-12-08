@@ -642,16 +642,16 @@ class PlanningFormLinkTests(StockCase):
     def test_filling_and_both_synthesis_actions_open_dialogs(self) -> None:
         fill = self.planned_item("NV-1", quantity=1)
         self.vessel("NV-1", "mg", "50")
-        self.planned_item("NV-2", quantity=10)
-        self.asa()
-        self.stock("salicylic-acid")
+        planned = self.planned_item("NV-2", quantity=10)
+        asa = self.asa()
+        self.stock("Salicylic acid")
         cases = (
             ("NV-1", "Abfüllen 1 mg", item_url(fill, "fill")),
-            ("NV-2", "Synthese planen", f"{NEW_TASK}?substance=nv-2"),
+            ("NV-2", "Synthese planen", f"{NEW_TASK}?substance={planned.article.substance_id}"),
             ("CH-0010", "Synthese planen über SEQ-0001 ab Stufe 2, "
              "Salicylsäure vorrätig",
-             f"{NEW_TASK}?substance=acetylsalicylic-acid&sequence=SEQ-0001"
-             "&start_step=2"),
+             f"{NEW_TASK}?substance={asa.article.substance_id}"
+             "&sequence=SEQ-0001&start_step=2"),
         )
         for article, label, url in cases:
             with self.subTest(action=label):

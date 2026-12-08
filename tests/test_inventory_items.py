@@ -181,7 +181,7 @@ class SubstanceThroughTheArticleTests(InventoryCase):
 
     def test_substance_through_the_article(self) -> None:
         """Scenario: Substance through the article."""
-        item = self.item("CH-0012", "Zimtsäure")
+        item = self.item("CH-0012")
         self.assertEqual(item.article.substance.name, "(E)-Cinnamic acid")
         root = page(self.client.get(item_url(item)))
         links = [a for a in root.find_all("a")

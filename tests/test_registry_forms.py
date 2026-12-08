@@ -261,7 +261,7 @@ class NewSubstanceTests(FormCase):
 
     def test_a_cas_number_that_verifies_is_saved(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data(cas="141-78-6"))
-        self.assertEqual(Substance.objects.get(key="ethyl-acetate").cas,
+        self.assertEqual(Substance.objects.get(name="Ethyl acetate").cas,
                          "141-78-6")
 
     def test_the_names_are_bounded(self) -> None:
@@ -426,7 +426,7 @@ class EditSubstanceTests(FormCase):
 def confirm_box(root: Any, *labels: str) -> tuple[str, str]:
     """The ``(name, value)`` pair of the confirmation checkbox whose label
     names one of ``labels``."""
-    for box in root.find("main").find_all("input"):
+    for box in (root.find("main") or root).find_all("input"):
         if box.get("type") != "checkbox":
             continue
         box_id = box.get("id")
@@ -547,7 +547,8 @@ class DuplicateWarningTests(FormCase):
             Substance.objects.filter(name="Diethyl ether").exists())
 
     def test_edit_with_existing_duplicate_saves_without_warning(self) -> None:
-        first = make_substance("First dup", cas="64-17-5")
+        first = make_substance("First dup", classes=["ketones"],
+                               cas="64-17-5")
         make_substance("Second dup", cas="64-17-5")
         url = substance_url(first, "edit")
         done = self.client.post(url, self.edit_data(first, note="Updated"))
@@ -557,9 +558,10 @@ class DuplicateWarningTests(FormCase):
         self.assertEqual(first.note, "Updated")
 
     def test_edit_warns_only_for_newly_matched_fields(self) -> None:
-        first = make_substance("First dup", cas="64-17-5")
+        first = make_substance("First dup", classes=["ketones"],
+                               cas="64-17-5")
         second = make_substance("Second dup", cas="64-17-5")
-        ethanol = make_substance("Ethanol")
+        ethanol = make_substance("Ethanol", classes=["ketones"])
         url = substance_url(first, "edit")
         warn = self.client.post(url, self.edit_data(first, name="ethanol"))
         self.assertEqual(warn.status_code, 200)
@@ -568,7 +570,7 @@ class DuplicateWarningTests(FormCase):
         self.assertIn(f"Ethanol · ID {ethanol.pk}", text)
         self.assertIn("Name", text)
         self.assertNotIn(f"Second dup · ID {second.pk}", text)
-        self.assertNotIn("CAS-Nummer", text)
+        self.assertNotIn("(CAS-Nummer)", text)
 
         own_done = self.client.post(
             substance_url(ethanol, "edit"),
@@ -578,7 +580,8 @@ class DuplicateWarningTests(FormCase):
 
     def test_edit_structure_warns_only_when_formula_changes(self) -> None:
         target = make_substance(
-            "Drawn ethanol", molfile=ETHANOL, formula="C2H6O")
+            "Drawn ethanol", classes=["ketones"], molfile=ETHANOL,
+            formula="C2H6O")
         make_substance("Other C2H6O", formula="C2H6O")
         other_c3 = make_substance("Other C3H6O", formula="C3H6O")
         url = substance_url(target, "edit")

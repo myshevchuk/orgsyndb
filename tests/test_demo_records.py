@@ -173,7 +173,7 @@ class RegistryTests(SeededCase):
     def test_the_registry_holds_the_demo_vocabularies(self) -> None:
         from vocabulary.models import (ChemicalClass, Group, Project,
                                        ReactionType, is_tree)
-        expected = demo_registry()["vocabularies"]
+        expected = demo_registry().VOCABULARIES
         for slug, model in (("chemical-classes", ChemicalClass),
                             ("inventory-groups", Group),
                             ("projects", Project),
@@ -312,7 +312,7 @@ class NotebookTests(SeededCase):
         listed = [{"code": code, "user": user}
                   for code, user in Notebook.objects.order_by("code")
                   .values_list("code", "user__username")]
-        self.assertEqual(listed, demo_registry()["notebooks"])
+        self.assertEqual(listed, demo_registry().NOTEBOOKS)
         self.assertEqual(
             {n["code"]: n["user"] for n in listed}, DEMO_NOTEBOOKS)
         numbers = {code: sorted(Entry.objects.filter(

@@ -246,7 +246,7 @@ class DeletionTests(AdminCase):
         done = self.delete(terms("chemical-classes"), term)
         self.assertEqual(done.status_code, 200)
         text = done.content.decode()
-        self.assertIn("(E)-Cinnamic acid", text)
+        self.assertIn("(E)-Zimtsäure", text)
         self.assertTrue(ChemicalClass.objects.filter(
             key="carboxylic-acids").exists())
 
@@ -256,7 +256,7 @@ class DeletionTests(AdminCase):
         self.assertEqual(done.status_code, 200)
         self.assertTrue(Group.objects.filter(key="final-products").exists())
         text = done.content.decode()
-        self.assertIn("(E)-Cinnamic acid", text)
+        self.assertIn("(E)-Zimtsäure", text)
 
     def test_a_term_with_children_is_refused(self) -> None:
         term = Group.objects.get(key="purchased")

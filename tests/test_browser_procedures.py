@@ -254,22 +254,21 @@ class CatalogueSelectionBrowserTests(BrowserCase):
         ReactionType.objects.get_or_create(
             key="acylation", defaults={"label": "Acylation",
                                        "label_de": "Acylierung"})
-        sal = make_substance("salicylic-acid", "Salicylic acid",
-                             name_de="Salicylsäure")
-        asa = make_substance("acetylsalicylic-acid", "Acetylsalicylic acid",
+        sal = make_substance("Salicylic acid", name_de="Salicylsäure")
+        asa = make_substance("Acetylsalicylic acid",
                              name_de="Acetylsalicylsäure")
         self.p1 = make_procedure("OSDB-0001", title="Erste Vorschrift")
         e1 = make_entry(self.p1, "a >> salicylic-acid", 1)
-        make_entry_substance(e1, sal.key, "product", 1)
+        make_entry_substance(e1, sal, "product", 1)
         self.p2 = make_procedure("OSDB-0002", title="Zweite Vorschrift")
         e2 = make_entry(self.p2, "salicylic-acid >> acetylsalicylic-acid", 1)
-        make_entry_substance(e2, sal.key, "substrate", 1)
-        make_entry_substance(e2, asa.key, "product", 1)
+        make_entry_substance(e2, sal, "substrate", 1)
+        make_entry_substance(e2, asa, "product", 1)
 
-        self.s1 = make_sequence("SEQ-0001", target=sal.key,
+        self.s1 = make_sequence("SEQ-0001", target=sal,
                                 title="Erster Weg")
         make_step(self.s1, e1, 1)
-        self.s2 = make_sequence("SEQ-0002", target=asa.key,
+        self.s2 = make_sequence("SEQ-0002", target=asa,
                                 title="Zweiter Weg")
         make_step(self.s2, e1, 1)
         make_step(self.s2, e2, 2)

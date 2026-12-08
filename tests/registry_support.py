@@ -130,12 +130,7 @@ class RegistryCase(TestCase):
         return parse(response.content.decode("utf-8"))
 
 
-def demo_registry() -> dict[str, Any]:
-    """The demo registry module ``demo.registry`` as data."""
+def demo_registry() -> Any:
+    """The demo registry module ``demo.registry``."""
     from demo import registry
-    return {
-        "vocabularies": registry.VOCABULARIES,
-        "substances": registry.SUBSTANCES,
-        "accounts": registry.ACCOUNTS,
-        "notebooks": registry.NOTEBOOKS,
-    }
+    return registry

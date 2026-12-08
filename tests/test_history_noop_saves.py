@@ -53,7 +53,8 @@ class UnchangedEditHistoryTests(FormCase):
 
     def assert_unchanged_save(self, record: Any, url: str, target: str,
                               data: dict) -> None:
-        detail = {record._meta.model_name: record.pk}
+        name = record._meta.model_name
+        detail = {name: str(record.pk) if name == "substance" else record.pk}
         for mode, headers in (("page", {}), ("dialog", HTMX),
                               ("sub-dialog", SUBDIALOG)):
             with self.subTest(url=url, mode=mode):

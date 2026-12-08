@@ -113,7 +113,7 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertIs(code.parent, button.parent)
 
     def test_a_missing_value_shows_a_dash(self) -> None:
-        new = self.records["new"]
+        new = self.records["bare"]
         shown = kv(self.compound(new))
         for label in ("Name deutsch", "Kurzname", "Stoffklassen",
                       "Summenformel", "Molmasse", "SMILES", "CAS-Nummer",
@@ -127,7 +127,7 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertEqual(note.text(), "–")
 
     def test_without_smiles_there_is_no_code_and_no_button(self) -> None:
-        found = self.compound(self.records["new"])
+        found = self.compound(self.records["bare"])
         self.assertFalse(found.find_all("code"))
         self.assertFalse(found.find_all("button"))
 
@@ -393,7 +393,7 @@ class EmptyWidgetsTests(SubstanceCase):
     """Scenario: Empty widgets of a substance."""
 
     def test_the_optional_widgets_are_left_out(self) -> None:
-        for name in ("acetophenone", "new"):
+        for name in ("acetophenone", "bare"):
             root = self.show(self.records[name])
             with self.subTest(name=name):
                 self.assertIn("Verbindung", titles(root))

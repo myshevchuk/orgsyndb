@@ -72,7 +72,7 @@ class ImageTests(RegistryCase):
             self.client.get(
                 image_path(self.records["cinnamic"])).status_code, 404)
         self.assertEqual(
-            self.client.get(image_path(self.records["new"])).status_code, 404)
+            self.client.get(image_path(self.records["bare"])).status_code, 404)
 
     def test_an_unknown_or_non_numeric_id_answers_404(self) -> None:
         for bad in (0, 999999, "no-such-substance"):

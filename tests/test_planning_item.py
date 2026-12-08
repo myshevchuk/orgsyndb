@@ -455,7 +455,7 @@ class ArticleForecastPageTests(PageCase):
         for year, quarter in WINDOW:
             self.enter(large, year, quarter, 9)
         self.vessel("NV-2", "mg", "360")
-        text = self.article_prognosis("nv-2").text()
+        text = self.article_prognosis("NV-2").text()
         self.assertTrue(has_days(text, 62), text)
         self.assertTrue(has_days(text, 13), text)
         self.assertTrue(has_amount(text, "340", "mg"), text)
