@@ -259,7 +259,7 @@ zutreffen:
 | --- | --- |
 | **Abfüllen** mit einer Größe | Die abgefüllten Gebinde dieser Größe reichen kürzer als der Puffer, und ein offenes Gefäß reicht für mindestens ein Gebinde. Öffnen Sie das Abfüllformular für diese Größe und wählen Sie ein offenes Gefäß derselben Substanz. |
 | **Bulk prüfen** | Die Menge in einem offenen Gefäß lässt sich wegen fehlender molarer Masse nicht umrechnen. Öffnen Sie die Gefäßliste und prüfen Sie die Menge. Sie könnte ausreichen, um eine Synthese zu vermeiden. |
-| **Synthese planen** | Die Priorität ist hoch oder mittel, keine passende Aufgabe ist geplant oder läuft, und die Mengen in allen offenen Gefäßen der Substanz des Artikels lassen sich umrechnen. Öffnen Sie eine neue Aufgabe mit ausgefülltem Substanzschlüssel sowie Syntheseweg und vorgeschlagener Anfangsstufe, wenn ein Syntheseweg diese Substanz herstellt. |
+| **Synthese planen** | Die Priorität ist hoch oder mittel, keine passende Aufgabe ist geplant oder läuft, und die Mengen in allen offenen Gefäßen der Substanz des Artikels lassen sich umrechnen. Öffnen Sie eine neue Aufgabe mit ausgefüllter Substanz sowie Syntheseweg und vorgeschlagener Anfangsstufe, wenn ein Syntheseweg diese Substanz herstellt. |
 
 Ein *Syntheseweg* ist eine geordnete Folge von Synthesestufen. Für jeden
 Syntheseweg, der die Substanz des Artikels herstellt und
