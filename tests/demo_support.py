@@ -5,7 +5,6 @@ tests fail on their assertions while the package is missing.
 """
 
 import io
-import json
 import re
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -13,7 +12,7 @@ from typing import Any
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
-from . import BERLIN, REPO, frozen, parse
+from . import BERLIN, frozen, parse
 
 # The days the data set is seeded as of in the tests that check its
 # outcomes: the start, middle and end of quarters, a day whose order
@@ -34,7 +33,7 @@ SIGNING_IN = ["klehmann", "tbauer", "aschmidt", "jkoch"]
 ARTICLES = ["CH-0001", "CH-0002", "CH-0010", "CH-0012", "CH-0013",
             "CH-0016", "NV-0007"]
 # The demo's position without an article number, named as its compound.
-NUMBERLESS = ("1-Phenylethanol", "1-phenylethanol")
+NUMBERLESS = "1-Phenylethanol"
 LEVELS = ["out", "critical", "low", "watch", "ok", "undelivered",
           "dormant"]
 NOTE_NUMBER = re.compile(r"^LS-(\d{4})-(\d{3})$")
@@ -45,39 +44,33 @@ TASKS = "/tasks/"
 LOGIN = "/accounts/login/"
 
 
-PROCEDURES_JSON = REPO / "demo" / "procedures.json"
 VOLUME = re.compile(r"\d\s*[mµ]?L\b")
 
 
 def demo_procedures() -> dict[str, Any]:
-    """The demo procedures file ``demo/procedures.json`` as
-    data."""
-    return json.loads(PROCEDURES_JSON.read_text(encoding="utf-8"))
-
-
-def _reagent_key(row: Any) -> str:
-    """The substance key named by a reagent entry in
-    ``procedures.json``."""
-    return row.get("substance") or row.get("compound") or row["key"]
+    """The demo procedures module ``demo.procedures`` as data."""
+    from demo import procedures
+    return {"procedures": procedures.PROCEDURES,
+            "sequences": procedures.SEQUENCES}
 
 
 def sample_chemicals() -> dict[str, set[str]]:
     """The substances of the demo registry that the demo's procedures
-    use, as sets of keys: ``started`` (the substrates of every procedure
-    and scope entry), ``made`` (their products), ``listed`` (the
-    reagents listed for the procedures) and ``by_volume`` (those given a
-    volume in the amount or note)."""
+    use, as sets of English names: ``started`` (the substrates of every
+    procedure and scope entry), ``made`` (their products), ``listed``
+    (the reagents listed for the procedures) and ``by_volume`` (those
+    given a volume in the amount or note)."""
     procedures = demo_procedures()["procedures"]
     entries = [entry for procedure in procedures
                for entry in procedure["entries"]]
     reagents = [row for procedure in procedures
                 for row in procedure.get("reagents", ())]
     return {
-        "started": {key for entry in entries for key in entry["substrates"]},
-        "made": {product["compound"] for entry in entries
+        "started": {s.name for entry in entries for s in entry["substrates"]},
+        "made": {product["substance"].name for entry in entries
                  for product in entry["products"]},
-        "listed": {_reagent_key(row) for row in reagents},
-        "by_volume": {_reagent_key(row) for row in reagents
+        "listed": {row["substance"].name for row in reagents},
+        "by_volume": {row["substance"].name for row in reagents
                       if row.get("unit") in ("µL", "mL", "L")
                       or VOLUME.search(row.get("note", ""))},
     }

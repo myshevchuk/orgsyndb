@@ -6,11 +6,12 @@ Registry pages; web-app: Widgets)."""
 import re
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from django.test import override_settings
 
-from . import (Element, make_batch, make_item, make_substance, make_task,
-               make_vessel)
+from . import (Element, demo_substance, make_batch, make_item, make_substance,
+               make_task, make_vessel)
 from .demo_support import SeededCase
 from .inventory_support import has_amount, has_number
 from .main_lists_support import (lists_records, key_number, unsorted_reasons)
@@ -24,10 +25,10 @@ GROUPS = "/registry/groups/"
 EMPTY_WIDGETS = ("Hergestellt nach", "Verwendet in", "Synthesewege",
                  "Herstellungswege")
 LABELS_DE = ["Artikelnr.", "Summenformel", "Molmasse", "CAS-Nummer",
-             "SMILES", "Bestandsgruppe", "Stoffklassen", "Schlüssel",
+             "SMILES", "Bestandsgruppe", "Stoffklassen", "ID",
              "Name", "Name deutsch", "Kurzname"]
 LABELS_EN = ["Article no.", "Formula", "Molar mass", "CAS number",
-             "SMILES", "Inventory group", "Chemical classes", "Key",
+             "SMILES", "Inventory group", "Chemical classes", "ID",
              "Name", "German name", "Short name", "Note"]
 # The registry's catalogue has no entry for the note; the label comes
 # from whichever catalogue answers for ``Note``.
@@ -46,24 +47,26 @@ def link_of(cell: Element) -> Element:
 
 class SubstanceCase(RegistryCase):
 
-    def show(self, key: str, signed_in: bool = False) -> Element:
-        return self.get(substance_url(key), signed_in=signed_in)
+    def show(self, substance: Any, signed_in: bool = False) -> Element:
+        return self.get(substance_url(substance), signed_in=signed_in)
 
 
 class CompoundWidgetTests(SubstanceCase):
 
-    def compound(self, key: str = "cinnamic-acid") -> Element:
-        return widget(self.show(key), *COMPOUND)
+    def compound(self, substance: Any = None) -> Element:
+        target = self.records["cinnamic"] if substance is None else substance
+        return widget(self.show(target), *COMPOUND)
 
-    def test_the_compound_widget_has_the_key_as_its_note(self) -> None:
+    def test_the_compound_widget_shows_the_id(self) -> None:
+        cinnamic = self.records["cinnamic"]
         found = self.compound()
         self.assertEqual(found.tag, "section")
-        note = found.find(cls="widget__head").find(cls="widget__note")
-        self.assertIsNotNone(note)
-        self.assertEqual(note.text(), "cinnamic-acid")
+        shown = kv(found)
+        self.assertEqual(shown["ID"].text(), str(cinnamic.pk))
+        self.assertNotIn("Schlüssel", shown)
 
     def test_the_widget_holds_the_figure_then_the_table(self) -> None:
-        make_substance("cinnamic-acid", molfile=ETHANOL)
+        make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
         found = self.compound()
         (figure,) = found.find_all("figure", cls="structure")
         table = found.find("table", cls="kv-table")
@@ -72,6 +75,7 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertLess(order.index(figure), order.index(table))
 
     def test_the_values_of_a_full_substance(self) -> None:
+        cinnamic = self.records["cinnamic"]
         shown = kv(self.compound())
         for label in LABELS_DE:
             with self.subTest(label=label):
@@ -81,7 +85,7 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertRegex(shown["Molmasse"].text(), r"^148,16 g/mol$")
         self.assertEqual(shown["CAS-Nummer"].text(), "140-10-3")
         self.assertEqual(shown["Stoffklassen"].text(), "Carbonsäuren")
-        self.assertEqual(shown["Schlüssel"].text(), "cinnamic-acid")
+        self.assertEqual(shown["ID"].text(), str(cinnamic.pk))
         self.assertEqual(shown["Name"].text(), "(E)-Cinnamic acid")
         self.assertEqual(shown["Name deutsch"].text(), "(E)-Zimtsäure")
         self.assertEqual(shown["Kurzname"].text(), "ZS")
@@ -109,37 +113,37 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertIs(code.parent, button.parent)
 
     def test_a_missing_value_shows_a_dash(self) -> None:
-        shown = kv(self.compound("new-compound-7"))
+        new = self.records["new"]
+        shown = kv(self.compound(new))
         for label in ("Name deutsch", "Kurzname", "Stoffklassen",
                       "Summenformel", "Molmasse", "SMILES", "CAS-Nummer",
                       "Artikelnr."):
             with self.subTest(label=label):
                 self.assertEqual(shown[label].text(), "–")
-        self.assertEqual(shown["Schlüssel"].text(), "new-compound-7")
+        self.assertEqual(shown["ID"].text(), str(new.pk))
         self.assertEqual(shown["Name"].text(), "New compound 7")
-        (note,) = [cell for key, cell in kv_rows(self.compound(
-            "new-compound-7")) if key not in LABELS_DE]
+        (note,) = [cell for key, cell in kv_rows(self.compound(new))
+                   if key not in LABELS_DE]
         self.assertEqual(note.text(), "–")
 
     def test_without_smiles_there_is_no_code_and_no_button(self) -> None:
-        found = self.compound("new-compound-7")
+        found = self.compound(self.records["new"])
         self.assertFalse(found.find_all("code"))
         self.assertFalse(found.find_all("button"))
 
     def test_the_figure_is_in_the_widget_only(self) -> None:
-        make_substance("cinnamic-acid", molfile=ETHANOL)
-        root = self.show("cinnamic-acid")
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
+        root = self.show(cinnamic)
         self.assertEqual(len(root.find_all("figure", cls="structure")), 1)
         (inside,) = widget(root, *COMPOUND).find_all(
             "figure", cls="structure")
         self.assertEqual(inside.find("img").get("src"),
-                         "/registry/substances/cinnamic-acid/"
-                         "structure.svg")
+                         f"/registry/substances/{cinnamic.pk}/structure.svg")
         self.assertEqual(inside.find("img").get("alt"),
                          "Strukturformel von (E)-Zimtsäure")
 
     def test_no_metadata_list_remains(self) -> None:
-        main = self.show("cinnamic-acid").find("main")
+        main = self.show(self.records["cinnamic"]).find("main")
         self.assertFalse(main.find_all("dl", cls="metadata"))
 
     def test_the_labels_in_english(self) -> None:
@@ -157,18 +161,18 @@ class CompoundWidgetTests(SubstanceCase):
 
 class ContainersBatchesTasksTests(SubstanceCase):
 
-    def widget_of(self, title: str, key: str = "cinnamic-acid",
-                  ) -> Element:
-        return widget(self.show(key), title)
+    def widget_of(self, title: str, substance: Any = None) -> Element:
+        target = self.records["cinnamic"] if substance is None else substance
+        return widget(self.show(target), title)
 
     def test_the_three_widgets_are_sections(self) -> None:
-        root = self.show("cinnamic-acid")
+        root = self.show(self.records["cinnamic"])
         for title in ("Gebinde", "Chargen", "Aufträge"):
             with self.subTest(title=title):
                 self.assertEqual(widget(root, title).tag, "section")
 
     def test_empty_widgets_read_none_without_a_count(self) -> None:
-        root = self.show("acetophenone")
+        root = self.show(self.records["acetophenone"])
         for title in ("Gebinde", "Chargen", "Aufträge"):
             with self.subTest(title=title):
                 found = widget(root, title)
@@ -178,7 +182,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
 
     def test_empty_widgets_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        root = self.show("acetophenone")
+        root = self.show(self.records["acetophenone"])
         for title in ("Containers", "Batches", "Tasks"):
             with self.subTest(title=title):
                 found = widget(root, title)
@@ -209,27 +213,29 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(second["Bestand"].text(), "1 Gebinde")
         self.assertNotIn("Keine", found.text())
 
-    def article_links(self, title: str, key: str = "cinnamic-acid",
-                      ) -> list[Element]:
-        return [a for a in self.widget_of(title, key).find_all("a")
+    def article_links(self, title: str,
+                      substance: Any = None) -> list[Element]:
+        return [a for a in self.widget_of(title, substance).find_all("a")
                 if a.get("href", "").startswith("/inventory/articles/")]
 
     def test_the_containers_link_the_article_page(self) -> None:
+        cinnamic = self.records["cinnamic"]
         make_item(self.kl, "CH-0012", size="10", quantity=3,
-                  substance=self.records["cinnamic"])
+                  substance=cinnamic)
         links = self.article_links("Gebinde")
         self.assertEqual([(a.text(), a.get("href")) for a in links],
                          [("Artikelseite",
-                           "/inventory/articles/cinnamic-acid/")])
+                           f"/inventory/articles/{cinnamic.pk}/")])
 
     def test_the_article_page_link_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        cinnamic = self.records["cinnamic"]
         make_item(self.kl, "CH-0012", size="10", quantity=3,
-                  substance=self.records["cinnamic"])
+                  substance=cinnamic)
         links = self.article_links("Containers")
         self.assertEqual([(a.text(), a.get("href")) for a in links],
                          [("Article page",
-                           "/inventory/articles/cinnamic-acid/")])
+                           f"/inventory/articles/{cinnamic.pk}/")])
 
     def test_an_article_without_items_is_still_linked(self) -> None:
         from . import make_article
@@ -238,7 +244,8 @@ class ContainersBatchesTasksTests(SubstanceCase):
 
     def test_a_substance_without_an_article_links_no_article_page(
             self) -> None:
-        self.assertEqual(self.article_links("Gebinde", "acetophenone"), [])
+        self.assertEqual(
+            self.article_links("Gebinde", self.records["acetophenone"]), [])
 
     def test_the_count_is_the_number_of_rows(self) -> None:
         cinnamic = self.records["cinnamic"]
@@ -339,13 +346,13 @@ class SortableTablesTests(SubstanceCase):
                            date=date(2026, 1, 1))
         make_vessel(self.kl, batch, unit="mg", amount="30")
         make_task(self.kl, cinnamic)
-        root = self.show("cinnamic-acid")
+        root = self.show(cinnamic)
         self.assertEqual(unsorted_reasons(root), [])
         self.assertEqual(
             len([t for t in root.find_all("table") if lists_records(t)]), 3)
 
     def test_the_key_value_table_is_no_sortable_table(self) -> None:
-        root = self.show("cinnamic-acid")
+        root = self.show(self.records["cinnamic"])
         found = root.find_all("table", cls="kv-table")
         self.assertTrue(found)
         for one in found:
@@ -358,7 +365,7 @@ class SortableTablesTests(SubstanceCase):
                   substance=cinnamic)
         make_item(self.kl, "CH-0012", size="50", quantity=12,
                   substance=cinnamic)
-        _, rows = widget_grid(widget(self.show("cinnamic-acid"), "Gebinde"))
+        _, rows = widget_grid(widget(self.show(cinnamic), "Gebinde"))
         self.assertEqual(
             sorted((row["Bestand"].text(), row["Bestand"].get("data-sort"))
                    for row in rows),
@@ -374,7 +381,7 @@ class SortableTablesTests(SubstanceCase):
         make_vessel(self.kl, moles, unit="umol", amount="20")
         make_vessel(self.kl, moles, unit="mmol", amount="1")
         make_batch(self.kl, substance=cinnamic, number="B-3")
-        _, rows = widget_grid(widget(self.show("cinnamic-acid"), "Chargen"))
+        _, rows = widget_grid(widget(self.show(cinnamic), "Chargen"))
         keys = {link_of(row["Charge"]).text(): row["Bestand"].get("data-sort")
                 for row in rows}
         self.assertEqual(key_number(keys["B-1"]), Decimal(2030))
@@ -386,9 +393,9 @@ class EmptyWidgetsTests(SubstanceCase):
     """Scenario: Empty widgets of a substance."""
 
     def test_the_optional_widgets_are_left_out(self) -> None:
-        for key in ("acetophenone", "new-compound-7"):
-            root = self.show(key)
-            with self.subTest(key=key):
+        for name in ("acetophenone", "new"):
+            root = self.show(self.records[name])
+            with self.subTest(name=name):
                 self.assertIn("Verbindung", titles(root))
                 for title in EMPTY_WIDGETS:
                     self.assertNotIn(title, titles(root))
@@ -397,7 +404,7 @@ class EmptyWidgetsTests(SubstanceCase):
 
     def test_the_optional_widgets_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        root = self.show("acetophenone")
+        root = self.show(self.records["acetophenone"])
         self.assertIn("Compound", titles(root))
         for title in ("Made by", "Used in", "Sequences", "Routes"):
             self.assertNotIn(title, titles(root))
@@ -406,11 +413,11 @@ class EmptyWidgetsTests(SubstanceCase):
 class ProcedureTablesTests(SeededCase):
     """Scenario: Procedures beside a substance."""
 
-    def show(self, key: str) -> Element:
-        return self.get(substance_url(key))
+    def show(self, name: str) -> Element:
+        return self.get(substance_url(demo_substance(name)))
 
     def test_made_by_columns_and_cells(self) -> None:
-        found = widget(self.show("acetylsalicylic-acid"),
+        found = widget(self.show("Acetylsalicylic acid"),
                        "Hergestellt nach")
         self.assertEqual(found.tag, "section")
         header, rows = widget_grid(found)
@@ -430,7 +437,7 @@ class ProcedureTablesTests(SeededCase):
         self.assertEqual(count_of(found), 1)
 
     def test_an_entry_of_a_general_procedure(self) -> None:
-        found = widget(self.show("1-biphenyl-4-yl-ethanol"),
+        found = widget(self.show("1-(Biphenyl-4-yl)ethanol"),
                        "Hergestellt nach")
         _header, rows = widget_grid(found)
         self.assertEqual(
@@ -452,7 +459,7 @@ class ProcedureTablesTests(SeededCase):
             self) -> None:
         """Compound cells key on their value (web-app: Widgets)."""
         _header, rows = widget_grid(widget(
-            self.show("1-biphenyl-4-yl-ethanol"), "Hergestellt nach"))
+            self.show("1-(Biphenyl-4-yl)ethanol"), "Hergestellt nach"))
         self.assertEqual([row["Eintrag"].text() for row in rows],
                          ["–", "Eintrag 1"])
         self.assertIn(rows[0]["Eintrag"].get("data-sort"), (None, "", "–"))
@@ -462,20 +469,21 @@ class ProcedureTablesTests(SeededCase):
 
     def test_every_record_table_of_a_demo_substance_is_sortable(
             self) -> None:
-        for key in ("acetylsalicylic-acid", "salicylic-acid",
-                    "1-biphenyl-4-yl-ethanol", "cinnamic-acid"):
-            with self.subTest(key=key):
-                root = self.show(key)
+        for name in ("Acetylsalicylic acid", "Salicylic acid",
+                     "1-(Biphenyl-4-yl)ethanol", "(E)-Cinnamic acid"):
+            with self.subTest(name=name):
+                root = self.show(name)
                 self.assertEqual(unsorted_reasons(root), [])
                 self.assertTrue([t for t in root.find_all("table")
                                  if lists_records(t)])
 
     def test_an_unknown_yield_is_a_dash(self) -> None:
         from collection.models import EntrySubstance
+        salicylic = demo_substance("Salicylic acid")
         EntrySubstance.objects.filter(
             entry__procedure__key="OSDB-0001", role="product",
-            substance__key="salicylic-acid").update(yield_percent=None)
-        _header, rows = widget_grid(widget(self.show("salicylic-acid"),
+            substance=salicylic).update(yield_percent=None)
+        _header, rows = widget_grid(widget(self.show("Salicylic acid"),
                                            "Hergestellt nach"))
         (row,) = rows
         self.assertEqual(row["Ausbeute"].text(), "–")
@@ -495,20 +503,20 @@ class ProcedureTablesTests(SeededCase):
         rev1.checked_at = timezone.now()
         rev1.save()
         make_revision(proc, number=2, title="Neu")
-        _header, rows = widget_grid(widget(self.show("salicylic-acid"),
+        _header, rows = widget_grid(widget(self.show("Salicylic acid"),
                                            "Hergestellt nach"))
         (row,) = rows
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001 Alt")
         self.assertEqual(row["Status"].text(), "Geprüft")
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             _en_header, en_rows = widget_grid(
-                widget(self.show("salicylic-acid"), "Made by"))
+                widget(self.show("Salicylic acid"), "Made by"))
             self.assertEqual(
                 en_rows[0]["Status"].text(),
                 "checked")
 
     def test_used_in_columns_and_cells(self) -> None:
-        found = widget(self.show("salicylic-acid"), "Verwendet in")
+        found = widget(self.show("Salicylic acid"), "Verwendet in")
         self.assertEqual(found.tag, "section")
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Vorschrift", "Status"])
@@ -522,13 +530,13 @@ class ProcedureTablesTests(SeededCase):
         self.assertEqual(count_of(found), 1)
 
     def test_a_substance_made_and_used_has_no_route_widget(self) -> None:
-        root = self.show("salicylic-acid")
+        root = self.show("Salicylic acid")
         self.assertIn("Hergestellt nach", titles(root))
         self.assertIn("Verwendet in", titles(root))
         self.assertNotIn("Herstellungswege", titles(root))
 
     def test_the_sequences(self) -> None:
-        found = widget(self.show("acetylsalicylic-acid"), "Synthesewege")
+        found = widget(self.show("Acetylsalicylic acid"), "Synthesewege")
         self.assertEqual(found.tag, "section")
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Syntheseweg"])
@@ -543,24 +551,24 @@ class ProcedureTablesTests(SeededCase):
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_columns(self) -> None:
-        root = self.show("1-biphenyl-4-yl-ethanol")
+        root = self.show("1-(Biphenyl-4-yl)ethanol")
         header, rows = widget_grid(widget(root, "Made by"))
         self.assertEqual(header, ["Procedure", "Entry", "Yield", "Status"])
         self.assertEqual([row["Entry"].text() for row in rows],
                          ["–", "entry 1"])
         self.assertEqual(rows[0]["Status"].find("span", cls="badge").text(),
                          "draft")
-        header, _rows = widget_grid(widget(self.show("salicylic-acid"),
+        header, _rows = widget_grid(widget(self.show("Salicylic acid"),
                                            "Used in"))
         self.assertEqual(header, ["Procedure", "Status"])
         header, _rows = widget_grid(widget(
-            self.show("acetylsalicylic-acid"), "Sequences"))
+            self.show("Acetylsalicylic acid"), "Sequences"))
         self.assertEqual(header, ["Sequence"])
 
     def test_a_widget_without_rows_is_left_out(self) -> None:
         from collection.models import Procedure
         Procedure.objects.filter(key="OSDB-0002").update(withdrawn=True)
-        root = self.show("acetylsalicylic-acid")
+        root = self.show("Acetylsalicylic acid")
         self.assertIn("Verbindung", titles(root))
         self.assertNotIn("Hergestellt nach", titles(root))
         self.assertNotIn("Herstellungswege", titles(root))
@@ -569,8 +577,9 @@ class ProcedureTablesTests(SeededCase):
 class RouteWidgetTests(SeededCase):
     """The widget ``Herstellungswege``."""
 
-    def route(self, key: str = "acetylsalicylic-acid") -> Element:
-        return widget(self.get(substance_url(key)), "Herstellungswege")
+    def route(self, name: str = "Acetylsalicylic acid") -> Element:
+        return widget(self.get(substance_url(demo_substance(name))),
+                      "Herstellungswege")
 
     def test_it_is_a_collapsible_widget_open_on_load(self) -> None:
         found = self.route()
@@ -581,7 +590,7 @@ class RouteWidgetTests(SeededCase):
         self.assertEqual(head.tag, "summary")
 
     def test_its_id_is_not_another_elements(self) -> None:
-        root = self.get(substance_url("acetylsalicylic-acid"))
+        root = self.get(substance_url(demo_substance("Acetylsalicylic acid")))
         wanted = self.route().get("id")
         self.assertTrue(wanted)
         self.assertEqual(
@@ -591,13 +600,16 @@ class RouteWidgetTests(SeededCase):
         route = self.route()
         tree = route.find("ul", cls="route-tree")
         self.assertIsNotNone(tree)
+        salicylic_url = substance_url(demo_substance("Salicylic acid"))
+        methyl_url = substance_url(demo_substance("Methyl salicylate"))
+        anhydride_url = substance_url(demo_substance("Acetic anhydride"))
         self.assertEqual(
             [a.get("href") for a in tree.find_all("a")],
             ["/procedures/OSDB-0002/",
-             substance_url("salicylic-acid"),
+             salicylic_url,
              "/procedures/OSDB-0001/",
-             substance_url("methyl-salicylate"),
-             substance_url("acetic-anhydride")])
+             methyl_url,
+             anhydride_url])
         (top,) = [li for li in tree.children
                   if isinstance(li, Element) and li.tag == "li"]
         self.assertIn("route-step", top.classes)
@@ -607,8 +619,7 @@ class RouteWidgetTests(SeededCase):
         self.assertEqual(
             [link_of(li).get("href") for li in top.find_all("li")
              if "route-compound" in li.classes and li.parent.parent is top],
-            [substance_url("salicylic-acid"),
-             substance_url("acetic-anhydride")])
+            [salicylic_url, anhydride_url])
         inner = [li for li in top.find_all("li")
                  if "route-step" in li.classes]
         self.assertEqual(len(inner), 1)
@@ -621,16 +632,17 @@ class RouteWidgetTests(SeededCase):
         self.assertFalse(self.route().find_all("table"))
 
     def test_no_route_widget_without_a_tree(self) -> None:
-        for key in ("salicylic-acid", "new-compound-7"):
-            with self.subTest(key=key):
-                root = self.get(substance_url(key))
+        for name in ("Salicylic acid", "New compound 7"):
+            with self.subTest(name=name):
+                root = self.get(substance_url(demo_substance(name)))
                 self.assertIn("Verbindung", titles(root))
                 self.assertNotIn("Herstellungswege", titles(root))
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_title_in_english(self) -> None:
-        found = widget(self.get(substance_url("acetylsalicylic-acid")),
-                       "Routes")
+        found = widget(
+            self.get(substance_url(demo_substance("Acetylsalicylic acid"))),
+            "Routes")
         self.assertEqual(found.tag, "details")
         self.assertIn("open", found.attrs)
 
@@ -639,9 +651,11 @@ class DemoSubstancePageTests(SeededCase):
     """Scenarios: Substance page, Structure on the page."""
 
     def test_the_compound_widget_of_the_demo_substance(self) -> None:
-        root = self.get(substance_url("cinnamic-acid"))
+        cinnamic = demo_substance("(E)-Cinnamic acid")
+        root = self.get(substance_url(cinnamic))
         self.assertEqual(root.find("h1").text(), "(E)-Zimtsäure")
         found = widget(root, *COMPOUND)
+        self.assertEqual(kv(found)["ID"].text(), str(cinnamic.pk))
         self.assertEqual(kv(found)["Artikelnr."].text(), "CH-0012")
         self.assertTrue(re.fullmatch(
             r"/inventory/items/\d+/",
@@ -649,18 +663,19 @@ class DemoSubstancePageTests(SeededCase):
                     ["Artikel / Gebinde"]).get("href")))
 
     def test_the_figure_of_the_demo_substance(self) -> None:
-        root = self.get(substance_url("isopentyl-acetate"))
+        iso = demo_substance("Isopentyl acetate")
+        root = self.get(substance_url(iso))
         (figure,) = widget(root, *COMPOUND).find_all("figure",
                                                      cls="structure")
         (image,) = figure.find_all("img")
         self.assertEqual(
             image.get("src"),
-            "/registry/substances/isopentyl-acetate/structure.svg")
+            f"/registry/substances/{iso.pk}/structure.svg")
         self.assertEqual(image.get("alt"),
                          "Strukturformel von Isopentylacetat")
 
     def test_no_figure_for_a_substance_without_a_molfile(self) -> None:
-        root = self.get(substance_url("new-compound-7"))
+        root = self.get(substance_url(demo_substance("New compound 7")))
         self.assertFalse(widget(root, *COMPOUND).find_all(
             "figure", cls="structure"))
         self.assertFalse(root.find("main").find_all("figure",
@@ -668,7 +683,8 @@ class DemoSubstancePageTests(SeededCase):
 
     def test_the_demo_containers_are_items_of_its_article(self) -> None:
         _header, rows = widget_grid(widget(
-            self.get(substance_url("cinnamic-acid")), "Gebinde"))
+            self.get(substance_url(demo_substance("(E)-Cinnamic acid"))),
+            "Gebinde"))
         self.assertTrue(rows)
         for row in rows:
             with self.subTest(row=row["Artikel / Gebinde"].text()):

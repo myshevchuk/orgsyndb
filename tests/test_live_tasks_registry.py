@@ -327,7 +327,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
         bare = self.records["bare"]
         all_rows = sorted(
             [cinnamic, acetophenone, bare],
-            key=lambda s: (s.shown_name.casefold(), s.key),
+            key=lambda s: (s.shown_name.casefold(), s.pk),
         )
         cases = [
             (
@@ -413,7 +413,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
         ) in cases:
             with self.subTest(query=query):
                 if expected_subs:
-                    chosen = expected_subs[0].key
+                    chosen = str(expected_subs[0].pk)
                     expected_q = {**expected_q, "selected": chosen}
                     exact_url += ("&" if "?" in exact_url else "?") \
                         + f"selected={chosen}"
@@ -436,7 +436,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
                     [f"substance-row-{s.pk}" for s in expected_subs],
                 )
                 self.assertEqual(self.row_keys(root),
-                                 [s.key for s in expected_subs])
+                                 [str(s.pk) for s in expected_subs])
                 count_el = root.find(id="substance-count")
                 self.assertIsNotNone(count_el)
                 self.assertEqual(count_el.text(), count_text)
@@ -454,11 +454,12 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
 
     def test_htmx_get_and_plain_get(self) -> None:
         """Scenario: Live filtering and canonical URL."""
+        cinnamic = self.records["cinnamic"]
         self.assert_complete_page_variants(
             base_url=REGISTRY_URL,
             full_url=f"{REGISTRY_URL}?q=zimt",
             expected_push_url=(f"{REGISTRY_URL}?q=zimt"
-                               "&selected=cinnamic-acid"),
+                               f"&selected={cinnamic.pk}"),
             target="#item-rows",
             oob_entries=SUBSTANCE_OOB,
         )

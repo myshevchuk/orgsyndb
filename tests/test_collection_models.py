@@ -194,7 +194,7 @@ class EntrySubstanceModelTests(CollectionCase):
     def setUp(self) -> None:
         super().setUp()
         self.entry = make_entry(make_procedure("OSDB-0002"), "a >> b")
-        self.acid = Substance.objects.get(key="salicylic-acid")
+        self.acid = Substance.objects.get(name="Salicylic acid")
 
     def row(self, **fields: Any) -> Any:
         from collection.models import EntrySubstance
@@ -205,12 +205,12 @@ class EntrySubstanceModelTests(CollectionCase):
     def test_a_row_holds_its_fields(self) -> None:
         """Requirement: Imported rows (an entry substance)."""
         from collection.models import EntrySubstance
-        made = make_entry_substance(self.entry, "acetylsalicylic-acid",
+        made = make_entry_substance(self.entry, "Acetylsalicylic acid",
                                     "product", 1, yield_percent=75)
         found = EntrySubstance.objects.get(pk=made.pk)
-        self.assertEqual((found.entry, found.substance.key, found.role,
+        self.assertEqual((found.entry, found.substance.name, found.role,
                           found.position, found.yield_percent),
-                         (self.entry, "acetylsalicylic-acid", "product", 1,
+                         (self.entry, "Acetylsalicylic acid", "product", 1,
                           75))
 
     def test_a_role_is_substrate_or_product(self) -> None:
@@ -226,16 +226,16 @@ class EntrySubstanceModelTests(CollectionCase):
         accepts(self, lambda: self.row(role="product", yield_percent=90))
         accepts(self, lambda: self.row(
             role="product", yield_percent=None,
-            substance=Substance.objects.get(key="acetic-anhydride")))
+            substance=Substance.objects.get(name="Acetic anhydride")))
         refuses(self, lambda: self.row(role="substrate", yield_percent=90))
 
     def test_a_substance_is_taken_once_per_role(self) -> None:
         """Requirement: Imported rows (each substance once per role)."""
-        make_entry_substance(self.entry, "salicylic-acid", "substrate", 1)
+        make_entry_substance(self.entry, "Salicylic acid", "substrate", 1)
         refuses(self, lambda: self.row(role="substrate", position=2))
         accepts(self, lambda: self.row(
             role="substrate", position=2,
-            substance=Substance.objects.get(key="acetic-anhydride")))
+            substance=Substance.objects.get(name="Acetic anhydride")))
 
     def test_a_position_counts_from_1(self) -> None:
         """Requirement: Imported rows (`position`, from 1)."""
@@ -250,9 +250,9 @@ class SequenceModelTests(CollectionCase):
         from collection.models import Sequence
         made = make_sequence("SEQ-0001")
         found = Sequence.objects.get(pk=made.pk)
-        self.assertEqual((found.key, found.title, found.target.key),
+        self.assertEqual((found.key, found.title, found.target.name),
                          ("SEQ-0001", "Aspirin from wintergreen",
-                          "acetylsalicylic-acid"))
+                          "Acetylsalicylic acid"))
         self.assertIs(found.withdrawn, False)
         self.assertFalse(hasattr(found, "title_de"))
         self.assertFalse(hasattr(found, "last_import"))
@@ -268,7 +268,7 @@ class SequenceModelTests(CollectionCase):
         make_sequence("SEQ-0001")
         refuses(self, lambda: Sequence(
             key="SEQ-0001", title="Again",
-            target=Substance.objects.get(key="cinnamic-acid")))
+            target=Substance.objects.get(name="(E)-Cinnamic acid")))
 
 
 class StepModelTests(CollectionCase):
@@ -278,7 +278,7 @@ class StepModelTests(CollectionCase):
         procedure = make_procedure("OSDB-0002")
         self.entry = make_entry(procedure)
         self.sequence = make_sequence("SEQ-0001")
-        self.other = make_sequence("SEQ-0002", target="cinnamic-acid")
+        self.other = make_sequence("SEQ-0002", target="(E)-Cinnamic acid")
 
     def test_a_step_holds_its_fields(self) -> None:
         """Requirement: Procedure records (a step)."""
@@ -313,10 +313,10 @@ class ProtectedTests(CollectionCase):
         super().setUp()
         self.procedure = make_procedure("OSDB-0002")
         self.entry = make_entry(self.procedure)
-        make_entry_substance(self.entry, "salicylic-acid", "substrate", 1)
-        make_entry_substance(self.entry, "acetylsalicylic-acid", "product",
+        make_entry_substance(self.entry, "Salicylic acid", "substrate", 1)
+        make_entry_substance(self.entry, "Acetylsalicylic acid", "product",
                              1, yield_percent=75)
-        self.sequence = make_sequence("SEQ-0001", target="cinnamic-acid")
+        self.sequence = make_sequence("SEQ-0001", target="(E)-Cinnamic acid")
         make_step(self.sequence, self.entry)
 
     def refused_deletion(self, record: Any) -> None:
@@ -328,18 +328,18 @@ class ProtectedTests(CollectionCase):
     def test_a_substance_named_as_a_substrate_stays(self) -> None:
         """Requirement: Procedure records (a substance that a row names
         cannot be deleted)."""
-        self.refused_deletion(Substance.objects.get(key="salicylic-acid"))
+        self.refused_deletion(Substance.objects.get(name="Salicylic acid"))
 
     def test_a_substance_named_as_a_product_stays(self) -> None:
         """Requirement: Procedure records (a substance that a row names
         cannot be deleted)."""
         self.refused_deletion(
-            Substance.objects.get(key="acetylsalicylic-acid"))
+            Substance.objects.get(name="Acetylsalicylic acid"))
 
     def test_a_substance_named_as_a_target_stays(self) -> None:
         """Requirement: Procedure records (a substance that a row names
         cannot be deleted)."""
-        self.refused_deletion(Substance.objects.get(key="cinnamic-acid"))
+        self.refused_deletion(Substance.objects.get(name="(E)-Cinnamic acid"))
 
     def test_a_reaction_type_in_use_stays(self) -> None:
         """Requirement: Procedure records (a reaction type that a row
@@ -368,11 +368,11 @@ class ProtectedTests(CollectionCase):
     def test_what_no_row_names_can_be_deleted(self) -> None:
         """Requirement: Procedure records (only what a row names is
         kept)."""
-        Substance.objects.get(key="acetic-anhydride").delete()
+        Substance.objects.get(name="Acetic anhydride").delete()
         ReactionType.objects.get(key="reduction").delete()
         Project.objects.get(key="cinnamates").delete()
         self.assertFalse(Substance.objects.filter(
-            key="acetic-anhydride").exists())
+            name="Acetic anhydride").exists())
         self.assertFalse(Project.objects.filter(key="cinnamates").exists())
 
 
@@ -381,12 +381,13 @@ class SubstanceInUseTests(SeededCase):
     def test_a_substance_in_use(self) -> None:
         """Scenario: A substance in use."""
         from collection.models import EntrySubstance
+        from . import demo_substance
+        anhydride = demo_substance("Acetic anhydride")
         self.assertTrue(EntrySubstance.objects.filter(
-            substance__key="acetic-anhydride", role="substrate").exists())
+            substance=anhydride, role="substrate").exists())
         with self.assertRaises(ProtectedError):
-            Substance.objects.get(key="acetic-anhydride").delete()
-        self.assertTrue(Substance.objects.filter(
-            key="acetic-anhydride").exists())
+            anhydride.delete()
+        self.assertTrue(Substance.objects.filter(pk=anhydride.pk).exists())
 
 
 class AdminTests(CollectionCase):

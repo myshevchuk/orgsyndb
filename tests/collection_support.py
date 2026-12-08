@@ -12,7 +12,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from . import load_demo_registry, make_demo_accounts, make_demo_notebooks
+from . import (demo_substance, load_demo_registry, make_demo_accounts,
+               make_demo_notebooks)
 
 PROCEDURES = 30
 SEQUENCES = 6
@@ -56,7 +57,7 @@ _BASE_PROCEDURES = [
         "notebook": "AE-1/1",
         "project": "first-year-practical",
         "entries": [
-            (["methyl-salicylate"], [("salicylic-acid", 80.0)]),
+            (["Methyl salicylate"], [("Salicylic acid", 80.0)]),
         ],
     },
     {
@@ -67,8 +68,8 @@ _BASE_PROCEDURES = [
         "notebook": "AE-1/2",
         "project": "first-year-practical",
         "entries": [
-            (["salicylic-acid", "acetic-anhydride"],
-             [("acetylsalicylic-acid", 75.0)]),
+            (["Salicylic acid", "Acetic anhydride"],
+             [("Acetylsalicylic acid", 75.0)]),
         ],
     },
     {
@@ -79,8 +80,8 @@ _BASE_PROCEDURES = [
         "notebook": "AE-1/3",
         "project": "first-year-practical",
         "entries": [
-            (["isopentyl-alcohol", "acetic-acid"],
-             [("isopentyl-acetate", 70.0)]),
+            (["Isopentyl alcohol", "Acetic acid"],
+             [("Isopentyl acetate", 70.0)]),
         ],
     },
     {
@@ -91,8 +92,8 @@ _BASE_PROCEDURES = [
         "notebook": "AE-2/7",
         "project": "biaryls",
         "entries": [
-            (["4-bromoacetophenone", "phenylboronic-acid"],
-             [("4-acetylbiphenyl", 85.0)]),
+            (["4′-Bromoacetophenone", "Phenylboronic acid"],
+             [("4-Acetylbiphenyl", 85.0)]),
         ],
     },
     {
@@ -103,7 +104,7 @@ _BASE_PROCEDURES = [
         "notebook": "AE-2/8",
         "project": "biaryls",
         "entries": [
-            (["4-acetylbiphenyl"], [("1-biphenyl-4-yl-ethanol", 90.0)]),
+            (["4-Acetylbiphenyl"], [("1-(Biphenyl-4-yl)ethanol", 90.0)]),
         ],
     },
     {
@@ -114,7 +115,7 @@ _BASE_PROCEDURES = [
         "notebook": "CE-1/4",
         "project": "first-year-practical",
         "entries": [
-            (["benzaldehyde", "acetone"], [("dibenzylideneacetone", 85.0)]),
+            (["Benzaldehyde", "Acetone"], [("Dibenzylideneacetone", 85.0)]),
         ],
     },
     {
@@ -125,8 +126,8 @@ _BASE_PROCEDURES = [
         "notebook": "AE-2/11",
         "project": "cinnamates",
         "entries": [
-            (["benzaldehyde", "ethyl-triphenylphosphoranylidene-acetate"],
-             [("ethyl-cinnamate", 80.0)]),
+            (["Benzaldehyde", "Ethyl (triphenylphosphoranylidene)acetate"],
+             [("Ethyl (E)-cinnamate", 80.0)]),
         ],
     },
     {
@@ -137,7 +138,7 @@ _BASE_PROCEDURES = [
         "notebook": "AE-2/12",
         "project": "cinnamates",
         "entries": [
-            (["ethyl-cinnamate"], [("cinnamic-acid", 90.0)]),
+            (["Ethyl (E)-cinnamate"], [("(E)-Cinnamic acid", 90.0)]),
         ],
     },
     {
@@ -149,9 +150,9 @@ _BASE_PROCEDURES = [
         "notebook": "CE-3/1",
         "project": "advanced-practical",
         "entries": [
-            (["4-acetylbiphenyl"], [("1-biphenyl-4-yl-ethanol", 90.0)]),
-            (["acetophenone"], [("1-phenylethanol", 85.0)]),
-            (["4-bromoacetophenone"], [("1-4-bromophenyl-ethanol", 88.0)]),
+            (["4-Acetylbiphenyl"], [("1-(Biphenyl-4-yl)ethanol", 90.0)]),
+            (["Acetophenone"], [("1-Phenylethanol", 85.0)]),
+            (["4′-Bromoacetophenone"], [("1-(4-Bromophenyl)ethanol", 88.0)]),
         ],
     },
 ]
@@ -160,13 +161,13 @@ _BASE_SEQUENCES = [
     {
         "key": "SEQ-0001",
         "title": "Aspirin aus Wintergrünöl",
-        "target": "acetylsalicylic-acid",
+        "target": "Acetylsalicylic acid",
         "steps": [("OSDB-0001", 1), ("OSDB-0002", 1)],
     },
     {
         "key": "SEQ-0002",
         "title": "1-(Biphenyl-4-yl)ethanol aus 4′-Bromacetophenon",
-        "target": "1-biphenyl-4-yl-ethanol",
+        "target": "1-(Biphenyl-4-yl)ethanol",
         "steps": [("OSDB-0004", 1), ("OSDB-0009", 1)],
     },
 ]
@@ -242,9 +243,8 @@ def make_reagent(revision: Any, substance: Any, position: int = 1,
                  **fields: Any) -> Any:
     """Create a ``Reagent`` of ``revision``."""
     from collection.models import Reagent
-    from registry.models import Substance
     if isinstance(substance, str):
-        substance = Substance.objects.get(key=substance)
+        substance = demo_substance(substance)
     return Reagent.objects.create(
         revision=revision, substance=substance, position=position, **fields)
 
@@ -258,24 +258,26 @@ def make_entry(procedure: Any, signature: str = "a >> b",
         **fields)
 
 
-def make_entry_substance(entry: Any, key: str, role: str,
+def make_entry_substance(entry: Any, substance: Any, role: str,
                          position: int = 1, **fields: Any) -> Any:
     """Create an ``EntrySubstance`` of ``entry``."""
     from collection.models import EntrySubstance
-    from registry.models import Substance
+    if isinstance(substance, str):
+        substance = demo_substance(substance)
     return EntrySubstance.objects.create(
-        entry=entry, substance=Substance.objects.get(key=key), role=role,
+        entry=entry, substance=substance, role=role,
         position=position, **fields)
 
 
 def make_sequence(key: str = "SEQ-0001",
-                  target: str = "acetylsalicylic-acid",
+                  target: Any = "Acetylsalicylic acid",
                   **fields: Any) -> Any:
     """Create a ``Sequence`` directly without an import."""
     from collection.models import Sequence
-    from registry.models import Substance
+    if isinstance(target, str):
+        target = demo_substance(target)
     values = {"key": key, "title": "Aspirin from wintergreen",
-              "target": Substance.objects.get(key=target)}
+              "target": target}
     return Sequence.objects.create(**{**values, **fields})
 
 
@@ -340,7 +342,7 @@ def seed_base_collection() -> None:
 
 
 def add_longer_sequences() -> None:
-    """Add ``OSDB-0990`` (makes ``benzaldehyde`` from ``acetone``),
+    """Add ``OSDB-0990`` (makes ``Benzaldehyde`` from ``Acetone``),
     ``SEQ-0993`` (three steps) and ``SEQ-0994`` (two steps)."""
     from collection.models import Procedure
     title = "Zimtsäure in Stufen"
@@ -350,18 +352,18 @@ def add_longer_sequences() -> None:
             "title": "Zimtsäureethylester",
             "reaction_type": "olefination",
             "general": False,
-            "entries": [(["acetone"], [("benzaldehyde", 90.0)])],
+            "entries": [(["Acetone"], [("Benzaldehyde", 90.0)])],
         })
     add_collection_sequence({
         "key": "SEQ-0993",
         "title": title,
-        "target": "cinnamic-acid",
+        "target": "(E)-Cinnamic acid",
         "steps": [("OSDB-0990", 1), ("OSDB-0007", 1), ("OSDB-0008", 1)],
     })
     add_collection_sequence({
         "key": "SEQ-0994",
         "title": title,
-        "target": "cinnamic-acid",
+        "target": "(E)-Cinnamic acid",
         "steps": [("OSDB-0007", 1), ("OSDB-0008", 1)],
     })
 
@@ -379,20 +381,20 @@ def shorten_seq_0993() -> None:
 
 
 def retarget_seq_0993() -> None:
-    """Make ``OSDB-0008`` list ``ethyl-cinnamate`` as a product too and
-    retarget ``SEQ-0993`` to ``ethyl-cinnamate``."""
+    """Make ``OSDB-0008`` list ``Ethyl (E)-cinnamate`` as a product too
+    and retarget ``SEQ-0993`` to ``Ethyl (E)-cinnamate``."""
     from collection.models import ScopeEntry, Sequence
-    from registry.models import Substance
     entry = ScopeEntry.objects.get(
         procedure__key="OSDB-0008", position=1, withdrawn=False)
     make_entry_substance(
-        entry, "ethyl-cinnamate", "product", position=2, yield_percent=50.0)
+        entry, "Ethyl (E)-cinnamate", "product", position=2,
+        yield_percent=50.0)
     Sequence.objects.filter(key="SEQ-0993").update(
-        target=Substance.objects.get(key="ethyl-cinnamate"))
+        target=demo_substance("Ethyl (E)-cinnamate"))
 
 
 def reorder_osdb_0001() -> None:
-    """Put ``acetic-anhydride`` before ``salicylic-acid`` among the
+    """Put ``Acetic anhydride`` before ``Salicylic acid`` among the
     products of ``OSDB-0001``."""
     from collection.models import EntrySubstance, ScopeEntry
     entry = ScopeEntry.objects.get(
@@ -403,7 +405,7 @@ def reorder_osdb_0001() -> None:
         row.position += 1
         row.save(update_fields=["position"])
     make_entry_substance(
-        entry, "acetic-anhydride", "product", position=1, yield_percent=50.0)
+        entry, "Acetic anhydride", "product", position=1, yield_percent=50.0)
 
 
 def withdraw(*idents: str) -> None:
@@ -424,26 +426,26 @@ def withdraw_entry(ident: str, position: int = 1) -> None:
 def change_entry(ident: str, entry_position: int = 1,
                  substrates: list[str] | None = None) -> Any:
     """Withdraw the active scope entry ``entry_position`` of ``ident``
-    and replace it with one taking ``substrates`` (``benzaldehyde`` by
+    and replace it with one taking ``substrates`` (``Benzaldehyde`` by
     default), pointing sequence steps that used it to the new entry."""
     from django.db.models import Max
 
-    from collection.models import Procedure, ScopeEntry, Step
+    from collection.models import Procedure, Step
     procedure = Procedure.objects.get(key=ident)
     old = procedure.entries.get(position=entry_position, withdrawn=False)
-    products = [(row.substance.key, row.yield_percent)
+    products = [(row.substance.name, row.yield_percent)
                 for row in old.substances.filter(role="product").order_by(
                     "position")]
-    new_subs = substrates or ["benzaldehyde"]
+    new_subs = substrates or ["Benzaldehyde"]
     max_pos = procedure.entries.aggregate(Max("position"))["position__max"]
     new_entry = make_entry(
         procedure, signature_of(new_subs, products),
         position=(max_pos or 0) + 1)
-    for pos, key in enumerate(new_subs, 1):
-        make_entry_substance(new_entry, key, "substrate", position=pos)
-    for pos, (key, yield_percent) in enumerate(products, 1):
+    for pos, name in enumerate(new_subs, 1):
+        make_entry_substance(new_entry, name, "substrate", position=pos)
+    for pos, (name, yield_percent) in enumerate(products, 1):
         make_entry_substance(
-            new_entry, key, "product", position=pos,
+            new_entry, name, "product", position=pos,
             yield_percent=yield_percent)
     old.withdrawn = True
     old.save(update_fields=["withdrawn"])
@@ -528,10 +530,10 @@ def entries_of(key: str) -> list[Any]:
 
 
 def substances_of(entry: Any, role: str) -> list[tuple[str, Any]]:
-    """The key and yield of each substance of ``entry`` in ``role``, in
-    their order."""
+    """The English name and yield of each substance of ``entry`` in
+    ``role``, in their order."""
     from collection.models import EntrySubstance
-    return [(row.substance.key, row.yield_percent)
+    return [(row.substance.name, row.yield_percent)
             for row in EntrySubstance.objects.filter(
                 entry=entry, role=role).order_by("position")]
 

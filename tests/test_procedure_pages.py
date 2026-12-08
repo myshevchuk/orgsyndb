@@ -7,13 +7,14 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.utils import timezone
 
+from registry.models import Substance
 from vocabulary.models import Project
 
 from . import Element, berlin, frozen, page, ticking
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
-                                 option_value, seen_value)
+                                 seen_value)
 from .journal_support import entry_of
 from .registry_support import substance_url
 from .task_support import history_text
@@ -144,7 +145,7 @@ class ProcedurePageTests(CollectionCase):
         r1 = proc.revisions.get()
         r1.summary = "Erste Zusammenfassung"
         r1.save()
-        make_reagent(r1, "salicylic-acid", position=1,
+        make_reagent(r1, "Salicylic acid", position=1,
                      amount=Decimal("1.0"), unit="g")
         r1.checked_by = self.tb
         r1.checked_at = berlin(2026, 11, 1)
@@ -152,7 +153,7 @@ class ProcedurePageTests(CollectionCase):
 
         r2 = make_revision(proc, number=2, title="Rev 2",
                            summary="Zweite Zusammenfassung")
-        make_reagent(r2, "acetic-anhydride", position=1,
+        make_reagent(r2, "Acetic anhydride", position=1,
                      amount=Decimal("2.0"), unit="g")
         r2.checked_by = self.tb
         r2.checked_at = berlin(2026, 11, 2)
@@ -203,8 +204,9 @@ class ProcedurePageTests(CollectionCase):
         make_author(rev1, "aschmidt", position=2)
 
         e1 = make_entry(proc, "ketone >> alcohol", position=1)
-        make_entry_substance(e1, "acetophenone", "substrate", 1)
-        make_entry_substance(e1, "1-phenylethanol", "product", 1,
+        acetophenone = Substance.objects.get(name="Acetophenone")
+        make_entry_substance(e1, acetophenone, "substrate", 1)
+        make_entry_substance(e1, "1-Phenylethanol", "product", 1,
                              yield_percent=85)
         make_entry(proc, "withdrawn >> entry", position=2, withdrawn=True)
 
@@ -224,7 +226,7 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("ketone >> alcohol", scope_text)
         self.assertIn("85 %", scope_text)
         self.assertNotIn("withdrawn >> entry", scope_text)
-        self.assertIn(substance_url("acetophenone"),
+        self.assertIn(substance_url(acetophenone),
                       _hrefs(widget(root, "Anwendungsbereich")))
 
         # All 7 sections on draft page, empty ones shown as "–"
@@ -349,8 +351,8 @@ class ProcedurePageTests(CollectionCase):
         resp = self.client.get(url)
         form_root = page(resp) if resp.status_code == 200 else None
         prod_field, yield_field = entry_row_fields(form_root)
-        sub_val = option_value(form_root, "substrates", "acetophenone")
-        prod_val = option_value(form_root, prod_field, "1-phenylethanol")
+        sub_val = str(Substance.objects.get(name="Acetophenone").pk)
+        prod_val = str(Substance.objects.get(name="1-Phenylethanol").pk)
         with frozen(berlin(2026, 11, 2, 10)):
             done = self.client.post(
                 url,
@@ -379,6 +381,7 @@ class ProcedurePageTests(CollectionCase):
         det_resp = self.client.get(details_url)
         seen = seen_value(
             page(det_resp))
+        salicylic = str(Substance.objects.get(name="Salicylic acid").pk)
         with ticking(berlin(2026, 11, 3, 10)):
             self.client.post(
                 details_url,
@@ -390,8 +393,7 @@ class ProcedurePageTests(CollectionCase):
             self.client.post(
                 reag_url,
                 {
-                    "substance_0": option_value(
-                        reag_root, "substance_0", "salicylic-acid"),
+                    "substance_0": salicylic,
                     "amount_0": "1.0",
                     "unit_0": "g",
                     "note_0": "",

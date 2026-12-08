@@ -33,13 +33,11 @@ class ProcedureBrowserTests(BrowserCase):
         ReactionType.objects.get_or_create(
             key="acylation", defaults={"label": "Acylation"})
         self.salicylic = make_substance(
-            "salicylic-acid", "Salicylic acid", name_de="Salicylsäure",
-            mw="138.12")
+            "Salicylic acid", name_de="Salicylsäure", mw="138.12")
         self.acetic = make_substance(
-            "acetic-anhydride", "Acetic anhydride",
-            name_de="Essigsäureanhydrid", mw="102.09")
+            "Acetic anhydride", name_de="Essigsäureanhydrid", mw="102.09")
         self.ethanol = make_substance(
-            "ethanol", "Ethanol", name_de="Ethanol", mw="46.07")
+            "Ethanol", name_de="Ethanol", mw="46.07")
         self.procedure = make_procedure("OSDB-0001", title="Aspirin")
 
     def test_section_dialog_preview(self) -> None:
@@ -135,8 +133,9 @@ class ProcedureBrowserTests(BrowserCase):
         row1.get_by_role("button", name="Zeile entfernen").click()
         expect(dialog.locator("#id_substance_1")).to_have_count(0)
         expect(dialog.locator("#id_substance_0")).to_have_value(
-            "salicylic-acid")
-        expect(dialog.locator("#id_substance_2")).to_have_value("ethanol")
+            str(self.salicylic.pk))
+        expect(dialog.locator("#id_substance_2")).to_have_value(
+            str(self.ethanol.pk))
 
         save(dialog).click()
         expect(dialog).to_be_hidden()
@@ -145,11 +144,11 @@ class ProcedureBrowserTests(BrowserCase):
         reagents = list(
             self.procedure.revisions.get().reagents.order_by("position"))
         self.assertEqual(
-            [(r.position, r.substance.key, r.amount, r.unit, r.note)
+            [(r.position, r.substance_id, r.amount, r.unit, r.note)
              for r in reagents],
             [
-                (1, "salicylic-acid", Decimal("2.76"), "g", "fest"),
-                (2, "ethanol", Decimal("40"), "mL", "nach Bedarf"),
+                (1, self.salicylic.pk, Decimal("2.76"), "g", "fest"),
+                (2, self.ethanol.pk, Decimal("40"), "mL", "nach Bedarf"),
             ])
 
 
@@ -171,14 +170,12 @@ class ProcedurePrintBrowserTests(BrowserCase):
             key="acylation", defaults={"label": "Acylation",
                                        "label_de": "Acylierung"})
         self.salicylic = make_substance(
-            "salicylic-acid", "Salicylic acid", name_de="Salicylsäure",
-            mw="138.12")
+            "Salicylic acid", name_de="Salicylsäure", mw="138.12")
         self.acetic = make_substance(
-            "acetic-anhydride", "Acetic anhydride",
-            name_de="Essigsäureanhydrid", mw="102.09")
+            "Acetic anhydride", name_de="Essigsäureanhydrid", mw="102.09")
         self.aspirin = make_substance(
-            "acetylsalicylic-acid", "Acetylsalicylic acid",
-            name_de="Acetylsalicylsäure", mw="180.16")
+            "Acetylsalicylic acid", name_de="Acetylsalicylsäure",
+            mw="180.16")
         self.checker = make_user("tbauer", "TB", "Tobias", "Bauer")
         self.procedure = make_procedure("OSDB-0002", title="Alt")
         rev1 = self.procedure.revisions.get()
@@ -187,10 +184,10 @@ class ProcedurePrintBrowserTests(BrowserCase):
         rev1.save()
         entry = make_entry(
             self.procedure,
-            "salicylic-acid + acetic-anhydride >> acetylsalicylic-acid", 1)
-        make_entry_substance(entry, "salicylic-acid", "substrate", 1)
-        make_entry_substance(entry, "acetic-anhydride", "substrate", 2)
-        make_entry_substance(entry, "acetylsalicylic-acid", "product", 1,
+            "salicylic acid + acetic anhydride >> acetylsalicylic acid", 1)
+        make_entry_substance(entry, self.salicylic, "substrate", 1)
+        make_entry_substance(entry, self.acetic, "substrate", 2)
+        make_entry_substance(entry, self.aspirin, "product", 1,
                              yield_percent=75)
         rev2 = make_revision(
             self.procedure, number=2, title="Neu",

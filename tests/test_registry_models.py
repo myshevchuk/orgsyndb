@@ -22,9 +22,9 @@ BAD_FORM_CAS = ["1-10-3", "12345678-10-3", "140-1-3", "140103",
 
 def errors(**fields: Any) -> dict[str, list[str]]:
     """The errors of ``full_clean`` for an unsaved substance with
-    ``fields`` over a valid key, name and group."""
-    substance = Substance(**{"key": "acetone", "name": "Acetone",
-                             "group": make_group(), **fields})
+    ``fields`` over a valid name and group."""
+    substance = Substance(**{"name": "Acetone", "group": make_group(),
+                             **fields})
     try:
         substance.full_clean()
     except ValidationError as error:
@@ -38,21 +38,22 @@ class FieldTests(TestCase):
         self.assertEqual(Substance._meta.db_table, "registry_substance")
         self.assertEqual(SubstanceClass._meta.db_table,
                          "registry_substanceclass")
-        self.assertIn("registry_substance_cas_once",
-                      {c.name for c in Substance._meta.constraints})
+        constraints = {c.name for c in Substance._meta.constraints}
+        self.assertNotIn("registry_substance_cas_once", constraints)
         self.assertIn("registry_substanceclass_once",
                       {c.name for c in SubstanceClass._meta.constraints})
+        self.assertNotIn("key", {f.name for f in Substance._meta.get_fields()})
 
     def test_a_substance_keeps_its_fields(self) -> None:
         group = make_group("final-products")
         acids = make_class("carboxylic-acids")
         made = Substance.objects.create(
-            key="cinnamic-acid", name="(E)-Cinnamic acid",
-            name_de="(E)-Zimtsäure", short_name="ZS", group=group,
-            formula="C9H8O2", mw=Decimal("148.16"),
-            smiles="OC(=O)/C=C/c1ccccc1", cas="140-10-3", note="Notiz")
+            name="(E)-Cinnamic acid", name_de="(E)-Zimtsäure",
+            short_name="ZS", group=group, formula="C9H8O2",
+            mw=Decimal("148.16"), smiles="OC(=O)/C=C/c1ccccc1",
+            cas="140-10-3", note="Notiz")
         SubstanceClass.objects.create(substance=made, chemical_class=acids)
-        found = Substance.objects.get(key="cinnamic-acid")
+        found = Substance.objects.get(pk=made.pk)
         self.assertEqual(
             (found.name, found.name_de, found.short_name, found.group,
              found.formula, found.mw, found.smiles, found.cas,
@@ -62,10 +63,9 @@ class FieldTests(TestCase):
              "Notiz"))
         self.assertEqual(list(found.chemical_classes.all()), [acids])
 
-    def test_only_the_key_name_and_group_are_required(self) -> None:
+    def test_only_the_name_and_group_are_required(self) -> None:
         self.assertEqual(errors(), {})
-        made = Substance.objects.create(key="a", name="A",
-                                        group=make_group())
+        made = Substance.objects.create(name="A", group=make_group())
         made.full_clean()
         self.assertIsNone(made.mw)
         self.assertFalse(made.name_de or made.short_name or made.formula
@@ -97,30 +97,6 @@ class FieldTests(TestCase):
         self.assertEqual(errors(smiles="C" * 5000, note="n" * 5000), {})
 
 
-class KeyTests(TestCase):
-
-    def test_the_key_pattern(self) -> None:
-        for key in ("a", "acetone", "1-4-bromophenyl-ethanol",
-                    "new-compound-7", "2024"):
-            with self.subTest(key=key):
-                self.assertNotIn("key", errors(key=key))
-        for key in ("", "Acetone", "two words", "-a", "a-", "a--b", "a_b",
-                    "ä", "a/b", "A-1"):
-            with self.subTest(key=key):
-                self.assertIn("key", errors(key=key))
-
-    def test_the_key_has_at_most_100_characters(self) -> None:
-        self.assertNotIn("key", errors(key="k" * 100))
-        self.assertIn("key", errors(key="k" * 101))
-
-    def test_the_key_is_unique(self) -> None:
-        make_substance("acetone")
-        self.assertTrue(errors(key="acetone"))
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            Substance.objects.create(key="acetone", name="Other",
-                                     group=make_group())
-
-
 class CasTests(TestCase):
 
     def test_a_cas_number_that_verifies(self) -> None:
@@ -142,12 +118,18 @@ class CasTests(TestCase):
             with self.subTest(cas=cas):
                 self.assertIn("cas", errors(cas=cas))
 
-    def test_a_cas_number_is_unique_among_substances(self) -> None:
-        make_substance("cinnamic-acid", cas="140-10-3")
-        self.assertTrue(errors(cas="140-10-3"))
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            Substance.objects.create(key="other", name="Other",
-                                     group=make_group(), cas="140-10-3")
+    def test_shared_values(self) -> None:
+        """Scenario: Shared values."""
+        group = make_group()
+        first = Substance.objects.create(
+            name="Ethanol", cas="64-17-5", formula="C2H6O", group=group)
+        second = Substance.objects.create(
+            name="Ethanol", cas="64-17-5", formula="C2H6O", group=group)
+        first.full_clean()
+        second.full_clean()
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertEqual(Substance.objects.filter(
+            name="Ethanol", cas="64-17-5", formula="C2H6O").count(), 2)
 
     def test_substances_without_a_cas_number_do_not_conflict(self) -> None:
         make_substance("a", cas="")
@@ -215,7 +197,7 @@ class DeletionTests(TestCase):
         make_task(self.kl, made)
         with self.assertRaises(ProtectedError):
             made.delete()
-        self.assertTrue(Substance.objects.filter(key="a").exists())
+        self.assertTrue(Substance.objects.filter(pk=made.pk).exists())
 
     def test_a_substance_with_a_batch_cannot_be_deleted(self) -> None:
         made = make_substance("a")
@@ -244,7 +226,7 @@ class HistoryTests(TestCase):
 
     def test_creation_and_changes_are_kept(self) -> None:
         kl = make_user("kl", "KL")
-        made = Substance(key="a", name="A", group=make_group())
+        made = Substance(name="A", group=make_group())
         made._history_user = kl
         made.save()
         made.note = "changed"
@@ -254,7 +236,30 @@ class HistoryTests(TestCase):
         self.assertEqual([r.history_type for r in records], ["+", "~"])
         self.assertEqual([r.note for r in records], ["", "changed"])
         self.assertEqual(records[0].history_user, kl)
-        self.assertEqual(records[0].key, "a")
+        self.assertEqual(records[0].name, "A")
+        self.assertFalse(hasattr(records[0], "key"))
+
+
+class StrAndOrderingTests(TestCase):
+
+    def test_str_is_the_shown_name(self) -> None:
+        cinnamic = make_substance("(E)-Cinnamic acid", name_de="(E)-Zimtsäure")
+        acetophenone = make_substance("Acetophenone")
+        with override_settings(ORGSYNDB_LANGUAGE="de"):
+            self.assertEqual(str(cinnamic), "(E)-Zimtsäure")
+            self.assertEqual(str(acetophenone), "Acetophenone")
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            self.assertEqual(str(cinnamic), "(E)-Cinnamic acid")
+            self.assertEqual(str(acetophenone), "Acetophenone")
+
+    def test_ordering_is_by_name_then_id(self) -> None:
+        group = make_group()
+        second_ethanol = Substance.objects.create(name="Ethanol", group=group)
+        acetone = Substance.objects.create(name="Acetone", group=group)
+        first_ethanol = Substance.objects.create(name="Ethanol", group=group)
+        ordered = list(Substance.objects.all())
+        self.assertEqual(
+            ordered, [acetone, second_ethanol, first_ethanol])
 
 
 class NameByLanguageTests(TestCase):
@@ -266,9 +271,8 @@ class NameByLanguageTests(TestCase):
         return sorted(row[header[0]].text() for row in rows)
 
     def setUp(self) -> None:
-        make_substance("cinnamic-acid", "(E)-Cinnamic acid",
-                       name_de="(E)-Zimtsäure")
-        make_substance("acetophenone", "Acetophenone")
+        make_substance("(E)-Cinnamic acid", name_de="(E)-Zimtsäure")
+        make_substance("Acetophenone")
 
     def test_a_german_site_shows_the_german_name_when_there_is_one(
             self) -> None:

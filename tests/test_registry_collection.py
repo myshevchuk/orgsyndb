@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 
 from collection.models import Procedure
 
-from . import Element, make_group, make_substance, page
+from . import Element, demo_substance, make_group, make_substance, page
 from .demo_support import SeededCase
 from .registry_support import REGISTRY, substance_url
 from .widget_support import kv, title_of, widget, widget_grid, widgets
@@ -39,13 +39,13 @@ def hrefs(cell: Element) -> list[str]:
 class SectionsTests(SeededCase):
     """Scenario: Procedures beside a substance."""
 
-    def get(self, key: str) -> Element:
-        response = self.client.get(substance_url(key))
+    def get(self, substance: Any) -> Element:
+        response = self.client.get(substance_url(substance))
         self.assertEqual(response.status_code, 200)
         return page(response)
 
     def test_made_by_with_yield_and_badge(self) -> None:
-        (row,) = rows_under(self.get("acetylsalicylic-acid"),
+        (row,) = rows_under(self.get(demo_substance("Acetylsalicylic acid")),
                             "Hergestellt nach")
         cell = row["Vorschrift"]
         self.assertEqual(hrefs(cell),
@@ -58,7 +58,7 @@ class SectionsTests(SeededCase):
         self.assertIn("badge--draft", badge.classes)
 
     def test_the_sequences(self) -> None:
-        (row,) = rows_under(self.get("acetylsalicylic-acid"),
+        (row,) = rows_under(self.get(demo_substance("Acetylsalicylic acid")),
                             "Synthesewege")
         cell = row["Syntheseweg"]
         self.assertEqual(hrefs(cell),
@@ -67,7 +67,7 @@ class SectionsTests(SeededCase):
         self.assertIn("Aspirin", cell.text())
 
     def test_the_route_tree(self) -> None:
-        tree = widget(self.get("acetylsalicylic-acid"),
+        tree = widget(self.get(demo_substance("Acetylsalicylic acid")),
                       "Herstellungswege").find("ul", cls="route-tree")
         self.assertEqual(
             [a.get("href") for a in tree.find_all("a")
@@ -81,8 +81,9 @@ class SectionsTests(SeededCase):
                      if "route-compound" in li.classes
                      and li.parent.parent is top]
         self.assertEqual([link(li) for li in compounds], [
-            (substance_url("salicylic-acid"), "Salicylsäure"),
-            (substance_url("acetic-anhydride"), "Essigsäureanhydrid")])
+            (substance_url(demo_substance("Salicylic acid")), "Salicylsäure"),
+            (substance_url(demo_substance("Acetic anhydride")),
+             "Essigsäureanhydrid")])
         inner = [li for li in compounds[0].find_all("li")
                  if "route-step" in li.classes]
         self.assertEqual(len(inner), 1)
@@ -91,7 +92,7 @@ class SectionsTests(SeededCase):
         self.assertFalse(top.find_all("span", cls="route-more"))
 
     def test_a_substance_made_and_used(self) -> None:
-        root = self.get("salicylic-acid")
+        root = self.get(demo_substance("Salicylic acid"))
         made = rows_under(root, "Hergestellt nach")
         self.assertEqual([hrefs(r["Vorschrift"]) for r in made],
                          [["/procedures/OSDB-0001/"]])
@@ -105,7 +106,7 @@ class SectionsTests(SeededCase):
         self.assertNotIn("Herstellungswege", titles(root))
 
     def test_an_entry_of_a_general_procedure(self) -> None:
-        made = rows_under(self.get("1-biphenyl-4-yl-ethanol"),
+        made = rows_under(self.get(demo_substance("1-(Biphenyl-4-yl)ethanol")),
                           "Hergestellt nach")
         self.assertEqual([hrefs(r["Vorschrift"]) for r in made],
                          [["/procedures/OSDB-0005/"],
@@ -119,8 +120,8 @@ class SectionsTests(SeededCase):
         self.assertEqual(made[1]["Ausbeute"].text(), "90 %")
 
     def test_sections_without_items_are_left_out(self) -> None:
-        make_substance("lonely-compound")
-        shown = titles(self.get("lonely-compound"))
+        lonely = make_substance("Lonely compound")
+        shown = titles(self.get(lonely))
         for name in ("Hergestellt nach", "Verwendet in", "Synthesewege",
                      "Herstellungswege"):
             with self.subTest(section=name):
@@ -128,7 +129,7 @@ class SectionsTests(SeededCase):
 
     def test_a_withdrawn_procedure_is_left_out(self) -> None:
         Procedure.objects.filter(key="OSDB-0002").update(withdrawn=True)
-        shown = titles(self.get("acetylsalicylic-acid"))
+        shown = titles(self.get(demo_substance("Acetylsalicylic acid")))
         self.assertNotIn("Hergestellt nach", shown)
         self.assertNotIn("Herstellungswege", shown)
 
@@ -146,13 +147,14 @@ class SectionsTests(SeededCase):
         rev1.checked_at = timezone.now()
         rev1.save()
         make_revision(proc, number=2, title="Neu")
-        (row,) = rows_under(self.get("salicylic-acid"), "Hergestellt nach")
+        (row,) = rows_under(self.get(demo_substance("Salicylic acid")),
+                            "Hergestellt nach")
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001 Alt")
         self.assertEqual(row["Status"].text(), "Geprüft")
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_texts(self) -> None:
-        root = self.get("1-biphenyl-4-yl-ethanol")
+        root = self.get(demo_substance("1-(Biphenyl-4-yl)ethanol"))
         for name in ("Made by", "Routes"):
             with self.subTest(section=name):
                 self.assertIn(name, titles(root))
@@ -161,12 +163,13 @@ class SectionsTests(SeededCase):
         self.assertEqual(made[1]["Yield"].text(), "90 %")
         self.assertEqual(made[0]["Status"].find("span", cls="badge").text(),
                          "draft")
-        self.assertIn("Used in", titles(self.get("salicylic-acid")))
+        self.assertIn("Used in",
+                      titles(self.get(demo_substance("Salicylic acid"))))
         self.assertIn("Sequences",
-                      titles(self.get("acetylsalicylic-acid")))
+                      titles(self.get(demo_substance("Acetylsalicylic acid"))))
 
     def test_the_copy_button(self) -> None:
-        cell = kv(widget(self.get("acetylsalicylic-acid"),
+        cell = kv(widget(self.get(demo_substance("Acetylsalicylic acid")),
                          "Verbindung"))["SMILES"]
         code = cell.find("code", attrs={"data-smiles": True})
         self.assertEqual(code.text(), "CC(=O)Oc1ccccc1C(=O)O")
@@ -188,9 +191,9 @@ class FilterTests(TestCase):
     def setUpTestData(cls) -> None:
         synthesised = make_group("synthesised")
         final = make_group("final-products", parent=synthesised)
-        make_substance("a", group=final)
-        make_substance("b", group=synthesised)
-        make_substance("c", group=make_group("purchased"))
+        cls.a = make_substance("a", group=final)
+        cls.b = make_substance("b", group=synthesised)
+        cls.c = make_substance("c", group=make_group("purchased"))
 
     def listed(self, query: str) -> list[str]:
         response = self.client.get(f"{REGISTRY}?{query}")
@@ -200,24 +203,29 @@ class FilterTests(TestCase):
                       for a in main.find(id="item-rows").find_all("a"))
 
     def test_a_group_takes_the_groups_below(self) -> None:
-        self.assertEqual(self.listed("group=synthesised"), ["a", "b"])
-        self.assertEqual(self.listed("group=final-products"), ["a"])
+        self.assertEqual(self.listed("group=synthesised"),
+                         sorted([str(self.a.pk), str(self.b.pk)]))
+        self.assertEqual(self.listed("group=final-products"),
+                         [str(self.a.pk)])
         self.assertEqual(self.listed("group=nope"), [])
-        self.assertEqual(self.listed("group="), ["a", "b", "c"])
+        self.assertEqual(self.listed("group="),
+                         sorted([str(self.a.pk), str(self.b.pk),
+                                 str(self.c.pk)]))
 
     def test_a_class_takes_the_classes_below(self) -> None:
         from . import make_class
         carbonyl = make_class("carbonyl-compounds")
-        make_substance("d", classes=[make_class("ketones",
-                                                parent=carbonyl)])
-        make_substance("e", classes=[carbonyl])
+        d = make_substance("d", classes=[make_class("ketones",
+                                                    parent=carbonyl)])
+        e = make_substance("e", classes=[carbonyl])
         self.assertEqual(self.listed("class=carbonyl-compounds"),
-                         ["d", "e"])
-        self.assertEqual(self.listed("class=ketones"), ["d"])
+                         sorted([str(d.pk), str(e.pk)]))
+        self.assertEqual(self.listed("class=ketones"), [str(d.pk)])
         self.assertEqual(self.listed("class=nope"), [])
 
     def test_the_filters_and_the_search_narrow_together(self) -> None:
-        self.assertEqual(self.listed("group=synthesised&q=a"), ["a"])
+        self.assertEqual(self.listed("group=synthesised&q=a"),
+                         [str(self.a.pk)])
 
     def test_the_form_keeps_its_values(self) -> None:
         response = self.client.get(f"{REGISTRY}?group=final-products&q=a")

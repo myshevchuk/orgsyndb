@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.utils import timezone
 
+from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
 from . import (berlin, context_form, field_value, make_task, page,
@@ -213,12 +214,14 @@ class DraftFormsTests(ProcedureFormsCase):
         url = "/procedures/OSDB-0001/revisions/1/reagents/"
         root = self.get_form(url)
         seen = seen_value(root)
+        salicylic = str(Substance.objects.get(name="Salicylic acid").pk)
+        anhydride = str(Substance.objects.get(name="Acetic anhydride").pk)
 
         bad = self.client.post(url, {
-            "substance_0": "salicylic-acid", "amount_0": "1.0", "unit_0": "g",
+            "substance_0": salicylic, "amount_0": "1.0", "unit_0": "g",
             "note_0": "",
             "substance_1": "", "amount_1": "", "unit_1": "", "note_1": "",
-            "substance_2": "acetic-anhydride", "amount_2": "1,5",
+            "substance_2": anhydride, "amount_2": "1,5",
             "unit_2": "", "note_2": "",
             "seen": seen,
         })
@@ -228,28 +231,28 @@ class DraftFormsTests(ProcedureFormsCase):
         self.assertEqual(self.rev.reagents.count(), 0)
 
         unit_without_amount = self.client.post(url, {
-            "substance_0": "salicylic-acid", "amount_0": "", "unit_0": "g",
+            "substance_0": salicylic, "amount_0": "", "unit_0": "g",
             "note_0": "", "seen": seen,
         })
         self.assertEqual(unit_without_amount.status_code, 200)
         self.assertTrue(context_form(unit_without_amount).errors)
 
         done = self.client.post(url, {
-            "substance_0": "salicylic-acid", "amount_0": "1.0", "unit_0": "g",
+            "substance_0": salicylic, "amount_0": "1.0", "unit_0": "g",
             "note_0": "rein",
             "substance_1": "", "amount_1": "", "unit_1": "", "note_1": "",
-            "substance_2": "acetic-anhydride", "amount_2": "1,5",
+            "substance_2": anhydride, "amount_2": "1,5",
             "unit_2": "g", "note_2": "",
             "seen": seen,
         })
         self.assertEqual(done.status_code, 302)
         saved = list(self.rev.reagents.order_by("position"))
         self.assertEqual(
-            [(r.position, r.substance.key, r.amount, r.unit, r.note)
+            [(r.position, r.substance.name, r.amount, r.unit, r.note)
              for r in saved],
             [
-                (1, "salicylic-acid", Decimal("1.0"), "g", "rein"),
-                (2, "acetic-anhydride", Decimal("1.5"), "g", ""),
+                (1, "Salicylic acid", Decimal("1.0"), "g", "rein"),
+                (2, "Acetic anhydride", Decimal("1.5"), "g", ""),
             ])
 
     def test_no_form_on_a_checked_revision(self) -> None:
@@ -323,12 +326,13 @@ class DraftFormsTests(ProcedureFormsCase):
         seen = seen_value(self.get_form(details))
         self.proc.withdrawn = True
         self.proc.save()
+        salicylic = str(Substance.objects.get(name="Salicylic acid").pk)
         for url, payload in (
                 (details, {"title": "Geändert", "seen": seen}),
                 ("/procedures/OSDB-0001/classification/",
                  {"reaction_type": "acylation"}),
                 ("/procedures/OSDB-0001/entries/new/",
-                 {"signature": "a >> b", "substrates": ["salicylic-acid"]}),
+                 {"signature": "a >> b", "substrates": [salicylic]}),
         ):
             with self.subTest(url=url):
                 resp = self.client.post(url, payload)
@@ -377,11 +381,12 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         proc = make_procedure("OSDB-0009", general=True)
         url = "/procedures/OSDB-0009/entries/new/"
         root = self.get_form(url)
+        salicylic = str(Substance.objects.get(name="Salicylic acid").pk)
         prod_field, yield_field = entry_row_fields(root)
         done = self.client.post(url, {
             "signature": "same >> same",
-            "substrates": [option_value(root, "substrates", "salicylic-acid")],
-            prod_field: option_value(root, prod_field, "salicylic-acid"),
+            "substrates": [salicylic],
+            prod_field: salicylic,
             yield_field: "80",
         })
         self.assertEqual(done.status_code, 200)
@@ -400,14 +405,14 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
 
         proc = make_procedure("OSDB-0009", general=True)
         entry = make_entry(proc, "ketone >> alcohol", position=1)
-        make_entry_substance(entry, "acetophenone", "substrate", 1)
-        make_entry_substance(entry, "1-phenylethanol", "product", 1,
+        make_entry_substance(entry, "Acetophenone", "substrate", 1)
+        make_entry_substance(entry, "1-Phenylethanol", "product", 1,
                              yield_percent=85)
         if reference == "task":
-            task = make_task(self.kl, substance="1-phenylethanol")
+            task = make_task(self.kl, substance="1-Phenylethanol")
             TaskStep.objects.create(task=task, position=1, entry=entry)
         else:
-            sequence = make_sequence("SEQ-0001", target="1-phenylethanol")
+            sequence = make_sequence("SEQ-0001", target="1-Phenylethanol")
             make_step(sequence, entry, position=1)
 
         root = self.get_form("/procedures/OSDB-0009/")
@@ -418,8 +423,9 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
 
         refused = self.client.post(edit_url, {
             "signature": "changed",
-            "substrates": ["benzaldehyde"],
-            "product_0": "acetylsalicylic-acid",
+            "substrates": [str(Substance.objects.get(name="Benzaldehyde").pk)],
+            "product_0": str(
+                Substance.objects.get(name="Acetylsalicylic acid").pk),
             "yield_0": "50",
         })
         self.assertEqual(refused.status_code, 200)
@@ -430,9 +436,9 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         entry.refresh_from_db()
         self.assertEqual(entry.signature, "ketone >> alcohol")
         self.assertEqual(substances_of(entry, "substrate"),
-                         [("acetophenone", None)])
+                         [("Acetophenone", None)])
         self.assertEqual(substances_of(entry, "product"),
-                         [("1-phenylethanol", 85)])
+                         [("1-Phenylethanol", 85)])
 
     def test_a_specific_procedures_entry_replaced(self) -> None:
         """Scenario: A specific procedure's entry replaced."""
@@ -440,9 +446,9 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
 
         proc = make_procedure("OSDB-0009", general=False)
         old = make_entry(proc, "ketone >> alcohol", position=1)
-        make_entry_substance(old, "acetophenone", "substrate", 1)
-        make_entry_substance(old, "1-phenylethanol", "product", 1)
-        task = make_task(self.kl, substance="1-phenylethanol")
+        make_entry_substance(old, "Acetophenone", "substrate", 1)
+        make_entry_substance(old, "1-Phenylethanol", "product", 1)
+        task = make_task(self.kl, substance="1-Phenylethanol")
         step = TaskStep.objects.create(task=task, position=1, entry=old)
 
         base = "/procedures/OSDB-0009/"
@@ -459,8 +465,10 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
                 for link in root.find_all("a")))
         saved = self.client.post(new_url, {
             "signature": "salicylic acid >> aspirin",
-            "substrates": ["salicylic-acid"],
-            "product_0": "acetylsalicylic-acid",
+            "substrates": [
+                str(Substance.objects.get(name="Salicylic acid").pk)],
+            "product_0": str(
+                Substance.objects.get(name="Acetylsalicylic acid").pk),
             "yield_0": "70",
         })
         self.assertRedirects(saved, base, fetch_redirect_response=False)
@@ -468,9 +476,9 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         replacement = proc.entries.get(withdrawn=False)
         self.assertEqual(replacement.position, 2)
         self.assertEqual(substances_of(replacement, "substrate"),
-                         [("salicylic-acid", None)])
+                         [("Salicylic acid", None)])
         self.assertEqual(substances_of(replacement, "product"),
-                         [("acetylsalicylic-acid", 70)])
+                         [("Acetylsalicylic acid", 70)])
         step.refresh_from_db()
         self.assertEqual(step.entry_id, old.pk)
 
@@ -479,10 +487,10 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         """Requirement: Procedure forms (`Eintrag zurückziehen`)."""
         proc = make_procedure("OSDB-0009", general=True)
         entry1 = make_entry(proc, "ketone >> alcohol", position=1)
-        make_entry_substance(entry1, "acetophenone", "substrate", 1)
-        make_entry_substance(entry1, "1-phenylethanol", "product", 1,
+        make_entry_substance(entry1, "Acetophenone", "substrate", 1)
+        make_entry_substance(entry1, "1-Phenylethanol", "product", 1,
                              yield_percent=85)
-        seq = make_sequence("SEQ-0001", target="1-phenylethanol")
+        seq = make_sequence("SEQ-0001", target="1-Phenylethanol")
         make_step(seq, entry1, position=1)
 
         url = f"/procedures/OSDB-0009/entries/{entry1.pk}/withdraw/"

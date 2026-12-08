@@ -38,7 +38,7 @@ class ProcedureReviewTests(CollectionCase):
         self.rev.procedure_text = "Lang"
         self.rev.save()
         make_author(self.rev, "klehmann", position=1)
-        make_reagent(self.rev, "salicylic-acid", position=1,
+        make_reagent(self.rev, "Salicylic acid", position=1,
                      amount=Decimal("1.38"), unit="g", note="trocken")
 
     def _seen_on(self, url: str) -> str:
@@ -147,8 +147,10 @@ class ProcedureReviewTests(CollectionCase):
         self.assertEqual(self.rev.authors.get().user, other)
 
     def test_checking_after_a_reagents_only_edit(self) -> None:
+        from registry.models import Substance
+        salicylic = Substance.objects.get(name="Salicylic acid")
         self.assert_check_refused_after_edit("reagents", {
-            "substance_0": "salicylic-acid", "amount_0": "1.38",
+            "substance_0": str(salicylic.pk), "amount_0": "1.38",
             "unit_0": "g", "note_0": "frisch getrocknet",
         })
         self.assertEqual(self.rev.reagents.get().note, "frisch getrocknet")
@@ -188,9 +190,9 @@ class ProcedureReviewTests(CollectionCase):
             ["mwolf", "aschmidt"])
         r2_reagent = rev2.reagents.get()
         self.assertEqual(
-            (r2_reagent.substance.key, r2_reagent.amount, r2_reagent.unit,
+            (r2_reagent.substance.name, r2_reagent.amount, r2_reagent.unit,
              r2_reagent.note),
-            ("salicylic-acid", Decimal("1.38"), "g", "trocken"))
+            ("Salicylic acid", Decimal("1.38"), "g", "trocken"))
 
         sec_url = "/procedures/OSDB-0031/revisions/2/sections/summary/"
         sec_resp = self.client.get(sec_url)

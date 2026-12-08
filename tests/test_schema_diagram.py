@@ -176,6 +176,9 @@ class CollectionTests(unittest.TestCase):
                          ("UQ", "varchar(30)", True))
 
     def test_the_registrys_tables(self) -> None:
+        self.assertNotIn(
+            "key",
+            [c.name for c in self.table("registry_substance").columns])
         group = self.column("registry_substance", "group_id")
         self.assertEqual((group.key, group.ref, group.on_delete),
                          ("FK", "vocabulary_group", "PROTECT"))
@@ -455,10 +458,9 @@ class ConstraintTests(unittest.TestCase):
         self.assertEqual(
             (identity.table, identity.kind, identity.columns),
             ("inventory_item", "unique", ("article_id", "size", "unit")))
-        cas = self.constraint("registry_substance_cas_once")
-        self.assertEqual((cas.table, cas.kind, cas.columns),
-                         ("registry_substance", "unique", ("cas",)))
-        self.assertTrue(cas.condition)
+        self.assertNotIn(
+            "registry_substance_cas_once",
+            {c.name for c in self.schema.constraints})
         classes = self.constraint("registry_substanceclass_once")
         self.assertEqual(
             (classes.table, classes.kind, classes.columns),
@@ -803,12 +805,11 @@ class PageTests(unittest.TestCase):
                      "inventory_item_size_positive", "size &gt; 0",
                      "inventory_entered_quarter",
                      "quarter &gt;= 1 AND quarter &lt;= 4",
-                     "registry_substance_cas_once",
                      "registry_substanceclass_once",
                      "substance_id, chemical_class_id",
                      "inventory_historicalitem"):
             self.assertIn(part, text)
-        self.assertRegex(text, r"registry_substance_cas_once\s+.*\bcas\b")
+        self.assertNotIn("registry_substance_cas_once", text)
         self.assertRegex(text, r"inventory_historicalitem\s+without\s+"
                                r"quantity")
 

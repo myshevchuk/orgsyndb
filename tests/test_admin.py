@@ -74,15 +74,17 @@ class TaskListTests(AdminCase):
         self.assertNotIn(self.third.number, text)
 
     def test_search_by_the_substance(self) -> None:
-        """By its key and by its names."""
+        """By its substance names."""
         fourth = make_task(self.worker, substance="CH-0012")
-        for query in ("ferrocen", "cinnamic-acid", "cinnamic", "zimts"):
+        for query in ("ferrocen", "cinnamic", "zimts"):
             wanted = self.third if query == "ferrocen" else fourth
             with self.subTest(query=query):
                 text = self.client.get(
                     f"{TASKS}?q={query}").content.decode()
                 self.assertIn(f"{TASKS}{wanted.pk}/change/", text)
                 self.assertNotIn(f"{TASKS}{self.first.pk}/change/", text)
+        none = self.client.get(f"{TASKS}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{TASKS}{fourth.pk}/change/", none)
 
     def test_search_by_the_number_of_a_batch(self) -> None:
         """Requirement: Tasks in the admin (search by the numbers of its
@@ -95,8 +97,8 @@ class TaskListTests(AdminCase):
     def test_search_by_the_number_of_a_batch_of_another_substance(
             self) -> None:
         add_steps(self.first, 1)
-        make_batch(self.worker, "acetophenone", number="ZW-1",
-                   task_step=self.first.steps.get())
+        make_batch(self.worker, substance=make_substance("Acetophenone"),
+                   number="ZW-1", task_step=self.first.steps.get())
         text = self.client.get(f"{TASKS}?q=zw-1").content.decode()
         self.assertIn(self.first.number, text)
         self.assertNotIn(self.second.number, text)

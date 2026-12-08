@@ -33,7 +33,7 @@ NEW_OPEN = "/inventory/deliveries/open/new/"
 RECIPIENT = "production"
 NEW_BATCH = "/inventory/batches/new/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
-SUBSTANCE_PAGE = re.compile(r"/registry/substances/[^/]+/\Z")
+SUBSTANCE_PAGE = re.compile(r"/registry/substances/\d+/\Z")
 NOTE_PAGE = re.compile(r"/inventory/deliveries/\d+/\Z")
 KINDS = {"opening": "Anfangsbestand", "delivery": "Abgabe",
          "assignment": "Zuordnung", "filling": "Abfüllung",
@@ -563,10 +563,18 @@ class FormCase(InventoryCase):
         self.cinnamic = substance_for("CH-0012")
 
 
+def _cinnamic_id() -> str:
+    """The ID (as text) of ``(E)-Cinnamic acid``, created when absent."""
+    from registry.models import Substance
+    pk = Substance.objects.filter(name="(E)-Cinnamic acid").values_list(
+        "pk", flat=True).first()
+    return str(pk if pk is not None else substance_for("CH-0012").pk)
+
+
 def item_data(**over: str) -> dict[str, str]:
-    """The new-item form for an existing article of cinnamic-acid."""
-    data = {"article": "cinnamic-acid", "size": "10", "unit": "umol",
-            "quantity": "12", "note": ""}
+    """The new-item form for an existing article of (E)-Cinnamic acid."""
+    data = {"article": over.get("article") or _cinnamic_id(), "size": "10",
+            "unit": "umol", "quantity": "12", "note": ""}
     data.update(over)
     return data
 
@@ -692,11 +700,11 @@ def fill_data(**over: str) -> dict[str, str]:
 
 
 def batch_data(**over: str) -> dict[str, str]:
-    """The new-batch form with the substance ``cinnamic-acid`` and no
-    amount: a made batch of the number ``KL0412``."""
-    data = {"substance": "cinnamic-acid", "source": "made",
-            "number": "KL0412", "journal_entry": "", "date": "",
-            "supplier": "", "supplier_article_number": "",
+    """The new-batch form with the substance ``(E)-Cinnamic acid`` and
+    no amount: a made batch of the number ``KL0412``."""
+    data = {"substance": over.get("substance") or _cinnamic_id(),
+            "source": "made", "number": "KL0412", "journal_entry": "",
+            "date": "", "supplier": "", "supplier_article_number": "",
             "supplier_batch": "", "note": "", "amount": "", "unit": "mg",
             "location": ""}
     data.update(over)

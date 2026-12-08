@@ -76,24 +76,24 @@ class SearchTests(AdminCase):
 
     def test_substances_are_listed(self) -> None:
         text = self.client.get(SUBSTANCES).content.decode()
-        for key in ("cinnamic-acid", "acetophenone", "new-compound-7"):
-            with self.subTest(key=key):
-                self.assertIn(key, text)
+        for name in ("(E)-Cinnamic acid", "Acetophenone", "New compound 7"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
 
-    def test_search_by_key(self) -> None:
-        text = self.listed("acetoph")
-        self.assertIn("acetophenone", text)
-        self.assertNotIn("cinnamic-acid", text)
+    def test_search_does_not_match_a_removed_key(self) -> None:
+        text = self.listed("cinnamic-acid")
+        self.assertNotIn("(E)-Cinnamic acid", text)
 
     def test_search_by_name(self) -> None:
         text = self.listed("compound")
-        self.assertIn("new-compound-7", text)
-        self.assertNotIn("cinnamic-acid", text)
+        self.assertIn("New compound 7", text)
+        self.assertNotIn("(E)-Cinnamic acid", text)
 
     def test_search_by_german_name(self) -> None:
+        """Scenario: Substance search."""
         text = self.listed("zimts")
-        self.assertIn("cinnamic-acid", text)
-        self.assertNotIn("acetophenone", text)
+        self.assertIn("(E)-Cinnamic acid", text)
+        self.assertNotIn("Acetophenone", text)
 
     def test_search_a_term_by_key_and_labels(self) -> None:
         base = terms("groups")
@@ -120,7 +120,7 @@ class HistoryTests(AdminCase):
 
     def test_the_change_history_of_a_substance(self) -> None:
         worker = make_user("lab-worker-xy", "XY")
-        found = Substance.objects.get(key="cinnamic-acid")
+        found = self.records["cinnamic"]
         found._history_user = worker
         found.note = "geändert"
         found.save()
@@ -140,21 +140,18 @@ class HistoryTests(AdminCase):
 
 class ReadOnlyKeyTests(AdminCase):
 
-    def test_key_read_only(self) -> None:
-        """Scenario: Key read-only."""
-        found = Substance.objects.get(key="cinnamic-acid")
+    def test_substance_has_no_key_field(self) -> None:
+        found = self.records["cinnamic"]
         done = self.client.get(self.change(SUBSTANCES, found))
         self.assertEqual(done.status_code, 200)
         names = editable(done)
         self.assertIn("name", names)
         self.assertNotIn("key", names)
-        self.assertIn("cinnamic-acid", done.content.decode())
-
-    def test_the_key_is_entered_when_a_substance_is_added(self) -> None:
-        self.assertIn("key", editable(self.client.get(
+        self.assertNotIn("key", editable(self.client.get(
             SUBSTANCES + "add/")))
 
     def test_the_key_of_a_term_is_read_only(self) -> None:
+        """Scenario: Key read-only."""
         for vocabulary in MODELS:
             model = vocabulary_model(vocabulary)
             term = model.objects.create(key="fixed", label="Fixed")
@@ -167,14 +164,23 @@ class ReadOnlyKeyTests(AdminCase):
                 self.assertIn("key", editable(self.client.get(
                     terms(vocabulary) + "add/")))
 
-    def test_a_posted_key_is_ignored(self) -> None:
-        found = Substance.objects.get(key="acetophenone")
-        self.client.post(self.change(SUBSTANCES, found), {
-            "key": "changed", "name": "Acetophenone",
-            "group": str(found.group.pk)})
-        self.assertTrue(Substance.objects.filter(
-            key="acetophenone").exists())
-        self.assertFalse(Substance.objects.filter(key="changed").exists())
+    def test_admin_saves_duplicate_substance_without_warning(self) -> None:
+        """Requirement: Registry in the admin (saves a substance without
+        the warning of possible duplicates)."""
+        data = {
+            "name": "Acetophenone", "name_de": "", "short_name": "",
+            "group": str(Group.objects.get(key="reagents").pk),
+            "formula": "", "mw": "", "smiles": "", "molfile": "",
+            "cas": "", "note": "",
+            "classes-TOTAL_FORMS": "1", "classes-INITIAL_FORMS": "0",
+            "classes-MIN_NUM_FORMS": "0", "classes-MAX_NUM_FORMS": "1000",
+            "classes-0-id": "", "classes-0-substance": "",
+            "classes-0-chemical_class": str(ChemicalClass.objects.get(
+                key="ketones").pk)}
+        done = self.client.post(SUBSTANCES + "add/", data)
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(
+            Substance.objects.filter(name="Acetophenone").count(), 2)
 
     def test_a_term_is_added(self) -> None:
         for vocabulary in MODELS:
@@ -240,8 +246,7 @@ class DeletionTests(AdminCase):
         done = self.delete(terms("chemical-classes"), term)
         self.assertEqual(done.status_code, 200)
         text = done.content.decode()
-        self.assertTrue("cinnamic-acid" in text
-                        or "(E)-Cinnamic acid" in text, text)
+        self.assertIn("(E)-Cinnamic acid", text)
         self.assertTrue(ChemicalClass.objects.filter(
             key="carboxylic-acids").exists())
 
@@ -251,8 +256,7 @@ class DeletionTests(AdminCase):
         self.assertEqual(done.status_code, 200)
         self.assertTrue(Group.objects.filter(key="final-products").exists())
         text = done.content.decode()
-        self.assertTrue("cinnamic-acid" in text
-                        or "(E)-Cinnamic acid" in text, text)
+        self.assertIn("(E)-Cinnamic acid", text)
 
     def test_a_term_with_children_is_refused(self) -> None:
         term = Group.objects.get(key="purchased")
@@ -271,14 +275,12 @@ class DeletionTests(AdminCase):
                                  .filter(key="spare").exists())
 
     def test_a_substance_nothing_refers_to_is_deleted(self) -> None:
-        found = Substance.objects.get(key="new-compound-7")
+        found = self.records["bare"]
         self.assertEqual(self.delete(SUBSTANCES, found).status_code, 302)
-        self.assertFalse(Substance.objects.filter(
-            key="new-compound-7").exists())
+        self.assertFalse(Substance.objects.filter(pk=found.pk).exists())
 
     def test_a_substance_with_an_article_is_refused(self) -> None:
-        found = Substance.objects.get(key="cinnamic-acid")
+        found = self.records["cinnamic"]
         done = self.delete(SUBSTANCES, found)
         self.assertEqual(done.status_code, 200)
-        self.assertTrue(Substance.objects.filter(
-            key="cinnamic-acid").exists())
+        self.assertTrue(Substance.objects.filter(pk=found.pk).exists())

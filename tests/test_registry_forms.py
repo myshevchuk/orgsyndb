@@ -10,16 +10,17 @@ from vocabulary.models import ChemicalClass, Group
 
 from django.test import override_settings
 
-from . import (context_form, field_value, make_substance, page,
-               sent_messages)
+from . import (context_form, demo_substance, field_value, make_substance,
+               page, sent_messages)
 from .demo_support import SeededCase
 from .inventory_support import NEW_ARTICLE
 from .registry_support import (NEW_SUBSTANCE, REGISTRY, VOCABULARIES,
                                RegistryCase, choice_value, offered,
                                substance_url, term_url, vocabulary_model)
 from .structure_support import (ACETONE, ACETONE_WITH_AN_ALIAS, ALIAS,
-                                ETHANOL, LARGE, LATIN_1, NO_ATOM,
-                                NOT_A_MOLFILE, crlf, parsed, tag, upload)
+                                ETHANOL, ETHANOL_IN_A_COLUMN, LARGE, LATIN_1,
+                                NO_ATOM, NOT_A_MOLFILE, crlf, parsed, tag,
+                                upload)
 
 TREES = ["chemical-classes", "groups", "projects"]
 # The groups and classes of the registry in the order of their pages.
@@ -63,11 +64,11 @@ def control_names(form: Any) -> set[str]:
 
 
 def substance_data(root: Any, **over: Any) -> dict[str, Any]:
-    """The new-substance form's fields for ``ethyl-acetate`` in the
+    """The new-substance form's fields for ``Ethyl acetate`` in the
     group ``reagents`` and the class ``ketones``, as the page ``root``
     offers them, with ``over`` applied."""
     data = {
-        "key": "ethyl-acetate", "name": "Ethyl acetate", "name_de": "",
+        "name": "Ethyl acetate", "name_de": "",
         "short_name": "", "group": choice_value(
             root, "group", Group.objects.get(key="reagents")),
         "chemical_classes": [choice_value(
@@ -86,7 +87,7 @@ class NewSubstanceTests(FormCase):
     def test_new_substance(self) -> None:
         """Scenario: New substance."""
         done = self.client.post(NEW_SUBSTANCE, self.data(mw="88,11"))
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual(found.mw, Decimal("88.11"))
         self.assertEqual(found.name, "Ethyl acetate")
         self.assertEqual(found.group.key, "reagents")
@@ -94,18 +95,17 @@ class NewSubstanceTests(FormCase):
                          {"ketones"})
         self.assertEqual(found.history.get().history_type, "+")
         self.assertEqual(found.history.get().history_user, self.kl)
-        self.assertRedirects(done, substance_url("ethyl-acetate"),
+        self.assertRedirects(done, substance_url(found),
                              fetch_redirect_response=False)
         self.assertEqual(
-            self.client.get(substance_url("ethyl-acetate")).status_code,
-            200)
+            self.client.get(substance_url(found)).status_code, 200)
 
     def test_next_controls_cancel_and_redirect_only_for_local_paths(
             self) -> None:
         for index, next_path in enumerate(
                 (NEW_ARTICLE, "https://example.com/", "//testserver/path")):
             with self.subTest(next_path=next_path):
-                key = f"substance-{index}"
+                name = f"Substance {index}"
                 url = NEW_SUBSTANCE + "?" + urlencode({"next": next_path})
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
@@ -113,15 +113,15 @@ class NewSubstanceTests(FormCase):
                 local = next_path == NEW_ARTICLE
                 self.assertEqual(cancel.get("href"),
                                  NEW_ARTICLE if local else REGISTRY)
-                done = self.client.post(url, self.data(key=key))
+                done = self.client.post(url, self.data(name=name))
+                found = Substance.objects.get(name=name)
                 self.assertRedirects(
-                    done, NEW_ARTICLE if local else substance_url(key),
+                    done, NEW_ARTICLE if local else substance_url(found),
                     fetch_redirect_response=False)
-                self.assertTrue(Substance.objects.filter(key=key).exists())
 
     def test_subdialog_ids_and_saved_choice(self) -> None:
-        for target, field_id in (("div#lab-dialog-body", "id_key"),
-                                 ("div#lab-subdialog-body", "id_sub_key")):
+        for target, field_id in (("div#lab-dialog-body", "id_name"),
+                                 ("div#lab-subdialog-body", "id_sub_name")):
             with self.subTest(target=target):
                 response = self.client.get(NEW_SUBSTANCE,
                                            HTTP_HX_REQUEST="true",
@@ -131,7 +131,7 @@ class NewSubstanceTests(FormCase):
                     name.strip().lower()
                     for name in response["Vary"].split(",")})
                 root = page(response)
-                self.assertEqual(root.find("input", name="key").get("id"),
+                self.assertEqual(root.find("input", name="name").get("id"),
                                  field_id)
                 self.assertEqual(root.find("form").get("hx-target"),
                                  "#" + target.partition("#")[2])
@@ -140,18 +140,17 @@ class NewSubstanceTests(FormCase):
             NEW_SUBSTANCE, self.data(name_de="Ethylacetat"),
             HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
         self.assertEqual(done.status_code, 204)
-        self.assertTrue(
-            Substance.objects.filter(key="ethyl-acetate").exists())
+        found = Substance.objects.get(name="Ethyl acetate")
         detail = json.loads(done["HX-Trigger"])["lab-saved"]
         self.assertEqual((detail["key"], detail["label"]),
-                         ("ethyl-acetate", "Ethylacetat · ethyl-acetate"))
+                         (str(found.pk), f"Ethylacetat · ID {found.pk}"))
         self.assertEqual(sent_messages(done), [])
 
     def test_every_field_is_saved(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data(
             name_de="Ethylacetat", short_name="EtOAc", formula="C4H8O2",
             mw="88.11", smiles="CCOC(C)=O", cas="141-78-6", note="Lösung"))
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual(
             (found.name_de, found.short_name, found.formula, found.smiles,
              found.cas, found.note),
@@ -165,7 +164,7 @@ class NewSubstanceTests(FormCase):
                 choice_value(root, "chemical_classes",
                              ChemicalClass.objects.get(key=key))
                 for key in ("ketones", "carboxylic-acids")]))
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual({t.key for t in found.chemical_classes.all()},
                          {"ketones", "carboxylic-acids"})
         self.assertEqual(SubstanceClass.objects.filter(
@@ -173,16 +172,17 @@ class NewSubstanceTests(FormCase):
 
     def test_only_the_optional_fields_may_be_empty(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data())
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertIsNone(found.mw)
         self.assertFalse(found.cas)
 
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         root = self.get(NEW_SUBSTANCE)
-        form = root.find("input", name="key").closest("form")
+        form = root.find("input", name="name").closest("form")
         names = control_names(form)
+        self.assertNotIn("key", names)
         self.assertEqual(names, {
-            "key", "name", "name_de", "short_name", "group",
+            "name", "name_de", "short_name", "group",
             "chemical_classes", "formula", "mw", "smiles", "molfile",
             "mw_override", "cas", "note"})
 
@@ -213,30 +213,12 @@ class NewSubstanceTests(FormCase):
             "chemical_classes")
         self.assertEqual(Substance.objects.count(), before)
         self.assertFalse(Substance.objects.filter(
-            key="ethyl-acetate").exists())
-
-    def test_the_key_group(self) -> None:
-        """Scenario: The key group."""
-        done = self.client.post(NEW_SUBSTANCE, self.data(key="group"))
-        self.assertRedirects(done, substance_url("group"),
-                             fetch_redirect_response=False)
-        self.assertEqual(Substance.objects.get(key="group").name,
-                         "Ethyl acetate")
-
-    def test_the_key_must_match_its_pattern(self) -> None:
-        for key in ("", "Ethyl-Acetate", "ethyl acetate", "-a", "a--b",
-                    "ä", "k" * 101):
-            with self.subTest(key=key):
-                self.refused(self.client.post(
-                    NEW_SUBSTANCE, self.data(key=key)), "key")
-        self.assertFalse(Substance.objects.filter(
             name="Ethyl acetate").exists())
 
-    def test_a_taken_key_is_refused(self) -> None:
-        before = Substance.objects.count()
-        self.refused(self.client.post(
-            NEW_SUBSTANCE, self.data(key="acetophenone")), "key")
-        self.assertEqual(Substance.objects.count(), before)
+    def test_the_form_has_no_key_field(self) -> None:
+        root = self.get(NEW_SUBSTANCE)
+        self.assertIsNone(root.find("input", name="key"))
+        self.assertIsNone(root.find("select", name="key"))
 
     def test_the_name_is_required(self) -> None:
         self.refused(self.client.post(NEW_SUBSTANCE, self.data(name="")),
@@ -257,11 +239,11 @@ class NewSubstanceTests(FormCase):
                 self.refused(self.client.post(NEW_SUBSTANCE,
                                               self.data(mw=mw)), "mw")
         self.assertFalse(Substance.objects.filter(
-            key="ethyl-acetate").exists())
+            name="Ethyl acetate").exists())
 
     def test_a_molar_mass_with_a_decimal_comma(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data(mw="0,001"))
-        self.assertEqual(Substance.objects.get(key="ethyl-acetate").mw,
+        self.assertEqual(Substance.objects.get(name="Ethyl acetate").mw,
                          Decimal("0.001"))
 
     def test_cas_number_checked(self) -> None:
@@ -269,11 +251,7 @@ class NewSubstanceTests(FormCase):
         self.refused(self.client.post(NEW_SUBSTANCE,
                                       self.data(cas="140-10-4")), "cas")
         self.assertFalse(Substance.objects.filter(
-            key="ethyl-acetate").exists())
-        self.refused(self.client.post(NEW_SUBSTANCE,
-                                      self.data(cas="140-10-3")), "cas")
-        self.assertFalse(Substance.objects.filter(
-            key="ethyl-acetate").exists())
+            name="Ethyl acetate").exists())
 
     def test_a_cas_number_of_the_wrong_form(self) -> None:
         for cas in ("1-10-3", "140-1-3", "1401 03", "140-10-33", "x"):
@@ -314,13 +292,15 @@ class EditSubstanceTests(FormCase):
         self.before_classes = list(SubstanceClass.history.values_list(
             "history_id", flat=True))
 
-    def url(self, key: str = "cinnamic-acid") -> str:
-        return substance_url(key, "edit")
+    def url(self, substance: Any = None) -> str:
+        return substance_url(
+            self.records["cinnamic"] if substance is None else substance,
+            "edit")
 
     def data(self, **over: Any) -> dict[str, Any]:
         root = self.get(self.url())
         data = {
-            "key": "ignored", "name": "(E)-Cinnamic acid",
+            "name": "(E)-Cinnamic acid",
             "name_de": "(E)-Zimtsäure", "short_name": "ZS",
             "group": choice_value(root, "group",
                                   Group.objects.get(key="final-products")),
@@ -352,46 +332,46 @@ class EditSubstanceTests(FormCase):
         self.assertIsNone(root.find("input", name="key"))
         self.assertIsNone(root.find("select", name="key"))
 
-    def test_key_fixed(self) -> None:
-        """Scenario: Key fixed."""
-        done = self.client.post(self.url(), self.data(key="zimtsaeure"))
-        self.assertTrue(Substance.objects.filter(
-            key="cinnamic-acid").exists())
-        self.assertFalse(Substance.objects.filter(
-            key="zimtsaeure").exists())
-        self.assertRedirects(done, substance_url("cinnamic-acid"),
+    def test_id_fixed(self) -> None:
+        cinnamic = self.records["cinnamic"]
+        other = self.records["acetophenone"]
+        done = self.client.post(self.url(), self.data(id=str(other.pk)))
+        cinnamic.refresh_from_db()
+        self.assertRedirects(done, substance_url(cinnamic),
                              fetch_redirect_response=False)
 
     def test_a_change_is_saved_with_its_history(self) -> None:
+        cinnamic = self.records["cinnamic"]
         done = self.client.post(self.url(), self.data(
             note="Geändert", mw="148,2"))
-        found = Substance.objects.get(key="cinnamic-acid")
+        found = Substance.objects.get(pk=cinnamic.pk)
         self.assertEqual((found.note, found.mw),
                          ("Geändert", Decimal("148.2")))
         newest = found.history.order_by("-history_id").first()
         self.assertEqual(newest.history_type, "~")
         self.assertEqual(newest.history_user, self.kl)
         self.assertEqual(newest.note, "Geändert")
-        self.assertRedirects(done, substance_url("cinnamic-acid"),
+        self.assertRedirects(done, substance_url(found),
                              fetch_redirect_response=False)
 
     def test_the_classes_are_replaced(self) -> None:
+        cinnamic = self.records["cinnamic"]
         root = self.get(self.url())
         self.client.post(self.url(), self.data(chemical_classes=[
             choice_value(root, "chemical_classes",
                          ChemicalClass.objects.get(key=key))
             for key in ("ketones", "aryl-ketones")]))
-        found = Substance.objects.get(key="cinnamic-acid")
+        found = Substance.objects.get(pk=cinnamic.pk)
         self.assertEqual({t.key for t in found.chemical_classes.all()},
                          {"ketones", "aryl-ketones"})
 
     def test_a_change_of_classes_is_in_the_history(self) -> None:
+        cinnamic = self.records["cinnamic"]
         root = self.get(self.url())
         self.client.post(self.url(), self.data(chemical_classes=[
             choice_value(root, "chemical_classes",
                          ChemicalClass.objects.get(key="ketones"))]))
-        records = SubstanceClass.history.filter(
-            substance__key="cinnamic-acid")
+        records = SubstanceClass.history.filter(substance=cinnamic)
         changes = {(r.history_type, r.chemical_class.key, r.history_user)
                    for r in records.exclude(
                        history_id__in=self.before_classes)}
@@ -399,48 +379,285 @@ class EditSubstanceTests(FormCase):
                                    ("-", "carboxylic-acids", self.kl)})
 
     def test_a_substance_keeps_its_classes_without_a_change(self) -> None:
+        cinnamic = self.records["cinnamic"]
         self.client.post(self.url(), self.data())
-        found = Substance.objects.get(key="cinnamic-acid")
+        found = Substance.objects.get(pk=cinnamic.pk)
         self.assertEqual({t.key for t in found.chemical_classes.all()},
                          {"carboxylic-acids"})
         self.assertEqual(SubstanceClass.objects.filter(
             substance=found).count(), 1)
 
     def test_no_chemical_class(self) -> None:
+        cinnamic = self.records["cinnamic"]
         self.refused(self.client.post(
             self.url(), self.data(chemical_classes=[])),
             "chemical_classes")
         self.assertEqual(Substance.objects.get(
-            key="cinnamic-acid").chemical_classes.count(), 1)
-
-    def test_a_cas_number_of_another_substance_is_refused(self) -> None:
-        make_substance("other", cas="141-78-6")
-        self.refused(self.client.post(self.url(),
-                                      self.data(cas="141-78-6")), "cas")
-        self.assertEqual(Substance.objects.get(key="cinnamic-acid").cas,
-                         "140-10-3")
+            pk=cinnamic.pk).chemical_classes.count(), 1)
 
     def test_its_own_cas_number_is_no_conflict(self) -> None:
         done = self.client.post(self.url(), self.data(cas="140-10-3"))
         self.assertEqual(done.status_code, 302)
 
     def test_the_cas_number_may_be_removed(self) -> None:
+        cinnamic = self.records["cinnamic"]
         self.client.post(self.url(), self.data(cas=""))
-        self.assertFalse(Substance.objects.get(key="cinnamic-acid").cas)
+        self.assertFalse(Substance.objects.get(pk=cinnamic.pk).cas)
 
     def test_a_molar_mass_of_zero_is_refused(self) -> None:
+        cinnamic = self.records["cinnamic"]
         self.refused(self.client.post(self.url(), self.data(mw="0")), "mw")
-        self.assertEqual(Substance.objects.get(key="cinnamic-acid").mw,
+        self.assertEqual(Substance.objects.get(pk=cinnamic.pk).mw,
                          Decimal("148.16"))
 
     def test_the_name_is_required(self) -> None:
         self.refused(self.client.post(self.url(), self.data(name="")),
                      "name")
 
-    def test_an_unknown_substance_answers_404(self) -> None:
-        self.assertEqual(self.client.get(self.url("nope")).status_code, 404)
-        self.assertEqual(self.client.post(self.url("nope"), {}).status_code,
-                         404)
+    def test_an_unknown_or_non_numeric_substance_answers_404(self) -> None:
+        for bad in (0, 999999, "nope"):
+            with self.subTest(bad=bad):
+                self.assertEqual(
+                    self.client.get(self.url(bad)).status_code, 404)
+                self.assertEqual(
+                    self.client.post(self.url(bad), {}).status_code, 404)
+
+
+def confirm_box(root: Any, *labels: str) -> tuple[str, str]:
+    """The ``(name, value)`` pair of the confirmation checkbox whose label
+    names one of ``labels``."""
+    for box in root.find("main").find_all("input"):
+        if box.get("type") != "checkbox":
+            continue
+        box_id = box.get("id")
+        label = (root.find("label", attrs={"for": box_id})
+                 if box_id else None) or box.closest("label")
+        if label is not None and any(text in label.text() for text in labels):
+            return box.get("name"), box.get("value") or "on"
+    raise AssertionError(f"no checkbox labelled {labels!r}")
+
+
+def has_confirm_box(root: Any, *labels: str) -> bool:
+    """Whether a confirmation checkbox labelled with ``labels`` exists."""
+    try:
+        confirm_box(root, *labels)
+    except AssertionError:
+        return False
+    return True
+
+
+class DuplicateWarningTests(FormCase):
+    """Requirement: Registry forms (the duplicate-warning step)."""
+
+    def data(self, **over: Any) -> dict[str, Any]:
+        return substance_data(self.get(NEW_SUBSTANCE), **over)
+
+    def edit_data(self, substance: Substance, **over: Any) -> dict[str, Any]:
+        url = substance_url(substance, "edit")
+        return {**filled(self.get(url)), **over}
+
+    def test_no_confirmation_box_before_a_warning(self) -> None:
+        root = self.get(NEW_SUBSTANCE)
+        self.assertFalse(has_confirm_box(
+            root, "Trotzdem speichern", "Save anyway"))
+        self.assertNotIn("Mögliche Dublette", root.text())
+
+    def test_new_substance_warns_on_matching_name_until_confirmed(
+            self) -> None:
+        cinnamic = self.records["cinnamic"]
+        acetophenone = self.records["acetophenone"]
+        for label, payload, match, shown in (
+                ("name", {"name": "acetopheNONE "},
+                 acetophenone, f"Acetophenone · ID {acetophenone.pk}"),
+                ("name_de",
+                 {"name": "Other", "name_de": " (e)-zimtsäure "},
+                 cinnamic, f"(E)-Zimtsäure · ID {cinnamic.pk}")):
+            with self.subTest(field=label):
+                before = Substance.objects.count()
+                warn = self.client.post(
+                    NEW_SUBSTANCE, self.data(**payload))
+                self.assertEqual(warn.status_code, 200)
+                self.assertEqual(Substance.objects.count(), before)
+                root = page(warn)
+                text = root.text()
+                self.assertIn("Mögliche Dublette", text)
+                self.assertIn("Name", text)
+                link = next(
+                    (a for a in root.find("main").find_all("a")
+                     if a.get("href") == substance_url(match)), None)
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), shown)
+                box_name, box_value = confirm_box(root, "Trotzdem speichern")
+                done = self.client.post(
+                    NEW_SUBSTANCE,
+                    self.data(**payload, **{box_name: box_value}))
+                self.assertEqual(done.status_code, 302)
+                self.assertEqual(Substance.objects.count(), before + 1)
+
+    def test_new_substance_warns_on_shared_cas_and_saves_both(self) -> None:
+        cinnamic = self.records["cinnamic"]
+        before = Substance.objects.count()
+        warn = self.client.post(NEW_SUBSTANCE, self.data(cas="140-10-3"))
+        self.assertEqual(warn.status_code, 200)
+        self.assertEqual(Substance.objects.count(), before)
+        root = page(warn)
+        text = root.text()
+        self.assertIn("Mögliche Dublette", text)
+        self.assertIn("CAS-Nummer", text)
+        self.assertIn(f"(E)-Zimtsäure · ID {cinnamic.pk}", text)
+        box_name, box_value = confirm_box(root, "Trotzdem speichern")
+        done = self.client.post(
+            NEW_SUBSTANCE,
+            self.data(cas="140-10-3", **{box_name: box_value}))
+        saved = Substance.objects.get(name="Ethyl acetate")
+        self.assertRedirects(done, substance_url(saved),
+                             fetch_redirect_response=False)
+        self.assertEqual(saved.cas, "140-10-3")
+        self.assertEqual(Substance.objects.filter(cas="140-10-3").count(), 2)
+
+    def test_new_substance_warns_on_typed_and_derived_formula(self) -> None:
+        cinnamic = self.records["cinnamic"]
+        warn = self.client.post(NEW_SUBSTANCE, self.data(formula="C9H8O2"))
+        self.assertEqual(warn.status_code, 200)
+        root = page(warn)
+        self.assertIn("Mögliche Dublette", root.text())
+        self.assertIn("Summenformel", root.text())
+        self.assertIn(f"(E)-Zimtsäure · ID {cinnamic.pk}", root.text())
+
+        other = make_substance("Ethanol match", formula="C2H6O")
+        warn_file = self.client.post(
+            NEW_SUBSTANCE, self.data(molfile=upload(ETHANOL)))
+        self.assertEqual(warn_file.status_code, 200)
+        file_root = page(warn_file)
+        self.assertIn("Summenformel", file_root.text())
+        self.assertIn(f"Ethanol match · ID {other.pk}", file_root.text())
+        box_name, box_value = confirm_box(file_root, "Trotzdem speichern")
+        done = self.client.post(
+            NEW_SUBSTANCE,
+            self.data(molfile=upload(ETHANOL), **{box_name: box_value}))
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(
+            Substance.objects.get(name="Ethyl acetate").formula, "C2H6O")
+
+    def test_empty_cas_and_empty_formula_match_nothing(self) -> None:
+        done = self.client.post(
+            NEW_SUBSTANCE, self.data(name="Diethyl ether", cas="", formula=""))
+        self.assertEqual(done.status_code, 302)
+        self.assertTrue(
+            Substance.objects.filter(name="Diethyl ether").exists())
+
+    def test_edit_with_existing_duplicate_saves_without_warning(self) -> None:
+        first = make_substance("First dup", cas="64-17-5")
+        make_substance("Second dup", cas="64-17-5")
+        url = substance_url(first, "edit")
+        done = self.client.post(url, self.edit_data(first, note="Updated"))
+        self.assertRedirects(done, substance_url(first),
+                             fetch_redirect_response=False)
+        first.refresh_from_db()
+        self.assertEqual(first.note, "Updated")
+
+    def test_edit_warns_only_for_newly_matched_fields(self) -> None:
+        first = make_substance("First dup", cas="64-17-5")
+        second = make_substance("Second dup", cas="64-17-5")
+        ethanol = make_substance("Ethanol")
+        url = substance_url(first, "edit")
+        warn = self.client.post(url, self.edit_data(first, name="ethanol"))
+        self.assertEqual(warn.status_code, 200)
+        text = page(warn).text()
+        self.assertIn("Mögliche Dublette", text)
+        self.assertIn(f"Ethanol · ID {ethanol.pk}", text)
+        self.assertIn("Name", text)
+        self.assertNotIn(f"Second dup · ID {second.pk}", text)
+        self.assertNotIn("CAS-Nummer", text)
+
+        own_done = self.client.post(
+            substance_url(ethanol, "edit"),
+            self.edit_data(ethanol, name="ETHANOL"))
+        self.assertRedirects(own_done, substance_url(ethanol),
+                             fetch_redirect_response=False)
+
+    def test_edit_structure_warns_only_when_formula_changes(self) -> None:
+        target = make_substance(
+            "Drawn ethanol", molfile=ETHANOL, formula="C2H6O")
+        make_substance("Other C2H6O", formula="C2H6O")
+        other_c3 = make_substance("Other C3H6O", formula="C3H6O")
+        url = substance_url(target, "edit")
+        same = self.client.post(
+            url, self.edit_data(target, molfile=upload(ETHANOL_IN_A_COLUMN)))
+        self.assertRedirects(same, substance_url(target),
+                             fetch_redirect_response=False)
+
+        changed = self.client.post(
+            url, self.edit_data(target, molfile=upload(ACETONE)))
+        self.assertEqual(changed.status_code, 200)
+        text = page(changed).text()
+        self.assertIn("Mögliche Dublette", text)
+        self.assertIn("Summenformel", text)
+        self.assertIn(f"Other C3H6O · ID {other_c3.pk}", text)
+
+    def test_duplicate_warning_in_english(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        cinnamic = self.records["cinnamic"]
+        warn = self.client.post(
+            NEW_SUBSTANCE, self.data(cas="140-10-3", formula="C9H8O2"))
+        self.assertEqual(warn.status_code, 200)
+        root = page(warn)
+        text = root.text()
+        self.assertIn("Possible duplicate", text)
+        self.assertIn("CAS number", text)
+        self.assertIn("Formula", text)
+        self.assertIn(f"(E)-Cinnamic acid · ID {cinnamic.pk}", text)
+        confirm_box(root, "Save anyway")
+
+    def test_subdialog_duplicate_warning_renders_and_confirms(self) -> None:
+        cinnamic = self.records["cinnamic"]
+        headers = {"HTTP_HX_REQUEST": "true",
+                   "HTTP_HX_TARGET": "div#lab-subdialog-body"}
+        warn = self.client.post(
+            NEW_SUBSTANCE, self.data(cas="140-10-3"), **headers)
+        self.assertEqual(warn.status_code, 200)
+        root = page(warn)
+        self.assertEqual(root.find("form").get("hx-target"),
+                         "#lab-subdialog-body")
+        self.assertIn("Mögliche Dublette", root.text())
+        self.assertIn(f"(E)-Zimtsäure · ID {cinnamic.pk}", root.text())
+        box_name, box_value = confirm_box(root, "Trotzdem speichern")
+        box = root.find("input", name=box_name)
+        self.assertTrue(box.get("id", "").startswith("id_sub_"))
+
+        done = self.client.post(
+            NEW_SUBSTANCE,
+            self.data(cas="140-10-3", **{box_name: box_value}),
+            **headers)
+        self.assertEqual(done.status_code, 204)
+        found = Substance.objects.get(name="Ethyl acetate")
+        detail = json.loads(done["HX-Trigger"])["lab-saved"]
+        self.assertEqual((detail["key"], detail["label"]),
+                         (str(found.pk), f"Ethyl acetate · ID {found.pk}"))
+
+
+class DemoDuplicateWarningTests(SeededCase):
+    """Scenario: Duplicate warning on the demo data set."""
+
+    def test_duplicate_warning_and_confirmation_on_demo_cas(self) -> None:
+        self.client.force_login(self.account("klehmann"))
+        cinnamic = demo_substance("(E)-Cinnamic acid")
+        before = Substance.objects.count()
+        root = self.get(NEW_SUBSTANCE)
+        payload = substance_data(
+            root, name="Cinnamic duplicate", cas="140-10-3")
+        warn = self.client.post(NEW_SUBSTANCE, payload)
+        self.assertEqual(warn.status_code, 200)
+        self.assertEqual(Substance.objects.count(), before)
+        warn_root = page(warn)
+        self.assertIn("Mögliche Dublette", warn_root.text())
+        self.assertIn(f"(E)-Zimtsäure · ID {cinnamic.pk}", warn_root.text())
+        box_name, box_value = confirm_box(warn_root, "Trotzdem speichern")
+        done = self.client.post(
+            NEW_SUBSTANCE, {**payload, box_name: box_value})
+        saved = Substance.objects.get(name="Cinnamic duplicate")
+        self.assertRedirects(done, substance_url(saved),
+                             fetch_redirect_response=False)
 
 
 
@@ -626,9 +843,10 @@ class TermFormTests(FormCase):
 class SignInTests(RegistryCase):
 
     def paths(self) -> dict[str, dict[str, Any]]:
+        cinnamic = self.records["cinnamic"]
         paths: dict[str, dict[str, Any]] = {
-            NEW_SUBSTANCE: {"key": "ethyl-acetate", "name": "Ethyl"},
-            substance_url("cinnamic-acid", "edit"): {"name": "X"}}
+            NEW_SUBSTANCE: {"name": "Ethyl"},
+            substance_url(cinnamic, "edit"): {"name": "X"}}
         for vocabulary in VOCABULARIES:
             paths[term_url(vocabulary, "new")] = {"key": "fresh",
                                                   "label": "Fresh"}
@@ -636,6 +854,7 @@ class SignInTests(RegistryCase):
         return paths
 
     def test_form_without_sign_in(self) -> None:
+        cinnamic = self.records["cinnamic"]
         before = (Substance.objects.count(), Group.objects.count())
         for path, data in self.paths().items():
             login = f"/accounts/login/?next={path}"
@@ -651,19 +870,19 @@ class SignInTests(RegistryCase):
                                   Group.objects.count()))
         self.assertEqual(Group.objects.get(key="reagents").label,
                          "Reagents")
-        self.assertEqual(Substance.objects.get(key="cinnamic-acid").name,
-                         "(E)-Cinnamic acid")
+        cinnamic.refresh_from_db()
+        self.assertEqual(cinnamic.name, "(E)-Cinnamic acid")
 
     def test_the_pages_need_no_sign_in(self) -> None:
-        for path in (REGISTRY, substance_url("cinnamic-acid"),
+        for path in (REGISTRY, substance_url(self.records["cinnamic"]),
                      *(term_url(v) for v in VOCABULARIES)):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
 
 
-def image_path(key: str) -> str:
-    """The address of the image of the substance ``key``."""
-    return substance_url(key) + "structure.svg"
+def image_path(substance: Any) -> str:
+    """The address of the image of ``substance``."""
+    return substance_url(substance) + "structure.svg"
 
 
 def label_of(root: Any, name: str) -> str:
@@ -704,16 +923,16 @@ class StructureFieldTests(FormCase):
 
     def test_the_labels_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        make_substance("cinnamic-acid", molfile=ACETONE)
-        root = self.get(substance_url("cinnamic-acid", "edit"))
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ACETONE)
+        root = self.get(substance_url(cinnamic, "edit"))
         self.assertEqual(label_of(root, "molfile"),
                          "Structure (molfile)")
         self.assertEqual(label_of(root, "remove_structure"),
                          "Remove structure")
 
     def test_the_box_of_a_substance_with_a_molfile(self) -> None:
-        make_substance("cinnamic-acid", molfile=ACETONE)
-        root = self.get(substance_url("cinnamic-acid", "edit"))
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ACETONE)
+        root = self.get(substance_url(cinnamic, "edit"))
         box = root.find("main").find("input", name="remove_structure")
         self.assertEqual(box.get("type"), "checkbox")
         self.assertNotIn("checked", box.attrs)
@@ -724,7 +943,8 @@ class StructureFieldTests(FormCase):
             "file")
 
     def test_no_box_without_a_molfile(self) -> None:
-        for path in (NEW_SUBSTANCE, substance_url("cinnamic-acid", "edit")):
+        cinnamic = self.records["cinnamic"]
+        for path in (NEW_SUBSTANCE, substance_url(cinnamic, "edit")):
             with self.subTest(path=path):
                 root = self.get(path)
                 self.assertIsNone(root.find("main").find(
@@ -733,8 +953,8 @@ class StructureFieldTests(FormCase):
                     "input", name="molfile"))
 
     def test_the_drawing_is_no_field(self) -> None:
-        make_substance("cinnamic-acid", molfile=ACETONE)
-        root = self.get(substance_url("cinnamic-acid", "edit"))
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ACETONE)
+        root = self.get(substance_url(cinnamic, "edit"))
         self.assertIsNotNone(root.find("main").find(
             "input", name="molfile"))
         self.assertIsNone(root.find("main").find(
@@ -751,26 +971,26 @@ class NewStructureTests(FormCase):
     def test_a_new_substance_with_a_file(self) -> None:
         done = self.client.post(NEW_SUBSTANCE, self.data(
             molfile=upload(ACETONE)))
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual(found.molfile, ACETONE)
-        self.assertRedirects(done, substance_url("ethyl-acetate"),
+        self.assertRedirects(done, substance_url(found),
                              fetch_redirect_response=False)
         self.assertEqual(
-            self.client.get(image_path("ethyl-acetate")).status_code, 200)
+            self.client.get(image_path(found)).status_code, 200)
 
     def test_line_endings_are_made_lf(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data(
             molfile=upload(crlf(ACETONE))))
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual(found.molfile, ACETONE)
         self.assertNotIn("\r", found.molfile)
 
     def test_a_new_substance_without_a_file_has_no_molfile(self) -> None:
         self.client.post(NEW_SUBSTANCE, self.data())
-        found = Substance.objects.get(key="ethyl-acetate")
+        found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual((found.molfile, found.structure_svg), ("", ""))
         self.assertEqual(
-            self.client.get(image_path("ethyl-acetate")).status_code, 404)
+            self.client.get(image_path(found)).status_code, 404)
 
     def test_a_file_that_is_refused_saves_nothing(self) -> None:
         for name, content in REFUSED.items():
@@ -780,7 +1000,7 @@ class NewStructureTests(FormCase):
                     molfile=upload(content))), "molfile")
                 self.assertEqual(Substance.objects.count(), before)
                 self.assertFalse(Substance.objects.filter(
-                    key="ethyl-acetate").exists())
+                    name="Ethyl acetate").exists())
 
     def test_a_molfile_with_a_nul_character_is_refused(self) -> None:
         """A NUL character, which a PostgreSQL text column cannot hold,
@@ -789,13 +1009,14 @@ class NewStructureTests(FormCase):
             molfile=upload(ACETONE.replace("\n", "\x00\n", 1)))),
             "molfile")
         self.assertFalse(
-            Substance.objects.filter(key="ethyl-acetate").exists())
+            Substance.objects.filter(name="Ethyl acetate").exists())
 
     def test_markup_in_an_atom_alias(self) -> None:
         """Scenario: Markup in an atom alias."""
         self.client.post(NEW_SUBSTANCE, self.data(
             molfile=upload(ACETONE_WITH_AN_ALIAS)))
-        response = self.client.get(image_path("ethyl-acetate"))
+        found = Substance.objects.get(name="Ethyl acetate")
+        response = self.client.get(image_path(found))
         self.assertEqual(response.status_code, 200)
         root = parsed(response.content)
         self.assertEqual([e for e in root.iter() if tag(e) == "script"], [])
@@ -813,25 +1034,26 @@ class EditStructureTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
-        make_substance("cinnamic-acid", molfile=ACETONE)
-        self.url = substance_url("cinnamic-acid", "edit")
+        self.cinnamic = make_substance("(E)-Cinnamic acid", molfile=ACETONE)
+        self.url = substance_url(self.cinnamic, "edit")
 
     def data(self, **over: Any) -> dict[str, Any]:
         return {**filled(self.get(self.url)), **over}
 
     def found(self) -> Any:
-        return Substance.objects.get(key="cinnamic-acid")
+        self.cinnamic.refresh_from_db()
+        return self.cinnamic
 
     def test_a_file_replaces_the_molfile_and_is_drawn(self) -> None:
         before = self.found().structure_svg
         done = self.client.post(self.url, self.data(
             molfile=upload(crlf(ETHANOL))))
-        self.assertRedirects(done, substance_url("cinnamic-acid"),
+        self.assertRedirects(done, substance_url(self.cinnamic),
                              fetch_redirect_response=False)
         self.assertEqual(self.found().molfile, ETHANOL)
         self.assertNotEqual(self.found().structure_svg, before)
         self.assertEqual(
-            self.client.get(image_path("cinnamic-acid")).status_code, 200)
+            self.client.get(image_path(self.cinnamic)).status_code, 200)
 
     def test_with_neither_the_molfile_stays(self) -> None:
         before = self.found().structure_svg
@@ -846,7 +1068,7 @@ class EditStructureTests(FormCase):
         self.assertEqual(done.status_code, 302)
         self.assertEqual(self.found().molfile, "")
         self.assertEqual(
-            self.client.get(image_path("cinnamic-acid")).status_code, 404)
+            self.client.get(image_path(self.cinnamic)).status_code, 404)
 
     def test_a_file_and_the_box_together(self) -> None:
         self.refused(self.client.post(self.url, self.data(
@@ -882,57 +1104,57 @@ class DemoStructureFormTests(SeededCase):
         super().setUp()
         self.client.force_login(self.account("klehmann"))
 
-    def post(self, key: str, **over: Any) -> Any:
-        root = self.get(substance_url(key, "edit"))
-        return self.client.post(substance_url(key, "edit"),
+    def post(self, substance: Any, **over: Any) -> Any:
+        root = self.get(substance_url(substance, "edit"))
+        return self.client.post(substance_url(substance, "edit"),
                                 {**filled(root), **over})
 
     def test_structure_from_a_file(self) -> None:
         """Scenario: Structure from a file."""
+        acetone = demo_substance("Acetone")
         sent = ACETONE.replace("acetone\n", "Aceton\n", 1)
-        done = self.post("acetone", molfile=upload(crlf(sent)))
-        self.assertRedirects(done, substance_url("acetone"),
+        done = self.post(acetone, molfile=upload(crlf(sent)))
+        self.assertRedirects(done, substance_url(acetone),
                              fetch_redirect_response=False)
-        self.assertEqual(Substance.objects.get(key="acetone").molfile, sent)
+        acetone.refresh_from_db()
+        self.assertEqual(acetone.molfile, sent)
         self.assertEqual(
-            self.client.get(image_path("acetone")).status_code, 200)
+            self.client.get(image_path(acetone)).status_code, 200)
 
     def test_not_a_molfile(self) -> None:
         """Scenario: Not a molfile."""
-        before = Substance.objects.get(key="new-compound-7")
-        self.assertEqual(before.molfile, "")
-        done = self.post("new-compound-7", molfile=upload(NOT_A_MOLFILE))
+        new = demo_substance("New compound 7")
+        self.assertEqual(new.molfile, "")
+        done = self.post(new, molfile=upload(NOT_A_MOLFILE))
         self.assertEqual(done.status_code, 200)
         self.assertIn("molfile", context_form(done).errors)
+        new.refresh_from_db()
+        self.assertEqual(new.molfile, "")
         self.assertEqual(
-            Substance.objects.get(key="new-compound-7").molfile, "")
-        self.assertEqual(
-            self.client.get(image_path("new-compound-7")).status_code, 404)
+            self.client.get(image_path(new)).status_code, 404)
 
     def test_structure_removed(self) -> None:
         """Scenario: Structure removed."""
+        iso = demo_substance("Isopentyl acetate")
         self.assertEqual(
-            self.client.get(image_path("isopentyl-acetate")).status_code,
-            200)
-        done = self.post("isopentyl-acetate", remove_structure="on")
-        self.assertRedirects(done, substance_url("isopentyl-acetate"),
+            self.client.get(image_path(iso)).status_code, 200)
+        done = self.post(iso, remove_structure="on")
+        self.assertRedirects(done, substance_url(iso),
                              fetch_redirect_response=False)
+        iso.refresh_from_db()
+        self.assertEqual(iso.molfile, "")
         self.assertEqual(
-            Substance.objects.get(key="isopentyl-acetate").molfile, "")
-        self.assertEqual(
-            self.client.get(image_path("isopentyl-acetate")).status_code,
-            404)
+            self.client.get(image_path(iso)).status_code, 404)
 
     def test_a_file_and_the_box_together(self) -> None:
         """Scenario: A file and the box together."""
-        before = Substance.objects.get(key="isopentyl-acetate").molfile
+        iso = demo_substance("Isopentyl acetate")
+        before = iso.molfile
         self.assertTrue(before)
-        done = self.post("isopentyl-acetate", molfile=upload(ACETONE),
-                         remove_structure="on")
+        done = self.post(iso, molfile=upload(ACETONE), remove_structure="on")
         self.assertEqual(done.status_code, 200)
         self.assertIn("molfile", context_form(done).errors)
+        iso.refresh_from_db()
+        self.assertEqual(iso.molfile, before)
         self.assertEqual(
-            Substance.objects.get(key="isopentyl-acetate").molfile, before)
-        self.assertEqual(
-            self.client.get(image_path("isopentyl-acetate")).status_code,
-            200)
+            self.client.get(image_path(iso)).status_code, 200)

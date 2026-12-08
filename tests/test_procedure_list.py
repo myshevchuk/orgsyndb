@@ -11,8 +11,8 @@ from django.test import override_settings
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
-from . import (berlin, field_value, make_substance, page, table, ticking,
-               test_shell)
+from . import (berlin, demo_substance, field_value, make_substance, page,
+               table, ticking, test_shell)
 from .collection_support import (CollectionCase, make_author, make_entry,
                                  make_entry_substance, make_procedure,
                                  make_reagent, make_revision, option_value)
@@ -104,13 +104,13 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         make_revision(proc, number=2, title="Neu")
 
         e1 = make_entry(proc, "a >> b", position=1)
-        make_entry_substance(e1, "1-biphenyl-4-yl-ethanol", "product", 1)
-        make_entry_substance(e1, "1-phenylethanol", "product", 2)
+        make_entry_substance(e1, "1-(Biphenyl-4-yl)ethanol", "product", 1)
+        make_entry_substance(e1, "1-Phenylethanol", "product", 2)
         e2 = make_entry(proc, "c >> d", position=2)
-        make_entry_substance(e2, "1-phenylethanol", "product", 1)
-        make_entry_substance(e2, "salicylic-acid", "product", 2)
+        make_entry_substance(e2, "1-Phenylethanol", "product", 1)
+        make_entry_substance(e2, "Salicylic acid", "product", 2)
         gone = make_entry(proc, "e >> f", position=3, withdrawn=True)
-        make_entry_substance(gone, "cinnamic-acid", "product", 1)
+        make_entry_substance(gone, "(E)-Cinnamic acid", "product", 1)
 
         bare = make_procedure("OSDB-0010", title="Ohne")
         # A save sets edited_at to the clock's time; set it directly.
@@ -291,33 +291,34 @@ class FilterAndSearchTests(ProcedureListCase):
 
     def test_search_matches_id_shown_title_and_substances(self) -> None:
         """Requirement: Procedure list (search q)."""
-        Substance.objects.filter(key="cinnamic-acid").update(short_name="ZS")
+        Substance.objects.filter(name="(E)-Cinnamic acid").update(
+            short_name="ZS")
         by_id = make_procedure("OSDB-0042", title="Alpha")
         self.check(by_id.revisions.get())
         make_revision(by_id, number=2, title="GeheimEntwurf")
 
         by_entry = make_procedure("OSDB-0043", title="Beta")
-        entry = make_entry(by_entry, "cinnamic-acid >> salicylic-acid", 1)
-        make_entry_substance(entry, "cinnamic-acid", "substrate", 1)
-        make_entry_substance(entry, "salicylic-acid", "product", 1)
+        entry = make_entry(by_entry, "cinnamic >> salicylic", 1)
+        make_entry_substance(entry, "(E)-Cinnamic acid", "substrate", 1)
+        make_entry_substance(entry, "Salicylic acid", "product", 1)
 
         withdrawn_entry_proc = make_procedure("OSDB-0044", title="Gamma")
-        gone = make_entry(withdrawn_entry_proc, "cinnamic-acid >> b", 1,
+        gone = make_entry(withdrawn_entry_proc, "cinnamic >> b", 1,
                           withdrawn=True)
-        make_entry_substance(gone, "cinnamic-acid", "substrate", 1)
+        make_entry_substance(gone, "(E)-Cinnamic acid", "substrate", 1)
 
         by_reagent = make_procedure("OSDB-0045", title="Delta")
-        make_reagent(by_reagent.revisions.get(), "acetophenone", position=1)
+        make_reagent(by_reagent.revisions.get(), "Acetophenone", position=1)
         self.check(by_reagent.revisions.get())
         draft_rev = make_revision(by_reagent, number=2, title="Delta 2")
-        make_reagent(draft_rev, "cinnamic-acid", position=1)
+        make_reagent(draft_rev, "(E)-Cinnamic acid", position=1)
 
         self.assertEqual(self.shown("?q=osdb-0042"), ["OSDB-0042"])
         self.assertEqual(self.shown("?q=alpha"), ["OSDB-0042"])
         self.assertEqual(self.shown("?q=GeheimEntwurf"), [])
-        # Matches key, name, German name, short name, CAS of entry substance
-        for query in ("cinnamic-acid", "Cinnamic acid", "Zimts\u00e4ure",
-                      "zs", "140-10-3"):
+        self.assertEqual(self.shown("?q=cinnamic-acid"), [])
+        # Matches name, German name, short name, CAS of entry substance
+        for query in ("Cinnamic acid", "Zimts\u00e4ure", "zs", "140-10-3"):
             with self.subTest(q=query):
                 self.assertEqual(self.shown(f"?q={query}"), ["OSDB-0043"])
         # Matches reagent of shown revision, not unshown draft revision
@@ -429,7 +430,7 @@ class ProcedureDetailsEndpointTests(ProcedureListCase):
         self.check(rev1, self.tb, berlin(2026, 11, 3, 12))
         draft = make_revision(proc, number=2, title="Entwurfstitel",
                               summary="Nur im Entwurf")
-        make_reagent(draft, "acetophenone", position=1)
+        make_reagent(draft, "Acetophenone", position=1)
 
         pane = must_pane(self.listing("?selected=OSDB-0001"))
         self.assertIn("Geprüfter Titel", pane.text())
@@ -463,10 +464,12 @@ class DemoProcedureListAndDetailsTests(SeededCase):
 
     def test_searching_by_substance(self) -> None:
         """Scenario: Searching by substance."""
-        root = self.get(f"{PROCEDURES}?q=acetic-anhydride")
+        root = self.get(f"{PROCEDURES}?q=essigsäureanhydrid")
         self.assertEqual(row_keys(root), ["OSDB-0002", "OSDB-0025"])
         for row in body_rows(root):
-            self.assertNotIn("acetic-anhydride", row.text().lower())
+            self.assertNotIn("essigsäureanhydrid", row.text().lower())
+        self.assertEqual(row_keys(self.get(f"{PROCEDURES}?q=acetic-anhydride")),
+                         [])
 
     def test_details_of_a_procedure(self) -> None:
         """Scenario: Details of a procedure."""
@@ -494,7 +497,7 @@ class DemoProcedureListAndDetailsTests(SeededCase):
         self.assertEqual(details["Schutzgas"].text(), "nein")
 
         scope = widget(pane, "Anwendungsbereich")
-        self.assertIn(substance_url("salicylic-acid"),
+        self.assertIn(substance_url(demo_substance("Salicylic acid")),
                       [a.get("href") for a in scope.find_all("a")])
         self.assertIn("75 %", scope.text())
 
