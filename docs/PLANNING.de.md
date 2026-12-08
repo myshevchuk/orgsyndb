@@ -266,7 +266,7 @@ Syntheseweg, der die Substanz des Artikels herstellt und
 nicht zurückgezogen ist, heißt die Maßnahme **Synthese planen über
 &lt;ID&gt;**. Die Maßnahmen erscheinen nach Syntheseweg-ID sortiert. Wenn
 kein Syntheseweg die Substanz herstellt, bleibt es bei **Synthese planen**;
-dann ist nur der Substanzschlüssel ausgefüllt.
+dann ist nur die Substanz ausgefüllt.
 
 Um Arbeit zu überspringen, deren Produkt bereits vorrätig ist, schlägt
 die Planung die späteste Stufe vor, für deren vorangehende Stufe das

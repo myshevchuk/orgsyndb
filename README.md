@@ -158,9 +158,11 @@ there, you can save your input in the original dialog.
 
 Every drop-down choice among records is searchable, including substances,
 items, batches, vessels, task steps, accounts, synthesis sequences and
-vocabulary terms. Type any part of an entry to filter the list. Fixed
-choices such as a unit or a priority stay plain drop-downs. An optional
-choice's empty entry, such as `–` or `unbekannt`, can be chosen again.
+vocabulary terms. Type any part of an entry to filter the list.
+A substance choice shows `<name> · <article number> · ID <id>` and
+omits the article number when there is none. Fixed choices such as a
+unit or a priority stay plain drop-downs. You can choose an optional
+field's empty entry again, such as `–` or `unbekannt`.
 Beside a field, an inline button such as **+ Neue Substanz** (**+ New
 substance**) follows **oder** (**or**) and opens a sub-dialog.
 To close without saving, choose **Abbrechen**
@@ -196,20 +198,20 @@ records.
 
 To enter a task, sign in and choose **Neue Aufgabe** (**New task**) on the
 task list to open the dialog. In **Substance**, choose a substance from
-the [substance registry](#substance-registry). The list shows each entry
-as `name · article number · key` and leaves out the article number when
-there is none. Type any part of the label to filter the list, then choose
-a match. The search ignores case and keeps matches in the order of the
-displayed names. When the registry contains lab-made substances, the
-picker shows them by default when you create or edit a task. Tick
+the [substance registry](#substance-registry). Type any part of the label
+to filter the list, then choose a match. The search ignores case and
+orders matches by displayed name, then by ID when names match.
+When the registry contains lab-made substances, the picker shows them
+by default when you create or edit a task. Tick
 **Show all substances** to see every registered substance. The box starts
 checked if the form opens with another substance selected. Clearing it
 keeps your current selection available.
 
-Add a missing substance in the registry first. For example,
-`/tasks/new/?substance=cinnamic-acid` selects that substance. Search
-the task list by substance key, either language's name or the number of
-a batch its steps recorded.
+Add a missing substance in the registry first. To open a new task with
+the substance selected, use `/tasks/new/?substance=<id>` with the numeric
+ID shown on the substance's page. Search the task list by task number,
+the substance's name in either language, the number of a batch its
+steps recorded, or the task's note.
 
 In **Sequence**, choose a synthesis sequence by ID and title,
 or leave it empty to plan steps yourself. The sequence must make the
@@ -220,9 +222,10 @@ sequence: enter a whole number from 1, or leave it empty for step 1.
 Earlier steps are skipped and their product taken from stock. The task
 gets one step per sequence step from that point on, in the same order.
 Without a sequence, the field is ignored and stored as 1.
-The new-task form also accepts a sequence ID and start step in its query;
-`/tasks/new/?substance=acetylsalicylic-acid&sequence=SEQ-0001&start_step=2`
-fills in all three fields.
+The new-task form also accepts a sequence ID and start step in its query.
+`/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2`
+fills in all three fields. Use the ID of the sequence's target substance
+for `<id>`.
 
 Each step from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
@@ -348,8 +351,9 @@ one to open the withdrawal dialog with the step filled in.
 The app marks a withdrawn sequence, procedure or scope entry
 **zurückgezogen** (**withdrawn**). For a withdrawn scope entry, the step
 shows the linked procedure ID and the entry's signature in place of its
-number. In the demo data a signature has the substrate keys, ` >> ` and
-the product keys, with each side sorted and joined by ` + `.
+number. In the demo data, a signature uses hyphenated substance names,
+with starting materials before ` >> ` and products after it. Each side
+is sorted and joined by ` + `.
 The task page's history combines task and step changes, including
 start-step changes, newest first. Step changes are headed
 **Stufe &lt;n&gt;** (**Step &lt;n&gt;**),
@@ -405,28 +409,26 @@ ORGSYNDB_DEMO is not true; nothing written.
 ```
 
 After creating the accounts, the command writes the registry from
-[`demo/registry.json`](demo/registry.json). It contains
-110 substances and four vocabularies. The history of `new-compound-7`
-(**Neuverbindung 7** / **New compound 7**) starts on the demo's opening
-day, recorded by `klehmann`.
+[`demo/registry.py`](demo/registry.py). It contains 110 substances and
+four vocabularies. The history of **Neuverbindung 7** (**New compound 7**)
+starts on the demo's opening day, recorded by `klehmann`.
 
 The command registers four notebooks on the opening day, created by
 `klehmann`, each with an empty note. The owner of `AE-1` is `klehmann`,
 of `AE-2` is `aschmidt`, of `CE-1` is `jkoch` and of `CE-3` is `mwolf`.
 
 The command writes 30 procedures and six sequences directly to the
-database from [`demo/procedures.json`](demo/procedures.json).
+database from [`demo/procedures.py`](demo/procedures.py).
 It also records each procedure's first revision, a draft, with its
 authors, sections and reagents, its scope entries and notebook
 references, and the sequences' steps. The demo's free text uses
 `ORGSYNDB_LANGUAGE`, except the procedures and sequences, which are
 German only. Substance names are available in both languages.
-Stock quantities and the keys used to identify records are the same
-in either language.
+Both languages use the same stock quantities and record identifiers.
 
 One `SEQ-0002` task is running with its first of two steps done. The
 first step names journal entry `CE-3/2` and records two batches of
-`4-acetylbiphenyl` under that entry. One batch is in a stored vessel.
+**4-Acetylbiphenyl** under that entry. One batch is in a stored vessel.
 A withdrawal takes part of the other batch's flask into the second step.
 
 The planned `SEQ-0001` task for `CH-0010` starts at step 2 and has just
@@ -453,10 +455,10 @@ the yield to a stored vessel. The next day, the demo books the remaining
 150 mg as **Entsorgt** (**Disposed**) before ending the task. The item
 links to its substance and has no forecast.
 
-The batch list shows made batches of `ethyl-cinnamate` beside one bought
-from **ChemPur GmbH**, supplier article `CP-4471`, batch `CP240917`.
-The demo has tasks for `ethyl-cinnamate` and the intermediate
-`4-acetylbiphenyl`. It also records made batches of stored stock without
+The batch list shows made batches of **Ethyl (E)-cinnamate** beside one
+bought from **ChemPur GmbH**, supplier article `CP-4471`, batch `CP240917`.
+The demo has tasks for **Ethyl (E)-cinnamate** and the intermediate
+**4-Acetylbiphenyl**. It also records made batches of stored stock without
 task steps. The vessels include one measured in µmol for `NV-0007` and
 an open vessel of an intermediate with no article. Every filling
 records the movement on its source vessel. The vessel list and ledgers
@@ -630,16 +632,24 @@ under **Bestand** (**Stock**) or open `/registry/`. You can
 read the registry without signing in; creating or editing a record
 requires a signed-in account.
 
-Search by key, English or German name, short name or CAS number, the
+Search by English or German name, short name or CAS number, the
 chemical registry identifier. To narrow the list, choose an **Inventory
-group** (**Bestandsgruppe**) or a **Chemical class** (**Stoffklasse**);
-each choice also takes the terms filed under it. The list shows
-substances in name order, with their short name, inventory group,
-chemical classes, formula and molar mass. The key and article number
-appear in the details and on the substance's page. Open a substance's
-name to see its full record, its structure image when it has a molfile,
-containers, batches and tasks. **Artikelseite** (**Article page**)
-beside the containers opens the substance's article. **Chargen**
+group** (**Bestandsgruppe**) or a **Chemical class** (**Stoffklasse**).
+Each choice also includes the terms filed under it. The list shows
+the short name, inventory group, chemical classes, formula and molar mass.
+By default, it sorts by displayed name regardless of case, then by ID
+when names match.
+
+The database assigns each substance a permanent numeric ID when you
+create it. The details pane shows the ID and article number. Open the
+substance's name to visit `/registry/substances/<id>/`. The **Verbindung**
+(**Compound**) section shows `ID <id>` and the article number.
+Links, query parameters such as `selected=<id>` on the registry list,
+and form values that identify a substance use this ID.
+
+The page shows the substance's full record, its structure image when
+it has a molfile, containers, batches and tasks. **Artikelseite**
+(**Article page**) beside the containers opens the substance's article. **Chargen**
 (**Batches**) lists batches newest first, links to their records and
 shows the amount in their open vessels by unit. **Copy** (**Kopieren**)
 beside the SMILES string copies it. The substance page lists the
@@ -722,16 +732,14 @@ with entries cannot be deleted, nor can an account that owns a notebook.
 #### Add substances and vocabulary terms
 
 To add a substance, choose **Neue Substanz** (**New substance**) on the
-substance list. In the dialog, enter a key, such as `cinnamic-acid`, and
-an English name. Choose an inventory group. In **Chemical classes**
-(**Stoffklassen**), choose one or more classes from the searchable list.
+substance list. In the dialog, enter an English name and choose an
+inventory group. In **Chemical classes** (**Stoffklassen**), choose
+one or more classes from the searchable list.
 Each choice shows the class with its parents, for example
 `Carbonylverbindungen › Carbonsäurederivate › Ester`. Each selected class
 appears as a removable entry.
-A key uses lowercase letters and digits joined by single hyphens. It
-must be unique and cannot change after creation. Choose **Bearbeiten**
-(**Edit**) in the substance's details pane or on its page to edit its
-other fields in a dialog.
+Choose **Bearbeiten** (**Edit**) in the substance's details pane or on
+its page to open the edit dialog.
 
 You can also enter a German name, short name, SMILES structure notation,
 CAS number and note. Without a molfile, you can enter the formula and
@@ -739,7 +747,7 @@ molar mass in g/mol yourself or leave them empty, including for mixtures
 and solutions.
 A molar mass must be above zero. Use a decimal point in English, or a
 decimal comma or point in German. A CAS number must have the correct
-form and check digit and must be unused.
+form and check digit. Several substances can share a valid CAS number.
 A German interface shows the German name when present, otherwise the
 English name.
 
@@ -771,6 +779,19 @@ coordinates and wedges and computes coordinates only when all atoms are
 at the origin. It reads without strict valence checks and draws in black
 on white. In the admin, staff edit the molfile as text.
 
+When the rest of the form is valid, the lab checks whether another
+substance shares a name, CAS number or formula. It skips empty values.
+It compares English and German names across both languages and ignores
+case and surrounding spaces. It uses the formula the form would save,
+including one derived from the molfile. On the edit form, only changed
+values count.
+
+If the form finds a match, it stays open and shows **Mögliche Dublette**
+(**Possible duplicate**). It links to each match by name and ID and
+lists the matching fields. Review the matches.
+To keep a separate record, check **Trotzdem speichern** (**Save anyway**)
+and save again.
+
 The **Master data** (**Stammdaten**) group of the menu opens eight
 **vocabularies**, or lists of terms you can reuse. They are **Chemical
 classes**, **Inventory groups**, **Projects**, **Reaction types**,
@@ -798,11 +819,12 @@ place at any level.
 
 To add a missing inventory group or class before creating a substance,
 open its vocabulary and choose **Neuer Begriff** (**New term**). In the
-dialog, enter a unique key using the same rule as substance keys and an
-English label. You can add a German label and, in a tree, a parent. The
-parent cannot be the term itself or one filed under it. Choose a term's
-key to open its editing dialog and change its labels or parent. Its key
-stays fixed. Changes to substances and terms keep a history.
+dialog, enter a unique key and an English label. A key uses lowercase
+letters and digits joined by single hyphens. You can add a German label
+and, in a tree, a parent. The parent cannot be the term itself or one
+filed under it. Choose a term's key to open its editing dialog and change
+its labels or parent. Its key stays fixed. Changes to substances and
+terms keep a history.
 Staff can delete them in `/admin/` only while no record uses them
 and no term is filed under them; the registry pages offer no deletion.
 
@@ -828,7 +850,7 @@ its details, or choose its ID to open the full page.
 In **Vorschriften suchen** (**Search procedures**), enter an ID, title or
 substance. The search covers starting materials and products in current
 scope entries, as well as reagents in the displayed revision. For a
-substance, enter its key, name, German name, short name or CAS number.
+substance, enter its English or German name, short name or CAS number.
 The table shows the products, revision number and **Stand** (**As of**),
 the date the displayed revision was checked or, for a draft, last edited.
 
@@ -855,7 +877,7 @@ that version and see who checked it and when.
 
 In **Synthesewege suchen** (**Search sequences**), enter the sequence
 ID, title, target substance or a procedure ID from one of its steps.
-Search for the target by key, name, German name, short name or CAS
+Search for the target by English or German name, short name or CAS
 number. The table shows the target, step count and status. Choose the
 target name to open its substance page.
 
@@ -913,10 +935,11 @@ the server and shows the rendered result in the same dialog. Choose
 - Use `~sub~` and `^sup^` for subscripts and superscripts. `H~2~O`
   displays H₂O and `x^2^` displays x².
 - Link to lab records with `[](procedure:42)` or `[](substance:17)`.
-  Use the numeric database ID of the record. Empty brackets display
-  the procedure's `OSDB-` ID or the substance's name. Put your own link
-  text inside the brackets if needed. If the record is missing, the
-  preview flags the link and the form refuses to save.
+  Use the numeric database ID of the record. On a substance's page,
+  find the number beside **ID** under **Verbindung** (**Compound**).
+  Empty brackets display the procedure's `OSDB-` ID or the substance's
+  name. Put your own link text inside the brackets if needed. If the
+  record is missing, the preview flags the link and the form refuses to save.
 - The application displays raw HTML as text and shows only the
   alternative text of an image.
 
@@ -1149,7 +1172,7 @@ of unknown batch.
 To register an end product, choose **Neuer Artikel** (**New article**)
 at the top right of **Artikel**. The form at
 `/inventory/end-products/new-article/` lets you search **Substance** by
-name or key and choose a substance that has no article yet. If the
+name or ID and choose a substance that has no article yet. If the
 substance is missing from the [registry](#substance-registry), choose
 **Neue Substanz** (**New substance**) beside the field. Saving the
 substance closes the subdialog and selects it in the article form.
@@ -1254,9 +1277,10 @@ view. The article number opens the item page, and the name opens the
 article's page, for unnumbered items too. Use the row's check box to
 select it for a delivery note.
 
-An article's page, `/inventory/articles/<key>/` with the key of its
-substance, gathers all of the article's container sizes. **Gebinde**
-(**Containers**) lists the sizes in use first, then those set aside with
+The article page gathers all of the article's container sizes.
+Its address is `/inventory/articles/<id>/`, where `<id>` is the
+substance's numeric ID. **Gebinde** (**Containers**) lists the sizes in
+use first, then those set aside with
 their status, each with its stock and level, its consumption and its
 runway on hand, and links to the size's item page. **Prognose**
 (**Forecast**) shows the article's planning figures, **Bulk** the open
@@ -1278,10 +1302,10 @@ action opens a dialog.
   saved, the number is fixed, including in the admin. It appears on
   every size of the article and on delivery notes.
 - **Neues Gebinde** (**New item**) opens
-  `/inventory/end-products/new/?article=<key>` with the article
-  selected. In the details pane for an unnumbered article, find it under
-  **Aktionen** (**Actions**).
-- **Bearbeiten** (**Edit**) opens `/inventory/articles/<key>/edit/`.
+  `/inventory/end-products/new/?article=<id>` with the article
+  selected. Use the substance's ID for `<id>`. In the details pane for an
+  unnumbered article, find it under **Aktionen** (**Actions**).
+- **Bearbeiten** (**Edit**) opens `/inventory/articles/<id>/edit/`.
   In the details pane, find it under **Actions**. Choose or clear the
   **Category** to update it for every size of the article. To change the
   article's name, edit the linked substance.
@@ -1294,10 +1318,11 @@ article's page, **Kategorie** (**Category**), **Eingeführt**
 and the first delivery. **Erste Lieferung** is the earliest delivery
 that counts as consumption, by the day it was handed out, or the line of
 a historical note; reversed deliveries and own use do not count. Either
-shows `–` where there is no day. Search by article number, substance key
-or name, filter by **Kategorie**, or choose **Ohne Artikelnr.** to see
-only unnumbered articles. Click a column heading to sort; the default is
-by article number, unnumbered articles last, then by name. The views,
+shows `–` where there is no day. Search by article number, category label
+or substance name in either language. Filter by **Kategorie** or choose
+**Ohne Artikelnr.** to see only unnumbered articles. Click a column heading
+to sort. The default order is by article number, unnumbered articles
+last, then by name. The views,
 layout buttons and row selection work as in the other lists. For
 signed-in users, **New article** is the list's primary action. The
 details show **Artikeldaten**, **Gebinde**, **Prognose**,
@@ -1367,8 +1392,8 @@ The button shows the chosen level, or **Alle** (**All**), and its count.
 To narrow the list, use the second row of the menu band. The **Gebinde
 suchen** (**Search items**) field shows **Name oder Artikelnummer**
 (**Name or article number**) when empty. It finds text anywhere in the
-article number, category, note or the substance's key, English or German
-name and short name, regardless of case. Press Enter to search. The
+article number, category, note or the substance's English name, German
+name or short name, regardless of case. Press Enter to search. The
 filters beside it are **Kategorie** (**Category**), **Bestandsstatus**
 (**Stock status**), **Gebinde** (**Container**) and **Lagerort**
 (**Storage place**). **Kategorie** offers **Alle Kategorien** (**All
@@ -1792,10 +1817,10 @@ For a purchase or material made without a recorded step, choose
 For a purchase, you can also choose **Wareneingang** (**Goods receipt**)
 on **Handelschemikalien**. The goods receipt always records a bought batch
 and shows the supplier fields.
-In **Substance**, search by name, article number or key and choose a
+In **Substance**, search by name, article number or ID and choose a
 match. A substance can have made and bought batches. The form at
-`/inventory/batches/new/` accepts `?substance=<key>` to select the
-substance, as the **New batch** link on a numbered item's page does.
+`/inventory/batches/new/?substance=<id>` opens with that substance
+selected, as the **New batch** link on a numbered item's page does.
 
 Only **Neue Charge** offers **Herkunft** (**Source**), a two-part switch
 between **hergestellt** (**made**) and **gekauft** (**bought**). It shows
@@ -1821,9 +1846,9 @@ vessel, enter an amount and choose its unit beside it. If you know where
 the vessel is stored, choose its storage place in **Ort**. The batch's
 substance, source and making step are fixed once saved.
 
-Search **Chargen** (**Batches**) by the substance's key or name, the
-batch number, the supplier's batch number or the supplier. The list
-shows source, journal entry, date, yield and stock by unit, newest
+Search **Chargen** (**Batches**) by the substance's name in either
+language, the batch number, the supplier's batch number or the supplier.
+The list shows source, journal entry, date, yield and stock by unit, newest
 dated batches first. Open a batch to see its task step and journal
 entry or its supplier details, its vessels, fillings and change
 history. **Bearbeiten** (**Edit**) updates the batch details. For a made
@@ -2090,11 +2115,11 @@ Use the actions offered for each article:
   [Procedures and synthesis sequences](#procedures-and-synthesis-sequences)),
   it offers **Synthese planen über &lt;ID&gt;**
   (**Plan synthesis via &lt;ID&gt;**), in sequence-ID order.
-  The link opens the task dialog with the substance key, sequence ID and
+  The link opens the task dialog with the substance ID, sequence ID and
   proposed start step filled in.
   When no usable sequence makes the substance, **Synthese planen**
-  (**Plan synthesis**) opens the dialog with only the substance key filled
-  in.
+  (**Plan synthesis**) opens the dialog with only the substance selected
+  by its ID.
 
 To skip work whose product is already in stock, planning proposes the
 latest sequence step whose preceding step's intermediate has an open

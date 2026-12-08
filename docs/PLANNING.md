@@ -245,7 +245,7 @@ sequence that makes the article's substance and is not
 withdrawn, the action reads **Plan synthesis via &lt;ID&gt; (Synthese planen
 über &lt;ID&gt;)**. The actions appear in sequence-ID order. If no sequence
 makes the substance, the action remains **Plan synthesis (Synthese
-planen)** and fills in only the substance key.
+planen)** and fills in only the substance.
 
 To skip work whose product is already in stock, planning proposes the
 latest step whose preceding step's *intermediate* has an open vessel.
