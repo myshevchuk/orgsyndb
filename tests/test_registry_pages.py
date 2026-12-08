@@ -7,7 +7,7 @@ from django.test import override_settings
 
 from vocabulary.models import Project, ReactionType
 
-from . import (make_group, make_batch, make_item,
+from . import (demo_substance, make_batch, make_group, make_item,
                make_substance, make_task, make_vessel, table)
 from .collection_support import make_procedure
 from .demo_support import SeededCase
@@ -24,8 +24,8 @@ COLUMNS_EN = ["Name", "Short name", "Inventory group", "Chemical classes",
               "Formula", "Molar mass"]
 
 
-def key_of(row: Any) -> str:
-    """The key of the substance a list row's name links to."""
+def id_of(row: Any) -> str:
+    """The ID of the substance a list row's name links to."""
     return row["Name"].find("a").get("href").rstrip("/").split("/")[-1]
 
 
@@ -78,7 +78,8 @@ class ListTests(RegistryCase):
 
     def test_the_cells_of_a_substance(self) -> None:
         header, rows = table(self.get(REGISTRY))
-        row = next(r for r in rows if key_of(r) == "cinnamic-acid")
+        cinnamic = self.records["cinnamic"]
+        row = next(r for r in rows if id_of(r) == str(cinnamic.pk))
         self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
         self.assertEqual(row["Kurzname"].text(), "ZS")
         self.assertIn("Endprodukte", row["Bestandsgruppe"].text())
@@ -91,20 +92,28 @@ class ListTests(RegistryCase):
     def test_the_name_links_to_the_substance(self) -> None:
         header, rows = table(self.get(REGISTRY))
         for row in rows:
-            key = row["Name"].parent.get("data-item")
-            with self.subTest(key=key):
+            item_id = row["Name"].parent.get("data-item")
+            with self.subTest(id=item_id):
                 self.assertEqual(
                     [a.get("href") for a in row["Name"].find_all("a")],
-                    [substance_url(key)])
+                    [substance_url(item_id)])
 
     def test_the_order_ignores_case(self) -> None:
-        make_substance("zinc-acetate", "Zinc acetate")
-        make_substance("acetone", "acetone")
-        make_substance("benzaldehyde", "Benzaldehyde")
+        make_substance("Zinc acetate")
+        make_substance("acetone")
+        make_substance("Benzaldehyde")
         self.assertEqual(
             [name for name in names(self.get(REGISTRY))
              if name in ("acetone", "Benzaldehyde", "Zinc acetate")],
             ["acetone", "Benzaldehyde", "Zinc acetate"])
+
+    def test_same_shown_name_is_ordered_by_id(self) -> None:
+        first = make_substance("Alpha two", name_de="Zeta same")
+        second = make_substance("Alpha one", name_de="Zeta same")
+        _header, rows = table(self.get(REGISTRY))
+        ids = [id_of(row) for row in rows
+               if id_of(row) in (str(first.pk), str(second.pk))]
+        self.assertEqual(ids, [str(first.pk), str(second.pk)])
 
     def test_the_content_leaves_the_vocabularies_to_the_menu(self) -> None:
         """Requirement: Registry pages (no links to the vocabularies
@@ -143,7 +152,7 @@ class SearchTests(RegistryCase):
 
     def found(self, query: str) -> list[str]:
         header, rows = table(self.get(f"{REGISTRY}?q={query}"))
-        return sorted(key_of(row) for row in rows)
+        return sorted(id_of(row) for row in rows)
 
     def test_the_search_field_is_labelled(self) -> None:
         search = self.get(REGISTRY).find("main").find("input", name="q")
@@ -165,34 +174,43 @@ class SearchTests(RegistryCase):
     def test_the_search_field_names_what_it_searches(self) -> None:
         search = self.get(REGISTRY).find("form", id="filters").find(
             "input", name="q")
-        self.assertEqual(search.get("placeholder"),
-                         "Name, Kurzname, Schlüssel oder CAS")
+        placeholder = search.get("placeholder")
+        self.assertIn("Name", placeholder)
+        self.assertIn("CAS", placeholder)
+        self.assertNotIn("Schlüssel", placeholder)
 
     def test_the_search_placeholder_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         search = self.get(REGISTRY).find("form", id="filters").find(
             "input", name="q")
-        self.assertEqual(search.get("placeholder"),
-                         "Name, short name, key or CAS")
+        placeholder = search.get("placeholder")
+        self.assertIn("Name", placeholder)
+        self.assertIn("CAS", placeholder)
+        self.assertNotIn("key", placeholder.lower())
 
-    def test_the_key(self) -> None:
-        self.assertEqual(self.found("new-comp"), ["new-compound-7"])
+    def test_a_removed_key_is_not_searched(self) -> None:
+        self.assertEqual(self.found("new-comp"), [])
+        self.assertEqual(self.found("cinnamic-acid"), [])
 
     def test_the_name(self) -> None:
-        self.assertEqual(self.found("acetoph"), ["acetophenone"])
+        self.assertEqual(
+            self.found("acetoph"), [str(self.records["acetophenone"].pk)])
 
     def test_the_german_name(self) -> None:
-        self.assertEqual(self.found("zimts"), ["cinnamic-acid"])
+        self.assertEqual(
+            self.found("zimts"), [str(self.records["cinnamic"].pk)])
 
     def test_the_short_name(self) -> None:
-        self.assertEqual(self.found("ZS"), ["cinnamic-acid"])
+        self.assertEqual(self.found("ZS"), [str(self.records["cinnamic"].pk)])
 
     def test_the_cas_number(self) -> None:
-        self.assertEqual(self.found("140-10"), ["cinnamic-acid"])
+        self.assertEqual(
+            self.found("140-10"), [str(self.records["cinnamic"].pk)])
 
     def test_case_does_not_matter(self) -> None:
-        self.assertEqual(self.found("ACETOPH"), ["acetophenone"])
-        self.assertEqual(self.found("zs"), ["cinnamic-acid"])
+        self.assertEqual(
+            self.found("ACETOPH"), [str(self.records["acetophenone"].pk)])
+        self.assertEqual(self.found("zs"), [str(self.records["cinnamic"].pk)])
 
     def test_other_fields_are_not_searched(self) -> None:
         self.assertEqual(self.found("C9H8O2"), [])
@@ -214,26 +232,30 @@ class SearchTests(RegistryCase):
 class SubstancePageTests(RegistryCase):
 
     def test_the_page_needs_no_sign_in(self) -> None:
-        response = self.client.get(substance_url("cinnamic-acid"))
+        response = self.client.get(substance_url(self.records["cinnamic"]))
         self.assertEqual(response.status_code, 200)
 
     def test_the_name_is_the_heading(self) -> None:
         self.assertEqual(
-            self.get(substance_url("cinnamic-acid")).find("h1").text(),
+            self.get(substance_url(self.records["cinnamic"]))
+            .find("h1").text(),
             "(E)-Zimtsäure")
         self.assertEqual(
-            self.get(substance_url("acetophenone")).find("h1").text(),
+            self.get(substance_url(self.records["acetophenone"]))
+            .find("h1").text(),
             "Acetophenone")
 
     def test_the_heading_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(
-            self.get(substance_url("cinnamic-acid")).find("h1").text(),
+            self.get(substance_url(self.records["cinnamic"]))
+            .find("h1").text(),
             "(E)-Cinnamic acid")
 
     def test_every_field_is_shown(self) -> None:
-        text = self.get(substance_url("cinnamic-acid")).text()
-        for shown in ("cinnamic-acid", "(E)-Cinnamic acid",
+        cinnamic = self.records["cinnamic"]
+        text = self.get(substance_url(cinnamic)).text()
+        for shown in (str(cinnamic.pk), "(E)-Cinnamic acid",
                       "(E)-Zimtsäure", "ZS", "Endprodukte", "Carbonsäuren",
                       "C9H8O2", "OC(=O)/C=C/c1ccccc1", "140-10-3", "Notiz",
                       "CH-0012"):
@@ -242,23 +264,23 @@ class SubstancePageTests(RegistryCase):
         self.assertRegex(text, r"148[,.]16")
 
     def test_a_missing_value_shows_a_dash(self) -> None:
-        text = self.get(substance_url("new-compound-7")).text()
+        text = self.get(substance_url(self.records["bare"])).text()
         # German name, short name, classes, formula, molar mass, SMILES,
         # CAS number, note and article number.
         self.assertGreaterEqual(text.count("–"), 9)
 
     def test_a_full_substance_shows_few_dashes(self) -> None:
-        bare = self.get(substance_url("new-compound-7")).text()
-        full = self.get(substance_url("cinnamic-acid")).text()
+        bare = self.get(substance_url(self.records["bare"])).text()
+        full = self.get(substance_url(self.records["cinnamic"])).text()
         self.assertLess(full.count("–"), bare.count("–"))
 
-    def site_links(self, key: str) -> list[str]:
-        """The targets of the links in the content of the page of
-        ``key`` that read ``In der Sammlung`` or ``In the collection``,
+    def site_links(self, substance: Any) -> list[str]:
+        """The targets of the links in the content of ``substance``'s
+        page that read ``In der Sammlung`` or ``In the collection``,
         or that lead under ``/compounds/``. The site's menu around the
         content is not the registry's and is left out."""
         return [a.get("href")
-                for a in self.get(substance_url(key)).find("main")
+                for a in self.get(substance_url(substance)).find("main")
                 .find_all("a")
                 if a.text() in ("In der Sammlung", "In the collection")
                 or a.get("href", "").startswith("/compounds/")]
@@ -268,61 +290,64 @@ class SubstancePageTests(RegistryCase):
         path under `/compounds/`), in both languages."""
         for language in ("de", "en"):
             with override_settings(ORGSYNDB_LANGUAGE=language):
-                for key in ("cinnamic-acid", "acetophenone",
-                            "new-compound-7"):
-                    with self.subTest(language=language, key=key):
-                        self.assertEqual(self.site_links(key), [])
+                for name in ("cinnamic", "acetophenone", "bare"):
+                    with self.subTest(language=language, name=name):
+                        self.assertEqual(
+                            self.site_links(self.records[name]), [])
 
     def test_the_edit_link_needs_a_sign_in(self) -> None:
-        anonymous = self.get(substance_url("cinnamic-acid"))
+        cinnamic = self.records["cinnamic"]
+        anonymous = self.get(substance_url(cinnamic))
         self.assertFalse([a for a in anonymous.find_all("a")
                           if a.text() == "Bearbeiten"])
-        signed_in = self.get(substance_url("cinnamic-acid"),
-                             signed_in=True)
+        signed_in = self.get(substance_url(cinnamic), signed_in=True)
         links = [a for a in signed_in.find_all("a")
                  if a.text() == "Bearbeiten"]
         self.assertEqual([a.get("href") for a in links],
-                         [substance_url("cinnamic-acid", "edit")])
+                         [substance_url(cinnamic, "edit")])
 
-    def test_an_unknown_key_answers_404(self) -> None:
-        self.assertEqual(
-            self.client.get(substance_url("no-such-substance")).status_code,
-            404)
+    def test_an_unknown_or_non_numeric_id_answers_404(self) -> None:
+        for bad in (0, 999999, "no-such-substance", "zimt"):
+            with self.subTest(bad=bad):
+                self.assertEqual(
+                    self.client.get(substance_url(bad)).status_code, 404)
 
 
 class SectionTests(RegistryCase):
     """The widgets ``Gebinde``, ``Chargen`` and ``Aufträge``."""
 
-    def sections(self, key: str) -> dict:
-        root = self.get(substance_url(key))
+    def sections(self, substance: Any) -> dict:
+        root = self.get(substance_url(substance))
         return {name: widget(root, name)
                 for name in ("Gebinde", "Chargen", "Aufträge")}
 
     def test_empty_sections_say_none(self) -> None:
-        for name, held in self.sections("acetophenone").items():
+        for name, held in self.sections(
+                self.records["acetophenone"]).items():
             with self.subTest(section=name):
                 self.assertIn("Keine", held.text())
                 self.assertFalse(held.find_all("a"))
 
     def test_the_sections_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        root = self.get(substance_url("acetophenone"))
+        root = self.get(substance_url(self.records["acetophenone"]))
         for name in ("Containers", "Batches", "Tasks"):
             with self.subTest(section=name):
                 self.assertIn("None", widget(root, name).text())
 
     def test_the_containers_of_its_article(self) -> None:
+        cinnamic = self.records["cinnamic"]
         small = make_item(self.kl, "CH-0012", size="10", unit="umol",
-                          substance=self.records["cinnamic"])
+                          substance=cinnamic)
         large = make_item(self.kl, "CH-0012", size="50", unit="umol",
-                          substance=self.records["cinnamic"])
+                          substance=cinnamic)
         make_item(self.kl, "CH-0099")
-        held = self.sections("cinnamic-acid")["Gebinde"]
+        held = self.sections(cinnamic)["Gebinde"]
         self.assertEqual(
             sorted(a.get("href") for a in held.find_all("a")),
             sorted([f"/inventory/items/{item.pk}/"
                     for item in (small, large)]
-                   + ["/inventory/articles/cinnamic-acid/"]))
+                   + [f"/inventory/articles/{cinnamic.pk}/"]))
         self.assertNotIn("Keine", held.text())
 
     def test_the_batches_of_the_substance(self) -> None:
@@ -337,7 +362,7 @@ class SectionTests(RegistryCase):
         undated = make_batch(self.kl, substance=cinnamic, number="B-3")
         make_batch(self.kl, substance=self.records["acetophenone"],
                    number="B-OTHER")
-        held = self.sections("cinnamic-acid")["Chargen"]
+        held = self.sections(cinnamic)["Chargen"]
         self.assertEqual(
             [a.get("href") for a in held.find_all("a")],
             [f"/inventory/batches/{batch.pk}/"
@@ -352,37 +377,36 @@ class SectionTests(RegistryCase):
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="30", location="place-a")
         make_vessel(self.kl, batch, unit="mg", amount="0", location="place-b")
-        held = self.sections("cinnamic-acid")["Chargen"]
+        held = self.sections(cinnamic)["Chargen"]
         (row,) = widget_grid(held)[1]
         text = row["Bestand"].text()
         self.assertTrue(has_amount(text, "2", "g"), text)
         self.assertTrue(has_amount(text, "30", "mg"), text)
 
     def test_a_batch_without_vessels_is_listed(self) -> None:
-        batch = make_batch(self.kl, substance=self.records["cinnamic"],
-                           number="B-1")
-        held = self.sections("cinnamic-acid")["Chargen"]
+        cinnamic = self.records["cinnamic"]
+        batch = make_batch(self.kl, substance=cinnamic, number="B-1")
+        held = self.sections(cinnamic)["Chargen"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
                          [f"/inventory/batches/{batch.pk}/"])
 
     def test_the_batches_of_a_substance_without_an_article(self) -> None:
-        batch = make_batch(self.kl,
-                           substance=self.records["acetophenone"],
-                           number="B-1")
-        held = self.sections("acetophenone")["Chargen"]
+        acetophenone = self.records["acetophenone"]
+        batch = make_batch(self.kl, substance=acetophenone, number="B-1")
+        held = self.sections(acetophenone)["Chargen"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
                          [f"/inventory/batches/{batch.pk}/"])
-        self.assertIn("Keine", self.sections("acetophenone")["Gebinde"]
-                      .text())
+        self.assertIn("Keine", self.sections(acetophenone)["Gebinde"].text())
 
     def test_no_bulk_lots_section_remains(self) -> None:
-        root = self.get(substance_url("cinnamic-acid"))
+        root = self.get(substance_url(self.records["cinnamic"]))
         self.assertNotIn("Bulk-Lose", root.text())
 
     def test_the_tasks(self) -> None:
-        task = make_task(self.kl, self.records["cinnamic"])
+        cinnamic = self.records["cinnamic"]
+        task = make_task(self.kl, cinnamic)
         make_task(self.kl, self.records["acetophenone"])
-        held = self.sections("cinnamic-acid")["Aufträge"]
+        held = self.sections(cinnamic)["Aufträge"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
                          [f"/tasks/{task.number}/"])
 
@@ -544,20 +568,22 @@ class DemoRegistryPageTests(SeededCase):
 
     def test_substance_list_and_search(self) -> None:
         """Scenario: Substance list and search."""
+        cinnamic = demo_substance("(E)-Cinnamic acid")
+        cid = str(cinnamic.pk)
         header, rows = table(self.get(f"{REGISTRY}?q=zimt"))
-        found = {key_of(row): row for row in rows}
-        self.assertIn("cinnamic-acid", found)
-        row = found["cinnamic-acid"]
+        found = {id_of(row): row for row in rows}
+        self.assertIn(cid, found)
+        row = found[cid]
         self.assertEqual(
             [a.get("href") for a in row["Name"].find_all("a")],
-            ["/registry/substances/cinnamic-acid/"])
+            [substance_url(cinnamic)])
         self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
         from registry.models import Substance
-        for key in found:
-            with self.subTest(key=key):
-                substance = Substance.objects.get(key=key)
+        for pk_str in found:
+            with self.subTest(id=pk_str):
+                substance = Substance.objects.get(pk=pk_str)
                 self.assertIn("zimt", " ".join([
-                    substance.key, substance.name, substance.name_de or "",
+                    substance.name, substance.name_de or "",
                     substance.short_name or "", substance.cas or ""
                 ]).lower())
         every = Substance.objects.count()
@@ -565,7 +591,8 @@ class DemoRegistryPageTests(SeededCase):
 
     def test_substance_page(self) -> None:
         """Scenario: Substance page."""
-        root = self.get("/registry/substances/cinnamic-acid/")
+        cinnamic = demo_substance("(E)-Cinnamic acid")
+        root = self.get(substance_url(cinnamic))
         self.assertEqual(root.find("h1").text(), "(E)-Zimtsäure")
         content = root.find("main")
         self.assertEqual([h for h in hrefs(content)
@@ -573,15 +600,20 @@ class DemoRegistryPageTests(SeededCase):
         self.assertIn("/procedures/OSDB-0008/", hrefs(content))
         self.assertFalse([a for a in content.find_all("a") if a.text()
                           in ("In der Sammlung", "In the collection")])
-        self.assertEqual(
-            kv(widget(root, "Verbindung"))["Artikelnr."].text(), "CH-0012")
+        compound = kv(widget(root, "Verbindung"))
+        self.assertEqual(compound["ID"].text(), str(cinnamic.pk))
+        self.assertEqual(compound["Artikelnr."].text(), "CH-0012")
         held = widget(root, "Gebinde")
         links = [a.get("href") for a in held.find_all("a")]
-        self.assertIn("/inventory/articles/cinnamic-acid/", links)
+        article_href = f"/inventory/articles/{cinnamic.pk}/"
+        self.assertIn(article_href, links)
         self.assertTrue(all(
             re.fullmatch(r"/inventory/items/\d+/", href)
             for href in links
-            if href != "/inventory/articles/cinnamic-acid/"))
+            if href != article_href))
+        self.assertEqual(self.client.get(substance_url(0)).status_code, 404)
+        self.assertEqual(
+            self.client.get(substance_url("zimt")).status_code, 404)
 
     def test_item_names_link_to_their_articles(self) -> None:
         header, rows = table(self.get("/inventory/end-products/"))
@@ -590,7 +622,7 @@ class DemoRegistryPageTests(SeededCase):
             with self.subTest(name=row[header[1]].text()):
                 self.assertIsNotNone(link)
                 self.assertRegex(link.get("href"),
-                                 r"/inventory/articles/[^/]+/\Z")
+                                 r"/inventory/articles/\d+/\Z")
 
 
 def figures(root: Any) -> list[Any]:
@@ -604,53 +636,52 @@ class StructureFigureTests(RegistryCase):
     """Requirement: Registry pages (the substance page's figure, when
     the substance has a structure image)."""
 
-    def figure(self, key: str) -> Any:
-        found = figures(self.get(substance_url(key)))
+    def figure(self, substance: Any) -> Any:
+        found = figures(self.get(substance_url(substance)))
         self.assertEqual(len(found), 1)
         return found[0]
 
     def test_the_figure_in_german(self) -> None:
-        make_substance("cinnamic-acid", molfile=ETHANOL)
-        image = self.figure("cinnamic-acid").find_all("img")
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
+        image = self.figure(cinnamic).find_all("img")
         self.assertEqual(len(image), 1)
         self.assertEqual(
             image[0].get("src"),
-            "/registry/substances/cinnamic-acid/structure.svg")
+            f"/registry/substances/{cinnamic.pk}/structure.svg")
         self.assertEqual(image[0].get("alt"),
                          "Strukturformel von (E)-Zimtsäure")
 
     def test_the_figure_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        make_substance("cinnamic-acid", molfile=ETHANOL)
-        image = self.figure("cinnamic-acid").find("img")
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
+        image = self.figure(cinnamic).find("img")
         self.assertEqual(
             image.get("src"),
-            "/registry/substances/cinnamic-acid/structure.svg")
+            f"/registry/substances/{cinnamic.pk}/structure.svg")
         self.assertEqual(image.get("alt"),
                          "Structure of (E)-Cinnamic acid")
 
     def test_the_alt_names_the_name_the_page_shows(self) -> None:
-        make_substance("acetophenone", molfile=ETHANOL)
-        self.assertEqual(self.figure("acetophenone").find("img").get("alt"),
-                         "Strukturformel von Acetophenone")
+        acetophenone = make_substance("Acetophenone", molfile=ETHANOL)
+        self.assertEqual(
+            self.figure(acetophenone).find("img").get("alt"),
+            "Strukturformel von Acetophenone")
 
     def test_no_figure_without_a_molfile(self) -> None:
-        for key in ("cinnamic-acid", "new-compound-7"):
-            with self.subTest(key=key):
+        for name in ("cinnamic", "bare"):
+            with self.subTest(name=name):
                 self.assertEqual(
-                    figures(self.get(substance_url(key))), [])
+                    figures(self.get(substance_url(self.records[name]))), [])
 
     def test_no_figure_after_the_molfile_is_removed(self) -> None:
-        make_substance("cinnamic-acid", molfile=ETHANOL)
-        self.assertEqual(len(figures(self.get(
-            substance_url("cinnamic-acid")))), 1)
-        make_substance("cinnamic-acid", molfile="")
-        self.assertEqual(
-            figures(self.get(substance_url("cinnamic-acid"))), [])
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
+        self.assertEqual(len(figures(self.get(substance_url(cinnamic)))), 1)
+        make_substance("(E)-Cinnamic acid", molfile="")
+        self.assertEqual(figures(self.get(substance_url(cinnamic))), [])
 
     def test_the_image_the_figure_names_is_served(self) -> None:
-        make_substance("cinnamic-acid", molfile=ETHANOL)
-        src = self.figure("cinnamic-acid").find("img").get("src")
+        cinnamic = make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
+        src = self.figure(cinnamic).find("img").get("src")
         self.assertEqual(self.client.get(src).status_code, 200)
 
 
@@ -658,16 +689,17 @@ class DemoStructureFigureTests(SeededCase):
     """Scenario: Structure on the page."""
 
     def test_the_demos_figure(self) -> None:
-        found = figures(self.get(substance_url("isopentyl-acetate")))
+        iso = demo_substance("Isopentyl acetate")
+        found = figures(self.get(substance_url(iso)))
         self.assertEqual(len(found), 1)
         images = found[0].find_all("img")
         self.assertEqual(len(images), 1)
         self.assertEqual(
             images[0].get("src"),
-            "/registry/substances/isopentyl-acetate/structure.svg")
+            f"/registry/substances/{iso.pk}/structure.svg")
         self.assertEqual(images[0].get("alt"),
                          "Strukturformel von Isopentylacetat")
 
     def test_a_substance_without_a_molfile_has_no_figure(self) -> None:
-        self.assertEqual(
-            figures(self.get(substance_url("new-compound-7"))), [])
+        new = demo_substance("New compound 7")
+        self.assertEqual(figures(self.get(substance_url(new))), [])

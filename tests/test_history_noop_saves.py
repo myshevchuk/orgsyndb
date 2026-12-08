@@ -53,7 +53,8 @@ class UnchangedEditHistoryTests(FormCase):
 
     def assert_unchanged_save(self, record: Any, url: str, target: str,
                               data: dict) -> None:
-        detail = {record._meta.model_name: record.pk}
+        name = record._meta.model_name
+        detail = {name: str(record.pk) if name == "substance" else record.pk}
         for mode, headers in (("page", {}), ("dialog", HTMX),
                               ("sub-dialog", SUBDIALOG)):
             with self.subTest(url=url, mode=mode):
@@ -135,8 +136,8 @@ class UnchangedEditHistoryTests(FormCase):
             "cas": substance.cas, "note": substance.note,
         }
         self.assert_unchanged_save(
-            substance, substance_url(substance.key, "edit"),
-            substance_url(substance.key), data)
+            substance, substance_url(substance, "edit"),
+            substance_url(substance), data)
 
     def test_term_edit_keeps_its_history(self) -> None:
         build_registry()
@@ -163,10 +164,9 @@ class UnchangedEditHistoryTests(FormCase):
     def test_article_edit_keeps_its_history_alongside_item_edit(self) -> None:
         item = self.item(note="Kept")
         article = item.article
-        params = {"key": article.substance.key}
+        url = f"/inventory/articles/{article.substance_id}/"
         self.assert_unchanged_save(
-            article, reverse("article_edit", kwargs=params),
-            reverse("article", kwargs=params), {"category": ""})
+            article, f"{url}edit/", url, {"category": ""})
         self.assert_unchanged_save(
             item, item_url(item, "edit"), item_url(item),
             {"status": item.status, "stocked_on": item.stocked_on.isoformat(),

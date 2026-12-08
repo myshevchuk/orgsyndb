@@ -16,8 +16,8 @@ from urllib.parse import quote, urlsplit
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
-from . import (Element, make_batch, make_category, make_task, make_vessel,
-               page, past, substance_for)
+from . import (Element, demo_substance, make_batch, make_category,
+               make_substance, make_task, make_vessel, page, past)
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase
 from .main_lists_support import (ACTIONS, HEADINGS, HTMX, LOT_TABLE,
@@ -597,8 +597,8 @@ PAGES_OF = {
     "batch": r"^/inventory/batches/{key}/$",
     "vessel": r"^/inventory/vessels/{key}/$",
     # The planning list is keyed by article number: its pane links to the
-    # article's page, which the substance's key addresses.
-    "planning": r"^/inventory/articles/[a-z0-9-]+/$",
+    # article's page, which the substance's ID addresses.
+    "planning": r"^/inventory/articles/\d+/$",
     "task": r"^/tasks/{key}/$",
     "substance": r"^/registry/substances/{key}/$",
     "procedure": r"^/procedures/{key}/$",
@@ -1226,6 +1226,8 @@ class TableClassesTests(MainListCase):
                    key=lambda found: found.steps.count())
         self.assertGreater(task.steps.count(), 1)
         item = Item.objects.order_by("pk").first()
+        aspirin_id = demo_substance("Acetylsalicylic acid").pk
+        cinnamic_id = demo_substance("(E)-Cinnamic acid").pk
         paths = [
             "/",
             f"/inventory/items/{item.pk}/",
@@ -1233,8 +1235,8 @@ class TableClassesTests(MainListCase):
             f"/inventory/vessels/{batch.vessels.first().pk}/",
             f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
             f"/tasks/{task.number}/",
-            "/registry/substances/acetylsalicylic-acid/",
-            "/registry/substances/cinnamic-acid/",
+            f"/registry/substances/{aspirin_id}/",
+            f"/registry/substances/{cinnamic_id}/",
             f"/inventory/items/{item.pk}/consumption/",
             "/inventory/deliveries/historical/",
             "/journal/",
@@ -1247,7 +1249,8 @@ class TableClassesTests(MainListCase):
                 self.assert_classes(self.fetch(path), path)
 
     def test_key_value_tables_are_auxiliary_tables(self) -> None:
-        root = self.fetch("/registry/substances/cinnamic-acid/")
+        cinnamic_id = demo_substance("(E)-Cinnamic acid").pk
+        root = self.fetch(f"/registry/substances/{cinnamic_id}/")
         found = root.find_all("table", cls="kv-table")
         self.assertTrue(found)
         for grid in found:
@@ -1349,7 +1352,7 @@ class SortingScenarioTests(InventoryCase):
     def chemicals(self, opened: str, sealed: str) -> dict[str, str]:
         """Two commercial chemicals named OPENED and SEALED, the first
         with a bottle opened on 2026-05-01 and the second with a sealed
-        one; the key of the first and of the second by their names."""
+        one; the ID of the first and of the second by their names."""
         from inventory.models import Vessel
         first = make_vessel(self.kl, unit="mg", amount="5", article=opened,
                             source="bought", supplier="sigma")
@@ -1358,8 +1361,8 @@ class SortingScenarioTests(InventoryCase):
                              supplier="sigma")
         Vessel.objects.filter(pk=first.pk).update(
             opened_on=date(2026, 5, 1))
-        return {"opened": first.batch.substance.key,
-                "sealed": second.batch.substance.key}
+        return {"opened": str(first.batch.substance_id),
+                "sealed": str(second.batch.substance_id)}
 
     def test_amounts_across_units_and_text_after_values(self) -> None:
         """Scenario: Amounts across units and text after values."""
@@ -1370,7 +1373,7 @@ class SortingScenarioTests(InventoryCase):
                  for cell in row.find_all("td")
                  if cell.text() in ("500 mg", "1 g", "20 µmol")]
         self.assertEqual(shown, ["500 mg", "1 g", "20 µmol"])
-        found = self.chemicals("benzaldehyde", "acetophenone")
+        found = self.chemicals("Benzaldehyde", "Acetophenone")
         self.assertEqual(self.keys(self.CHEMICALS),
                          [found["sealed"], found["opened"]])
         self.assertEqual(self.keys(self.CHEMICALS + "?sort=opened"),
@@ -1378,7 +1381,7 @@ class SortingScenarioTests(InventoryCase):
 
     def test_descending_puts_text_first(self) -> None:
         """Scenario: Descending puts text first."""
-        found = self.chemicals("acetophenone", "benzaldehyde")
+        found = self.chemicals("Acetophenone", "Benzaldehyde")
         self.assertEqual(self.keys(self.CHEMICALS),
                          [found["opened"], found["sealed"]])
         self.assertEqual(self.keys(self.CHEMICALS + "?sort=opened&dir=desc"),
@@ -1403,16 +1406,16 @@ class SortingScenarioTests(InventoryCase):
                          ["10", "2"])
 
     def test_sorting_the_substance_list_by_its_columns(self) -> None:
-        """Substance names sort regardless of case, then by key."""
-        substance_for("zz-1", "zebra")
-        substance_for("aa-1", "Alpha")
-        substance_for("mm-1", "middle")
+        """Substance names sort regardless of case, then by ID."""
+        zz = make_substance("zebra")
+        aa = make_substance("Alpha")
+        mm = make_substance("middle")
         response = self.client.get("/registry/?sort=name&dir=desc")
         keys = row_keys(page(response))
-        self.assertEqual(keys[:3], ["zz-1", "mm-1", "aa-1"])
+        self.assertEqual(keys[:3], [str(zz.pk), str(mm.pk), str(aa.pk)])
         self.assertEqual(
             row_keys(page(self.client.get("/registry/")))[:3],
-            ["aa-1", "mm-1", "zz-1"])
+            [str(aa.pk), str(mm.pk), str(zz.pk)])
 
 
 class ColumnOrderTests(InventoryCase):

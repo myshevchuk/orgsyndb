@@ -151,7 +151,7 @@ class ArticleSynthesisTests(PlanningCase):
 
     def test_tasks_match_by_substance(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        self.synthesis("cinnamic-acid", 30, date(2026, 8, 1))
+        self.synthesis(substance_for("CH-0012").name, 30, date(2026, 8, 1))
         self.synthesis("CH-0012", 31, date(2026, 8, 2))
         self.synthesis(substance_for("CH-0012"), 32, date(2026, 8, 3))
         self.assertEqual(self.times("CH-0012"), (32, 3))

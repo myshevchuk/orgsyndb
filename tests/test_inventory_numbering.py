@@ -133,7 +133,7 @@ class NumberSuggestionTests(InventoryCase):
         from inventory.numbering import next_article_number
         from orgsyndb_web.lab_settings import set_setting
 
-        make_article(make_substance("cinnamic-acid"), "CH-0030")
+        make_article(make_substance("(E)-Cinnamic acid"), "CH-0030")
         make_article(make_substance("unnumbered"))
         self.assertEqual(next_article_number(), "CH-0031")
         set_setting("article_number_format", "ART-{n:03d}")

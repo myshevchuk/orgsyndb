@@ -139,7 +139,7 @@ class TermProtectionTests(TestCase):
 
     def test_a_group_of_a_substance_cannot_be_deleted(self) -> None:
         group = make_group("reagents")
-        make_substance("acetone", group=group)
+        make_substance("Acetone", group=group)
         with self.assertRaises(ProtectedError):
             group.delete()
         self.assertTrue(Group.objects.filter(key="reagents").exists())
@@ -147,7 +147,7 @@ class TermProtectionTests(TestCase):
     def test_a_chemical_class_of_a_substance_cannot_be_deleted(
             self) -> None:
         term = make_class("ketones")
-        make_substance("acetone", classes=[term])
+        make_substance("Acetone", classes=[term])
         with self.assertRaises(ProtectedError):
             term.delete()
         self.assertTrue(ChemicalClass.objects.filter(key="ketones").exists())

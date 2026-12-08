@@ -100,9 +100,10 @@ class FormDialogTests(FormCase):
     def test_every_form_answers_for_a_dialog(self) -> None:
         urls = [
             NEW_TASK, task_url(self.task, "edit"), NEW_SUBSTANCE,
-            substance_url(self.cinnamic.key, "edit"),
+            substance_url(self.cinnamic.pk, "edit"),
             NEW_NOTEBOOK, notebook_url(self.notebook.code, "edit"),
-            NEW_ARTICLE, "/inventory/articles/cinnamic-acid/edit/",
+            NEW_ARTICLE,
+            f"/inventory/articles/{self.first.article.substance_id}/edit/",
             NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?step={self.step.pk}",
             batch_url(self.batch_record, "edit"),
             batch_url(self.batch_record, "vessels/new"),
@@ -274,13 +275,13 @@ class FormDialogTests(FormCase):
     def test_created_records_name_their_main_list_selection(self) -> None:
         substance = make_substance("fresh-article")
         cases = (
-            ("article", NEW_ARTICLE, {"substance": substance.key},
-             Article.objects.filter(substance=substance), "key"),
-            ("task", NEW_TASK, task_form_data(substance=self.cinnamic.key),
+            ("article", NEW_ARTICLE, {"substance": str(substance.pk)},
+             Article.objects.filter(substance=substance), "substance_id"),
+            ("task", NEW_TASK, task_form_data(substance=str(self.cinnamic.pk)),
              Task.objects.filter(substance=self.cinnamic), "number"),
             ("substance", NEW_SUBSTANCE,
              substance_data(self.get_page(NEW_SUBSTANCE)),
-             Substance.objects.filter(key="ethyl-acetate"), "key"),
+             Substance.objects.filter(name="Ethyl acetate"), "pk"),
             ("batch", NEW_BATCH, batch_data(),
              Batch.objects.filter(number="KL0412"), "pk"),
             ("item", NEW_ITEM, item_data(size="50"),
@@ -303,7 +304,7 @@ class FormDialogTests(FormCase):
                                  str(getattr(created[0], attr)))
 
     def test_article_edit_does_not_send_a_created_selection(self) -> None:
-        url = "/inventory/articles/cinnamic-acid/edit/"
+        url = f"/inventory/articles/{self.first.article.substance_id}/edit/"
         event = self.saved_event(self.client.post(
             url, {"category": ""}, **HTMX))
         self.assertEqual(event["article"], self.first.article_id)
@@ -319,7 +320,7 @@ class FormDialogTests(FormCase):
         self.assertRedirects(filled, item_url(self.first),
                              fetch_redirect_response=False)
         task = self.client.post(NEW_TASK, task_form_data(
-            substance=self.cinnamic.key, note="Als Seite"))
+            substance=str(self.cinnamic.pk), note="Als Seite"))
         created = Task.objects.filter(note="Als Seite").first()
         self.assertIsNotNone(created)
         self.assertRedirects(task, task_url(created),
@@ -376,13 +377,13 @@ class FormDialogTests(FormCase):
 
     def test_form_links_open_dialogs_where_they_are_offered(self) -> None:
         bare = self.item(None, "Ohne Nummer")
-        intermediate = self.vessel(substance=Substance.objects.get(
-            key="acetophenone"))
-        purchased = make_substance("benzaldehyde",
+        aceto = Substance.objects.get(name="Acetophenone")
+        intermediate = self.vessel(substance=aceto)
+        purchased = make_substance("Benzaldehyde",
                                    group=make_group("reagents"))
         chemical = self.vessel(substance=purchased, source="bought")
         task_edit = task_url(self.task, "edit")
-        substance_edit = substance_url(self.cinnamic.key, "edit")
+        substance_edit = substance_url(self.cinnamic.pk, "edit")
         book = f"{NEW_OPEN}?item={self.first.pk}"
         batch_edit = batch_url(self.batch_record, "edit")
         new_vessel = batch_url(self.batch_record, "vessels/new")
@@ -392,21 +393,21 @@ class FormDialogTests(FormCase):
         note_edit = note_url(self.note, "edit")
         note_reverse = note_url(self.note, "reverse")
         notebook_edit = notebook_url(self.notebook.code, "edit")
-        key = bare.article.substance.key
-        article_page = f"/inventory/articles/{key}/"
+        sid = str(bare.article.substance_id)
+        article_page = f"/inventory/articles/{sid}/"
         article_actions = (article_page + "number/",
-                           f"{NEW_ITEM}?article={key}", article_page + "edit/")
+                           f"{NEW_ITEM}?article={sid}", article_page + "edit/")
         pages = {
             f"{TASKS}?selected={self.task.number}": (NEW_TASK, task_edit),
             task_url(self.task): (task_edit, record, withdraw),
-            f"{REGISTRY}?selected={self.cinnamic.key}":
+            f"{REGISTRY}?selected={self.cinnamic.pk}":
                 (NEW_SUBSTANCE, substance_edit),
-            substance_url(self.cinnamic.key): (substance_edit,),
+            substance_url(self.cinnamic.pk): (substance_edit,),
             JOURNAL: (NEW_NOTEBOOK,),
             notebook_url(self.notebook.code): (notebook_edit,),
             f"{LIST}?selected={self.first.pk}": (NEW_ITEM, book),
             item_url(self.first): (book, item_url(self.first, "fill")),
-            f"{ARTICLES}?selected={key}": (NEW_ARTICLE, *article_actions),
+            f"{ARTICLES}?selected={sid}": (NEW_ARTICLE, *article_actions),
             article_page: article_actions,
             f"{BATCHES}?selected={self.batch_record.pk}":
                 (NEW_BATCH, new_vessel, batch_edit),
@@ -416,11 +417,11 @@ class FormDialogTests(FormCase):
                  f"{item_url(self.first, 'fill')}?vessel={self.source.pk}"),
             f"{VESSELS}?selected={self.source.pk}":
                 (vessel_create, vessel_url(self.source, "edit")),
-            f"{INTERMEDIATES}?selected={intermediate.batch.substance.key}":
-                (NEW_BATCH, f"{NEW_BATCH}?substance=acetophenone"),
-            f"{CHEMICALS}?selected={chemical.batch.substance.key}":
+            f"{INTERMEDIATES}?selected={aceto.pk}":
+                (NEW_BATCH, f"{NEW_BATCH}?substance={aceto.pk}"),
+            f"{CHEMICALS}?selected={purchased.pk}":
                 (NEW_BATCH + "?source=bought",
-                 f"{NEW_BATCH}?substance={chemical.batch.substance.key}"
+                 f"{NEW_BATCH}?substance={purchased.pk}"
                  "&source=bought"),
             f"{DELIVERIES}?selected={self.note.pk}": (NEW_NOTE,),
             note_url(self.note): (note_edit, note_reverse),
@@ -513,7 +514,7 @@ class FormDialogTests(FormCase):
     def test_record_and_plain_list_refresh_regions_include_band_and_body(
             self) -> None:
         paths = [
-            task_url(self.task), substance_url(self.cinnamic.key),
+            task_url(self.task), substance_url(self.cinnamic.pk),
             batch_url(self.batch_record), vessel_url(self.source),
             note_url(self.note), notebook_url(self.notebook.code),
             JOURNAL, *(term_url(vocabulary) for vocabulary in VOCABULARIES),
@@ -580,7 +581,7 @@ class FormDialogTests(FormCase):
             location=shelf).exists())
 
     def test_substance_edit_answers_204(self) -> None:
-        url = substance_url(self.cinnamic.key, "edit")
+        url = substance_url(self.cinnamic.pk, "edit")
         data = substance_data(self.get_page(url), note="Geändert")
         response = self.client.post(url, data, **HTMX)
         self.assertEqual(fresh(self.cinnamic).note, "Geändert")
@@ -641,16 +642,16 @@ class PlanningFormLinkTests(StockCase):
     def test_filling_and_both_synthesis_actions_open_dialogs(self) -> None:
         fill = self.planned_item("NV-1", quantity=1)
         self.vessel("NV-1", "mg", "50")
-        self.planned_item("NV-2", quantity=10)
-        self.asa()
-        self.stock("salicylic-acid")
+        planned = self.planned_item("NV-2", quantity=10)
+        asa = self.asa()
+        self.stock("Salicylic acid")
         cases = (
             ("NV-1", "Abfüllen 1 mg", item_url(fill, "fill")),
-            ("NV-2", "Synthese planen", f"{NEW_TASK}?substance=nv-2"),
+            ("NV-2", "Synthese planen", f"{NEW_TASK}?substance={planned.article.substance_id}"),
             ("CH-0010", "Synthese planen über SEQ-0001 ab Stufe 2, "
              "Salicylsäure vorrätig",
-             f"{NEW_TASK}?substance=acetylsalicylic-acid&sequence=SEQ-0001"
-             "&start_step=2"),
+             f"{NEW_TASK}?substance={asa.article.substance_id}"
+             "&sequence=SEQ-0001&start_step=2"),
         )
         for article, label, url in cases:
             with self.subTest(action=label):

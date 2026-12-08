@@ -5,13 +5,12 @@ module level, so a test that uses these helpers fails on its own
 assertions while the packages are missing.
 """
 
-import json
 from typing import Any
 
 from django.test import TestCase
 
-from . import (DEMO_REGISTRY, make_article, make_class, make_group,
-               make_substance, make_user, parse)
+from . import (make_article, make_class, make_group, make_substance,
+               make_user, parse)
 
 REGISTRY = "/registry/"
 NEW_SUBSTANCE = REGISTRY + "substances/new/"
@@ -23,8 +22,11 @@ VOCABULARIES = {
 }
 
 
-def substance_url(key: str, action: str = "") -> str:
-    return f"{REGISTRY}substances/{key}/" + (f"{action}/" if action else "")
+def substance_url(substance: Any, action: str = "") -> str:
+    """The page of ``substance`` (a ``Substance``, its ID, or a literal
+    path segment such as ``new``), or its ``action``."""
+    ident = getattr(substance, "pk", substance)
+    return f"{REGISTRY}substances/{ident}/" + (f"{action}/" if action else "")
 
 
 def term_url(vocabulary: str, key: str | None = None,
@@ -94,15 +96,15 @@ def build_registry() -> dict[str, Any]:
     make_class("aryl-ketones", "Aryl ketones", make_class("ketones"),
                label_de="Arylketone")
     cinnamic = make_substance(
-        "cinnamic-acid", "(E)-Cinnamic acid", name_de="(E)-Zimtsäure",
-        short_name="ZS", group=make_group("final-products"),
-        classes=["carboxylic-acids"], formula="C9H8O2", mw="148.16",
-        smiles="OC(=O)/C=C/c1ccccc1", cas="140-10-3", note="Notiz")
+        "(E)-Cinnamic acid", name_de="(E)-Zimtsäure", short_name="ZS",
+        group=make_group("final-products"), classes=["carboxylic-acids"],
+        formula="C9H8O2", mw="148.16", smiles="OC(=O)/C=C/c1ccccc1",
+        cas="140-10-3", note="Notiz")
     make_article(cinnamic, "CH-0012")
     acetophenone = make_substance(
-        "acetophenone", "Acetophenone", group=make_group("intermediates"),
+        "Acetophenone", group=make_group("intermediates"),
         classes=["aryl-ketones"])
-    bare = make_substance("new-compound-7", "New compound 7",
+    bare = make_substance("New compound 7",
                           group=make_group("intermediates"))
     return {"cinnamic": cinnamic, "acetophenone": acetophenone,
             "bare": bare}
@@ -128,6 +130,7 @@ class RegistryCase(TestCase):
         return parse(response.content.decode("utf-8"))
 
 
-def demo_registry() -> dict[str, Any]:
-    """The demo registry file as data."""
-    return json.loads(DEMO_REGISTRY.read_text(encoding="utf-8"))
+def demo_registry() -> Any:
+    """The demo registry module ``demo.registry``."""
+    from demo import registry
+    return registry

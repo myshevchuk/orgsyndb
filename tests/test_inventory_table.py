@@ -674,14 +674,13 @@ class FilterTests(TableCase):
                 self.assertEqual(self.articles(f"?q={quote(text)}"),
                                  ["CH-0012"])
 
-    def test_the_search_finds_the_substances_key(self) -> None:
+    def test_the_search_does_not_find_the_old_substance_key(self) -> None:
         self.item("CH-0012")
         self.item("CH-0001")
-        self.assertEqual(self.articles("?q=bromophenyl-ethanol"),
-                         ["CH-0001"])
+        self.assertEqual(self.articles("?q=bromophenyl-ethanol"), [])
 
     def test_the_search_finds_the_short_name(self) -> None:
-        self.item("S-1", substance=make_substance("s-1", short_name="ZS"))
+        self.item("S-1", substance=make_substance("S-1", short_name="ZS"))
         self.item("S-2")
         self.assertEqual(self.articles("?q=zs"), ["S-1"])
 

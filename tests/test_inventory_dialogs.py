@@ -372,7 +372,7 @@ class NewBatchSubdialogTests(FormCase):
 
     def test_the_form_targets_the_subdialog_with_distinct_field_ids(
             self) -> None:
-        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        url = f"{NEW_BATCH}?substance={self.cinnamic.pk}"
         shown = self.client.get(url, **self.headers)
         self.assertEqual(shown.status_code, 200)
         root = page(shown)
@@ -385,7 +385,7 @@ class NewBatchSubdialogTests(FormCase):
         title = root.find("h2", id="lab-subdialog-title")
         self.assertIsNotNone(title)
         self.assertEqual(title.text(), "Neue Charge")
-        self.assertEqual(field_value(root, "substance"), self.cinnamic.key)
+        self.assertEqual(field_value(root, "substance"), str(self.cinnamic.pk))
         fields = [control for control in form.find_all(CONTROLS)
                   if control.get("type") not in ("hidden", "submit")]
         self.assertLessEqual({"date", "number", "note", "substance"},
@@ -399,7 +399,7 @@ class NewBatchSubdialogTests(FormCase):
                 self.assertEqual(field.get("id"), expected)
 
     def test_a_save_names_the_batch_without_leaving_a_message(self) -> None:
-        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        url = f"{NEW_BATCH}?substance={self.cinnamic.pk}"
         done = self.client.post(url, batch_data(number="KL9901"),
                                 **self.headers)
         self.assertEqual(done.status_code, 204)
@@ -410,7 +410,7 @@ class NewBatchSubdialogTests(FormCase):
             expected = {
                 "batch": batch.pk,
                 "label": str(batch),
-                "substance": self.cinnamic.key,
+                "substance": str(self.cinnamic.pk),
                 "substance_label": batch.substance.shown_name,
             }
         for name, value in expected.items():
@@ -421,7 +421,7 @@ class NewBatchSubdialogTests(FormCase):
             "ul", cls="lab-messages"))
 
     def test_an_unusual_number_can_be_confirmed_in_the_subdialog(self) -> None:
-        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        url = f"{NEW_BATCH}?substance={self.cinnamic.pk}"
         data = batch_data(number="CUSTOM-1")
         before = snapshot()
         first = self.client.post(url, data, **self.headers)

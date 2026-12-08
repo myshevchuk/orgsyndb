@@ -125,7 +125,7 @@ class SearchableChoiceMarkupTests(FormCase):
             NEW_TASK,
             task_url(self.task, "edit"),
             NEW_SUBSTANCE,
-            substance_url(self.cinnamic.key, "edit"),
+            substance_url(self.cinnamic.pk, "edit"),
             HISTORICAL_NOTE,
             NEW_OPEN,
         ]
@@ -177,7 +177,7 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_TASK, ("substance",), ("priority",)),
             (task_url(self.task, "edit"), ("substance",), ("priority",)),
             (NEW_SUBSTANCE, ("chemical_classes", "group"), ()),
-            (substance_url(self.cinnamic.key, "edit"),
+            (substance_url(self.cinnamic.pk, "edit"),
              ("chemical_classes", "group"), ()),
             (item_url(self.stocked_item, "edit"), (), ("status",)),
             (batch_url(self.made, "edit"), (), ("yield_unit",)),
@@ -244,7 +244,7 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_NOTEBOOK, ("user",), ()),
             (notebook_url(self.notebook.code, "edit"), ("user",), ()),
             (NEW_SUBSTANCE, ("chemical_classes", "group"), ()),
-            (substance_url(self.cinnamic.key, "edit"),
+            (substance_url(self.cinnamic.pk, "edit"),
              ("chemical_classes", "group"), ()),
             (term_url("chemical-classes", "new"), ("parent",), ()),
             (term_url("chemical-classes", "carboxylic-acids", "edit"),
@@ -279,7 +279,7 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_NOTEBOOK, "user", "–"),
             (notebook_url(self.notebook.code, "edit"), "user", "–"),
             (NEW_SUBSTANCE, "group", "–"),
-            (substance_url(self.cinnamic.key, "edit"), "group", "–"),
+            (substance_url(self.cinnamic.pk, "edit"), "group", "–"),
             (term_url("chemical-classes", "new"), "parent", "–"),
             (term_url("chemical-classes", "carboxylic-acids", "edit"),
              "parent", "–"),
@@ -309,7 +309,7 @@ class SearchableChoiceMarkupTests(FormCase):
             key="acylation", defaults={"label": "Acylation"})
         procedure = make_procedure("OSDB-0001", general=True)
         make_entry(procedure, "a >> b", position=1)
-        sequence = make_sequence("SEQ-0001", target="cinnamic-acid")
+        sequence = make_sequence("SEQ-0001", target="(E)-Cinnamic acid")
         cases = (
             ("/procedures/new/",
              ("reaction_type", "project", "journal_entry"), ()),
@@ -344,9 +344,9 @@ class SearchableChoiceMarkupTests(FormCase):
 
     def test_article_number_form_uses_compact_width(self) -> None:
         from inventory.models import Article
-        unnumbered = make_substance("compact-test", "Compact test")
+        unnumbered = make_substance("Compact test")
         Article.objects.create(substance=unnumbered)
-        url = f"/inventory/articles/{unnumbered.key}/number/"
+        url = f"/inventory/articles/{unnumbered.pk}/number/"
         for headers in ({}, HTMX):
             with self.subTest(dialog=bool(headers)):
                 response = self.client.get(url, **headers)
@@ -357,19 +357,21 @@ class SearchableChoiceMarkupTests(FormCase):
 
 
 class SubstanceChoiceTests(FormCase):
-    """Options, ordering, prefills and validation of SubstanceKeyField."""
+    """Options, ordering, prefills and validation of SubstanceChoiceField."""
 
     def setUp(self) -> None:
         super().setUp()
-        self.alpha = make_substance("z-sub", "beta", name_de="gamma")
-        self.beta = make_substance("a-sub", "Gamma", name_de="Alpha")
-        self.gamma = make_substance("m-sub", "alpha", name_de="beta")
+        self.alpha = make_substance("beta", name_de="gamma")
+        self.beta = make_substance("Gamma", name_de="Alpha")
+        self.gamma = make_substance("alpha", name_de="beta")
 
     def test_substances_ordered_by_shown_name_regardless_of_case(self) -> None:
-        ours = {"a-sub", "m-sub", "z-sub"}
+        ours = {str(self.alpha.pk), str(self.beta.pk), str(self.gamma.pk)}
         for language, expected in (
-                ("de", ["a-sub", "m-sub", "z-sub"]),
-                ("en", ["m-sub", "z-sub", "a-sub"])):
+                ("de", [str(self.beta.pk), str(self.gamma.pk),
+                        str(self.alpha.pk)]),
+                ("en", [str(self.gamma.pk), str(self.alpha.pk),
+                        str(self.beta.pk)])):
             self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
             for url in (NEW_ARTICLE, NEW_BATCH, NEW_TASK):
                 with self.subTest(language=language, url=url):
@@ -405,11 +407,13 @@ class SubstanceChoiceTests(FormCase):
     def test_prefills_and_unknown_query_parameter(self) -> None:
         task = make_task(self.kl, substance=self.beta, steps=1)
         for url, wanted in (
-                (f"{NEW_BATCH}?substance=z-sub", "z-sub"),
+                (f"{NEW_BATCH}?substance={self.alpha.pk}",
+                 str(self.alpha.pk)),
                 (f"{NEW_BATCH}?substance=no-such-substance", ""),
-                (f"{NEW_TASK}?substance=m-sub", "m-sub"),
+                (f"{NEW_TASK}?substance={self.gamma.pk}",
+                 str(self.gamma.pk)),
                 (f"{NEW_TASK}?substance=no-such-substance", ""),
-                (task_url(task, "edit"), self.beta.key)):
+                (task_url(task, "edit"), str(self.beta.pk))):
             with self.subTest(url=url):
                 root = page(self.client.get(url))
                 self.assertEqual(field_value(root, "substance"), wanted)
@@ -441,7 +445,7 @@ class SubstanceStepPrefillTests(StepCase):
         first = steps_of(seq_task)[0]
         root = page(self.client.get(f"{NEW_BATCH}?step={first.pk}"))
         self.assertEqual(field_value(root, "substance"),
-                         first.products()[0].key)
+                         str(first.products()[0].pk))
 
 
 class ChemicalClassPickerTests(FormCase):
@@ -457,7 +461,7 @@ class ChemicalClassPickerTests(FormCase):
         self.esters = make_class(
             "esters", "Esters", derivatives, label_de="Ester")
         self.existing = make_substance(
-            "ethyl-formate", "Ethyl formate",
+            "Ethyl formate",
             classes=["esters", "carbonyl-compounds"])
 
     def test_classes_show_parent_paths_in_tree_order(self) -> None:
@@ -505,7 +509,7 @@ class ChemicalClassPickerTests(FormCase):
 
     def test_edit_form_preselects_substances_classes(self) -> None:
         root = page(self.client.get(
-            substance_url(self.existing.key, "edit")))
+            substance_url(self.existing.pk, "edit")))
         select = root.find("select", name="chemical_classes")
         self.assertIsNotNone(select)
         chosen = {o.get("value") for o in select.find_all("option")
@@ -536,7 +540,7 @@ class AmountFieldsTests(FormCase):
             (vessel_url(self.source_vessel, "transfer"), ("amount",)),
             (vessel_url(self.source_vessel, "correct"), ("amount",)),
             (NEW_SUBSTANCE, ("mw",)),
-            (substance_url(self.cinnamic.key, "edit"), ("mw",)),
+            (substance_url(self.cinnamic.pk, "edit"), ("mw",)),
         )
         for url, fields in decimal_forms:
             root = page(self.client.get(url))
@@ -666,7 +670,8 @@ class OptionalRecordChoicePostTests(StepCase):
     still saves as before."""
 
     def test_new_task_with_empty_optional_choices_saves(self) -> None:
-        done = self.create(substance="cinnamic-acid", assignee="",
+        cinnamic = Substance.objects.get(name="(E)-Cinnamic acid")
+        done = self.create(substance=str(cinnamic.pk), assignee="",
                            sequence="")
         task = self.only_task()
         self.assertRedirects(done, task_url(task),
@@ -709,7 +714,7 @@ class OptionalRecordChoicePostTests(StepCase):
             ChemicalClass.objects.get(key="carboxylic-acids").parent)
 
     def test_new_item_with_empty_batch_saves_unknown_share(self) -> None:
-        make_article(Substance.objects.get(key="cinnamic-acid"),
+        make_article(Substance.objects.get(name="(E)-Cinnamic acid"),
                      "CH-0012")
         done = self.client.post(NEW_ITEM, item_data(size="25", batch=""))
         item = Item.objects.order_by("-pk").first()

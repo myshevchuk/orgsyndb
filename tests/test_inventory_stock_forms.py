@@ -44,7 +44,7 @@ def count_in(text: str, name: str) -> int | None:
 
 
 class BatchFormCase(FormCase):
-    """Batches of ``cinnamic-acid`` and ``acetophenone``, a bought one
+    """Batches of ``(E)-Cinnamic acid`` and ``Acetophenone``, a bought one
     among them."""
 
     def setUp(self) -> None:
@@ -52,11 +52,11 @@ class BatchFormCase(FormCase):
         self.a = make_batch(self.kl, "CH-0012", number="KL0412")
         self.b = make_batch(self.kl, "CH-0012", source="bought",
                             supplier="sigma", supplier_batch="MK99")
-        self.other = make_batch(self.kl, "acetophenone", number="AP1")
+        self.other = make_batch(self.kl, "Acetophenone", number="AP1")
 
-    def name_of(self, key: str) -> str:
+    def name_of(self, sid: str) -> str:
         from registry.models import Substance
-        return Substance.objects.get(key=key).shown_name
+        return Substance.objects.get(pk=sid).shown_name
 
 
 class NewItemBatchTests(BatchFormCase):
@@ -72,23 +72,25 @@ class NewItemBatchTests(BatchFormCase):
         return found
 
     def test_the_form_offers_the_batches_of_every_substance(self) -> None:
-        loose = make_batch(self.kl, substance=make_substance(
-            "no-article", "No article"), number="NA1")
+        no_art = make_substance("No article")
+        loose = make_batch(self.kl, substance=no_art, number="NA1")
         found = groups_of(self.select())
-        self.assertEqual(set(found), {"cinnamic-acid", "acetophenone",
-                                      "no-article"})
+        cinn_id = str(self.cinnamic.pk)
+        other_id = str(self.other.substance_id)
+        no_art_id = str(no_art.pk)
+        self.assertEqual(set(found), {cinn_id, other_id, no_art_id})
         self.assertEqual(
-            found["cinnamic-acid"][1],
+            found[cinn_id][1],
             [(str(self.a.pk), "KL0412"), (str(self.b.pk), "MK99")])
-        self.assertEqual(found["acetophenone"][1],
+        self.assertEqual(found[other_id][1],
                          [(str(self.other.pk), "AP1")])
-        self.assertEqual(found["no-article"][1], [(str(loose.pk), "NA1")])
+        self.assertEqual(found[no_art_id][1], [(str(loose.pk), "NA1")])
 
     def test_the_groups_are_named_for_their_substance(self) -> None:
         found = groups_of(self.select())
-        for key in ("cinnamic-acid", "acetophenone"):
-            with self.subTest(key=key):
-                self.assertEqual(found[key][0], self.name_of(key))
+        for sid in (str(self.cinnamic.pk), str(self.other.substance_id)):
+            with self.subTest(substance=sid):
+                self.assertEqual(found[sid][0], self.name_of(sid))
 
     def test_the_choice_is_for_the_script_to_narrow(self) -> None:
         self.assertEqual(self.select().get("data-batch-for"), "article")
@@ -174,6 +176,8 @@ class NoteBatchTests(BatchFormCase):
         from .test_inventory_numbers import numberless
         bare = numberless(self.kl)
         make_batch(self.kl, substance=bare.article.substance, number="NV9")
+        cinn_id = str(self.cinnamic.pk)
+        item_c_id = str(self.item_c.article.substance_id)
         root = page(self.client.get(NEW_OPEN))
         for row in range(1):
             select = root.find("select", name=f"batch_{row}")
@@ -182,15 +186,13 @@ class NoteBatchTests(BatchFormCase):
                 self.assertEqual(select.get("data-batch-for"),
                                  f"item_{row}")
                 found = groups_of(select)
-                self.assertEqual(set(found), {"cinnamic-acid",
-                                              "1-4-bromophenyl-ethanol"})
+                self.assertEqual(set(found), {cinn_id, item_c_id})
                 self.assertEqual(
-                    found["cinnamic-acid"][1],
+                    found[cinn_id][1],
                     [(str(self.a.pk), "KL0412"), (str(self.b.pk), "MK99")])
-                self.assertEqual(found["1-4-bromophenyl-ethanol"][1],
+                self.assertEqual(found[item_c_id][1],
                                  [(str(self.c.pk), "KL0001")])
-                self.assertEqual(found["cinnamic-acid"][0],
-                                 self.name_of("cinnamic-acid"))
+                self.assertEqual(found[cinn_id][0], self.name_of(cinn_id))
 
     def test_the_batches_of_the_other_substances_are_not_offered(
             self) -> None:
@@ -210,9 +212,9 @@ class NoteBatchTests(BatchFormCase):
                    for o in root.find("select", name="item_0"
                                       ).find_all("option")
                    if o.get("value")}
-        self.assertEqual(options, {str(self.item_a.pk): "cinnamic-acid",
-                                   str(self.item_c.pk):
-                                   "1-4-bromophenyl-ethanol"})
+        self.assertEqual(
+            options, {str(self.item_a.pk): str(self.cinnamic.pk),
+                      str(self.item_c.pk): str(self.item_c.article.substance_id)})
 
     def test_an_item_in_the_url_leaves_the_batch_to_choose(self) -> None:
         root = page(self.client.get(f"{NEW_OPEN}?item={self.item_a.pk}"))

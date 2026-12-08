@@ -995,7 +995,7 @@ def record_batch(user: Any, *, substance: Substance,
                 "%(substance)s.") % {
                     "position": task_step.position,
                     "number": task_step.task.number,
-                    "substance": substance.key}})
+                    "substance": substance}})
     base = _batch_amount(amount, unit, task_step is not None)
     if base is not None:
         _field_checked(Vessel, amount=base)
@@ -1022,7 +1022,7 @@ def record_batch(user: Any, *, substance: Substance,
                         "make %(substance)s.") % {
                             "position": task_step.position,
                             "number": task.number,
-                            "substance": substance.key}})
+                            "substance": substance}})
                 entry = TaskStep.objects.filter(
                     pk=task_step.pk).values_list(
                         "journal_entry_id", flat=True).first()

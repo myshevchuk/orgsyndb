@@ -45,13 +45,13 @@ class VesselDetailsCase(InventoryCase):
         holding 41 g in ``Kühlschrank 1``, opened on 2026-03-05, with two
         withdrawals booked into one step."""
         vessel = make_vessel(
-            self.kl, unit="g", amount="50", article="benzaldehyde",
+            self.kl, unit="g", amount="50", article="Benzaldehyde",
             source="bought",
             supplier=make_supplier("sigma-aldrich", "Sigma-Aldrich"),
             location=make_place("fridge-1", "Fridge 1",
                                 label_de="Kühlschrank 1"),
             date=date(2026, 2, 1))
-        step = make_task(self.kl, "benzaldehyde", steps=1).steps.get()
+        step = make_task(self.kl, "Benzaldehyde", steps=1).steps.get()
         self.first = make_withdrawal(self.kl, vessel, step, "4",
                                      date(2026, 3, 5))
         self.second = make_withdrawal(self.kl, vessel, step, "5",
@@ -136,7 +136,7 @@ class DetailsOfAVesselTests(VesselDetailsCase):
         links = texts_of_links(self.details(vessel))
         self.assertEqual(links[OPEN_PAGE], vessel_url(vessel))
         self.assertIn(batch_url(vessel.batch), links.values())
-        self.assertIn("/registry/substances/benzaldehyde/",
+        self.assertIn(f"/registry/substances/{vessel.batch.substance_id}/",
                       links.values())
 
     def test_the_substance_shows_its_article_number(self) -> None:
@@ -163,7 +163,7 @@ class DetailsOfAVesselTests(VesselDetailsCase):
             self) -> None:
         self.item("CH-0012")
         for substance, kind in (("CH-0012", "Endprodukt"),
-                                ("acetophenone", "Zwischenprodukt")):
+                                ("Acetophenone", "Zwischenprodukt")):
             with self.subTest(kind=kind):
                 flask = self.vessel(substance, "g", "2", flask=True)
                 fields = kv(self.details(flask))
@@ -210,7 +210,7 @@ class DetailsOfAVesselTests(VesselDetailsCase):
     def test_the_opening_of_a_bought_vessel(self) -> None:
         opened = self.bought()
         sealed = make_vessel(
-            self.kl, article="benzaldehyde", source="bought",
+            self.kl, article="Benzaldehyde", source="bought",
             supplier=make_supplier("sigma-aldrich", "Sigma-Aldrich"))
         made = make_vessel(self.kl, article="CH-0012")
         self.assertIn("Angebrochen am 05.03.2026",
@@ -225,8 +225,8 @@ class DetailsOfAVesselTests(VesselDetailsCase):
 
     def test_the_five_newest_movements(self) -> None:
         vessel = make_vessel(self.kl, unit="g", amount="100",
-                             article="benzaldehyde", source="bought")
-        step = make_task(self.kl, "benzaldehyde", steps=1).steps.get()
+                             article="Benzaldehyde", source="bought")
+        step = make_task(self.kl, "Benzaldehyde", steps=1).steps.get()
         for amount in range(1, 7):
             make_withdrawal(self.kl, vessel, step, str(amount),
                             date(2026, 3, amount))

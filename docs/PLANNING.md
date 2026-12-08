@@ -238,14 +238,14 @@ apply:
 | --- | --- |
 | **Fill (Abfüllen)** followed by a size | That size's filled containers last less than the buffer, and an open vessel can fill at least one container. Open the filling form for that size and select an open vessel of the same substance. |
 | **Check bulk (Bulk prüfen)** | An open vessel's amount cannot be converted because the molar mass is missing. Open the vessel list to check its amount. It may hold enough material to avoid a synthesis. |
-| **Plan synthesis (Synthese planen)** | Priority is high or medium, no matching task is planned or running, and the amounts in all open vessels of the article's substance can be converted. Open a new task with the article's substance key filled in, together with the sequence and proposed start step when a sequence makes that substance. |
+| **Plan synthesis (Synthese planen)** | Priority is high or medium, no matching task is planned or running, and the amounts in all open vessels of the article's substance can be converted. Open a new task with the article's substance filled in, together with the sequence and proposed start step when a sequence makes that substance. |
 
 A *sequence* is an ordered route through synthesis steps. For each
 sequence that makes the article's substance and is not
 withdrawn, the action reads **Plan synthesis via &lt;ID&gt; (Synthese planen
 über &lt;ID&gt;)**. The actions appear in sequence-ID order. If no sequence
 makes the substance, the action remains **Plan synthesis (Synthese
-planen)** and fills in only the substance key.
+planen)** and fills in only the substance.
 
 To skip work whose product is already in stock, planning proposes the
 latest step whose preceding step's *intermediate* has an open vessel.

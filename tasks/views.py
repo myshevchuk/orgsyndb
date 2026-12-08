@@ -156,11 +156,11 @@ class Filters:
 
 def searched_text(task: Task) -> str:
     """The text the list's search looks in, folded for a comparison
-    regardless of case: the number, the substance's key and names, the
+    regardless of case: the number, the substance's names, the
     numbers of its batches and the note. The task's steps and their
     batches are read as prefetched."""
     substance = task.substance
-    parts = [task.number, substance.key, substance.name, substance.name_de,
+    parts = [task.number, substance.name, substance.name_de,
              *(batch.number for batch in made_batches(task)), task.note]
     return "\n".join(parts).casefold()
 
@@ -393,20 +393,20 @@ def shown_step(step: TaskStep, offer: bool = False,
 def offered_vessels(step: TaskStep) -> list[Vessel]:
     """Return the open vessels a withdrawal into STEP may come from:
     those of its substrates, or of any substance for a step without an
-    entry, by substance key and then by ID."""
+    entry, by substance name, substance ID and vessel ID."""
     vessels = Vessel.objects.filter(amount__gt=0).select_related(
         "batch__substance")
     substrates = step.substrates()
     if substrates is not None:
         vessels = vessels.filter(batch__substance__in=substrates)
-    return list(vessels.order_by("batch__substance__key", "id"))
+    return list(vessels)
 
 
 def _offered_by_step(steps: list[TaskStep]) -> dict[int, list[Vessel]]:
     """Return the open vessels offered for withdrawal for each step in
     STEPS, loading open vessels and entry substrates once."""
     all_open = list(Vessel.objects.filter(amount__gt=0).select_related(
-        "batch__substance").order_by("batch__substance__key", "id"))
+        "batch__substance"))
     entry_ids = {step.entry_id for step in steps if step.entry_id is not None}
     substrates: dict[int, set[int]] = {}
     if entry_ids:
@@ -529,7 +529,7 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
 def task_new(request: HttpRequest) -> HttpResponse:
     """Create a task, made by the signed-in user; ``substance``,
     ``sequence`` and ``start_step`` in the query fill in the substance's
-    key, the sequence's ID and the start step."""
+    ID, the sequence's ID and the start step."""
     return task_form(
         request, TaskForm, Task(created_by=request.user), _("New task"), {
             name: request.GET[name]

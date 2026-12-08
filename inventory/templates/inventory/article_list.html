@@ -1,4 +1,4 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory %}
 {% block title %}{% translate "End products" %} · {% translate "Articles" context "layer" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
@@ -29,7 +29,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with found=row.article substance=row.article.substance %}<tr data-item="{{ substance.key }}" hx-get="/inventory/end-products/articles/{{ substance.key|urlencode }}/" hx-trigger="item-select"{% if found.pk == article.pk %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with found=row.article substance=row.article.substance %}<tr data-item="{{ substance.pk|unlocalize }}" hx-get="/inventory/end-products/articles/{{ substance.pk|unlocalize }}/" hx-trigger="item-select"{% if found.pk == article.pk %} aria-current="true"{% endif %}>
 <td>{{ found.article_number|default_if_none:"" }}</td>
 <td class="col-strong col-name" title="{% if found.article_number %}{{ found.article_number }} {% endif %}{{ substance.shown_name }}">{% article substance %}</td>
 <td{% if not found.category %} class="muted"{% endif %}>{% if found.category %}{{ found.category.shown_label }}{% else %}–{% endif %}</td>
@@ -39,14 +39,14 @@
 {% endfor %}</tbody>
 </table>
 </div></c-slot>
-<c-slot name="second">{% partialdef detail inline %}{% if article %}{% translate "Open article page" as open_page %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ article.substance.key }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="article.heading" href="/inventory/articles/{{ article.substance.key|urlencode }}/" :page_label="open_page">
+<c-slot name="second">{% partialdef detail inline %}{% if article %}{% translate "Open article page" as open_page %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ article.substance.pk|unlocalize }}" aria-labelledby="item-detail-title">
+<c-pane-head :title="article.heading" href="/inventory/articles/{{ article.substance.pk|unlocalize }}/" :page_label="open_page">
 {% if article.category %}<c-slot name="meta">{{ article.category.shown_label }}</c-slot>{% endif %}
 {% if user.is_authenticated %}
-<c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/articles/{{ article.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
+<c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
 <c-slot name="menu">
-{% if not article.article_number %}<a href="/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>{% endif %}
-<a href="/inventory/articles/{{ article.key|urlencode }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% if not article.article_number %}<a href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}" data-dialog>{% translate "New item" %}</a>{% endif %}
+<a href="/inventory/articles/{{ article.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </c-slot>
 {% endif %}
 </c-pane-head>

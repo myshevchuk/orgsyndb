@@ -28,11 +28,11 @@ When no record exists, the defaults apply.
 A task SHALL match the article of its substance, when the substance has one. Planning works on articles, each the items of one substance; an article without an article number has no consumption and no forecast, and the tasks that match it show their entered priority.
 
 #### Scenario: Match by substance
-- **WHEN** items of 10 µmol and of 50 µmol of the article `CH-0012`, of the substance `cinnamic-acid`, and an item of the article `NV-0007`, of `new-compound-7`, exist, and tasks name the substances `cinnamic-acid` and `new-compound-7`
+- **WHEN** items of 10 µmol and of 50 µmol of the article `CH-0012`, of the substance `(E)-Cinnamic acid`, and an item of the article `NV-0007`, of `New compound 7`, exist, and tasks name the substances `(E)-Cinnamic acid` and `New compound 7`
 - **THEN** the first task matches the article `CH-0012` and both its items, and the second matches `NV-0007`
 
 #### Scenario: A position without an article number
-- **WHEN** an item of the substance `1-phenylethanol`, whose article has no article number, has 8 containers, and a planned task names `1-phenylethanol`
+- **WHEN** an item of the substance `1-Phenylethanol`, whose article has no article number, has 8 containers, and a planned task names `1-Phenylethanol`
 - **THEN** the planning list with `all=1` lists no article for the item, and the task shows its entered priority
 
 ### Requirement: Demand models
@@ -187,7 +187,7 @@ The form keeps their values and the order in force. It implements live list upda
 - `Maßnahmen` gives each action that applies, or reads `–`:
   - `Abfüllen <size>` (`Fill <size>`), for each item whose runway on hand is below `buffer_days` and of whose containers the open vessels of its substance would fill at least one, linking to its filling form;
   - `Bulk prüfen` (`Check bulk`), linking to the vessel list, when an open vessel of the article's substance does not convert;
-  - a synthesis, when the priority is high or medium, no matching task is planned or running, and every open vessel of the article's substance converts, since a vessel that does not may hold enough. For each sequence that Starting from stock proposes, it offers `Synthese planen über <ID>` (`Plan synthesis via <ID>`), followed, when the sequence starts at a later step `k`, by ` ab Stufe <k>, <name> vorrätig` (` from step <k>, <name> in stock`), the name of the substance in stock. For a signed-in user it links to `/tasks/new/?substance=<key>&sequence=<ID>&start_step=<k>`, `<key>` the key of the article's substance. When Starting from stock proposes no sequence, it offers `Synthese planen` (`Plan synthesis`), linking for a signed-in user to `/tasks/new/?substance=<key>`.
+  - a synthesis, when the priority is high or medium, no matching task is planned or running, and every open vessel of the article's substance converts, since a vessel that does not may hold enough. For each sequence that Starting from stock proposes, it offers `Synthese planen über <ID>` (`Plan synthesis via <ID>`), followed, when the sequence starts at a later step `k`, by ` ab Stufe <k>, <name> vorrätig` (` from step <k>, <name> in stock`), the name of the substance in stock. For a signed-in user it links to `/tasks/new/?substance=<id>&sequence=<ID>&start_step=<k>`, `<id>` the ID of the article's substance. When Starting from stock proposes no sequence, it offers `Synthese planen` (`Plan synthesis`), linking for a signed-in user to `/tasks/new/?substance=<id>`.
 
 When the list has no article, `#item-rows` holds a single row whose one cell, spanning the columns, says:
 
@@ -213,7 +213,7 @@ A row requests its article's details with the list's `all` and `show` in force a
 
 #### Scenario: Actions
 - **WHEN** on 2026-11-04 with the default parameters three articles exist, each of one 1 mg item, every item with twelve quarters of 9 in the quarterly model and no tasks: the first with 1 container and a vessel of 20 mg; the second with 10 containers and only a vessel in µmol, its substance without molar mass; the third with 10 containers and no vessel
-- **THEN** the first is listed, though its priority is low, with `Abfüllen 1 mg`; the second shows check bulk and not plan synthesis; the third shows plan synthesis linking to the new-task form with its substance's key
+- **THEN** the first is listed, though its priority is low, with `Abfüllen 1 mg`; the second shows check bulk and not plan synthesis; the third shows plan synthesis linking to the new-task form with its substance's ID
 
 #### Scenario: Created task matches its article
 - **WHEN** a signed-in user follows an article's plan-synthesis link and saves the form
@@ -256,21 +256,21 @@ Planning SHALL propose, for an article whose row offers a synthesis (Planning li
 
 #### Scenario: A stocked intermediate skips a step
 - **WHEN** the demo data set is written, its planned task of `SEQ-0001` is cancelled, and a signed-in client requests `/planning/`
-- **THEN** the row of `CH-0010` offers `Synthese planen über SEQ-0001 ab Stufe 2, Salicylsäure vorrätig`, linking to `/tasks/new/?substance=acetylsalicylic-acid&sequence=SEQ-0001&start_step=2`
+- **THEN** the row of `CH-0010` offers `Synthese planen über SEQ-0001 ab Stufe 2, Salicylsäure vorrätig`, linking to `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2`, `<id>` the ID of `Acetylsalicylic acid`
 
 #### Scenario: Nothing in stock
-- **WHEN** the same test then sets the amount of every vessel of `salicylic-acid` to zero and requests the list again
-- **THEN** the row offers `Synthese planen über SEQ-0001`, linking to `/tasks/new/?substance=acetylsalicylic-acid&sequence=SEQ-0001&start_step=1`
+- **WHEN** the same test then sets the amount of every vessel of `Salicylic acid` to zero and requests the list again
+- **THEN** the row offers `Synthese planen über SEQ-0001`, linking to `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=1`
 
 ### Requirement: Batches of tasks
 A batch made by a step of a task (end-product-inventory "Batches") SHALL belong to that task, and to no other. The task page lists, under each step, the batches it made, and the batch page links the step and its task; each step of a planned or running task offers to record a batch it made, as `task-tracker` and `end-product-inventory` state.
 
 #### Scenario: A batch from a task's step
-- **WHEN** a signed-in user opens `Charge erfassen` on the last step of a running task of `cinnamic-acid`, and saves the form with the number `KL0412` and the amount `2` g
-- **THEN** a batch `KL0412` of `cinnamic-acid`, made in the lab by that step, exists with its flask holding `2` g, and the task's page and the batch's page link to each other
+- **WHEN** a signed-in user opens `Charge erfassen` on the last step of a running task of `(E)-Cinnamic acid`, and saves the form with the number `KL0412` and the amount `2` g
+- **THEN** a batch `KL0412` of `(E)-Cinnamic acid`, made in the lab by that step, exists with its flask holding `2` g, and the task's page and the batch's page link to each other
 
 #### Scenario: A batch without a step
-- **WHEN** a signed-in user records a made batch of `cinnamic-acid` without a step while a task of `cinnamic-acid` is running
+- **WHEN** a signed-in user records a made batch of `(E)-Cinnamic acid` without a step while a task of `(E)-Cinnamic acid` is running
 - **THEN** neither the task's page nor the batch's page links the other
 
 ### Requirement: Article forecast

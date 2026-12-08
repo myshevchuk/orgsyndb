@@ -100,19 +100,16 @@ def article_parts(article: Article, today: date) -> dict[str, Any]:
     }
 
 
-def article_page(request: HttpRequest, key: str) -> HttpResponse:
-    """Show the article of the substance KEY with its sizes, forecast,
-    open vessels of its substance, matching tasks and change history;
-    answer 404 for a key that names no substance and for a substance
-    without an article.
+def article_page(request: HttpRequest, substance_id: int) -> HttpResponse:
+    """Show the article for SUBSTANCE_ID, or answer 404 if it has none.
 
-    The forecast is the one the planning list shows for the article,
-    none for an article without an article number. The back link leads
-    to the article list with the article selected.
+    Include sizes, open vessels, matching tasks and change history.
+    A numbered article also shows its forecast. The back link selects
+    the article in the article list.
     """
     article = get_object_or_404(
         Article.objects.select_related("substance", "category"),
-        substance__key=key)
+        pk=substance_id)
     return render(request, "inventory/article_page.html", {
         **article_parts(article, timezone.localdate()),
         "history": history_entries(article),
@@ -140,8 +137,8 @@ def article_new(request: HttpRequest) -> HttpResponse:
             request, _("Article %(article)s created.")
             % {"article": article.heading}, return_to or article_url(article),
             article, created=True,
-            extra={"key": article.key, "label": article.heading,
-                   "substance": article.key})
+            extra={"key": str(article.pk), "label": article.heading,
+                   "substance": str(article.pk)})
 
     return form_page(request, form, book, {
         "title": _("New article"), "width": "wide",
@@ -150,11 +147,14 @@ def article_new(request: HttpRequest) -> HttpResponse:
 
 
 @form_view
-def article_edit(request: HttpRequest, key: str) -> HttpResponse:
-    """Edit the article's category, or answer 404 if KEY names no article."""
+def article_edit(request: HttpRequest, substance_id: int) -> HttpResponse:
+    """Edit the category of the article with substance ID SUBSTANCE_ID.
+
+    Answer 404 if no article has that ID.
+    """
     article = get_object_or_404(
         Article.objects.select_related("substance", "category"),
-        substance__key=key)
+        pk=substance_id)
     form = ArticleEditForm(
         request.POST if request.method == "POST" else None, article=article)
 
@@ -175,14 +175,15 @@ def article_edit(request: HttpRequest, key: str) -> HttpResponse:
 
 
 @form_view
-def article_number(request: HttpRequest, key: str) -> HttpResponse:
-    """Give the article of the substance KEY, which has no article
-    number, the number entered. Suggest the next number in the configured
-    format. Answer 404 for a key that names no article without a number.
-    Refuse a number another article has at the field.
+def article_number(request: HttpRequest, substance_id: int) -> HttpResponse:
+    """Assign the first article number to the article for SUBSTANCE_ID.
+
+    Suggest the next number in the configured format and refuse a number
+    another article already has. Answer 404 if the article is missing or
+    already has a number.
     """
     article = get_object_or_404(Article.objects.select_related("substance"),
-                                substance__key=key, article_number=None)
+                                pk=substance_id, article_number=None)
     page = article_url(article)
 
     def book(data: dict[str, Any]) -> HttpResponse:

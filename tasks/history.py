@@ -51,10 +51,11 @@ def _names(records: list[Any], steps: list[Any]) -> dict[str, dict]:
     users = get_user_model().objects.in_bulk(ids(records, "assignee_id"))
     entries = ScopeEntry.objects.select_related("procedure").in_bulk(
         ids(steps, "entry_id"))
+    substances = Substance.objects.only("name", "name_de").in_bulk(
+        ids(records, "substance_id"))
     return {
         "assignee": {pk: user.initials for pk, user in users.items()},
-        "substance": dict(Substance.objects.filter(
-            pk__in=ids(records, "substance_id")).values_list("pk", "key")),
+        "substance": {pk: str(found) for pk, found in substances.items()},
         "sequence": dict(Sequence.objects.filter(
             pk__in=ids(records, "sequence_id")).values_list("pk", "key")),
         "entry": {pk: str(entry) for pk, entry in entries.items()},

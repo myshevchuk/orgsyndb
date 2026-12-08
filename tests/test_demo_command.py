@@ -246,12 +246,12 @@ class ReplaceTests(TestCase):
         with frozen(noon(DAY)):
             run("--replace")
         self.assertFalse(Substance.objects.filter(
-            key="stray-substance").exists())
+            name="stray-substance").exists())
         self.assertFalse(Group.objects.filter(key="stray-group").exists())
         self.assertFalse(ArticleCategory.objects.filter(
             key="obsolete").exists())
         self.assertEqual(Substance.objects.count(),
-                         len(demo_registry()["substances"]))
+                         len(demo_registry().SUBSTANCES))
         users = get_user_model().objects
         self.assertFalse(users.filter(username="kl").exists())
         self.assertEqual(sorted(users.values_list("username", flat=True)),
@@ -472,8 +472,8 @@ class DataSetProceduresTests(TestCase):
                 for reagent, spec in zip(reagent_rows, reagent_specs):
                     self.assertIn("unit", spec)
                     self.assertIn("note", spec)
-                    self.assertEqual(reagent.substance.key,
-                                     spec["substance"])
+                    self.assertEqual(reagent.substance.name,
+                                     spec["substance"].name)
                     if spec.get("amount") is None:
                         self.assertIsNone(reagent.amount)
                         self.assertEqual(reagent.unit, "")
@@ -491,10 +491,10 @@ class DataSetProceduresTests(TestCase):
                             entry_row.signature, entry_spec["signature"])
                     self.assertEqual(
                         [k for k, _y in substances_of(entry_row, "substrate")],
-                        entry_spec["substrates"])
+                        [s.name for s in entry_spec["substrates"]])
                     self.assertEqual(
                         substances_of(entry_row, "product"),
-                        [(p["compound"], p.get("yield_percent"))
+                        [(p["substance"].name, p.get("yield_percent"))
                          for p in entry_spec["products"]])
         osdb4 = Procedure.objects.get(key="OSDB-0004").revisions.get()
         self.assertIn(
@@ -505,8 +505,8 @@ class DataSetProceduresTests(TestCase):
         self.assertIs(osdb4.inert_atmosphere, True)
         r4 = osdb4.reagents.order_by("position").first()
         self.assertEqual(
-            (r4.substance.key, r4.amount, r4.unit, r4.note),
-            ("4-bromoacetophenone", Decimal("1.99"), "g",
+            (r4.substance.name, r4.amount, r4.unit, r4.note),
+            ("4′-Bromoacetophenone", Decimal("1.99"), "g",
              "im Mörser fein gepulvert"))
         osdb4_page = self.client.get("/procedures/OSDB-0004/")
         self.assertEqual(osdb4_page.status_code, 200)
@@ -517,8 +517,8 @@ class DataSetProceduresTests(TestCase):
         osdb1 = Procedure.objects.get(key="OSDB-0001").revisions.get()
         r1 = osdb1.reagents.order_by("position").first()
         self.assertEqual(
-            (r1.substance.key, r1.amount, r1.unit, r1.note),
-            ("methyl-salicylate", Decimal("7.61"), "g", "6,48 mL"))
+            (r1.substance.name, r1.amount, r1.unit, r1.note),
+            ("Methyl salicylate", Decimal("7.61"), "g", "6,48 mL"))
 
         osdb9 = Procedure.objects.get(key="OSDB-0009").revisions.get()
         self.assertIn(
@@ -526,13 +526,13 @@ class DataSetProceduresTests(TestCase):
             " ".join(osdb9.procedure_text.split()))
         r9 = osdb9.reagents.order_by("position")[3]
         self.assertEqual(
-            (r9.substance.key, r9.amount, r9.unit, r9.note),
-            ("ethyl-acetate", None, "",
+            (r9.substance.name, r9.amount, r9.unit, r9.note),
+            ("Ethyl acetate", None, "",
              "2 × 30 mL und etwas zum Umkristallisieren und für DC"))
         for seq in data["sequences"]:
             with self.subTest(id=seq["id"]):
                 row = Sequence.objects.get(key=seq["id"])
-                self.assertEqual(row.target.key, seq["target"])
+                self.assertEqual(row.target.name, seq["target"].name)
                 self.assertEqual(
                     steps_of(seq["id"]),
                     [(s["procedure"], s["entry"] or 1) for s in seq["steps"]])

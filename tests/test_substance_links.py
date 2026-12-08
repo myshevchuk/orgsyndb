@@ -8,13 +8,13 @@ from django.test import TestCase, override_settings
 from inventory.models import Article
 from tasks.models import Task
 
-from . import (context_form, field_value, make_article, make_item,
-               make_substance, make_task, make_user, make_vessel, page,
-               substance_for, table, task_url)
+from . import (context_form, demo_substance, field_value, make_article,
+               make_item, make_substance, make_task, make_user, make_vessel,
+               page, substance_for, table, task_url)
 from .demo_support import SeededCase
 from .inventory_support import NEW_ARTICLE
+from .registry_support import substance_url
 
-SUBSTANCE_PAGE = "/registry/substances/cinnamic-acid/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
 
 
@@ -39,18 +39,19 @@ class TaskLinkTests(LinkCase):
         cells = self.product_cells()
         known = cells[self.known.number]
         links = known.find_all("a")
-        self.assertEqual([a.get("href") for a in links], [SUBSTANCE_PAGE])
+        self.assertEqual([a.get("href") for a in links],
+                         [substance_url(self.known.substance)])
         self.assertEqual(links[0].text(), "(E)-Zimtsäure")
         other = cells[self.other.number]
         self.assertEqual(
             [a.get("href") for a in other.find_all("a")],
-            ["/registry/substances/neuverbindung-7/"])
+            [substance_url(self.other.substance)])
 
     def test_the_task_page(self) -> None:
         root = page(self.client.get(task_url(self.known)))
         self.assertIn("(E)-Zimtsäure", root.find("h1").text())
         hrefs = [a.get("href") for a in root.find_all("a")]
-        self.assertIn(SUBSTANCE_PAGE, hrefs)
+        self.assertIn(substance_url(self.known.substance), hrefs)
         self.assertFalse([h for h in hrefs if COMPOUND_PAGE.match(h)])
 
     def test_no_substance_is_marked_as_withdrawn_or_outside(self) -> None:
@@ -80,7 +81,7 @@ class TaskLinkTests(LinkCase):
                 known = self.product_cells()[self.known.number]
                 self.assertEqual(
                     [a.get("href") for a in known.find_all("a")],
-                    [SUBSTANCE_PAGE])
+                    [substance_url(self.known.substance)])
 
 
 class InventoryLinkTests(TestCase):
@@ -95,6 +96,7 @@ class InventoryLinkTests(TestCase):
         batch, a vessel or a task)."""
         item = make_item(self.kl, "CH-0012")
         vessel = make_vessel(self.kl, article="CH-0012", number="B-1")
+        page_url = substance_url(item.article.substance)
         for path in (f"/inventory/items/{item.pk}/",
                      f"/inventory/batches/{vessel.batch_id}/",
                      f"/inventory/vessels/{vessel.pk}/",
@@ -104,7 +106,7 @@ class InventoryLinkTests(TestCase):
             with self.subTest(path=path):
                 root = page(self.client.get(path))
                 hrefs = [a.get("href") for a in root.find_all("a")]
-                self.assertIn(SUBSTANCE_PAGE, hrefs)
+                self.assertIn(page_url, hrefs)
                 self.assertFalse([h for h in hrefs
                                   if COMPOUND_PAGE.match(h)])
 
@@ -114,8 +116,9 @@ class SubstanceChoiceTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL")
-        make_article(substance_for("CH-0012"), "CH-0012")
-        make_substance("acetophenone", "Acetophenone")
+        cls.cinnamic = substance_for("CH-0012")
+        make_article(cls.cinnamic, "CH-0012")
+        cls.acetophenone = make_substance("Acetophenone")
 
     def setUp(self) -> None:
         self.client.force_login(self.kl)
@@ -129,37 +132,46 @@ class SubstanceChoiceTests(TestCase):
         self.assertEqual(options[0].get("value"), "")
         return {o.get("value"): o.text() for o in options if o.get("value")}
 
-    def test_every_substance_is_offered_by_key_with_its_name(self) -> None:
+    def test_every_substance_is_offered_by_id_with_its_name(self) -> None:
+        expected = {
+            str(self.cinnamic.pk):
+                f"(E)-Zimtsäure · CH-0012 · ID {self.cinnamic.pk}",
+            str(self.acetophenone.pk):
+                f"Acetophenone · ID {self.acetophenone.pk}"}
         for path in ("/tasks/new/", "/inventory/batches/new/"):
             with self.subTest(path=path):
-                self.assertEqual(self.options(path), {
-                    "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
-                    "acetophenone": "Acetophenone · acetophenone"})
+                self.assertEqual(self.options(path), expected)
 
     def test_the_edit_form_of_a_task_offers_them_too(self) -> None:
         task = make_task(self.kl, substance="CH-0012")
         path = task_url(task, "edit")
         self.assertEqual(self.options(path), {
-            "cinnamic-acid": "(E)-Zimtsäure · CH-0012 · cinnamic-acid",
-            "acetophenone": "Acetophenone · acetophenone"})
+            str(self.cinnamic.pk):
+                f"(E)-Zimtsäure · CH-0012 · ID {self.cinnamic.pk}",
+            str(self.acetophenone.pk):
+                f"Acetophenone · ID {self.acetophenone.pk}"})
         self.assertEqual(field_value(page(self.client.get(path)), "substance"),
-                         "cinnamic-acid")
+                         str(self.cinnamic.pk))
 
     def test_labels_are_in_the_language_of_the_site(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(self.options("/tasks/new/"), {
-            "cinnamic-acid": "(E)-Cinnamic acid · CH-0012 · cinnamic-acid",
-            "acetophenone": "Acetophenone · acetophenone"})
+            str(self.cinnamic.pk):
+                f"(E)-Cinnamic acid · CH-0012 · ID {self.cinnamic.pk}",
+            str(self.acetophenone.pk):
+                f"Acetophenone · ID {self.acetophenone.pk}"})
 
     def test_a_new_substance_is_offered_at_once(self) -> None:
-        make_substance("added", "Added")
-        self.assertIn("added", self.options("/tasks/new/"))
+        added = make_substance("Added")
+        self.assertIn(str(added.pk), self.options("/tasks/new/"))
 
-    def test_an_unknown_key_is_an_error_at_the_field(self) -> None:
-        response = self.client.post(
-            NEW_ARTICLE, {"substance": "no-such-substance"})
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("substance", context_form(response).errors)
+    def test_an_unknown_or_non_numeric_id_is_an_error_at_the_field(
+            self) -> None:
+        for bad in ("0", "no-such-substance"):
+            with self.subTest(bad=bad):
+                response = self.client.post(NEW_ARTICLE, {"substance": bad})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("substance", context_form(response).errors)
         self.assertEqual(Article.objects.count(), 1)
 
 
@@ -167,15 +179,16 @@ class DemoLinkTests(SeededCase):
 
     def test_a_tasks_substance(self) -> None:
         """Scenario: A task's substance."""
+        cinnamic = demo_substance("(E)-Cinnamic acid")
         _, rows = table(self.get("/tasks/?state=all"))
-        cinnamic = [row for row in rows
-                    if row["Produkt"].find("a") is not None
-                    and row["Produkt"].find("a").get("href")
-                    == SUBSTANCE_PAGE]
-        self.assertTrue(cinnamic)
+        found = [row for row in rows
+                 if row["Produkt"].find("a") is not None
+                 and row["Produkt"].find("a").get("href")
+                 == substance_url(cinnamic)]
+        self.assertTrue(found)
         self.assertEqual(
-            len(cinnamic),
-            Task.objects.filter(substance__key="cinnamic-acid").count())
-        for row in cinnamic:
+            len(found),
+            Task.objects.filter(substance=cinnamic).count())
+        for row in found:
             self.assertEqual(row["Produkt"].find("a").text(),
                              "(E)-Zimtsäure")

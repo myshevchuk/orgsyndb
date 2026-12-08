@@ -9,29 +9,37 @@ from django.test import override_settings
 from planning.plan import Plan
 from tasks.models import Task
 
-from . import (field_value, load_demo_registry, make_demo_accounts,
-               make_demo_notebooks, make_task, task_form_data)
+from . import (demo_substance, field_value, load_demo_registry,
+               make_demo_accounts, make_demo_notebooks, make_task,
+               task_form_data)
 from .collection_support import (add_longer_sequences, reorder_osdb_0001,
                                  seed_base_collection, withdraw, withdraw_entry)
 from .inventory_support import TODAY
 from .planning_support import NEW_TASK, PLAN, PlanningCase, rows_by_article
 
-ASA = "acetylsalicylic-acid"
-CINNAMIC = "cinnamic-acid"
+ASA = "Acetylsalicylic acid"
+CINNAMIC = "(E)-Cinnamic acid"
 
 
 def key_of(value: Any) -> Any:
-    """The key of a sequence or a substance, or None for None."""
-    return getattr(value, "key", value)
+    """The key of a sequence, the name of a substance, or None."""
+    if hasattr(value, "key"):
+        return value.key
+    return getattr(value, "name", value)
+
+
+def sid(name: str) -> str:
+    """The ID (as text) of the saved demo substance named ``name``."""
+    return str(demo_substance(name).pk)
 
 
 class StockCase(PlanningCase):
     """The planning case with the demo registry and a collection that
-    holds the demo's sequences and, for ``cinnamic-acid`` (article
+    holds the demo's sequences and, for ``(E)-Cinnamic acid`` (article
     ``CH-0012``), the three-step ``SEQ-0993`` and the two-step
     ``SEQ-0994`` (``longer_collection``): the article of ``CH-0010``
     is made by ``SEQ-0001`` alone, whose intermediate is
-    ``salicylic-acid``."""
+    ``Salicylic acid``."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -50,9 +58,9 @@ class StockCase(PlanningCase):
     def cinnamic(self, quantity: int = 10) -> Any:
         return self.planned_item("CH-0012", quantity=quantity)
 
-    def stock(self, key: str, amount: str = "5", **extra: Any) -> Any:
-        """An open vessel of the substance ``key``, of ``amount`` g."""
-        return self.vessel(key, "g", amount, **extra)
+    def stock(self, name: str, amount: str = "5", **extra: Any) -> Any:
+        """An open vessel of the substance ``name``, of ``amount`` g."""
+        return self.vessel(name, "g", amount, **extra)
 
     def starts(self, article: str = "CH-0010") -> list[tuple[Any, ...]]:
         """The ``starts`` of the article's row as (the sequence's key,
@@ -81,8 +89,8 @@ class StartStepTests(StockCase):
         """Requirement: Starting from stock (the last step whose
         preceding step's intermediate has an open vessel)."""
         self.asa()
-        self.stock("salicylic-acid")
-        self.assertEqual(self.starts(), [("SEQ-0001", 2, "salicylic-acid")])
+        self.stock("Salicylic acid")
+        self.assertEqual(self.starts(), [("SEQ-0001", 2, "Salicylic acid")])
 
     def test_nothing_in_stock_starts_at_the_first_step(self) -> None:
         """Scenario: Nothing in stock (step 1 when no step has one; the
@@ -94,28 +102,28 @@ class StartStepTests(StockCase):
         """Requirement: Starting from stock (a vessel whose amount is above
         zero)."""
         self.asa()
-        self.stock("salicylic-acid", "0")
+        self.stock("Salicylic acid", "0")
         self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
 
     def test_a_bought_vessel_counts(self) -> None:
         """Requirement: Starting from stock (whatever its source)."""
         self.asa()
-        self.stock("salicylic-acid", source="bought", supplier="chempur")
-        self.assertEqual(self.starts(), [("SEQ-0001", 2, "salicylic-acid")])
+        self.stock("Salicylic acid", source="bought", supplier="chempur")
+        self.assertEqual(self.starts(), [("SEQ-0001", 2, "Salicylic acid")])
 
     def test_any_one_open_vessel_is_enough(self) -> None:
         """Requirement: Starting from stock (has an open vessel)."""
         self.asa()
-        self.stock("salicylic-acid", "0")
-        self.stock("salicylic-acid", "0.001")
-        self.assertEqual(self.starts(), [("SEQ-0001", 2, "salicylic-acid")])
+        self.stock("Salicylic acid", "0")
+        self.stock("Salicylic acid", "0.001")
+        self.assertEqual(self.starts(), [("SEQ-0001", 2, "Salicylic acid")])
 
     def test_a_vessel_of_another_substance_does_not_count(self) -> None:
         """Requirement: Starting from stock (the intermediate of step
         `k - 1`, not any substance the sequence mentions)."""
         self.asa()
-        self.stock("methyl-salicylate")
-        self.stock("acetic-anhydride")
+        self.stock("Methyl salicylate")
+        self.stock("Acetic anhydride")
         self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
 
     def test_the_intermediate_is_the_first_product_the_next_step_takes(
@@ -125,18 +133,18 @@ class StartStepTests(StockCase):
         products that the next step takes)."""
         reorder_osdb_0001()
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
-        self.stock("acetic-anhydride")
+        self.stock("Acetic anhydride")
         self.assertEqual(self.starts(),
-                         [("SEQ-0001", 2, "acetic-anhydride")])
+                         [("SEQ-0001", 2, "Acetic anhydride")])
 
     def test_a_sequence_of_another_target_is_not_proposed(self) -> None:
         """Requirement: Starting from stock (each sequence whose target
         is the article's substance)."""
         self.asa()
-        self.stock("4-acetylbiphenyl")
-        self.stock("ethyl-cinnamate")
+        self.stock("4-Acetylbiphenyl")
+        self.stock("Ethyl (E)-cinnamate")
         self.assertEqual(self.starts(), [("SEQ-0001", 1, None)])
 
     def test_an_unusable_sequence_is_not_proposed(self) -> None:
@@ -171,10 +179,10 @@ class StartStepTests(StockCase):
         the plain action)."""
         withdraw("SEQ-0001")
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         self.assertEqual(self.starts(), [])
         self.assertEqual(self.new_task_links(),
-                         [NEW_TASK + f"?substance={ASA}"])
+                         [NEW_TASK + f"?substance={sid(ASA)}"])
 
     def test_an_article_no_sequence_makes_has_no_start(self) -> None:
         """Requirement: Planning list (no sequence targets the
@@ -192,13 +200,13 @@ class StartStepTests(StockCase):
     def test_the_latest_step_with_a_vessel_is_proposed(self) -> None:
         """Requirement: Starting from stock (the last step `k`)."""
         self.cinnamic()
-        self.stock("benzaldehyde")
+        self.stock("Benzaldehyde")
         self.assertEqual(self.starts("CH-0012"), [
-            ("SEQ-0993", 2, "benzaldehyde"), ("SEQ-0994", 1, None)])
-        self.stock("ethyl-cinnamate")
+            ("SEQ-0993", 2, "Benzaldehyde"), ("SEQ-0994", 1, None)])
+        self.stock("Ethyl (E)-cinnamate")
         self.assertEqual(self.starts("CH-0012"), [
-            ("SEQ-0993", 3, "ethyl-cinnamate"),
-            ("SEQ-0994", 2, "ethyl-cinnamate")])
+            ("SEQ-0993", 3, "Ethyl (E)-cinnamate"),
+            ("SEQ-0994", 2, "Ethyl (E)-cinnamate")])
 
     def test_a_later_intermediate_alone_skips_the_earlier_steps(
             self) -> None:
@@ -206,10 +214,10 @@ class StartStepTests(StockCase):
         the intermediate of step `k - 1` has an open vessel, whether or
         not an earlier one has)."""
         self.cinnamic()
-        self.stock("ethyl-cinnamate")
+        self.stock("Ethyl (E)-cinnamate")
         self.assertEqual(self.starts("CH-0012"), [
-            ("SEQ-0993", 3, "ethyl-cinnamate"),
-            ("SEQ-0994", 2, "ethyl-cinnamate")])
+            ("SEQ-0993", 3, "Ethyl (E)-cinnamate"),
+            ("SEQ-0994", 2, "Ethyl (E)-cinnamate")])
 
     def test_the_target_itself_is_not_an_intermediate(self) -> None:
         """Requirement: Starting from stock (the intermediate of a step
@@ -224,7 +232,7 @@ class StartStepTests(StockCase):
         when the priority is high or medium, no task is planned or
         running and every open vessel converts)."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         plan = Plan(TODAY)
         row = plan.row(plan.forecast("CH-0010"))
         self.assertIs(row.plan_synthesis, True)
@@ -241,31 +249,33 @@ class ActionTests(StockCase):
     def test_a_stocked_intermediate_names_the_step(self) -> None:
         """Scenario: A stocked intermediate skips a step."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         cell = self.actions()
         self.assertIn(
             "Synthese planen über SEQ-0001 ab Stufe 2, Salicylsäure "
             "vorrätig", cell.text())
         self.assertEqual(self.new_task_links(), [
-            NEW_TASK + f"?substance={ASA}&sequence=SEQ-0001&start_step=2"])
+            NEW_TASK + f"?substance={sid(ASA)}&sequence=SEQ-0001"
+            "&start_step=2"])
 
     def test_nothing_in_stock_names_the_sequence_alone(self) -> None:
         """Scenario: Nothing in stock."""
         self.asa()
-        self.stock("salicylic-acid", "0")
+        self.stock("Salicylic acid", "0")
         text = self.actions().text()
         self.assertIn("Synthese planen über SEQ-0001", text)
         self.assertNotIn("ab Stufe", text)
         self.assertNotIn("vorrätig", text)
         self.assertEqual(self.new_task_links(), [
-            NEW_TASK + f"?substance={ASA}&sequence=SEQ-0001&start_step=1"])
+            NEW_TASK + f"?substance={sid(ASA)}&sequence=SEQ-0001"
+            "&start_step=1"])
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_text(self) -> None:
         """Requirement: Planning list (`Plan synthesis via <ID> from
         step <k>, <name> in stock`)."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         self.assertIn(
             "Plan synthesis via SEQ-0001 from step 2, Salicylic acid in "
             "stock", self.actions().text())
@@ -283,7 +293,7 @@ class ActionTests(StockCase):
         """Requirement: Planning list (for each sequence that Starting
         from stock proposes)."""
         self.cinnamic()
-        self.stock("ethyl-cinnamate")
+        self.stock("Ethyl (E)-cinnamate")
         text = self.actions("CH-0012").text()
         name = "(E)-Zimtsäureethylester vorrätig"
         first = f"Synthese planen über SEQ-0993 ab Stufe 3, {name}"
@@ -291,16 +301,17 @@ class ActionTests(StockCase):
         self.assertIn(first, text)
         self.assertIn(second, text)
         self.assertLess(text.index(first), text.index(second))
+        cinnamic_id = sid(CINNAMIC)
         self.assertEqual(self.new_task_links("CH-0012"), [
-            NEW_TASK + f"?substance={CINNAMIC}&sequence=SEQ-0993"
+            NEW_TASK + f"?substance={cinnamic_id}&sequence=SEQ-0993"
             "&start_step=3",
-            NEW_TASK + f"?substance={CINNAMIC}&sequence=SEQ-0994"
+            NEW_TASK + f"?substance={cinnamic_id}&sequence=SEQ-0994"
             "&start_step=2"])
 
     def test_the_action_is_not_a_link_for_a_visitor(self) -> None:
         """Requirement: Planning list (linking for a signed-in user)."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         cell = self.actions(signed_in=False)
         self.assertIn("Synthese planen über SEQ-0001 ab Stufe 2",
                       cell.text())
@@ -310,7 +321,7 @@ class ActionTests(StockCase):
         """Requirement: Planning list (no matching task is planned or
         running)."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         self.assertIn("ab Stufe 2", self.actions().text())
         make_task(self.kl, substance=ASA)
         self.assertNotIn("Synthese planen", self.actions().text())
@@ -319,7 +330,7 @@ class ActionTests(StockCase):
         """Requirement: Planning list (the priority is high or
         medium)."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         self.assertIn("ab Stufe 2", self.actions().text())
         self.parameters(high_days=5, medium_days=10)
         self.assertNotIn("Synthese planen", self.actions().text())
@@ -333,13 +344,13 @@ class FormFromListTests(StockCase):
         """Scenario: Created task matches its article (with the
         sequence and the step the action names)."""
         self.asa()
-        self.stock("salicylic-acid")
+        self.stock("Salicylic acid")
         (link,) = self.new_task_links()
         form = self.get(link, signed_in=True)
         data = {name: field_value(form, name) for name in (
             "substance", "sequence", "start_step")}
-        self.assertEqual(data, {"substance": ASA, "sequence": "SEQ-0001",
-                                "start_step": "2"})
+        self.assertEqual(data, {"substance": sid(ASA),
+                                "sequence": "SEQ-0001", "start_step": "2"})
         done = self.client.post(NEW_TASK, task_form_data(**data))
         self.assertEqual(done.status_code, 302)
         task = Task.objects.get()

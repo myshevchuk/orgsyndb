@@ -66,7 +66,7 @@
 </table>
 </div>
 {% else %}<p class="lab-empty">{% translate "No open vessel." %}</p>
-{% endif %}{% if user.is_authenticated and item.article_number %}<p class="widget__foot"><a href="/inventory/batches/new/?substance={{ item.substance.key|urlencode }}" data-dialog>{% translate "New batch" %}</a></p>
+{% endif %}{% if user.is_authenticated and item.article_number %}<p class="widget__foot"><a href="/inventory/batches/new/?substance={{ item.substance.pk|unlocalize }}" data-dialog>{% translate "New batch" %}</a></p>
 {% endif %}</c-widget>
 {% include "inventory/history.html" %}
 </div>

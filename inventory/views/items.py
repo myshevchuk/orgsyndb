@@ -75,14 +75,14 @@ class Row:
     def searched(self) -> str:
         """The text the list's search looks in, folded for a comparison
         regardless of case: the article number, category labels and note,
-        and the substance's key, names and short name."""
+        and the substance's names and short name."""
         item = self.item
         substance = item.substance
         cat = item.category
         return "\n".join([item.article_number or "",
                           cat.label if cat else "",
                           cat.label_de if cat else "",
-                          item.note, substance.key, substance.name,
+                          item.note, substance.name,
                           substance.name_de,
                           substance.short_name]).casefold()
 

@@ -110,7 +110,7 @@ class StepCase(Refusals, TaskCase):
         form's values), with the sequence's product as its substance."""
         from collection.models import Sequence
         from tasks.models import Task
-        target = Sequence.objects.get(key=sequence).target.key
+        target = str(Sequence.objects.get(key=sequence).target_id)
         self.create(**{"substance": target, "sequence": sequence,
                        "started": "2025-03-01", **fields})
         return Task.objects.get()

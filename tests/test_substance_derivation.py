@@ -7,13 +7,11 @@ from registry import structures
 from registry.models import Substance
 
 from . import context_form, make_substance, page, test_registry_structures
-from .registry_support import NEW_SUBSTANCE, demo_registry, substance_url
+from .registry_support import NEW_SUBSTANCE, substance_url
 from .structure_support import upload, v2000
 from .test_registry_forms import FormCase, substance_data
 from .test_registry_structures import SUBSTANCES
 
-CINNAMIC = next(row["molfile"] for row in demo_registry()["substances"]
-                if row["key"] == "cinnamic-acid")
 FORMULA = "C9H8O2"
 DERIVED_MW = Decimal("148.16")
 TYPED_FORMULA = "C9H9O2"
@@ -21,15 +19,31 @@ TYPED_MW = Decimal("150")
 WILDCARD = v2000("wildcard", [(0.0, 0.0, "*")], [])
 
 
+def cinnamic_molfile() -> str:
+    """The molfile of ``(E)-Cinnamic acid`` from the demo module."""
+    from demo import registry
+    return next(s.molfile for s in registry.SUBSTANCES
+                if s.name == "(E)-Cinnamic acid")
+
+
 class StructureDerivationTests(TestCase):
 
     def test_derives_the_formula_and_average_mass_of_cinnamic_acid(
             self) -> None:
         self.assertTrue(hasattr(structures, "derived"))
-        self.assertEqual(structures.derived(CINNAMIC), (FORMULA, DERIVED_MW))
+        self.assertEqual(
+            structures.derived(cinnamic_molfile()), (FORMULA, DERIVED_MW))
 
 
 class SubstanceFormDerivationTests(FormCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Clear cinnamic's formula so uploading a C9H8O2 molfile does not
+        # trip the duplicate-warning step while testing derivation.
+        cinnamic = self.records["cinnamic"]
+        cinnamic.formula = ""
+        cinnamic.save()
 
     def new_data(self, molfile: str, **fields) -> dict:
         return substance_data(self.get(NEW_SUBSTANCE), formula=TYPED_FORMULA,
@@ -37,10 +51,11 @@ class SubstanceFormDerivationTests(FormCase):
                               **fields)
 
     def test_upload_replaces_typed_formula_and_mass(self) -> None:
-        response = self.client.post(NEW_SUBSTANCE, self.new_data(CINNAMIC))
-        self.assertRedirects(response, substance_url("ethyl-acetate"),
+        response = self.client.post(
+            NEW_SUBSTANCE, self.new_data(cinnamic_molfile()))
+        substance = Substance.objects.get(name="Ethyl acetate")
+        self.assertRedirects(response, substance_url(substance),
                              fetch_redirect_response=False)
-        substance = Substance.objects.get(key="ethyl-acetate")
         self.assertEqual((substance.formula, substance.mw),
                          (FORMULA, DERIVED_MW))
         self.assertFalse(substance.mw_override)
@@ -48,10 +63,11 @@ class SubstanceFormDerivationTests(FormCase):
     def test_override_keeps_typed_mass_and_removal_clears_the_flag(
             self) -> None:
         response = self.client.post(
-            NEW_SUBSTANCE, self.new_data(CINNAMIC, mw_override="on"))
-        self.assertRedirects(response, substance_url("ethyl-acetate"),
+            NEW_SUBSTANCE,
+            self.new_data(cinnamic_molfile(), mw_override="on"))
+        substance = Substance.objects.get(name="Ethyl acetate")
+        self.assertRedirects(response, substance_url(substance),
                              fetch_redirect_response=False)
-        substance = Substance.objects.get(key="ethyl-acetate")
 
         with self.subTest(save="override"):
             self.assertEqual((substance.formula, substance.mw),
@@ -59,12 +75,12 @@ class SubstanceFormDerivationTests(FormCase):
             self.assertTrue(substance.mw_override)
 
         # The stored flag is cleared even when the removal still submits it.
-        edit = substance_url(substance.key, "edit")
+        edit = substance_url(substance, "edit")
         data = substance_data(
             self.get(edit), mw="150", mw_override="on", remove_structure="on",
             formula=FORMULA)
         response = self.client.post(edit, data)
-        self.assertRedirects(response, substance_url(substance.key),
+        self.assertRedirects(response, substance_url(substance),
                              fetch_redirect_response=False)
         substance.refresh_from_db()
         self.assertEqual(substance.molfile, "")
@@ -74,18 +90,18 @@ class SubstanceFormDerivationTests(FormCase):
 
     def test_unchecking_the_override_derives_mass_again(self) -> None:
         substance = make_substance(
-            "drawn", group=self.records["acetophenone"].group,
-            molfile=CINNAMIC)
+            "Drawn", group=self.records["acetophenone"].group,
+            molfile=cinnamic_molfile())
         substance.mw = TYPED_MW
         substance.mw_override = True
         substance.save()
         substance.refresh_from_db()
         self.assertEqual(substance.mw, TYPED_MW)
         response = self.client.post(
-            substance_url(substance.key, "edit"),
-            substance_data(self.get(NEW_SUBSTANCE), formula=TYPED_FORMULA,
-                           mw=str(TYPED_MW)))
-        self.assertRedirects(response, substance_url(substance.key),
+            substance_url(substance, "edit"),
+            substance_data(self.get(NEW_SUBSTANCE), name="Drawn",
+                           formula=TYPED_FORMULA, mw=str(TYPED_MW)))
+        self.assertRedirects(response, substance_url(substance),
                              fetch_redirect_response=False)
         substance.refresh_from_db()
         self.assertEqual((substance.formula, substance.mw),
@@ -97,20 +113,21 @@ class SubstanceFormDerivationTests(FormCase):
         posted without the formula and mass fields the browser keeps
         disabled."""
         substance = make_substance(
-            "drawn", group=self.records["acetophenone"].group,
-            molfile=CINNAMIC)
-        edit = substance_url(substance.key, "edit")
-        data = substance_data(self.get(edit), remove_structure="on")
+            "Drawn", group=self.records["acetophenone"].group,
+            molfile=cinnamic_molfile())
+        edit = substance_url(substance, "edit")
+        data = substance_data(
+            self.get(edit), name="Drawn", remove_structure="on")
         del data["formula"], data["mw"]
         response = self.client.post(edit, data)
-        self.assertRedirects(response, substance_url(substance.key),
+        self.assertRedirects(response, substance_url(substance),
                              fetch_redirect_response=False)
         substance.refresh_from_db()
         self.assertEqual((substance.molfile, substance.formula,
                           substance.mw), ("", FORMULA, DERIVED_MW))
         response = self.client.post(
-            edit, substance_data(self.get(edit), formula=FORMULA,
-                                 mw="148,2"))
+            edit, substance_data(self.get(edit), name="Drawn",
+                                 formula=FORMULA, mw="148,2"))
         substance.refresh_from_db()
         self.assertEqual((substance.formula, substance.mw),
                          (FORMULA, Decimal("148.2")))
@@ -122,22 +139,23 @@ class SubstanceFormDerivationTests(FormCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("molfile", context_form(response).errors)
             self.assertFalse(
-                Substance.objects.filter(key="ethyl-acetate").exists())
+                Substance.objects.filter(name="Ethyl acetate").exists())
 
         response = self.client.post(
-            NEW_SUBSTANCE, self.new_data(WILDCARD, key="wildcard",
-                                        mw_override="on"))
-        self.assertRedirects(response, substance_url("wildcard"),
+            NEW_SUBSTANCE, self.new_data(WILDCARD, name="Wildcard",
+                                         mw_override="on"))
+        substance = Substance.objects.get(name="Wildcard")
+        self.assertRedirects(response, substance_url(substance),
                              fetch_redirect_response=False)
-        substance = Substance.objects.get(key="wildcard")
         self.assertEqual((substance.molfile, substance.mw),
                          (WILDCARD, TYPED_MW))
         self.assertTrue(substance.mw_override)
 
     def test_a_kept_structure_locks_formula_and_locks_mass_without_override(
             self) -> None:
-        substance = make_substance("drawn", molfile=CINNAMIC, mw=TYPED_MW)
-        edit = substance_url(substance.key, "edit")
+        substance = make_substance(
+            "Drawn", molfile=cinnamic_molfile(), mw=TYPED_MW)
+        edit = substance_url(substance, "edit")
         for override in (False, True):
             with self.subTest(override=override):
                 substance.mw_override = override
@@ -164,17 +182,18 @@ class AdminSubstanceDerivationTests(FormCase):
 
     def test_admin_derives_values_and_honors_the_mass_override(self) -> None:
         self.client.force_login(self.staff)
+        molfile = cinnamic_molfile()
         for override in (False, True):
             with self.subTest(override=override):
-                key = "admin-override" if override else "admin-derived"
+                name = "Admin override" if override else "Admin derived"
                 data = test_registry_structures.AdminStructureTests.data(
-                    self, key=key, molfile=CINNAMIC,
+                    self, name=name, molfile=molfile,
                     formula=TYPED_FORMULA, mw=str(TYPED_MW))
                 if override:
                     data["mw_override"] = "on"
                 response = self.client.post(SUBSTANCES + "add/", data)
                 self.assertEqual(response.status_code, 302)
-                substance = Substance.objects.get(key=key)
+                substance = Substance.objects.get(name=name)
                 self.assertEqual(
                     (substance.formula, substance.mw),
                     (FORMULA, TYPED_MW if override else DERIVED_MW))

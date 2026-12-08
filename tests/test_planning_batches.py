@@ -11,7 +11,7 @@ from inventory.models import Batch
 from django.test import override_settings
 
 from . import (field_value, make_batch, make_task, make_vessel, past,
-               task_url)
+               substance_for, task_url)
 from .inventory_support import NEW_BATCH, batch_data, batch_url
 from .planning_support import PlanningCase
 
@@ -86,8 +86,8 @@ class LinkTests(BatchCase):
 
     def test_an_intermediate_batch_belongs_to_the_task_too(self) -> None:
         task = self.running()
-        batch = make_batch(self.kl, "acetophenone", number="KL1",
-                           task_step=task.steps.get(position=1))
+        batch = make_batch(self.kl, substance=substance_for("Acetophenone"),
+                           number="KL1", task_step=task.steps.get(position=1))
         self.assertIn(batch_url(batch), hrefs(self.task_page(task)))
         self.assertIn(task_url(task), hrefs(self.batch_page(batch)))
 
@@ -172,15 +172,16 @@ class BatchFromAStepTests(BatchCase):
                          [f"{NEW_BATCH}?step={last.pk}"])
         href = links[0].get("href")
         form = self.get(href)
-        self.assertEqual(field_value(form, "substance"), "cinnamic-acid")
+        self.assertEqual(field_value(form, "substance"),
+                         str(task.substance_id))
         done = self.client.post(href, batch_data(
             substance=field_value(form, "substance"), number="KL0412",
             step=field_value(form, "step"), amount="2", unit="g"))
         self.assertEqual(done.status_code, 302)
         batch = Batch.objects.get()
         self.assertEqual(
-            (batch.number, batch.substance.key, batch.source,
-             batch.task_step), ("KL0412", "cinnamic-acid", "made", last))
+            (batch.number, batch.substance, batch.source, batch.task_step),
+            ("KL0412", task.substance, "made", last))
         flask = batch.vessels.get()
         self.assertEqual((flask.flask, flask.amount),
                          (True, Decimal("2000")))

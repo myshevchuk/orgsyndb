@@ -43,12 +43,12 @@ class BulkRow:
 
     def searched(self) -> str:
         """The text the list's search looks in, folded for a comparison
-        regardless of case: the article number, the substance's key and
+        regardless of case: the article number, the substance's
         names, and the batch's number and supplier's batch."""
         batch = self.vessel.batch
         substance = batch.substance
         return "\n".join([substance.article.article_number or "",
-                          substance.key, substance.name,
+                          substance.name,
                           substance.name_de, batch.number,
                           batch.supplier_batch]).casefold()
 

@@ -66,17 +66,18 @@ class HtmxRiskBrowserTests(BrowserCase):
 
     def test_record_back_link_after_edit(self) -> None:
         """Back links: saving a record keeps the originating list entry."""
-        substance = make_substance("zimt", "Zimtsäure")
+        substance = make_substance("Zimtsäure")
         make_article(substance, "CH-0001", user=self.user)
-        make_article(make_substance("aceton", "Aceton"), "CH-0002",
+        make_article(make_substance("Aceton"), "CH-0002",
                      user=self.user)
         make_category(label_de="Ester")
-        address = f"{ARTICLES}?q=zimt&selected=zimt"
+        address = f"{ARTICLES}?q=zimt&selected={substance.pk}"
         self.page.goto(address)
         self.page.get_by_title("Details, Tabelle größer").click()
         self.page.locator("#item-detail").get_by_role(
             "link", name="Artikelseite öffnen").click()
-        expect(self.page).to_have_url(re.compile(r"/inventory/articles/zimt/"))
+        expect(self.page).to_have_url(
+            re.compile(rf"/inventory/articles/{substance.pk}/"))
         self.page.get_by_role("link", name="Bearbeiten", exact=True).click()
         dialog = self.page.locator("#lab-dialog")
         expect(dialog).to_be_visible()
@@ -136,9 +137,9 @@ class HtmxRiskBrowserTests(BrowserCase):
         """Live lists: an error answer neither swaps nor moves the
         address."""
         category = make_category(label_de="Ester")
-        make_article(make_substance("zimt", "Zimtsäure"), "CH-0001",
+        make_article(make_substance("Zimtsäure"), "CH-0001",
                      category, self.user)
-        make_article(make_substance("aceton", "Aceton"), "CH-0002",
+        make_article(make_substance("Aceton"), "CH-0002",
                      user=self.user)
         self.page.goto(ARTICLES)
         self.mark_document()
@@ -155,15 +156,15 @@ class HtmxRiskBrowserTests(BrowserCase):
 
     def test_failed_row_keeps_the_address(self) -> None:
         """Live lists: a row whose details fail leaves the address."""
-        make_article(make_substance("zimt", "Zimtsäure"), "CH-0001",
+        make_article(make_substance("Zimtsäure"), "CH-0001",
                      user=self.user)
-        make_article(make_substance("aceton", "Aceton"), "CH-0002",
-                     user=self.user)
+        aceton = make_substance("Aceton")
+        make_article(aceton, "CH-0002", user=self.user)
         self.page.goto(ARTICLES)
         self.mark_document()
         rows = self.page.locator("#item-rows tr[data-item]")
         expect(rows).to_have_count(2)
-        self.page.route(re.compile(r".*/articles/aceton/$"),
+        self.page.route(re.compile(rf".*/articles/{aceton.pk}/$"),
                         lambda route: route.fulfill(status=500, body="x"))
         self.await_request_end()
         rows.nth(1).click()
@@ -220,9 +221,9 @@ class HtmxRiskBrowserTests(BrowserCase):
 
     def test_older_debounced_search_does_not_undo_sort(self) -> None:
         """Live lists: a newer sort cancels a pending search."""
-        make_article(make_substance("zimt", "Zimtsäure"), "CH-0001",
+        make_article(make_substance("Zimtsäure"), "CH-0001",
                      user=self.user)
-        make_article(make_substance("aceton", "Aceton"), "CH-0002",
+        make_article(make_substance("Aceton"), "CH-0002",
                      user=self.user)
         self.page.clock.install()
         self.page.goto(ARTICLES)
@@ -259,9 +260,9 @@ class HtmxRiskBrowserTests(BrowserCase):
     def test_back_and_forward_restore_live_filter(self) -> None:
         """Live lists: Back and Forward restore both rows and controls."""
         category = make_category(label_de="Ester")
-        make_article(make_substance("zimt", "Zimtsäure"), "CH-0001",
+        make_article(make_substance("Zimtsäure"), "CH-0001",
                      category, self.user)
-        make_article(make_substance("aceton", "Aceton"), "CH-0002",
+        make_article(make_substance("Aceton"), "CH-0002",
                      user=self.user)
         self.page.goto(ARTICLES)
         self.mark_document()

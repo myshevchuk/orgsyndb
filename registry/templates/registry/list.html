@@ -1,11 +1,11 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory %}
 {% block title %}{% translate "Substances" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
 {% translate "Substances" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span class="lab-count"><span id="substance-count" data-refresh>{{ substances|length }}</span> {% translate "shown" context "count" %}</span></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/registry/substances/new/" data-dialog>{% translate "New substance" %}</a></c-slot>{% endif %}
-{% translate "Search substances" as search_label %}{% translate "Name, short name, key or CAS" as search_placeholder %}{% translate "Inventory group" as group_label %}{% translate "Chemical class" as class_label %}<c-filter-bar id="filters" action="/registry/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/registry/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#substance-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
+{% translate "Search substances" as search_label %}{% translate "Name, short name or CAS" as search_placeholder %}{% translate "Inventory group" as group_label %}{% translate "Chemical class" as class_label %}<c-filter-bar id="filters" action="/registry/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/registry/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#substance-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="group" :label="group_label">
 <option value=""{% if not group %} selected{% endif %}>{% translate "All" context "registry" %}</option>
@@ -35,7 +35,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for found in substances %}<tr id="substance-row-{{ found.pk }}" data-item="{{ found.key }}" hx-get="/registry/substances/{{ found.key }}/detail/" hx-trigger="item-select"{% if found == detail_substance %} aria-current="true"{% endif %}>
+{% for found in substances %}<tr id="substance-row-{{ found.pk|unlocalize }}" data-item="{{ found.pk|unlocalize }}" hx-get="/registry/substances/{{ found.pk|unlocalize }}/detail/" hx-trigger="item-select"{% if found == detail_substance %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{{ found.shown_name }}">{% substance found %}</td>
 <td>{{ found.short_name }}</td>
 <td>{{ found.group.shown_label }}</td>
@@ -46,15 +46,15 @@
 {% endfor %}</tbody>
 </table>
 </div></c-slot>
-<c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Tasks" as tasks_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.key }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="substance.shown_name" href="/registry/substances/{{ substance.key }}/" :page_label="open_page">
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/registry/substances/{{ substance.key }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+<c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Tasks" as tasks_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.pk|unlocalize }}" aria-labelledby="item-detail-title">
+<c-pane-head :title="substance.shown_name" href="/registry/substances/{{ substance.pk|unlocalize }}/" :page_label="open_page">
+{% if user.is_authenticated %}<c-slot name="menu"><a href="/registry/substances/{{ substance.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <c-widget :title="compound_title" heading="h3" flush>
-{% if substance.molfile %}<figure class="structure"><img src="/registry/substances/{{ substance.key }}/structure.svg" alt="{% blocktranslate with name=substance.shown_name %}Structure of {{ name }}{% endblocktranslate %}"></figure>
+{% if substance.molfile %}<figure class="structure"><img src="/registry/substances/{{ substance.pk|unlocalize }}/structure.svg" alt="{% blocktranslate with name=substance.shown_name %}Structure of {{ name }}{% endblocktranslate %}"></figure>
 {% endif %}<table class="aux-table kv-table"><tbody>
-<tr><th scope="row">{% translate "Key" %}</th><td>{{ substance.key }}</td></tr>
+<tr><th scope="row">ID</th><td>{{ substance.pk|unlocalize }}</td></tr>
 <tr><th scope="row">{% translate "Short name" %}</th><td>{{ substance.short_name|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Inventory group" %}</th><td>{% if substance.group %}{{ substance.group.shown_label }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Chemical classes" %}</th><td>{% for term in detail_classes %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>

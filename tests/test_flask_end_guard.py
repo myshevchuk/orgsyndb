@@ -56,7 +56,7 @@ class ClosingServiceTests(InventoryCase):
             self.kl, flask1.batch, unit="g", amount="1",
             location=make_place("shelf"))
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             number="K-INT", task_step=self.step1, yield_amount="300",
             yield_unit="mg")
         flask2 = make_vessel(
@@ -114,7 +114,7 @@ class ClosingServiceTests(InventoryCase):
             self.task, "1", "g", flask=True, number="K-SMALL").vessels.get()
         correct_vessel(self.kl, small, amount=Decimal("0.04"), note="Rest")
         large_a = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             number="K-LARGE-A", task_step=self.step1, yield_amount="300",
             yield_unit="mg")
         flask_a = make_vessel(
@@ -192,7 +192,7 @@ class ClosingServiceTests(InventoryCase):
             with self.subTest(state=state):
                 task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
                 batch = make_batch(
-                    self.kl, substance=substance_for("acetophenone"),
+                    self.kl, substance=substance_for("Acetophenone"),
                     task_step=task.steps.get(), yield_amount="300",
                     yield_unit="mg")
                 # Even a small rest (10 mg of 300 mg) requires confirmation.
@@ -224,7 +224,7 @@ class ClosingServiceTests(InventoryCase):
                                         confirmation, flask_rests)
 
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=self.step1, yield_amount="300", yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -252,7 +252,7 @@ class ClosingServiceTests(InventoryCase):
         from inventory.bookings import close_flasks
 
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=self.step1, yield_amount="300", yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -356,7 +356,7 @@ class TaskActionGuardTests(TaskCase):
             no_flask.find("a", href=task_url(task, "fail/confirm")))
 
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -382,7 +382,7 @@ class TaskActionGuardTests(TaskCase):
         """Scenario: Failing disposes after a confirmation."""
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -434,7 +434,7 @@ class TaskActionGuardTests(TaskCase):
     def test_fail_confirm_dialog_post_and_english_button(self) -> None:
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="100",
             yield_unit="mg")
         make_vessel(self.kl, inter, unit="mg", amount="100", flask=True)
@@ -460,7 +460,7 @@ class TaskActionGuardTests(TaskCase):
         """Scenario: A stale confirmation."""
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -498,7 +498,7 @@ class TaskActionGuardTests(TaskCase):
     def test_fail_confirm_post_when_no_rest_is_left(self) -> None:
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -580,7 +580,7 @@ class TaskFormGuardTests(TaskCase):
         """Scenario: Cancelling disposes after a confirmation."""
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -617,7 +617,7 @@ class TaskFormGuardTests(TaskCase):
         """Scenario: Both flags at once."""
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -647,7 +647,7 @@ class TaskFormGuardTests(TaskCase):
         """Scenario: A stale confirmation on the form."""
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -671,7 +671,7 @@ class TaskFormGuardTests(TaskCase):
             self) -> None:
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -702,7 +702,7 @@ class TaskFormGuardTests(TaskCase):
     def test_failing_on_the_edit_form_dialog(self) -> None:
         task = self.running()
         inter = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -790,7 +790,7 @@ class AdminGuardTests(AdminBase):
         """Scenario: The admin refuses a rest on failing."""
         task = self.running("Aspirin")
         inter = make_batch(
-            self.kl, substance=substance_for("4-acetylbiphenyl"),
+            self.kl, substance=substance_for("4-Acetylbiphenyl"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
@@ -814,7 +814,7 @@ class AdminGuardTests(AdminBase):
             self) -> None:
         task = self.running("Aspirin")
         inter = make_batch(
-            self.kl, substance=substance_for("4-acetylbiphenyl"),
+            self.kl, substance=substance_for("4-Acetylbiphenyl"),
             task_step=task.steps.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(

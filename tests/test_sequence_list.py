@@ -10,10 +10,10 @@ from django.test import override_settings
 from collection.models import Sequence
 from registry.models import Substance
 
-from . import berlin, field_value, page, table, ticking
+from . import berlin, demo_substance, field_value, page, table, ticking
 from .collection_support import (CollectionCase, make_entry,
                                  make_entry_substance, make_procedure,
-                                 make_sequence, make_step, option_value)
+                                 make_sequence, make_step)
 from .demo_support import SeededCase
 from .main_lists_support import (band_controls, band_part, band_tabs,
                                  body_rows, cells, filter_name, headers_of,
@@ -49,12 +49,12 @@ class SequenceListCase(CollectionCase):
         return row_keys(self.listing(query))
 
     def usable_sequence(self, key: str = "SEQ-0001",
-                        target: str = "salicylic-acid",
+                        target: str = "Salicylic acid",
                         title: str = "Salicylsäure-Weg") -> Any:
         proc = make_procedure(f"OSDB-{key.removeprefix('SEQ-')}",
                               title="Salicylsäure")
-        entry = make_entry(proc, f"methyl-salicylate >> {target}", 1)
-        make_entry_substance(entry, "methyl-salicylate", "substrate", 1)
+        entry = make_entry(proc, f"methyl salicylate >> {target}", 1)
+        make_entry_substance(entry, "Methyl salicylate", "substrate", 1)
         make_entry_substance(entry, target, "product", 1, yield_percent=80)
         seq = make_sequence(key, target=target, title=title)
         make_step(seq, entry, 1)
@@ -67,10 +67,10 @@ class SequenceListTests(SequenceListCase):
 
     def test_sequences_and_their_states(self) -> None:
         """Scenario: Sequences and their states."""
-        self.usable_sequence("SEQ-0001", target="salicylic-acid",
+        self.usable_sequence("SEQ-0001", target="Salicylic acid",
                              title="Brauchbar")
-        make_sequence("SEQ-0002", target="cinnamic-acid", title="Leer")
-        make_sequence("SEQ-0003", target="acetophenone", title="Weg",
+        make_sequence("SEQ-0002", target="(E)-Cinnamic acid", title="Leer")
+        make_sequence("SEQ-0003", target="Acetophenone", title="Weg",
                       withdrawn=True)
 
         default = self.listing()
@@ -97,9 +97,10 @@ class SequenceListTests(SequenceListCase):
         self.assertEqual(all_rows[2]["Status"].text(), "Zurückgezogen")
 
     def test_columns_links_and_english_labels(self) -> None:
-        self.usable_sequence("SEQ-0001", target="cinnamic-acid",
+        self.usable_sequence("SEQ-0001", target="(E)-Cinnamic acid",
                              title="Zimtsäureweg")
-        make_sequence("SEQ-0002", target="acetophenone", title="Leer")
+        make_sequence("SEQ-0002", target="Acetophenone", title="Leer")
+        cinnamic = Substance.objects.get(name="(E)-Cinnamic acid")
 
         anon = self.listing()
         header, rows = table(anon)
@@ -111,7 +112,7 @@ class SequenceListTests(SequenceListCase):
         self.assertEqual(rows[0]["Ziel"].text(), "(E)-Zimtsäure")
         self.assertEqual(
             [a.get("href") for a in rows[0]["Ziel"].find_all("a")],
-            [substance_url("cinnamic-acid")])
+            [substance_url(cinnamic)])
         self.assertEqual(rows[0]["Stufen"].text(), "1")
         self.assertEqual(rows[1]["Stufen"].text(), "0")
         self.assertNotIn("Neuer Syntheseweg", anon.text())
@@ -146,9 +147,8 @@ class SequenceListTests(SequenceListCase):
         self.assertEqual(link.text(), "Neuer Syntheseweg")
         self.assertIn("data-dialog", link.attrs)
 
-        form_root = page(self.client.get(
-            "/sequences/new/", **current(SEQUENCES)))
-        target = option_value(form_root, "target", "cinnamic-acid")
+        self.client.get("/sequences/new/", **current(SEQUENCES))
+        target = str(Substance.objects.get(name="(E)-Cinnamic acid").pk)
         res = self.client.post(
             "/sequences/new/",
             {"title": "Neuer Weg", "target": target},
@@ -158,14 +158,16 @@ class SequenceListTests(SequenceListCase):
         self.assertNotIn("HX-Trigger", res.headers)
 
     def test_filters_search_and_unknown_values(self) -> None:
-        Substance.objects.filter(key="cinnamic-acid").update(short_name="ZS")
-        self.usable_sequence("SEQ-0001", target="cinnamic-acid",
+        Substance.objects.filter(name="(E)-Cinnamic acid").update(
+            short_name="ZS")
+        self.usable_sequence("SEQ-0001", target="(E)-Cinnamic acid",
                              title="Alpha")
-        make_sequence("SEQ-0002", target="acetophenone", title="Beta")
-        make_sequence("SEQ-0003", target="acetophenone", title="Gamma",
+        make_sequence("SEQ-0002", target="Acetophenone", title="Beta")
+        make_sequence("SEQ-0003", target="Acetophenone", title="Gamma",
                       withdrawn=True)
 
-        for query in ("seq-0001", "ALPHA", "cinnamic-ac", "(E)-Cinnamic",
+        self.assertEqual(self.shown("?q=cinnamic-ac"), [])
+        for query in ("seq-0001", "ALPHA", "(E)-Cinnamic",
                       "zimts\u00e4ure", "ZS", "140-10-3", "osdb-0001"):
             with self.subTest(q=query):
                 self.assertEqual(self.shown(f"?q={query}"), ["SEQ-0001"])
@@ -193,9 +195,9 @@ class SequenceListTests(SequenceListCase):
                       en_form.find("input", name="q").parent.text())
 
     def test_sorting_by_title_both_ways(self) -> None:
-        make_sequence("SEQ-0001", target="cinnamic-acid", title="Cäsium")
-        make_sequence("SEQ-0002", target="cinnamic-acid", title="Brom")
-        make_sequence("SEQ-0003", target="cinnamic-acid", title="Arsen")
+        make_sequence("SEQ-0001", target="(E)-Cinnamic acid", title="Cäsium")
+        make_sequence("SEQ-0002", target="(E)-Cinnamic acid", title="Brom")
+        make_sequence("SEQ-0003", target="(E)-Cinnamic acid", title="Arsen")
         self.assertEqual(self.shown("?sort=title"),
                          ["SEQ-0003", "SEQ-0002", "SEQ-0001"])
         self.assertEqual(self.shown("?sort=title&dir=desc"),
@@ -204,7 +206,7 @@ class SequenceListTests(SequenceListCase):
     def test_no_paging_and_default_order_by_id(self) -> None:
         keys = [f"SEQ-{index:04d}" for index in range(1, 56)]
         for key in reversed(keys):
-            make_sequence(key, target="cinnamic-acid", title=key)
+            make_sequence(key, target="(E)-Cinnamic acid", title=key)
         self.assertEqual(self.shown(), keys)
 
 
@@ -212,9 +214,9 @@ class LiveSequenceListTests(LivePageContractMixin, SequenceListCase):
     """Live updates and canonical HX-Push-Url on ``/sequences/``."""
 
     def test_live_sequence_list(self) -> None:
-        match = self.usable_sequence("SEQ-0001", target="cinnamic-acid",
+        match = self.usable_sequence("SEQ-0001", target="(E)-Cinnamic acid",
                                      title="Zimtweg")
-        make_sequence("SEQ-0002", target="acetophenone", title="Anderer")
+        make_sequence("SEQ-0002", target="Acetophenone", title="Anderer")
 
         expected_push = (f"{SEQUENCES}?state=usable&q=Zimt"
                          f"&selected={match.key}")
@@ -246,8 +248,9 @@ class SequenceDetailsEndpointTests(SequenceListCase):
         return f"{SEQUENCES}{key}/detail/"
 
     def test_details_requested_with_and_without_htmx(self) -> None:
-        empty = make_sequence("SEQ-0001", target="cinnamic-acid", title="Leer")
-        withdrawn = make_sequence("SEQ-0002", target="acetophenone",
+        empty = make_sequence("SEQ-0001", target="(E)-Cinnamic acid",
+                              title="Leer")
+        withdrawn = make_sequence("SEQ-0002", target="Acetophenone",
                                   title="Weg", withdrawn=True)
 
         htmx_res = self.client.get(
@@ -275,7 +278,8 @@ class SequenceDetailsEndpointTests(SequenceListCase):
 
     def test_unusable_sequence_details_show_reason_and_no_steps_table(
             self) -> None:
-        empty = make_sequence("SEQ-0001", target="cinnamic-acid", title="Leer")
+        empty = make_sequence("SEQ-0001", target="(E)-Cinnamic acid",
+                              title="Leer")
         seq_page = page(self.client.get("/sequences/SEQ-0001/"))
         pane = must_pane(self.listing("?selected=SEQ-0001"))
         self.assertIn("Nicht verwendbar", pane.text())
@@ -287,7 +291,7 @@ class SequenceDetailsEndpointTests(SequenceListCase):
 
     def test_sequence_details_are_not_an_action(self) -> None:
         from collection.models import Sequence
-        make_sequence("SEQ-0001", target="cinnamic-acid", title="Leer")
+        make_sequence("SEQ-0001", target="(E)-Cinnamic acid", title="Leer")
         self.client.force_login(self.kl)
         before = list(Sequence.objects.values_list("pk", "withdrawn"))
         for method in ("post", "put", "delete", "patch"):
@@ -324,8 +328,9 @@ class DemoSequenceListAndDetailsTests(SeededCase):
             f"SEQ-0002 {Sequence.objects.get(key='SEQ-0002').title}")
         self.assertEqual(title.find("a").get("href"),
                          "/sequences/SEQ-0002/")
-        self.assertIn(substance_url("1-biphenyl-4-yl-ethanol"),
-                      [a.get("href") for a in pane.find_all("a")])
+        self.assertIn(
+            substance_url(demo_substance("1-(Biphenyl-4-yl)ethanol")),
+            [a.get("href") for a in pane.find_all("a")])
 
         steps_widget = widget(pane, "Stufen")
         header, rows = widget_grid(steps_widget)

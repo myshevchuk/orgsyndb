@@ -6,6 +6,8 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
+from registry.models import Substance
+
 from . import (berlin, context_form, make_item, page, task_form_data,
                task_steps, ticking)
 from .collection_support import (CollectionCase, make_entry,
@@ -45,7 +47,10 @@ class SequencePageTests(SequencePageCase):
         self.assertIn("SEQ-0002", root.find("h1").text())
         self.assertIn("1-(Biphenyl-4-yl)ethanol", root.find("h1").text())
         hrefs = [a.get("href") for a in root.find_all("a")]
-        self.assertIn(substance_url("1-biphenyl-4-yl-ethanol"), hrefs)
+        self.assertIn(
+            substance_url(Substance.objects.get(
+                name="1-(Biphenyl-4-yl)ethanol")),
+            hrefs)
         self.assertIn("/procedures/OSDB-0004/", hrefs)
         self.assertIn("/procedures/OSDB-0009/", hrefs)
         text = root.text()
@@ -66,7 +71,7 @@ class SequencePageTests(SequencePageCase):
     def test_unusable_sequence_shows_not_usable_with_reason(self) -> None:
         """Requirement: Sequence pages and forms (`Nicht verwendbar` /
         `Not usable` with the reason)."""
-        empty = make_sequence("SEQ-0010", target="acetylsalicylic-acid",
+        empty = make_sequence("SEQ-0010", target="Acetylsalicylic acid",
                               title="Leer")
         root = page(self.client.get(f"/sequences/{empty.key}/"))
         self.assertIn("Nicht verwendbar", root.text())
@@ -82,12 +87,11 @@ class SequenceFormsTests(SequencePageCase):
     def test_a_new_sequence_with_steps(self) -> None:
         """Scenario: A new sequence with steps."""
         from collection.models import ScopeEntry, Sequence
-        new_resp = self.client.get("/sequences/new/", **HTMX)
-        self.assertEqual(new_resp.status_code, 200)
-        new_root = page(new_resp)
+        self.client.get("/sequences/new/", **HTMX)
+        asa = str(Substance.objects.get(name="Acetylsalicylic acid").pk)
         created = self.client.post("/sequences/new/", {
             "title": "Aspirinweg",
-            "target": option_value(new_root, "target", "acetylsalicylic-acid"),
+            "target": asa,
         })
         self.assertRedirects(
             created, "/sequences/SEQ-0003/",
@@ -124,12 +128,12 @@ class SequenceFormsTests(SequencePageCase):
         for year, quarter in WINDOW:
             enter_consumption(self.kl, item, year=year, quarter=quarter,
                               count=9)
-        # Create a sequence targeting acetylsalicylic-acid without steps
-        new_resp = self.client.get("/sequences/new/")
-        new_root = page(new_resp) if new_resp.status_code == 200 else None
+        # Create a sequence targeting Acetylsalicylic acid without steps
+        self.client.get("/sequences/new/")
         self.client.post("/sequences/new/", {
             "title": "Neuer Weg",
-            "target": option_value(new_root, "target", "acetylsalicylic-acid"),
+            "target": str(
+                Substance.objects.get(name="Acetylsalicylic acid").pk),
         })
         plan_text = page(self.client.get(PLAN + "?all=1")).text()
         self.assertNotIn("SEQ-0003", plan_text)
@@ -210,7 +214,7 @@ class SequenceFormsTests(SequencePageCase):
         root = page(self.client.get(url))
         bad = self.client.post(url, {
             "title": "Falsch",
-            "target": option_value(root, "target", "cinnamic-acid"),
+            "target": str(Substance.objects.get(name="(E)-Cinnamic acid").pk),
         })
         self.assertEqual(bad.status_code, 200)
         self.assertTrue(errors_at(page(bad), "target"))
@@ -219,7 +223,8 @@ class SequenceFormsTests(SequencePageCase):
 
         ok = self.client.post(url, {
             "title": "Neuer Titel",
-            "target": option_value(root, "target", "acetylsalicylic-acid"),
+            "target": str(
+                Substance.objects.get(name="Acetylsalicylic acid").pk),
         })
         self.assertEqual(ok.status_code, 302)
         from collection.models import Sequence
@@ -231,15 +236,17 @@ class SequenceFormsTests(SequencePageCase):
         from collection.models import ScopeEntry, Sequence
         from tasks.models import Task
         self.client.post("/tasks/new/", task_form_data(
-            substance="acetylsalicylic-acid", sequence="SEQ-0001"))
+            substance=str(Substance.objects.get(
+                name="Acetylsalicylic acid").pk),
+            sequence="SEQ-0001"))
         task = Task.objects.get()
         before = task_steps(task)
 
         extra_proc = make_procedure("OSDB-0050", title="Vorschritt")
         extra_entry = make_entry(
-            extra_proc, "acetone >> methyl-salicylate", 1)
-        make_entry_substance(extra_entry, "acetone", "substrate", 1)
-        make_entry_substance(extra_entry, "methyl-salicylate", "product", 1,
+            extra_proc, "acetone >> methyl salicylate", 1)
+        make_entry_substance(extra_entry, "Acetone", "substrate", 1)
+        make_entry_substance(extra_entry, "Methyl salicylate", "product", 1,
                              yield_percent=70)
         e1 = ScopeEntry.objects.get(procedure__key="OSDB-0001", position=1)
         e2 = ScopeEntry.objects.get(procedure__key="OSDB-0002", position=1)
@@ -281,7 +288,9 @@ class SequenceFormsTests(SequencePageCase):
 
         for url, payload in (
                 ("/sequences/SEQ-0001/edit/",
-                 {"title": "X", "target": "acetylsalicylic-acid"}),
+                 {"title": "X",
+                  "target": str(
+                      Substance.objects.get(name="Acetylsalicylic acid").pk)}),
                 ("/sequences/SEQ-0001/steps/", {"entry_0": ""}),
         ):
             self.assertNotEqual(self.client.post(url, payload).status_code, 302)

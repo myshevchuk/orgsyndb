@@ -118,7 +118,7 @@ class DetailsOfATaskTests(TaskDetailsCase):
         self.assertIn("OSDB-0004", steps[0][1])
         self.assertIn("zurückgezogen", steps[0][1])
         self.assertIn("OSDB-0009", steps[1][1])
-        self.assertIn("4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol",
+        self.assertIn("4-Acetylbiphenyl >> 1-(Biphenyl-4-yl)ethanol",
                       steps[1][1])
         self.assertIn("zurückgezogen", steps[1][1])
         self.assertNotIn("Eintrag 1", steps[1][1])

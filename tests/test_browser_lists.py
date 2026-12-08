@@ -17,11 +17,11 @@ class ArticleListBrowserTests(BrowserCase):
     def setUp(self) -> None:
         super().setUp()
         self.category = make_category(label_de="Ester")
-        self.zimt = make_substance("zimt", "Zimtsäure")
-        self.aceton = make_substance("aceton", "Aceton")
+        self.zimt = make_substance("Zimtsäure")
+        self.aceton = make_substance("Aceton")
         make_article(self.zimt, "CH-0001", self.category, self.user)
         make_article(self.aceton, "CH-0002", user=self.user)
-        make_article(make_substance("probe", "Probe"), user=self.user)
+        make_article(make_substance("Probe"), user=self.user)
         self.page.goto(ARTICLES)
         self.page.get_by_title("Details, Tabelle größer").click()
         expect(self.page.locator("#item-detail")).to_be_visible()
@@ -50,7 +50,8 @@ class ArticleListBrowserTests(BrowserCase):
         expect(row).to_have_attribute("aria-current", "true")
         expect(self.page.locator("#item-rows [aria-current=true]")
                ).to_have_count(1)
-        expect(self.page).to_have_url(re.compile(r"[?&]selected=aceton\b"))
+        expect(self.page).to_have_url(
+            re.compile(rf"[?&]selected={self.aceton.pk}\b"))
         self.assert_same_document()
 
     def test_category_filter_and_back(self) -> None:

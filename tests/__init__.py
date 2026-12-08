@@ -6,7 +6,6 @@ models when they are called.
 """
 
 import itertools
-import json
 import re
 import unicodedata
 from datetime import date, datetime, timedelta
@@ -21,7 +20,6 @@ BERLIN = ZoneInfo("Europe/Berlin")
 PASSWORD = "Tr4ck-Lab-Zebra-91"
 NOT_IN_COLLECTION = {"de": "nicht in der Sammlung",
                      "en": "not in the collection"}
-DEMO_REGISTRY = REPO / "demo" / "registry.json"
 
 # ---------------------------------------------------------------------------
 # Time
@@ -182,22 +180,23 @@ def make_place(key: str = "shelf-1", label: str | None = None,
         "parent": parent, **fields})[0]
 
 
-def make_substance(key: str, name: str | None = None, group: Any = None,
-                   classes: Any = (), **fields: Any) -> Any:
-    """The substance ``key``, created when there is none, in ``group``
-    (the group ``purchased`` by default) and the chemical classes
-    ``classes``, which are keys or terms. The name of an existing
-    substance stays; a field given for it replaces its value. ``mw``
-    may be a string or a number."""
+def make_substance(name: str, group: Any = None, classes: Any = (),
+                   **fields: Any) -> Any:
+    """The substance ``name``, created when there is none, in ``group``
+    (a ``Group``, a group's key, or ``purchased`` by default) and the
+    chemical classes ``classes``, which are keys or terms. A field
+    given for an existing substance replaces its value. ``mw`` may be a
+    string or a number."""
     from decimal import Decimal
     from registry.models import Substance, SubstanceClass
     if fields.get("mw") is not None:
         fields["mw"] = Decimal(str(fields["mw"]))
-    found = Substance.objects.filter(key=key).first()
+    if isinstance(group, str):
+        group = make_group(group)
+    found = Substance.objects.filter(name=name).first()
     if found is None:
         found = Substance.objects.create(
-            key=key, name=name or key, group=group or make_group(),
-            **fields)
+            name=name, group=group or make_group(), **fields)
     else:
         changed = dict(fields)
         if group is not None:
@@ -213,50 +212,90 @@ def make_substance(key: str, name: str | None = None, group: Any = None,
     return found
 
 
+def demo_substance(name: str) -> Any:
+    """The saved substance whose English name is ``name`` (matching
+    case-insensitively when exact case finds none)."""
+    from registry.models import Substance
+    found = Substance.objects.filter(name=name).first()
+    if found is not None:
+        return found
+    return Substance.objects.get(name__iexact=name)
+
+
 # The substances of the demo collection that have an item number, by
-# that number: key, English name, German name and molar mass. Test
-# records that name one of these article numbers get the substance, so
-# that ``CH-0012`` is ``cinnamic-acid`` with its molar mass 148.16.
+# that number: English name, German name and molar mass. Test records
+# that name one of these article numbers get the substance, so that
+# ``CH-0012`` is ``(E)-Cinnamic acid`` with its molar mass 148.16.
 DEMO_ARTICLES = {
-    "CH-0001": ("1-4-bromophenyl-ethanol", "1-(4-Bromophenyl)ethanol",
-                "1-(4-Bromphenyl)ethanol", "201.06"),
-    "CH-0002": ("1-biphenyl-4-yl-ethanol", "1-(Biphenyl-4-yl)ethanol",
-                "1-(Biphenyl-4-yl)ethanol", "198.26"),
-    "CH-0010": ("acetylsalicylic-acid", "Acetylsalicylic acid",
-                "Acetylsalicylsäure", "180.16"),
-    "CH-0012": ("cinnamic-acid", "(E)-Cinnamic acid", "(E)-Zimtsäure",
-                "148.16"),
-    "CH-0013": ("dibenzylideneacetone", "Dibenzylideneacetone",
-                "Dibenzylidenaceton", "234.3"),
-    "CH-0016": ("isopentyl-acetate", "Isopentyl acetate",
-                "Isopentylacetat", "130.19"),
+    "CH-0001": ("1-(4-Bromophenyl)ethanol", "1-(4-Bromphenyl)ethanol",
+                "201.06"),
+    "CH-0002": ("1-(Biphenyl-4-yl)ethanol", "1-(Biphenyl-4-yl)ethanol",
+                "198.26"),
+    "CH-0010": ("Acetylsalicylic acid", "Acetylsalicylsäure", "180.16"),
+    "CH-0012": ("(E)-Cinnamic acid", "(E)-Zimtsäure", "148.16"),
+    "CH-0013": ("Dibenzylideneacetone", "Dibenzylidenaceton", "234.3"),
+    "CH-0016": ("Isopentyl acetate", "Isopentylacetat", "130.19"),
 }
 
 
-def demo_article(text: str) -> tuple[str, str, str, str] | None:
-    """The entry of ``DEMO_ARTICLES`` for an article number or a key."""
+def demo_article(text: str) -> tuple[str, str, str] | None:
+    """The entry of ``DEMO_ARTICLES`` for an article number or English
+    name."""
     if text in DEMO_ARTICLES:
         return DEMO_ARTICLES[text]
+    folded = text.casefold()
     return next((known for known in DEMO_ARTICLES.values()
-                 if known[0] == text), None)
+                 if known[0].casefold() == folded), None)
 
 
 def substance_for(text: str, name: str | None = None,
                   **fields: Any) -> Any:
     """The substance a test names by ``text``, created when there is
-    none: the demo substance of an article number or key in
-    ``DEMO_ARTICLES``, else the substance whose key is ``slug(text)``,
+    none: the substance of the article numbered ``text``, else the
+    substance named ``text``, else the demo substance of an article
+    number or English name in ``DEMO_ARTICLES``, else a new substance
     named ``name`` or ``text``. How a test names a substance by an
-    article number or a plain name, ``NV-7`` giving ``nv-7``."""
+    article number or a plain name; ``name`` names a new substance
+    without making it the one ``text`` finds."""
+    from inventory.models import Article
     from registry.models import Substance
+    article = Article.objects.filter(article_number=text).first()
+    found = (article.substance if article is not None
+             else Substance.objects.filter(name=text).first())
+    if found is not None:
+        return _with_fields(found, **fields)
     known = demo_article(text)
-    key = known[0] if known else slug(text)
-    if Substance.objects.filter(key=key).exists():
-        return make_substance(key, **fields)
     if known is None:
-        return make_substance(key, name or text, **fields)
-    return make_substance(key, name or known[1], **{
-        "name_de": "" if name else known[2], "mw": known[3], **fields})
+        return _new_substance(name or text, **fields)
+    found = Substance.objects.filter(name=known[0]).first()
+    if found is not None:
+        return _with_fields(found, **fields)
+    return _new_substance(name or known[0], **{
+        "name_de": "" if name else known[1], "mw": known[2], **fields})
+
+
+def _with_fields(substance: Any, **fields: Any) -> Any:
+    """``substance`` with ``fields`` set and saved when any are given;
+    ``mw`` may be a string or a number."""
+    from decimal import Decimal
+    if fields.get("mw") is not None:
+        fields["mw"] = Decimal(str(fields["mw"]))
+    for field, value in fields.items():
+        setattr(substance, field, value)
+    if fields:
+        substance.save()
+    return substance
+
+
+def _new_substance(name: str, **fields: Any) -> Any:
+    """A new substance named ``name``, even when one of that name
+    exists, as ``make_substance`` makes it."""
+    from decimal import Decimal
+    from registry.models import Substance
+    if fields.get("mw") is not None:
+        fields["mw"] = Decimal(str(fields["mw"]))
+    return Substance.objects.create(name=name, group=make_group(),
+                                    **fields)
 
 
 def make_article(substance: Any, number: str | None = None,
@@ -365,7 +404,8 @@ def make_item(user: Any, article: str | None = "CH-0001",
             text, name or (None if demo_article(text) else "Probe"),
             **fields)
     elif mw is not None:
-        substance = make_substance(substance.key, mw=mw)
+        substance.mw = Decimal(str(mw))
+        substance.save()
     owned = make_article(substance, article or None, category, user)
     if isinstance(place, str):
         place = make_place(place) if place else None
@@ -424,7 +464,8 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
         substance = substance_for(
             article, **({"mw": mw} if mw is not None else {}))
     elif mw is not None:
-        substance = make_substance(substance.key, mw=mw)
+        substance.mw = Decimal(str(mw))
+        substance.save()
     if source == "made" and not number:
         number = _made_number()
     made = source == "made"
@@ -490,12 +531,12 @@ def make_withdrawal(user: Any, vessel: Any, step: Any, amount: str,
 def load_demo_registry() -> None:
     """Load the demo registry terms, substances and articles directly."""
     from decimal import Decimal
+    from demo import registry as demo_registry_module
     from inventory.models import Article
     from registry.models import Substance, SubstanceClass
     from vocabulary.models import (ChemicalClass, Group, Project,
                                    ReactionType, is_tree)
 
-    data = json.loads(DEMO_REGISTRY.read_text(encoding="utf-8"))
     vocabularies = {
         "chemical-classes": ChemicalClass,
         "inventory-groups": Group,
@@ -505,7 +546,7 @@ def load_demo_registry() -> None:
     created: dict[str, dict[str, Any]] = {}
     for slug, model in vocabularies.items():
         created[slug] = {}
-        for row in data["vocabularies"][slug]:
+        for row in demo_registry_module.VOCABULARIES[slug]:
             parent = (created[slug][row["parent"]]
                       if is_tree(model) and row.get("parent") else None)
             term = model.objects.create(
@@ -515,21 +556,19 @@ def load_demo_registry() -> None:
             created[slug][term.key] = term
     text_fields = ("name", "name_de", "short_name", "formula", "smiles",
                    "molfile", "cas", "note")
-    for row in data["substances"]:
-        mw = row.get("mw")
+    for entry in demo_registry_module.SUBSTANCES:
         substance = Substance.objects.create(
-            key=row["key"],
-            group=created["inventory-groups"][row["group"]],
-            mw=None if mw is None else Decimal(repr(mw)),
-            mw_override=bool(row.get("mw_override", False)),
-            **{f: row.get(f) or "" for f in text_fields})
-        for key in sorted(set(row["chemical_classes"])):
+            group=created["inventory-groups"][entry.group],
+            mw=None if entry.mw is None else Decimal(repr(entry.mw)),
+            mw_override=bool(entry.mw_override),
+            **{f: getattr(entry, f) or "" for f in text_fields})
+        for key in sorted(set(entry.chemical_classes)):
             SubstanceClass.objects.create(
                 substance=substance,
                 chemical_class=created["chemical-classes"][key])
-        if row.get("article_number"):
+        if entry.article_number:
             Article.objects.create(
-                substance=substance, article_number=row["article_number"])
+                substance=substance, article_number=entry.article_number)
 
 
 def task_url(task: Any, action: str = "") -> str:
@@ -537,29 +576,36 @@ def task_url(task: Any, action: str = "") -> str:
 
 
 def sequence_target(sequence: str, default: str) -> str:
-    """The key of the target of the sequence ``sequence``, a sequence's
-    key, which is the substance a task of that sequence makes
+    """The ID (as text) of the target of the sequence ``sequence``, a
+    sequence's key, which is the substance a task of that sequence makes
     (task-tracker "Task record"); ``default`` when there is no such
     sequence."""
     from collection.models import Sequence
-    return Sequence.objects.filter(key=sequence).values_list(
-        "target__key", flat=True).first() or default
+    target_id = Sequence.objects.filter(key=sequence).values_list(
+        "target_id", flat=True).first()
+    return str(target_id) if target_id is not None else default
 
 
 def task_form_data(**over: Any) -> dict[str, str]:
     """The fields of the task form with nothing filled in but the
-    substance key ``aspirin``, which a test creates with
+    substance ``Aspirin``, which a test creates with
     ``substance_for("Aspirin")``; a flag is on when given as
     ``"on"``. ``sequence`` is a sequence's key, and a form that names
     one without a substance names the sequence's target, since a task
     makes its sequence's target; ``start_step`` is a number."""
-    data = {"substance": "aspirin", "priority": "medium", "assignee": "",
+    data = {"substance": "", "priority": "medium", "assignee": "",
             "started": "", "ended": "", "sequence": "", "start_step": "",
             "steps_total": "", "steps_done": "", "note": ""}
     data.update(over)
-    if over.get("sequence") and "substance" not in over:
-        data["substance"] = sequence_target(over["sequence"],
-                                            data["substance"])
+    if "substance" not in over:
+        if over.get("sequence"):
+            data["substance"] = sequence_target(over["sequence"], "")
+        else:
+            from registry.models import Substance
+            pk = Substance.objects.filter(name="Aspirin").values_list(
+                "pk", flat=True).first()
+            data["substance"] = str(
+                pk if pk is not None else substance_for("Aspirin").pk)
     return data
 
 
@@ -567,7 +613,7 @@ def edit_data(task: Any, **over: Any) -> dict[str, str]:
     """The edit form's fields as the task stands, with ``over`` applied;
     a sequence given without a substance brings its target."""
     data = task_form_data(
-        substance=task.substance.key, priority=task.priority,
+        substance=str(task.substance_id), priority=task.priority,
         assignee=str(task.assignee_id or ""),
         started=task.started.isoformat() if task.started else "",
         ended=task.ended.isoformat() if task.ended else "",

@@ -112,7 +112,7 @@ class ShareModelTests(StockCase):
 
     def test_the_batch_of_another_substance_is_refused(self) -> None:
         make_article(self.a.substance, "CH-0012")
-        other = self.batch("acetophenone", number="AP1")
+        other = self.batch("Acetophenone", number="AP1")
         before = stock_snapshot()
         with self.refusing("batch"):
             self.new_item(quantity=4, batch=other)
@@ -503,7 +503,7 @@ class NoteLineTests(StockCase):
 
     def test_a_batch_of_another_substance_is_refused(self) -> None:
         """Scenario: A batch of another substance (the booking)."""
-        other = self.batch("acetophenone", number="AP1")
+        other = self.batch("Acetophenone", number="AP1")
         item = self.holding((self.a, 5))
         for book in (self.book_delivery, historical_note):
             with self.subTest(booking=book.__name__):

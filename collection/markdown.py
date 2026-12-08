@@ -103,6 +103,6 @@ def _record_link(kind: str, pk: str) -> tuple[str, str] | None:
     else:
         substance = Substance.objects.filter(pk=ident).first()
         if substance:
-            return (reverse("substance", args=[substance.key]),
+            return (reverse("substance", args=[substance.pk]),
                     substance.shown_name)
     return None

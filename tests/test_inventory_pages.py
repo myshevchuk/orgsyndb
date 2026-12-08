@@ -52,8 +52,10 @@ class ItemHeadTests(PageCase):
                 self.assertIn(expected, text)
         self.assertTrue(has_amount(text, "2,5", "mg"), text)
         hrefs = [a.get("href") for a in root.find_all("a")]
-        self.assertIn("/registry/substances/cinnamic-acid/", hrefs)
-        self.assertNotIn("/compounds/cinnamic-acid/", hrefs)
+        self.assertIn(
+            f"/registry/substances/{item.article.substance_id}/", hrefs)
+        self.assertFalse([h for h in hrefs
+                          if (h or "").startswith("/compounds/")])
 
     def test_the_substance_is_named_by_language(self) -> None:
         item = self.item("CH-0012")
@@ -303,13 +305,14 @@ class VesselPageTests(PageCase):
         self.assertNotIn("aufgebraucht", text)
         hrefs = [a.get("href") for a in root.find_all("a")]
         self.assertIn(batch_url(vessel.batch), hrefs)
-        self.assertIn("/registry/substances/cinnamic-acid/", hrefs)
+        self.assertIn(
+            f"/registry/substances/{vessel.batch.substance_id}/", hrefs)
 
     def test_a_flask_shows_its_kind_and_container_in_separate_rows(
             self) -> None:
         self.item("CH-0012")
         for substance, kind in (("CH-0012", "Endprodukt"),
-                                ("acetophenone", "Zwischenprodukt")):
+                                ("Acetophenone", "Zwischenprodukt")):
             with self.subTest(kind=kind):
                 flask = self.vessel(substance, "g", "2", flask=True)
                 fields = kv(self.show(vessel_url(flask)))
@@ -320,16 +323,17 @@ class VesselPageTests(PageCase):
 
     def test_the_substance_the_source_and_the_kind(self) -> None:
         self.item("CH-0012")
-        commercial = self.vessel("acetophenone", "mg", "5", source="bought",
+        commercial = self.vessel("Acetophenone", "mg", "5", source="bought",
                                  supplier="sigma")
         root = self.show(vessel_url(commercial))
-        self.assertIn("/registry/substances/acetophenone/",
-                      [a.get("href") for a in root.find_all("a")])
+        self.assertIn(
+            f"/registry/substances/{commercial.batch.substance_id}/",
+            [a.get("href") for a in root.find_all("a")])
         self.assertIn("Handelschemikalie", root.text())
         self.assertNotRegex(root.text(), r"[A-Z]{2}-\d{4}")
 
     def test_an_intermediate(self) -> None:
-        vessel = self.vessel("acetophenone", "mg", "5", source="made")
+        vessel = self.vessel("Acetophenone", "mg", "5", source="made")
         fields = kv(self.show(vessel_url(vessel)))
         self.assertEqual(fields["Art"].text(), "Zwischenprodukt")
         self.assertNotIn("Behälter", fields)
@@ -469,14 +473,14 @@ class BatchPageTests(PageCase):
         self.assertRegex(text, rf"{task.number}\W+Stufe 2")
         self.assertTrue(has_amount(text, "2", "g"), text)
         hrefs = [a.get("href") for a in root.find_all("a")]
-        for href in ("/registry/substances/cinnamic-acid/",
+        for href in (f"/registry/substances/{batch.substance_id}/",
                      "/journal/AE-1/", f"/tasks/{task.number}/"):
             with self.subTest(href=href):
                 self.assertIn(href, hrefs)
 
     def test_a_bought_batch(self) -> None:
         batch = make_batch(
-            self.kl, "acetophenone", source="bought", supplier="sigma",
+            self.kl, "Acetophenone", source="bought", supplier="sigma",
             supplier_article_number="C80857", supplier_batch="MKCK1234",
             date=date(2026, 11, 2))
         root = self.show(batch_url(batch))
@@ -489,11 +493,11 @@ class BatchPageTests(PageCase):
         self.assertNotRegex(text, r"[A-Z]{2}-\d{4}")
 
     def test_a_field_without_a_value_shows_a_dash(self) -> None:
-        batch = make_batch(self.kl, "acetophenone", number="KL1")
+        batch = make_batch(self.kl, "Acetophenone", number="KL1")
         self.assertIn("–", self.show(batch_url(batch)).text())
 
     def test_a_batch_without_a_number_shows_its_id(self) -> None:
-        batch = make_batch(self.kl, "acetophenone", source="bought")
+        batch = make_batch(self.kl, "Acetophenone", source="bought")
         self.assertIn(f"#{batch.pk}", self.show(batch_url(batch)).find(
             "h1").text())
 

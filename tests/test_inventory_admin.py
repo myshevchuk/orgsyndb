@@ -45,7 +45,7 @@ class AdminCase(InventoryCase):
         super().setUp()
         self.client.force_login(self.staff)
 
-    def stocked(self, article: str = "CH-0012", name: str = "Zimtsäure",
+    def stocked(self, article: str = "CH-0012", name: str | None = None,
                 quantity: int = 9) -> Item:
         return make_item(self.worker, article, name, quantity=quantity)
 
@@ -84,52 +84,58 @@ class AccessTests(AdminCase):
 class ListTests(AdminCase):
 
     def test_items_are_listed(self) -> None:
-        self.stocked("CH-0012", "Zimtsäure")
-        self.stocked("CH-0013", "Benzaldehyd")
+        self.stocked("CH-0012")
+        self.stocked("CH-0013")
         text = self.client.get(ITEMS).content.decode("utf-8")
         self.assertIn("CH-0012", text)
         self.assertIn("CH-0013", text)
 
     def test_search_items_by_article_number(self) -> None:
-        self.stocked("CH-0012", "Zimtsäure")
-        self.stocked("CH-0013", "Benzaldehyd")
+        self.stocked("CH-0012")
+        self.stocked("CH-0013")
         text = self.client.get(f"{ITEMS}?q=ch-0013").content.decode()
         self.assertIn("CH-0013", text)
         self.assertNotIn("CH-0012", text)
 
     def test_search_items_by_name(self) -> None:
-        self.stocked("CH-0012", "Zimtsäure")
-        self.stocked("CH-0013", "Benzaldehyd")
-        text = self.client.get(f"{ITEMS}?q=benzald").content.decode()
+        self.stocked("CH-0012")
+        self.stocked("CH-0013")
+        text = self.client.get(f"{ITEMS}?q=benzyliden").content.decode()
         self.assertIn("CH-0013", text)
         self.assertNotIn("CH-0012", text)
 
-    def test_search_items_by_the_substances_key(self) -> None:
-        wanted = self.stocked("CH-0012", "Zimtsäure")
-        other = self.stocked("CH-0013", "Benzaldehyd")
+    def test_search_items_do_not_match_old_substance_key(self) -> None:
+        wanted = self.stocked("CH-0012")
+        other = self.stocked("CH-0013")
         text = self.client.get(f"{ITEMS}?q=cinnamic").content.decode()
         self.assertIn(f"{ITEMS}{wanted.pk}/change/", text)
         self.assertNotIn(f"{ITEMS}{other.pk}/change/", text)
+        none = self.client.get(f"{ITEMS}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{ITEMS}{wanted.pk}/change/", none)
 
-    def test_search_vessels_by_the_substances_key_and_names(self) -> None:
+    def test_search_vessels_by_the_substances_names_only(self) -> None:
         wanted = self.vessel("CH-0012", number="B-ONE")
         other = self.vessel("CH-0013", number="B-TWO")
-        for query in ("cinnamic", "cinnamic-acid", "zimts"):
+        for query in ("cinnamic", "zimts"):
             with self.subTest(query=query):
                 text = self.client.get(
                     f"{VESSELS}?q={query}").content.decode()
                 self.assertIn(f"{VESSELS}{wanted.pk}/change/", text)
                 self.assertNotIn(f"{VESSELS}{other.pk}/change/", text)
+        none = self.client.get(f"{VESSELS}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{VESSELS}{wanted.pk}/change/", none)
 
-    def test_search_batches_by_the_substances_key_and_names(self) -> None:
+    def test_search_batches_by_the_substances_names_only(self) -> None:
         wanted = self.batch("CH-0012", number="B-ONE")
         other = self.batch("CH-0013", number="B-TWO")
-        for query in ("cinnamic", "cinnamic-acid", "zimts"):
+        for query in ("cinnamic", "zimts"):
             with self.subTest(query=query):
                 text = self.client.get(
                     f"{BATCHES}?q={query}").content.decode()
                 self.assertIn(f"{BATCHES}{wanted.pk}/change/", text)
                 self.assertNotIn(f"{BATCHES}{other.pk}/change/", text)
+        none = self.client.get(f"{BATCHES}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{BATCHES}{wanted.pk}/change/", none)
 
     def test_search_batches_by_number_and_supplier_batch(self) -> None:
         made = self.batch("CH-0012", number="KL0412")
@@ -144,8 +150,8 @@ class ListTests(AdminCase):
                 self.assertNotIn(f"{BATCHES}{other.pk}/change/", text)
 
     def test_articles_are_listed_and_searched(self) -> None:
-        wanted = self.stocked("CH-0012", "Zimtsäure").article
-        other = self.stocked("CH-0013", "Benzaldehyd").article
+        wanted = self.stocked("CH-0012").article
+        other = self.stocked("CH-0013").article
         text = self.client.get(ARTICLES).content.decode()
         self.assertIn(f"{ARTICLES}{wanted.pk}/change/", text)
         self.assertIn(f"{ARTICLES}{other.pk}/change/", text)
@@ -277,7 +283,7 @@ class ReadOnlyTests(AdminCase):
 
     def test_a_posted_change_of_the_fixed_fields_is_ignored(self) -> None:
         item = self.stocked()
-        other = self.stocked("CH-0013", "Benzaldehyd")
+        other = self.stocked("CH-0013")
         self.client.post(f"{ITEMS}{item.pk}/change/", {
             "note": "Neu", "article": str(other.article.pk), "size": "99",
             "unit": "g", "quantity": "77"})

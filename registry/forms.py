@@ -6,11 +6,13 @@ from typing import Any
 
 from django import forms
 from django.db import transaction
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 
 from inventory.models import plain
 from registry import structures
-from registry.models import Substance, SubstanceClass
+from registry.models import Substance, SubstanceClass, substance_id
 from vocabulary.forms import TermChoiceField, TermsChoiceField
 from vocabulary.models import ChemicalClass, Group, german
 
@@ -18,11 +20,12 @@ from vocabulary.models import ChemicalClass, Group, german
 MOLFILE_LIMIT = 1_000_000
 
 
-def _substance_choices(
-    exclude_articles: bool, articles_only: bool,
+def substance_choices(
+    *, exclude_articles: bool = False, articles_only: bool = False,
 ) -> list[tuple[str, str]]:
-    """Return substance choices ordered by shown name, with an empty
-    choice first. EXCLUDE_ARTICLES skips substances with an article.
+    """Return choices by shown name, case-insensitive, then by ID.
+
+    EXCLUDE_ARTICLES skips substances with an article.
     ARTICLES_ONLY skips substances without one.
     """
     use_de = german()
@@ -32,27 +35,28 @@ def _substance_choices(
     if articles_only:
         substances = substances.filter(article__isnull=False)
     rows = [
-        (key, name_de if use_de and name_de else name, article_number)
-        for key, name, name_de, article_number in
+        (pk, name_de if use_de and name_de else name, article_number)
+        for pk, name, name_de, article_number in
         substances.values_list(
-            "key", "name", "name_de", "article__article_number")
+            "pk", "name", "name_de", "article__article_number")
     ]
     rows.sort(key=lambda row: (row[1].casefold(), row[0]))
-    return [("", ""), *(
-        (key, " · ".join(part for part in (shown, number, key) if part))
-        for key, shown, number in rows)]
+    return [
+        (str(pk), " · ".join(
+            part for part in (shown, number, f"ID {pk}") if part))
+        for pk, shown, number in rows]
 
 
 class SubstanceSelect(forms.Select):
     """A drop-down list of substances whose non-empty options carry
-    their substance's key as ``data-substance``. LAB_MADE_KEYS also
+    their substance's ID as ``data-substance``. LAB_MADE_IDS also
     gives the matching options a ``data-lab-made`` marker.
     """
 
-    def __init__(self, *args: Any, lab_made_keys: set[str] | None = None,
+    def __init__(self, *args: Any, lab_made_ids: set[str] | None = None,
                  **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.lab_made_keys = frozenset(lab_made_keys or ())
+        self.lab_made_ids = frozenset(lab_made_ids or ())
 
     def use_required_attribute(self, initial: Any) -> bool:
         """Return whether ``required`` applies without evaluating the
@@ -63,30 +67,30 @@ class SubstanceSelect(forms.Select):
                       selected: bool, index: int, subindex: int | None = None,
                       attrs: dict[str, Any] | None = None
                       ) -> dict[str, Any]:
-        """Return the option with its key and, where marked, its lab origin."""
+        """Add the substance ID and any lab-made marker to the option."""
         option = super().create_option(name, value, label, selected, index,
                                        subindex, attrs)
         if value:
             option["attrs"]["data-substance"] = str(value)
-            if str(value) in self.lab_made_keys:
+            if str(value) in self.lab_made_ids:
                 option["attrs"]["data-lab-made"] = "1"
         return option
 
 
-class SubstanceKeyField(forms.CharField):
-    """A choice of a substance by its key.
+class SubstanceField(forms.CharField):
+    """A choice of a substance by its ID.
 
     The choices are searchable and ordered by shown name regardless of
     case. With EXCLUDE_ARTICLES, the field omits and refuses substances
-    with an article. With ARTICLES_ONLY, it requires one. LAB_MADE_KEYS
+    with an article. With ARTICLES_ONLY, it requires one. LAB_MADE_IDS
     marks picker options for display without restricting validation.
     The cleaned value is the substance, or None for an empty optional
-    field. An unknown key is an error at the field.
+    field. An unknown ID is an error at the field.
     """
 
     def __init__(self, *, exclude_articles: bool = False,
                  articles_only: bool = False,
-                 lab_made_keys: set[str] | None = None,
+                 lab_made_ids: set[str] | None = None,
                  **kwargs: Any) -> None:
         self.exclude_articles = exclude_articles
         self.articles_only = articles_only
@@ -94,38 +98,44 @@ class SubstanceKeyField(forms.CharField):
         kwargs.setdefault("max_length", 100)
         kwargs.setdefault("widget", SubstanceSelect(
             attrs={"data-controller": "searchable-choice"},
-            choices=partial(_substance_choices, exclude_articles,
-                            articles_only),
-            lab_made_keys=lab_made_keys))
+            choices=partial(self.choices, exclude_articles, articles_only),
+            lab_made_ids=lab_made_ids))
         super().__init__(**kwargs)
-        if lab_made_keys:
+        if lab_made_ids:
             self.widget.attrs["data-substance-filter-target"] = "select"
 
+    @staticmethod
+    def choices(exclude_articles: bool, articles_only: bool
+                ) -> list[tuple[str, str]]:
+        """Return the matching choices preceded by a blank option."""
+        return [("", ""), *substance_choices(
+            exclude_articles=exclude_articles, articles_only=articles_only)]
+
     def prepare_value(self, value: Any) -> Any:
-        """Return VALUE as the field shows it: a substance, or the ID of
-        one, by its key, and any other value as it is."""
+        """Return the ID of a substance as text, or VALUE unchanged."""
         if isinstance(value, Substance):
-            return value.key
+            return str(value.pk) if value.pk is not None else ""
         if isinstance(value, int):
-            return Substance.objects.filter(pk=value).values_list(
-                "key", flat=True).first() or ""
+            return str(value)
         return super().prepare_value(value)
 
     def has_changed(self, initial: Any, data: Any) -> bool:
-        """Compare a posted key with the key shown for INITIAL."""
+        """Compare a posted ID with the ID shown for INITIAL."""
         return super().has_changed(self.prepare_value(initial), data)
 
     def clean(self, value: Any) -> Substance | None:
-        """Return the substance whose key VALUE is, stripped; None for an
-        empty value of an optional field."""
-        key = super().clean(value)
-        if not key:
+        """Return the substance with ID VALUE, or None for an empty choice.
+
+        Refuse an unknown ID or a substance excluded by the field.
+        """
+        value = super().clean(value)
+        if not value:
             return None
-        found = Substance.objects.filter(key=key.strip()).first()
+        found = Substance.objects.filter(pk=substance_id(value)).first()
         if found is None:
             raise forms.ValidationError(
-                _("No substance has the key %(key)s."),
-                code="invalid_choice", params={"key": key})
+                _("No substance has the ID %(id)s."),
+                code="invalid_choice", params={"id": value})
         if self.exclude_articles and hasattr(found, "article"):
             raise forms.ValidationError(
                 _("This substance already has an article."),
@@ -149,9 +159,7 @@ def decimal_field(label: Any, **kwargs: Any) -> forms.DecimalField:
 class SubstanceForm(forms.ModelForm):
     """A substance with its chemical classes, at least one of them.
 
-    The key is entered when the substance is created and is fixed
-    afterwards: the form of an existing substance has no key. The
-    inventory group and the classes are offered in the order of their
+    The inventory group and the classes are offered in the order of their
     vocabularies' pages. Saving replaces the substance's classes by
     those chosen.
 
@@ -163,10 +171,12 @@ class SubstanceForm(forms.ModelForm):
     or derive a positive mass from, and a file chosen with the remove
     box checked, are errors at ``molfile``. While a structure is kept
     or given, the formula and mass come from it. The override allows
-    a typed mass and a structure with no positive mass.
+    a typed mass and a structure with no positive mass. A save that
+    introduces a shared name, CAS number or formula requires confirmation.
     """
 
     tracks_structure = True
+    pending_molfile = ""
 
     group = TermChoiceField(queryset=Group.objects.all(),
                             label=_("Inventory group"), empty_label="–")
@@ -184,7 +194,7 @@ class SubstanceForm(forms.ModelForm):
 
     class Meta:
         model = Substance
-        fields = ["key", "name", "name_de", "short_name", "group", "formula",
+        fields = ["name", "name_de", "short_name", "group", "formula",
                   "mw", "mw_override", "smiles", "cas", "note", "molfile"]
         widgets = {"smiles": forms.TextInput,
                    "note": forms.Textarea(attrs={"rows": 3})}
@@ -195,21 +205,21 @@ class SubstanceForm(forms.ModelForm):
         if not self.has_stored_structure:
             del self.fields["remove_structure"]
         if self.instance.pk is not None:
-            del self.fields["key"]
             if self.instance.mw is not None:
                 self.initial["mw"] = plain(self.instance.mw)
             self.initial["group"] = self.instance.group.key
             self.initial["chemical_classes"] = list(
                 self.instance.chemical_classes.values_list("key",
                                                            flat=True))
-        order = ["key", "name", "name_de", "short_name", "group",
+        order = ["name", "name_de", "short_name", "group",
                  "chemical_classes", "formula", "mw", "smiles", "cas",
                  "note", "molfile", "remove_structure", "mw_override"]
         self.order_fields(order)
 
         self.removing_structure = (self.has_stored_structure
                                    and bool(self["remove_structure"].value()))
-        has_upload = self.is_bound and bool(self["molfile"].data)
+        has_upload = self.is_bound and bool(
+            self["molfile"].data or self._pending())
         has_structure = (has_upload or self.has_stored_structure) \
             and not self.removing_structure
         override = has_structure and bool(self["mw_override"].value())
@@ -241,6 +251,13 @@ class SubstanceForm(forms.ModelForm):
         invalid UTF-8, or a file chosen while the remove box is checked.
         """
         chosen = self.cleaned_data.get("molfile")
+        if chosen is None and not self.removing_structure:
+            pending = self._pending()
+            if len(pending.encode("utf-8")) > MOLFILE_LIMIT:
+                raise forms.ValidationError(
+                    _("The file is larger than 1 MB."), code="too_large")
+            if pending:
+                return structures.lf(pending)
         if chosen is None or isinstance(chosen, str):
             return "" if self.removing_structure else chosen or ""
         if self.removing_structure:
@@ -261,6 +278,78 @@ class SubstanceForm(forms.ModelForm):
             raise forms.ValidationError(structures.refusal(text),
                                         code="invalid")
         return text
+
+    def _pending(self) -> str:
+        """Return the structure text a duplicate warning carried over from
+        an earlier post, or an empty string."""
+        return self.data.get(self.add_prefix("pending_molfile"), "") \
+            if self.is_bound else ""
+
+    def _post_clean(self) -> None:
+        """Require confirmation for duplicates after model validation.
+
+        While the warning shows, ``pending_molfile`` holds a newly given
+        structure, which the shown form posts back since a browser does
+        not keep a chosen file.
+        """
+        stored = (self.instance.name, self.instance.name_de,
+                  self.instance.cas, self.instance.formula)
+        stored_molfile = self.instance.molfile
+        super()._post_clean()
+        if self.errors:
+            return
+        confirm = forms.BooleanField(label=_("Save anyway"), required=False)
+        if confirm.widget.value_from_datadict(
+                self.data, self.files, self.add_prefix("save_anyway")):
+            return
+        matches = self._duplicates(stored)
+        if matches:
+            self.fields["save_anyway"] = confirm
+            if self.instance.molfile != stored_molfile:
+                self.pending_molfile = self.instance.molfile
+            links = format_html_join(
+                "", '<li><a href="{}">{} · ID {}</a> ({})</li>',
+                ((reverse("substance", args=[found.pk]), found.shown_name,
+                  found.pk, ", ".join(str(label) for label in labels))
+                 for found, labels in matches))
+            self.add_error(None, format_html(
+                "{}<ul>{}</ul>", _("Possible duplicate"), links))
+
+    def _duplicates(
+        self, stored: tuple[str, str, str, str],
+    ) -> list[tuple[Substance, list[Any]]]:
+        """Return each match and its shared values changed from STORED."""
+        record = self.instance
+        old_name, old_name_de, old_cas, old_formula = stored
+        names = {
+            name.strip().casefold()
+            for name, old in ((record.name, old_name),
+                              (record.name_de, old_name_de))
+            if name.strip().casefold() != old.strip().casefold()
+        } - {""}
+        cas = record.cas if record.cas != old_cas else ""
+        formula = (structures.derived(record.molfile)[0] if record.molfile
+                   else record.formula)
+        if formula == old_formula:
+            formula = ""
+        if not (names or cas or formula):
+            return []
+
+        matches = []
+        others = Substance.objects.exclude(pk=record.pk).only(
+            "name", "name_de", "cas", "formula")
+        for found in others.iterator():
+            labels = []
+            if names.intersection((found.name.strip().casefold(),
+                                   found.name_de.strip().casefold())):
+                labels.append(_("Name"))
+            if cas and cas == found.cas:
+                labels.append(_("CAS number"))
+            if formula and formula == found.formula:
+                labels.append(_("Formula"))
+            if labels:
+                matches.append((found, labels))
+        return matches
 
     def save(self, commit: bool = True) -> Substance:
         """Return the substance with the form's values and its molfile

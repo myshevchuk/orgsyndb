@@ -20,7 +20,7 @@ class FailedDialogBrowserTests(BrowserCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.substance = make_substance("aceton", "Aceton")
+        self.substance = make_substance("Aceton")
         make_category(label_de="Ester")
         self.page.goto(ARTICLES + "?q=Aceton")
         self.address = self.page.url
@@ -51,7 +51,8 @@ class FailedDialogBrowserTests(BrowserCase):
             "Speichern fehlgeschlagen")
         expect(dialog.get_by_label("Artikelnr.", exact=True)
                ).to_have_value("CH-0002")
-        expect(dialog.locator("#id_substance")).to_have_value("aceton")
+        expect(dialog.locator("#id_substance")).to_have_value(
+            str(self.substance.pk))
         expect(self.page).to_have_url(self.address)
         self.assert_same_document()
         self.page.keyboard.press("Escape")
@@ -71,7 +72,8 @@ class FailedDialogBrowserTests(BrowserCase):
         expect(notice).to_contain_text("Sitzung abgelaufen")
         expect(dialog.get_by_label("Artikelnr.", exact=True)
                ).to_have_value("CH-0002")
-        expect(dialog.locator("#id_substance")).to_have_value("aceton")
+        expect(dialog.locator("#id_substance")).to_have_value(
+            str(self.substance.pk))
         expect(self.page).to_have_url(self.address)
         self.assert_same_document()
         self.assertFalse(Article.objects.exists())

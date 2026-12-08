@@ -47,14 +47,15 @@ class CreateTests(FormCase):
 
     def test_creating_a_task(self) -> None:
         """Scenario: Creating a task."""
+        cinnamic = substance_for("CH-0012")
         done = self.client.post(NEW, task_form_data(
-            substance="cinnamic-acid", priority="high",
+            substance=str(cinnamic.pk), priority="high",
             assignee=str(self.ae.pk)))
         task = self.only_task()
         self.assertRegex(task.number, r"^T-\d{3,}$")
         self.assertEqual(task.state, "planned")
         self.assertEqual(task.created_by, self.kl)
-        self.assertEqual(task.substance.key, "cinnamic-acid")
+        self.assertEqual(task.substance, cinnamic)
         self.assertEqual(task.priority, "high")
         self.assertEqual(task.assignee, self.ae)
         self.assertRedirects(done, task_url(task),
@@ -77,14 +78,15 @@ class CreateTests(FormCase):
         self.assertIn(f"Task {number} saved.", page(done).text())
 
     def test_all_fields_are_saved(self) -> None:
+        probe = substance_for("Probe")
         self.client.post(NEW, task_form_data(
-            substance="probe", priority="low", assignee=str(self.ae.pk),
+            substance=str(probe.pk), priority="low", assignee=str(self.ae.pk),
             started="2025-03-02", steps_total="5", steps_done="3",
             report="on", qc_list="on", note="Zeile eins\nZeile zwei"))
         task = self.only_task()
         self.assertEqual(
-            (task.substance.key, task.priority, task.assignee),
-            ("probe", "low", self.ae))
+            (task.substance, task.priority, task.assignee),
+            (probe, "low", self.ae))
         self.assertEqual((task.started, task.ended), (past(2), None))
         self.assertEqual(task.steps.count(), 5)
         self.assertEqual(
@@ -223,8 +225,8 @@ class ValidationTests(FormCase):
             substance="no-such-substance")), "substance")
         self.assertEqual(Task.objects.count(), 0)
 
-    def test_a_substance_is_named_by_its_key_alone(self) -> None:
-        for text in ("Aspirin", "CH-0012", "(E)-Zimtsäure"):
+    def test_a_substance_is_named_by_its_id_alone(self) -> None:
+        for text in ("Aspirin", "CH-0012", "(E)-Zimtsäure", "cinnamic-acid"):
             with self.subTest(text=text):
                 self.refused(self.client.post(NEW, task_form_data(
                     substance=text)), "substance")
@@ -239,10 +241,11 @@ class ValidationTests(FormCase):
             assignee="99999")), "assignee")
 
     def test_the_form_keeps_what_was_typed(self) -> None:
+        probe = substance_for("Probe")
         done = self.client.post(NEW, task_form_data(
-            substance="probe", steps_total="3", steps_done="4"))
+            substance=str(probe.pk), steps_total="3", steps_done="4"))
         root = page(done)
-        self.assertEqual(field_value(root, "substance"), "probe")
+        self.assertEqual(field_value(root, "substance"), str(probe.pk))
         self.assertEqual(field_value(root, "steps_done"), "4")
 
     def test_a_refused_form_sends_no_success_message(self) -> None:
@@ -257,7 +260,8 @@ class EditTests(FormCase):
                          assignee=self.ae, started=past(2),
                          steps=5, done=2, report=True, note="Notiz")
         root = page(self.client.get(task_url(task, "edit")))
-        self.assertEqual(field_value(root, "substance"), "probe")
+        self.assertEqual(field_value(root, "substance"),
+                         str(task.substance_id))
         self.assertEqual(field_value(root, "priority"), "low")
         self.assertEqual(field_value(root, "assignee"), str(self.ae.pk))
         self.assertEqual(field_value(root, "steps_total"), "5")
@@ -292,11 +296,12 @@ class EditTests(FormCase):
 
     def test_a_refused_edit_changes_nothing(self) -> None:
         task = make_task(self.kl, substance="Probe", started=past(5))
+        aspirin = substance_for("Aspirin")
         done = self.client.post(task_url(task, "edit"), edit_data(
-            task, ended="2025-03-04", substance="aspirin"))
+            task, ended="2025-03-04", substance=str(aspirin.pk)))
         self.refused(done, "ended")
         task.refresh_from_db()
-        self.assertEqual(task.substance.key, "probe")
+        self.assertEqual(task.substance.name, "Probe")
         self.assertIsNone(task.ended)
         self.assertEqual(task.history.count(), 1)
 
@@ -486,20 +491,20 @@ class SequenceFieldTests(FormCase):
         Procedure records (usable sequence)."""
         from collection.models import ScopeEntry
         from .collection_support import make_sequence, make_step
-        empty_seq = make_sequence("SEQ-0901", target="acetylsalicylic-acid",
+        empty_seq = make_sequence("SEQ-0901", target="Acetylsalicylic acid",
                                   title="Empty")
-        broken_seq = make_sequence("SEQ-0902", target="acetylsalicylic-acid",
+        broken_seq = make_sequence("SEQ-0902", target="Acetylsalicylic acid",
                                    title="Broken")
         make_step(broken_seq, ScopeEntry.objects.get(
             procedure__key="OSDB-0004", position=1), position=1)
         make_step(broken_seq, ScopeEntry.objects.get(
             procedure__key="OSDB-0002", position=1), position=2)
         wrong_target = make_sequence(
-            "SEQ-0903", target="acetylsalicylic-acid", title="Wrong target")
+            "SEQ-0903", target="Acetylsalicylic acid", title="Wrong target")
         make_step(wrong_target, ScopeEntry.objects.get(
             procedure__key="OSDB-0001", position=1), position=1)
         withdrawn_proc_seq = make_sequence(
-            "SEQ-0904", target="cinnamic-acid", title="Withdrawn proc")
+            "SEQ-0904", target="(E)-Cinnamic acid", title="Withdrawn proc")
         make_step(withdrawn_proc_seq, ScopeEntry.objects.get(
             procedure__key="OSDB-0007", position=1), position=1)
         make_step(withdrawn_proc_seq, ScopeEntry.objects.get(
@@ -510,7 +515,8 @@ class SequenceFieldTests(FormCase):
             with self.subTest(unusable=bad.key):
                 self.assertNotIn(bad.key, choices)
                 self.refused(self.create(sequence=bad.key,
-                                         substance=bad.target.key), "sequence")
+                                         substance=str(bad.target_id)),
+                             "sequence")
         self.assertEqual(Task.objects.count(), 0)
 
     def test_a_sequence_using_a_withdrawn_entry_is_refused(self) -> None:
@@ -524,10 +530,10 @@ class SequenceFieldTests(FormCase):
             self) -> None:
         from .collection_support import make_sequence
 
-        empty = make_sequence("SEQ-0901", target="acetylsalicylic-acid",
+        empty = make_sequence("SEQ-0901", target="Acetylsalicylic acid",
                               title="Leer")
         response = self.create(sequence=empty.key,
-                               substance="acetylsalicylic-acid")
+                               substance=str(empty.target_id))
         self.assertFalse(Task.objects.exists())
         self.refused(response, "sequence")
         self.assertIn(f"Der Syntheseweg {empty.key} ist nicht verwendbar.",
@@ -832,7 +838,7 @@ class WriteOffTests(FormCase):
     def test_a_failure_writes_off_an_intermediates_flask(self) -> None:
         task = self.running()
         intermediate = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
@@ -883,7 +889,7 @@ class WriteOffTests(FormCase):
         """Scenario: A refused save keeps the flask."""
         task = self.running()
         intermediate = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
@@ -913,16 +919,18 @@ class BatchBoundSteps(FormCase):
 
     def test_the_substance_is_fixed_once_a_step_made_a_batch(self) -> None:
         task = make_task(self.kl, "Probe", started=past(1), steps=2)
-        self.assertEqual(self.change(task, substance="aspirin"
+        aspirin = substance_for("Aspirin")
+        probe = substance_for("Probe")
+        self.assertEqual(self.change(task, substance=str(aspirin.pk)
                                      ).status_code, 302)
         task.refresh_from_db()
         make_batch(self.kl, substance=task.substance,
                    task_step=task.steps.get(position=1))
-        done = self.change(task, substance="probe")
+        done = self.change(task, substance=str(probe.pk))
         self.assertEqual(done.status_code, 200)
         self.assertIn("substance", context_form(done).errors)
         task.refresh_from_db()
-        self.assertEqual(task.substance.key, "aspirin")
+        self.assertEqual(task.substance, aspirin)
         self.assertEqual(self.change(task, note="Notiz").status_code, 302)
 
     def test_the_total_cannot_remove_a_step_that_made_a_batch(self) -> None:

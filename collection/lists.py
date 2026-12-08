@@ -54,7 +54,7 @@ SEQUENCE_STATES = {
     "all": ALL,
 }
 KINDS = {"": ALL, "general": _("General"), "specific": _("Specific")}
-SUBSTANCE_FIELDS = ("key", "name", "name_de", "short_name", "cas")
+SUBSTANCE_FIELDS = ("name", "name_de", "short_name", "cas")
 COLUMN_CLASSES = {"title": "col-strong", "state": "col-strong"}
 
 

@@ -350,15 +350,15 @@ class FormTests(TasksCase):
 
     def test_substance_from_the_query(self) -> None:
         """Scenario: Substance from the query."""
-        substance_for("cinnamic-acid")
-        root = self.get(NEW + "?substance=cinnamic-acid")
-        self.assertEqual(field_value(root, "substance"), "cinnamic-acid")
+        cinnamic = substance_for("(E)-Cinnamic acid")
+        root = self.get(NEW + f"?substance={cinnamic.pk}")
+        self.assertEqual(field_value(root, "substance"), str(cinnamic.pk))
 
     def test_without_a_query_the_substance_is_empty(self) -> None:
         self.assertIn(field_value(self.get(NEW), "substance"), (None, ""))
 
     def test_an_unknown_substance_with_special_characters(self) -> None:
-        # A key no substance has fills in nothing (end-product-inventory
+        # A value no substance has fills in nothing (end-product-inventory
         # "Inventory forms"), and the text is not echoed unescaped.
         response = self.client.get(NEW + "?substance=A%26B+%22x%22")
         self.assertNotIn('A&B "x"', response.content.decode())
@@ -366,12 +366,14 @@ class FormTests(TasksCase):
 
     def test_the_form_saves_the_substance_from_its_field(self) -> None:
         from tasks.models import Task
-        substance_for("NV-1")
-        done = self.client.post(NEW + "?substance=cinnamic-acid",
-                                task_form_data(substance="nv-1"))
+        cinnamic = substance_for("(E)-Cinnamic acid")
+        nv1 = substance_for("NV-1")
+        done = self.client.post(NEW + f"?substance={cinnamic.pk}",
+                                task_form_data(substance=str(nv1.pk)))
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(Task.objects.get().substance.key, "nv-1")
+        self.assertEqual(Task.objects.get().substance, nv1)
 
     def test_other_fields_keep_their_defaults(self) -> None:
-        root = self.get(NEW + "?substance=cinnamic-acid")
+        cinnamic = substance_for("(E)-Cinnamic acid")
+        root = self.get(NEW + f"?substance={cinnamic.pk}")
         self.assertEqual(field_value(root, "priority"), "medium")

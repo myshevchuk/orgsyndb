@@ -46,7 +46,7 @@ class ProcedureTextTests(CollectionCase):
         self.procedure = make_procedure("OSDB-0001", title="Testvorschrift")
         self.revision = self.procedure.revisions.get()
         self.other = make_procedure("OSDB-0002", title="Andere")
-        self.substance = Substance.objects.get(key="cinnamic-acid")
+        self.substance = Substance.objects.get(name="(E)-Cinnamic acid")
 
     def render_summary(self, text: str) -> Element:
         self.revision.summary = text
@@ -104,14 +104,14 @@ class ProcedureTextTests(CollectionCase):
         links = [(a.text(), a.get("href")) for a in node.find_all("a")]
         self.assertEqual(links, [
             (self.other.key, f"/procedures/{self.other.key}/"),
-            (self.substance.shown_name, substance_url(self.substance.key)),
-            ("das Keton", substance_url(self.substance.key)),
+            (self.substance.shown_name, substance_url(self.substance)),
+            ("das Keton", substance_url(self.substance)),
         ])
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_node = self.render_summary(markdown)
         en_links = [(a.text(), a.get("href")) for a in en_node.find_all("a")]
         self.assertEqual(en_links[1], (
-            "(E)-Cinnamic acid", substance_url(self.substance.key)))
+            "(E)-Cinnamic acid", substance_url(self.substance)))
 
     def test_a_link_to_nothing(self) -> None:
         """Scenario: A link to nothing (and preview class `link-missing`)."""
@@ -172,8 +172,8 @@ class ReagentRowsTests(CollectionCase):
 
     def test_mass_and_equivalents(self) -> None:
         """Scenario: Mass and equivalents."""
-        abp = Substance.objects.get(key="4-acetylbiphenyl")
-        nabh4 = Substance.objects.get(key="sodium-borohydride")
+        abp = Substance.objects.get(name="4-Acetylbiphenyl")
+        nabh4 = Substance.objects.get(name="Sodium borohydride")
         make_reagent(self.revision, abp, position=1,
                      amount=Decimal("1.963"), unit="g", note="")
         make_reagent(self.revision, nabh4, position=2,
@@ -186,7 +186,7 @@ class ReagentRowsTests(CollectionCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(
             rows[0]["Reagenz"].find("a").get("href"),
-            substance_url("4-acetylbiphenyl"))
+            substance_url(abp))
         self.assertEqual(rows[0]["CAS"].text(), abp.cas)
         self.assertEqual(rows[0]["Menge"].text(), "1,963 g")
         self.assertEqual(rows[0]["mmol"].text(), "10,0")
@@ -208,11 +208,11 @@ class ReagentRowsTests(CollectionCase):
     def test_volume_and_note(self) -> None:
         """Scenario: Volume and note (and amount with note separated by
         `, `, equivalents from first row with mmol)."""
-        make_reagent(self.revision, "ethanol", position=1,
+        make_reagent(self.revision, "Ethanol", position=1,
                      amount=Decimal("40"), unit="mL", note="")
-        make_reagent(self.revision, "sodium-sulfate", position=2,
+        make_reagent(self.revision, "Sodium sulfate", position=2,
                      amount=None, unit="", note="nach Bedarf")
-        make_reagent(self.revision, "4-acetylbiphenyl", position=3,
+        make_reagent(self.revision, "4-Acetylbiphenyl", position=3,
                      amount=Decimal("1.963"), unit="g", note="gepulvert")
 
         _header, rows = self.rows()
@@ -229,10 +229,10 @@ class ReagentRowsTests(CollectionCase):
     def test_other_units_and_missing_molar_mass(self) -> None:
         """Requirement: Reagent rows (mg, kg, mmol, mol, missing molar
         mass)."""
-        no_mw = make_substance("unknown-mw", "Unknown MW", mw=None)
-        make_reagent(self.revision, "4-acetylbiphenyl", position=1,
+        no_mw = make_substance("Unknown MW", mw=None)
+        make_reagent(self.revision, "4-Acetylbiphenyl", position=1,
                      amount=Decimal("5.00"), unit="mmol", note="")
-        make_reagent(self.revision, "sodium-borohydride", position=2,
+        make_reagent(self.revision, "Sodium borohydride", position=2,
                      amount=Decimal("37.83"), unit="mg", note="")
         make_reagent(self.revision, no_mw, position=3,
                      amount=Decimal("10"), unit="mg", note="")

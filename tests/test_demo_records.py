@@ -2,7 +2,6 @@
 Demo inventory, Demo tasks and parameters, Recorded past, Language of
 the demo texts)."""
 
-import json
 import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
@@ -13,7 +12,7 @@ from django.conf import settings
 from django.db import transaction
 from django.test import TestCase, override_settings
 
-from . import (BERLIN, DEMO_NOTEBOOKS, DEMO_REGISTRY, frozen, make_category,
+from . import (BERLIN, DEMO_NOTEBOOKS, demo_substance, frozen, make_category,
                page, table)
 from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
@@ -64,15 +63,15 @@ def shown_recipient(movement):
 
 def compound_names() -> dict[str, str]:
     """The German name of each demo substance by its article number."""
-    return {entry["article_number"]: entry["name_de"] or entry["name"]
-            for entry in demo_registry()["substances"]
-            if entry["article_number"]}
+    return {entry.article_number: entry.name_de or entry.name
+            for entry in demo_registry().SUBSTANCES
+            if entry.article_number}
 
 
-def compound_keys() -> dict[str, str]:
-    return {entry["article_number"]: entry["key"]
-            for entry in demo_registry()["substances"]
-            if entry["article_number"]}
+def compound_ids() -> dict[str, int]:
+    return {entry.article_number: demo_substance(entry.name).pk
+            for entry in demo_registry().SUBSTANCES
+            if entry.article_number}
 
 
 class AccountTests(SeededCase):
@@ -174,7 +173,7 @@ class RegistryTests(SeededCase):
     def test_the_registry_holds_the_demo_vocabularies(self) -> None:
         from vocabulary.models import (ChemicalClass, Group, Project,
                                        ReactionType, is_tree)
-        expected = demo_registry()["vocabularies"]
+        expected = demo_registry().VOCABULARIES
         for slug, model in (("chemical-classes", ChemicalClass),
                             ("inventory-groups", Group),
                             ("projects", Project),
@@ -204,15 +203,15 @@ class RegistryTests(SeededCase):
         """Requirement: Demo accounts (the registry file lists the five
         accounts, as the snapshot does)."""
         self.assertEqual(
-            demo_registry().get("accounts"),
+            demo_registry().ACCOUNTS,
             [{"username": user, "name": ACCOUNTS[user][0]}
              for user in sorted(ACCOUNTS)])
 
-    def test_the_registry_file_lists_the_demo_notebooks(self) -> None:
-        """Requirement: Demo notebooks (`demo/registry.json` lists
-        them as the snapshot does)."""
+    def test_the_registry_module_lists_the_demo_notebooks(self) -> None:
+        """Requirement: Demo notebooks (`demo.registry` lists them as the
+        snapshot does)."""
         self.assertEqual(
-            demo_registry().get("notebooks"),
+            demo_registry().NOTEBOOKS,
             [{"code": code, "user": user}
              for code, user in sorted(DEMO_NOTEBOOKS.items())])
 
@@ -220,35 +219,36 @@ class RegistryTests(SeededCase):
             self) -> None:
         from inventory.models import Article
         from registry.models import Substance
-        expected = json.loads(
-            DEMO_REGISTRY.read_text(encoding="utf-8"),
-            parse_float=Decimal)["substances"]
-        keys = set(Substance.objects.values_list("key", flat=True))
-        self.assertLessEqual({"cinnamic-acid", "new-compound-7",
-                              NUMBERLESS[1]}, keys)
-        self.assertEqual(keys, {entry["key"] for entry in expected})
+        expected = demo_registry().SUBSTANCES
+        names = set(Substance.objects.values_list("name", flat=True))
+        self.assertLessEqual(
+            {"(E)-Cinnamic acid", "New compound 7", NUMBERLESS}, names)
+        self.assertEqual(names, {entry.name for entry in expected})
         articles = dict(Article.objects.exclude(
             article_number__isnull=True).values_list(
-                "substance__key", "article_number"))
+                "substance__name", "article_number"))
         for entry in expected:
-            with self.subTest(substance=entry["key"]):
+            with self.subTest(substance=entry.name):
                 row = Substance.objects.select_related("group").get(
-                    key=entry["key"])
-                self.assertEqual(row.group.key, entry["group"])
+                    name=entry.name)
+                self.assertEqual(row.group.key, entry.group)
                 self.assertEqual(
                     sorted(row.chemical_classes.values_list("key", flat=True)),
-                    sorted(entry["chemical_classes"]))
-                self.assertEqual(row.mw, entry["mw"])
-                self.assertEqual(row.mw_override, entry["mw_override"])
+                    sorted(entry.chemical_classes))
+                expected_mw = (Decimal(str(entry.mw))
+                               if entry.mw is not None else None)
+                self.assertEqual(row.mw, expected_mw)
+                self.assertEqual(row.mw_override, entry.mw_override)
                 for field in ("name", "name_de", "short_name", "formula",
                               "smiles", "molfile", "cas", "note"):
-                    self.assertEqual(getattr(row, field), entry[field] or "")
-                if entry["molfile"]:
+                    self.assertEqual(
+                        getattr(row, field), getattr(entry, field) or "")
+                if entry.molfile:
                     self.assertIn("<svg", row.structure_svg)
                 else:
                     self.assertEqual(row.structure_svg, "")
                 self.assertEqual(
-                    articles.get(entry["key"]), entry["article_number"])
+                    articles.get(entry.name), entry.article_number)
 
     def test_the_registry_is_klehmanns_first_change_on_the_opening_day(
             self) -> None:
@@ -312,7 +312,7 @@ class NotebookTests(SeededCase):
         listed = [{"code": code, "user": user}
                   for code, user in Notebook.objects.order_by("code")
                   .values_list("code", "user__username")]
-        self.assertEqual(listed, demo_registry()["notebooks"])
+        self.assertEqual(listed, demo_registry().NOTEBOOKS)
         self.assertEqual(
             {n["code"]: n["user"] for n in listed}, DEMO_NOTEBOOKS)
         numbers = {code: sorted(Entry.objects.filter(
@@ -408,9 +408,9 @@ class InventoryTests(SeededCase):
         from inventory.models import Item
         header, rows = table(self.get(ITEMS))
         numbered = [row for row in rows if row[header[0]].text()]
-        self.assertLessEqual(set(ARTICLES), set(compound_keys()))
-        self.assertEqual({row[header[0]].text() for row in numbered},
-                         set(compound_keys()))
+        ids = compound_ids()
+        self.assertLessEqual(set(ARTICLES), set(ids))
+        self.assertEqual({row[header[0]].text() for row in numbered}, set(ids))
         bare = [index for index, row in enumerate(rows)
                 if not row[header[0]].text()]
         self.assertEqual(len(bare), 1)
@@ -420,12 +420,11 @@ class InventoryTests(SeededCase):
         self.assertEqual(bare[0], category[-1])
         self.assertGreater(len(category), 1)
         self.assertEqual(last[header[1]].text().removesuffix("neu"),
-                         NUMBERLESS[0])
+                         NUMBERLESS)
         item = Item.objects.get(article__article_number__isnull=True)
         self.assertEqual(
             [a.get("href") for a in last[header[1]].find_all("a")],
-            [f"/inventory/articles/{item.article.substance.key}/"])
-        keys = compound_keys()
+            [f"/inventory/articles/{item.article.substance_id}/"])
         for row in numbered:
             article = row[header[0]].text()
             name = row[header[1]]
@@ -433,8 +432,7 @@ class InventoryTests(SeededCase):
                 link = name.find("a")
                 self.assertIsNotNone(link)
                 self.assertEqual(link.get("href"),
-                                 f"/inventory/articles/"
-                                 f"{keys[article]}/")
+                                 f"/inventory/articles/{ids[article]}/")
                 if article == "NV-0007":
                     self.assertEqual(name.text(), "Neuverbindung 7")
 
@@ -446,7 +444,7 @@ class InventoryTests(SeededCase):
         marked = {(row[header[1]].text().removesuffix("neu"),
                    row[header[3]].text())
                   for row in rows if row[header[1]].find("sup", "mark-new")}
-        self.assertEqual(marked, {(NUMBERLESS[0], "100 mg"),
+        self.assertEqual(marked, {(NUMBERLESS, "100 mg"),
                                   ("Dibenzylidenaceton", "1 g")})
         size = next(row for row in rows
                     if row[header[0]].text() == "CH-0013"
@@ -498,10 +496,9 @@ class InventoryTests(SeededCase):
                 self.assertEqual(substance.name_de,
                                  names[item.article.article_number])
         self.assertEqual(
-            [item.article.substance.key for item in Item.objects.filter(
-                article__article_number__isnull=True)], [NUMBERLESS[1]])
+            [item.article.substance.name for item in Item.objects.filter(
+                article__article_number__isnull=True)], [NUMBERLESS])
         for item in Item.objects.filter(article__article_number="NV-0007"):
-            self.assertEqual(item.article.substance.key, "new-compound-7")
             self.assertEqual(item.article.substance.name, "New compound 7")
             self.assertEqual(item.article.substance.name_de,
                              "Neuverbindung 7")
@@ -510,10 +507,10 @@ class InventoryTests(SeededCase):
         from inventory.models import Article
         from registry.models import Substance
         numbered = Article.objects.exclude(article_number__isnull=True)
-        self.assertLessEqual(set(ARTICLES), set(compound_keys()))
+        ids = compound_ids()
+        self.assertLessEqual(set(ARTICLES), set(ids))
         self.assertEqual(
-            {article.article_number for article in numbered},
-            set(compound_keys()))
+            {article.article_number for article in numbered}, set(ids))
         self.assertEqual(
             Article.objects.filter(article_number__isnull=True).count(), 1)
         for article in Article.objects.all():
@@ -524,12 +521,12 @@ class InventoryTests(SeededCase):
         """Requirement: Demo inventory (items of the articles of the
         substances that have an article number in the demo registry)."""
         from inventory.models import Item
-        for number, key in compound_keys().items():
+        for number, sub_id in compound_ids().items():
             with self.subTest(article=number):
                 items = Item.objects.filter(article__article_number=number)
                 self.assertTrue(items.exists())
                 self.assertEqual(
-                    {item.article.substance.key for item in items}, {key})
+                    {item.article.substance_id for item in items}, {sub_id})
 
     def test_sizes_and_units(self) -> None:
         from inventory.models import Item
@@ -703,7 +700,8 @@ class InventoryTests(SeededCase):
     def test_a_vessel_of_every_unit_the_demo_uses(self) -> None:
         from inventory.models import Vessel
         self.assertTrue(Vessel.objects.filter(
-            batch__substance__key="new-compound-7", unit="umol").exists())
+            batch__substance=demo_substance("New compound 7"),
+            unit="umol").exists())
 
     def test_batches_made_without_a_step(self) -> None:
         """Requirement: Demo inventory (made batches recorded without a
@@ -745,7 +743,7 @@ class InventoryTests(SeededCase):
                       substance=substance, task_step__isnull=False
                   ).exists()]
         for substance in unmade:
-            with self.subTest(substance=substance.key):
+            with self.subTest(substance=substance.name):
                 self.assertTrue(bare.filter(substance=substance).exists())
 
     def test_every_delivery_line_names_a_batch_of_its_substance(
@@ -1062,19 +1060,19 @@ class SampleVesselTests(SeededCase):
     """The vessels behind the samples' chemicals (lab-demo: Demo
     inventory, with sample-procedures "Reagents in the registry")."""
 
-    def open_vessels(self, key: str):
+    def open_vessels(self, name: str):
         from inventory.models import Vessel
-        return Vessel.objects.filter(batch__substance__key=key,
+        return Vessel.objects.filter(batch__substance__name=name,
                                      amount__gt=0)
 
     def commercial(self) -> list[str]:
-        """The keys of the commercial chemicals of the demo registry that
-        no sample names."""
+        """The names of the commercial chemicals of the demo registry
+        that no sample names."""
         used = sample_chemicals()
         return sorted(
-            entry["key"] for entry in demo_registry()["substances"]
-            if entry["group"] in ("starting-materials", "reagents")
-            and entry["key"] not in used["started"] | used["made"])
+            entry.name for entry in demo_registry().SUBSTANCES
+            if entry.group in ("starting-materials", "reagents")
+            and entry.name not in used["started"] | used["made"])
 
     def test_every_substance_a_sample_uses_has_an_open_vessel(self) -> None:
         """Requirement: Demo inventory (on `D`, an open vessel of every
@@ -1084,23 +1082,23 @@ class SampleVesselTests(SeededCase):
         used = sample_chemicals()
         wanted = used["started"] | used["listed"]
         self.assertTrue(used["listed"], "no Reagents row names a substance")
-        for key in sorted(wanted):
-            with self.subTest(substance=key):
-                self.assertTrue(self.open_vessels(key).exists())
+        for name in sorted(wanted):
+            with self.subTest(substance=name):
+                self.assertTrue(self.open_vessels(name).exists())
 
     def test_a_substance_no_sample_makes_has_a_bought_vessel(self) -> None:
         """Requirement: Demo inventory (of a bought batch, with its
         supplier, the supplier's article number and the supplier's batch,
         for a substance that no sample makes)."""
         used = sample_chemicals()
-        for key in sorted((used["started"] | used["listed"])
-                          - used["made"]):
-            bought = [v for v in self.open_vessels(key).filter(
+        for name in sorted((used["started"] | used["listed"])
+                           - used["made"]):
+            bought = [v for v in self.open_vessels(name).filter(
                 batch__source="bought").select_related("batch")
                 if v.batch.supplier is not None
                 and v.batch.supplier_article_number.strip()
                 and v.batch.supplier_batch.strip()]
-            with self.subTest(substance=key):
+            with self.subTest(substance=name):
                 self.assertTrue(bought)
 
     def test_every_commercial_chemical_no_sample_names_is_bought(
@@ -1111,18 +1109,18 @@ class SampleVesselTests(SeededCase):
         found = self.commercial()
         self.assertTrue(found, "no commercial chemical that no sample "
                         "names")
-        for key in found:
-            with self.subTest(substance=key):
-                self.assertTrue(self.open_vessels(key).filter(
+        for name in found:
+            with self.subTest(substance=name):
+                self.assertTrue(self.open_vessels(name).filter(
                     batch__source="bought").exists())
 
     def test_some_commercial_chemicals_have_vessels_in_two_places(
             self) -> None:
         """Requirement: Demo inventory (some substances with two or more
         vessels in different locations)."""
-        found = [key for key in self.commercial()
+        found = [name for name in self.commercial()
                  if len({vessel.location for vessel in
-                         self.open_vessels(key)} - {None}) >= 2]
+                         self.open_vessels(name)} - {None}) >= 2]
         self.assertGreaterEqual(len(found), 2)
 
     def test_several_substances_without_an_article_have_made_vessels(
@@ -1143,11 +1141,11 @@ class SampleVesselTests(SeededCase):
         with a volume as its amount or in its note."""
         from inventory.models import Vessel
         liquids = sample_chemicals()["by_volume"]
-        self.assertLessEqual({"acetone", "benzaldehyde"}, liquids)
-        vessels = Vessel.objects.filter(batch__substance__key__in=liquids)
+        self.assertLessEqual({"Acetone", "Benzaldehyde"}, liquids)
+        vessels = Vessel.objects.filter(batch__substance__name__in=liquids)
         self.assertLessEqual(
-            {"acetone", "benzaldehyde"},
-            set(vessels.values_list("batch__substance__key", flat=True)))
+            {"Acetone", "Benzaldehyde"},
+            set(vessels.values_list("batch__substance__name", flat=True)))
         for vessel in vessels.select_related("batch"):
             with self.subTest(substance=vessel.batch.substance_id,
                               vessel=vessel.pk):
@@ -1212,9 +1210,9 @@ class TaskTests(SeededCase):
 
     def test_synthesis_time_of_ch_0012(self) -> None:
         from tasks.models import State, Task
+        cinnamic = demo_substance("(E)-Cinnamic acid")
         ended = [task for task in Task.objects.all()
-                 if task.state == State.ENDED
-                 and task.substance.key == "cinnamic-acid"]
+                 if task.state == State.ENDED and task.substance == cinnamic]
         self.assertGreaterEqual(len(ended), 3)
         found = detail_pane(self.client, "CH-0012", "")
         self.assertIn("längste der letzten 3 Synthesen",
@@ -1226,8 +1224,8 @@ class TaskTests(SeededCase):
         the one it starts at)."""
         from collection.models import Sequence
         from tasks.models import State, Task
-        products = {"SEQ-0001": "acetylsalicylic-acid",
-                    "SEQ-0002": "1-biphenyl-4-yl-ethanol"}
+        products = {"SEQ-0001": "Acetylsalicylic acid",
+                    "SEQ-0002": "1-(Biphenyl-4-yl)ethanol"}
         for key, product in products.items():
             sequence = Sequence.objects.get(key=key)
             wanted = [step.entry for step in sequence.steps.order_by(
@@ -1237,7 +1235,7 @@ class TaskTests(SeededCase):
             with self.subTest(sequence=key):
                 self.assertTrue(tasks.exists())
                 for task in tasks:
-                    self.assertEqual(task.substance.key, product)
+                    self.assertEqual(task.substance.name, product)
                     entries = wanted[task.start_step - 1:]
                     steps = list(task.steps.order_by("position"))
                     self.assertEqual([s.position for s in steps],
@@ -1300,7 +1298,7 @@ class TaskTests(SeededCase):
     def test_a_substance_task_and_no_assignee(self) -> None:
         from tasks.models import Task
         self.assertTrue(Task.objects.filter(
-            substance__key="cinnamic-acid").exists())
+            substance=demo_substance("(E)-Cinnamic acid")).exists())
         self.assertTrue(Task.objects.filter(assignee=None).exists())
 
     def test_the_position_without_a_number_has_its_task(self) -> None:
@@ -1309,7 +1307,7 @@ class TaskTests(SeededCase):
         product batch)."""
         from inventory.models import Batch
         from tasks.models import State, Task
-        tasks = list(Task.objects.filter(substance__key=NUMBERLESS[1]))
+        tasks = list(Task.objects.filter(substance=demo_substance(NUMBERLESS)))
         self.assertTrue(tasks)
         ended = [task for task in tasks if task.state == State.ENDED]
         self.assertTrue(ended)
@@ -1326,7 +1324,7 @@ class TaskTests(SeededCase):
         its task, which ends after that filling, and never delivered)."""
         from inventory.models import Movement
         (item,) = self.items(None)
-        self.assertEqual(item.article.substance.key, NUMBERLESS[1])
+        self.assertEqual(item.article.substance.name, NUMBERLESS)
         self.assertFalse(item.movements.filter(
             kind=Movement.Kind.DELIVERY).exists())
         filling = item.movements.get(kind=Movement.Kind.FILLING,
@@ -1335,7 +1333,7 @@ class TaskTests(SeededCase):
         vessel = filling.vessel_movement.vessel
         self.assertTrue(vessel.flask)
         task = vessel.batch.task_step.task
-        self.assertEqual(task.substance.key, NUMBERLESS[1])
+        self.assertEqual(task.substance.name, NUMBERLESS)
         self.assertEqual(vessel.batch.substance, task.substance)
         self.assertGreater(task.ended, filling.date)
         self.assertEqual(vessel.amount, 0)
@@ -1377,7 +1375,8 @@ class TaskTests(SeededCase):
         last step)."""
         from inventory.models import Batch
         from tasks.models import State, Task
-        for task in Task.objects.exclude(substance__key=NUMBERLESS[1]):
+        for task in Task.objects.exclude(
+                substance=demo_substance(NUMBERLESS)):
             if task.state != State.ENDED:
                 continue
             last = task.steps.order_by("position").last()
@@ -1499,7 +1498,7 @@ class StockedStepTests(SeededCase):
         `OSDB-0002`)."""
         task = self.planned()
         self.assertEqual(task.start_step, 2)
-        self.assertEqual(task.substance.key, "acetylsalicylic-acid")
+        self.assertEqual(task.substance.name, "Acetylsalicylic acid")
         (step,) = task.steps.all()
         self.assertEqual(
             (step.position, step.entry.procedure.key, step.done_on),
@@ -1540,8 +1539,8 @@ class StockedStepTests(SeededCase):
         from tasks.models import State
         found = []
         for vessel in Vessel.objects.filter(
-                batch__substance__key="salicylic-acid", amount__gt=0,
-                batch__source="made"):
+                batch__substance=demo_substance("Salicylic acid"),
+                amount__gt=0, batch__source="made"):
             step = vessel.batch.task_step
             if (step is not None and step.position == 1
                     and step.task.sequence is not None
@@ -1587,9 +1586,10 @@ class RecordedPastTests(SeededCase):
     def test_task_history(self) -> None:
         """Scenario: Task history."""
         from tasks.models import State, Task
+        cinnamic = demo_substance("(E)-Cinnamic acid")
         task = next(task for task in Task.objects.all()
                     if task.state == State.RUNNING
-                    and task.substance.key == "cinnamic-acid")
+                    and task.substance == cinnamic)
         records = list(task.history.order_by("history_id"))
         self.assertEqual(records[0].history_type, "+")
         self.assertIsNone(records[0].started)
@@ -1723,13 +1723,12 @@ class LanguageTests(TestCase):
         self.assertNotEqual(english_notes["tasks"], default_notes["tasks"])
 
     def test_the_substances_have_names_in_both_languages(self) -> None:
-        from registry.models import Substance
         seed_once(DAY)
-        for key, english, german in (
-                ("new-compound-7", "New compound 7", "Neuverbindung 7"),
-                ("cinnamic-acid", "(E)-Cinnamic acid", "(E)-Zimtsäure")):
-            with self.subTest(key=key):
-                found = Substance.objects.get(key=key)
+        for english, german in (
+                ("New compound 7", "Neuverbindung 7"),
+                ("(E)-Cinnamic acid", "(E)-Zimtsäure")):
+            with self.subTest(substance=english):
+                found = demo_substance(english)
                 self.assertEqual((found.name, found.name_de),
                                  (english, german))
 
@@ -1789,7 +1788,7 @@ def snapshot() -> dict:
             "key", "label", "label_de")),
         "suppliers": sorted(Supplier.objects.values_list(
             "key", "label", "label_de")),
-        "substances": sorted(Substance.objects.values_list("key", "name")),
+        "substances": sorted(Substance.objects.values_list("name", "name_de")),
         "items": sorted(Item.objects.values_list(
             "article__article_number", "size", "unit", "quantity"),
             key=repr),
@@ -1802,7 +1801,7 @@ def snapshot() -> dict:
             "batch__number", "batch__supplier_batch", "unit", "amount",
             "flask"), key=repr),
         "tasks": sorted(Task.objects.values_list(
-            "number", "substance__key", "started", "ended")),
+            "number", "substance__name", "started", "ended")),
     }
 
 

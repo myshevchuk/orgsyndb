@@ -27,11 +27,12 @@ class ArticleDialogBrowserTests(BrowserCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.original = make_substance("benzol", "Benzol")
-        self.substance = make_substance("aceton", "Aceton")
+        self.original = make_substance("Benzol")
+        self.substance = make_substance("Aceton")
         self.category = make_category(label_de="Ester")
         make_article(self.original, "CH-0001", self.category, self.user)
-        self.page.goto(f"{ARTICLES}?category=esters&selected=benzol")
+        self.page.goto(
+            f"{ARTICLES}?category=esters&selected={self.original.pk}")
         self.page.get_by_title("Details, Tabelle größer").click()
         self.address = self.page.url
         self.mark_document()
@@ -86,7 +87,8 @@ class ArticleDialogBrowserTests(BrowserCase):
         expect(row).to_have_attribute("aria-current", "true")
         expect(self.page.locator("#item-detail").get_by_role(
             "heading", name=re.compile("Aceton"))).to_be_visible()
-        expect(self.page).to_have_url(re.compile(r"[?&]selected=aceton\b"))
+        expect(self.page).to_have_url(
+            re.compile(rf"[?&]selected={self.substance.pk}\b"))
         expect(self.page.locator("#filter-category")
                ).to_have_value("esters")
         self.assert_same_document()
@@ -103,7 +105,8 @@ class ArticleDialogBrowserTests(BrowserCase):
         expect(self.page.locator("#article-count")).to_have_text("1 Artikel")
         expect(self.page.locator("#item-rows [aria-current=true]")
                ).to_contain_text("Benzol")
-        expect(self.page).to_have_url(re.compile(r"[?&]selected=benzol\b"))
+        expect(self.page).to_have_url(
+            re.compile(rf"[?&]selected={self.original.pk}\b"))
         self.assert_same_document()
         self.assertTrue(Article.objects.filter(
             substance=self.substance).exists())

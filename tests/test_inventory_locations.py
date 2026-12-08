@@ -46,7 +46,7 @@ class ItemFormTests(FormCase):
     def test_a_new_item_with_its_location(self) -> None:
         shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
         self.client.post(NEW_ITEM, {
-            "article": "cinnamic-acid", "size": "10", "unit": "umol",
+            "article": str(self.cinnamic.pk), "size": "10", "unit": "umol",
             "quantity": "3",
             "stocked_on": "", "place": "shelf-2", "note": ""})
         item = Item.objects.get()
@@ -54,7 +54,7 @@ class ItemFormTests(FormCase):
 
     def test_the_locations_are_optional(self) -> None:
         self.client.post(NEW_ITEM, {
-            "article": "cinnamic-acid", "size": "10", "unit": "umol",
+            "article": str(self.cinnamic.pk), "size": "10", "unit": "umol",
             "quantity": "3",
             "stocked_on": "", "place": "", "note": ""})
         self.assertIsNone(Item.objects.get().place)

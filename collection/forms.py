@@ -17,7 +17,8 @@ from collection.models import (
     ScopeEntry, Sequence, intermediates, makes,
 )
 from journal.models import Entry
-from registry.forms import SubstanceKeyField, decimal_field
+from registry.forms import (SubstanceField, SubstanceSelect, decimal_field,
+                            substance_choices)
 from registry.models import Substance
 from vocabulary.forms import TermRecordField, searchable
 from vocabulary.models import Project, ReactionType
@@ -209,7 +210,7 @@ class RowForm(forms.Form):
 
 class ReagentsForm(RowForm, DraftForm):
     row_fields = {
-        "substance": partial(SubstanceKeyField, required=False),
+        "substance": partial(SubstanceField, required=False),
         "amount": partial(
             decimal_field, _("Amount"), required=False, decimal_places=9,
             min_value=Decimal("0.000000001")),
@@ -220,7 +221,7 @@ class ReagentsForm(RowForm, DraftForm):
 
     def __init__(self, *args: Any, revision: ProcedureRevision,
                  **kwargs: Any) -> None:
-        stored = [dict(substance=row.substance.key, amount=row.amount,
+        stored = [dict(substance=row.substance_id, amount=row.amount,
                        unit=row.unit, note=row.note)
                   for row in revision.reagents.select_related("substance")]
         super().__init__(*args, revision=revision, stored_rows=stored,
@@ -239,19 +240,18 @@ class ReagentsForm(RowForm, DraftForm):
         return cleaned
 
 
-class SubstrateChoice(forms.ModelMultipleChoiceField):
-    def label_from_instance(self, obj: Substance) -> str:
-        return obj.shown_name
+class SubstrateSelect(SubstanceSelect, forms.SelectMultiple):
+    """A multiple choice of substrates, each marked with its ID."""
 
 
 class ScopeForm(RowForm):
     signature = forms.CharField(label=_("Signature"))
-    substrates = SubstrateChoice(
+    substrates = forms.ModelMultipleChoiceField(
         Substance.objects.all(), label=_("Substrates"), required=False,
-        to_field_name="key", widget=searchable(forms.SelectMultiple()))
+        widget=SubstrateSelect(attrs={"data-controller": "searchable-choice"}))
 
     row_fields = {
-        "product": partial(SubstanceKeyField, label=_("Product"),
+        "product": partial(SubstanceField, label=_("Product"),
                            required=False),
         "yield": partial(decimal_field, _("Yield (%)"), required=False,
                          min_value=0, max_value=100),
@@ -263,13 +263,14 @@ class ScopeForm(RowForm):
         self.entry = entry
         stored = []
         if entry:
-            stored = [{"product": row.substance.key,
+            stored = [{"product": row.substance_id,
                        "yield": row.yield_percent}
                       for row in entry.products]
         super().__init__(*args, stored_rows=stored, **kwargs)
+        self.fields["substrates"].widget.choices = substance_choices
         if entry:
             self.initial.update(signature=entry.signature,
-                                substrates=[row.substance.key
+                                substrates=[row.substance_id
                                             for row in entry.substrates])
 
     def clean(self) -> dict[str, Any]:
@@ -298,7 +299,7 @@ class ScopeForm(RowForm):
 
 class SequenceForm(forms.Form):
     title = forms.CharField(label=_("Title"))
-    target = SubstanceKeyField(label=_("Target"))
+    target = SubstanceField(label=_("Target"))
 
     def __init__(self, *args: Any, sequence: Sequence | None = None,
                  **kwargs: Any) -> None:

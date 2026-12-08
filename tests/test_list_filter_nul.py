@@ -14,9 +14,9 @@ class NullListFilterTests(RegistryCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         make_vessel(cls.kl, substance=cls.records["acetophenone"])
-        chemical = make_substance("acetone", group=make_group("reagents"),
-                                  classes=["ketones"])
-        make_vessel(cls.kl, substance=chemical, source="bought")
+        cls.chemical = make_substance(
+            "Acetone", group=make_group("reagents"), classes=["ketones"])
+        make_vessel(cls.kl, substance=cls.chemical, source="bought")
 
     def setUp(self) -> None:
         self.client.force_login(self.kl)
@@ -34,16 +34,20 @@ class NullListFilterTests(RegistryCase):
                 self.assertEqual(row_keys(page(response)), [])
 
     def test_registry_group_filter_treats_nul_as_unknown(self) -> None:
-        self.assert_unknown_filter(REGISTRY, "group", "intermediates",
-                                   "acetophenone")
+        self.assert_unknown_filter(
+            REGISTRY, "group", "intermediates",
+            str(self.records["acetophenone"].pk))
 
     def test_registry_class_filter_treats_nul_as_unknown(self) -> None:
-        self.assert_unknown_filter(REGISTRY, "class", "aryl-ketones",
-                                   "acetophenone")
+        self.assert_unknown_filter(
+            REGISTRY, "class", "aryl-ketones",
+            str(self.records["acetophenone"].pk))
 
     def test_intermediates_class_filter_treats_nul_as_unknown(self) -> None:
-        self.assert_unknown_filter(INTERMEDIATES, "class", "aryl-ketones",
-                                   "acetophenone")
+        self.assert_unknown_filter(
+            INTERMEDIATES, "class", "aryl-ketones",
+            str(self.records["acetophenone"].pk))
 
     def test_chemicals_group_filter_treats_nul_as_unknown(self) -> None:
-        self.assert_unknown_filter(CHEMICALS, "group", "reagents", "acetone")
+        self.assert_unknown_filter(
+            CHEMICALS, "group", "reagents", str(self.chemical.pk))

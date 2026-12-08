@@ -17,7 +17,8 @@ an amount.
 {% endfor %}{% for field in form %}{% for error in field.errors %}<li>{% if field.is_hidden %}{{ error }}{% else %}<a href="#{{ field.auto_id }}">{% error_name field %}</a>: {{ error }}{% endif %}</li>
 {% endfor %}{% endfor %}</ul>
 </div>
-{% elif form.number_warning %}<div class="lab-warning" role="alert"><p>{{ form.number_warning }}</p></div>
+{% if form.pending_molfile %}<input type="hidden" name="pending_molfile" value="{{ form.pending_molfile }}">
+{% endif %}{% elif form.number_warning %}<div class="lab-warning" role="alert"><p>{{ form.number_warning }}</p></div>
 <input type="hidden" name="confirm_number" value="{{ form.confirm_number_value }}">
 {% endif %}{% endpartialdef %}{% partialdef condition %}{% if field.field.show_when %} data-show-when-field="{{ field.field.show_when.0 }}" data-show-when-value="{{ field.field.show_when.1 }}"{% if field|hidden_by_mode:form %} hidden{% endif %}{% endif %}{% endpartialdef %}{% partialdef field_cell %}{% if partner %}<div class="lab-field-group">
 <div class="lab-field{% with w=field|field_width_class %}{% if w %} {{ w }}{% endif %}{% endwith %}{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>

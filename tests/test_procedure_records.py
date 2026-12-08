@@ -131,7 +131,7 @@ class RevisionModelTests(CollectionCase):
         rev = make_revision(self.procedure, number=1, title="Fest")
         author = make_author(rev, "klehmann", position=1)
         reagent = make_reagent(
-            rev, "salicylic-acid", position=1, amount=Decimal("1.0"),
+            rev, "Salicylic acid", position=1, amount=Decimal("1.0"),
             unit="g")
         rev.checked_by = self.as_user
         rev.checked_at = timezone.now()
@@ -145,7 +145,7 @@ class RevisionModelTests(CollectionCase):
         with self.assertRaises(Exception):
             make_author(rev, "aschmidt", position=2)
         with self.assertRaises(Exception):
-            make_reagent(rev, "acetic-anhydride", position=2,
+            make_reagent(rev, "Acetic anhydride", position=2,
                          amount=Decimal("3.0"), unit="g")
         with self.assertRaises(Exception):
             reagent.delete()
@@ -254,7 +254,7 @@ class ReagentModelTests(CollectionCase):
     def setUp(self) -> None:
         super().setUp()
         self.rev = make_procedure("OSDB-0002").revisions.get()
-        self.acid = Substance.objects.get(key="salicylic-acid")
+        self.acid = Substance.objects.get(name="Salicylic acid")
 
     def row(self, **fields: Any) -> Any:
         from collection.models import Reagent
@@ -306,8 +306,8 @@ class ScopeEntryRulesTests(CollectionCase):
         resp = self.client.get(url)
         form_root = page(resp) if resp.status_code == 200 else None
         prod_field, yield_field = entry_row_fields(form_root)
-        sub_val = option_value(form_root, "substrates", "salicylic-acid")
-        prod_val = option_value(form_root, prod_field, "acetylsalicylic-acid")
+        sub_val = str(Substance.objects.get(name="Salicylic acid").pk)
+        prod_val = str(Substance.objects.get(name="Acetylsalicylic acid").pk)
         done = self.client.post(url, {
             "signature": "e >> f",
             "substrates": [sub_val],
@@ -328,19 +328,19 @@ class UsableSequenceTests(CollectionCase):
         self.client.force_login(self.kl)
 
         self.p1 = make_procedure("OSDB-0001")
-        self.e1 = make_entry(self.p1, "methyl-salicylate >> salicylic-acid", 1)
-        make_entry_substance(self.e1, "methyl-salicylate", "substrate", 1)
-        make_entry_substance(self.e1, "salicylic-acid", "product", 1,
+        self.e1 = make_entry(self.p1, "methyl salicylate >> salicylic acid", 1)
+        make_entry_substance(self.e1, "Methyl salicylate", "substrate", 1)
+        make_entry_substance(self.e1, "Salicylic acid", "product", 1,
                              yield_percent=80)
 
         self.p2 = make_procedure("OSDB-0002")
         self.e2 = make_entry(
-            self.p2, "salicylic-acid >> acetylsalicylic-acid", 1)
-        make_entry_substance(self.e2, "salicylic-acid", "substrate", 1)
-        make_entry_substance(self.e2, "acetylsalicylic-acid", "product", 1,
+            self.p2, "salicylic acid >> acetylsalicylic acid", 1)
+        make_entry_substance(self.e2, "Salicylic acid", "substrate", 1)
+        make_entry_substance(self.e2, "Acetylsalicylic acid", "product", 1,
                              yield_percent=75)
 
-        self.seq = make_sequence("SEQ-0001", target="acetylsalicylic-acid")
+        self.seq = make_sequence("SEQ-0001", target="Acetylsalicylic acid")
 
     def offered_on_new_task(self) -> set[str]:
         select = page(self.client.get("/tasks/new/")).find(
@@ -418,19 +418,20 @@ class IdAllocationTests(CollectionCase):
 
     def test_sequence_ids_start_at_0001_and_never_reuse(self) -> None:
         from collection.models import Sequence
+        asa = str(Substance.objects.get(name="Acetylsalicylic acid").pk)
         with mock.patch("orgsyndb_web.lock.hold") as hold:
             done = self.client.post("/sequences/new/", {
                 "title": "Erster Weg",
-                "target": "acetylsalicylic-acid",
+                "target": asa,
             })
         self.assertEqual(done.status_code, 302)
         self.assertTrue(hold.called)
         self.assertTrue(Sequence.objects.filter(key="SEQ-0001").exists())
 
-        make_sequence("SEQ-0006", target="cinnamic-acid", withdrawn=True)
+        make_sequence("SEQ-0006", target="(E)-Cinnamic acid", withdrawn=True)
         done = self.client.post("/sequences/new/", {
             "title": "Nächster Weg",
-            "target": "acetylsalicylic-acid",
+            "target": asa,
         })
         self.assertEqual(done.status_code, 302)
         self.assertTrue(Sequence.objects.filter(key="SEQ-0007").exists())
@@ -447,14 +448,14 @@ class RevisionProtectionTests(CollectionCase):
         proc = make_procedure("OSDB-0002")
         rev = proc.revisions.get()
         make_author(rev, "klehmann", position=1)
-        make_reagent(rev, "salicylic-acid", position=1,
+        make_reagent(rev, "Salicylic acid", position=1,
                      amount=Decimal("1.0"), unit="g")
         rev.checked_by = aschmidt
         rev.checked_at = timezone.now()
         rev.save()
 
         for record in (kl, aschmidt, Substance.objects.get(
-                key="salicylic-acid")):
+                name="Salicylic acid")):
             with self.subTest(record=str(record)):
                 with self.assertRaises(ProtectedError):
                     record.delete()

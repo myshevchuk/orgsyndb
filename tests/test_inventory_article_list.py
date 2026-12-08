@@ -30,22 +30,22 @@ NO_FORECAST = "Kein Verbrauch, keine Prognose."
 PANE_TITLES = ["Artikeldaten", "Aufgaben", "Bulk", "Gebinde", "Prognose"]
 
 
-def detail_url(key: str) -> str:
-    return f"{ARTICLES}{key}/"
+def detail_url(ident: Any) -> str:
+    return f"{ARTICLES}{ident}/"
 
 
-def page_url(key: str) -> str:
-    return f"/inventory/articles/{key}/"
+def page_url(ident: Any) -> str:
+    return f"/inventory/articles/{ident}/"
 
 
-def number_url(key: str) -> str:
-    return f"/inventory/articles/{key}/number/"
+def number_url(ident: Any) -> str:
+    return f"/inventory/articles/{ident}/number/"
 
 
 def key_of(item: Item) -> str:
-    """The key of the substance of ITEM's article, which keys the list's
+    """The ID of the substance of ITEM's article, which keys the list's
     rows."""
-    return item.article.substance.key
+    return str(item.article.substance_id)
 
 
 class ArticleListCase(InventoryCase):
@@ -73,12 +73,12 @@ class ArticleListCase(InventoryCase):
         return table(self.listing(query))[1]
 
     def numberless(self, name: str = "Neuverbindung 9",
-                   key: str = "new-compound-9", size: str = "10",
-                   unit: str = "mg", quantity: int = 4) -> Item:
+                   size: str = "10", unit: str = "mg",
+                   quantity: int = 4) -> Item:
         """An item of the article without an article number of the
-        substance KEY named NAME."""
+        substance named NAME."""
         return self.item(None, size=size, unit=unit, quantity=quantity,
-                         substance=make_substance(key, name))
+                         substance=make_substance(name))
 
     def zimt(self) -> tuple[Item, Item]:
         """The article ``CH-0012`` of the category ``esters`` labelled
@@ -114,9 +114,9 @@ class ArticleListTests(ArticleListCase):
 
     def test_articles_and_their_dates(self) -> None:
         """Scenario: Articles and their dates."""
-        self.zimt()
-        self.numberless()
-        Item.objects.filter(article__substance__key="new-compound-9"
+        cinnamic, _ = self.zimt()
+        unnumbered = self.numberless()
+        Item.objects.filter(article__substance=unnumbered.article.substance
                             ).update(stocked_on=None)
         found = self.rows()
         self.assertEqual([r["Name"].text() for r in found],
@@ -130,18 +130,20 @@ class ArticleListTests(ArticleListCase):
         self.assertEqual(second["Kategorie"].text(), "–")
         self.assertEqual(second["Eingeführt"].text(), "–")
         self.assertEqual(second["Erste Lieferung"].text(), "–")
+        cinnamic_id = key_of(cinnamic)
+        unnumbered_id = key_of(unnumbered)
         self.assertEqual(
             [a.get("href") for a in first["Name"].find_all("a")],
-            [page_url("cinnamic-acid")])
+            [page_url(cinnamic_id)])
         self.assertEqual(
             [a.get("href") for a in second["Name"].find_all("a")],
-            [page_url("new-compound-9")])
-        self.assertEqual(self.keys("?q=esters"), ["cinnamic-acid"])
+            [page_url(unnumbered_id)])
+        self.assertEqual(self.keys("?q=esters"), [cinnamic_id])
 
     def test_an_article_lists_once_whatever_its_items(self) -> None:
-        self.zimt()
+        cinnamic, _ = self.zimt()
         self.item("CH-0012", size="500", unit="mg")
-        self.assertEqual(self.keys(), ["cinnamic-acid"])
+        self.assertEqual(self.keys(), [key_of(cinnamic)])
 
     def test_the_day_introduced_is_the_earliest_stocked_on(self) -> None:
         """Requirement: Article list (the day it was introduced is the
@@ -244,28 +246,29 @@ class ArticleListTests(ArticleListCase):
 
     def test_articles_without_a_number(self) -> None:
         """Scenario: Articles without a number."""
-        self.item("CH-0012")
-        self.numberless()
-        self.assertEqual(self.keys("?unnumbered=1"), ["new-compound-9"])
-        self.assertEqual(self.keys("?q=zimt"), ["cinnamic-acid"])
+        cinnamic = key_of(self.item("CH-0012"))
+        unnumbered = key_of(self.numberless())
+        self.assertEqual(self.keys("?unnumbered=1"), [unnumbered])
+        self.assertEqual(self.keys("?q=zimt"), [cinnamic])
 
     def test_text_filter_q(self) -> None:
         """Requirement: Article list (`q` those in whose article number, or
-        in whose substance's key, name or German name, the text is found
+        in whose substance's name or German name, the text is found
         regardless of case)."""
-        self.item("CH-0012")
-        self.numberless()
-        self.item("X-1", "Beta Compound", name_de="Beta-Stoff")
+        cinnamic = key_of(self.item("CH-0012"))
+        unnumbered = key_of(self.numberless())
+        beta = key_of(self.item("X-1", "Beta Compound",
+                                name_de="Beta-Stoff"))
         cases = {
-            "ch-0012": ["cinnamic-acid"],
-            "CH-00": ["cinnamic-acid"],
-            "cinnamic-acid": ["cinnamic-acid"],
-            "ZIMTSÄURE": ["cinnamic-acid"],
-            "(e)-cinnamic": ["cinnamic-acid"],
-            "compound-9": ["new-compound-9"],
-            "neuverbindung": ["new-compound-9"],
-            "beta compound": ["x-1"],
-            "beta-stoff": ["x-1"],
+            "ch-0012": [cinnamic],
+            "CH-00": [cinnamic],
+            "cinnamic-acid": [],
+            "ZIMTSÄURE": [cinnamic],
+            "(e)-cinnamic": [cinnamic],
+            "compound-9": [],
+            "neuverbindung": [unnumbered],
+            "beta compound": [beta],
+            "beta-stoff": [beta],
             "nichts": [],
         }
         for query, wanted in cases.items():
@@ -277,12 +280,12 @@ class ArticleListTests(ArticleListCase):
         category with that key, the page offering each category in use)."""
         acids = make_category("acids", "Acids", label_de="Säure")
         esters = make_category("esters", "Esters", label_de="Ester")
-        self.item("NV-1", "Beta", category=acids)
-        self.item("NV-2", "Gamma", category=esters)
-        self.item("NV-3", "Delta", category=esters)
+        nv1 = key_of(self.item("NV-1", "Beta", category=acids))
+        nv2 = key_of(self.item("NV-2", "Gamma", category=esters))
+        nv3 = key_of(self.item("NV-3", "Delta", category=esters))
         self.item("NV-4", "Eta")
-        self.assertEqual(self.keys("?category=acids"), ["nv-1"])
-        self.assertEqual(self.keys("?category=esters"), ["nv-2", "nv-3"])
+        self.assertEqual(self.keys("?category=acids"), [nv1])
+        self.assertEqual(self.keys("?category=esters"), [nv2, nv3])
         self.assertEqual(self.keys("?category=nirgends"), [])
         offered = {o.get("value"): o.text() for o in
                    self.listing().find("select", name="category"
@@ -296,11 +299,11 @@ class ArticleListTests(ArticleListCase):
         acids = make_category("acids", "Acids", label_de="Säure")
         esters = make_category("esters", "Esters", label_de="Ester")
         self.item("NV-1", "Beta", category=esters)
-        self.item(None, "Gamma", category=esters)
+        gamma = key_of(self.item(None, "Gamma", category=esters))
         self.item(None, "Delta", category=acids)
         self.assertEqual(
             self.keys("?category=esters&unnumbered=1"),
-            ["gamma"])
+            [gamma])
         root = self.listing("?q=ga&category=esters&unnumbered=1")
         self.assertEqual(field_value(root, "q"), "ga")
         self.assertEqual(field_value(root, "category"), "esters")
@@ -370,37 +373,37 @@ class ArticleDetailTests(ArticleListCase):
     def test_details_of_an_article(self) -> None:
         """Scenario: Details of an article."""
         item = self.numberless()
-        pane = self.pane("new-compound-9", signed_in=True)
+        ident = key_of(item)
+        pane = self.pane(ident, signed_in=True)
         heading = pane.find(("h2", "h3"))
         self.assertEqual(heading.text(), "Neuverbindung 9")
-        self.assertIsNotNone(pane.find("a", href=page_url("new-compound-9")))
+        self.assertIsNotNone(pane.find("a", href=page_url(ident)))
         rows = [r for r in widget(pane, "Gebinde").find_all("tr")
                 if r.find("a", href=item_url(item))]
         self.assertEqual(len(rows), 1)
         self.assertIn("10", rows[0].text())
-        link = pane.find("a", href=number_url("new-compound-9"))
+        link = pane.find("a", href=number_url(ident))
         self.assertIsNotNone(link)
         self.assertEqual(link.text(), "Artikelnr. eintragen")
         self.assertIn("data-dialog", link.attrs)
 
     def test_detail_and_page_actions_follow_the_articles_number(self) -> None:
-        self.numberless()
-        self.item("CH-0012")
-        for key, numbered in (("new-compound-9", False),
-                              ("cinnamic-acid", True)):
-            item_path = f"{NEW_ITEM}?article={key}"
-            number_path = number_url(key)
-            edit_path = page_url(key) + "edit/"
+        unnumbered = key_of(self.numberless())
+        cinnamic = key_of(self.item("CH-0012"))
+        for ident, numbered in ((unnumbered, False), (cinnamic, True)):
+            item_path = f"{NEW_ITEM}?article={ident}"
+            number_path = number_url(ident)
+            edit_path = page_url(ident) + "edit/"
             paths = {number_path: "Artikelnr. eintragen",
                      item_path: "Neues Gebinde", edit_path: "Bearbeiten"}
             for signed_in in (False, True):
                 self.client.logout()
                 if signed_in:
                     self.client.force_login(self.kl)
-                surfaces = {"list": self.pane(key),
-                            "page": page(self.client.get(page_url(key)))}
+                surfaces = {"list": self.pane(ident),
+                            "page": page(self.client.get(page_url(ident)))}
                 for surface, root in surfaces.items():
-                    with self.subTest(key=key, surface=surface,
+                    with self.subTest(ident=ident, surface=surface,
                                       signed_in=signed_in):
                         for href, label in paths.items():
                             link = root.find("a", href=href)
@@ -419,19 +422,21 @@ class ArticleDetailTests(ArticleListCase):
                                 self.assertEqual(
                                     primary_class in link.classes,
                                     href == primary)
+
     def test_the_details_show_the_parts_of_the_article_page(self) -> None:
         """Requirement: Article list (the parts `Artikeldaten`, `Gebinde`,
         `Prognose`, `Bulk` and `Aufgaben` as the article's page shows
         them, its change history left to the page)."""
         esters = make_category("esters", "Esters", label_de="Ester")
         item = self.item("CH-0012", category=esters)
+        ident = key_of(item)
         vessel = self.vessel("CH-0012", "mg", "50", number="B-1")
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        pane = self.pane("cinnamic-acid")
+        pane = self.pane(ident)
         self.assertEqual(sorted(title_of(w) for w in pane_widgets(pane)),
                          PANE_TITLES)
         self.assertEqual(pane.find(("h2", "h3")).text(),
-                         page_url_heading(self, "cinnamic-acid"))
+                         page_url_heading(self, ident))
         self.assertIsNotNone(
             widget(pane, "Gebinde").find("a", href=item_url(item)))
         self.assertIsNotNone(
@@ -443,8 +448,8 @@ class ArticleDetailTests(ArticleListCase):
 
     def test_the_details_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        self.item("CH-0012")
-        pane = self.pane("cinnamic-acid")
+        ident = key_of(self.item("CH-0012"))
+        pane = self.pane(ident)
         self.assertEqual(
             sorted(title_of(w) for w in pane_widgets(pane)),
             ["Article data", "Bulk", "Containers", "Forecast", "Tasks"])
@@ -452,7 +457,8 @@ class ArticleDetailTests(ArticleListCase):
     def test_the_details_endpoint(self) -> None:
         """Requirement: Article list (its details endpoint)."""
         item = self.item("CH-0012")
-        response = self.client.get(detail_url(key_of(item)), **HTMX)
+        ident = key_of(item)
+        response = self.client.get(detail_url(ident), **HTMX)
         self.assertEqual(response.status_code, 200)
         root = page(response)
         for tag in ("html", "head", "body", "main", "nav", "script"):
@@ -460,35 +466,36 @@ class ArticleDetailTests(ArticleListCase):
         found = [c for c in root.children if isinstance(c, Element)]
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].get("id"), "item-detail")
-        self.assertEqual(found[0].get("data-item"), "cinnamic-acid")
-        self.assertIsNotNone(found[0].find("a", href=page_url(
-            "cinnamic-acid")))
+        self.assertEqual(found[0].get("data-item"), ident)
+        self.assertIsNotNone(found[0].find("a", href=page_url(ident)))
         self.assertIn("hx-request", {
             name.strip().lower()
             for name in response.get("Vary", "").split(",")})
 
     def test_non_htmx_details_redirect_to_the_list(self) -> None:
         item = self.item("CH-0012")
-        plain = self.client.get(detail_url(key_of(item)))
+        ident = key_of(item)
+        plain = self.client.get(detail_url(ident))
         self.assertIn(plain.status_code, (302, 303))
         target = urlsplit(plain["Location"])
         self.assertEqual(target.path, ARTICLES)
         self.assertEqual(parse_qs(target.query),
-                         {"selected": ["cinnamic-acid"]})
+                         {"selected": [ident]})
 
-    def test_a_key_that_names_no_article_answers_404(self) -> None:
-        """Requirement: Article list (a key that names no article answers
+    def test_an_id_that_names_no_article_answers_404(self) -> None:
+        """Requirement: Article list (an ID that names no article answers
         404)."""
-        self.item("CH-0012")
-        make_substance("acetophenone", "Acetophenon")
+        cinnamic = key_of(self.item("CH-0012"))
+        acetophenone = make_substance("Acetophenone")
         self.assertEqual(
-            self.client.get(detail_url("cinnamic-acid"), **HTMX
+            self.client.get(detail_url(cinnamic), **HTMX
                             ).status_code, 200)
-        for key in ("nope", "acetophenone", "CH-0012"):
+        for ident in ("0", "nope", "cinnamic-acid", str(acetophenone.pk),
+                      "CH-0012"):
             for extra in ({}, HTMX):
-                with self.subTest(key=key, extra=bool(extra)):
+                with self.subTest(ident=ident, extra=bool(extra)):
                     self.assertEqual(
-                        self.client.get(detail_url(key), **extra
+                        self.client.get(detail_url(ident), **extra
                                         ).status_code, 404)
 
 

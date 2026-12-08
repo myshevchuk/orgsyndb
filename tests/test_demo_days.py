@@ -49,7 +49,7 @@ class DayChecks:
         rows = self.rows("?all=1")
         self.assertLessEqual(LISTED | ALSO_WITH_ALL, set(rows))
         self.assertNotIn(None, rows)
-        self.assertNotIn(NUMBERLESS[0], self.get(PLAN + "?all=1").text())
+        self.assertNotIn(NUMBERLESS, self.get(PLAN + "?all=1").text())
 
     def test_ch_0012(self: Any) -> None:
         from tasks.models import State
@@ -88,13 +88,15 @@ class DayChecks:
     def test_ch_0010_offers_a_synthesis_from_stock(self: Any) -> None:
         """Scenario: A stocked intermediate skips a step (the demo
         data set, its planned task of `SEQ-0001` cancelled)."""
+        from . import demo_substance
         cell = self.stocked_actions()
+        asa = demo_substance("Acetylsalicylic acid")
         self.assertIn("Synthese planen über SEQ-0001 ab Stufe 2, "
                       "Salicylsäure vorrätig", cell.text())
         self.assertEqual(
             [a.get("href") for a in cell.find_all("a")
              if a.get("href", "").startswith("/tasks/new/")],
-            ["/tasks/new/?substance=acetylsalicylic-acid"
+            [f"/tasks/new/?substance={asa.pk}"
              "&sequence=SEQ-0001&start_step=2"])
 
     def test_ch_0010_offers_the_first_step_without_stock(self: Any
@@ -102,16 +104,19 @@ class DayChecks:
         """Scenario: Nothing in stock (every salicylic-acid vessel at
         zero)."""
         from inventory.models import Vessel
+        from . import demo_substance
         self.stocked_actions()
-        Vessel.objects.filter(batch__substance__key="salicylic-acid"
-                              ).update(amount=0)
+        asa = demo_substance("Acetylsalicylic acid")
+        Vessel.objects.filter(
+            batch__substance=demo_substance("Salicylic acid")
+        ).update(amount=0)
         cell = self.rows()["CH-0010"]["Maßnahmen"]
         self.assertIn("Synthese planen über SEQ-0001", cell.text())
         self.assertNotIn("ab Stufe", cell.text())
         self.assertEqual(
             [a.get("href") for a in cell.find_all("a")
              if a.get("href", "").startswith("/tasks/new/")],
-            ["/tasks/new/?substance=acetylsalicylic-acid"
+            [f"/tasks/new/?substance={asa.pk}"
              "&sequence=SEQ-0001&start_step=1"])
 
     def test_ch_0016(self: Any) -> None:
@@ -139,10 +144,8 @@ class DayChecks:
     def test_the_position_without_a_number_has_no_forecast(
             self: Any) -> None:
         items = self.items(None)
-        self.assertEqual([item.article.substance.key for item in items],
-                         [NUMBERLESS[1]])
         self.assertEqual([item.article.substance.name for item in items],
-                         [NUMBERLESS[0]])
+                         [NUMBERLESS])
         for item in items:
             with self.subTest(item=str(item)):
                 text = self.get(f"/inventory/items/{item.pk}/").text()

@@ -84,7 +84,7 @@ class ItemColumnTests(ListCase):
         self.assertEqual(link.text(), "CH-0012")
         self.assertEqual(link.get("href"), item_url(item))
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/inventory/articles/cinnamic-acid/"])
+                         [f"/inventory/articles/{item.article.substance_id}/"])
         self.assertFalse([a for a in row["Name"].find_all("a")
                           if COMPOUND_PAGE.match(a.get("href", ""))])
         self.assertIn("Zimtsäure", row["Name"].text())
@@ -147,10 +147,10 @@ class ItemColumnTests(ListCase):
 
     def test_an_item_outside_the_collection_links_its_article(
             self) -> None:
-        self.item("X-9999", name="Neu")
+        item = self.item("X-9999", name="Neu")
         row = self.rows()[0]
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/inventory/articles/x-9999/"])
+                         [f"/inventory/articles/{item.article.substance_id}/"])
         self.assertIn("Neu", row["Name"].text())
 
     def test_every_name_links_its_article_page(self) -> None:
@@ -168,7 +168,7 @@ class ItemColumnTests(ListCase):
             self.assertEqual(len(hrefs), 1)
         self.assertEqual(
             sorted(hrefs[0] for hrefs in found),
-            sorted(f"/inventory/articles/{item.article.substance.key}/"
+            sorted(f"/inventory/articles/{item.article.substance_id}/"
                    for item in Item.objects.all()))
 
 
@@ -270,8 +270,8 @@ class ItemFilterTests(ListCase):
         self.item("CH-0012")
         cases = {"ab-1": ["AB-1"], "BETA": ["AB-2"], "grün": ["AB-2"],
                  "GRÜN": ["AB-2"], "green": ["AB-2"], "xyz": ["AB-3"],
-                 "(e)-zimts": ["CH-0012"], "cinnamic-acid": ["CH-0012"],
-                 "probe": ["AB-1"], "nichts": []}
+                 "(e)-zimts": ["CH-0012"], "cinnamic": ["CH-0012"],
+                 "cinnamic-acid": [], "probe": ["AB-1"], "nichts": []}
         for text, want in cases.items():
             with self.subTest(q=text):
                 self.assertEqual(self.articles(f"?q={quote(text)}"), want)
@@ -424,8 +424,8 @@ class SectionTabTests(ListCase):
         `Chargen` and `Alle Gefäße` in the menu band, each with its
         count, and mark their own as current)."""
         self.vessel("CH-0012", flask=True)
-        self.vessel("acetophenone", source="bought")
-        self.vessel("benzaldehyde", source="bought", unit="g")
+        self.vessel("Acetophenone", source="bought")
+        self.vessel("Benzaldehyde", source="bought", unit="g")
         for path in self.LISTS:
             with self.subTest(path=path):
                 found = self.tabs(path)
@@ -439,7 +439,7 @@ class SectionTabTests(ListCase):
 
     def test_the_badges_do_not_follow_the_filters(self) -> None:
         self.vessel("CH-0012", flask=True)
-        self.vessel("acetophenone", source="bought")
+        self.vessel("Acetophenone", source="bought")
         for path, query in ((INTERMEDIATES, "?q=nothing"),
                             (CHEMICALS, "?q=nothing"),
                             (BATCHES, "?q=nothing"),
@@ -514,7 +514,7 @@ class BatchListTests(InventoryCase):
             yield_amount="2", yield_unit="g")
         make_vessel(self.kl, made, unit="g", amount="2")
         bought = make_batch(
-            self.kl, "acetophenone", source="bought", supplier="sigma",
+            self.kl, "Acetophenone", source="bought", supplier="sigma",
             supplier_batch="MKCK1234", date=date(2026, 11, 2))
         header, rows = table(self.listing())
         self.assertEqual([r["Charge"].text() for r in rows],
@@ -540,7 +540,7 @@ class BatchListTests(InventoryCase):
             "a")], [batch_url(made)])
         self.assertEqual(second["Name"].text(), "Zimtsäure")
         self.assertEqual([a.get("href") for a in second["Name"].find_all(
-            "a")], ["/registry/substances/cinnamic-acid/"])
+            "a")], [f"/registry/substances/{made.substance_id}/"])
 
     def test_the_source_and_the_supplier(self) -> None:
         self.batch("X-1", number="B-M", source="made")
@@ -574,7 +574,7 @@ class BatchListTests(InventoryCase):
 
     def test_batches_of_an_intermediate_have_no_article_number(self) -> None:
         self.item("CH-0012", name="Zimtsäure")
-        self.batch("acetophenone", number="B-I")
+        self.batch("Acetophenone", number="B-I")
         self.batch("CH-0012", source="bought", supplier="sigma",
                    supplier_batch="B-C")
         rows = self.rows()
@@ -629,7 +629,7 @@ class BatchListTests(InventoryCase):
     def test_searching_batches(self) -> None:
         """Scenario: Searching batches."""
         self.batch("CH-0012", number="KL0412", date=date(2026, 10, 30))
-        self.batch("acetophenone", source="bought", supplier="sigma",
+        self.batch("Acetophenone", source="bought", supplier="sigma",
                    supplier_batch="MKCK1234", date=date(2026, 11, 2))
         self.assertEqual(self.numbers("?q=kl04"), ["KL0412"])
         self.assertEqual(self.numbers("?q=sigma"), ["MKCK1234"])
@@ -637,12 +637,13 @@ class BatchListTests(InventoryCase):
     def test_the_search_covers_number_supplier_batch_supplier_and_substance(
             self) -> None:
         self.batch("CH-0012", number="KL0412")
-        self.batch("acetophenone", source="bought", supplier="merck",
+        self.batch("Acetophenone", source="bought", supplier="merck",
                    supplier_batch="ZZ99")
         cases = {"kl0412": ["KL0412"], "KL04": ["KL0412"],
                  "zz9": ["ZZ99"], "merck": ["ZZ99"], "MERCK": ["ZZ99"],
                  "cinnamic": ["KL0412"], "zimt": ["KL0412"],
-                 "acetophenone": ["ZZ99"], "nichts": []}
+                 "cinnamic-acid": [], "acetophenone": ["ZZ99"],
+                 "nichts": []}
         for text, want in cases.items():
             with self.subTest(q=text):
                 self.assertEqual(self.numbers(f"?q={quote(text)}"), want)
@@ -703,7 +704,7 @@ class VesselListTests(InventoryCase):
                          [vessel_url(vessel)])
         self.assertEqual(row["Name"].text(), "Zimtsäure")
         self.assertEqual([a.get("href") for a in row["Name"].find_all("a")],
-                         ["/registry/substances/cinnamic-acid/"])
+                         [f"/registry/substances/{vessel.batch.substance_id}/"])
         self.assertEqual(row["Art"].text(), "Endprodukt")
         self.assertEqual([a.get("href") for a in row["Charge"].find_all(
             "a")], [batch_url(vessel.batch)])
@@ -805,9 +806,9 @@ class VesselListTests(InventoryCase):
         self.assertEqual(self.rows()["B-1"]["Name"].text(), "X-1")
 
     def test_rows_are_ordered_by_name_then_batch_date_then_id(self) -> None:
-        beta = make_substance("s1", "beta")
-        alpha = make_substance("s2", "Alpha")
-        gamma = make_substance("s3", "Gamma")
+        beta = make_substance("beta")
+        alpha = make_substance("Alpha")
+        gamma = make_substance("Gamma")
         self.vessel(substance=gamma, number="B-3", date=date(2020, 1, 1))
         self.vessel(substance=beta, number="B-2")
         self.vessel(substance=beta, number="B-1", date=date(2025, 1, 1))
@@ -828,14 +829,14 @@ class VesselListTests(InventoryCase):
         """Scenario: Vessels by kind."""
         self.item("CH-0012", name="Zimtsäure")
         product = self.batch("CH-0012", number="KL0412")
-        intermediate = self.batch("acetophenone", number="B-I")
+        intermediate = self.batch("Acetophenone", number="B-I")
         stored_product = self.vessel(batch=product, location="shelf")
         product_flask = self.vessel(batch=product, flask=True)
         intermediate_flask = self.vessel(batch=intermediate, flask=True)
         stored_intermediate = self.vessel(batch=intermediate,
                                           location="shelf")
-        used_up_flask = self.vessel("acetophenone", amount="0", flask=True)
-        commercial = self.vessel("acetophenone", source="bought",
+        used_up_flask = self.vessel("Acetophenone", amount="0", flask=True)
+        commercial = self.vessel("Acetophenone", source="bought",
                                  supplier="sigma", supplier_batch="B-R")
 
         open_vessels = (stored_product, product_flask, intermediate_flask,
@@ -875,16 +876,16 @@ class VesselListTests(InventoryCase):
                          "Sigma")
 
     def test_another_kind_lists_every_kind(self) -> None:
-        self.vessel("acetophenone", number="B-I")
-        self.vessel("acetophenone", source="bought", supplier_batch="B-R")
+        self.vessel("Acetophenone", number="B-I")
+        self.vessel("Acetophenone", source="bought", supplier_batch="B-R")
         for query in ("?kind=other", "?kind=", ""):
             with self.subTest(query=query):
                 self.assertEqual(sorted(self.batches(query)),
                                  ["B-I", "B-R"])
 
     def test_the_kind_filter_combines_with_used_up_vessels(self) -> None:
-        self.vessel("acetophenone", "mg", "0", number="B-I")
-        self.vessel("acetophenone", number="B-J")
+        self.vessel("Acetophenone", "mg", "0", number="B-I")
+        self.vessel("Acetophenone", number="B-J")
         self.assertEqual(self.batches("?kind=intermediate"), ["B-J"])
         self.assertEqual(sorted(self.batches("?kind=intermediate&empty=1")),
                          ["B-I", "B-J"])
