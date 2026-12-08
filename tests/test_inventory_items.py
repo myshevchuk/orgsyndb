@@ -16,8 +16,7 @@ from .inventory_support import (COMPOUND_PAGE, LIST, MICRO, NEW_ITEM,
 class FieldTests(InventoryCase):
 
     def test_an_item_keeps_its_fields(self) -> None:
-        end = make_category("end-products", "End products",
-                            label_de="Endprodukt")
+        end = make_category("End products", label_de="Endprodukt")
         made = self.item("CH-0012", "Zimtsäure", size="2.5", unit="mg",
                          quantity=7, category=end, note="Notiz")
         item = Item.objects.get(pk=made.pk)

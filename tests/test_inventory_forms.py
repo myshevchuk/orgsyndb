@@ -196,10 +196,10 @@ class NewItemTests(FormCase):
         self.assertIn(text, page(shown).text())
 
     def test_all_fields_are_saved(self) -> None:
-        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        shelf = make_place("Shelf 2", label_de="Fach 2")
         self.client.post(NEW_ITEM, item_data(
             size="2,5", unit="mg", quantity="0",
-            note="Zeile eins\nZeile zwei", place="shelf-2",
+            note="Zeile eins\nZeile zwei", place=str(shelf.pk),
             stocked_on="2021-06-01"))
         item = Item.objects.get()
         self.assertEqual((item.unit, item.quantity), ("mg", 0))
@@ -381,10 +381,10 @@ class NewArticleTests(FormCase):
 
     def test_an_article_without_a_number_can_be_created_with_category(
             self) -> None:
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        acids = make_category("Acids", label_de="Säuren")
         done = self.client.post(NEW_ARTICLE, {
             "substance": str(self.cinnamic.pk), "article_number": "",
-            "category": acids.key})
+            "category": str(acids.pk)})
         self.assertRedirects(
             done, f"/inventory/articles/{self.cinnamic.pk}/",
             fetch_redirect_response=False)
@@ -522,7 +522,7 @@ class ItemEditTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.cat_k = make_category("k", "K")
+        self.cat_k = make_category("K")
         self.target = self.item("CH-0012", size="10", unit="umol",
                                 quantity=7, category=self.cat_k, note="alt")
 
@@ -623,10 +623,10 @@ class HistoricalNoteFormTests(FormCase):
     def test_booking_a_note(self) -> None:
         first = self.item("CH-0001", quantity=5)
         second = self.item("CH-0002", quantity=3)
-        prod = make_recipient("production", "Produktion")
+        prod = make_recipient("Production", label_de="Produktion")
         done = self.client.post(HISTORICAL_NOTE, note_data(
             (first, 2), (second, 3), number="LS-117",
-            recipient="production", note="Eilig"))
+            recipient=str(prod.pk), note="Eilig"))
         self.assertEqual(done.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertRedirects(done, note_url(note),
@@ -765,7 +765,7 @@ class HistoricalNoteFormTests(FormCase):
             ("a taken number", note_data((item, 1), number="LS-999"),
              "number"),
             ("an unknown recipient", note_data((item, 1),
-                                               recipient="no-such-recipient"),
+                                               recipient="999999"),
              "recipient")]
         before = snapshot()
         for name, data, field in cases:
@@ -782,15 +782,15 @@ class HistoricalNoteFormTests(FormCase):
         self.assertEqual(DeliveryNote.objects.get().number, number)
 
     def test_the_form_keeps_what_was_typed(self) -> None:
-        make_recipient("production", "Produktion")
+        prod = make_recipient("Production", label_de="Produktion")
         item = self.item(quantity=1)
         self.enter(item, TODAY.year, 4, 6)
         done = self.client.post(HISTORICAL_NOTE, note_data(
-            (item, 4), recipient="production", number="LS-1",
+            (item, 4), recipient=str(prod.pk), number="LS-1",
             note="Eilig"))
         self.refused(done)
         root = page(done)
-        self.assertEqual(field_value(root, "recipient"), "production")
+        self.assertEqual(field_value(root, "recipient"), str(prod.pk))
         assert_editable_number(self, root, "LS-1")
         self.assertEqual(field_value(root, "note"), "Eilig")
         self.assertEqual(field_value(root, "item_0"), str(item.pk))
@@ -803,15 +803,15 @@ class NoteEditTests(FormCase):
     def setUp(self) -> None:
         super().setUp()
         self.stocked = self.item(quantity=9)
-        self.alt = make_recipient("alt", "Alt")
-        self.neu = make_recipient("neu", "Neu")
+        self.alt = make_recipient("Alt")
+        self.neu = make_recipient("Neu")
         self.target = self.deliver(self.stocked, 2, number="LS-1",
                                    recipient=self.alt, note="alt")
 
     def test_the_form_shows_the_note(self) -> None:
         root = page(self.client.get(note_url(self.target, "edit")))
         self.assertEqual(field_value(root, "number"), "LS-1")
-        self.assertEqual(field_value(root, "recipient"), "alt")
+        self.assertEqual(field_value(root, "recipient"), str(self.alt.pk))
         self.assertEqual(field_value(root, "note"), "alt")
         self.assertEqual(form_names(root, "number"),
                          {"number", "recipient", "note"})
@@ -819,7 +819,7 @@ class NoteEditTests(FormCase):
     def test_changing_a_note(self) -> None:
         self.client.force_login(self.ae)
         done = self.client.post(note_url(self.target, "edit"), {
-            "number": "LS-3", "recipient": "neu", "note": "neu"})
+            "number": "LS-3", "recipient": str(self.neu.pk), "note": "neu"})
         self.assertRedirects(done, note_url(self.target),
                              fetch_redirect_response=False)
         note = fresh(self.target)
@@ -832,7 +832,7 @@ class NoteEditTests(FormCase):
     def test_date_kind_and_lines_are_fixed(self) -> None:
         other = self.item("CH-0002", quantity=9)
         self.client.post(note_url(self.target, "edit"), {
-            "number": "LS-1", "recipient": "alt", "note": "alt",
+            "number": "LS-1", "recipient": str(self.alt.pk), "note": "alt",
             "date": "2026-01-01", "historical": "on",
             "item_0": str(other.pk), "count_0": "5"})
         note = fresh(self.target)
@@ -843,7 +843,7 @@ class NoteEditTests(FormCase):
 
     def test_its_own_number_is_not_taken(self) -> None:
         done = self.client.post(note_url(self.target, "edit"), {
-            "number": "LS-1", "recipient": "neu", "note": ""})
+            "number": "LS-1", "recipient": str(self.neu.pk), "note": ""})
         self.assertEqual(done.status_code, 302)
 
     def test_a_taken_number_is_refused(self) -> None:
@@ -855,7 +855,7 @@ class NoteEditTests(FormCase):
 
     def test_limits(self) -> None:
         for field, value in (("number", "n" * 31),
-                             ("recipient", "no-such-recipient")):
+                             ("recipient", "999999")):
             with self.subTest(field=field):
                 data = {"number": "LS-1", "recipient": "", "note": ""}
                 data[field] = value
@@ -868,7 +868,8 @@ class NoteEditTests(FormCase):
         for number in ("", "ls-001"):
             with self.subTest(number=number), transaction.atomic():
                 response = self.client.post(note_url(self.target, "edit"), {
-                    "number": number, "recipient": "neu", "note": "neu"})
+                    "number": number, "recipient": str(self.neu.pk),
+                    "note": "neu"})
                 self.refused(response, "number")
                 if number:
                     self.assertIn("LS-001", page(response).text())
@@ -1098,7 +1099,7 @@ class FillFormTests(FormCase):
         batch = self.batch("CH-0012", number="KL0412")
         stored = self.vessel(
             "CH-0012", "mg", "50", batch=batch,
-            location=make_place("shelf-3", "Shelf 3", label_de="Regal 3"))
+            location=make_place("Shelf 3", label_de="Regal 3"))
         root = page(self.client.get(self.url()))
         offered = {o.get("value"): o.text() for o in
                    root.find("select", name="vessel").find_all("option")
@@ -1466,8 +1467,8 @@ class StaleEditTests(FormCase):
         item = self.item()
         note = historical_note(
             self.kl, date=date(2025, 3, 12), lines=[historical_line(item, 4)])
-        prod = make_recipient("production", "Produktion")
-        form = NoteEditForm({"number": "LS-001", "recipient": "production",
+        prod = make_recipient("Production", label_de="Produktion")
+        form = NoteEditForm({"number": "LS-001", "recipient": str(prod.pk),
                              "note": ""}, instance=fresh(note))
         self.assertTrue(form.is_valid())
         reverse_historical(self.kl, note, note="falsch")

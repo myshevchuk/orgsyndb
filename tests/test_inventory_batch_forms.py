@@ -122,14 +122,15 @@ class NewBatchFormTests(BatchFormCase):
                          f"No article · ID {no_art.pk}")
 
     def test_the_location_offers_the_storage_places(self) -> None:
-        make_place("cold-room", "Cold room", label_de="Kühlraum")
-        make_place("shelf-3", "Shelf 3", label_de="Regal 3")
+        cold = make_place("Cold room", label_de="Kühlraum")
+        shelf3 = make_place("Shelf 3", label_de="Regal 3")
         select = page(self.client.get(NEW_BATCH)).find(
             "select", name="location")
         self.assertIsNotNone(select)
         self.assertEqual(
             [(o.get("value"), o.text()) for o in select.find_all("option")],
-            [("", "–"), ("cold-room", "Kühlraum"), ("shelf-3", "Regal 3")])
+            [("", "–"), (str(cold.pk), "Kühlraum"),
+             (str(shelf3.pk), "Regal 3")])
 
     def test_a_made_batch(self) -> None:
         done = self.client.post(NEW_BATCH, batch_data(
@@ -196,9 +197,9 @@ class NewBatchFormTests(BatchFormCase):
 
     def test_a_bought_batch(self) -> None:
         """Scenario: Made and bought batches (the form)."""
-        sigma = make_supplier("sigma", "Sigma")
+        sigma = make_supplier("Sigma")
         done = self.client.post(NEW_BATCH, batch_data(
-            source="bought", number="", supplier="sigma",
+            source="bought", number="", supplier=str(sigma.pk),
             supplier_article_number="C80857", supplier_batch="MKCK1234",
             date="2026-11-02"))
         batch = Batch.objects.get()
@@ -218,9 +219,9 @@ class NewBatchFormTests(BatchFormCase):
         self.assertEqual(Batch.objects.get().source, "made")
 
     def test_an_amount_opens_a_stored_vessel(self) -> None:
-        cold_room = make_place("cold-room", "Cold room", label_de="Kühlraum")
+        cold_room = make_place("Cold room", label_de="Kühlraum")
         self.client.post(NEW_BATCH, batch_data(
-            amount="50", unit="mg", location="cold-room"))
+            amount="50", unit="mg", location=str(cold_room.pk)))
         vessel = Batch.objects.get().vessels.get()
         self.assertEqual(
             (vessel.flask, vessel.unit, vessel.amount, vessel.location),
@@ -259,8 +260,10 @@ class NewBatchFormTests(BatchFormCase):
     def test_refused_fields(self) -> None:
         cases = {"substance": ["", "no-such-substance", "CH-0012"],
                  "unit": ["kg"], "amount": ["-1", "x"],
-                 "number": ["n" * 31, ""], "location": ["no-such-place"],
-                 "supplier": ["no-such-supplier"], "source": ["stolen"],
+                 "number": ["n" * 31, ""],
+                 "location": ["no-such-place", "999999"],
+                 "supplier": ["no-such-supplier", "999999"],
+                 "source": ["stolen"],
                  "date": ["x", "2026-13-01", "2026-11-05"]}
         for field, values in cases.items():
             for value in values:
@@ -286,17 +289,17 @@ class NewBatchFormTests(BatchFormCase):
     def test_the_other_sources_fields_are_ignored(self) -> None:
         """Scenario: The other source's fields are ignored."""
         substance = make_substance("Benzaldehyde")
-        supplier = make_supplier("sigma", "Sigma-Aldrich")
+        supplier = make_supplier("Sigma-Aldrich")
         bought = self.client.post(NEW_BATCH, batch_data(
             substance=str(substance.pk), source="bought", number="KL0500",
-            supplier=supplier.key, journal_entry="no-such-entry"))
+            supplier=str(supplier.pk), journal_entry="no-such-entry"))
         self.assertEqual(bought.status_code, 302)
         batch = Batch.objects.get(source="bought", substance=substance)
         self.assertEqual((batch.number, batch.supplier, batch.journal_entry),
                          ("", supplier, None))
         made = self.client.post(NEW_BATCH, batch_data(
             substance=str(substance.pk), source="made", number="KL0501",
-            supplier=supplier.key, supplier_article_number="x" * 51,
+            supplier=str(supplier.pk), supplier_article_number="x" * 51,
             supplier_batch="x" * 51))
         self.assertEqual(made.status_code, 302)
         batch = Batch.objects.get(source="made", substance=substance)
@@ -423,8 +426,8 @@ class FromStepFormTests(BatchFormCase):
         self.assertMessageNames(done, "KL0412")
 
     def test_a_location_makes_a_stored_vessel(self) -> None:
-        fridge = make_place("fridge-2", "Fridge 2", label_de="Kühlschrank 2")
-        self.post(self.first, location="fridge-2")
+        fridge = make_place("Fridge 2", label_de="Kühlschrank 2")
+        self.post(self.first, location=str(fridge.pk))
         batch = Batch.objects.get()
         vessel = batch.vessels.get()
         self.assertEqual((vessel.flask, vessel.location, vessel.amount),
@@ -501,8 +504,9 @@ class BatchEditFormTests(BatchFormCase):
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 1),
             note="alt", journal_entry=self.entry, yield_amount="2",
             yield_unit="g")
+        self.sigma = make_supplier("Sigma")
         self.bought = make_batch(
-            self.kl, "CH-0012", source="bought", supplier="sigma",
+            self.kl, "CH-0012", source="bought", supplier=self.sigma,
             supplier_article_number="C1", supplier_batch="M1",
             date=date(2026, 10, 2), note="gekauft")
 
@@ -551,7 +555,7 @@ class BatchEditFormTests(BatchFormCase):
                               "supplier_batch", "date", "note"}, names)
         for fixed in ("substance", "source", "number", "journal_entry"):
             self.assertNotIn(fixed, names)
-        self.assertEqual(field_value(root, "supplier"), "sigma")
+        self.assertEqual(field_value(root, "supplier"), str(self.sigma.pk))
         self.assertEqual(field_value(root, "supplier_batch"), "M1")
 
     def test_changing_a_made_batch(self) -> None:
@@ -595,9 +599,9 @@ class BatchEditFormTests(BatchFormCase):
         self.assertIsNone(fresh(self.made).journal_entry)
 
     def test_changing_a_bought_batch(self) -> None:
-        merck = make_supplier("merck", "Merck")
+        merck = make_supplier("Merck")
         done = self.client.post(batch_url(self.bought, "edit"), {
-            "supplier": "merck", "supplier_article_number": "C2",
+            "supplier": str(merck.pk), "supplier_article_number": "C2",
             "supplier_batch": "M2", "date": "2026-09-01", "note": "neu"})
         self.assertRedirects(done, batch_url(self.bought),
                              fetch_redirect_response=False)
@@ -689,11 +693,11 @@ class NewVesselFormTests(BatchFormCase):
     def setUp(self) -> None:
         super().setUp()
         self.batch = make_batch(self.kl, "CH-0012", number="KL0412")
-        self.shelf3 = make_place("shelf-3", "Shelf 3", label_de="Regal 3")
+        self.shelf3 = make_place("Shelf 3", label_de="Regal 3")
         self.url = batch_url(self.batch, "vessels/new")
 
     def data(self, **over: str) -> dict[str, str]:
-        data = {"amount": "5", "unit": "g", "location": "shelf-3",
+        data = {"amount": "5", "unit": "g", "location": str(self.shelf3.pk),
                 "note": "Reserve"}
         data.update(over)
         return data
@@ -703,12 +707,13 @@ class NewVesselFormTests(BatchFormCase):
         self.assertEqual(names, {"amount", "unit", "location", "note"})
 
     def test_the_location_offers_the_storage_places(self) -> None:
-        make_place("cold-room", "Cold room", label_de="Kühlraum")
+        cold = make_place("Cold room", label_de="Kühlraum")
         select = page(self.client.get(self.url)).find("select", name="location")
         self.assertIsNotNone(select)
         self.assertEqual(
             [(o.get("value"), o.text()) for o in select.find_all("option")],
-            [("", "–"), ("cold-room", "Kühlraum"), ("shelf-3", "Regal 3")])
+            [("", "–"), (str(cold.pk), "Kühlraum"),
+             (str(self.shelf3.pk), "Regal 3")])
 
     def test_a_new_stored_vessel(self) -> None:
         done = self.client.post(self.url, self.data())
@@ -736,7 +741,7 @@ class NewVesselFormTests(BatchFormCase):
 
     def test_refused_fields(self) -> None:
         cases = {"amount": ["", "-1", "x"], "unit": ["", "kg"],
-                 "location": ["no-such-place"]}
+                 "location": ["no-such-place", "999999"]}
         for field, values in cases.items():
             for value in values:
                 with self.subTest(field=field, value=value):

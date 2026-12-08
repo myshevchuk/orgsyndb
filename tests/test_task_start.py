@@ -653,7 +653,7 @@ class AdminClosingTests(AdminBase):
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         done = self.post(task, ended="2025-03-04")
         self.assertEqual(done.status_code, 302)
         task.refresh_from_db()
@@ -677,7 +677,7 @@ class AdminClosingTests(AdminBase):
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         done = self.post(task, ended="2025-03-04")
         self.assertEqual(done.status_code, 302)
         flask.refresh_from_db()

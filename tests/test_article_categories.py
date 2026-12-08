@@ -39,8 +39,8 @@ def _category_model() -> type[Any]:
 
 def _errors(**fields: Any) -> dict[str, list[str]]:
     """Return ``full_clean`` errors for an unsaved ``ArticleCategory``
-    with FIELDS over a valid key and label."""
-    term = _category_model()(**{"key": "term", "label": "Term", **fields})
+    with FIELDS over a valid label."""
+    term = _category_model()(**{"label": "Term", **fields})
     try:
         term.full_clean()
     except ValidationError as error:
@@ -78,48 +78,68 @@ class ModelTests(TestCase):
         ArticleCategory = _category_model()
         self.assertEqual(ArticleCategory._meta.db_table,
                          "inventory_articlecategory")
-        self.assertNotIn("parent",
-                         {f.name for f in ArticleCategory._meta.get_fields()})
-        self.assertEqual(ArticleCategory._meta.ordering, ["key"])
+        names = {f.name for f in ArticleCategory._meta.get_fields()}
+        history_names = {
+            f.name for f in ArticleCategory.history.model._meta.get_fields()}
+        self.assertNotIn("key", names)
+        self.assertNotIn("key", history_names)
+        self.assertNotIn("parent", names)
+        self.assertEqual(ArticleCategory._meta.ordering, ["label", "id"])
         esters = ArticleCategory.objects.create(
-            key="esters", label="Esters", label_de="Ester")
-        plain = ArticleCategory.objects.create(key="acids", label="Acids")
-        self.assertEqual(str(esters), "esters")
+            label="Esters", label_de="Ester")
+        plain = ArticleCategory.objects.create(label="Acids")
         self.assertEqual(
-            list(ArticleCategory.objects.values_list("key", flat=True)),
-            ["acids", "esters"])
+            list(ArticleCategory.objects.values_list("label", flat=True)),
+            ["Acids", "Esters"])
         with translation.override("de"):
             self.assertEqual(esters.shown_label, "Ester")
+            self.assertEqual(str(esters), "Ester")
             self.assertEqual(plain.shown_label, "Acids")
+            self.assertEqual(str(plain), "Acids")
         with translation.override("en"):
             self.assertEqual(esters.shown_label, "Esters")
+            self.assertEqual(str(esters), "Esters")
             self.assertEqual(plain.shown_label, "Acids")
+            self.assertEqual(str(plain), "Acids")
 
-    def test_key_and_label_validation(self) -> None:
+    def test_label_validation_and_duplicate_siblings(self) -> None:
         ArticleCategory = _category_model()
-        for key in ("a", "esters", "carboxylic-acids", "a1-b2"):
-            with self.subTest(valid_key=key):
-                self.assertNotIn("key", _errors(key=key))
-        for key in ("", "Esters", "two words", "-a", "a-", "a--b", "a_b",
-                    "ä", "k" * 51):
-            with self.subTest(bad_key=key):
-                self.assertIn("key", _errors(key=key))
-        self.assertNotIn("key", _errors(key="k" * 50))
         self.assertNotIn("label", _errors(label="l" * 100))
         self.assertIn("label", _errors(label="l" * 101))
         self.assertIn("label", _errors(label=""))
         self.assertEqual(_errors(label_de=""), {})
         self.assertNotIn("label_de", _errors(label_de="l" * 100))
         self.assertIn("label_de", _errors(label_de="l" * 101))
-        ArticleCategory.objects.create(key="taken", label="Taken")
-        self.assertIn("key", _errors(key="taken"))
+
+        taken = ArticleCategory.objects.create(
+            label="Taken", label_de="Vergeben")
+        err = _errors(label="  taken ", label_de="Andere")
+        self.assertIn("label", err)
+        self.assertNotIn("label_de", err)
         with self.assertRaises(IntegrityError), transaction.atomic():
-            ArticleCategory.objects.create(key="taken", label="Two")
+            ArticleCategory.objects.create(label=" TAKEN ", label_de="Andere")
+
+        err_de = _errors(label="Other", label_de="  vergeben ")
+        self.assertIn("label_de", err_de)
+        self.assertNotIn("label", err_de)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ArticleCategory.objects.create(
+                label="Other", label_de=" VERGEBEN ")
+
+        err_fallback = _errors(label="vergeben", label_de="   ")
+        self.assertIn("label", err_fallback)
+        self.assertNotIn("label_de", err_fallback)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ArticleCategory.objects.create(label="vergeben", label_de="   ")
+
+        taken.label = "Taken "
+        taken.full_clean()
+        taken.save()
 
     def test_history_recorded(self) -> None:
         kl = make_user("kl", "KL")
         ArticleCategory = _category_model()
-        term = ArticleCategory(key="esters", label="Esters", label_de="Ester")
+        term = ArticleCategory(label="Esters", label_de="Ester")
         term._history_user = kl
         term.save()
         term.label_de = "Ester (alt)"
@@ -140,15 +160,15 @@ class ModelTests(TestCase):
         self.assertTrue(field.blank)
         self.assertEqual(field.remote_field.on_delete.__name__, "PROTECT")
         self.assertEqual(field.remote_field.related_name, "articles")
-        esters = make_category("esters", "Esters", label_de="Ester")
-        unused = make_category("unused", "Unused")
+        esters = make_category("Esters", label_de="Ester")
+        unused = make_category("Unused")
         article = make_article(make_substance("a"), "A-1", esters)
         self.assertEqual(list(esters.articles.all()), [article])
         with self.assertRaises(ProtectedError):
             esters.delete()
-        self.assertTrue(ArticleCategory.objects.filter(key="esters").exists())
+        self.assertTrue(ArticleCategory.objects.filter(pk=esters.pk).exists())
         unused.delete()
-        self.assertFalse(ArticleCategory.objects.filter(key="unused").exists())
+        self.assertFalse(ArticleCategory.objects.filter(pk=unused.pk).exists())
 
 
 class LockTests(TransactionTestCase):
@@ -157,18 +177,17 @@ class LockTests(TransactionTestCase):
     def test_article_category_writes_take_no_snapshot_lock(self) -> None:
         ArticleCategory = _category_model()
         with mock.patch("orgsyndb_web.lock.hold") as hold:
-            term = ArticleCategory.objects.create(key="esters", label="Esters")
+            term = ArticleCategory.objects.create(label="Esters")
             term.label = "Changed"
             term.save()
             ArticleCategory.objects.filter(pk=term.pk).update(label="Bulk")
             term.delete()
-            ArticleCategory.objects.create(key="more", label="More")
-            ArticleCategory.objects.filter(key="more").delete()
+            ArticleCategory.objects.create(label="More")
+            ArticleCategory.objects.filter(label="More").delete()
         hold.assert_not_called()
 
         with mock.patch("orgsyndb_web.lock.hold") as hold:
-            reaction = ReactionType.objects.create(key="esterification",
-                                                   label="Esterification")
+            reaction = ReactionType.objects.create(label="Esterification")
             reaction.delete()
         self.assertGreaterEqual(hold.call_count, 2)
 
@@ -179,8 +198,8 @@ class RegistryPageAndFormTests(FormCase):
 
     def test_the_article_categories_page(self) -> None:
         """Scenario: The article categories' page."""
-        esters = make_category("esters", "Esters", label_de="Ester")
-        make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         make_article(self.cinnamic, "CH-0012", esters)
         make_article(make_substance("Aspirin"), "CH-0010", esters)
 
@@ -188,15 +207,14 @@ class RegistryPageAndFormTests(FormCase):
         root = page(self.client.get(term_url(VOCABULARY)))
         self.assertEqual(root.find("h1").text(), "Artikelkategorien")
         header, rows = table(root)
-        self.assertEqual(header, [
-            "Schlüssel", "Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+        self.assertEqual(
+            header, ["Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+        self.assertNotIn("Schlüssel", header)
         self.assertNotIn("Oberbegriff", header)
-        self.assertEqual([r["Schlüssel"].text() for r in rows],
-                         ["acids", "esters"])
         self.assertEqual(
             [(r["Bezeichnung"].text(), r["Bezeichnung deutsch"].text(),
               r["Verwendet"].text()) for r in rows],
-            [("Acids", "Säuren", "0"), ("Esters", "Ester", "2")])
+            [("Esters", "Ester", "2"), ("Acids", "Säuren", "0")])
         self.assertFalse([a for a in root.find_all("a")
                           if a.text() == "Neuer Begriff"])
         self.assertNotIn(REGISTRY, [a.get("href") for a in
@@ -209,18 +227,19 @@ class RegistryPageAndFormTests(FormCase):
         self.assertEqual([a.get("href") for a in new_links],
                          [term_url(VOCABULARY, "new")])
         _, signed_rows = table(signed)
-        for row in signed_rows:
-            key = row["Schlüssel"].text()
-            self.assertEqual(
-                [a.get("href") for a in row["Schlüssel"].find_all("a")],
-                [term_url(VOCABULARY, key, "edit")])
+        self.assertEqual(
+            [a.get("href") for r in signed_rows
+             for a in r["Bezeichnung"].find_all("a")],
+            [term_url(VOCABULARY, esters, "edit"),
+             term_url(VOCABULARY, acids, "edit")])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(VOCABULARY)))
         self.assertEqual(en_root.find("h1").text(), "Article categories")
-        en_header, _ = table(en_root)
-        self.assertEqual(en_header, [
-            "Key", "Label", "German label", "In use"])
+        en_header, en_rows = table(en_root)
+        self.assertEqual(en_header, ["Label", "German label", "In use"])
+        self.assertEqual(
+            [r["Label"].text() for r in en_rows], ["Acids", "Esters"])
         self.assertTrue([a for a in en_root.find_all("a")
                          if a.text() == "New term"])
 
@@ -230,58 +249,72 @@ class RegistryPageAndFormTests(FormCase):
         self.client.logout()
         self.assertEqual(self.client.get(new_url).status_code, 302)
         self.assertEqual(
-            self.client.post(new_url, {"key": "x", "label": "X"}).status_code,
-            302)
+            self.client.post(new_url, {"label": "X"}).status_code, 302)
         self.assertFalse(ArticleCategory.objects.exists())
 
         self.client.force_login(self.kl)
         new_root = page(self.client.get(new_url))
-        form = new_root.find("input", name="key").closest("form")
+        form = new_root.find("input", name="label").closest("form")
         controls = {c.get("name") for c in form.find_all(
             ("input", "select", "textarea")) if c.get("name")
             and c.get("name") != "csrfmiddlewaretoken"}
-        self.assertEqual(controls, {"key", "label", "label_de"})
+        self.assertEqual(controls, {"label", "label_de"})
 
-        self.refused(self.client.post(new_url, {
-            "key": "Bad Key", "label": "Bad"}), "key")
-        self.refused(self.client.post(new_url, {
-            "key": "esters", "label": ""}), "label")
+        self.refused(self.client.post(new_url, {"label": ""}), "label")
         self.assertFalse(ArticleCategory.objects.exists())
 
-        done = self.client.post(new_url, {
-            "key": "esters", "label": "Esters", "label_de": ""})
+        done = self.client.post(new_url, {"label": "Esters", "label_de": ""})
         self.assertRedirects(done, term_url(VOCABULARY),
                              fetch_redirect_response=False)
-        created = ArticleCategory.objects.get(key="esters")
+        created = ArticleCategory.objects.get(label="Esters")
         self.assertEqual(created.history.get().history_type, "+")
         self.assertEqual(created.history.get().history_user, self.kl)
 
-        edit_url = term_url(VOCABULARY, "esters", "edit")
+        self.refused(self.client.post(new_url, {
+            "label": " esters ", "label_de": ""}), "label")
+
+        self.assertEqual(
+            self.client.get(
+                term_url(VOCABULARY, "esters", "edit")).status_code,
+            404)
+        self.assertEqual(
+            self.client.get(term_url(VOCABULARY, 999999, "edit")).status_code,
+            404)
+
+        edit_url = term_url(VOCABULARY, created, "edit")
         edit_root = page(self.client.get(edit_url))
         self.assertIsNone(edit_root.find("input", name="key"))
         self.assertIsNone(edit_root.find("select", name="parent"))
         done = self.client.post(edit_url, {
-            "key": "other", "label": "Esters", "label_de": "Ester"})
+            "label": "Esters", "label_de": "Ester"})
         self.assertRedirects(done, term_url(VOCABULARY),
                              fetch_redirect_response=False)
         created.refresh_from_db()
-        self.assertEqual((created.key, created.label_de), ("esters", "Ester"))
+        self.assertEqual((created.label, created.label_de),
+                         ("Esters", "Ester"))
         self.assertEqual(
             created.history.order_by("-history_id").first().history_type, "~")
+
+        other = make_category("Acids", label_de="Säuren")
+        self.refused(self.client.post(
+            term_url(VOCABULARY, other, "edit"),
+            {"label": "Acids", "label_de": "ESTER"}), "label_de")
 
     def test_term_dialog_save(self) -> None:
         ArticleCategory = _category_model()
         done = self.client.post(
             term_url(VOCABULARY, "new"),
-            {"key": "acids", "label": "Acids", "label_de": "Säuren"},
+            {"label": "Acids", "label_de": "Säuren"},
             **HTMX)
         self.assertEqual(done.status_code, 204)
         saved = json.loads(done["HX-Trigger"])["lab-saved"]
-        self.assertEqual(saved["articlecategory"],
-                         ArticleCategory.objects.get(key="acids").pk)
+        created = ArticleCategory.objects.get(label="Acids")
+        self.assertEqual(saved["key"], str(created.pk))
+        self.assertEqual(saved["label"], "Säuren")
+        self.assertEqual(saved["articlecategory"], created.pk)
 
     def test_stammdaten_menu_entry(self) -> None:
-        make_category("esters", "Esters", label_de="Ester")
+        esters = make_category("Esters", label_de="Ester")
         for language, group_name in (("de", "Stammdaten"),
                                      ("en", "Master data")):
             self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
@@ -297,7 +330,7 @@ class RegistryPageAndFormTests(FormCase):
             ns.marks(self.client.get(term_url(VOCABULARY))),
             {term_url(VOCABULARY): "page"})
         for sub in (term_url(VOCABULARY, "new"),
-                    term_url(VOCABULARY, "esters", "edit")):
+                    term_url(VOCABULARY, esters, "edit")):
             with self.subTest(path=sub):
                 self.assertEqual(
                     ns.marks(self.client.get(sub)),
@@ -315,8 +348,8 @@ class AdminTests(InventoryCase):
     def test_category_named_by_article_protected_in_admin(self) -> None:
         """Scenario: A category named by an article (admin deletion)."""
         ArticleCategory = _category_model()
-        esters = make_category("esters", "Esters", label_de="Ester")
-        unused = make_category("unused", "Unused")
+        esters = make_category("Esters", label_de="Ester")
+        unused = make_category("Unused")
         make_article(make_substance("(E)-Cinnamic acid",
                                     name_de="(E)-Zimtsäure"),
                      "CH-0012", esters)
@@ -326,40 +359,51 @@ class AdminTests(InventoryCase):
         text = done.content.decode("utf-8")
         self.assertTrue("CH-0012" in text or "(E)-Cinnamic acid" in text
                         or "(E)-Zimtsäure" in text, text)
-        self.assertTrue(ArticleCategory.objects.filter(key="esters").exists())
+        self.assertTrue(ArticleCategory.objects.filter(pk=esters.pk).exists())
         deleted = self.client.post(f"{ADMIN_CATEGORIES}{unused.pk}/delete/",
                                    {"post": "yes"})
         self.assertEqual(deleted.status_code, 302)
-        self.assertFalse(ArticleCategory.objects.filter(key="unused").exists())
+        self.assertFalse(ArticleCategory.objects.filter(pk=unused.pk).exists())
 
-    def test_category_admin_lists_searches_and_keeps_key_readonly(
-            self) -> None:
+    def test_category_admin_lists_searches_and_has_no_key(self) -> None:
         ArticleCategory = _category_model()
-        esters = make_category("esters", "Fatty esters",
-                               label_de="Fettsäureester")
-        make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Fatty esters", label_de="Fettsäureester")
+        make_category("Acids", label_de="Säuren")
         for query in ("fatty", "fettsäure"):
             with self.subTest(query=query):
                 text = self.client.get(
                     f"{ADMIN_CATEGORIES}?q={query}").content.decode("utf-8")
-                self.assertIn("esters", text)
-                self.assertNotIn("acids", text)
-        change = page(self.client.get(
-            f"{ADMIN_CATEGORIES}{esters.pk}/change/"))
-        editable = {e.get("name") for e in change.find_all(
+                self.assertIn("Fatty esters", text)
+                self.assertNotIn("Acids", text)
+        change = self.client.get(f"{ADMIN_CATEGORIES}{esters.pk}/change/")
+        change_root = page(change)
+        editable = {e.get("name") for e in change_root.find_all(
             ("input", "select", "textarea"))
             if e.get("name") and e.get("type") not in (
                 "submit", "hidden", "button")}
         self.assertIn("label", editable)
         self.assertNotIn("key", editable)
+        self.assertNotIn("Key:", change.content.decode("utf-8"))
         self.assertEqual(
             self.client.get(
                 f"{ADMIN_CATEGORIES}{esters.pk}/history/").status_code, 200)
         self.assertEqual(
             self.client.post(f"{ADMIN_CATEGORIES}add/", {
-                "key": "salts", "label": "Salts", "label_de": "Salze",
+                "label": "Salts", "label_de": "Salze",
             }).status_code, 302)
-        self.assertTrue(ArticleCategory.objects.filter(key="salts").exists())
+        self.assertTrue(ArticleCategory.objects.filter(label="Salts").exists())
+
+        dup = self.client.post(f"{ADMIN_CATEGORIES}add/", {
+            "label": "SALTS", "label_de": "Andere",
+        })
+        self.assertEqual(dup.status_code, 200)
+        self.assertIn("errors", page(dup).find(cls="field-label").classes)
+        dup_de = self.client.post(f"{ADMIN_CATEGORIES}add/", {
+            "label": "Other", "label_de": "salze",
+        })
+        self.assertEqual(dup_de.status_code, 200)
+        self.assertIn(
+            "errors", page(dup_de).find(cls="field-label_de").classes)
 
 
 class ArticleFormCategoryTests(FormCase):
@@ -367,8 +411,8 @@ class ArticleFormCategoryTests(FormCase):
 
     def test_categories_offered_on_new_article_form(self) -> None:
         """Scenario: Categories offered on the new-article form."""
-        make_category("esters", "Esters", label_de="Ester")
-        make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         root = page(self.client.get(NEW_ARTICLE))
         self.assertIsNone(root.find("datalist", id="categories"))
         select = root.find("select", name="category")
@@ -376,23 +420,27 @@ class ArticleFormCategoryTests(FormCase):
         self.assertIn("searchable-choice",
                       (select.get("data-controller") or "").split())
         self.assertEqual(_select_options(root, "category"),
-                         [("", "–"), ("esters", "Ester"), ("acids", "Säuren")])
+                         [("", "–"), (str(esters.pk), "Ester"),
+                          (str(acids.pk), "Säuren")])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(NEW_ARTICLE))
         self.assertEqual(_select_options(en_root, "category"),
-                         [("", "–"), ("acids", "Acids"), ("esters", "Esters")])
+                         [("", "–"), (str(acids.pk), "Acids"),
+                          (str(esters.pk), "Esters")])
 
         from inventory.models import Article, Item
-        response = self.client.post(
-            NEW_ARTICLE, {"substance": str(self.cinnamic.pk),
-                          "category": "no-such-category"})
-        self.refused(response, "category")
+        for bad_val in ("no-such-category", "999999"):
+            with self.subTest(category=bad_val):
+                response = self.client.post(
+                    NEW_ARTICLE, {"substance": str(self.cinnamic.pk),
+                                  "category": bad_val})
+                self.refused(response, "category")
         self.assertFalse(Item.objects.exists())
         self.assertFalse(Article.objects.exists())
 
     def test_new_item_keeps_its_articles_category(self) -> None:
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        acids = make_category("Acids", label_de="Säuren")
         article = make_article(self.cinnamic, "CH-0012", acids)
         done = self.client.post(NEW_ITEM, item_data(size="50"))
         self.assertEqual(done.status_code, 302)
@@ -400,8 +448,8 @@ class ArticleFormCategoryTests(FormCase):
 
     def test_category_chosen_and_cleared_on_edit_form(self) -> None:
         """Scenario: Category chosen and cleared on the edit form."""
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
         small = self.item("CH-0012", size="50", unit="umol", category=acids)
         self.item("CH-0012", size="100", unit="umol")
         article_url = f"/inventory/articles/{small.article.substance_id}/"
@@ -413,18 +461,19 @@ class ArticleFormCategoryTests(FormCase):
         self.assertIn("searchable-choice",
                       (select.get("data-controller") or "").split())
         self.assertEqual(_select_options(root, "category")[0], ("", "–"))
-        self.assertEqual(field_value(root, "category"), "acids")
+        self.assertEqual(field_value(root, "category"), str(acids.pk))
 
-        bad = self.client.post(url, {"category": "no-such-category"})
-        self.refused(bad, "category")
-        self.assertEqual(fresh(small).article.category, acids)
+        for bad_val in ("no-such-category", "999999"):
+            bad = self.client.post(url, {"category": bad_val})
+            self.refused(bad, "category")
+            self.assertEqual(fresh(small).article.category, acids)
 
-        done = self.client.post(url, {"category": "esters"})
+        done = self.client.post(url, {"category": str(esters.pk)})
         self.assertRedirects(done, article_url,
                              fetch_redirect_response=False)
         history = fresh(small).article.history.first()
         self.assertEqual(history.history_user, self.kl)
-        self.assertEqual(history.category.key, "esters")
+        self.assertEqual(history.category, esters)
         _, rows = table(page(self.client.get(LIST)))
         self.assertEqual([r["Kategorie"].text() for r in rows],
                          ["Ester", "Ester"])
@@ -446,8 +495,8 @@ class ListAndHistoryCategoryTests(InventoryCase):
             self) -> None:
         """Scenario: A category named by an article (lists and article
         page)."""
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         item = self.item("CH-0012", category=esters)
         self.item("CH-0010", category=acids)
 
@@ -460,13 +509,23 @@ class ListAndHistoryCategoryTests(InventoryCase):
             kv(page(self.client.get(cinnamic)))["Kategorie"].text(),
             "Ester")
 
-        _, filtered = table(page(self.client.get(f"{LIST}?category=esters")))
+        _, filtered = table(page(self.client.get(
+            f"{LIST}?category={esters.pk}")))
         self.assertEqual([r["Artikelnr."].text() for r in filtered],
                          ["CH-0012"])
-        _, article_filtered = table(
-            page(self.client.get(f"{ARTICLES}?category=esters")))
+        _, article_filtered = table(page(self.client.get(
+            f"{ARTICLES}?category={esters.pk}")))
         self.assertEqual([r["Artikelnr."].text() for r in article_filtered],
                          ["CH-0012"])
+
+        for bad_val in ("esters", "999999"):
+            with self.subTest(category=bad_val):
+                _, empty_items = table(page(self.client.get(
+                    f"{LIST}?category={bad_val}")))
+                self.assertEqual(empty_items, [])
+                _, empty_articles = table(page(self.client.get(
+                    f"{ARTICLES}?category={bad_val}")))
+                self.assertEqual(empty_articles, [])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = table(page(self.client.get(LIST)))
@@ -479,11 +538,11 @@ class ListAndHistoryCategoryTests(InventoryCase):
 
     def test_item_list_sort_and_search_by_shown_label(self) -> None:
         """Scenario: By category first; search and offered categories."""
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        charge_10 = make_category("charge-10", "Charge 10")
-        charge_2 = make_category("charge-2", "Charge 2")
-        make_category("unused", "Unused", label_de="Unbenutzt")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        charge_10 = make_category("Charge 10")
+        charge_2 = make_category("Charge 2")
+        make_category("Unused", label_de="Unbenutzt")
         self.item("A-2", category=esters)
         self.item("A-1", category=acids)
         self.item("A-3", category=esters)
@@ -507,10 +566,10 @@ class ListAndHistoryCategoryTests(InventoryCase):
         offered = _select_options(page(self.client.get(LIST)), "category")
         self.assertEqual(offered[0], ("", "Alle Kategorien"))
         self.assertEqual(set(offered[1:]), {
-            ("charge-2", "Charge 2"), ("charge-10", "Charge 10"),
-            ("esters", "Ester"), ("acids", "Säuren")})
-        self.assertLess(offered.index(("esters", "Ester")),
-                        offered.index(("acids", "Säuren")))
+            (str(charge_2.pk), "Charge 2"), (str(charge_10.pk), "Charge 10"),
+            (str(esters.pk), "Ester"), (str(acids.pk), "Säuren")})
+        self.assertLess(offered.index((str(esters.pk), "Ester")),
+                        offered.index((str(acids.pk), "Säuren")))
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(articles(),
@@ -518,15 +577,15 @@ class ListAndHistoryCategoryTests(InventoryCase):
         self.assertEqual(articles("?sort=category&dir=desc"),
                          ["A-2", "A-3", "A-5", "A-6", "A-1", "A-4"])
         en_offered = _select_options(page(self.client.get(LIST)), "category")
-        self.assertLess(en_offered.index(("acids", "Acids")),
-                        en_offered.index(("esters", "Esters")))
+        self.assertLess(en_offered.index((str(acids.pk), "Acids")),
+                        en_offered.index((str(esters.pk), "Esters")))
 
     def test_article_list_sort_and_search_by_shown_label(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        charge_10 = make_category("charge-10", "Charge 10")
-        charge_2 = make_category("charge-2", "Charge 2")
-        make_category("unused", "Unused", label_de="Unbenutzt")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        charge_10 = make_category("Charge 10")
+        charge_2 = make_category("Charge 2")
+        make_category("Unused", label_de="Unbenutzt")
         self.item("A-2", category=esters)
         self.item("A-1", category=acids)
         self.item("A-5", category=charge_10)
@@ -547,15 +606,15 @@ class ListAndHistoryCategoryTests(InventoryCase):
         offered = _select_options(page(self.client.get(ARTICLES)), "category")
         self.assertEqual(offered[0], ("", "Alle Kategorien"))
         self.assertEqual(set(offered[1:]), {
-            ("charge-2", "Charge 2"), ("charge-10", "Charge 10"),
-            ("esters", "Ester"), ("acids", "Säuren")})
-        self.assertLess(offered.index(("esters", "Ester")),
-                        offered.index(("acids", "Säuren")))
+            (str(charge_2.pk), "Charge 2"), (str(charge_10.pk), "Charge 10"),
+            (str(esters.pk), "Ester"), (str(acids.pk), "Säuren")})
+        self.assertLess(offered.index((str(esters.pk), "Ester")),
+                        offered.index((str(acids.pk), "Säuren")))
 
     def test_category_in_change_history(self) -> None:
         """Scenario: A category in the change history."""
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         article = make_article(
             make_substance("(E)-Cinnamic acid", name_de="(E)-Zimtsäure"),
             "CH-0012", esters, user=self.kl)
@@ -599,7 +658,7 @@ class DiagramTests(unittest.TestCase):
         self.assertIn("inventory_articlecategory", tables)
         cat_table = tables["inventory_articlecategory"]
         self.assertEqual([c.name for c in cat_table.columns],
-                         ["id", "key", "label", "label_de"])
+                         ["id", "label", "label_de"])
         self.assertEqual(cat_table.history,
                          "inventory_historicalarticlecategory")
         article_cols = {c.name: c for c in tables["inventory_article"].columns}

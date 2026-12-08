@@ -242,7 +242,7 @@ class EndTests(ActionCase):
             record_batch(self.kl, substance=task.substance, number="KL1",
                          task_step=task.steps.get(position=2),
                          amount=Decimal("2"), unit="g",
-                         location=make_place("shelf"))
+                         location=make_place("Shelf"))
         self.act(task, "end", berlin(2026, 11, 6))
         task.refresh_from_db()
         self.assertEqual(task.started, date(2026, 11, 4))
@@ -291,7 +291,7 @@ class ProductBatchTests(ActionCase):
                              task_step=task.steps.get(position=2),
                              amount=Decimal("2"), unit="g")
         transfer(self.kl, batch.vessels.get(), amount=Decimal("2"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         self.act(task, "end")
         task.refresh_from_db()
         self.assertEqual(task.ended, TODAY)
@@ -348,7 +348,7 @@ class WriteOffTests(ActionCase):
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         stored = batch.vessels.get(flask=False)
         self.act(task, "end")
         task.refresh_from_db()
@@ -368,7 +368,7 @@ class WriteOffTests(ActionCase):
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         done = self.act(task, "end")
         text = " ".join(m.message for m in sent_messages(done))
         self.assertTrue(has_amount(text, "0,05", "g"), text)
@@ -378,14 +378,14 @@ class WriteOffTests(ActionCase):
         first = make_product_batch(task, "2", "g", flask=True,
                                    number="K-A").vessels.get()
         transfer(self.kl, first, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         second = make_batch(self.kl, substance=substance_for("Probe"),
                             number="K-B",
                             task_step=task.steps.get(position=1))
         second_flask = make_vessel(self.kl, second, unit="mg", amount="300",
                                    flask=True)
         transfer(self.kl, second_flask, amount=Decimal("290"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         done = self.act(task, "end")
         text = " ".join(m.message for m in sent_messages(done))
         self.assertTrue(has_amount(text, "0,05", "g"), text)
@@ -396,7 +396,7 @@ class WriteOffTests(ActionCase):
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("2"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         count = flask.movements.count()
         self.act(task, "end")
         self.assertEqual(flask.movements.count(), count)
@@ -443,7 +443,7 @@ class WriteOffTests(ActionCase):
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         self.act(task, "end")
         flask.refresh_from_db()
         self.assertEqual(flask.amount, 0)

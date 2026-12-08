@@ -145,8 +145,9 @@ class HtmxRiskBrowserTests(BrowserCase):
         self.mark_document()
         rows = self.page.locator("#item-rows tr[data-item]")
         expect(rows).to_have_count(2)
-        self.page.route(re.compile(r".*[?&]category=esters\b.*"),
-                        lambda route: route.fulfill(status=500, body="x"))
+        self.page.route(
+            re.compile(rf".*[?&]category={category.pk}\b.*"),
+            lambda route: route.fulfill(status=500, body="x"))
         self.await_request_end()
         self.page.locator("#filter-category").select_option(label="Ester")
         self.page.wait_for_function("window.__requestEnded")
@@ -271,7 +272,8 @@ class HtmxRiskBrowserTests(BrowserCase):
         control.select_option(label="Ester")
         expect(rows).to_have_count(1)
         expect(rows).to_contain_text("Zimtsäure")
-        expect(self.page).to_have_url(re.compile(r"[?&]category=esters\b"))
+        expect(self.page).to_have_url(
+            re.compile(rf"[?&]category={category.pk}\b"))
         filtered_address = self.page.url
         self.assert_same_document()
 
@@ -285,7 +287,7 @@ class HtmxRiskBrowserTests(BrowserCase):
         self.mark_document()
         self.page.go_forward()
         expect(self.page).to_have_url(filtered_address)
-        expect(control).to_have_value("esters")
+        expect(control).to_have_value(str(category.pk))
         expect(rows).to_have_count(1)
         expect(rows).to_contain_text("Zimtsäure")
         self.assertIsNone(self.page.evaluate("window.__noReload"))

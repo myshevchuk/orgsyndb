@@ -79,12 +79,12 @@ class ReadPathQueryCountTests(InventoryCase):
     def test_vessel_page_constant_query_count(self) -> None:
         source = make_vessel(self.kl, article="CH-0101", amount="100")
         transfer(self.kl, source, amount=Decimal("5"),
-                 location=make_place("s-1"))
+                 location=make_place("Shelf 1"))
         one = self._query_count(vessel_url(source))
 
         for index in range(2, 5):
             transfer(self.kl, source, amount=Decimal("5"),
-                     location=make_place(f"s-{index}"))
+                     location=make_place(f"Shelf {index}"))
         four = self._query_count(vessel_url(source))
         self.assertEqual(four, one)
 

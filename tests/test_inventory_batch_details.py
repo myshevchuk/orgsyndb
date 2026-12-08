@@ -56,8 +56,7 @@ class BatchDetailsCase(InventoryCase):
             yield_amount="2", yield_unit="g", **extra)
         self.stored = make_vessel(
             self.kl, batch, unit="g", amount="2",
-            location=make_place("fridge-2", "Fridge 2",
-                                label_de="Kühlschrank 2"))
+            location=make_place("Fridge 2", label_de="Kühlschrank 2"))
         self.flask = make_vessel(self.kl, batch, unit="mg",
                                  amount=flask_amount, flask=True)
         return batch
@@ -111,7 +110,7 @@ class DetailsOfABatchTests(BatchDetailsCase):
 
     def test_a_bought_batch_names_no_journal_entry(self) -> None:
         batch = make_batch(self.kl, "CH-0012", source="bought",
-                           supplier="sigma", date=date(2026, 5, 1))
+                           supplier="Sigma", date=date(2026, 5, 1))
         found = self.details(batch)
         self.assertIn("Sigma", found.text())
         self.assertEqual(

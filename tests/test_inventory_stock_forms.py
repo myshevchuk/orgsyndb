@@ -51,7 +51,7 @@ class BatchFormCase(FormCase):
         super().setUp()
         self.a = make_batch(self.kl, "CH-0012", number="KL0412")
         self.b = make_batch(self.kl, "CH-0012", source="bought",
-                            supplier="sigma", supplier_batch="MK99")
+                            supplier="Sigma", supplier_batch="MK99")
         self.other = make_batch(self.kl, "Acetophenone", number="AP1")
 
     def name_of(self, sid: str) -> str:

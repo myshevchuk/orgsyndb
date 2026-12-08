@@ -56,8 +56,7 @@ class FormDialogTests(FormCase):
         self.terms = {}
         for vocabulary in VOCABULARIES:
             self.terms[vocabulary] = vocabulary_model(
-                vocabulary).objects.get_or_create(
-                    key="dialog-term", defaults={"label": "Dialog term"})[0]
+                vocabulary).objects.get_or_create(label="Dialog term")[0]
 
     def get_page(self, url: str) -> Element:
         response = self.client.get(url)
@@ -112,7 +111,7 @@ class FormDialogTests(FormCase):
         ]
         for vocabulary, term in self.terms.items():
             urls.extend([term_url(vocabulary, "new"),
-                         term_url(vocabulary, term.key, "edit")])
+                         term_url(vocabulary, term.pk, "edit")])
         for url in urls:
             with self.subTest(url=url):
                 main = self.assert_page_form(self.get_page(url), url)
@@ -380,7 +379,7 @@ class FormDialogTests(FormCase):
         aceto = Substance.objects.get(name="Acetophenone")
         intermediate = self.vessel(substance=aceto)
         purchased = make_substance("Benzaldehyde",
-                                   group=make_group("reagents"))
+                                   group=make_group("Reagents"))
         chemical = self.vessel(substance=purchased, source="bought")
         task_edit = task_url(self.task, "edit")
         substance_edit = substance_url(self.cinnamic.pk, "edit")
@@ -433,7 +432,7 @@ class FormDialogTests(FormCase):
         for vocabulary, term in self.terms.items():
             pages[term_url(vocabulary)] = (
                 term_url(vocabulary, "new"),
-                term_url(vocabulary, term.key, "edit"))
+                term_url(vocabulary, term.pk, "edit"))
         labels = {record: "Charge erfassen", book: "Abgabe buchen",
                   NEW_OPEN: "Abgabe buchen",
                   HISTORICAL_NOTE: "Historischer Lieferschein",
@@ -562,13 +561,13 @@ class FormDialogTests(FormCase):
 
     def test_batch_from_a_step_batch_edit_and_new_vessel_answer_204(
             self) -> None:
-        shelf = make_place("shelf-3", "Shelf 3", label_de="Regal 3")
+        shelf = make_place("Shelf 3", label_de="Regal 3")
         posts = (
             (f"{NEW_BATCH}?step={self.step.pk}", batch_data(amount="5")),
             (batch_url(self.batch_record, "edit"),
              {"number": self.batch_record.number, "note": "Geändert"}),
             (batch_url(self.batch_record, "vessels/new"),
-             {"amount": "5", "unit": "g", "location": "shelf-3",
+             {"amount": "5", "unit": "g", "location": str(shelf.pk),
               "note": "Reserve"}),
         )
         for url, data in posts:
@@ -599,17 +598,21 @@ class FormDialogTests(FormCase):
 
     def test_vocabulary_terms_save_in_the_dialog(self) -> None:
         for vocabulary, term in self.terms.items():
-            data = {"key": "fresh-term", "label": "Fresh", "label_de": "Neu"}
+            new_data = {"label": "Fresh", "label_de": "Neu"}
+            edit_data = {"label": "Dialog term", "label_de": "Bearbeitet"}
             if vocabulary in TREES:
-                data["parent"] = ""
-            urls = (term_url(vocabulary, "new"),
-                    term_url(vocabulary, term.key, "edit"))
-            for url in urls:
+                new_data["parent"] = ""
+                edit_data["parent"] = ""
+            posts = (
+                (term_url(vocabulary, "new"), new_data),
+                (term_url(vocabulary, term.pk, "edit"), edit_data),
+            )
+            for url, data in posts:
                 with self.subTest(url=url):
                     self.saved_event(self.client.post(url, data, **HTMX))
             self.assertTrue(vocabulary_model(vocabulary).objects.filter(
-                key="fresh-term", label_de="Neu").exists())
-            self.assertEqual(fresh(term).label_de, "Neu")
+                label="Fresh", label_de="Neu").exists())
+            self.assertEqual(fresh(term).label_de, "Bearbeitet")
 
     def test_sheet_width_for_delivery_and_consumption_forms(self) -> None:
         for url in (NEW_OPEN, item_url(self.first, "consumption")):

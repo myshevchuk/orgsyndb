@@ -68,19 +68,20 @@ class DialogCsrfTests(TestCase):
 
     def test_create_substance(self) -> None:
         """Form dialogs: the registry substance POST enforces CSRF."""
-        group = make_group("reagents")
-        chemical_class = make_class("ketones")
+        group = make_group("Reagents")
+        chemical_class = make_class("Ketones")
         self.assert_dialog_csrf(NEW_SUBSTANCE, {
             "name": "Ethyl acetate",
-            "group": group.key, "chemical_classes": [chemical_class.key],
+            "group": str(group.pk),
+            "chemical_classes": [str(chemical_class.pk)],
         }, Substance.objects.filter(name="Ethyl acetate"))
 
     def test_create_vocabulary_term(self) -> None:
         """Form dialogs: the vocabulary term POST enforces CSRF."""
         vocabulary = "chemical-classes"
         self.assert_dialog_csrf(term_url(vocabulary, "new"), {
-            "key": "ethers", "label": "Ethers", "label_de": "Ether",
-        }, vocabulary_model(vocabulary).objects.filter(key="ethers"))
+            "label": "Ethers", "label_de": "Ether",
+        }, vocabulary_model(vocabulary).objects.filter(label="Ethers"))
 
     def test_create_notebook(self) -> None:
         """Form dialogs: the journal notebook POST enforces CSRF."""

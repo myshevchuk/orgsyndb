@@ -29,7 +29,7 @@ class OwnUseCase(FormCase):
         item = self.item("CH-0012", quantity=30)
         self.enter(item, 2025, 2, 5)
         self.open_delivery(item, 3, date(2025, 5, 10),
-                           recipient=make_recipient("weber", "AK Weber"))
+                           recipient=make_recipient("AK Weber"))
         self.own_use(item, 2, date(2025, 5, 20))
         self.own_use(item, 1, date(2026, 10, 15))
         return item

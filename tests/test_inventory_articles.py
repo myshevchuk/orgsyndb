@@ -57,7 +57,7 @@ class FieldTests(TestCase):
         self.assertFalse(Article.objects.exists())
 
     def test_an_article_keeps_its_fields(self) -> None:
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        acids = make_category("Acids", label_de="Säuren")
         article = make_article(make_substance("a"), "CH-0012", acids)
         found = Article.objects.get(pk=article.pk)
         self.assertEqual((found.article_number, found.category),
@@ -119,7 +119,7 @@ class HistoryTests(TestCase):
         article = Article(substance=make_substance("a"))
         article._history_user = kl
         article.save()
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        acids = make_category("Acids", label_de="Säuren")
         article.article_number = "CH-0021"
         article.category = acids
         article._history_user = kl
@@ -138,7 +138,7 @@ class CreateArticleTests(InventoryCase):
         from inventory.bookings import create_article
 
         substance = make_substance("fresh")
-        category = make_category("acids")
+        category = make_category("Acids")
         article = create_article(self.kl, substance=substance,
                                  article_number="", category=category)
         self.assertEqual(article.pk, substance.pk)

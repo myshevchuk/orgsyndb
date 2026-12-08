@@ -101,7 +101,7 @@ class DisposeServiceTests(InventoryCase):
 
         stored_made = make_vessel(
             self.kl, self.flask.batch, unit="g", amount="1",
-            location=make_place("shelf"))
+            location=make_place("Shelf"))
         stored_bought = self.vessel("CH-0012", "g", "1", source="bought")
         for vessel in (stored_made, stored_bought):
             with self.subTest(vessel=vessel.pk), self.refusing():
@@ -183,7 +183,7 @@ class DisposalFormTests(FormCase):
 
         stored = make_vessel(
             self.kl, self.flask.batch, unit="g", amount="1",
-            location=make_place("shelf"))
+            location=make_place("Shelf"))
         closed_task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         closed_flask = make_product_batch(
             closed_task, "2", "g", flask=True).vessels.get()
@@ -326,7 +326,7 @@ class DisposalPreviewTests(FormCase):
 
         stored = make_vessel(
             self.kl, self.flask.batch, unit="g", amount="1",
-            location=make_place("shelf"))
+            location=make_place("Shelf"))
         closed_task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         closed_flask = make_product_batch(
             closed_task, "2", "g", flask=True).vessels.get()
@@ -354,7 +354,7 @@ class DisposalLinksAndLedgerTests(FormCase):
             planned, "1", "g", flask=True, number="K-PLAN").vessels.get()
         stored = make_vessel(
             self.kl, open_flask.batch, unit="g", amount="1",
-            location=make_place("shelf"))
+            location=make_place("Shelf"))
         used_task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         used_flask = make_product_batch(
             used_task, "1", "g", flask=True, number="K-EMPTY").vessels.get()
@@ -363,7 +363,7 @@ class DisposalLinksAndLedgerTests(FormCase):
         ended_flask = make_product_batch(
             ended, "2", "g", flask=True, number="K-END").vessels.get()
         transfer(self.kl, ended_flask, amount=Decimal("2"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         Task.objects.filter(pk=ended.pk).update(ended=past(1))
 
         for flask in (open_flask, planned_flask):
@@ -415,7 +415,7 @@ class DisposalLinksAndLedgerTests(FormCase):
                            task_step=task.steps.get())
         flask = make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
-                             location=make_place("shelf"))
+                             location=make_place("Shelf"))
 
         self.client.cookies["intermediate-list-view"] = "details"
         list_root = page(self.client.get(

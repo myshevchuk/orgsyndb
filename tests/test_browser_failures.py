@@ -21,7 +21,7 @@ class FailedDialogBrowserTests(BrowserCase):
     def setUp(self) -> None:
         super().setUp()
         self.substance = make_substance("Aceton")
-        make_category(label_de="Ester")
+        self.category = make_category(label_de="Ester")
         self.page.goto(ARTICLES + "?q=Aceton")
         self.address = self.page.url
         self.mark_document()
@@ -116,6 +116,7 @@ class FailedDialogBrowserTests(BrowserCase):
         expect(dialog.get_by_role("alert")).to_contain_text(
             "Sitzung abgelaufen")
         expect(self.page.locator("#lab-subdialog")).to_be_hidden()
-        expect(dialog.locator("#id_category")).to_have_value("esters")
+        expect(dialog.locator("#id_category")).to_have_value(
+            str(self.category.pk))
         expect(self.page).to_have_url(self.address)
         self.assert_same_document()

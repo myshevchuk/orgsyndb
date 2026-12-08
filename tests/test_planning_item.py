@@ -555,9 +555,9 @@ class RhythmNoteTests(PlanningCase):
     def test_two_notes_of_one_day_to_two_recipients_count_twice(
             self) -> None:
         self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a,
-                     recipient="weber")
+                     recipient="AK Weber")
         self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.b,
-                     recipient="production")
+                     recipient="Production")
         self.deliver(self.item_, 1, date(2026, 9, 1))
         found = self.rhythm()
         self.assertEqual(found.past_year, 3)
@@ -565,9 +565,9 @@ class RhythmNoteTests(PlanningCase):
 
     def test_two_notes_of_one_day_to_one_recipient_count_once(self) -> None:
         self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a,
-                     recipient="weber")
+                     recipient="AK Weber")
         self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.b,
-                     recipient="weber")
+                     recipient="AK Weber")
         self.deliver(self.item_, 1, date(2026, 9, 1))
         found = self.rhythm()
         self.assertEqual(found.past_year, 2)
@@ -582,7 +582,7 @@ class RhythmNoteTests(PlanningCase):
 
     def test_two_historical_notes_count_twice_whatever_they_share(
             self) -> None:
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         for _ in range(2):
             historical_note(
                 self.kl, date=date(2026, 8, 1), recipient=weber,
@@ -631,7 +631,7 @@ class OrderTests(PlanningCase):
         self.assertIsNotNone(found)
         return found.entry(self.item_)
 
-    def handout(self, day: date, *counts: int, recipient: Any = "production",
+    def handout(self, day: date, *counts: int, recipient: Any = "Production",
                 own_use: bool = False) -> None:
         """Book one handout of COUNTS containers, one batch each."""
         batches = [self.a, self.b]
@@ -659,22 +659,22 @@ class OrderTests(PlanningCase):
 
     def test_deliveries_of_one_day_to_one_recipient_are_one_order(
             self) -> None:
-        self.handout(date(2026, 8, 1), 1, recipient="weber")
-        self.handout(date(2026, 8, 1), 2, recipient="weber")
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 1), 2, recipient="AK Weber")
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 2)
 
     def test_deliveries_of_one_day_to_two_recipients_are_two_orders(
             self) -> None:
-        self.handout(date(2026, 8, 1), 1, recipient="weber")
-        self.handout(date(2026, 8, 1), 2, recipient="production")
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 1), 2, recipient="Production")
         self.handout(date(2026, 9, 1), 1)
         found = self.entry().rhythm
         self.assertEqual((found.past_year, found.interval), (3, 16))
 
     def test_two_recipient_records_are_two_orders(self) -> None:
-        weber_1 = make_recipient("weber-1", "AK Weber")
-        weber_2 = make_recipient("weber-2", "ak weber")
+        weber_1 = make_recipient("AK Weber 1")
+        weber_2 = make_recipient("AK Weber 2")
         self.handout(date(2026, 8, 1), 1, recipient=weber_1)
         self.handout(date(2026, 8, 1), 1, recipient=weber_2)
         self.handout(date(2026, 9, 1), 1)
@@ -683,9 +683,9 @@ class OrderTests(PlanningCase):
     def test_collected_deliveries_of_one_day_and_recipient_are_one_order(
             self) -> None:
         first = self.open_delivery(self.item_, 1, date(2026, 8, 1),
-                                   recipient="weber", batch=self.a)
+                                   recipient="AK Weber", batch=self.a)
         second = self.open_delivery(self.item_, 1, date(2026, 8, 1),
-                                    recipient="weber", batch=self.b)
+                                    recipient="AK Weber", batch=self.b)
         self.collect([first, second], date(2026, 8, 7))
         self.open_delivery(self.item_, 1, date(2026, 9, 1))
         found = self.entry().rhythm
@@ -702,7 +702,7 @@ class OrderTests(PlanningCase):
                          (date(2026, 8, 1), 1))
 
     def test_own_use_is_an_order_of_its_own(self) -> None:
-        self.handout(date(2026, 8, 1), 1, recipient="weber")
+        self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
         self.handout(date(2026, 8, 1), 1, own_use=True)
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 3)
@@ -734,7 +734,7 @@ class OrderTests(PlanningCase):
         for day in (date(2025, 5, 15), date(2025, 8, 15),
                     date(2025, 11, 15), date(2026, 2, 15),
                     date(2026, 5, 15)):
-            self.handout(day, 5, 5, recipient="weber")
+            self.handout(day, 5, 5, recipient="AK Weber")
         self.handout(date(2026, 8, 15), 10, own_use=True)
         model = self.entry().model
         self.assertIsInstance(model, OrderModel)
@@ -753,11 +753,11 @@ class OrderTests(PlanningCase):
 
     def test_own_use_is_an_order(self) -> None:
         """Scenario: Own use is an order."""
-        self.handout(date(2026, 6, 1), 1, recipient="weber")
-        self.handout(date(2026, 8, 31), 1, recipient="weber")
+        self.handout(date(2026, 6, 1), 1, recipient="AK Weber")
+        self.handout(date(2026, 8, 31), 1, recipient="AK Weber")
         self.handout(date(2026, 10, 1), 1, own_use=True)
-        self.handout(date(2026, 7, 1), 1, 1, recipient="weber")
-        self.handout(date(2026, 7, 1), 1, recipient="production")
+        self.handout(date(2026, 7, 1), 1, 1, recipient="AK Weber")
+        self.handout(date(2026, 7, 1), 1, recipient="Production")
         found = self.entry().rhythm
         self.assertEqual(
             (found.past_year, found.last, found.interval, found.next),
@@ -776,8 +776,8 @@ class RhythmPageTests(PageCase):
 
     def test_the_page_counts_own_use_among_the_deliveries(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 30)
-        self.open_delivery(item, 1, date(2026, 8, 1), recipient="weber")
-        self.open_delivery(item, 1, date(2026, 9, 1), recipient="weber")
+        self.open_delivery(item, 1, date(2026, 8, 1), recipient="AK Weber")
+        self.open_delivery(item, 1, date(2026, 9, 1), recipient="AK Weber")
         self.own_use(item, 1, date(2026, 10, 1))
         text = self.prognosis(item).text()
         self.assertTrue(has_date(text, date(2026, 10, 1)), text)
@@ -788,7 +788,7 @@ class RhythmPageTests(PageCase):
     def test_delivery_rhythm(self) -> None:
         """Scenario: Delivery rhythm."""
         item = self.item("NV-1", "NV-1", "1", "mg", 20)
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         for day in (date(2026, 6, 1), date(2026, 7, 1), date(2026, 8, 31),
                     date(2026, 10, 1)):
             self.open_delivery(item, 1, day, recipient=weber)

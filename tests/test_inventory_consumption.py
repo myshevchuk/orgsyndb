@@ -402,7 +402,7 @@ class CountedDeliveriesTests(InventoryCase):
 
     def test_an_open_delivery(self) -> None:
         item = self.item("CH-0012", quantity=9)
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         movement = self.open_delivery(item, 2, date(2026, 10, 26),
                                       recipient=weber)
         (found,) = counted_deliveries(item)
@@ -417,7 +417,7 @@ class CountedDeliveriesTests(InventoryCase):
     def test_a_delivery_for_own_use_is_counted_and_marked(self) -> None:
         item = self.item("CH-0012", quantity=9)
         self.open_delivery(item, 2, date(2026, 10, 26),
-                           recipient=make_recipient("x", "X"))
+                           recipient=make_recipient("X"))
         self.own_use(item, 3, date(2026, 10, 27))
         found = sorted(counted_deliveries(item), key=lambda e: e.day)
         self.assertEqual([(e.count, e.own_use, e.note_id) for e in found],
@@ -426,7 +426,7 @@ class CountedDeliveriesTests(InventoryCase):
     def test_a_collected_delivery_keeps_its_day_and_takes_the_notes_recipient(
             self) -> None:
         item = self.item("CH-0012", quantity=9)
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         delivery = self.open_delivery(item, 2, date(2026, 10, 26),
                                       recipient=weber)
         note = self.collect([delivery], date(2026, 10, 30))
@@ -440,21 +440,21 @@ class CountedDeliveriesTests(InventoryCase):
     def test_a_delivery_takes_its_notes_recipient(self) -> None:
         """Scenario: A delivery takes its note's recipient."""
         item = self.item("CH-0012", quantity=9)
-        weber = make_recipient("weber", "AK Weber")
-        weber_schulz = make_recipient("weber-schulz", "AK Weber-Schulz")
+        weber = make_recipient("AK Weber")
+        weber_schulz = make_recipient("AK Weber-Schulz")
         delivery = self.open_delivery(item, 2, date(2026, 10, 26),
                                       recipient=weber)
         note = self.collect([delivery], date(2026, 10, 30))
         self.client.force_login(self.kl)
         done = self.client.post(note_url(note, "edit"), {
-            "number": "LS-001", "recipient": "weber-schulz", "note": ""})
+            "number": "LS-001", "recipient": str(weber_schulz.pk), "note": ""})
         self.assertEqual(done.status_code, 302)
         (found,) = counted_deliveries(item)
         self.assertEqual(found.recipient, weber_schulz)
 
     def test_the_delivery_of_a_current_note(self) -> None:
         item = self.item("CH-0012", quantity=9)
-        prod = make_recipient("production", "Produktion")
+        prod = make_recipient("Production", label_de="Produktion")
         self.deliver(item, 2, date(2026, 10, 30), recipient=prod)
         (found,) = counted_deliveries(item)
         self.assertEqual(
@@ -474,7 +474,7 @@ class CountedDeliveriesTests(InventoryCase):
 
     def test_a_line_of_a_historical_note(self) -> None:
         item = self.item("CH-0012", quantity=9)
-        altkunde = make_recipient("altkunde", "Altkunde")
+        altkunde = make_recipient("Altkunde")
         note = historical_note(
             self.kl, date=date(2025, 3, 12), recipient=altkunde,
             lines=[historical_line(item, 4)])
@@ -503,7 +503,7 @@ class CountedDeliveriesTests(InventoryCase):
         from inventory import bookings
         bookings.book_open(
             self.kl, date=date(2026, 10, 26),
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[(item, self.batch("CH-0012", number="KL0412"), 2),
                    (item, self.batch("CH-0012", number="KL0413"), 1)])
         self.assertEqual(

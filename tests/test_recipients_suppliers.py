@@ -62,8 +62,8 @@ def _supplier_model() -> type[Any]:
 
 def _errors(model: type[Any], **fields: Any) -> dict[str, list[str]]:
     """Return ``full_clean`` errors for an unsaved term of MODEL with
-    FIELDS over a valid key and label."""
-    term = model(**{"key": "term", "label": "Term", **fields})
+    FIELDS over a valid label."""
+    term = model(**{"label": "Term", **fields})
     try:
         term.full_clean()
     except ValidationError as error:
@@ -92,48 +92,51 @@ class ModelTests(TestCase):
                 self.assertFalse(issubclass(model, Term))
                 self.assertFalse(issubclass(model, LockedWrites))
                 self.assertEqual(model._meta.db_table, table_name)
-                self.assertNotIn(
-                    "parent", {f.name for f in model._meta.get_fields()})
-                self.assertEqual(model._meta.ordering, ["key"])
+                names = {f.name for f in model._meta.get_fields()}
+                history_names = {
+                    f.name for f in model.history.model._meta.get_fields()}
+                self.assertNotIn("key", names)
+                self.assertNotIn("key", history_names)
+                self.assertNotIn("parent", names)
+                self.assertEqual(model._meta.ordering, ["label", "id"])
 
     def test_shown_label_and_ordering(self) -> None:
         Recipient = _recipient_model()
         Supplier = _supplier_model()
         weber = Recipient.objects.create(
-            key="weber", label="Weber group", label_de="AK Weber")
-        prod = Recipient.objects.create(key="production", label="Production")
-        self.assertEqual(str(weber), "weber")
+            label="Weber group", label_de="AK Weber")
+        prod = Recipient.objects.create(label="Production")
         self.assertEqual(
-            list(Recipient.objects.values_list("key", flat=True)),
-            ["production", "weber"])
+            list(Recipient.objects.values_list("label", flat=True)),
+            ["Production", "Weber group"])
         with translation.override("de"):
             self.assertEqual(weber.shown_label, "AK Weber")
+            self.assertEqual(str(weber), "AK Weber")
             self.assertEqual(prod.shown_label, "Production")
+            self.assertEqual(str(prod), "Production")
         with translation.override("en"):
             self.assertEqual(weber.shown_label, "Weber group")
+            self.assertEqual(str(weber), "Weber group")
             self.assertEqual(prod.shown_label, "Production")
+            self.assertEqual(str(prod), "Production")
         sigma = Supplier.objects.create(
-            key="sigma", label="Sigma-Aldrich", label_de="Sigma (DE)")
-        abcr = Supplier.objects.create(key="abcr", label="abcr")
-        self.assertEqual(str(sigma), "sigma")
+            label="Sigma-Aldrich", label_de="Sigma (DE)")
+        abcr = Supplier.objects.create(label="abcr")
         self.assertEqual(
-            list(Supplier.objects.values_list("key", flat=True)),
-            ["abcr", "sigma"])
+            list(Supplier.objects.values_list("label", flat=True)),
+            ["abcr", "Sigma-Aldrich"])
         with translation.override("de"):
             self.assertEqual(sigma.shown_label, "Sigma (DE)")
+            self.assertEqual(str(sigma), "Sigma (DE)")
             self.assertEqual(abcr.shown_label, "abcr")
+            self.assertEqual(str(abcr), "abcr")
         with translation.override("en"):
             self.assertEqual(sigma.shown_label, "Sigma-Aldrich")
+            self.assertEqual(str(sigma), "Sigma-Aldrich")
 
-    def test_key_and_label_validation(self) -> None:
+    def test_label_validation_and_duplicate_siblings(self) -> None:
         for model in (_recipient_model(), _supplier_model()):
             with self.subTest(model=model.__name__):
-                for key in ("a", "weber", "weber-1", "a1-b2"):
-                    self.assertNotIn("key", _errors(model, key=key))
-                for key in ("", "Weber", "two words", "-a", "a-", "a--b",
-                            "a_b", "ä", "k" * 51):
-                    self.assertIn("key", _errors(model, key=key))
-                self.assertNotIn("key", _errors(model, key="k" * 50))
                 self.assertNotIn("label", _errors(model, label="l" * 100))
                 self.assertIn("label", _errors(model, label="l" * 101))
                 self.assertIn("label", _errors(model, label=""))
@@ -141,16 +144,38 @@ class ModelTests(TestCase):
                 self.assertNotIn(
                     "label_de", _errors(model, label_de="l" * 100))
                 self.assertIn("label_de", _errors(model, label_de="l" * 101))
-                model.objects.create(key="taken", label="Taken")
-                self.assertIn("key", _errors(model, key="taken"))
+
+                taken = model.objects.create(
+                    label="Taken", label_de="Vergeben")
+                err = _errors(model, label="  taken ", label_de="Andere")
+                self.assertIn("label", err)
+                self.assertNotIn("label_de", err)
                 with self.assertRaises(IntegrityError), transaction.atomic():
-                    model.objects.create(key="taken", label="Two")
+                    model.objects.create(label=" TAKEN ", label_de="Andere")
+
+                err_de = _errors(model, label="Other", label_de="  vergeben ")
+                self.assertIn("label_de", err_de)
+                self.assertNotIn("label", err_de)
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    model.objects.create(
+                        label="Other", label_de=" VERGEBEN ")
+
+                err_fallback = _errors(
+                    model, label="vergeben", label_de="   ")
+                self.assertIn("label", err_fallback)
+                self.assertNotIn("label_de", err_fallback)
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    model.objects.create(label="vergeben", label_de="   ")
+
+                taken.label = "Taken "
+                taken.full_clean()
+                taken.save()
 
     def test_history_recorded(self) -> None:
         kl = make_user("kl", "KL")
         for model in (_recipient_model(), _supplier_model()):
             with self.subTest(model=model.__name__):
-                term = model(key="one", label="One", label_de="Eins")
+                term = model(label="One", label_de="Eins")
                 term._history_user = kl
                 term.save()
                 term.label_de = "Eins (neu)"
@@ -183,19 +208,19 @@ class ModelTests(TestCase):
         kl = make_user("kl", "KL")
         from . import make_item
         item = make_item(kl, "CH-0012", quantity=10)
-        tci = make_supplier("tci", "TCI")
-        unused_sup = make_supplier("unused", "Unused")
+        tci = make_supplier("TCI")
+        unused_sup = make_supplier("Unused")
         batch = make_batch(kl, "CH-0012", source="bought", supplier=tci)
         self.assertEqual(list(tci.batches.all()), [batch])
         with self.assertRaises(ProtectedError):
             tci.delete()
-        self.assertTrue(Supplier.objects.filter(key="tci").exists())
+        self.assertTrue(Supplier.objects.filter(pk=tci.pk).exists())
         unused_sup.delete()
-        self.assertFalse(Supplier.objects.filter(key="unused").exists())
+        self.assertFalse(Supplier.objects.filter(pk=unused_sup.pk).exists())
 
-        note_rec = make_recipient("note-rec", "Note recipient")
-        move_rec = make_recipient("move-rec", "Move recipient")
-        unused_rec = make_recipient("unused-rec", "Unused")
+        note_rec = make_recipient("Note recipient")
+        move_rec = make_recipient("Move recipient")
+        unused_rec = make_recipient("Unused")
         note = book_collected_note(
             kl, date=TODAY, recipient=note_rec,
             lines=[delivery_line(item, 1)])
@@ -205,18 +230,18 @@ class ModelTests(TestCase):
         self.assertEqual(list(note_rec.delivery_notes.all()), [note])
         self.assertEqual(list(move_rec.deliveries.all()), [movement])
         for used in (note_rec, move_rec):
-            with self.subTest(recipient=used.key):
+            with self.subTest(recipient=used.label):
                 with self.assertRaises(ProtectedError):
                     used.delete()
                 self.assertTrue(Recipient.objects.filter(pk=used.pk).exists())
         unused_rec.delete()
-        self.assertFalse(Recipient.objects.filter(key="unused-rec").exists())
+        self.assertFalse(Recipient.objects.filter(pk=unused_rec.pk).exists())
 
     def test_own_use_constraint_rejects_recipient_fk(self) -> None:
         from . import make_item
         kl = make_user("kl", "KL")
         item = make_item(kl, "CH-0012", quantity=5)
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         with self.assertRaises(IntegrityError), transaction.atomic():
             Movement.objects.create(
                 item=item, kind=Movement.Kind.DELIVERY, count=1,
@@ -236,13 +261,13 @@ class LockTests(TransactionTestCase):
         for model in (_recipient_model(), _supplier_model()):
             with self.subTest(model=model.__name__):
                 with mock.patch("orgsyndb_web.lock.hold") as hold:
-                    term = model.objects.create(key="one", label="One")
+                    term = model.objects.create(label="One")
                     term.label = "Changed"
                     term.save()
                     model.objects.filter(pk=term.pk).update(label="Bulk")
                     term.delete()
-                    model.objects.create(key="more", label="More")
-                    model.objects.filter(key="more").delete()
+                    model.objects.create(label="More")
+                    model.objects.filter(label="More").delete()
                 hold.assert_not_called()
 
 
@@ -253,8 +278,8 @@ class RegistryPageAndFormTests(FormCase):
 
     def test_the_recipients_page(self) -> None:
         """Scenario: The recipients' page."""
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
-        other = make_recipient("alpha", "Alpha lab", label_de="Labor Alpha")
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        other = make_recipient("Alpha lab", label_de="Labor Alpha")
         item = self.item("CH-0012", quantity=10)
         self.deliver(item, 1, recipient=weber, number="LS-1")
         collected = self.open_delivery(item, 1, recipient=weber)
@@ -263,16 +288,15 @@ class RegistryPageAndFormTests(FormCase):
         root = page(self.client.get(term_url(RECIPIENTS)))
         self.assertEqual(root.find("h1").text(), "Empfänger")
         header, rows = table(root)
-        self.assertEqual(header, [
-            "Schlüssel", "Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+        self.assertEqual(
+            header, ["Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+        self.assertNotIn("Schlüssel", header)
         self.assertNotIn("Oberbegriff", header)
-        self.assertEqual([r["Schlüssel"].text() for r in rows],
-                         ["alpha", "weber"])
         self.assertEqual(
             [(r["Bezeichnung"].text(), r["Bezeichnung deutsch"].text(),
               r["Verwendet"].text()) for r in rows],
-            [("Alpha lab", "Labor Alpha", "0"),
-             ("Weber group", "AK Weber", "3")])
+            [("Weber group", "AK Weber", "3"),
+             ("Alpha lab", "Labor Alpha", "0")])
         self.assertFalse([a for a in root.find_all("a")
                           if a.text() == "Neuer Begriff"])
         self.assertNotIn(REGISTRY, [a.get("href") for a in
@@ -283,12 +307,12 @@ class RegistryPageAndFormTests(FormCase):
         note = self.collect([collected], TODAY, recipient=weber)
         self.client.force_login(self.kl)
         self.client.post(note_url(note, "edit"), {
-            "number": "LS-001", "recipient": "alpha", "note": ""})
+            "number": "LS-001", "recipient": str(other.pk), "note": ""})
         _, updated_rows = table(page(self.client.get(term_url(RECIPIENTS))))
         self.assertEqual(
-            {r["Schlüssel"].text(): r["Verwendet"].text()
+            {r["Bezeichnung"].text(): r["Verwendet"].text()
              for r in updated_rows},
-            {"alpha": "1", "weber": "3"})
+            {"Alpha lab": "1", "Weber group": "3"})
 
         signed = page(self.client.get(term_url(RECIPIENTS)))
         new_links = [a for a in signed.find_all("a")
@@ -296,24 +320,26 @@ class RegistryPageAndFormTests(FormCase):
         self.assertEqual([a.get("href") for a in new_links],
                          [term_url(RECIPIENTS, "new")])
         _, signed_rows = table(signed)
-        for row in signed_rows:
-            key = row["Schlüssel"].text()
-            self.assertEqual(
-                [a.get("href") for a in row["Schlüssel"].find_all("a")],
-                [term_url(RECIPIENTS, key, "edit")])
+        self.assertEqual(
+            [a.get("href") for r in signed_rows
+             for a in r["Bezeichnung"].find_all("a")],
+            [term_url(RECIPIENTS, weber, "edit"),
+             term_url(RECIPIENTS, other, "edit")])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(RECIPIENTS)))
         self.assertEqual(en_root.find("h1").text(), "Recipients")
-        self.assertEqual(table(en_root)[0], [
-            "Key", "Label", "German label", "In use"])
+        en_header, en_rows = table(en_root)
+        self.assertEqual(en_header, ["Label", "German label", "In use"])
+        self.assertEqual(
+            [r["Label"].text() for r in en_rows],
+            ["Alpha lab", "Weber group"])
         self.assertTrue([a for a in en_root.find_all("a")
                          if a.text() == "New term"])
-        self.assertEqual(other.key, "alpha")
 
     def test_the_suppliers_page(self) -> None:
-        tci = make_supplier("tci", "TCI")
-        make_supplier("abcr", "abcr", label_de="abcr GmbH")
+        tci = make_supplier("TCI")
+        abcr = make_supplier("abcr", label_de="abcr GmbH")
         make_batch(self.kl, "CH-0012", source="bought", supplier=tci)
         make_batch(self.kl, "CH-0013", source="bought", supplier=tci)
 
@@ -321,72 +347,94 @@ class RegistryPageAndFormTests(FormCase):
         root = page(self.client.get(term_url(SUPPLIERS)))
         self.assertEqual(root.find("h1").text(), "Lieferanten")
         header, rows = table(root)
-        self.assertEqual(header, [
-            "Schlüssel", "Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+        self.assertEqual(
+            header, ["Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+        self.assertNotIn("Schlüssel", header)
         self.assertNotIn("Oberbegriff", header)
-        self.assertEqual([r["Schlüssel"].text() for r in rows],
-                         ["abcr", "tci"])
         self.assertEqual(
             [(r["Bezeichnung"].text(), r["Bezeichnung deutsch"].text(),
               r["Verwendet"].text()) for r in rows],
             [("abcr", "abcr GmbH", "0"), ("TCI", "", "2")])
 
+        self.client.force_login(self.kl)
+        _, signed_rows = table(page(self.client.get(term_url(SUPPLIERS))))
+        self.assertEqual(
+            [a.get("href") for r in signed_rows
+             for a in r["Bezeichnung"].find_all("a")],
+            [term_url(SUPPLIERS, abcr, "edit"),
+             term_url(SUPPLIERS, tci, "edit")])
+
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(SUPPLIERS)))
         self.assertEqual(en_root.find("h1").text(), "Suppliers")
-        self.assertEqual(table(en_root)[0], [
-            "Key", "Label", "German label", "In use"])
+        self.assertEqual(
+            table(en_root)[0], ["Label", "German label", "In use"])
 
     def test_term_forms_create_and_edit(self) -> None:
-        for vocab, model, key, label, label_de in (
-                (RECIPIENTS, _recipient_model(), "weber", "Weber group",
-                 "AK Weber"),
-                (SUPPLIERS, _supplier_model(), "tci", "TCI", "TCI DE")):
+        for vocab, model, label, label_de in (
+                (RECIPIENTS, _recipient_model(), "Weber group", "AK Weber"),
+                (SUPPLIERS, _supplier_model(), "TCI", "TCI DE")):
             with self.subTest(vocab=vocab):
                 new_url = term_url(vocab, "new")
                 self.client.logout()
                 self.assertEqual(self.client.get(new_url).status_code, 302)
                 self.assertEqual(
-                    self.client.post(new_url, {"key": "x", "label": "X"}
-                                     ).status_code, 302)
+                    self.client.post(new_url, {"label": "X"}).status_code,
+                    302)
                 self.assertFalse(model.objects.exists())
 
                 self.client.force_login(self.kl)
                 new_root = page(self.client.get(new_url))
-                form = new_root.find("input", name="key").closest("form")
+                form = new_root.find("input", name="label").closest("form")
                 controls = {c.get("name") for c in form.find_all(
                     ("input", "select", "textarea")) if c.get("name")
                     and c.get("name") != "csrfmiddlewaretoken"}
-                self.assertEqual(controls, {"key", "label", "label_de"})
+                self.assertEqual(controls, {"label", "label_de"})
 
-                self.refused(self.client.post(new_url, {
-                    "key": "Bad Key", "label": "Bad"}), "key")
-                self.refused(self.client.post(new_url, {
-                    "key": key, "label": ""}), "label")
+                self.refused(self.client.post(new_url, {"label": ""}), "label")
                 self.assertFalse(model.objects.exists())
 
                 done = self.client.post(new_url, {
-                    "key": key, "label": label, "label_de": ""})
+                    "label": label, "label_de": ""})
                 self.assertRedirects(done, term_url(vocab),
                                      fetch_redirect_response=False)
-                created = model.objects.get(key=key)
+                created = model.objects.get(label=label)
                 self.assertEqual(created.history.get().history_type, "+")
                 self.assertEqual(created.history.get().history_user, self.kl)
 
-                edit_url = term_url(vocab, key, "edit")
+                self.refused(self.client.post(new_url, {
+                    "label": f" {label.upper()} ", "label_de": ""}), "label")
+
+                self.assertEqual(
+                    self.client.get(
+                        term_url(vocab, "by-key", "edit")).status_code,
+                    404)
+                self.assertEqual(
+                    self.client.get(
+                        term_url(vocab, 999999, "edit")).status_code,
+                    404)
+
+                edit_url = term_url(vocab, created, "edit")
                 edit_root = page(self.client.get(edit_url))
                 self.assertIsNone(edit_root.find("input", name="key"))
                 self.assertIsNone(edit_root.find("select", name="parent"))
                 done = self.client.post(edit_url, {
-                    "key": "other", "label": label, "label_de": label_de})
+                    "label": label, "label_de": label_de})
                 self.assertRedirects(done, term_url(vocab),
                                      fetch_redirect_response=False)
                 created.refresh_from_db()
-                self.assertEqual((created.key, created.label_de),
-                                 (key, label_de))
+                self.assertEqual((created.label, created.label_de),
+                                 (label, label_de))
                 self.assertEqual(
                     created.history.order_by("-history_id").first()
                     .history_type, "~")
+
+                other = model.objects.create(
+                    label="Other", label_de="Andere")
+                self.refused(self.client.post(
+                    term_url(vocab, other, "edit"),
+                    {"label": "Other", "label_de": label_de.lower()}),
+                    "label_de")
 
     def test_term_dialog_save(self) -> None:
         for vocab, model, saved_key in (
@@ -395,16 +443,18 @@ class RegistryPageAndFormTests(FormCase):
             with self.subTest(vocab=vocab):
                 done = self.client.post(
                     term_url(vocab, "new"),
-                    {"key": "t1", "label": "T1", "label_de": "T1 DE"},
+                    {"label": "T1", "label_de": "T1 DE"},
                     **HTMX)
                 self.assertEqual(done.status_code, 204)
                 saved = json.loads(done["HX-Trigger"])["lab-saved"]
-                self.assertEqual(saved[saved_key],
-                                 model.objects.get(key="t1").pk)
+                created = model.objects.get(label="T1")
+                self.assertEqual(saved["key"], str(created.pk))
+                self.assertEqual(saved["label"], "T1 DE")
+                self.assertEqual(saved[saved_key], created.pk)
 
     def test_stammdaten_menu_entries(self) -> None:
-        make_recipient("weber", "AK Weber")
-        make_supplier("tci", "TCI")
+        weber = make_recipient("AK Weber")
+        tci = make_supplier("TCI")
         for vocab in (RECIPIENTS, SUPPLIERS):
             for language, group_name in (("de", "Stammdaten"),
                                          ("en", "Master data")):
@@ -419,12 +469,12 @@ class RegistryPageAndFormTests(FormCase):
                     entries.index("/registry/reaction-types/"))
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
-        for vocab, key in ((RECIPIENTS, "weber"), (SUPPLIERS, "tci")):
+        for vocab, term in ((RECIPIENTS, weber), (SUPPLIERS, tci)):
             self.assertEqual(
                 ns.marks(self.client.get(term_url(vocab))),
                 {term_url(vocab): "page"})
             for sub in (term_url(vocab, "new"),
-                        term_url(vocab, key, "edit")):
+                        term_url(vocab, term, "edit")):
                 with self.subTest(path=sub):
                     self.assertEqual(
                         ns.marks(self.client.get(sub)),
@@ -443,8 +493,8 @@ class AdminTests(InventoryCase):
     def test_recipient_named_by_note(self) -> None:
         """Scenario: A recipient named by a note."""
         Recipient = _recipient_model()
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
-        unused = make_recipient("unused", "Unused")
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        unused = make_recipient("Unused")
         item = self.item("CH-0012", quantity=5)
         note = self.deliver(item, 1, number="LS-2026-117", recipient=weber)
         self.assertIn(
@@ -455,57 +505,71 @@ class AdminTests(InventoryCase):
         self.assertEqual(done.status_code, 200)
         text = done.content.decode("utf-8")
         self.assertIn("LS-2026-117", text)
-        self.assertTrue(Recipient.objects.filter(key="weber").exists())
+        self.assertTrue(Recipient.objects.filter(pk=weber.pk).exists())
         deleted = self.client.post(f"{ADMIN_RECIPIENTS}{unused.pk}/delete/",
                                    {"post": "yes"})
         self.assertEqual(deleted.status_code, 302)
-        self.assertFalse(Recipient.objects.filter(key="unused").exists())
+        self.assertFalse(Recipient.objects.filter(pk=unused.pk).exists())
 
     def test_term_admins_list_search_edit_history_add_and_protect(
             self) -> None:
         Supplier = _supplier_model()
-        tci = make_supplier("tci", "TCI Europe", label_de="TCI Deutschland")
-        make_supplier("abcr", "abcr", label_de="abcr GmbH")
+        tci = make_supplier("TCI Europe", label_de="TCI Deutschland")
+        make_supplier("abcr", label_de="abcr GmbH")
         make_batch(self.kl, "CH-0012", source="bought", supplier=tci,
                    supplier_batch="T-1")
         refused = self.client.post(f"{ADMIN_SUPPLIERS}{tci.pk}/delete/",
                                    {"post": "yes"})
         self.assertEqual(refused.status_code, 200)
-        self.assertTrue(Supplier.objects.filter(key="tci").exists())
+        self.assertTrue(Supplier.objects.filter(pk=tci.pk).exists())
 
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
-        make_recipient("alpha", "Alpha", label_de="Alpha DE")
-        for base, record, queries, other_key in (
-                (ADMIN_RECIPIENTS, weber, ("weber", "Weber group", "AK Weber"),
-                 "alpha"),
-                (ADMIN_SUPPLIERS, tci, ("tci", "TCI Europe",
-                                        "TCI Deutschland"), "abcr")):
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        make_recipient("Alpha", label_de="Alpha DE")
+        for base, record, queries, other_label in (
+                (ADMIN_RECIPIENTS, weber, ("Weber group", "AK Weber"),
+                 "Alpha"),
+                (ADMIN_SUPPLIERS, tci, ("TCI Europe", "TCI Deutschland"),
+                 "abcr")):
             for query in queries:
                 with self.subTest(base=base, query=query):
                     text = self.client.get(
                         f"{base}?q={query}").content.decode("utf-8")
-                    self.assertIn(record.key, text)
-                    self.assertNotIn(other_key, text)
-            change = page(self.client.get(f"{base}{record.pk}/change/"))
+                    self.assertIn(record.label, text)
+                    self.assertNotIn(other_label, text)
+            change_resp = self.client.get(f"{base}{record.pk}/change/")
+            change = page(change_resp)
             editable = {e.get("name") for e in change.find_all(
                 ("input", "select", "textarea"))
                 if e.get("name") and e.get("type") not in (
                     "submit", "hidden", "button")}
             self.assertIn("label", editable)
             self.assertNotIn("key", editable)
+            self.assertNotIn("Key:", change_resp.content.decode("utf-8"))
             self.assertEqual(
                 self.client.get(f"{base}{record.pk}/history/").status_code,
                 200)
             self.assertEqual(
                 self.client.post(f"{base}add/", {
-                    "key": "added", "label": "Added",
-                    "label_de": "Hinzugefügt",
+                    "label": "Added", "label_de": "Hinzugefügt",
                 }).status_code, 302)
-            self.assertTrue(type(record).objects.filter(key="added").exists())
+            self.assertTrue(
+                type(record).objects.filter(label="Added").exists())
+            dup = self.client.post(f"{base}add/", {
+                "label": "ADDED", "label_de": "Andere",
+            })
+            self.assertEqual(dup.status_code, 200)
+            self.assertIn(
+                "errors", page(dup).find(cls="field-label").classes)
+            dup_de = self.client.post(f"{base}add/", {
+                "label": "Andere", "label_de": "hinzugefügt",
+            })
+            self.assertEqual(dup_de.status_code, 200)
+            self.assertIn(
+                "errors", page(dup_de).find(cls="field-label_de").classes)
 
     def test_batch_vessel_and_note_admins_search_by_labels(self) -> None:
-        tci = make_supplier("tci", "TCI Europe", label_de="TCI Deutschland")
-        abcr = make_supplier("abcr", "abcr", label_de="abcr GmbH")
+        tci = make_supplier("TCI Europe", label_de="TCI Deutschland")
+        abcr = make_supplier("abcr", label_de="abcr GmbH")
         b1 = make_batch(self.kl, "CH-0012", source="bought", supplier=tci,
                         supplier_batch="B-1")
         b2 = make_batch(self.kl, "CH-0012", source="bought", supplier=abcr,
@@ -522,9 +586,8 @@ class AdminTests(InventoryCase):
                     self.assertIn(f"{admin_url}{want.pk}/change/", text)
                     self.assertNotIn(f"{admin_url}{other.pk}/change/", text)
 
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
-        prod = make_recipient("production", "Production",
-                              label_de="Produktion")
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        prod = make_recipient("Production", label_de="Produktion")
         item = self.item("CH-0012", quantity=10)
         n1 = self.deliver(item, 1, number="LS-1", recipient=weber)
         n2 = self.deliver(item, 1, number="LS-2", recipient=prod)
@@ -541,14 +604,13 @@ class FormChoiceTests(FormCase):
     forms (task 2.1)."""
 
     def test_recipient_choice_on_new_note_and_note_edit(self) -> None:
-        prod = make_recipient("production", "Production",
-                              label_de="Produktion")
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
+        prod = make_recipient("Production", label_de="Produktion")
+        weber = make_recipient("Weber group", label_de="AK Weber")
         item = self.item("CH-0012", quantity=5)
         note = self.deliver(item, 1, number="LS-1", recipient=weber)
 
         for url, chosen in ((HISTORICAL_NOTE, ""),
-                            (note_url(note, "edit"), "weber")):
+                            (note_url(note, "edit"), str(weber.pk))):
             with self.subTest(url=url):
                 self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
                 response = self.client.get(url)
@@ -560,33 +622,33 @@ class FormChoiceTests(FormCase):
                               (select.get("data-controller") or "").split())
                 self.assertEqual(
                     _select_options(root, "recipient"),
-                    [("", "–"), ("weber", "AK Weber"),
-                     ("production", "Produktion")])
+                    [("", "–"), (str(weber.pk), "AK Weber"),
+                     (str(prod.pk), "Produktion")])
                 self.assertEqual(field_value(root, "recipient"), chosen)
 
                 self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
                 en_root = page(self.client.get(url))
                 self.assertEqual(
                     _select_options(en_root, "recipient"),
-                    [("", "–"), ("production", "Production"),
-                     ("weber", "Weber group")])
+                    [("", "–"), (str(prod.pk), "Production"),
+                     (str(weber.pk), "Weber group")])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
-        self.refused(self.client.post(
-            HISTORICAL_NOTE,
-            note_data((item, 1), recipient="no-such-recipient")),
-            "recipient")
+        for bad_val in ("no-such-recipient", "999999"):
+            self.refused(self.client.post(
+                HISTORICAL_NOTE,
+                note_data((item, 1), recipient=bad_val)),
+                "recipient")
+            self.refused(self.client.post(note_url(note, "edit"), {
+                "number": "LS-1", "recipient": bad_val,
+                "note": ""}), "recipient")
         self.assertEqual(DeliveryNote.objects.count(), 1)
-        self.refused(self.client.post(note_url(note, "edit"), {
-            "number": "LS-1", "recipient": "no-such-recipient",
-            "note": ""}), "recipient")
         self.assertEqual(fresh(note).recipient, weber)
-        self.assertEqual(prod.key, "production")
 
     def test_recipients_offered_on_open_delivery_form(self) -> None:
         """Scenario: Recipients offered."""
-        make_recipient("production", "Produktion")
-        make_recipient("weber", "AK Weber")
+        prod = make_recipient("Production", label_de="Produktion")
+        weber = make_recipient("Weber group", label_de="AK Weber")
         item = self.item("CH-0012", quantity=5)
 
         root = page(self.client.get(NEW_OPEN))
@@ -596,21 +658,23 @@ class FormChoiceTests(FormCase):
                       (select.get("data-controller") or "").split())
         self.assertEqual(
             _select_options(root, "recipient"),
-            [("", "–"), ("weber", "AK Weber"), ("production", "Produktion")])
+            [("", "–"), (str(weber.pk), "AK Weber"),
+             (str(prod.pk), "Produktion")])
 
-        done = self.client.post(
-            NEW_OPEN, open_data((item, 1), recipient="no-such-recipient"))
-        self.refused(done, "recipient")
+        for bad_val in ("no-such-recipient", "999999"):
+            done = self.client.post(
+                NEW_OPEN, open_data((item, 1), recipient=bad_val))
+            self.refused(done, "recipient")
         self.assertEqual(fresh(item).quantity, 5)
         self.assertFalse(Movement.objects.filter(kind="delivery").exists())
 
     def test_supplier_choice_on_new_and_edit_batch_forms(self) -> None:
-        tci = make_supplier("tci", "TCI", label_de="TCI DE")
-        sigma = make_supplier("sigma", "Sigma-Aldrich", label_de="Aldrich")
+        tci = make_supplier("TCI", label_de="TCI DE")
+        sigma = make_supplier("Sigma-Aldrich", label_de="Aldrich")
         bought = make_batch(self.kl, "CH-0012", source="bought", supplier=tci)
 
         for url, chosen in ((f"{NEW_BATCH}?source=bought", ""),
-                            (batch_url(bought, "edit"), "tci")):
+                            (batch_url(bought, "edit"), str(tci.pk))):
             with self.subTest(url=url):
                 self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
                 root = page(self.client.get(url))
@@ -620,39 +684,40 @@ class FormChoiceTests(FormCase):
                               (select.get("data-controller") or "").split())
                 self.assertEqual(
                     _select_options(root, "supplier"),
-                    [("", "–"), ("sigma", "Aldrich"), ("tci", "TCI DE")])
+                    [("", "–"), (str(sigma.pk), "Aldrich"),
+                     (str(tci.pk), "TCI DE")])
                 self.assertEqual(field_value(root, "supplier"), chosen)
 
                 self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
                 en_root = page(self.client.get(url))
                 self.assertEqual(
                     _select_options(en_root, "supplier"),
-                    [("", "–"), ("sigma", "Sigma-Aldrich"), ("tci", "TCI")])
+                    [("", "–"), (str(sigma.pk), "Sigma-Aldrich"),
+                     (str(tci.pk), "TCI")])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
-        self.refused(self.client.post(
-            NEW_BATCH, batch_data(source="bought", number="",
-                                  supplier="no-such-supplier")), "supplier")
+        for bad_val in ("no-such-supplier", "999999"):
+            self.refused(self.client.post(
+                NEW_BATCH, batch_data(source="bought", number="",
+                                      supplier=bad_val)), "supplier")
+            self.refused(self.client.post(batch_url(bought, "edit"), {
+                "supplier": bad_val, "supplier_article_number": "",
+                "supplier_batch": "", "date": "", "note": ""}), "supplier")
         self.assertEqual(Batch.objects.count(), 1)
-        self.refused(self.client.post(batch_url(bought, "edit"), {
-            "supplier": "no-such-supplier", "supplier_article_number": "",
-            "supplier_batch": "", "date": "", "note": ""}), "supplier")
         self.assertEqual(fresh(bought).supplier, tci)
         self.client.post(batch_url(bought, "edit"), {
             "supplier": "", "supplier_article_number": "",
             "supplier_batch": "", "date": "", "note": ""})
         self.assertIsNone(fresh(bought).supplier)
-        self.assertEqual(sigma.key, "sigma")
 
 
 class OpenDeliveryAndCollectionTests(FormCase):
     """Tests of open deliveries grouped by recipient record and collected
-    by key (task 2.2)."""
+    by ID (task 2.2)."""
 
-    def test_two_recipients_of_one_label(self) -> None:
-        """Scenario: Two recipients of one label."""
-        weber_1 = make_recipient("weber-1", "AK Weber")
-        weber_2 = make_recipient("weber-2", "AK Weber")
+    def test_two_recipients_collected_by_id(self) -> None:
+        weber_1 = make_recipient("AK Weber 1")
+        weber_2 = make_recipient("AK Weber 2")
         item = self.item("CH-0012", quantity=10)
         d1 = self.open_delivery(item, 1, TODAY, recipient=weber_1)
         d2 = self.open_delivery(item, 2, TODAY, recipient=weber_2)
@@ -662,8 +727,7 @@ class OpenDeliveryAndCollectionTests(FormCase):
         self.assertEqual([a.text() for a in links],
                          ["Lieferschein erstellen", "Lieferschein erstellen"])
         self.assertEqual([recipient_of(a) for a in links],
-                         ["weber-1", "weber-2"])
-        self.assertEqual(listed.find("main").text().count("AK Weber"), 2)
+                         [str(weber_1.pk), str(weber_2.pk)])
 
         href = links[0].get("href")
         form_root = page(self.client.get(href))
@@ -682,18 +746,18 @@ class OpenDeliveryAndCollectionTests(FormCase):
         self.assertEqual(
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
-            ["weber-2"])
+            [str(weber_2.pk)])
 
-    def test_collected_by_key(self) -> None:
-        """Scenario: Collected by key."""
-        weber = make_recipient("weber", "AK Weber & Co + #2")
+    def test_collected_by_id(self) -> None:
+        """Scenario: Collected by ID."""
+        weber = make_recipient("AK Weber & Co + #2")
         item = self.item("CH-0012", quantity=5)
         d1 = self.open_delivery(item, 1, TODAY, recipient=weber)
         listed = page(self.client.get(OPEN_DELIVERIES))
         (link,) = collect_links(listed)
-        self.assertEqual(recipient_of(link), "weber")
+        self.assertEqual(recipient_of(link), str(weber.pk))
         href = link.get("href")
-        self.assertIn("?recipient=weber", href)
+        self.assertIn(f"?recipient={weber.pk}", href)
         form_root = page(self.client.get(href))
         self.assertIn("AK Weber & Co + #2", form_root.find("main").text())
         checked = [box.get("value") for box in
@@ -710,8 +774,8 @@ class OpenDeliveryAndCollectionTests(FormCase):
             collect_links(page(self.client.get(OPEN_DELIVERIES))), [])
 
     def test_open_delivery_groups_ordered_by_shown_label(self) -> None:
-        first = make_recipient("r1", "Zeta", label_de="Alpha")
-        second = make_recipient("r2", "Alpha", label_de="Zeta")
+        first = make_recipient("Zeta", label_de="Alpha")
+        second = make_recipient("Alpha", label_de="Zeta")
         item = self.item("CH-0012", quantity=5)
         self.open_delivery(item, 1, TODAY, recipient=first)
         self.open_delivery(item, 1, TODAY, recipient=second)
@@ -719,30 +783,30 @@ class OpenDeliveryAndCollectionTests(FormCase):
         self.assertEqual(
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
-            ["r1", "r2"])
+            [str(first.pk), str(second.pk)])
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
-            ["r2", "r1"])
+            [str(second.pk), str(first.pk)])
 
     def test_a_dash_label_and_digits_order_recipients(self) -> None:
-        dash = make_recipient("dash", "\u2013")
-        ten = make_recipient("lab-10", "Labor 10")
-        two = make_recipient("lab-2", "Labor 2")
+        dash = make_recipient("\u2013")
+        ten = make_recipient("Labor 10")
+        two = make_recipient("Labor 2")
         item = self.item("CH-0012", quantity=5)
         for recipient in (ten, dash, two):
             self.open_delivery(item, 1, TODAY, recipient=recipient)
         self.assertEqual(
             [recipient_of(a) for a in
              collect_links(page(self.client.get(OPEN_DELIVERIES)))],
-            ["dash", "lab-2", "lab-10"])
+            [str(dash.pk), str(two.pk), str(ten.pk)])
         historical = self.client.get(HISTORICAL_NOTE)
         self.assertEqual(historical.status_code, 200)
         self.assertEqual(
             [value for value, _ in
              _select_options(page(historical), "recipient")],
-            ["", "dash", "lab-2", "lab-10"])
+            ["", str(dash.pk), str(two.pk), str(ten.pk)])
 
 
 class ListAndHistoryDisplayTests(FormCase):
@@ -750,11 +814,11 @@ class ListAndHistoryDisplayTests(FormCase):
     supplier filter and summary by record, and change history (task 2.3)."""
 
     def test_supplier_named_by_batch(self) -> None:
+        """Scenario: A supplier named by a batch."""
         unreadable = self.client.get(f"{CHEMICALS}?supplier=a%00b")
         self.assertEqual(unreadable.status_code, 200)
-        """Scenario: A supplier named by a batch."""
-        tci = make_supplier("tci", "TCI")
-        abcr = make_supplier("abcr", "abcr")
+        tci = make_supplier("TCI")
+        abcr = make_supplier("abcr")
         sub_a = make_substance("Alpha")
         sub_b = make_substance("Beta")
         batch_a = make_batch(self.kl, substance=sub_a, source="bought",
@@ -765,13 +829,18 @@ class ListAndHistoryDisplayTests(FormCase):
         make_vessel(self.kl, batch_b, unit="g", amount="10")
 
         self.assertIn("TCI", page(self.client.get(batch_url(batch_a))).text())
-        rows = row_map(page(self.client.get(f"{CHEMICALS}?supplier=tci")))
+        rows = row_map(page(self.client.get(f"{CHEMICALS}?supplier={tci.pk}")))
         self.assertEqual(list(rows), [str(sub_a.pk)])
+        for bad_val in ("tci", "999999"):
+            with self.subTest(supplier=bad_val):
+                self.assertEqual(
+                    row_map(page(self.client.get(
+                        f"{CHEMICALS}?supplier={bad_val}"))),
+                    {})
 
     def test_delivery_list_search_both_labels_and_shown_label(self) -> None:
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
-        prod = make_recipient("production", "Production",
-                              label_de="Produktion")
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        prod = make_recipient("Production", label_de="Produktion")
         item = self.item("CH-0012", quantity=10)
         n1 = self.deliver(item, 1, number="LS-1", recipient=weber)
         self.deliver(item, 1, number="LS-2", recipient=prod)
@@ -798,9 +867,9 @@ class ListAndHistoryDisplayTests(FormCase):
             "Weber group", page(self.client.get(note_url(n1))).text())
 
     def test_batch_list_search_both_labels_and_shown_label(self) -> None:
-        sup = make_supplier("sup", "English Supplier",
+        sup = make_supplier("English Supplier",
                             label_de="Deutscher Lieferant")
-        other = make_supplier("other", "Other", label_de="Andere")
+        other = make_supplier("Other", label_de="Andere")
         b1 = make_batch(self.kl, "CH-0012", source="bought", supplier=sup,
                         supplier_batch="B-1")
         make_batch(self.kl, "CH-0012", source="bought", supplier=other,
@@ -830,8 +899,8 @@ class ListAndHistoryDisplayTests(FormCase):
 
     def test_commercial_list_search_both_labels_and_summary_by_record(
             self) -> None:
-        sup1 = make_supplier("sup-1", "Same Lab", label_de="Gleiches Labor")
-        sup2 = make_supplier("sup-2", "Same Lab", label_de="Gleiches Labor")
+        sup1 = make_supplier("Lab A", label_de="Labor A")
+        sup2 = make_supplier("Lab B", label_de="Labor B")
         sub = make_substance("Benzaldehyde")
         sid = str(sub.pk)
         v1 = make_vessel(self.kl, substance=sub, source="bought",
@@ -839,28 +908,26 @@ class ListAndHistoryDisplayTests(FormCase):
         make_vessel(self.kl, substance=sub, source="bought",
                     supplier=sup2, amount="20")
 
-        for query in ("same lab", "gleiches labor"):
+        for query in ("lab a", "labor a"):
             with self.subTest(q=query):
                 rows = row_map(page(self.client.get(f"{CHEMICALS}?q={query}")))
                 self.assertEqual(list(rows), [sid])
 
         rows = row_map(page(self.client.get(CHEMICALS)))
-        self.assertEqual(rows[sid]["Lieferanten"].text(),
-                         "Gleiches Labor +1")
+        self.assertEqual(rows[sid]["Lieferanten"].text(), "Labor A +1")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(page(self.client.get(CHEMICALS)))
-        self.assertEqual(en_rows[sid]["Suppliers"].text(),
-                         "Same Lab +1")
+        self.assertEqual(en_rows[sid]["Suppliers"].text(), "Lab A +1")
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
-        filtered = row_map(page(self.client.get(f"{CHEMICALS}?supplier=sup-1")))
+        filtered = row_map(page(self.client.get(
+            f"{CHEMICALS}?supplier={sup1.pk}")))
         self.assertIn("10", filtered[sid]["Menge"].text())
-        self.assertEqual(filtered[sid]["Lieferanten"].text(),
-                         "Gleiches Labor")
+        self.assertEqual(filtered[sid]["Lieferanten"].text(), "Labor A")
         self.assertEqual(v1.batch.supplier, sup1)
 
     def test_vessel_list_shows_shown_label(self) -> None:
-        sup = make_supplier("sup", "English Sup", label_de="Deutscher Lief")
+        sup = make_supplier("English Sup", label_de="Deutscher Lief")
         b = make_batch(self.kl, "Acetophenone", source="bought", supplier=sup,
                        supplier_batch="V-1")
         make_vessel(self.kl, b)
@@ -873,16 +940,15 @@ class ListAndHistoryDisplayTests(FormCase):
 
     def test_change_histories_show_current_label_and_dash_when_deleted(
             self) -> None:
-        weber = make_recipient("weber", "Weber group", label_de="AK Weber")
-        prod = make_recipient("production", "Production",
-                              label_de="Produktion")
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        prod = make_recipient("Production", label_de="Produktion")
         item = self.item("CH-0012", quantity=5)
         note = self.deliver(item, 1, recipient=prod, number="LS-001")
         first_edit = self.client.post(note_url(note, "edit"), {
-            "number": "LS-001", "recipient": "weber", "note": ""})
+            "number": "LS-001", "recipient": str(weber.pk), "note": ""})
         self.assertEqual(first_edit.status_code, 302)
         self.client.post(note_url(note, "edit"), {
-            "number": "LS-001", "recipient": "production", "note": ""})
+            "number": "LS-001", "recipient": str(prod.pk), "note": ""})
         weber.label_de = "AK Weber (alt)"
         weber.save()
 
@@ -905,11 +971,11 @@ class ListAndHistoryDisplayTests(FormCase):
         self.assertLess(second[0].changes[0].index("–"),
                         second[0].changes[0].index("Produktion"))
 
-        tci = make_supplier("tci", "TCI", label_de="TCI DE")
-        sigma = make_supplier("sigma", "Sigma", label_de="Sigma DE")
+        tci = make_supplier("TCI", label_de="TCI DE")
+        sigma = make_supplier("Sigma", label_de="Sigma DE")
         batch = make_batch(self.kl, "CH-0012", source="bought", supplier=tci)
         self.client.post(batch_url(batch, "edit"), {
-            "supplier": "sigma", "supplier_article_number": "",
+            "supplier": str(sigma.pk), "supplier_article_number": "",
             "supplier_batch": "", "date": "", "note": ""})
         tci.label_de = "TCI (alt)"
         tci.save()
@@ -928,8 +994,8 @@ class OverviewAndPlanningTests(OverviewCase):
 
     def test_overview_recipients_by_record_and_shown_label(self) -> None:
         item = self.item("CH-0012", quantity=20)
-        w1 = make_recipient("weber-1", "Weber", label_de="AK Weber")
-        w2 = make_recipient("weber-2", "Weber", label_de="AK Weber")
+        w1 = make_recipient("Weber 1", label_de="AK Weber 1")
+        w2 = make_recipient("Weber 2", label_de="AK Weber 2")
         self.deliver(item, 3, date(2026, 5, 1), recipient=w1)
         self.deliver(item, 2, date(2026, 5, 2), recipient=w2)
 
@@ -937,20 +1003,20 @@ class OverviewAndPlanningTests(OverviewCase):
         _, de_rows = widget_grid(widget(self.get(), "Empfänger 2026"))
         self.assertEqual(
             [(r["Empfänger"].text(), r["Gebinde"].text()) for r in de_rows],
-            [("AK Weber", "3"), ("AK Weber", "2")])
+            [("AK Weber 1", "3"), ("AK Weber 2", "2")])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         _, en_rows = widget_grid(widget(self.get(), "Recipients in 2026"))
         self.assertEqual(
             [(r["Recipient"].text(), r["Containers"].text()) for r in en_rows],
-            [("Weber", "3"), ("Weber", "2")])
+            [("Weber 1", "3"), ("Weber 2", "2")])
 
-    def test_two_recipient_records_with_one_label_are_two_orders(
+    def test_two_recipient_records_with_distinct_labels_are_two_orders(
             self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 50)
         batch = self.batch("NV-1", number="B1")
-        w1 = make_recipient("weber-1", "AK Weber")
-        w2 = make_recipient("weber-2", "AK Weber")
+        w1 = make_recipient("AK Weber 1")
+        w2 = make_recipient("AK Weber 2")
         self.open_delivery(item, 1, date(2026, 8, 1), batch=batch,
                            recipient=w1)
         self.open_delivery(item, 1, date(2026, 8, 1), batch=batch,
@@ -966,7 +1032,7 @@ class OverviewAndPlanningTests(OverviewCase):
         note = historical_note(
             self.kl, date=date(2026, 8, 2), lines=[(item, batch, 1)])
         twin_recipient = Recipient.objects.create(
-            pk=note.pk, key="same-id", label="Same ID")
+            pk=note.pk, label="Same ID")
         self.open_delivery(item, 1, date(2026, 8, 2), batch=batch,
                            recipient=twin_recipient)
         self.assertEqual(self.forecast("NV-1").entry(item).rhythm.past_year,
@@ -981,14 +1047,14 @@ class DemoDataTests(TestCase):
         Recipient = _recipient_model()
         Supplier = _supplier_model()
         seed_once(DAY)
-        de_recipients = list(Recipient.objects.order_by("key").values_list(
-            "key", "label", "label_de"))
-        de_suppliers = list(Supplier.objects.order_by("key").values_list(
-            "key", "label", "label_de"))
+        de_recipients = list(Recipient.objects.order_by("label", "id")
+                             .values_list("label", "label_de"))
+        de_suppliers = list(Supplier.objects.order_by("label", "id")
+                            .values_list("label", "label_de"))
         self.assertTrue(de_recipients)
         self.assertTrue(de_suppliers)
-        for key, label, label_de in de_recipients:
-            with self.subTest(recipient=key):
+        for label, label_de in de_recipients:
+            with self.subTest(recipient=label):
                 self.assertTrue(label)
                 self.assertTrue(label_de)
         for term in (*Recipient.objects.all(), *Supplier.objects.all()):
@@ -998,26 +1064,26 @@ class DemoDataTests(TestCase):
             self.assertLessEqual(history.history_date.date(), DAY)
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        make_recipient("obsolete", "Obsolete", label_de="Veraltet")
-        make_supplier("obsolete", "Obsolete")
+        make_recipient("Obsolete", label_de="Veraltet")
+        make_supplier("Obsolete")
         with frozen(noon(DAY)):
             run("--replace")
-        self.assertFalse(Recipient.objects.filter(key="obsolete").exists())
-        self.assertFalse(Supplier.objects.filter(key="obsolete").exists())
+        self.assertFalse(Recipient.objects.filter(label="Obsolete").exists())
+        self.assertFalse(Supplier.objects.filter(label="Obsolete").exists())
         self.assertEqual(
-            list(Recipient.objects.order_by("key").values_list(
-                "key", "label", "label_de")),
+            list(Recipient.objects.order_by("label", "id").values_list(
+                "label", "label_de")),
             de_recipients)
         self.assertEqual(
-            list(Supplier.objects.order_by("key").values_list(
-                "key", "label", "label_de")),
+            list(Supplier.objects.order_by("label", "id").values_list(
+                "label", "label_de")),
             de_suppliers)
 
     def test_recipient_or_supplier_alone_counts_as_lab_data(self) -> None:
         for maker, model in ((make_recipient, _recipient_model()),
                              (make_supplier, _supplier_model())):
             with self.subTest(model=model.__name__):
-                term = maker("existing", "Existing")
+                term = maker("Existing")
                 before = lab_records()
                 self.assertEqual(before["terms"], 1)
                 for args in ((), ("--replace",)):
@@ -1047,7 +1113,7 @@ class DiagramTests(unittest.TestCase):
             with self.subTest(table=name):
                 self.assertIn(name, tables)
                 self.assertEqual([c.name for c in tables[name].columns],
-                                 ["id", "key", "label", "label_de"])
+                                 ["id", "label", "label_de"])
                 self.assertEqual(tables[name].history, hist)
 
         for tbl_name, col_name, target in (

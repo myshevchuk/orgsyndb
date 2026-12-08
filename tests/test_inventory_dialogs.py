@@ -746,7 +746,7 @@ class MarkupTests(DialogCase):
     def setUp(self) -> None:
         super().setUp()
         self.other = self.item("CH-0011", size="10", unit="umol",
-                               quantity=9, place="shelf-2")
+                               quantity=9, place="Shelf 2")
 
     def listing(self) -> Element:
         return page(self.client.get(f"{LIST}?selected={self.target.pk}"))

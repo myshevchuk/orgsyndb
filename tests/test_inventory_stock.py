@@ -32,7 +32,7 @@ class StockCase(InventoryCase):
         super().setUp()
         self.a = self.batch("CH-0012", number="KL0412")
         self.b = self.batch("CH-0012", number="KL0413")
-        self.recipient = make_recipient("production", "Produktion")
+        self.recipient = make_recipient("Production", label_de="Produktion")
 
     def holding(self, *pairs: tuple[Batch | None, int], size: str = "10",
                 unit: str = "umol") -> Item:

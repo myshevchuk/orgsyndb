@@ -116,7 +116,7 @@ class PreparedWhileOpenTests(InventoryCase):
                     amount=Decimal("0.5")),
                 "transfer": lambda: transfer(
                     self.kl, flask, amount=Decimal("1"),
-                    location=make_place("shelf")),
+                    location=make_place("Shelf")),
                 "correct": lambda: correct_vessel(
                     self.kl, flask, amount=Decimal("1"), note="x"),
             }
@@ -142,7 +142,7 @@ class PreparedWhileOpenTests(InventoryCase):
         batch = self.flask.batch
         from . import make_vessel
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
-                             location="shelf")
+                             location="Shelf")
         close(self.task, "ended")
         fill(self.kl, self.stocked, count=1, vessel=stored)
         correct_vessel(self.kl, stored, amount=Decimal("0.5"), note="x")
@@ -298,7 +298,7 @@ class OverlapTests(TransactionTestCase):
         flask = make_product_batch(self.task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         held, release, closer, closed = self.hold_closure(self.task)
         self.assertTrue(held.wait(self.TIMEOUT))
         before = Batch.objects.count()
@@ -320,7 +320,7 @@ class OverlapTests(TransactionTestCase):
         flask = make_product_batch(self.task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         item = make_item(self.kl, "CH-0012", size="10", unit="umol",
                          quantity=0)
         held, release, closer, closed = self.hold_closure(self.task)
@@ -340,7 +340,7 @@ class OverlapTests(TransactionTestCase):
         flask = make_product_batch(self.task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         held, release, closer, closed = self.hold_closure(self.task)
         self.assertTrue(held.wait(self.TIMEOUT))
         booker, booked = self.run_in_thread(lambda: correct_vessel(
