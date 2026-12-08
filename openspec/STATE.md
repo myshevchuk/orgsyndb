@@ -47,9 +47,8 @@ leaves this file then.
     `/lab/` addresses answering 404 (`app-at-root`); the application
     lives at the repository root (`app-at-repo-root`); substances are
     addressed by ID, duplicates warned of, and the demo data is
-    Python (`substance-ids`).
-  - Still to come: vocabulary terms by plain id, duplicate terms
-    refused.
+    Python (`substance-ids`); vocabulary terms are addressed by ID and
+    duplicate sibling labels refused (`term-ids`).
 - **Git export of procedures, maybe after 1.0.** Every save writes
   the procedure as Markdown with front matter into a Git repository
   and commits it. The file format is laid out for a later import

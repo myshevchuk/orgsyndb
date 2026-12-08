@@ -25,7 +25,7 @@ A database SHALL be a demo database when it holds the demo mark, which the demo 
 - `--replace` deletes every lab record, with the movements, lines and change histories that belong to them, sets the task counter to zero and writes the data set, when the database is a demo database or holds no lab records. On any other database it exits 1 with a message saying it replaces only a demo database, and changes nothing; when `ORGSYNDB_DEMO` is not true, it exits 1 as above;
 - `--if-empty` writes the data set when `ORGSYNDB_DEMO` is true and the database holds no lab records, and otherwise exits 0, saying why, without changing anything.
 
-`--replace` and `--if-empty` together are refused as a usage error, changing nothing. After the accounts, as the data set's first changes, on `O` and made by `klehmann` (Recorded past), the command writes the demo registry, the substances and vocabulary terms the module `demo/registry.py` lists, each term with its key and labels and each substance with its fields and structure, and registers the demo notebooks (Demo notebooks). Then, on `O`, it writes the procedures the module `demo/procedures.py` lists, each with its scope entries and its revision 1, a draft, holding its title, scale, working time, inert atmosphere, authors, German sections and reagents, and the sequences with their steps, none withdrawn, each through the model's own validation. On success it prints how many accounts, substances, items, delivery notes and tasks it wrote.
+`--replace` and `--if-empty` together are refused as a usage error, changing nothing. After the accounts, as the data set's first changes, on `O` and made by `klehmann` (Recorded past), the command writes the demo registry, the substances and vocabulary terms the module `demo/registry.py` lists, each term with its labels and parent and each substance with its fields, terms and structure, and registers the demo notebooks (Demo notebooks). Then, on `O`, it writes the procedures the module `demo/procedures.py` lists, each with its scope entries and its revision 1, a draft, holding its title, scale, working time, inert atmosphere, authors, German sections and reagents, and the sequences with their steps, none withdrawn, each through the model's own validation. On success it prints how many accounts, substances, items, delivery notes and tasks it wrote.
 
 #### Scenario: Flag off
 - **WHEN** `ORGSYNDB_DEMO` is unset and `demo_data` runs once without options and once with `--replace` on an empty database
@@ -201,7 +201,7 @@ The data set SHALL be written as a sequence of changes, each made at its own mom
 - **THEN** every `booked_at`, `created_at`, `entered_at` and change-history time lies from `O` to `D`, and every movement's date and task's start and end lies on or before `D`
 
 ### Requirement: Language of the demo texts
-The data set's free texts and notes SHALL be written in the interface language, `ORGSYNDB_LANGUAGE` (web-app "Interface language"). Its article categories, recipients, suppliers and storage places (end-product-inventory "Article categories", "Recipients and suppliers", "Storage places") are records with the same keys whatever the language, the categories, recipients and storage places with both labels, and `--replace` removes every one of them before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
+The data set's free texts and notes SHALL be written in the interface language, `ORGSYNDB_LANGUAGE` (web-app "Interface language"). Its article categories, recipients, suppliers and storage places (end-product-inventory "Article categories", "Recipients and suppliers", "Storage places") are records with the same labels whatever the language, the categories, recipients and storage places with both labels, and `--replace` removes every one of them before writing them. Its substances have names in both languages, shown as the language chooses (lab-registry "Substances").
 
 #### Scenario: English texts
 - **WHEN** `ORGSYNDB_LANGUAGE` is `en` and the data set is written
@@ -212,7 +212,7 @@ The data set's free texts and notes SHALL be written in the interface language, 
 - **THEN** both databases hold the same items by article number, size, unit and quantity, the same movements by kind, count and date, the same batches by number, the same vessels by batch and amount, and the same tasks by number, substance and dates
 
 #### Scenario: Categories in both languages
-- **WHEN** the data set is written as of one day, once with `--replace` and `ORGSYNDB_LANGUAGE` `en` over a demo database which holds an extra unused category, recipient, supplier and storage place, each keyed `obsolete`, and once on an empty database
+- **WHEN** the data set is written as of one day, once with `--replace` and `ORGSYNDB_LANGUAGE` `en` over a demo database which holds an extra unused category, recipient, supplier and storage place, each labelled `obsolete`, and once on an empty database
 - **THEN** both databases hold the same categories, recipients, suppliers and storage places, the places with the same parents, each category, recipient and place with an English and a German label, and neither holds `obsolete`
 
 ### Requirement: Demo notebooks
