@@ -78,15 +78,16 @@ class NewBatchFormTests(BatchFormCase):
         self.assertNotIn("step", names)
 
     def test_the_substance_comes_from_the_url(self) -> None:
-        root = page(self.client.get(f"{NEW_BATCH}?substance=cinnamic-acid"))
-        self.assertEqual(field_value(root, "substance"), "cinnamic-acid")
+        root = page(self.client.get(
+            f"{NEW_BATCH}?substance={self.cinnamic.pk}"))
+        self.assertEqual(field_value(root, "substance"), str(self.cinnamic.pk))
 
     def test_goods_receipt(self) -> None:
         """Scenario: Goods receipt."""
-        make_substance("benzaldehyde", "Benzaldehyde")
+        benz = make_substance("Benzaldehyde")
         root = page(self.client.get(
-            f"{NEW_BATCH}?substance=benzaldehyde&source=bought"))
-        self.assertEqual(field_value(root, "substance"), "benzaldehyde")
+            f"{NEW_BATCH}?substance={benz.pk}&source=bought"))
+        self.assertEqual(field_value(root, "substance"), str(benz.pk))
         self.assertNotIn("source", names_of(root, "substance"))
 
     def test_the_source_is_made_by_default(self) -> None:
@@ -107,16 +108,18 @@ class NewBatchFormTests(BatchFormCase):
         self.assertEqual(field_value(root, "date"), TODAY_ISO)
 
     def test_the_substance_offers_every_substance(self) -> None:
-        make_substance("no-article", "No article")
+        no_art = make_substance("No article")
         root = page(self.client.get(NEW_BATCH))
         self.assertIsNone(root.find("datalist", id="substances"))
         select = root.find("select", name="substance")
         self.assertIsNotNone(select)
         options = {o.get("value"): o.text() for o in select.find_all("option")
                    if o.get("value")}
-        self.assertEqual(options["cinnamic-acid"],
-                         "(E)-Zimtsäure · CH-0012 · cinnamic-acid")
-        self.assertEqual(options["no-article"], "No article · no-article")
+        self.assertEqual(
+            options[str(self.cinnamic.pk)],
+            f"(E)-Zimtsäure · CH-0012 · ID {self.cinnamic.pk}")
+        self.assertEqual(options[str(no_art.pk)],
+                         f"No article · ID {no_art.pk}")
 
     def test_the_location_offers_the_storage_places(self) -> None:
         make_place("cold-room", "Cold room", label_de="Kühlraum")
@@ -135,9 +138,9 @@ class NewBatchFormTests(BatchFormCase):
         self.assertRedirects(done, batch_url(batch),
                              fetch_redirect_response=False)
         self.assertEqual(
-            (batch.substance.key, batch.source, batch.number, batch.date,
+            (batch.substance_id, batch.source, batch.number, batch.date,
              batch.note, batch.task_step, batch.journal_entry),
-            ("cinnamic-acid", "made", "KL0412", date(2026, 10, 30),
+            (self.cinnamic.pk, "made", "KL0412", date(2026, 10, 30),
              "Rest", None, None))
         self.assertFalse(batch.vessels.exists())
         self.assertEqual(batch.history.get().history_user, self.kl)
@@ -282,17 +285,17 @@ class NewBatchFormTests(BatchFormCase):
 
     def test_the_other_sources_fields_are_ignored(self) -> None:
         """Scenario: The other source's fields are ignored."""
-        substance = make_substance("benzaldehyde")
+        substance = make_substance("Benzaldehyde")
         supplier = make_supplier("sigma", "Sigma-Aldrich")
         bought = self.client.post(NEW_BATCH, batch_data(
-            substance=substance.key, source="bought", number="KL0500",
+            substance=str(substance.pk), source="bought", number="KL0500",
             supplier=supplier.key, journal_entry="no-such-entry"))
         self.assertEqual(bought.status_code, 302)
         batch = Batch.objects.get(source="bought", substance=substance)
         self.assertEqual((batch.number, batch.supplier, batch.journal_entry),
                          ("", supplier, None))
         made = self.client.post(NEW_BATCH, batch_data(
-            substance=substance.key, source="made", number="KL0501",
+            substance=str(substance.pk), source="made", number="KL0501",
             supplier=supplier.key, supplier_article_number="x" * 51,
             supplier_batch="x" * 51))
         self.assertEqual(made.status_code, 302)
@@ -305,18 +308,18 @@ class NewBatchFormTests(BatchFormCase):
     def test_numbers_unique_regardless_of_case(self) -> None:
         """Scenario: Numbers unique regardless of case."""
         make_batch(self.kl, "CH-0012", number="KL0412FA")
-        make_substance("acetophenone")
+        aceto = make_substance("Acetophenone")
         before = snapshot()
         response = self.client.post(NEW_BATCH, batch_data(
-            substance="acetophenone", number="kl0412fa"))
+            substance=str(aceto.pk), number="kl0412fa"))
         self.refused(response, "number")
         self.assert_no_number_warning(response)
         self.assertEqual(snapshot(), before)
 
     def test_a_substance_without_an_article_takes_a_batch(self) -> None:
-        make_substance("acetophenone")
-        self.client.post(NEW_BATCH, batch_data(substance="acetophenone"))
-        self.assertEqual(Batch.objects.get().substance.key, "acetophenone")
+        aceto = make_substance("Acetophenone")
+        self.client.post(NEW_BATCH, batch_data(substance=str(aceto.pk)))
+        self.assertEqual(Batch.objects.get().substance_id, aceto.pk)
 
     def test_a_journal_entry_is_created_on_first_naming(self) -> None:
         self.assertEqual(entries_named("AE-1/9"), 0)
@@ -361,7 +364,7 @@ class FromStepFormTests(BatchFormCase):
 
     def post(self, step: TaskStep, **data: str):
         return self.client.post(self.url(step), batch_data(**{
-            "substance": step.products()[0].key, "step": str(step.pk),
+            "substance": str(step.products()[0].pk), "step": str(step.pk),
             "amount": "2", "unit": "g", **data}))
 
     def test_the_form_is_filled_in_from_the_step(self) -> None:
@@ -374,7 +377,7 @@ class FromStepFormTests(BatchFormCase):
         self.assertEqual(
             (field_value(root, "substance"), field_value(root, "source"),
              field_value(root, "date")),
-            ("1-biphenyl-4-yl-ethanol", "made", TODAY_ISO))
+            (str(self.second.products()[0].pk), "made", TODAY_ISO))
         self.assertEqual(field_value(root, "step"), str(self.second.pk))
         self.assertIn("AE-1/9", response.content.decode())
         for control in root.find_all(("input", "select", "textarea"),
@@ -385,13 +388,14 @@ class FromStepFormTests(BatchFormCase):
     def test_the_first_product_of_the_entry_is_filled_in(self) -> None:
         root = page(self.client.get(self.url(self.first)))
         self.assertEqual(field_value(root, "substance"),
-                         "4-acetylbiphenyl")
+                         str(self.first.products()[0].pk))
 
     def test_a_step_without_an_entry_fills_in_the_tasks_substance(
             self) -> None:
         plain = make_task(self.kl, "Aspirin", steps=2, started=past(1))
         root = page(self.client.get(self.url(plain.steps.get(position=2))))
-        self.assertEqual(field_value(root, "substance"), "aspirin")
+        self.assertEqual(field_value(root, "substance"),
+                         str(plain.substance_id))
         self.assertEqual(field_value(root, "source"), "made")
 
     def test_the_amount_is_required(self) -> None:
@@ -409,8 +413,9 @@ class FromStepFormTests(BatchFormCase):
                              fetch_redirect_response=False)
         self.assertEqual(
             (batch.task_step, batch.source, batch.yield_amount,
-             batch.yield_unit, batch.substance.key),
-            (self.first, "made", Decimal("2000"), "g", "4-acetylbiphenyl"))
+             batch.yield_unit, batch.substance_id),
+            (self.first, "made", Decimal("2000"), "g",
+             self.first.products()[0].pk))
         vessel = batch.vessels.get()
         self.assertEqual((vessel.flask, vessel.amount, vessel.location),
                          (True, Decimal("2000"), None))
@@ -437,15 +442,16 @@ class FromStepFormTests(BatchFormCase):
     def test_a_substance_the_step_does_not_make_is_refused(self) -> None:
         before = snapshot()
         response = self.post(
-            self.first, substance="cinnamic-acid", number="CUSTOM-1")
+            self.first, substance=str(self.cinnamic.pk), number="CUSTOM-1")
         self.refused(response, "substance")
         self.assert_no_number_warning(response)
         self.assertEqual(snapshot(), before)
 
     def test_an_entry_makes_its_products_and_not_its_substrates(
             self) -> None:
-        self.refused(self.post(self.second,
-                               substance="4-acetylbiphenyl"), "substance")
+        self.refused(self.post(
+            self.second, substance=str(self.first.products()[0].pk)),
+            "substance")
         self.assertEqual(self.post(self.second).status_code, 302)
         self.assertEqual(Batch.objects.get().task_step, self.second)
 
@@ -457,7 +463,7 @@ class FromStepFormTests(BatchFormCase):
         for number in ("KL3002", "KL3003"):
             self.assertEqual(self.post(self.first, number=number).status_code,
                              302)
-        self.refused(self.post(self.first, substance="cinnamic-acid",
+        self.refused(self.post(self.first, substance=str(self.cinnamic.pk),
                                number="KL3004"), "substance")
         self.assertEqual(
             sorted(entry.batches.values_list("number", flat=True)),
@@ -470,8 +476,8 @@ class FromStepFormTests(BatchFormCase):
         step = ended.steps.get()
         before = snapshot()
         response = self.client.post(self.url(step), batch_data(
-            substance="aspirin", step=str(step.pk), amount="2", unit="g",
-            number="CUSTOM-1"))
+            substance=str(ended.substance_id), step=str(step.pk), amount="2",
+            unit="g", number="CUSTOM-1"))
         self.refused(response, "step")
         self.assert_no_number_warning(response)
         self.assertEqual(snapshot(), before)
@@ -602,7 +608,7 @@ class BatchEditFormTests(BatchFormCase):
             (merck, "C2", "M2", date(2026, 9, 1), "neu"))
 
     def test_substance_source_and_step_are_fixed(self) -> None:
-        make_substance("other")
+        other_sub = make_substance("other")
         task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
         step = task.steps.get()
         made = make_batch(self.kl, "CH-0012", number="KL77",
@@ -610,12 +616,12 @@ class BatchEditFormTests(BatchFormCase):
         other = make_task(self.kl, "Aspirin", steps=1).steps.get()
         self.client.post(batch_url(made, "edit"), {
             "number": "KL78", "journal_entry": "", "date": "", "note": "",
-            "substance": "other", "source": "bought",
+            "substance": str(other_sub.pk), "source": "bought",
             "task_step": str(other.pk), "step": str(other.pk)})
         batch = fresh(made)
         self.assertEqual(
-            (batch.number, batch.substance.key, batch.source,
-             batch.task_step), ("KL78", "cinnamic-acid", "made", step))
+            (batch.number, batch.substance_id, batch.source,
+             batch.task_step), ("KL78", self.cinnamic.pk, "made", step))
 
     def test_a_number_another_batch_has_is_refused_regardless_of_case(
             self) -> None:

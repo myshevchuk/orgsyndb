@@ -755,8 +755,8 @@ class ListAndHistoryDisplayTests(FormCase):
         """Scenario: A supplier named by a batch."""
         tci = make_supplier("tci", "TCI")
         abcr = make_supplier("abcr", "abcr")
-        sub_a = make_substance("alpha", "Alpha")
-        sub_b = make_substance("beta", "Beta")
+        sub_a = make_substance("Alpha")
+        sub_b = make_substance("Beta")
         batch_a = make_batch(self.kl, substance=sub_a, source="bought",
                              supplier=tci, supplier_batch="T-1")
         batch_b = make_batch(self.kl, substance=sub_b, source="bought",
@@ -766,7 +766,7 @@ class ListAndHistoryDisplayTests(FormCase):
 
         self.assertIn("TCI", page(self.client.get(batch_url(batch_a))).text())
         rows = row_map(page(self.client.get(f"{CHEMICALS}?supplier=tci")))
-        self.assertEqual(list(rows), ["alpha"])
+        self.assertEqual(list(rows), [str(sub_a.pk)])
 
     def test_delivery_list_search_both_labels_and_shown_label(self) -> None:
         weber = make_recipient("weber", "Weber group", label_de="AK Weber")
@@ -832,7 +832,8 @@ class ListAndHistoryDisplayTests(FormCase):
             self) -> None:
         sup1 = make_supplier("sup-1", "Same Lab", label_de="Gleiches Labor")
         sup2 = make_supplier("sup-2", "Same Lab", label_de="Gleiches Labor")
-        sub = make_substance("benzaldehyde", "Benzaldehyde")
+        sub = make_substance("Benzaldehyde")
+        sid = str(sub.pk)
         v1 = make_vessel(self.kl, substance=sub, source="bought",
                          supplier=sup1, amount="10")
         make_vessel(self.kl, substance=sub, source="bought",
@@ -841,26 +842,26 @@ class ListAndHistoryDisplayTests(FormCase):
         for query in ("same lab", "gleiches labor"):
             with self.subTest(q=query):
                 rows = row_map(page(self.client.get(f"{CHEMICALS}?q={query}")))
-                self.assertEqual(list(rows), ["benzaldehyde"])
+                self.assertEqual(list(rows), [sid])
 
         rows = row_map(page(self.client.get(CHEMICALS)))
-        self.assertEqual(rows["benzaldehyde"]["Lieferanten"].text(),
+        self.assertEqual(rows[sid]["Lieferanten"].text(),
                          "Gleiches Labor +1")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(page(self.client.get(CHEMICALS)))
-        self.assertEqual(en_rows["benzaldehyde"]["Suppliers"].text(),
+        self.assertEqual(en_rows[sid]["Suppliers"].text(),
                          "Same Lab +1")
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         filtered = row_map(page(self.client.get(f"{CHEMICALS}?supplier=sup-1")))
-        self.assertIn("10", filtered["benzaldehyde"]["Menge"].text())
-        self.assertEqual(filtered["benzaldehyde"]["Lieferanten"].text(),
+        self.assertIn("10", filtered[sid]["Menge"].text())
+        self.assertEqual(filtered[sid]["Lieferanten"].text(),
                          "Gleiches Labor")
         self.assertEqual(v1.batch.supplier, sup1)
 
     def test_vessel_list_shows_shown_label(self) -> None:
         sup = make_supplier("sup", "English Sup", label_de="Deutscher Lief")
-        b = make_batch(self.kl, "acetophenone", source="bought", supplier=sup,
+        b = make_batch(self.kl, "Acetophenone", source="bought", supplier=sup,
                        supplier_batch="V-1")
         make_vessel(self.kl, b)
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))

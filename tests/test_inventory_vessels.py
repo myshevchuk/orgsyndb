@@ -121,7 +121,7 @@ class VesselModelTests(InventoryCase):
             make_vessel(self.kl, article="CH-0012").article_number,
             "CH-0012")
         self.assertIsNone(
-            make_vessel(self.kl, article="acetophenone").article_number)
+            make_vessel(self.kl, article="Acetophenone").article_number)
 
     def test_a_vessel_shows_as_its_batch_and_its_id(self) -> None:
         vessel = make_vessel(self.kl, article="CH-0012", number="KL0412")
@@ -161,13 +161,13 @@ class VesselKindTests(InventoryCase):
     def vessels(self) -> list[Vessel]:
         make_item(self.kl, "CH-0012")
         product = make_batch(self.kl, "CH-0012", number="KL0412")
-        intermediate = make_batch(self.kl, "acetophenone")
+        intermediate = make_batch(self.kl, "Acetophenone")
         return [
             make_vessel(self.kl, product, flask=True),
             make_vessel(self.kl, product, location="shelf"),
             make_vessel(self.kl, intermediate, flask=True),
             make_vessel(self.kl, intermediate, location="shelf"),
-            make_vessel(self.kl, article="acetophenone",
+            make_vessel(self.kl, article="Acetophenone",
                         source="bought", supplier="sigma"),
         ]
 
@@ -198,7 +198,7 @@ class VesselKindTests(InventoryCase):
                  "Intermediate", "Commercial chemical"])
 
     def test_the_kind_follows_the_article_of_the_substance(self) -> None:
-        vessel = make_vessel(self.kl, article="acetophenone")
+        vessel = make_vessel(self.kl, article="Acetophenone")
         self.assertEqual(vessel.kind, "intermediate")
         make_item(self.kl, substance=vessel.substance, article="X-77")
         self.assertEqual(fresh(vessel).kind, "end-product")
@@ -567,7 +567,7 @@ class WriteOffTests(ClosedFlaskCase):
         transfer(self.kl, first_flask, amount=Decimal("0.95"),
                  location=make_place("close-shelf"))
         second = make_batch(
-            self.kl, "acetophenone", number="K-B",
+            self.kl, "Acetophenone", number="K-B",
             task_step=both.steps.get(position=1))
         other_flask = make_vessel(self.kl, second, unit="mg", amount="300",
                                   flask=True)
@@ -595,7 +595,7 @@ class WithdrawalCase(StepCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.intermediate = substance_for("4-acetylbiphenyl")
+        self.intermediate = substance_for("4-Acetylbiphenyl")
         self.task = self.follow()
         self.first, self.second = steps_of(self.task)
         self.vessel = make_vessel(self.kl, substance=self.intermediate,
@@ -719,7 +719,7 @@ class WithdrawalTests(WithdrawalCase):
         withdrawal."""
         with ticking(berlin(2026, 11, 24, 8)):
             batch = record_batch(
-                self.kl, substance=substance_for("acetophenone"),
+                self.kl, substance=substance_for("Acetophenone"),
                 source="bought", supplier=make_supplier("sigma", "Sigma"),
                 amount=Decimal("100"), unit="g",
                 location=make_place("chem-1"))

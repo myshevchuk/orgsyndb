@@ -10,24 +10,29 @@ from django.test import override_settings
 
 from tasks.models import Task
 
-from . import (NOT_IN_COLLECTION, context_form, field_value, make_task,
-               make_user, make_vessel, make_withdrawal, page, task_form_data,
-               task_steps, task_url)
+from . import (NOT_IN_COLLECTION, context_form, demo_substance, field_value,
+               make_task, make_user, make_vessel, make_withdrawal, page,
+               substance_for, task_form_data, task_steps, task_url)
 from .collection_support import (add_longer_sequences, retarget_seq_0993,
                                  shorten_seq_0993, withdraw)
 from .journal_support import step_journal_url
 from .task_support import NEW, TaskCase, steps_of
 
-ASA = "acetylsalicylic-acid"
-CINNAMIC = "cinnamic-acid"
+ASA = "Acetylsalicylic acid"
+CINNAMIC = "(E)-Cinnamic acid"
 THREE = [("OSDB-0990", 1), ("OSDB-0007", 1), ("OSDB-0008", 1)]
+
+
+def sid(name: str) -> str:
+    """The ID (as text) of the saved substance named ``name``."""
+    return str(demo_substance(name).pk)
 
 
 class StartCase(TaskCase):
     """The task case with the base collection and ``longer`` sequences:
-    ``SEQ-0001`` of two steps makes ``acetylsalicylic-acid``, and
+    ``SEQ-0001`` of two steps makes ``Acetylsalicylic acid``, and
     ``SEQ-0993`` of three steps and ``SEQ-0994`` of two make
-    ``cinnamic-acid``. ``kl`` is signed in; a form that names a
+    ``(E)-Cinnamic acid``. ``kl`` is signed in; a form that names a
     sequence without a substance names its target."""
 
     @classmethod
@@ -68,7 +73,7 @@ class RecordTests(StartCase):
 
     def test_a_task_that_starts_at_the_second_step(self) -> None:
         """Scenario: A task that starts at the second step."""
-        done = self.create(substance=ASA, sequence="SEQ-0001",
+        done = self.create(substance=sid(ASA), sequence="SEQ-0001",
                            start_step="2")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
@@ -93,7 +98,7 @@ class RecordTests(StartCase):
     def test_the_last_step_may_be_the_start(self) -> None:
         """Requirement: Task record (`start_step` at most the number of
         steps)."""
-        task = self.followed("SEQ-0001", "2", substance=ASA)
+        task = self.followed("SEQ-0001", "2", substance=sid(ASA))
         self.assertEqual(task.steps.count(), 1)
 
     def test_the_steps_total_is_ignored_with_a_sequence(self) -> None:
@@ -125,7 +130,7 @@ class RecordTests(StartCase):
         """Requirement: Task forms (steps done above the number of
         steps)."""
         done = self.create(sequence="SEQ-0001", start_step="2",
-                           substance=ASA, steps_done="2",
+                           substance=sid(ASA), steps_done="2",
                            started="2025-03-01")
         self.refused(done, "steps_done")
         self.assertEqual(Task.objects.count(), 0)
@@ -136,7 +141,7 @@ class StartStepRuleTests(StartCase):
 
     def test_a_start_step_beyond_the_sequence(self) -> None:
         """Scenario: A start step beyond the sequence."""
-        done = self.create(substance=ASA, sequence="SEQ-0001",
+        done = self.create(substance=sid(ASA), sequence="SEQ-0001",
                            start_step="3")
         self.refused(done, "start_step")
         self.assertEqual(Task.objects.count(), 0)
@@ -152,31 +157,33 @@ class StartStepRuleTests(StartCase):
 
     def test_a_sequence_of_another_target(self) -> None:
         """Scenario: A sequence of another target."""
-        done = self.create(substance=CINNAMIC, sequence="SEQ-0001")
+        done = self.create(substance=sid(CINNAMIC), sequence="SEQ-0001")
         self.refused(done, "sequence")
         self.assertEqual(Task.objects.count(), 0)
 
     def test_the_target_rule_holds_for_every_sequence(self) -> None:
         """Requirement: Task record (its target is the task's
         substance)."""
-        for sequence, substance in (("SEQ-0001", "aspirin"),
+        for sequence, substance in (("SEQ-0001", "Aspirin"),
                                     ("SEQ-0002", ASA),
                                     ("SEQ-0993", ASA),
-                                    ("SEQ-0994", "aspirin")):
+                                    ("SEQ-0994", "Aspirin")):
             with self.subTest(sequence=sequence, substance=substance):
-                self.refused(self.create(substance=substance,
+                self.refused(self.create(substance=sid(substance),
                                          sequence=sequence), "sequence")
         self.assertEqual(Task.objects.count(), 0)
 
     def test_the_target_of_the_sequence_is_accepted(self) -> None:
         """Requirement: Task record (its target is the task's
         substance)."""
-        for sequence, substance in (("SEQ-0001", ASA),
-                                    ("SEQ-0002", "1-biphenyl-4-yl-ethanol"),
-                                    ("SEQ-0993", CINNAMIC),
-                                    ("SEQ-0994", CINNAMIC)):
+        for sequence, substance in (
+                ("SEQ-0001", ASA),
+                ("SEQ-0002", "1-(Biphenyl-4-yl)ethanol"),
+                ("SEQ-0993", CINNAMIC),
+                ("SEQ-0994", CINNAMIC)):
             with self.subTest(sequence=sequence):
-                done = self.create(substance=substance, sequence=sequence)
+                done = self.create(substance=sid(substance),
+                                   sequence=sequence)
                 self.assertEqual(done.status_code, 302)
         self.assertEqual(Task.objects.count(), 4)
 
@@ -185,11 +192,11 @@ class StartStepRuleTests(StartCase):
         sequence whose target is not the task's substance)."""
         task = make_task(self.kl, "Aspirin", steps=2)
         self.refused(self.change(task, sequence="SEQ-0001",
-                                 substance="aspirin"), "sequence")
+                                 substance=sid("Aspirin")), "sequence")
         task.refresh_from_db()
         self.assertIsNone(task.sequence)
         self.assertEqual(task.steps.count(), 2)
-        done = self.change(task, sequence="SEQ-0001", substance=ASA)
+        done = self.change(task, sequence="SEQ-0001", substance=sid(ASA))
         self.assertEqual(done.status_code, 302)
         self.assertEqual(self.only_task().sequence.key, "SEQ-0001")
 
@@ -197,7 +204,7 @@ class StartStepRuleTests(StartCase):
         """Requirement: Task forms (on a save that plans the steps anew
         a sequence whose target is not the task's substance)."""
         task = self.followed()
-        done = self.change(task, sequence="SEQ-0001", substance=CINNAMIC)
+        done = self.change(task, sequence="SEQ-0001", substance=sid(CINNAMIC))
         self.refused(done, "sequence")
         task = self.only_task()
         self.assertEqual(task.sequence.key, "SEQ-0993")
@@ -207,10 +214,10 @@ class StartStepRuleTests(StartCase):
         """Requirement: Task forms (a substance changed on a task with a
         sequence to another than the sequence's target)."""
         task = self.followed()
-        self.refused(self.change(task, substance="aspirin"), "substance",
+        self.refused(self.change(task, substance=sid("Aspirin")), "substance",
                      "sequence")
         task = self.only_task()
-        self.assertEqual(task.substance.key, CINNAMIC)
+        self.assertEqual(task.substance.name, CINNAMIC)
         self.assertEqual(self.entries(task), THREE)
 
     def test_a_substance_may_change_on_a_task_without_a_sequence(
@@ -218,9 +225,9 @@ class StartStepRuleTests(StartCase):
         """Requirement: Task record (a task without a sequence makes any
         substance)."""
         task = make_task(self.kl, "Aspirin", steps=1)
-        done = self.change(task, substance=CINNAMIC)
+        done = self.change(task, substance=sid(CINNAMIC))
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(self.only_task().substance.key, CINNAMIC)
+        self.assertEqual(self.only_task().substance.name, CINNAMIC)
 
     def test_the_range_is_not_checked_without_a_sequence(self) -> None:
         """Requirement: Task forms (a start step above the sequence's
@@ -373,14 +380,14 @@ class ChangingTheStartTests(StartCase):
         done = self.change(task, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
-        self.assertEqual((task.start_step, task.substance.key),
+        self.assertEqual((task.start_step, task.substance.name),
                          (3, CINNAMIC))
         self.assertEqual(task_steps(task), before)
 
     def test_a_plan_outlives_a_withdrawn_sequence(self) -> None:
         """Requirement: Task record (a task keeps its steps after the
         sequence is withdrawn)."""
-        task = self.followed("SEQ-0001", "2", substance=ASA)
+        task = self.followed("SEQ-0001", "2", substance=sid(ASA))
         withdraw("SEQ-0001")
         done = self.change(task, report="on")
         self.assertEqual(done.status_code, 302)
@@ -395,17 +402,19 @@ class FormTests(StartCase):
 
     def test_the_new_form_fills_in_the_sequence_and_the_start(self) -> None:
         """Scenario: Filled in from the planning list."""
+        asa = sid(ASA)
         root = page(self.client.get(
-            f"{NEW}?substance={ASA}&sequence=SEQ-0001&start_step=2"))
-        self.assertEqual(field_value(root, "substance"), ASA)
+            f"{NEW}?substance={asa}&sequence=SEQ-0001&start_step=2"))
+        self.assertEqual(field_value(root, "substance"), asa)
         self.assertEqual(field_value(root, "sequence"), "SEQ-0001")
         self.assertEqual(field_value(root, "start_step"), "2")
 
     def test_a_form_filled_in_from_the_list_saves(self) -> None:
         """Scenario: Filled in from the planning list (the form posts
         as it is)."""
+        asa = sid(ASA)
         root = page(self.client.get(
-            f"{NEW}?substance={ASA}&sequence=SEQ-0001&start_step=2"))
+            f"{NEW}?substance={asa}&sequence=SEQ-0001&start_step=2"))
         done = self.client.post(NEW, task_form_data(**{
             name: field_value(root, name) or ""
             for name in ("substance", "sequence", "start_step")}))
@@ -444,7 +453,7 @@ class PageTests(StartCase):
     def test_the_page_shows_where_the_task_starts(self) -> None:
         """Requirement: Task page (the sequence's ID links to its page,
         followed by `ab Stufe <k>` when its `start_step` is above 1)."""
-        task = self.followed("SEQ-0001", "2", substance=ASA)
+        task = self.followed("SEQ-0001", "2", substance=sid(ASA))
         root = self.show(task)
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
         self.assertEqual(
@@ -456,13 +465,13 @@ class PageTests(StartCase):
 
     def test_the_page_shows_where_the_task_starts_in_english(self) -> None:
         """Requirement: Task page (`from step <k>`)."""
-        task = self.followed("SEQ-0001", "2", substance=ASA)
+        task = self.followed("SEQ-0001", "2", substance=sid(ASA))
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             self.assertIn("SEQ-0001 from step 2", self.show(task).text())
 
     def test_a_task_from_the_first_step_shows_no_start(self) -> None:
         """Requirement: Task page (when its `start_step` is above 1)."""
-        task = self.followed("SEQ-0001", "1", substance=ASA)
+        task = self.followed("SEQ-0001", "1", substance=sid(ASA))
         text = self.show(task).text()
         self.assertIn("SEQ-0001", text)
         self.assertNotIn("ab Stufe", text)
@@ -489,7 +498,7 @@ class PageTests(StartCase):
             self) -> None:
         """Requirement: Task page (a withdrawn sequence links with the
         mark `zurückgezogen`)."""
-        task = self.followed("SEQ-0001", "2", substance=ASA)
+        task = self.followed("SEQ-0001", "2", substance=sid(ASA))
         withdraw("SEQ-0001")
         root = self.show(task)
         text = root.text()
@@ -588,13 +597,13 @@ class AdminTests(AdminBase):
         done = self.client.post(
             f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, substance=Substance.objects.get(
-                key="aspirin").pk))
+                name="Aspirin").pk))
         self.assertEqual(done.status_code, 200)
         self.assertTrue(
             done.context["adminform"].form.errors
             or "errornote" in done.content.decode())
         task = self.only_task()
-        self.assertEqual(task.substance.key, CINNAMIC)
+        self.assertEqual(task.substance.name, CINNAMIC)
         self.assertEqual(task.start_step, 2)
 
     def test_the_admin_changes_the_substance_of_a_task_without_a_sequence(
@@ -607,9 +616,9 @@ class AdminTests(AdminBase):
         done = self.client.post(
             f"/admin/tasks/task/{task.pk}/change/",
             self.posted(response, substance=Substance.objects.get(
-                key=CINNAMIC).pk))
+                name=CINNAMIC).pk))
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(Task.objects.get().substance.key, CINNAMIC)
+        self.assertEqual(Task.objects.get().substance.name, CINNAMIC)
 
 
 class AdminClosingTests(AdminBase):
@@ -697,7 +706,7 @@ class AdminClosingTests(AdminBase):
         from . import make_batch, substance_for
         task = self.running()
         intermediate = make_batch(
-            self.kl, substance=substance_for("4-acetylbiphenyl"),
+            self.kl, substance=substance_for("4-Acetylbiphenyl"),
             task_step=task.steps.get(position=1))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
@@ -731,8 +740,8 @@ class AdminClosingTests(AdminBase):
         make_batch(self.kl, substance=task.substance,
                    task_step=task.steps.get(position=1))
         done = self.post(task, substance=Substance.objects.get(
-            key=CINNAMIC).pk)
+            name=CINNAMIC).pk)
         self.assertEqual(done.status_code, 200)
         self.assertIn("substance", done.context["adminform"].form.errors)
         task.refresh_from_db()
-        self.assertEqual(task.substance.key, "aspirin")
+        self.assertEqual(task.substance.name, "Aspirin")

@@ -314,11 +314,12 @@ class PageCase(PlanningCase):
         return widget(self.get(item_url(item), signed_in), "Prognose",
                       "Forecast")
 
-    def article_prognosis(self, article: str = "nv-1",
+    def article_prognosis(self, article: str = "NV-1",
                           signed_in: bool = False):
-        """The forecast widget of the page of the article of the
-        substance ``article``."""
-        return widget(self.get(f"/inventory/articles/{article}/",
+        """The forecast widget of the page of the article ``article``."""
+        from inventory.models import Article
+        pk = Article.objects.get(article_number=article).substance_id
+        return widget(self.get(f"/inventory/articles/{pk}/",
                                signed_in), "Prognose", "Forecast")
 
 
@@ -465,14 +466,14 @@ class ArticleForecastPageTests(PageCase):
     def test_micromoles_and_milligrams(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=5)
         self.vessel("CH-0012", "mg", "20")
-        text = self.article_prognosis("cinnamic-acid").text()
+        text = self.article_prognosis("CH-0012").text()
         self.assertTrue(has_amount(text, "346", MICRO + "mol"), text)
         self.assertTrue(has_amount(text, "52", "mg"), text)
 
     def test_an_item_that_does_not_convert_shows_containers(self) -> None:
         self.planned_item("NV-6", size="5", unit="mg", quantity=10)
         self.planned_item("NV-6", size="1", unit="umol", quantity=10)
-        text = self.article_prognosis("nv-6").text()
+        text = self.article_prognosis("NV-6").text()
         self.assertTrue(has_number(text, "44"), text)
         self.assertTrue(has_amount(text, "220", "mg"), text)
 
@@ -505,8 +506,8 @@ class ArticleForecastPageTests(PageCase):
         self.assertEqual(rough_marks(text), 0)
 
     def test_the_forecast_has_a_heading_of_its_own(self) -> None:
-        self.planned_item("NV-1", quantity=10)
-        root = self.get("/inventory/articles/nv-1/")
+        item = self.planned_item("NV-1", quantity=10)
+        root = self.get(f"/inventory/articles/{item.article.substance_id}/")
         headings = [h.text() for h in root.find_all(("h2", "h3"))]
         self.assertIn("Prognose", headings)
 

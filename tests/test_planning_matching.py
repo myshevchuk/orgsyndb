@@ -3,7 +3,7 @@ Matching tasks and articles)."""
 
 from planning import plan
 
-from . import make_task, page, substance_for
+from . import make_group, make_substance, make_task, page, substance_for
 from .inventory_support import TODAY
 from .planning_support import (PLAN, PlanningCase, article_links,
                                rows_by_article)
@@ -31,12 +31,11 @@ class ArticleTests(PlanningCase):
         self.item("CH-0012", size="10", unit="umol", quantity=3)
         self.item("CH-0012", size="50", unit="umol", quantity=3)
         self.item("NV-0007", size="1", unit="mg", quantity=3,
-                  substance=substance_for("new-compound-7",
-                                          "New compound 7"))
-        first = make_task(self.kl, substance="cinnamic-acid")
-        second = make_task(self.kl, substance="new-compound-7")
+                  substance=substance_for("New compound 7"))
+        first = make_task(self.kl, substance="(E)-Cinnamic acid")
+        second = make_task(self.kl, substance="New compound 7")
         for task, wanted in ((first, ["CH-0012"]), (second, ["NV-0007"])):
-            with self.subTest(task=task.substance.key):
+            with self.subTest(task=task.substance.name):
                 response = self.client.get(f"/tasks/{task.number}/")
                 links = article_links(page(response))
                 self.assertEqual([a.text() for a in links], wanted)
@@ -46,7 +45,7 @@ class ArticleTests(PlanningCase):
         for size in ("10", "50"):
             self.planned_item("CH-0012", size=size, unit="umol",
                               quantity=3)
-        task = make_task(self.kl, substance="cinnamic-acid")
+        task = make_task(self.kl, substance="(E)-Cinnamic acid")
         make_task(self.kl, substance="Aspirin")
         root = self.get(PLAN + "?all=1")
         row = rows_by_article(root)["CH-0012"]
@@ -63,9 +62,10 @@ class ArticleTests(PlanningCase):
         """A task names a substance, not text: the substance whose
         name is the article number of another substance's article is
         no match."""
+        from registry.models import Substance
         self.item("NV-7", size="1", unit="mg", quantity=3)
-        task = make_task(self.kl, substance=substance_for(
-            "namesake", "NV-7"))
+        namesake = Substance.objects.create(name="NV-7", group=make_group())
+        task = make_task(self.kl, substance=namesake)
         response = self.client.get(f"/tasks/{task.number}/")
         self.assertEqual(article_links(page(response)), [])
 
@@ -84,6 +84,6 @@ class ArticleTests(PlanningCase):
         self.assertIn("niedrig", page(response).text())
 
     def test_a_substance_without_an_article_matches_none(self) -> None:
-        make_task(self.kl, substance="acetophenone")
+        make_task(self.kl, substance="Acetophenone")
         found = plan.Plan(TODAY)
         self.assertEqual(found.forecasts(), [])

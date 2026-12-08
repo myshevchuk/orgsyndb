@@ -90,7 +90,7 @@ class DetailsOfABatchTests(BatchDetailsCase):
         batch = self.made()
         found = self.details(batch)
         link = [a for a in found.find_all("a")
-                if a.get("href") == "/registry/substances/cinnamic-acid/"]
+                if a.get("href") == f"/registry/substances/{batch.substance_id}/"]
         self.assertEqual(len(link), 1)
         self.assertIn(link[0].text(), ("(E)-Zimtsäure",))
         self.assertIn("CH-0012", found.text())

@@ -104,32 +104,38 @@ class ListTests(AdminCase):
         self.assertIn("CH-0013", text)
         self.assertNotIn("CH-0012", text)
 
-    def test_search_items_by_the_substances_key(self) -> None:
+    def test_search_items_do_not_match_old_substance_key(self) -> None:
         wanted = self.stocked("CH-0012", "Zimtsäure")
         other = self.stocked("CH-0013", "Benzaldehyd")
         text = self.client.get(f"{ITEMS}?q=cinnamic").content.decode()
         self.assertIn(f"{ITEMS}{wanted.pk}/change/", text)
         self.assertNotIn(f"{ITEMS}{other.pk}/change/", text)
+        none = self.client.get(f"{ITEMS}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{ITEMS}{wanted.pk}/change/", none)
 
-    def test_search_vessels_by_the_substances_key_and_names(self) -> None:
+    def test_search_vessels_by_the_substances_names_only(self) -> None:
         wanted = self.vessel("CH-0012", number="B-ONE")
         other = self.vessel("CH-0013", number="B-TWO")
-        for query in ("cinnamic", "cinnamic-acid", "zimts"):
+        for query in ("cinnamic", "zimts"):
             with self.subTest(query=query):
                 text = self.client.get(
                     f"{VESSELS}?q={query}").content.decode()
                 self.assertIn(f"{VESSELS}{wanted.pk}/change/", text)
                 self.assertNotIn(f"{VESSELS}{other.pk}/change/", text)
+        none = self.client.get(f"{VESSELS}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{VESSELS}{wanted.pk}/change/", none)
 
-    def test_search_batches_by_the_substances_key_and_names(self) -> None:
+    def test_search_batches_by_the_substances_names_only(self) -> None:
         wanted = self.batch("CH-0012", number="B-ONE")
         other = self.batch("CH-0013", number="B-TWO")
-        for query in ("cinnamic", "cinnamic-acid", "zimts"):
+        for query in ("cinnamic", "zimts"):
             with self.subTest(query=query):
                 text = self.client.get(
                     f"{BATCHES}?q={query}").content.decode()
                 self.assertIn(f"{BATCHES}{wanted.pk}/change/", text)
                 self.assertNotIn(f"{BATCHES}{other.pk}/change/", text)
+        none = self.client.get(f"{BATCHES}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{BATCHES}{wanted.pk}/change/", none)
 
     def test_search_batches_by_number_and_supplier_batch(self) -> None:
         made = self.batch("CH-0012", number="KL0412")

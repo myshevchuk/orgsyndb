@@ -350,9 +350,10 @@ class NotebookPageTests(DemoJournalCase):
 class BatchesOfAnEntryTests(JournalCase):
     """Requirement: Journal pages (`Chargen`)."""
 
-    def make(self, number: str, key: str = "cinnamic-acid", **fields: Any):
+    def make(self, number: str, substance: str = "(E)-Cinnamic acid",
+             **fields: Any):
         from . import make_batch, substance_for
-        return make_batch(self.kl, substance=substance_for(key),
+        return make_batch(self.kl, substance=substance_for(substance),
                           number=number, **fields)
 
     def test_batches_of_an_entry(self) -> None:
@@ -371,13 +372,13 @@ class BatchesOfAnEntryTests(JournalCase):
 
     def test_each_batch_is_followed_by_its_substances_name(self) -> None:
         entry = entry_of("AE-1/9")
-        self.make("AE1009FA", "cinnamic-acid", journal_entry=entry)
-        self.make("AE1009FB", "acetophenone", journal_entry=entry)
+        self.make("AE1009FA", "(E)-Cinnamic acid", journal_entry=entry)
+        self.make("AE1009FB", "Acetophenone", journal_entry=entry)
         text = rows_of(self.get(notebook_url("AE-1")))[
             "AE-1/9"]["Chargen"].text()
         self.assertRegex(text, r"AE1009FA\W+\(E\)-Cinnamic acid|"
                                r"AE1009FA\W+\(E\)-Zimtsäure")
-        self.assertRegex(text, r"AE1009FB\W+acetophenone")
+        self.assertRegex(text, r"AE1009FB\W+Acetophenone")
 
     def test_another_entrys_batches_are_not_listed(self) -> None:
         mine = self.make("AE1009FA", journal_entry=entry_of("AE-1/9"))

@@ -358,7 +358,7 @@ class PermissionTests(TestCase):
             self.client.post(path, edit_data(self.task, substance="changed")),
             path)
         self.task.refresh_from_db()
-        self.assertEqual(self.task.substance.key, "aspirin")
+        self.assertEqual(self.task.substance.name, "Aspirin")
 
     def test_actions_without_sign_in(self) -> None:
         for action in ("start", "step", "end", "report", "qc-list"):

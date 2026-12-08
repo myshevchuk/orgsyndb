@@ -401,8 +401,7 @@ class StepSequenceTests(StepJournalCase):
     def test_a_sequence_cannot_be_changed_or_cleared(self) -> None:
         """Requirement: Task forms (a sequence set, changed or cleared
         while a step names a journal entry)."""
-        self.create(substance="1-biphenyl-4-yl-ethanol",
-                    sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002", started="2025-03-01")
         task = Task.objects.exclude(pk=self.task.pk).get()
         first, second = steps_of(task)
         self.post(second, "AE-1/9")
@@ -417,8 +416,7 @@ class StepSequenceTests(StepJournalCase):
     def test_a_sequence_kept_is_no_change(self) -> None:
         """Requirement: Task record (a save that leaves `sequence` as it
         was leaves the steps as they were)."""
-        self.create(substance="1-biphenyl-4-yl-ethanol",
-                    sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002", started="2025-03-01")
         task = Task.objects.exclude(pk=self.task.pk).get()
         first, second = steps_of(task)
         self.post(second, "AE-1/9")

@@ -41,10 +41,10 @@ class BackLinkTests(SeededCase):
         item = Item.objects.first()
         return [
             ("article",
-             f"/inventory/articles/{item.article.substance.key}/",
+             f"/inventory/articles/{item.article.substance_id}/",
              "/inventory/end-products/articles/"),
             ("item", f"/inventory/items/{item.pk}/",
-             f"/inventory/articles/{item.article.substance.key}/"),
+             f"/inventory/articles/{item.article.substance_id}/"),
             ("batch",
              f"/inventory/batches/{Batch.objects.first().pk}/",
              "/inventory/batches/"),
@@ -57,7 +57,7 @@ class BackLinkTests(SeededCase):
             ("task", f"/tasks/{Task.objects.first().number}/",
              "/tasks/"),
             ("substance",
-             f"/registry/substances/{Substance.objects.first().key}/",
+             f"/registry/substances/{Substance.objects.first().pk}/",
              "/registry/"),
             ("notebook", f"/journal/{Notebook.objects.first().code}/",
              "/journal/"),
@@ -70,19 +70,19 @@ class BackLinkTests(SeededCase):
 
     def selections(self) -> dict[str, str | None]:
         """The ``selected`` that the back link of each kind of record
-        names: the record's key, the key of its substance for an article,
+        names: the record's key, the ID of its substance for an article,
         none for an item and a notebook."""
         from inventory.models import Batch, DeliveryNote, Item, Vessel
         from registry.models import Substance
         from tasks.models import Task
         return {
-            "article": Item.objects.first().article.substance.key,
+            "article": str(Item.objects.first().article.substance_id),
             "item": None,
             "batch": str(Batch.objects.first().pk),
             "vessel": str(Vessel.objects.first().pk),
             "delivery note": str(DeliveryNote.objects.first().pk),
             "task": Task.objects.first().number,
-            "substance": Substance.objects.first().key,
+            "substance": str(Substance.objects.first().pk),
             "notebook": None,
         }
 

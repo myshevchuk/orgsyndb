@@ -84,8 +84,9 @@ class PermissionTests(InventoryCase):
         vessel = self.vessel("CH-0012")
         today = TODAY.isoformat()
         return {
-            NEW_ARTICLE: {"substance": "fresh"},
-            "/inventory/articles/cinnamic-acid/edit/": {"category": ""},
+            NEW_ARTICLE: {"substance": "0"},
+            f"/inventory/articles/{item.article.substance_id}/edit/": {
+                "category": ""},
             NEW_ITEM: item_data(size="50"),
             item_url(item, "edit"): {"status": "active", "note": ""},
             HISTORICAL_NOTE: note_data((item, 1)),
@@ -178,8 +179,8 @@ class NewItemTests(FormCase):
         item = Item.objects.get()
         self.assertEqual(
             (item.article, item.article.article_number,
-             item.article.substance.key, item.unit, item.quantity),
-            (self.article, "CH-0012", "cinnamic-acid", "umol", 12))
+             item.article.substance, item.unit, item.quantity),
+            (self.article, "CH-0012", self.cinnamic, "umol", 12))
         self.assertEqual(item.size, Decimal("10"))
         movement = item.movements.get()
         self.assertEqual((movement.kind, movement.count, movement.user),
@@ -224,28 +225,36 @@ class NewItemTests(FormCase):
             {"mg": "mg", "umol": f"{MICRO}mol", "g": "g", "mmol": "mmol"})
 
     def test_the_article_choices_use_number_then_shown_name(self) -> None:
-        make_substance("no-article", "No article")
-        make_article(make_substance("zebra", "Zebra"), "CH-2")
-        make_article(make_substance("elm", "Elm"), "CH-10")
-        make_article(make_substance("alpha", "alpha"))
-        make_article(make_substance("beta", "Beta"))
+        make_substance("No article")
+        zebra = make_substance("Zebra")
+        make_article(zebra, "CH-2")
+        elm = make_substance("Elm")
+        make_article(elm, "CH-10")
+        alpha = make_substance("alpha")
+        make_article(alpha)
+        beta = make_substance("Beta")
+        make_article(beta)
         root = page(self.client.get(NEW_ITEM))
         select = root.find("select", name="article")
         self.assertIsNotNone(select)
         self.assertEqual(
             [(o.get("value"), o.text(), o.get("data-substance"))
              for o in select.find_all("option") if o.get("value")],
-            [("zebra", "CH-2 · Zebra", "zebra"),
-             ("elm", "CH-10 · Elm", "elm"),
-             ("cinnamic-acid", "CH-0012 · (E)-Zimtsäure", "cinnamic-acid"),
-             ("alpha", "alpha", "alpha"), ("beta", "Beta", "beta")])
+            [(str(zebra.pk), "CH-2 · Zebra", str(zebra.pk)),
+             (str(elm.pk), "CH-10 · Elm", str(elm.pk)),
+             (str(self.cinnamic.pk), "CH-0012 · (E)-Zimtsäure",
+              str(self.cinnamic.pk)),
+             (str(alpha.pk), "alpha", str(alpha.pk)),
+             (str(beta.pk), "Beta", str(beta.pk))])
 
     def test_preselection_and_inline_article_creation(self) -> None:
-        make_substance("no-article", "No article")
-        for key, selected in (("cinnamic-acid", "cinnamic-acid"),
-                              ("unknown", ""), ("no-article", "")):
-            with self.subTest(key=key):
-                response = self.client.get(f"{NEW_ITEM}?article={key}")
+        no_article = make_substance("No article")
+        cinnamic_id = str(self.cinnamic.pk)
+        for query, selected in ((cinnamic_id, cinnamic_id),
+                                ("unknown", ""),
+                                (str(no_article.pk), "")):
+            with self.subTest(query=query):
+                response = self.client.get(f"{NEW_ITEM}?article={query}")
                 self.assertEqual(response.status_code, 200)
                 root = page(response)
                 self.assertEqual(field_value(root, "article"), selected)
@@ -313,19 +322,20 @@ class NewItemTests(FormCase):
 
     def test_unknown_article(self) -> None:
         """Scenario: Unknown article."""
-        make_substance("no-article", "No article")
+        no_article = make_substance("No article")
         before = snapshot()
-        for key in ("no-such-substance", "no-article", "CH-0012"):
-            with self.subTest(key=key):
+        for value in ("no-such-substance", str(no_article.pk), "CH-0012",
+                      "cinnamic-acid"):
+            with self.subTest(value=value):
                 self.refused(self.client.post(NEW_ITEM, item_data(
-                    article=key)), "article")
+                    article=value)), "article")
                 self.assertEqual(snapshot(), before)
 
     def test_the_form_keeps_what_was_typed(self) -> None:
         done = self.client.post(NEW_ITEM, item_data(size="0",
                                                     note="Notiz"))
         root = page(done)
-        self.assertEqual(field_value(root, "article"), "cinnamic-acid")
+        self.assertEqual(field_value(root, "article"), str(self.cinnamic.pk))
         self.assertEqual(field_value(root, "size"), "0")
         self.assertEqual(field_value(root, "note"), "Notiz")
 
@@ -345,8 +355,8 @@ class NewArticleTests(FormCase):
 
     def test_only_substances_without_articles_are_offered(self) -> None:
         make_article(self.cinnamic, "CH-0012")
-        make_substance("beta", "Beta")
-        make_substance("alpha", "alpha")
+        beta = make_substance("Beta")
+        alpha = make_substance("alpha")
         root = page(self.client.get(NEW_ARTICLE))
         self.assertEqual(form_names(root, "substance"),
                          {"substance", "article_number", "category"})
@@ -357,7 +367,8 @@ class NewArticleTests(FormCase):
         self.assertEqual(
             [(o.get("value"), o.text()) for o in select.find_all("option")
              if o.get("value")],
-            [("alpha", "alpha · alpha"), ("beta", "Beta · beta")])
+            [(str(alpha.pk), f"alpha · ID {alpha.pk}"),
+             (str(beta.pk), f"Beta · ID {beta.pk}")])
         wrapper = select.parent
         self.assertIn("subdialog-select",
                       (wrapper.get("data-controller") or "").split())
@@ -372,10 +383,11 @@ class NewArticleTests(FormCase):
             self) -> None:
         acids = make_category("acids", "Acids", label_de="Säuren")
         done = self.client.post(NEW_ARTICLE, {
-            "substance": self.cinnamic.key, "article_number": "",
+            "substance": str(self.cinnamic.pk), "article_number": "",
             "category": acids.key})
-        self.assertRedirects(done, "/inventory/articles/cinnamic-acid/",
-                             fetch_redirect_response=False)
+        self.assertRedirects(
+            done, f"/inventory/articles/{self.cinnamic.pk}/",
+            fetch_redirect_response=False)
         article = Article.objects.get(substance=self.cinnamic)
         self.assertIsNone(article.article_number)
         self.assertEqual(article.category, acids)
@@ -386,11 +398,11 @@ class NewArticleTests(FormCase):
     def test_assigned_and_unknown_substances_are_refused(self) -> None:
         make_article(self.cinnamic, "CH-0012")
         before = snapshot()
-        for key in (self.cinnamic.key, "no-such-substance"):
-            with self.subTest(key=key):
-                response = self.client.post(NEW_ARTICLE, {"substance": key})
+        for value in (str(self.cinnamic.pk), "no-such-substance"):
+            with self.subTest(value=value):
+                response = self.client.post(NEW_ARTICLE, {"substance": value})
                 self.refused(response, "substance")
-                if key == self.cinnamic.key:
+                if value == str(self.cinnamic.pk):
                     self.assertIn("Diese Substanz hat bereits einen Artikel.",
                                   context_form(response).errors["substance"])
                 self.assertEqual(snapshot(), before)
@@ -403,13 +415,14 @@ class NewArticleTests(FormCase):
                        "ART-" + "1" * 25 + "-X", "ART-009-X"):
             with self.subTest(number=number):
                 self.refused(self.client.post(NEW_ARTICLE, {
-                    "substance": self.cinnamic.key,
+                    "substance": str(self.cinnamic.pk),
                     "article_number": number}), "article_number")
                 self.assertEqual(snapshot(), before)
         done = self.client.post(NEW_ARTICLE, {
-            "substance": self.cinnamic.key, "article_number": "ART-1-X"})
-        self.assertRedirects(done, "/inventory/articles/cinnamic-acid/",
-                             fetch_redirect_response=False)
+            "substance": str(self.cinnamic.pk), "article_number": "ART-1-X"})
+        self.assertRedirects(
+            done, f"/inventory/articles/{self.cinnamic.pk}/",
+            fetch_redirect_response=False)
         article = Article.objects.get(substance=self.cinnamic)
         self.assertEqual(article.article_number, "ART-1-X")
         self.assertIsNone(article.category)
@@ -418,12 +431,12 @@ class NewArticleTests(FormCase):
             self) -> None:
         root = page(self.client.get(NEW_ARTICLE))
         fallback = root.find(cls="lab-buttons").find("a").get("href")
-        local = f"{NEW_ITEM}?article=cinnamic-acid"
+        local = f"{NEW_ITEM}?article={self.cinnamic.pk}"
         for index, next_path in enumerate(
                 (local, "https://example.com/", "//testserver/path",
                  "/\\example.com/", "/path\nmore")):
             with self.subTest(next_path=next_path):
-                key = make_substance(f"next-{index}").key
+                sub_id = str(make_substance(f"next-{index}").pk)
                 url = NEW_ARTICLE + "?" + urlencode({"next": next_path})
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
@@ -431,9 +444,9 @@ class NewArticleTests(FormCase):
                 self.assertEqual(cancel.text(), "Abbrechen")
                 self.assertEqual(cancel.get("href"),
                                  local if next_path == local else fallback)
-                done = self.client.post(url, {"substance": key})
+                done = self.client.post(url, {"substance": sub_id})
                 expected = (local if next_path == local else
-                            f"/inventory/articles/{key}/")
+                            f"/inventory/articles/{sub_id}/")
                 self.assertRedirects(done, expected,
                                      fetch_redirect_response=False)
 
@@ -468,23 +481,26 @@ class NewArticleTests(FormCase):
     def test_subdialog_save_sends_the_article_choice_without_a_message(
             self) -> None:
         done = self.client.post(NEW_ARTICLE, {
-            "substance": self.cinnamic.key, "article_number": "CH-0012"},
+            "substance": str(self.cinnamic.pk), "article_number": "CH-0012"},
             HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
         self.assertEqual(done.status_code, 204)
         self.assertTrue(
             Article.objects.filter(substance=self.cinnamic).exists())
         detail = json.loads(done["HX-Trigger"])["lab-saved"]
         self.assertEqual((detail["key"], detail["label"], detail["substance"]),
-                         ("cinnamic-acid", "CH-0012 · (E)-Zimtsäure",
-                          "cinnamic-acid"))
+                         (str(self.cinnamic.pk), "CH-0012 · (E)-Zimtsäure",
+                          str(self.cinnamic.pk)))
         self.assertEqual(sent_messages(done), [])
 
-    def test_the_key_new_still_addresses_its_article(self) -> None:
-        make_article(make_substance("new", "Neuer Stoff"), "CH-0099")
-        response = self.client.get("/inventory/articles/new/")
+    def test_article_paths_take_ids(self) -> None:
+        """Scenario: Article paths take IDs."""
+        article = make_article(make_substance("Neuer Stoff"), "CH-0099")
+        response = self.client.get(f"/inventory/articles/{article.pk}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(page(response).find("h1").text(),
                          "CH-0099 · Neuer Stoff")
+        self.assertEqual(
+            self.client.get("/inventory/articles/new/").status_code, 404)
         response = self.client.get(NEW_ARTICLE)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(page(response).find("h1").text(), "Neuer Artikel")
@@ -494,9 +510,9 @@ class ArticleEditTests(FormCase):
 
     def test_unknown_substance_and_substance_without_article_answer_404(
             self) -> None:
-        for key in ("missing", self.cinnamic.key):
-            with self.subTest(key=key):
-                url = f"/inventory/articles/{key}/edit/"
+        for ident in ("missing", "0", str(self.cinnamic.pk)):
+            with self.subTest(ident=ident):
+                url = f"/inventory/articles/{ident}/edit/"
                 self.assertEqual(self.client.get(url).status_code, 404)
                 self.assertEqual(self.client.post(
                     url, {"category": ""}).status_code, 404)
@@ -542,9 +558,9 @@ class ItemEditTests(FormCase):
             "quantity": "77"})
         item = fresh(self.target)
         self.assertEqual(
-            (item.article.article_number, item.article.substance.key,
+            (item.article.article_number, item.article.substance,
              item.size, item.unit, item.quantity),
-            ("CH-0012", "cinnamic-acid", Decimal("10"), "umol", 7))
+            ("CH-0012", self.cinnamic, Decimal("10"), "umol", 7))
         self.assertEqual(item.movements.count(), 1)
 
     def test_a_refused_edit_changes_nothing(self) -> None:
@@ -957,7 +973,7 @@ class NewBatchNumberTests(FormCase):
 class NewBatchReturnTests(FormCase):
 
     def batch_form_url(self, target: str) -> str:
-        query = urlencode({"substance": self.cinnamic.key, "next": target})
+        query = urlencode({"substance": str(self.cinnamic.pk), "next": target})
         return f"{NEW_BATCH}?{query}"
 
     def assert_cancel_target(self, response: Any, target: str) -> None:

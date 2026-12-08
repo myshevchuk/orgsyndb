@@ -160,7 +160,7 @@ class NewBatchLinkTests(FormCase):
         self.assertEqual(address.path, NEW_BATCH)
         self.assertEqual((address.scheme, address.netloc), ("", ""))
         self.assertEqual(parse_qs(address.query), {
-            "substance": [self.cinnamic.key], "next": [action],
+            "substance": [str(self.cinnamic.pk)], "next": [action],
         })
 
     def assert_hidden_batch_links(self, form: Element) -> None:

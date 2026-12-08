@@ -32,10 +32,10 @@ class BatchModelTests(InventoryCase):
             yield_amount="2", yield_unit="g")
         batch = Batch.objects.get(pk=made.pk)
         self.assertEqual(
-            (batch.substance.key, batch.source, batch.number,
+            (batch.substance_id, batch.source, batch.number,
              batch.task_step, batch.journal_entry, batch.date, batch.note,
              batch.yield_unit),
-            ("cinnamic-acid", "made", "KL0412FA", step, entry,
+            (substance_for("CH-0012").pk, "made", "KL0412FA", step, entry,
              date(2026, 10, 30), "Rest", "g"))
         self.assertEqual(batch.yield_amount, Decimal("2000"))
         self.assertEqual(
@@ -105,8 +105,8 @@ class BatchModelTests(InventoryCase):
         """Requirement: Batches (a batch may be of any substance,
         intermediates and reagents among them)."""
         from inventory.models import Article
-        batch = make_batch(self.kl, "acetophenone")
-        self.assertEqual(batch.substance.key, "acetophenone")
+        batch = make_batch(self.kl, "Acetophenone")
+        self.assertEqual(batch.substance.name, "Acetophenone")
         self.assertFalse(Article.objects.exists())
 
     def test_made_and_bought_batches_of_one_substance_side_by_side(
@@ -204,7 +204,7 @@ class BatchNumberTests(InventoryCase):
             self) -> None:
         make_batch(self.kl, "CH-0012", number="KL0412FA")
         with self.assertRaises(IntegrityError), transaction.atomic():
-            make_batch(self.kl, "acetophenone", number="kl0412fa")
+            make_batch(self.kl, "Acetophenone", number="kl0412fa")
         self.assertEqual(Batch.objects.count(), 1)
 
     def test_the_key_folds_the_sharp_s(self) -> None:
@@ -262,7 +262,7 @@ class DeletionTests(StepCase):
             entry.delete()
 
     def test_a_substance_with_a_batch_cannot_be_deleted(self) -> None:
-        batch = make_batch(self.kl, "acetophenone")
+        batch = make_batch(self.kl, "Acetophenone")
         with self.assertRaises(ProtectedError):
             batch.substance.delete()
 
@@ -397,7 +397,7 @@ class RecordWithoutStepTests(InventoryCase):
         record_batch(self.kl, substance=substance_for("CH-0012"),
                      number="KL0412FA")
         with self.refusing("number"):
-            record_batch(self.kl, substance=substance_for("acetophenone"),
+            record_batch(self.kl, substance=substance_for("Acetophenone"),
                          number="kl0412fa")
         self.assertEqual(Batch.objects.count(), 1)
 
@@ -408,7 +408,7 @@ class RecordWithoutStepTests(InventoryCase):
         record_batch(self.kl, substance=substance_for("CH-0012"),
                      number="KL0412FA")
         with self.assertRaises(Refused) as caught:
-            record_batch(self.kl, substance=substance_for("acetophenone"),
+            record_batch(self.kl, substance=substance_for("Acetophenone"),
                          number="kl0412fa")
         self.assertIn("KL0412FA", " ".join(
             caught.exception.message_dict["number"]))
@@ -420,8 +420,8 @@ class RecordFromStepTests(StepCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.intermediate = substance_for("4-acetylbiphenyl")
-        self.product = substance_for("1-biphenyl-4-yl-ethanol")
+        self.intermediate = substance_for("4-Acetylbiphenyl")
+        self.product = substance_for("1-(Biphenyl-4-yl)ethanol")
         self.task = self.follow()
         self.first, self.second = steps_of(self.task)
 
@@ -518,7 +518,7 @@ class RecordFromStepTests(StepCase):
         for number in ("CE3002FA", "CE3002FB"):
             self.record(number=number)
         with self.refusing("substance"):
-            self.record(substance=substance_for("cinnamic-acid"),
+            self.record(substance=substance_for("CH-0012"),
                         number="CE3002FC")
         self.assertEqual(
             sorted(entry.batches.values_list("number", flat=True)),
@@ -538,8 +538,8 @@ class RecordFromStepTests(StepCase):
         plain = make_task(self.kl, "Aspirin", steps=2, started=past(1))
         step = plain.steps.get(position=1)
         with self.refusing("substance"):
-            self.record(step, substance=substance_for("cinnamic-acid"))
-        self.record(step, substance=substance_for("aspirin"))
+            self.record(step, substance=substance_for("CH-0012"))
+        self.record(step, substance=substance_for("Aspirin"))
         self.assertEqual(Batch.objects.get().task_step, step)
 
     def test_a_step_may_make_several_batches(self) -> None:
@@ -575,7 +575,7 @@ class RecordFromStepTests(StepCase):
 
     def test_a_refused_recording_leaves_no_vessel(self) -> None:
         with self.refusing("substance"):
-            self.record(substance=substance_for("cinnamic-acid"))
+            self.record(substance=substance_for("CH-0012"))
         self.assertEqual(Vessel.objects.count(), 0)
         self.assertEqual(VesselMovement.objects.count(), 0)
 

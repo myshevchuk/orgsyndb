@@ -502,10 +502,11 @@ class ArticleCellTests(ListCase):
 
     def test_the_name_links_the_article_page_and_the_number_stands_by(
             self) -> None:
-        self.planned_item("NV-1", quantity=10, name="Probe Eins")
+        item = self.planned_item("NV-1", quantity=10, name="Probe Eins")
         cell = self.articles()["NV-1"]["Artikel"]
         link = self.link_of(cell, "Probe Eins")
-        self.assertEqual(link.get("href"), "/inventory/articles/nv-1/")
+        self.assertEqual(link.get("href"),
+                         f"/inventory/articles/{item.article.substance_id}/")
         self.assertTrue(has_word(cell.text(), "NV-1"), cell.text())
 
     def test_the_number_comes_first_on_one_line(self) -> None:
@@ -532,13 +533,14 @@ class ArticleCellTests(ListCase):
             (["Artikel", "Spätester Start"], ["Artikel", "Spätester Start"]))
 
     def test_every_link_of_the_cell_leads_to_the_article_page(self) -> None:
-        self.planned_item("NV-1", quantity=10, name="Probe Eins")
+        item = self.planned_item("NV-1", quantity=10, name="Probe Eins")
         cell = self.articles()["NV-1"]["Artikel"]
         links = cell.find_all("a")
         self.assertTrue(links)
         for link in links:
-            self.assertEqual(link.get("href"),
-                             "/inventory/articles/nv-1/")
+            self.assertEqual(
+                link.get("href"),
+                f"/inventory/articles/{item.article.substance_id}/")
 
     def test_the_name_is_that_of_the_substance(self) -> None:
         self.item("NV-1", "Erste", "5", "mg", 1)
@@ -547,11 +549,12 @@ class ArticleCellTests(ListCase):
         self.link_of(cell, "Erste")
 
     def test_the_name_is_in_the_language_of_the_page(self) -> None:
-        self.demo_item()
+        item = self.demo_item()
         link = self.link_of(self.articles()["CH-0012"]["Artikel"],
                             "(E)-Zimtsäure")
-        self.assertEqual(link.get("href"),
-                         "/inventory/articles/cinnamic-acid/")
+        self.assertEqual(
+            link.get("href"),
+            f"/inventory/articles/{item.article.substance_id}/")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.link_of(self.articles()["CH-0012"]["Article"],
                      "(E)-Cinnamic acid")
@@ -896,7 +899,7 @@ class TasksColumnTests(ListCase):
             self) -> None:
         planned = make_task(self.kl, substance="NV-1")
         running = self.running("NV-1", 14)
-        other = make_task(self.kl, substance="nv-1")
+        other = make_task(self.kl, substance="NV-1")
         make_task(self.kl, substance="NV-1", cancelled=True)
         self.synthesis("NV-1", 10, date(2026, 9, 1))
         cell = self.cell()
@@ -958,7 +961,7 @@ class TasksColumnTests(ListCase):
 
     def test_a_task_of_the_substance_is_listed_with_the_article(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        task = make_task(self.kl, substance="cinnamic-acid")
+        task = make_task(self.kl, substance="(E)-Cinnamic acid")
         self.assertIn(task.number, self.cell("CH-0012").text())
 
     def test_other_articles_tasks_are_not_listed(self) -> None:
@@ -990,7 +993,7 @@ class ActionTests(ListCase):
         self.vessel("NV-1", "mg", "20")
         self.planned_item("NV-2", quantity=10)
         self.vessel("NV-2", "umol", "1000")
-        self.planned_item("NV-3", quantity=10)
+        nv3 = self.planned_item("NV-3", quantity=10)
         rows = self.articles(signed_in=True)
         self.assertEqual(set(rows), {"NV-1", "NV-2", "NV-3"})
         self.assertIn("niedrig", rows["NV-1"]["Priorität"].text())
@@ -1006,7 +1009,7 @@ class ActionTests(ListCase):
         plan_links = [a for a in third.find_all("a")
                       if a.text() == PLAN_DE]
         self.assertEqual([a.get("href") for a in plan_links],
-                         [NEW_TASK + "?substance=nv-3"])
+                         [NEW_TASK + f"?substance={nv3.article.substance_id}"])
         self.assertNotIn(CHECK_DE, third.text())
         self.assertNotIn("Abfüllen", third.text())
 
@@ -1090,17 +1093,20 @@ class ActionTests(ListCase):
         self.assertNotIn(CHECK_DE, self.actions("NV-1").text())
 
     def test_plan_synthesis_for_high_and_medium(self) -> None:
-        self.planned_item("NV-10", quantity=10)
-        self.planned_item("NV-15", quantity=15)
-        self.planned_item("NV-25", quantity=25)
+        items = {
+            "NV-10": self.planned_item("NV-10", quantity=10),
+            "NV-15": self.planned_item("NV-15", quantity=15),
+            "NV-25": self.planned_item("NV-25", quantity=25),
+        }
         for article, offered in (("NV-10", True), ("NV-15", True),
                                  ("NV-25", False)):
             with self.subTest(article=article):
                 links = [a for a in self.actions(
                     article, True).find_all("a") if a.text() == PLAN_DE]
+                sub_id = items[article].article.substance_id
                 self.assertEqual(
                     [a.get("href") for a in links],
-                    [NEW_TASK + f"?substance={article.lower()}"]
+                    [NEW_TASK + f"?substance={sub_id}"]
                     if offered else [])
 
     def test_plan_synthesis_is_for_signed_in_users(self) -> None:
@@ -1133,7 +1139,7 @@ class ActionTests(ListCase):
 
     def test_a_task_of_the_same_substance_stops_the_offer(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        make_task(self.kl, substance="cinnamic-acid")
+        make_task(self.kl, substance="(E)-Cinnamic acid")
         self.assertNotIn(PLAN_DE, self.actions("CH-0012", True).text())
 
     def test_a_vessel_that_does_not_convert_stops_the_offer(self) -> None:
@@ -1178,15 +1184,15 @@ class CreatedTaskTests(ListCase):
 
     def test_created_task_matches_its_article(self) -> None:
         """Scenario: Created task matches its article."""
-        self.planned_item("NV-3", quantity=10)
+        nv3 = self.planned_item("NV-3", quantity=10)
         self.client.force_login(self.kl)
         row = self.articles(signed_in=True)["NV-3"]
         link = [a for a in row["Maßnahmen"].find_all("a")
                 if a.text() == PLAN_DE][0]
         form = self.get(link.get("href"))
-        key = field_value(form, "substance")
-        self.assertEqual(key, "nv-3")
-        done = self.client.post(NEW_TASK, task_form_data(substance=key))
+        sub_id = field_value(form, "substance")
+        self.assertEqual(sub_id, str(nv3.article.substance_id))
+        done = self.client.post(NEW_TASK, task_form_data(substance=sub_id))
         self.assertEqual(done.status_code, 302)
         task = Task.objects.get()
         row = self.articles(signed_in=True)["NV-3"]
@@ -1194,13 +1200,15 @@ class CreatedTaskTests(ListCase):
         self.assertNotIn(PLAN_DE, row["Maßnahmen"].text())
 
     def test_the_task_of_a_demo_article(self) -> None:
-        self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
+        item = self.planned_item("CH-0012", size="10", unit="umol",
+                                 quantity=10)
         self.client.force_login(self.kl)
         row = self.articles(signed_in=True)["CH-0012"]
         link = [a for a in row["Maßnahmen"].find_all("a")
                 if a.text() == PLAN_DE][0]
-        self.assertEqual(link.get("href"),
-                         NEW_TASK + "?substance=cinnamic-acid")
+        self.assertEqual(
+            link.get("href"),
+            NEW_TASK + f"?substance={item.article.substance_id}")
 
 
 class EmptyListTests(ListCase):

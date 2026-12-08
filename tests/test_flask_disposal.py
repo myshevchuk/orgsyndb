@@ -71,7 +71,7 @@ class DisposeServiceTests(InventoryCase):
         self.assertEqual(fresh(self.flask).amount, 0)
         self.assertEqual(newest(self.flask).note, "zersetzt")
 
-        planned = make_task(self.kl, "acetophenone", steps=1)
+        planned = make_task(self.kl, "Acetophenone", steps=1)
         mmol_flask = make_vessel(
             self.kl, substance=planned.substance, unit="mmol", amount="1",
             flask=True, task_step=planned.steps.get())
@@ -409,7 +409,7 @@ class DisposalLinksAndLedgerTests(FormCase):
     def test_entsorgen_in_lists_by_substance(self) -> None:
         """Requirement: Lists by substance (`Entsorgen` on an open flask
         of a task that is not closed)."""
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
         task = make_task(self.kl, sub, steps=1, started=past(1))
         batch = make_batch(self.kl, substance=sub, number="INT-1",
                            task_step=task.steps.get())
@@ -419,7 +419,7 @@ class DisposalLinksAndLedgerTests(FormCase):
 
         self.client.cookies["intermediate-list-view"] = "details"
         list_root = page(self.client.get(
-            f"{INTERMEDIATES}?selected=acetophenone&lot={flask.pk}"))
+            f"{INTERMEDIATES}?selected={sub.pk}&lot={flask.pk}"))
         pane = must_pane(list_root)
         links = disposal_links(pane, flask)
         self.assertEqual(len(links), 1)
@@ -427,14 +427,14 @@ class DisposalLinksAndLedgerTests(FormCase):
         self.assertIn("data-dialog", links[0].attrs)
 
         htmx_flask = page(self.client.get(
-            f"{INTERMEDIATES}acetophenone/lots/{flask.pk}/", **HTMX))
+            f"{INTERMEDIATES}{sub.pk}/lots/{flask.pk}/", **HTMX))
         self.assertEqual(len(disposal_links(htmx_flask, flask)), 1)
 
         htmx_stored = page(self.client.get(
-            f"{INTERMEDIATES}acetophenone/lots/{stored.pk}/", **HTMX))
+            f"{INTERMEDIATES}{sub.pk}/lots/{stored.pk}/", **HTMX))
         self.assertEqual(disposal_links(htmx_stored, stored), [])
 
         self.client.logout()
         anon = page(self.client.get(
-            f"{INTERMEDIATES}acetophenone/lots/{flask.pk}/", **HTMX))
+            f"{INTERMEDIATES}{sub.pk}/lots/{flask.pk}/", **HTMX))
         self.assertEqual(disposal_links(anon, flask), [])

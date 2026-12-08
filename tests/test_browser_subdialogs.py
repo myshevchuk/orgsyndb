@@ -67,7 +67,7 @@ class SubdialogBrowserTests(BrowserCase):
 
     def test_new_substance_returns_to_article_form(self) -> None:
         """Form dialogs: Neue Substanz selects a new article substance."""
-        make_substance("aceton", "Aceton")
+        make_substance("Aceton")
         make_group("reagents", label_de="Reagenzien")
         make_class("ketones", label_de="Ketone")
         self.page.goto(ARTICLES)
@@ -81,29 +81,28 @@ class SubdialogBrowserTests(BrowserCase):
         expect(host.locator("#id_substance")).to_have_value("")
 
         sub = self.open_auxiliary(host, "Neue Substanz")
-        sub.locator("#id_sub_key").fill("aceton")
         sub.locator("#id_sub_name").fill("Testsubstanz")
-        choose(choice(sub, "id_sub_group"), "Reagenzien")
         choose(choice(sub, "id_sub_chemical_classes"), "Ketone")
         save(sub).click()
-        self.assert_errors(sub, "id_sub_key")
+        self.assert_errors(sub, "id_sub_group")
         expect(self.page.locator("#lab-dialog #id_article_number")
                ).to_have_value("CH-0008")
         expect(sub.locator("#id_sub_name")).to_have_value("Testsubstanz")
         self.assertEqual(Substance.objects.count(), 1)
-        sub.locator("#id_sub_key").fill("testsubstanz")
+        choose(choice(sub, "id_sub_group"), "Reagenzien")
         save(sub).click()
         self.assert_returned(sub, host)
-        expect(host.locator("#id_substance")).to_have_value("testsubstanz")
-        expect(selected_option(choice(host, "id_substance"),
-                               "Testsubstanz · testsubstanz")).to_be_visible()
+        created = Substance.objects.get(name="Testsubstanz")
+        expect(host.locator("#id_substance")).to_have_value(str(created.pk))
+        expect(selected_option(
+            choice(host, "id_substance"),
+            f"Testsubstanz · ID {created.pk}")).to_be_visible()
         expect(number).to_have_value("CH-0008")
-        self.assertTrue(Substance.objects.filter(key="testsubstanz").exists())
         self.assertFalse(Article.objects.exists())
 
     def test_new_batch_returns_to_vessel_form(self) -> None:
         """Form dialogs: Neues Gefäß takes the saved batch as its choice."""
-        substance = make_substance("aceton", "Aceton")
+        substance = make_substance("Aceton")
         make_batch(self.user, number="KL0001", substance=substance)
         self.page.goto(VESSELS)
         self.mark_document()
@@ -186,8 +185,8 @@ class SubdialogBrowserTests(BrowserCase):
 
     def test_new_article_narrows_item_batch_choices(self) -> None:
         """Inline sub-dialog updates target choice and dependent batches."""
-        original = make_substance("benzol", "Benzol")
-        new = make_substance("aceton", "Aceton")
+        original = make_substance("Benzol")
+        new = make_substance("Aceton")
         make_article(original, "CH-0001", user=self.user)
         make_batch(self.user, number="KL0001", substance=original)
         batch = make_batch(self.user, number="KL0002", substance=new)
@@ -213,7 +212,7 @@ class SubdialogBrowserTests(BrowserCase):
         number.fill("CH-0002")
         save(sub).click()
         self.assert_returned(sub, host)
-        expect(host.locator("#id_article")).to_have_value("aceton")
+        expect(host.locator("#id_article")).to_have_value(str(new.pk))
         expect(selected_option(choice(host, "id_article"),
                                "CH-0002 · Aceton")).to_be_visible()
         expect(size).to_have_value("25")

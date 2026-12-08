@@ -23,12 +23,12 @@ class PickerBrowserTests(BrowserCase):
 
     def setUp(self) -> None:
         super().setUp()
-        make_article(make_substance("benzol", "Benzol"), "CH-0001",
+        make_article(make_substance("Benzol"), "CH-0001",
                      user=self.user)
-        make_substance("zimt-a", "Zimt Probe")
-        make_substance("zimt-b", "Zimt Zweite Probe")
-        make_substance("probe", "Probe mit Zimt")
-        make_substance("aceton", "Aceton")
+        self.zimt_a = make_substance("Zimt Probe")
+        make_substance("Zimt Zweite Probe")
+        make_substance("Probe mit Zimt")
+        self.aceton = make_substance("Aceton")
         self.page.goto(ARTICLES)
         self.dialog = self.open_form("Neuer Artikel")
         self.picker = choice(self.dialog, "id_substance")
@@ -39,10 +39,10 @@ class PickerBrowserTests(BrowserCase):
         """Searchable choices: the picker opens within the dialog."""
         self.picker.press("ArrowDown")
         option = picker_options(self.picker).get_by_role(
-            "option", name="Aceton · aceton", exact=True)
+            "option", name=f"Aceton · ID {self.aceton.pk}", exact=True)
         expect(option).to_be_in_viewport()
         option.click()
-        expect(self.native).to_have_value("aceton")
+        expect(self.native).to_have_value(str(self.aceton.pk))
         expect(option).to_be_hidden()
 
     def test_search_is_literal_and_case_insensitive(self) -> None:
@@ -60,7 +60,7 @@ class PickerBrowserTests(BrowserCase):
         expect(self.options).to_have_text([re.compile(r"^Zimt Probe")])
         self.picker.press("ArrowDown")
         self.picker.press("Enter")
-        expect(self.native).to_have_value("zimt-a")
+        expect(self.native).to_have_value(str(self.zimt_a.pk))
 
     def test_choice_survives_validation_and_still_works(self) -> None:
         """Searchable choices: after an error the choice stays usable."""
@@ -70,7 +70,7 @@ class PickerBrowserTests(BrowserCase):
         save(self.dialog).click()
         expect(self.dialog.get_by_role("alert")).to_contain_text(
             "Bitte Folgendes korrigieren:")
-        expect(self.native).to_have_value("aceton")
+        expect(self.native).to_have_value(str(self.aceton.pk))
         expect(self.picker).to_have_attribute("aria-expanded", "false")
         self.picker.focus()
         self.picker.press("ArrowDown")
@@ -79,12 +79,12 @@ class PickerBrowserTests(BrowserCase):
         expect(self.options).to_have_text([re.compile(r"^Zimt Probe")])
         self.picker.press("ArrowDown")
         self.picker.press("Enter")
-        expect(self.native).to_have_value("zimt-a")
+        expect(self.native).to_have_value(str(self.zimt_a.pk))
         number.fill("CH-0002")
         save(self.dialog).click()
         expect(self.dialog).to_be_hidden()
         self.assertEqual(Article.objects.get(
-            article_number="CH-0002").substance.key, "zimt-a")
+            article_number="CH-0002").substance_id, self.zimt_a.pk)
 
     def test_escape_closes_picker_before_dialog(self) -> None:
         """Searchable choices: Escape closes the list alone, and for good;

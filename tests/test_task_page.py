@@ -71,9 +71,9 @@ class DetailTests(PageCase):
         task = make_task(self.kl, substance="CH-0012")
         root = self.show(task)
         self.assertIn("(E)-Zimtsäure", root.find("h1").text())
-        self.assertIn("/registry/substances/cinnamic-acid/",
+        self.assertIn(f"/registry/substances/{task.substance_id}/",
                       [a.get("href") for a in root.find_all("a")])
-        self.assertNotIn("/compounds/cinnamic-acid/",
+        self.assertNotIn(f"/compounds/{task.substance_id}/",
                          [a.get("href") for a in root.find_all("a")])
 
     def test_an_article_without_items_matches(self) -> None:
@@ -305,7 +305,7 @@ class SequenceTests(PageCase):
         self.assertEqual(replacement.position, last.position + 1)
         first, second = self.steps(task)
         self.assertIn("OSDB-0009", second.text())
-        self.assertIn("4-acetylbiphenyl >> 1-biphenyl-4-yl-ethanol",
+        self.assertIn("4-Acetylbiphenyl >> 1-(Biphenyl-4-yl)ethanol",
                       second.text())
         self.assertIn(WITHDRAWN["de"], second.text())
         self.assertNotIn(NOT_IN_COLLECTION["de"], second.text())
@@ -326,8 +326,8 @@ class SequenceTests(PageCase):
         change_entry("OSDB-0004")
         first, second = self.steps(task)
         self.assertIn("OSDB-0004", first.text())
-        self.assertIn("4-bromoacetophenone + phenylboronic-acid >> "
-                      "4-acetylbiphenyl", first.text())
+        self.assertIn("4′-Bromoacetophenone + Phenylboronic acid >> "
+                      "4-Acetylbiphenyl", first.text())
         self.assertIn(WITHDRAWN["de"], first.text())
         self.assertNotIn(NOT_IN_COLLECTION["de"], first.text())
         self.assertEqual(
@@ -367,9 +367,9 @@ class HistoryTests(PageCase):
 
     def change_priority(self, creator, changer) -> Task:
         self.client.force_login(creator)
-        substance_for("Aspirin")
+        aspirin = substance_for("Aspirin")
         self.client.post("/tasks/new/", task_form_data(
-            substance="aspirin", priority="medium"))
+            substance=str(aspirin.pk), priority="medium"))
         task = Task.objects.get()
         self.client.force_login(changer)
         done = self.change(task, priority="high")
@@ -546,8 +546,7 @@ class StepBatchesPageTests(PageCase):
 
     def sequence_task(self) -> Task:
         self.client.force_login(self.kl)
-        self.create(substance="1-biphenyl-4-yl-ethanol",
-                    sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002", started="2025-03-01")
         self.client.logout()
         return Task.objects.order_by("-pk").first()
 
@@ -652,11 +651,11 @@ class StepBatchesPageTests(PageCase):
         first, second = steps_of(task)
         self.client.force_login(self.kl)
         open_vessel = make_vessel(self.kl, substance=substance_for(
-            "4-acetylbiphenyl"))
+            "4-Acetylbiphenyl"))
         used_up = make_vessel(self.kl, substance=substance_for(
-            "4-acetylbiphenyl"), amount="0")
+            "4-Acetylbiphenyl"), amount="0")
         other = make_vessel(self.kl, substance=substance_for(
-            "cinnamic-acid"))
+            "(E)-Cinnamic acid"))
         items = step_items(self.show(task))
         self.assertIn("Entnahme buchen", items[1].text())
         self.assertIn(vessel_href(open_vessel, "withdraw", second),
@@ -673,7 +672,7 @@ class StepBatchesPageTests(PageCase):
         first, second = steps_of(task)
         self.client.force_login(self.kl)
         intermediate = make_batch(
-            self.kl, substance=substance_for("4-acetylbiphenyl"),
+            self.kl, substance=substance_for("4-Acetylbiphenyl"),
             task_step=first)
         flask = make_vessel(self.kl, intermediate, unit="g", amount="1",
                             flask=True)
@@ -685,7 +684,7 @@ class StepBatchesPageTests(PageCase):
         self.client.force_login(self.kl)
         mine = make_vessel(self.kl, substance=self.task.substance)
         other = make_vessel(self.kl, substance=substance_for(
-            "cinnamic-acid"))
+            "(E)-Cinnamic acid"))
         used_up = make_vessel(self.kl, substance=self.task.substance,
                               amount="0")
         first, second = step_items(self.show(self.task))

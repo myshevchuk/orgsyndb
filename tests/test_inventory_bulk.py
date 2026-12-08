@@ -139,7 +139,7 @@ class LayerTests(BulkCase):
         item = self.item("CH-0012", quantity=5)
         self.vessel("CH-0012", "g", "2", flask=True)
         self.vessel("CH-0012", "g", "1", location="shelf")
-        self.vessel("acetophenone", "g", "1")
+        self.vessel("Acetophenone", "g", "1")
         self.deliver(item, 1, number="LS-1")
         for path, active in ((LIST, 0), (BULK, 1), (BULK + "?flask=1", 1),
                              (ARTICLES, 2), (ARTICLES + "?q=nothing", 2),
@@ -197,7 +197,7 @@ class BulkListTests(BulkCase):
         bought = make_vessel(
             self.kl, bought_batch, unit="g", amount="50",
             location=make_place("shelf-2", "Shelf 2", label_de="Regal 2"))
-        other = self.vessel("acetophenone", "g", "10", number="AC-1")
+        other = self.vessel("Acetophenone", "g", "10", number="AC-1")
         by_id = {row["Gefäß"].text(): row for row in self.rows()}
         self.assertEqual(set(by_id),
                          {f"#{stored.pk}", f"#{flask.pk}", f"#{bought.pk}"})
@@ -226,7 +226,7 @@ class BulkListTests(BulkCase):
         self.assertIn("CH-0012", row["Artikel"].text())
         self.assertIn("(E)-Zimtsäure", row["Artikel"].text())
         self.assertEqual([a.get("href") for a in row["Artikel"].find_all("a")],
-                         ["/inventory/articles/cinnamic-acid/"])
+                         [f"/inventory/articles/{batch.substance_id}/"])
         self.assertEqual([a.get("href") for a in row["Gefäß"].find_all("a")],
                          [vessel_url(vessel)])
         self.assertEqual(row["Charge"].text(), "KL0412")
@@ -246,7 +246,7 @@ class BulkListTests(BulkCase):
         self.assertIn("Neuverbindung 9", plain["Artikel"].text())
         self.assertEqual(
             [a.get("href") for a in plain["Artikel"].find_all("a")],
-            ["/inventory/articles/neuverbindung-9/"])
+            [f"/inventory/articles/{unnumbered.batch.substance_id}/"])
         self.assertEqual(plain["Ort"].text(), "")
         self.assertEqual(plain["Datum"].text(), "")
 
@@ -328,7 +328,8 @@ class BulkListTests(BulkCase):
         v2 = self.vessel("X-1", source="bought", supplier_batch="SUP-99")
         cases = {
             "ch-0012": [v1],
-            "cinnamic-acid": [v1],
+            "cinnamic": [v1],
+            "cinnamic-acid": [],
             "zimtsäure": [v1],
             "kl04": [v1],
             "beta compound": [v2],
@@ -349,7 +350,7 @@ class BulkListTests(BulkCase):
         v1 = self.vessel("CH-0012", location="cold-room")
         self.vessel("CH-0012", location="hood-2")
         self.vessel("CH-0012", location="old", amount="0")
-        self.vessel("acetophenone", location="temp")
+        self.vessel("Acetophenone", location="temp")
         self.assertEqual(self.vessel_ids("?location=cold-room"),
                          [f"#{v1.pk}"])
         root = self.listing()

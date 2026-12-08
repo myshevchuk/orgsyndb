@@ -405,7 +405,7 @@ class WriteOffTests(ActionCase):
         """Scenario: Failing disposes after a confirmation."""
         task = self.running()
         intermediate = make_batch(
-            self.kl, substance=substance_for("acetophenone"),
+            self.kl, substance=substance_for("Acetophenone"),
             task_step=task.steps.get(position=1))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)

@@ -470,8 +470,9 @@ class YearListTests(OverviewCase):
         self.assertEqual(len(found), 1)
         link = found[0]["Artikelnr."].find("a")
         self.assertEqual(link.text(), "CH-0012")
-        self.assertEqual(link.get("href"),
-                         "/inventory/articles/cinnamic-acid/")
+        self.assertEqual(
+            link.get("href"),
+            f"/inventory/articles/{second.article.substance_id}/")
 
     def test_the_two_rankings_draw_a_bar_in_proportion(self) -> None:
         self.ranked()

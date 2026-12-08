@@ -160,7 +160,7 @@ class ShellTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(ns.marks(response), {procedures: "true"})
         with self.subTest(path="/sequences/SEQ-0001/"):
-            make_sequence("SEQ-0001", target="cinnamic-acid")
+            make_sequence("SEQ-0001", target="(E)-Cinnamic acid")
             response = self.client.get("/sequences/SEQ-0001/")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(ns.marks(response), {procedures: "true"})
@@ -474,8 +474,8 @@ class RegistryShellTests(TestCase):
     def test_the_registry_pages_mark_their_section(self) -> None:
         self.client.force_login(self.kl)
         for path in ("/registry/",
-                     "/registry/substances/cinnamic-acid/",
-                     "/registry/substances/cinnamic-acid/edit/",
+                     f"/registry/substances/{self.substance.pk}/",
+                     f"/registry/substances/{self.substance.pk}/edit/",
                      "/registry/substances/new/",
                      "/registry/groups/",
                      "/registry/groups/new/",
@@ -489,7 +489,7 @@ class RegistryShellTests(TestCase):
 
     def test_the_registry_pages_carry_the_shell(self) -> None:
         for path in ("/registry/", "/registry/groups/",
-                     "/registry/substances/cinnamic-acid/"):
+                     f"/registry/substances/{self.substance.pk}/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 root = page(response)

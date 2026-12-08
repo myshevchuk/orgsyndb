@@ -12,9 +12,6 @@ from .inventory_support import (COMPOUND_PAGE, LIST, MICRO, NEW_ITEM,
                                 FormCase, InventoryCase, fresh, item_data,
                                 item_url, snapshot)
 
-SUBSTANCE = "/registry/substances/cinnamic-acid/"
-ARTICLE = "/inventory/articles/cinnamic-acid/"
-
 
 class FieldTests(InventoryCase):
 
@@ -34,7 +31,7 @@ class FieldTests(InventoryCase):
     def test_an_item_is_a_size_of_an_article(self) -> None:
         item = self.item("CH-0012")
         self.assertIsInstance(item.article, Article)
-        self.assertEqual(item.article.substance.key, "cinnamic-acid")
+        self.assertEqual(item.article.substance.name, "(E)-Cinnamic acid")
 
     def test_the_article_holds_what_the_item_no_longer_does(self) -> None:
         names = {field.name for field in Item._meta.get_fields()}
@@ -143,10 +140,10 @@ class NewItemFormTests(FormCase):
         self.assertEqual(Item.objects.count(), 2)
 
     def test_another_article_may_share_size_and_unit(self) -> None:
-        make_article(make_substance("benzaldehyde"), "CH-0013")
+        benzaldehyde = make_article(make_substance("Benzaldehyde"), "CH-0013")
         self.client.post(NEW_ITEM, item_data(size="10", unit="umol"))
         self.client.post(NEW_ITEM, item_data(
-            article="benzaldehyde", size="10", unit="umol"))
+            article=str(benzaldehyde.substance_id), size="10", unit="umol"))
         self.assertEqual(Item.objects.count(), 2)
 
 
@@ -185,28 +182,31 @@ class SubstanceThroughTheArticleTests(InventoryCase):
     def test_substance_through_the_article(self) -> None:
         """Scenario: Substance through the article."""
         item = self.item("CH-0012", "Zimtsäure")
-        self.assertEqual(item.article.substance.key, "cinnamic-acid")
+        self.assertEqual(item.article.substance.name, "(E)-Cinnamic acid")
         root = page(self.client.get(item_url(item)))
         links = [a for a in root.find_all("a")
-                 if a.get("href") == SUBSTANCE]
+                 if a.get("href") ==
+                 f"/registry/substances/{item.article.substance_id}/"]
         self.assertTrue(links)
         self.assertIn("Zimtsäure", root.text())
 
     def test_the_name_links_to_the_article_in_the_list(self) -> None:
-        self.item("CH-0012", "Zimtsäure")
+        item = self.item("CH-0012", "Zimtsäure")
         _, rows = table(page(self.client.get(LIST)))
         cell = rows[0]["Name"]
         self.assertEqual([a.get("href") for a in cell.find_all("a")],
-                         [ARTICLE])
+                         [f"/inventory/articles/{item.article.substance_id}/"])
         self.assertIn("Zimtsäure", cell.text())
 
     def test_each_size_links_its_article(self) -> None:
-        self.item("CH-0012", size="10", unit="umol")
+        item = self.item("CH-0012", size="10", unit="umol")
         self.item("CH-0012", size="50", unit="mg")
         _, rows = table(page(self.client.get(LIST)))
         hrefs = [a.get("href") for row in rows
                  for a in row["Name"].find_all("a")]
-        self.assertEqual(hrefs, [ARTICLE] * 2)
+        self.assertEqual(
+            hrefs,
+            [f"/inventory/articles/{item.article.substance_id}/"] * 2)
 
     def test_the_site_page_is_linked_from_the_substance_alone(self) -> None:
         item = self.item("CH-0012", "Zimtsäure")

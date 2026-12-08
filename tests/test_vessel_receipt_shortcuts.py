@@ -128,7 +128,7 @@ class VesselShortcutTests(ShortcutFormCase):
         flask = self.vessel(batch=self.batch_record, unit="g", amount="4",
                             flask=True)
         empty = self.vessel(batch=self.batch_record, amount="0")
-        other = self.vessel(substance=make_substance("acetophenone"))
+        other = self.vessel(substance=make_substance("Acetophenone"))
         form = self.get_form(f"{NEW_VESSEL}?scope=bulk")
         self.assert_mode(form, "transfer")
         radios = form.find_all("input", name="mode", type="radio")
@@ -159,7 +159,7 @@ class VesselShortcutTests(ShortcutFormCase):
     def test_no_open_source_in_scope_defaults_to_opening(self) -> None:
         self.vessel(batch=self.batch_record, amount="0")
         self.assert_mode(self.get_form(NEW_VESSEL), "opening")
-        self.vessel(substance=make_substance("acetophenone"))
+        self.vessel(substance=make_substance("Acetophenone"))
         url = f"{NEW_VESSEL}?scope=bulk"
         self.assert_mode(self.get_form(url), "opening")
         self.assert_mode(self.get_form(f"{url}&mode=transfer"), "transfer")
@@ -181,7 +181,8 @@ class VesselShortcutTests(ShortcutFormCase):
             "scope": ["bulk"], "no_vessel": ["1"], "next": [url],
         })
         child = self.get_form(link.attrs["href"], **SUBDIALOG)
-        self.assertEqual(set(options(child, "substance")), {self.cinnamic.key})
+        self.assertEqual(set(options(child, "substance")),
+                         {str(self.cinnamic.pk)})
         self.assertIsNone(self.get_form(url, **SUBDIALOG).find(
             "a", attrs={"data-subdialog": True}))
 
@@ -290,7 +291,7 @@ class VesselShortcutTests(ShortcutFormCase):
 
     def test_invalid_mode_fields_and_out_of_scope_records_are_refused(
             self) -> None:
-        other = self.vessel(substance=make_substance("acetophenone"))
+        other = self.vessel(substance=make_substance("Acetophenone"))
         source = self.vessel(batch=self.batch_record)
         empty = self.vessel(batch=self.batch_record, amount="0")
         url = f"{NEW_VESSEL}?scope=bulk"
@@ -337,7 +338,7 @@ class ReceiptFormTests(ShortcutFormCase):
 
     def test_new_batch_hides_bought_fields_and_offers_inline_creation(
             self) -> None:
-        url = f"{NEW_BATCH}?substance={self.cinnamic.key}"
+        url = f"{NEW_BATCH}?substance={self.cinnamic.pk}"
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         main = page(response).find("main")
@@ -359,8 +360,8 @@ class ReceiptFormTests(ShortcutFormCase):
 
     def test_goods_receipt_prefills_the_substance_and_hides_made_fields(
             self) -> None:
-        commercial = make_substance("benzaldehyde")
-        url = f"{NEW_BATCH}?substance={commercial.key}&source=bought"
+        commercial = make_substance("Benzaldehyde")
+        url = f"{NEW_BATCH}?substance={commercial.pk}&source=bought"
         for language, title in (("de", "Wareneingang"),
                                 ("en", "Goods receipt")):
             with self.subTest(language=language):
@@ -371,7 +372,7 @@ class ReceiptFormTests(ShortcutFormCase):
                 main = page(response).find("main")
                 self.assertEqual(heading_of(main), title)
                 self.assertEqual(field_value(main, "substance"),
-                                 commercial.key)
+                                 str(commercial.pk))
                 self.assertIsNone(main.find(attrs={"name": "source"}))
                 for field in MADE_FIELDS:
                     self.assertIsNone(main.find(attrs={"name": field}))
@@ -394,23 +395,24 @@ class ReceiptFormTests(ShortcutFormCase):
     def test_bulk_batch_subdialog_saves_only_a_batch_and_sends_its_key(
             self) -> None:
         make_article(self.cinnamic, "CH-0012")
-        commercial = make_substance("benzaldehyde")
+        commercial = make_substance("Benzaldehyde")
         url = f"{NEW_BATCH}?scope=bulk&no_vessel=1"
         standalone = self.get_form(url)
         self.assertEqual(set(options(standalone, "substance")),
-                         {self.cinnamic.key})
+                         {str(self.cinnamic.pk)})
         self.assertEqual(
             [a.text() for a in standalone.find_all(
                 "a", attrs={"data-subdialog": True})],
             ["Neuer Lieferant"])
         form = self.get_form(url, **SUBDIALOG)
-        self.assertEqual(set(options(form, "substance")), {self.cinnamic.key})
+        self.assertEqual(set(options(form, "substance")),
+                         {str(self.cinnamic.pk)})
         for field in ("amount", "unit", "location"):
             self.assertIsNone(form.find(CONTROLS, name=field))
         self.assertFalse(form.find_all("a", attrs={"data-subdialog": True}))
         data = batch_data(amount="500", unit="mg")
-        refused = self.client.post(url, {**data, "substance": commercial.key},
-                                   **SUBDIALOG)
+        refused = self.client.post(
+            url, {**data, "substance": str(commercial.pk)}, **SUBDIALOG)
         self.refused(refused, "substance")
         self.assertFalse(Batch.objects.exists())
         event = self.saved_event(self.client.post(url, data, **SUBDIALOG))
@@ -419,7 +421,7 @@ class ReceiptFormTests(ShortcutFormCase):
         expected = {"batch": batch.pk, "key": str(batch.pk),
                     "label": str(batch),
                     "option_label": f"{batch} · (E)-Zimtsäure",
-                    "substance": self.cinnamic.key,
+                    "substance": str(self.cinnamic.pk),
                     "substance_label": "(E)-Zimtsäure"}
         self.assertEqual({key: event[key] for key in expected}, expected)
 
@@ -509,14 +511,14 @@ class TermShortcutTests(ShortcutFormCase):
 class TaskSubstanceShortcutTests(ShortcutFormCase):
 
     def test_lab_made_options_and_toggle_defaults(self) -> None:
-        commercial = make_substance("benzaldehyde",
+        commercial = make_substance("Benzaldehyde",
                                     group=make_group("reagents"))
         make_article(self.cinnamic, "CH-0012")
         task = make_task(self.kl, commercial)
+        cid = str(commercial.pk)
         for url, selected in ((NEW_TASK, ""),
-                              (f"{NEW_TASK}?substance={commercial.key}",
-                               commercial.key),
-                              (task_url(task, "edit"), commercial.key)):
+                              (f"{NEW_TASK}?substance={cid}", cid),
+                              (task_url(task, "edit"), cid)):
             with self.subTest(url=url):
                 form = self.get_form(url)
                 self.assertIn("substance-filter",
@@ -525,9 +527,8 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
                     "data-substance-filter-target"), "select")
                 choices = options(form, "substance")
                 self.assertEqual(
-                    choices[self.cinnamic.key].get("data-lab-made"), "1")
-                self.assertNotIn("data-lab-made",
-                                 choices[commercial.key].attrs)
+                    choices[str(self.cinnamic.pk)].get("data-lab-made"), "1")
+                self.assertNotIn("data-lab-made", choices[cid].attrs)
                 toggle = form.find("input", type="checkbox", name="show_all")
                 self.assertIsNotNone(toggle)
                 self.assertEqual(toggle.get("data-substance-filter-target"),
@@ -543,39 +544,45 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
         root = make_group("synthesised")
         child = make_group("in-house", parent=root)
         leaf = make_group("in-house-intermediates", parent=child)
-        make_substance("group-root", group=root)
-        make_substance("group-leaf", group=leaf)
-        self.batch(substance=make_substance("made-by-batch"))
-        self.batch(substance=make_substance("bought-by-batch"),
-                   source="bought")
+        subs = {
+            "group-root": make_substance("group-root", group=root),
+            "group-leaf": make_substance("group-leaf", group=leaf),
+            "made-by-batch": make_substance("made-by-batch"),
+            "bought-by-batch": make_substance("bought-by-batch"),
+        }
+        self.batch(substance=subs["made-by-batch"])
+        self.batch(substance=subs["bought-by-batch"], source="bought")
         ReactionType.objects.get_or_create(key="acylation",
                                            defaults={"label": "Acylation"})
         current = make_procedure()
         withdrawn = make_procedure("OSDB-0003", withdrawn=True)
         live_entry = make_entry(current)
         removed_entry = make_entry(current, "c >> d", 2, withdrawn=True)
-        for key, entry, role in (
+        for name, entry, role in (
                 ("live-product", live_entry, Role.PRODUCT),
                 ("live-substrate", live_entry, Role.SUBSTRATE),
                 ("removed-product", removed_entry, Role.PRODUCT),
                 ("withdrawn-product", make_entry(withdrawn), Role.PRODUCT)):
-            make_substance(key)
-            make_entry_substance(entry, key, role)
+            subs[name] = make_substance(name)
+            make_entry_substance(entry, subs[name], role)
         actual = options(self.get_form(NEW_TASK), "substance")
-        self.assertLessEqual({"live-substrate", "removed-product",
-                              "withdrawn-product", "bought-by-batch"},
-                             actual.keys())
-        self.assertEqual({key for key, option in actual.items()
-                          if option.get("data-lab-made") == "1"}, {
-            "group-root", "group-leaf", "made-by-batch", "live-product",
-        })
+        self.assertLessEqual(
+            {str(subs[k].pk) for k in ("live-substrate", "removed-product",
+                                       "withdrawn-product",
+                                       "bought-by-batch")},
+            actual.keys())
+        self.assertEqual(
+            {key for key, option in actual.items()
+             if option.get("data-lab-made") == "1"},
+            {str(subs[k].pk) for k in ("group-root", "group-leaf",
+                                       "made-by-batch", "live-product")})
 
     def test_commercial_substance_can_be_posted_with_show_all_unchecked(
             self) -> None:
         make_article(self.cinnamic, "CH-0012")
-        commercial = make_substance("benzaldehyde")
+        commercial = make_substance("Benzaldehyde")
         response = self.client.post(NEW_TASK, task_form_data(
-            substance=commercial.key))
+            substance=str(commercial.pk)))
         task = Task.objects.get()
         self.assertEqual(task.substance, commercial)
         self.assertRedirects(response, task_url(task),
@@ -583,9 +590,9 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
 
     def test_substance_toggle_stays_checked_on_invalid_posts(self) -> None:
         make_article(self.cinnamic, "CH-0012")
-        commercial = make_substance("benzaldehyde")
-        for data in ({"substance": commercial.key},
-                     {"substance": self.cinnamic.key, "show_all": "on"}):
+        commercial = make_substance("Benzaldehyde")
+        for data in ({"substance": str(commercial.pk)},
+                     {"substance": str(self.cinnamic.pk), "show_all": "on"}):
             with self.subTest(data=data):
                 response = self.client.post(NEW_TASK, task_form_data(
                     priority="invalid", **data))
@@ -600,7 +607,7 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
         self.assertIsNone(form.find("input", name="show_all"))
         self.assertNotIn("substance-filter",
                          (form.get("data-controller") or "").split())
-        self.assertIn(self.cinnamic.key, options(form, "substance"))
+        self.assertIn(str(self.cinnamic.pk), options(form, "substance"))
 
 
 class ItemFillShortcutTests(FormCase):

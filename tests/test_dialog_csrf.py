@@ -62,7 +62,7 @@ class DialogCsrfTests(TestCase):
 
     def test_create_task(self) -> None:
         """Form dialogs: the task POST enforces CSRF."""
-        substance = make_substance("aspirin", "Aspirin")
+        substance = make_substance("Aspirin")
         self.assert_dialog_csrf(NEW_TASK, task_form_data(),
                                 Task.objects.filter(substance=substance))
 
@@ -71,9 +71,9 @@ class DialogCsrfTests(TestCase):
         group = make_group("reagents")
         chemical_class = make_class("ketones")
         self.assert_dialog_csrf(NEW_SUBSTANCE, {
-            "key": "ethyl-acetate", "name": "Ethyl acetate",
+            "name": "Ethyl acetate",
             "group": group.key, "chemical_classes": [chemical_class.key],
-        }, Substance.objects.filter(key="ethyl-acetate"))
+        }, Substance.objects.filter(name="Ethyl acetate"))
 
     def test_create_vocabulary_term(self) -> None:
         """Form dialogs: the vocabulary term POST enforces CSRF."""
@@ -90,9 +90,9 @@ class DialogCsrfTests(TestCase):
 
     def test_create_article(self) -> None:
         """Form dialogs: the inventory article POST enforces CSRF."""
-        substance = make_substance("aceton", "Aceton")
+        substance = make_substance("Aceton")
         self.assert_dialog_csrf(NEW_ARTICLE, {
-            "substance": substance.key, "article_number": "CH-0001",
+            "substance": str(substance.pk), "article_number": "CH-0001",
         }, Article.objects.filter(
             substance=substance, article_number="CH-0001"))
 

@@ -142,7 +142,7 @@ class ColumnTests(ListCase):
         self.assertIn("Probe", row["Produkt"].text())
         self.assertEqual(
             [a.get("href") for a in row["Produkt"].find_all("a")],
-            ["/registry/substances/probe/"])
+            [f"/registry/substances/{task.substance_id}/"])
         self.assertIn("hoch", row["Priorität"].text())
         self.assertIn("manuell", row["Priorität"].text())
         cell = row["Bearbeitung"]
@@ -165,7 +165,7 @@ class ColumnTests(ListCase):
                          steps=2)
         make_product_batch(task, number="B-17")
         make_product_batch(task, number="B-18")
-        make_batch(self.kl, substance=substance_for("acetophenone"),
+        make_batch(self.kl, substance=substance_for("Acetophenone"),
                    number="B-IM", task_step=task.steps.get(position=1))
         _, rows = table(self.listing())
         self.assertEqual(rows[0]["Charge"].text(), "B-17, B-18")
@@ -244,7 +244,7 @@ class SubstanceLinkTests(ListCase):
 
     def test_a_substance_links_to_its_page_in_the_german_name(self) -> None:
         """Scenario: A task's substance."""
-        make_task(self.kl, substance="CH-0012")
+        cinnamic_task = make_task(self.kl, substance="CH-0012")
         make_task(self.kl, substance="Aspirin")
         _, rows = table(self.listing())
         cinnamic = next(r for r in rows
@@ -252,7 +252,7 @@ class SubstanceLinkTests(ListCase):
         self.assertEqual(cinnamic["Produkt"].text(), "(E)-Zimtsäure")
         self.assertEqual(
             [a.get("href") for a in cinnamic["Produkt"].find_all("a")],
-            ["/registry/substances/cinnamic-acid/"])
+            [f"/registry/substances/{cinnamic_task.substance_id}/"])
 
     def test_the_name_is_english_on_an_english_site(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -371,7 +371,7 @@ class FilterTests(ListCase):
         """Scenario: Filters."""
         found = [
             self.make(self.kl, substance="CH-0012", started=past(1)),
-            self.make(self.kl, substance="cinnamic-acid"),
+            self.make(self.kl, substance="(E)-Cinnamic acid"),
             self.make(self.kl, substance="Zimt-Derivat"),
             self.make(self.kl, substance="Aspirin",
                       note="Vorstufe von Zimts\u00e4ure"),
@@ -432,7 +432,7 @@ class FilterTests(ListCase):
         make_batch(self.kl, substance=by_batch.substance, number="FC-0815",
                    task_step=by_batch.steps.get())
         by_intermediate = self.make(None, substance="D", steps=1)
-        make_batch(self.kl, substance=substance_for("acetophenone"),
+        make_batch(self.kl, substance=substance_for("Acetophenone"),
                    number="FC-0816", task_step=by_intermediate.steps.get())
         by_note = self.make(None, substance="B", note="mit Ferrocen-Rest")
         self.make(None, substance="C")
@@ -449,13 +449,14 @@ class FilterTests(ListCase):
         self.assertEqual(self.shown("?q=t-00"),
                          [t.number for t in tasks])
 
-    def test_text_is_found_in_the_substances_key_and_names(self) -> None:
+    def test_text_is_found_in_the_substances_names_only(self) -> None:
         match = self.make(None, substance="CH-0012")
         self.make(None, substance="Aspirin")
-        for query in ("cinnamic-ac", "(e)-cinnamic", "zimts\u00e4ure"):
+        for query in ("(e)-cinnamic", "zimts\u00e4ure"):
             with self.subTest(query=query):
                 self.assertEqual(self.shown(f"?q={quote(query)}"),
                                  [match.number])
+        self.assertEqual(self.shown("?q=cinnamic-acid"), [])
 
     def test_the_article_number_is_no_text_of_the_task(self) -> None:
         self.make(None, substance="CH-0012")

@@ -150,7 +150,7 @@ class DetailsOfAnItemTests(DetailCase):
             self.assertIn(shown, text)
         self.assertEqual([a.get("href") for a in pane.find_all("a")
                           if SUBSTANCE_PAGE.search(a.get("href", ""))],
-                         ["/registry/substances/cinnamic-acid/"])
+                         [f"/registry/substances/{item.article.substance_id}/"])
         _, rows = table(root)
         level = next(name[6:] for name in rows[1]["Bestand"].classes
                      if name.startswith("level-"))

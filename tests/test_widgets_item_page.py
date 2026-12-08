@@ -143,7 +143,8 @@ class WidgetTests(ItemPageCase):
                  if a.get("href", "").startswith("/inventory/batches/"
                                                  "new/")]
         self.assertEqual([a.text() for a in links], ["Neue Charge"])
-        self.assertIn("cinnamic-acid", links[0].get("href"))
+        self.assertIn(f"substance={item.article.substance_id}",
+                      links[0].get("href"))
 
     def test_a_visitor_has_no_new_batch_link(self) -> None:
         item = self.item("CH-0012")
@@ -668,8 +669,10 @@ class ArticleForecastWidgetTests(ItemPageCase):
     KEYS = ["Nutzbares Bulk", "Reichweite", "Synthesedauer", "Spielraum",
             "Spätester Start", "Priorität", "Neue Synthese"]
 
-    def forecast(self, key: str = "nv-1") -> Element:
-        return widget(self.get(f"/inventory/articles/{key}/"),
+    def forecast(self, article: str = "NV-1") -> Element:
+        from inventory.models import Article
+        pk = Article.objects.get(article_number=article).substance_id
+        return widget(self.get(f"/inventory/articles/{pk}/"),
                       "Prognose")
 
     bold = ForecastWidgetTests.bold
@@ -770,7 +773,7 @@ class ArticleForecastWidgetTests(ItemPageCase):
         for year, quarter in WINDOW:
             self.enter(large, year, quarter, 9)
         self.vessel("NV-2", "mg", "360")
-        keys = kv(self.forecast("nv-2"))
+        keys = kv(self.forecast("NV-2"))
         self.assertTrue(has_amount(keys["Nutzbares Bulk"].text(), "340",
                                    "mg"), keys["Nutzbares Bulk"].text())
         self.assertTrue(has_days(keys["Reichweite"].text(), 62))
@@ -778,9 +781,10 @@ class ArticleForecastWidgetTests(ItemPageCase):
 
     def test_the_english_page(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        self.planned_item("NV-1", quantity=10)
-        found = widget(self.get("/inventory/articles/nv-1/"),
-                       "Forecast")
+        item = self.planned_item("NV-1", quantity=10)
+        found = widget(
+            self.get(f"/inventory/articles/{item.article.substance_id}/"),
+            "Forecast")
         keys = kv(found)
         for key in ("Slack", "Latest start", "Priority", "New synthesis",
                     "Last delivery"):

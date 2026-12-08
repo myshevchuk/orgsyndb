@@ -90,8 +90,9 @@ DETAIL_COLS_CHEM_EN = [
     "Opened on"]
 
 
-def detail_url(base: str, key: str, query: str = "") -> str:
-    return f"{base}{key}/{query}"
+def detail_url(base: str, substance: Any, query: str = "") -> str:
+    ident = getattr(substance, "pk", substance)
+    return f"{base}{ident}/{query}"
 
 
 def opened(vessel: Vessel, day: date | None) -> Vessel:
@@ -101,7 +102,7 @@ def opened(vessel: Vessel, day: date | None) -> Vessel:
 
 
 def row_map(root: Element) -> dict[str, dict[str, Element]]:
-    """Rows of the list table keyed by substance key (``data-item``)."""
+    """Rows of the list table keyed by substance ID (``data-item``)."""
     header, rows = table(root)
     mapped: dict[str, dict[str, Element]] = {}
     for row in rows:
@@ -141,7 +142,8 @@ class StockCategoryTests(InventoryCase):
         end_flask = make_vessel(
             self.kl, end_flask_batch, unit="g", amount="1", flask=True)
 
-        acetophenone = make_substance("acetophenone", "Acetophenone")
+        acetophenone = make_substance("Acetophenone")
+        aceto_id = str(acetophenone.pk)
         int_flask_batch = make_batch(
             self.kl, substance=acetophenone, number="INT-1")
         make_vessel(
@@ -163,29 +165,30 @@ class StockCategoryTests(InventoryCase):
         self.assertNotIn("Acetophenone", bulk_text)
 
         int_rows = row_map(page(self.client.get(INTERMEDIATES)))
-        self.assertEqual(set(int_rows), {"acetophenone"})
+        self.assertEqual(set(int_rows), {aceto_id})
         self.assertTrue(
-            has_amount(int_rows["acetophenone"]["Menge"].text(), "7", "g"))
-        self.assertIn("1 Kolben", int_rows["acetophenone"]["Gefäße"].text())
+            has_amount(int_rows[aceto_id]["Menge"].text(), "7", "g"))
+        self.assertIn("1 Kolben", int_rows[aceto_id]["Gefäße"].text())
 
         chem_rows = row_map(page(self.client.get(CHEMICALS)))
-        self.assertEqual(set(chem_rows), {"acetophenone"})
+        self.assertEqual(set(chem_rows), {aceto_id})
         self.assertTrue(
-            has_amount(chem_rows["acetophenone"]["Menge"].text(), "5", "g"))
+            has_amount(chem_rows[aceto_id]["Menge"].text(), "5", "g"))
 
     def test_giving_a_substance_an_article_moves_vessels_to_end_products(
             self) -> None:
         """Requirement: Stock categories ("A substance can have vessels in
         more than one category; giving it an article moves all its vessels
         to `Endprodukte`.")."""
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
+        sid = str(sub.pk)
         v1 = make_vessel(self.kl, substance=sub, unit="g", amount="2",
                          flask=True)
         v2 = make_vessel(self.kl, substance=sub, unit="g", amount="3",
                          source="bought", supplier="sigma")
-        self.assertIn("acetophenone", row_map(
+        self.assertIn(sid, row_map(
             page(self.client.get(INTERMEDIATES))))
-        self.assertIn("acetophenone", row_map(
+        self.assertIn(sid, row_map(
             page(self.client.get(CHEMICALS))))
 
         make_item(self.kl, article="CH-0099", substance=sub)
@@ -197,7 +200,7 @@ class StockCategoryTests(InventoryCase):
         self.assertIn(f"#{v2.pk}", bulk_text)
 
     def test_used_up_vessels_are_not_listed(self) -> None:
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
         make_vessel(self.kl, substance=sub, unit="mg", amount="0")
         make_vessel(self.kl, substance=sub, unit="mg", amount="0",
                     source="bought", supplier="sigma")
@@ -219,7 +222,7 @@ class IntermediateListTests(InventoryCase):
 
     def test_intermediates_by_substance(self) -> None:
         """Scenario: Intermediates by substance."""
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
         t21 = make_task(self.kl, sub, steps=1, started=past(1),
                         number="T-021")
         t8 = make_task(self.kl, sub, steps=1, started=past(1),
@@ -239,8 +242,8 @@ class IntermediateListTests(InventoryCase):
                     source="bought", supplier="sigma")
 
         rows = row_map(self.listing())
-        self.assertEqual(list(rows), ["acetophenone"])
-        row = rows["acetophenone"]
+        self.assertEqual(list(rows), [str(sub.pk)])
+        row = rows[str(sub.pk)]
         self.assertIn("+gekauft", row["Substanz"].text())
         self.assertTrue(has_amount(row["Menge"].text(), "14,5", "g"),
                         row["Menge"].text())
@@ -257,12 +260,12 @@ class IntermediateListTests(InventoryCase):
                         source_text.index("T-021"))
 
     def test_the_substance_and_the_amount_are_strong(self) -> None:
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
         make_vessel(self.kl, substance=sub, unit="g", amount="5")
         root = self.listing()
         self.assertEqual(strong_columns(root),
                          (["Substanz", "Menge"], ["Substanz", "Menge"]))
-        cell = row_map(root)["acetophenone"]["Substanz"]
+        cell = row_map(root)[str(sub.pk)]["Substanz"]
         self.assertIn("Acetophenone", " ".join(
             (cell.get("title") or "").split()))
 
@@ -272,9 +275,9 @@ class IntermediateListTests(InventoryCase):
         substance's name regardless of case"), with the numbers of
         substances and of vessels listed in the menu band's summary and
         the tab's badge."""
-        beta = make_substance("beta", "beta-Ketone")
-        alpha = make_substance("alpha", "Alpha-Ketone")
-        gamma = make_substance("gamma", "Gamma-Ketone", name_de="Ceta-Keton")
+        beta = make_substance("beta-Ketone")
+        alpha = make_substance("Alpha-Ketone")
+        gamma = make_substance("Gamma-Ketone", name_de="Ceta-Keton")
         make_vessel(self.kl, substance=beta, unit="mg", amount="10")
         make_vessel(self.kl, substance=beta, unit="mg", amount="20")
         make_vessel(self.kl, substance=alpha, unit="mg", amount="30")
@@ -289,7 +292,8 @@ class IntermediateListTests(InventoryCase):
         self.assertRegex(counts.text(), r"\b4\s+Gefäße\b")
         self.assertEqual(band_tabs(root)[0][:3],
                          ("Zwischenprodukte", INTERMEDIATES, 3))
-        self.assertEqual(list(row_map(root)), ["alpha", "beta", "gamma"])
+        order = [str(alpha.pk), str(beta.pk), str(gamma.pk)]
+        self.assertEqual(list(row_map(root)), order)
 
         filtered = self.listing("?q=beta")
         fcounts = band_part(filtered, "summary").find(id="category-count")
@@ -305,13 +309,13 @@ class IntermediateListTests(InventoryCase):
         en_counts = band_part(en_root, "summary").find(id="category-count")
         self.assertRegex(en_counts.text(), r"\b3\s+substances\b")
         self.assertRegex(en_counts.text(), r"\b4\s+vessels\b")
-        self.assertEqual(list(row_map(en_root)), ["alpha", "beta", "gamma"])
+        self.assertEqual(list(row_map(en_root)), order)
 
     def test_heading_new_batch_link_for_signed_in_user_only(self) -> None:
         """Requirement: Lists by substance ("A signed-in user sees a link
         `Neue Charge` (`New batch`) to `/inventory/batches/new/` on the
         intermediate list")."""
-        make_vessel(self.kl, substance=make_substance("s1", "S1"))
+        make_vessel(self.kl, substance=make_substance("S1"))
         self.assertIsNone(self.listing().find("a", href=NEW_BATCH))
         self.client.force_login(self.kl)
         links = self.listing().find_all("a", href=NEW_BATCH)
@@ -328,15 +332,15 @@ class IntermediateListTests(InventoryCase):
         whatever the filters")."""
         ketones = make_class("ketones", "Ketones", label_de="Ketone")
         acids = make_class("acids", "Acids", label_de="Carbonsäuren")
-        sub = make_substance("sub-1", "Sub 1", classes=[ketones, acids])
+        sub = make_substance("Sub 1", classes=[ketones, acids])
         make_vessel(self.kl, substance=sub, flask=True)
         bought = make_vessel(self.kl, substance=sub, source="bought",
                              amount="10")
 
-        row = row_map(self.listing("?flask=1"))["sub-1"]
+        row = row_map(self.listing("?flask=1"))[str(sub.pk)]
         cell = row["Substanz"]
         self.assertEqual([a.get("href") for a in cell.find_all("a")],
-                         ["/registry/substances/sub-1/"])
+                         [f"/registry/substances/{sub.pk}/"])
         text = cell.text()
         self.assertIn("Carbonsäuren", text)
         self.assertIn("Ketone", text)
@@ -344,7 +348,8 @@ class IntermediateListTests(InventoryCase):
         self.assertIn("+gekauft", text)
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        en_text = row_map(self.listing("?flask=1"))["sub-1"]["Substance"].text()
+        en_text = row_map(self.listing("?flask=1"))[str(sub.pk)][
+            "Substance"].text()
         self.assertIn("Acids", en_text)
         self.assertIn("Ketones", en_text)
         self.assertLess(en_text.index("Acids"), en_text.index("Ketones"))
@@ -353,20 +358,21 @@ class IntermediateListTests(InventoryCase):
         Vessel.objects.filter(pk=bought.pk).update(amount=0)
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertNotIn(
-            "+gekauft", row_map(self.listing())["sub-1"]["Substanz"].text())
+            "+gekauft", row_map(self.listing())[str(sub.pk)][
+                "Substanz"].text())
 
     def test_amount_cell_units_order(self) -> None:
         """Requirement: Lists by substance ("`Menge` (`Amount`): the amount
         in its vessels summed per unit, the units in the order `mg`, `g`,
         `µmol`, `mmol`")."""
-        sub = make_substance("multi-unit", "Multi unit")
+        sub = make_substance("Multi unit")
         make_vessel(self.kl, substance=sub, unit="mmol", amount="2")
         make_vessel(self.kl, substance=sub, unit="g", amount="1.5")
         make_vessel(self.kl, substance=sub, unit="mg", amount="7.4085")
         make_vessel(self.kl, substance=sub, unit="umol", amount="10")
         make_vessel(self.kl, substance=sub, unit="g", amount="0.5")
 
-        text = row_map(self.listing())["multi-unit"]["Menge"].text()
+        text = row_map(self.listing())[str(sub.pk)]["Menge"].text()
         for num_str, unit in (("7,409", "mg"), ("2", "g"),
                               ("10", "µmol"), ("2", "mmol")):
             self.assertTrue(has_amount(text, num_str, unit), text)
@@ -377,20 +383,20 @@ class IntermediateListTests(InventoryCase):
         """Requirement: Lists by substance ("`Gefäße` (`Vessels`): their
         number, followed on the intermediate list by `<n> Kolben` (`<n> in
         flask`) when flasks are among them")."""
-        both = make_substance("both", "Both")
+        both = make_substance("Both")
         make_vessel(self.kl, substance=both, flask=True)
         make_vessel(self.kl, substance=both, location="shelf")
-        stored_only = make_substance("stored-only", "Stored only")
+        stored_only = make_substance("Stored only")
         make_vessel(self.kl, substance=stored_only, location="shelf")
 
         rows = row_map(self.listing())
-        self.assertIn("2", rows["both"]["Gefäße"].text())
-        self.assertIn("1 Kolben", rows["both"]["Gefäße"].text())
-        self.assertEqual(rows["stored-only"]["Gefäße"].text(), "1")
+        self.assertIn("2", rows[str(both.pk)]["Gefäße"].text())
+        self.assertIn("1 Kolben", rows[str(both.pk)]["Gefäße"].text())
+        self.assertEqual(rows[str(stored_only.pk)]["Gefäße"].text(), "1")
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
-        self.assertIn("1 in flask", en_rows["both"]["Vessels"].text())
+        self.assertIn("1 in flask", en_rows[str(both.pk)]["Vessels"].text())
 
     def test_locations_cell_order_not_recorded_and_flask(self) -> None:
         """Requirement: Lists by substance (`Ort`: natural order, `+<n>`,
@@ -399,34 +405,36 @@ class IntermediateListTests(InventoryCase):
         shelf2 = make_place("shelf-2", "Shelf 2", label_de="Regal 2")
         shelf10 = make_place("shelf-10", "Shelf 10", label_de="Regal 10")
         secret = make_place("secret", "Secret", label_de="Geheim")
-        shared = make_substance("a-shared", "A Shared")
+        shared = make_substance("A Shared")
         make_vessel(self.kl, substance=shared, location=shelf2)
         make_vessel(self.kl, substance=shared, location=shelf2)
 
-        multi = make_substance("b-multi", "B Multi")
+        multi = make_substance("B Multi")
         make_vessel(self.kl, substance=multi, location=shelf10)
         make_vessel(self.kl, substance=multi, location=shelf2)
         make_vessel(self.kl, substance=multi, location=None)
 
-        none_loc = make_substance("c-none", "C None")
+        none_loc = make_substance("C None")
         make_vessel(self.kl, substance=none_loc, location=None)
 
-        flask_loc = make_substance("d-flask", "D Flask")
+        flask_loc = make_substance("D Flask")
         make_vessel(self.kl, substance=flask_loc, flask=True,
                     location=secret)
 
         rows = row_map(self.listing())
-        self.assertEqual(rows["a-shared"]["Ort"].text(), "Regal 2")
-        self.assertEqual(rows["b-multi"]["Ort"].text(), "Regal 2 +2")
-        self.assertEqual(rows["c-none"]["Ort"].text(), "nicht hinterlegt")
-        self.assertEqual(rows["d-flask"]["Ort"].text(), "im Kolben")
-        self.assertNotIn("Geheim", rows["d-flask"]["Ort"].text())
+        self.assertEqual(rows[str(shared.pk)]["Ort"].text(), "Regal 2")
+        self.assertEqual(rows[str(multi.pk)]["Ort"].text(), "Regal 2 +2")
+        self.assertEqual(rows[str(none_loc.pk)]["Ort"].text(),
+                         "nicht hinterlegt")
+        self.assertEqual(rows[str(flask_loc.pk)]["Ort"].text(), "im Kolben")
+        self.assertNotIn("Geheim", rows[str(flask_loc.pk)]["Ort"].text())
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
-        self.assertEqual(en_rows["c-none"]["Location"].text(),
+        self.assertEqual(en_rows[str(none_loc.pk)]["Location"].text(),
                          "not recorded")
-        self.assertEqual(en_rows["d-flask"]["Location"].text(), "in flask")
+        self.assertEqual(en_rows[str(flask_loc.pk)]["Location"].text(),
+                         "in flask")
 
     def test_source_cell_task_value_order_and_no_task(self) -> None:
         """Requirement: Lists by substance ("`Herkunft` (`Source`): the
@@ -434,7 +442,7 @@ class IntermediateListTests(InventoryCase):
         tasks' pages, in the order of the tasks' numbers by value, at most two
         followed by `+<n>`, then `ohne Auftrag` (`no task`) when a batch was
         made by no step, alone when none was")."""
-        sub_many = make_substance("a-many", "A Many")
+        sub_many = make_substance("A Many")
         t1000 = make_task(self.kl, sub_many, steps=1, started=past(1),
                           number="T-1000")
         t21 = make_task(self.kl, sub_many, steps=1, started=past(1),
@@ -446,11 +454,11 @@ class IntermediateListTests(InventoryCase):
                         task_step=task.steps.get())
         make_vessel(self.kl, substance=sub_many)
 
-        sub_none = make_substance("b-none", "B None")
+        sub_none = make_substance("B None")
         make_vessel(self.kl, substance=sub_none)
 
         rows = row_map(self.listing())
-        cell = rows["a-many"]["Herkunft"]
+        cell = rows[str(sub_many.pk)]["Herkunft"]
         links = cell.find_all("a")
         self.assertEqual([(a.text(), a.get("href")) for a in links], [
             ("T-008", "/tasks/T-008/"),
@@ -459,71 +467,76 @@ class IntermediateListTests(InventoryCase):
         self.assertNotIn("T-1000", cell.text())
         self.assertIn("+1", cell.text())
         self.assertIn("ohne Auftrag", cell.text())
-        self.assertEqual(rows["b-none"]["Herkunft"].text(), "ohne Auftrag")
+        self.assertEqual(rows[str(sub_none.pk)]["Herkunft"].text(),
+                         "ohne Auftrag")
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
-        self.assertIn("no task", en_rows["a-many"]["Source"].text())
-        self.assertEqual(en_rows["b-none"]["Source"].text(), "no task")
+        self.assertIn("no task", en_rows[str(sub_many.pk)]["Source"].text())
+        self.assertEqual(en_rows[str(sub_none.pk)]["Source"].text(),
+                         "no task")
 
     def test_ages(self) -> None:
         """Scenario: Ages."""
-        s1 = make_substance("a-young", "A Young")
+        s1 = make_substance("A Young")
         make_vessel(self.kl, substance=s1, date=date(2026, 11, 20))
         make_vessel(self.kl, substance=s1, date=date(2026, 4, 6))
-        s2 = make_substance("b-older", "B Older")
+        s2 = make_substance("B Older")
         make_vessel(self.kl, substance=s2, date=date(2025, 5, 1))
-        s3 = make_substance("c-year", "C Year")
+        s3 = make_substance("C Year")
         make_vessel(self.kl, substance=s3, date=date(2025, 11, 24))
 
         with frozen(berlin(2026, 11, 24, 9)):
             rows = row_map(self.listing())
-            self.assertEqual(rows["a-young"]["Alter"].text(),
+            self.assertEqual(rows[str(s1.pk)]["Alter"].text(),
                              "4 Tage – 7 Mon.")
-            self.assertIsNone(rows["a-young"]["Alter"].find("span", "age-old"))
+            self.assertIsNone(rows[str(s1.pk)]["Alter"].find(
+                "span", "age-old"))
 
-            for key, label in (("b-older", "1 J 6 Mon."), ("c-year", "1 J")):
-                span = rows[key]["Alter"].find("span", "age-old")
-                self.assertIsNotNone(span, key)
+            for sub, label in ((s2, "1 J 6 Mon."), (s3, "1 J")):
+                span = rows[str(sub.pk)]["Alter"].find("span", "age-old")
+                self.assertIsNotNone(span, sub.name)
                 self.assertEqual(span.text(), label)
 
             old_rows = row_map(self.listing("?old=1"))
-            self.assertEqual(list(old_rows), ["b-older", "c-year"])
+            self.assertEqual(list(old_rows), [str(s2.pk), str(s3.pk)])
 
     def test_month_ends(self) -> None:
         """Scenario: Month ends."""
-        sub = make_substance("month-end", "Month end")
+        sub = make_substance("Month end")
+        sid = str(sub.pk)
         make_vessel(self.kl, substance=sub, date=date(2026, 1, 31))
 
         with frozen(berlin(2026, 2, 28, 9)):
             self.assertEqual(
-                row_map(self.listing())["month-end"]["Alter"].text(),
+                row_map(self.listing())[sid]["Alter"].text(),
                 "1 Mon.")
         with frozen(berlin(2026, 2, 27, 9)):
             self.assertEqual(
-                row_map(self.listing())["month-end"]["Alter"].text(),
+                row_map(self.listing())[sid]["Alter"].text(),
                 "27 Tage")
 
     def test_age_cell_same_label_and_undated(self) -> None:
         """Requirement: Lists by substance ("joined by ` – `, or one when the
         two read alike, `–` when no batch has a date")."""
-        alike = make_substance("a-alike", "A Alike")
+        alike = make_substance("A Alike")
         make_vessel(self.kl, substance=alike, date=date(2026, 10, 1))
         make_vessel(self.kl, substance=alike, date=date(2026, 10, 2))
-        undated = make_substance("b-undated", "B Undated")
+        undated = make_substance("B Undated")
         make_vessel(self.kl, substance=undated)
 
         with frozen(berlin(2026, 11, 24, 9)):
             rows = row_map(self.listing())
-            self.assertEqual(rows["a-alike"]["Alter"].text(), "1 Mon.")
-            self.assertEqual(rows["b-undated"]["Alter"].text(), "–")
+            self.assertEqual(rows[str(alike.pk)]["Alter"].text(), "1 Mon.")
+            self.assertEqual(rows[str(undated.pk)]["Alter"].text(), "–")
 
     def test_filters_and_kept_values_on_intermediate_list(self) -> None:
         """Requirement: Lists by substance (`q` incl. task number, `location`
         never admitting flasks, `flask=1`, `old=1`, values kept)."""
         sub = make_substance(
-            "acetophenone", "Acetophenone", name_de="Acetophenon",
+            "Acetophenone", name_de="Acetophenon",
             short_name="AP", cas="98-86-2")
+        sid = str(sub.pk)
         t8 = make_task(self.kl, sub, steps=1, started=past(1), number="T-008")
         t21 = make_task(self.kl, sub, steps=1, started=past(1), number="T-021")
         shelf1 = make_place("shelf-1", "Shelf 1", label_de="Regal 1")
@@ -546,19 +559,18 @@ class IntermediateListTests(InventoryCase):
         ):
             with self.subTest(q=q):
                 rows = row_map(self.listing(f"?q={quote(q)}"))
-                self.assertEqual(list(rows), ["acetophenone"])
+                self.assertEqual(list(rows), [sid])
                 self.assertTrue(
-                    has_amount(rows["acetophenone"]["Menge"].text(), want,
-                               "g"))
+                    has_amount(rows[sid]["Menge"].text(), want, "g"))
 
         loc_rows = row_map(self.listing("?location=shelf-1"))
         self.assertTrue(
-            has_amount(loc_rows["acetophenone"]["Menge"].text(), "2", "g"))
-        self.assertNotIn("Kolben", loc_rows["acetophenone"]["Gefäße"].text())
+            has_amount(loc_rows[sid]["Menge"].text(), "2", "g"))
+        self.assertNotIn("Kolben", loc_rows[sid]["Gefäße"].text())
 
         flask_rows = row_map(self.listing("?flask=1"))
         self.assertTrue(
-            has_amount(flask_rows["acetophenone"]["Menge"].text(), "3", "g"))
+            has_amount(flask_rows[sid]["Menge"].text(), "3", "g"))
 
         kept = self.listing(
             "?q=t-008&location=shelf-1&flask=1&old=1")
@@ -572,11 +584,11 @@ class IntermediateListTests(InventoryCase):
         ketones = make_class("ketones", "Ketones", label_de="Ketone")
         aryl = make_class("aryl-ketones", "Aryl ketones", parent=ketones,
                           label_de="Arylketone")
-        sub = make_substance("acetophenone", "Acetophenone", classes=[aryl])
+        sub = make_substance("Acetophenone", classes=[aryl])
         make_vessel(self.kl, substance=sub)
 
         self.assertEqual(
-            list(row_map(self.listing("?class=ketones"))), ["acetophenone"])
+            list(row_map(self.listing("?class=ketones"))), [str(sub.pk)])
         self.assertEqual(
             list(row_map(self.listing("?class=nothing"))), [])
 
@@ -593,12 +605,12 @@ class IntermediateListTests(InventoryCase):
                              label_de="Ketone")
         aryl = make_class("aryl-ketones", "Aryl ketones", parent=ketones,
                           label_de="Arylketone")
-        sub = make_substance("acetophenone", "Acetophenone", classes=[aryl])
+        sub = make_substance("Acetophenone", classes=[aryl])
         make_vessel(self.kl, substance=sub)
 
         self.assertEqual(
             list(row_map(self.listing("?class=carbonyl-compounds"))),
-            ["acetophenone"])
+            [str(sub.pk)])
         self.assertEqual(
             list(row_map(self.listing("?class=carboxylic-acids"))), [])
 
@@ -616,7 +628,7 @@ class IntermediateListTests(InventoryCase):
         """Requirement: Lists by substance ("The page offers each location of
         the category's open stored vessels ...; the value in force is offered
         even when no vessel has it any more.")."""
-        sub = make_substance("sub", "Sub")
+        sub = make_substance("Sub")
         make_vessel(self.kl, substance=sub,
                     location=make_place("cupboard-a", "Cupboard A",
                                         label_de="Schrank A"))
@@ -648,7 +660,8 @@ class CommercialListTests(InventoryCase):
 
     def test_commercial_chemicals_by_substance(self) -> None:
         """Scenario: Commercial chemicals by substance."""
-        sub = make_substance("benzaldehyde", "Benzaldehyde")
+        sub = make_substance("Benzaldehyde")
+        sid = str(sub.pk)
         b1 = make_batch(self.kl, substance=sub, source="bought",
                         supplier=make_supplier("sigma-aldrich",
                                                "Sigma-Aldrich"),
@@ -667,8 +680,8 @@ class CommercialListTests(InventoryCase):
                                 label_de="Kühlschrank 2"))
 
         rows = row_map(self.listing())
-        self.assertEqual(list(rows), ["benzaldehyde"])
-        row = rows["benzaldehyde"]
+        self.assertEqual(list(rows), [sid])
+        row = rows[sid]
         self.assertTrue(has_amount(row["Menge"].text(), "141", "g"),
                         row["Menge"].text())
         vessels_text = row["Gefäße"].text()
@@ -679,20 +692,21 @@ class CommercialListTests(InventoryCase):
         self.assertEqual(row["Angebrochen"].text(), "05.03.2026")
 
     def test_the_substance_and_the_amount_are_strong(self) -> None:
-        sub = make_substance("benzaldehyde", "Benzaldehyde")
+        sub = make_substance("Benzaldehyde", name_de="Benzaldehyd")
         make_vessel(self.kl, substance=sub, unit="g", amount="5",
                     source="bought",
                     supplier=make_supplier("sigma-aldrich", "Sigma-Aldrich"))
         root = self.listing()
         self.assertEqual(strong_columns(root),
                          (["Substanz", "Menge"], ["Substanz", "Menge"]))
-        cell = row_map(root)["benzaldehyde"]["Substanz"]
+        cell = row_map(root)[str(sub.pk)]["Substanz"]
         self.assertIn("Benzaldehyd", " ".join(
             (cell.get("title") or "").split()))
 
     def test_filters_narrow_the_sums(self) -> None:
         """Scenario: Filters narrow the sums."""
-        sub = make_substance("benzaldehyde", "Benzaldehyde")
+        sub = make_substance("Benzaldehyde")
+        sid = str(sub.pk)
         b1 = make_batch(self.kl, substance=sub, source="bought",
                         supplier=make_supplier("sigma-aldrich",
                                                "Sigma-Aldrich"),
@@ -714,8 +728,8 @@ class CommercialListTests(InventoryCase):
             with self.subTest(query=query):
                 root = self.listing(query, view="details")
                 rows = row_map(root)
-                self.assertEqual(list(rows), ["benzaldehyde"])
-                row = rows["benzaldehyde"]
+                self.assertEqual(list(rows), [sid])
+                row = rows[sid]
                 self.assertTrue(has_amount(row["Menge"].text(), "100", "g"))
                 self.assertEqual(row["Gefäße"].text(), "1 (1 versiegelt)")
                 self.assertEqual(row["Ort"].text(), "Kühlschrank 2")
@@ -728,7 +742,7 @@ class CommercialListTests(InventoryCase):
 
     def test_locations_not_recorded(self) -> None:
         """Scenario: Locations not recorded."""
-        sub_bought = make_substance("sub-bought", "Sub Bought")
+        sub_bought = make_substance("Sub Bought")
         make_vessel(self.kl, substance=sub_bought, source="bought",
                     location=make_place("shelf-10", "Shelf 10",
                                         label_de="Regal 10"),
@@ -737,27 +751,29 @@ class CommercialListTests(InventoryCase):
             self.kl, substance=sub_bought, source="bought", location=None,
             supplier_batch="B-2")
 
-        sub_flask = make_substance("sub-flask", "Sub Flask")
+        sub_flask = make_substance("Sub Flask")
         make_vessel(self.kl, substance=sub_flask, flask=True)
 
         chem_root = self.listing(view="details")
         chem_rows = row_map(chem_root)
-        self.assertEqual(chem_rows["sub-bought"]["Ort"].text(), "Regal 10 +1")
+        self.assertEqual(chem_rows[str(sub_bought.pk)]["Ort"].text(),
+                         "Regal 10 +1")
         _, d_rows = detail_table(pane_of(chem_root))
         by_id = {r["Gefäß"].text(): r for r in d_rows}
         self.assertEqual(
             by_id[f"#{v_missing.pk}"]["Ort"].text(), "nicht hinterlegt")
 
         int_rows = row_map(page(self.client.get(INTERMEDIATES)))
-        self.assertEqual(int_rows["sub-flask"]["Ort"].text(), "im Kolben")
+        self.assertEqual(int_rows[str(sub_flask.pk)]["Ort"].text(),
+                         "im Kolben")
 
     def test_heading_counts_and_substance_order(self) -> None:
         """Requirement: Lists by substance ("`Handelschemikalien`
         (`Commercial chemicals`), ... and ordered by the substance's name
         regardless of case"), with the numbers of substances and of vessels
         listed in the menu band's summary and the tab's badge."""
-        b = make_substance("b", "beta")
-        a = make_substance("a", "Alpha")
+        b = make_substance("beta")
+        a = make_substance("Alpha")
         make_vessel(self.kl, substance=b, source="bought")
         make_vessel(self.kl, substance=b, source="bought")
         make_vessel(self.kl, substance=a, source="bought")
@@ -771,7 +787,7 @@ class CommercialListTests(InventoryCase):
         self.assertRegex(counts.text(), r"\b3\s+Gefäße\b")
         self.assertEqual(band_tabs(root)[1][:3],
                          ("Handelschemikalien", CHEMICALS, 2))
-        self.assertEqual(list(row_map(root)), ["a", "b"])
+        self.assertEqual(list(row_map(root)), [str(a.pk), str(b.pk)])
         narrowed = self.listing("?q=beta")
         self.assertEqual(band_tabs(narrowed)[1][:3],
                          ("Handelschemikalien", CHEMICALS, 2))
@@ -790,7 +806,7 @@ class CommercialListTests(InventoryCase):
         """Requirement: Lists by substance ("`Wareneingang` (`Goods receipt`)
         to `/inventory/batches/new/?source=bought` on the commercial
         chemical list")."""
-        make_vessel(self.kl, substance=make_substance("s1", "S1"),
+        make_vessel(self.kl, substance=make_substance("S1"),
                     source="bought")
         href = f"{NEW_BATCH}?source=bought"
         self.assertIsNone(self.listing().find("a", href=href))
@@ -808,14 +824,15 @@ class CommercialListTests(InventoryCase):
         list, when the substance has an open vessel of the other of the two
         categories, whatever the filters")."""
         sub = make_substance(
-            "benzaldehyde", "Benzaldehyde", short_name="BZA", cas="100-52-7")
+            "Benzaldehyde", short_name="BZA", cas="100-52-7")
+        sid = str(sub.pk)
         make_vessel(self.kl, substance=sub, source="bought")
         made = make_vessel(self.kl, substance=sub, source="made", amount="5")
 
-        row = row_map(self.listing("?sealed=1"))["benzaldehyde"]
+        row = row_map(self.listing("?sealed=1"))[sid]
         cell = row["Substanz"]
         self.assertEqual([a.get("href") for a in cell.find_all("a")],
-                         ["/registry/substances/benzaldehyde/"])
+                         [f"/registry/substances/{sub.pk}/"])
         text = cell.text()
         self.assertIn("BZA", text)
         self.assertIn("100-52-7", text)
@@ -824,21 +841,21 @@ class CommercialListTests(InventoryCase):
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertIn(
             "+made",
-            row_map(self.listing("?sealed=1"))["benzaldehyde"]["Substance"]
+            row_map(self.listing("?sealed=1"))[sid]["Substance"]
             .text())
 
         Vessel.objects.filter(pk=made.pk).update(amount=0)
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         self.assertNotIn(
             "+hergestellt",
-            row_map(self.listing())["benzaldehyde"]["Substanz"].text())
+            row_map(self.listing())[sid]["Substanz"].text())
 
     def test_vessels_group_suppliers_and_opened_cells(self) -> None:
         """Requirement: Lists by substance (`Gruppe`, `Gefäße` sealed count,
         `Lieferanten` with `unbekannt` and `+<n>`, `Angebrochen` earliest or
         `versiegelt`)."""
         reagents = make_group("reagents", "Reagents", label_de="Reagenzien")
-        s1 = make_substance("a-mixed", "A Mixed", group=reagents)
+        s1 = make_substance("A Mixed", group=reagents)
         v_late = make_vessel(self.kl, substance=s1, source="bought",
                              supplier=make_supplier("tci", "TCI"))
         opened(v_late, date(2026, 5, 10))
@@ -847,27 +864,27 @@ class CommercialListTests(InventoryCase):
         opened(v_early, date(2026, 2, 1))
         make_vessel(self.kl, substance=s1, source="bought", supplier="")
 
-        s2 = make_substance("b-sealed", "B Sealed", group=reagents)
+        s2 = make_substance("B Sealed", group=reagents)
         make_vessel(self.kl, substance=s2, source="bought", supplier="")
 
         rows = row_map(self.listing())
-        r1 = rows["a-mixed"]
+        r1 = rows[str(s1.pk)]
         self.assertEqual(r1["Gruppe"].text(), "Reagenzien")
         self.assertEqual(r1["Gefäße"].text(), "3 (1 versiegelt)")
         self.assertEqual(r1["Lieferanten"].text(), "Alfa +2")
         self.assertEqual(r1["Angebrochen"].text(), "01.02.2026")
 
-        r2 = rows["b-sealed"]
+        r2 = rows[str(s2.pk)]
         self.assertEqual(r2["Gefäße"].text(), "1 (1 versiegelt)")
         self.assertEqual(r2["Lieferanten"].text(), "unbekannt")
         self.assertEqual(r2["Angebrochen"].text(), "versiegelt")
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
-        self.assertEqual(en_rows["a-mixed"]["Group"].text(), "Reagents")
-        self.assertEqual(en_rows["a-mixed"]["Vessels"].text(), "3 (1 sealed)")
-        self.assertEqual(en_rows["b-sealed"]["Suppliers"].text(), "unknown")
-        self.assertEqual(en_rows["b-sealed"]["Opened"].text(), "sealed")
+        self.assertEqual(en_rows[str(s1.pk)]["Group"].text(), "Reagents")
+        self.assertEqual(en_rows[str(s1.pk)]["Vessels"].text(), "3 (1 sealed)")
+        self.assertEqual(en_rows[str(s2.pk)]["Suppliers"].text(), "unknown")
+        self.assertEqual(en_rows[str(s2.pk)]["Opened"].text(), "sealed")
 
     def test_filters_and_offered_values_on_commercial_list(self) -> None:
         """Requirement: Lists by substance (`q`, `location`, `group` tree and
@@ -879,8 +896,9 @@ class CommercialListTests(InventoryCase):
         reagents = make_group("reagents", "Reagents", parent=purchased,
                               label_de="Reagenzien")
         sub = make_substance(
-            "acetone", "Acetone", name_de="Aceton", short_name="AC",
+            "Acetone", name_de="Aceton", short_name="AC",
             cas="67-64-1", group=solvents)
+        sid = str(sub.pk)
         make_vessel(self.kl, substance=sub, source="bought",
                     supplier=make_supplier("merck", "Merck"),
                     supplier_batch="MK-11",
@@ -911,19 +929,19 @@ class CommercialListTests(InventoryCase):
         ):
             with self.subTest(q=q):
                 rows = row_map(self.listing(f"?q={quote(q)}"))
-                self.assertEqual(list(rows), ["acetone"])
+                self.assertEqual(list(rows), [sid])
                 self.assertTrue(
-                    has_amount(rows["acetone"]["Menge"].text(), want, "mg"))
+                    has_amount(rows[sid]["Menge"].text(), want, "mg"))
 
         self.assertEqual(
-            list(row_map(self.listing("?group=purchased"))), ["acetone"])
+            list(row_map(self.listing("?group=purchased"))), [sid])
         self.assertEqual(
             list(row_map(self.listing("?group=reagents"))), [])
         self.assertEqual(
             list(row_map(self.listing("?group=nothing"))), [])
 
         self.assertTrue(has_amount(
-            row_map(self.listing("?location=hood-2"))["acetone"]
+            row_map(self.listing("?location=hood-2"))[sid]
             ["Menge"].text(), "20", "mg"))
 
         root = self.listing(
@@ -963,10 +981,11 @@ class CategoryViewAndDetailsTests(InventoryCase):
         """Requirement: Lists by substance ("The list shows its substances in
         the views `Tabelle` and `Details`, remembered in the cookies
         `intermediate-list-view` and `chemical-list-view`, with one substance
-        selected by `selected=<key>`, as the item list does with its
+        selected by `selected=<id>`, as the item list does with its
         items.")."""
-        alpha = make_substance("alpha", "Alpha")
-        beta = make_substance("beta", "Beta")
+        alpha = make_substance("Alpha")
+        beta = make_substance("Beta")
+        alpha_id, beta_id = str(alpha.pk), str(beta.pk)
         make_vessel(self.kl, substance=alpha, source="made")
         make_vessel(self.kl, substance=beta, source="made")
         make_vessel(self.kl, substance=alpha, source="bought")
@@ -999,28 +1018,29 @@ class CategoryViewAndDetailsTests(InventoryCase):
                     self.client.cookies.pop(cookie, None)
                 else:
                     self.client.cookies[cookie] = view
-                for query, want_key in (
-                        ("", "alpha"),
-                        ("?selected=beta", "beta"),
-                        ("?selected=unknown", "alpha"),
-                        ("?q=beta&selected=alpha", "beta")):
+                for query, want_id in (
+                        ("", alpha_id),
+                        (f"?selected={beta_id}", beta_id),
+                        ("?selected=unknown", alpha_id),
+                        (f"?q=beta&selected={alpha_id}", beta_id)):
                     with self.subTest(path=path, view=view, query=query):
                         root = page(self.client.get(path + query))
-                        self.assertEqual(outer_marked(root), [want_key])
+                        self.assertEqual(outer_marked(root), [want_id])
                         pane = pane_of(root)
-                        self.assertEqual(pane.get("data-item"), want_key)
+                        self.assertEqual(pane.get("data-item"), want_id)
                         self.assertEqual(
-                            field_value(root, "selected"), want_key)
+                            field_value(root, "selected"), want_id)
 
                 empty_root = page(self.client.get(
-                    f"{path}?q=no-such&selected=alpha"))
+                    f"{path}?q=no-such&selected={alpha_id}"))
                 self.assertEqual(outer_marked(empty_root), [])
                 self.assertIsNone(pane_of(empty_root).get("data-item"))
                 self.assertIsNone(field_value(empty_root, "selected"))
 
     def test_containers_of_the_selected_substance(self) -> None:
         """Scenario: Containers of the selected substance."""
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
+        sid = str(sub.pk)
         t21 = make_task(self.kl, sub, steps=1, started=past(1),
                         number="T-021")
         t8 = make_task(self.kl, sub, steps=1, started=past(1),
@@ -1039,9 +1059,9 @@ class CategoryViewAndDetailsTests(InventoryCase):
 
         self.client.force_login(self.kl)
         self.client.cookies[INTERMEDIATE_COOKIE] = "details"
-        root = page(self.client.get(f"{INTERMEDIATES}?selected=acetophenone"))
+        root = page(self.client.get(f"{INTERMEDIATES}?selected={sid}"))
         pane = pane_of(root)
-        self.assertEqual(pane.get("data-item"), "acetophenone")
+        self.assertEqual(pane.get("data-item"), sid)
         header, rows = detail_table(pane)
         self.assertEqual(header, DETAIL_COLS_INT_DE)
         self.assertEqual(len(rows), 3)
@@ -1065,13 +1085,13 @@ class CategoryViewAndDetailsTests(InventoryCase):
             self.assertIn("data-dialog", link.attrs)
 
         new_batch = pane.find(
-            "a", href=f"{NEW_BATCH}?substance=acetophenone")
+            "a", href=f"{NEW_BATCH}?substance={sid}")
         self.assertIsNotNone(new_batch)
         self.assertEqual(new_batch.text(), "Neue Charge")
 
     def test_one_bottle_with_its_movements(self) -> None:
         """Scenario: One bottle with its movements."""
-        sub = make_substance("benzaldehyde", "Benzaldehyde")
+        sub = make_substance("Benzaldehyde")
         vessel = make_vessel(self.kl, substance=sub, source="bought",
                              unit="g", amount="100", supplier="sigma",
                              supplier_batch="B-1")
@@ -1084,7 +1104,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
 
         self.client.cookies[CHEMICAL_COOKIE] = "details"
         root = page(self.client.get(
-            f"{CHEMICALS}?selected=benzaldehyde"))
+            f"{CHEMICALS}?selected={sub.pk}"))
         self.assertEqual(lot_ids(root), [str(vessel.pk)])
         self.assertEqual(lot_marked(root), [str(vessel.pk)])
         details = lot_pane(root)
@@ -1104,16 +1124,17 @@ class CategoryViewAndDetailsTests(InventoryCase):
         Vary on HX-Request, redirect without HTMX, 404 without open vessel of
         category, `Keine Gefäße` when filters hide all, `hx-get` carries
         filters)."""
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
+        sid = str(sub.pk)
         shelf1 = make_place("shelf-1", "Shelf 1", label_de="Regal 1")
         v = make_vessel(self.kl, substance=sub, source="made",
                         location=shelf1)
-        bought = make_substance("bought-only", "Bought only")
+        bought = make_substance("Bought only")
         make_vessel(self.kl, substance=bought, source="bought",
                     location=shelf1)
-        used = make_substance("used-only", "Used only")
+        used = make_substance("Used only")
         make_vessel(self.kl, substance=used, source="made", amount="0")
-        end_sub = make_substance("cinnamic-acid", "Cinnamic acid")
+        end_sub = make_substance("(E)-Cinnamic acid")
         make_item(self.kl, "CH-0012", substance=end_sub)
         make_vessel(self.kl, substance=end_sub, source="made")
 
@@ -1122,7 +1143,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         row = body_rows(list_root)[0]
         hx_get = row.get("hx-get")
         parts = urlsplit(hx_get)
-        self.assertEqual(parts.path, detail_url(INTERMEDIATES, "acetophenone"))
+        self.assertEqual(parts.path, detail_url(INTERMEDIATES, sid))
         self.assertEqual(parse_qs(parts.query), {"location": ["shelf-1"]})
 
         frag = self.client.get(hx_get, **HTMX)
@@ -1131,22 +1152,22 @@ class CategoryViewAndDetailsTests(InventoryCase):
         for tag in ("html", "head", "body", "main", "nav", "script"):
             self.assertEqual(frag_root.find_all(tag), [], tag)
         self.assertEqual(frag_root.find(id="item-detail").get("data-item"),
-                         "acetophenone")
+                         sid)
         self.assertIn(f"#{v.pk}", frag_root.text())
         self.assertIn("hx-request", vary_of(frag))
         self.assertEqual(lot_ids(frag_root), [str(v.pk)])
         self.assertEqual(lot_pane(frag_root).get("data-item"), str(v.pk))
 
-        plain = self.client.get(detail_url(INTERMEDIATES, "acetophenone"))
+        plain = self.client.get(detail_url(INTERMEDIATES, sid))
         self.assertIn(plain.status_code, (302, 303))
         target = urlsplit(plain["Location"])
         self.assertEqual(target.path, INTERMEDIATES)
         self.assertEqual(
-            parse_qs(target.query), {"selected": ["acetophenone"]})
+            parse_qs(target.query), {"selected": [sid]})
         self.assertIn("hx-request", vary_of(plain))
 
-        for missing in ("unknown", "bought-only", "used-only",
-                        "cinnamic-acid"):
+        for missing in ("unknown", "999999", str(bought.pk), str(used.pk),
+                        str(end_sub.pk)):
             with self.subTest(missing=missing):
                 self.assertEqual(
                     self.client.get(
@@ -1155,12 +1176,12 @@ class CategoryViewAndDetailsTests(InventoryCase):
                     404)
 
         hidden = self.client.get(
-            detail_url(INTERMEDIATES, "acetophenone", "?flask=1"), **HTMX)
+            detail_url(INTERMEDIATES, sid, "?flask=1"), **HTMX)
         self.assertEqual(hidden.status_code, 200)
         self.assertIn("Keine Gefäße", page(hidden).text())
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         hidden_en = self.client.get(
-            detail_url(INTERMEDIATES, "acetophenone", "?flask=1"), **HTMX)
+            detail_url(INTERMEDIATES, sid, "?flask=1"), **HTMX)
         self.assertIn("No vessels", page(hidden_en).text())
 
     def test_details_table_columns_cells_and_actions(self) -> None:
@@ -1169,7 +1190,8 @@ class CategoryViewAndDetailsTests(InventoryCase):
         and article no., opened on commercial only, signed-in actions)."""
         make_notebook("AE-1", self.kl)
         entry = entry_of("AE-1/9")
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
+        sid = str(sub.pk)
         task = make_task(self.kl, sub, steps=2, started=past(1),
                          number="T-007")
         step = task.steps.get(position=2)
@@ -1199,7 +1221,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         anon_root = page(self.client.get(INTERMEDIATES))
         anon_int = pane_of(anon_root)
         self.assertIsNone(
-            anon_int.find("a", href=f"{NEW_BATCH}?substance=acetophenone"))
+            anon_int.find("a", href=f"{NEW_BATCH}?substance={sid}"))
         for action in VESSEL_ACTIONS:
             self.assertNotIn(action, anon_int.text())
         self.assertEqual(
@@ -1210,7 +1232,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         int_root = page(self.client.get(INTERMEDIATES))
         int_pane = pane_of(int_root)
         self.assertIsNotNone(int_pane.find(
-            "a", href="/registry/substances/acetophenone/"))
+            "a", href=f"/registry/substances/{sid}/"))
         int_head, int_rows = detail_table(int_pane)
         self.assertEqual(int_head, DETAIL_COLS_INT_DE)
         self.assertEqual(
@@ -1247,7 +1269,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         chem_root = page(self.client.get(CHEMICALS))
         chem_pane = pane_of(chem_root)
         self.assertIsNotNone(chem_pane.find(
-            "a", href=f"{NEW_BATCH}?substance=acetophenone&source=bought"))
+            "a", href=f"{NEW_BATCH}?substance={sid}&source=bought"))
         chem_head, chem_rows = detail_table(chem_pane)
         self.assertEqual(chem_head, DETAIL_COLS_CHEM_DE)
         self.assertEqual(len(chem_rows), 1)
@@ -1271,7 +1293,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         five newest movements"), whether the substance has one vessel or
         several, and no block of movements stands apart from the lot's
         details."""
-        sub = make_substance("acetophenone", "Acetophenone")
+        sub = make_substance("Acetophenone")
         v1 = make_vessel(self.kl, substance=sub, unit="mg", amount="100")
         for n in range(1, 7):
             correct_vessel(self.kl, v1, amount=Decimal(str(100 - n)),
@@ -1302,7 +1324,7 @@ class VesselDialogTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.sub = make_substance("acetophenone", "Acetophenone")
+        self.sub = make_substance("Acetophenone")
         self.task = make_task(self.kl, self.sub, steps=1, started=past(1))
         self.step = self.task.steps.get()
         self.vessel = make_vessel(
@@ -1401,7 +1423,7 @@ class VesselDialogTests(FormCase):
 
     def test_signed_out_vessel_dialog_redirects_to_login(self) -> None:
         self.client.logout()
-        origin = f"{INTERMEDIATES}?selected=acetophenone"
+        origin = f"{INTERMEDIATES}?selected={self.sub.pk}"
         before = snapshot()
         for name, url in self.urls().items():
             for method, res in (
@@ -1453,13 +1475,14 @@ class VesselDialogTests(FormCase):
         self.assertIn("lab-saved", json.loads(done["HX-Trigger"]))
 
         root = page(self.client.get(
-            f"{INTERMEDIATES}?selected=acetophenone&lot={self.vessel.pk}"))
+            f"{INTERMEDIATES}?selected={self.sub.pk}&lot={self.vessel.pk}"))
         self.assertEqual(must_outer_split(root).get("data-view"), "details")
         rows = row_map(root)
+        sid = str(self.sub.pk)
         self.assertTrue(
-            has_amount(rows["acetophenone"]["Menge"].text(), "10", "g"))
+            has_amount(rows[sid]["Menge"].text(), "10", "g"))
         pane = pane_of(root)
-        self.assertEqual(pane.get("data-item"), "acetophenone")
+        self.assertEqual(pane.get("data-item"), sid)
         _, vrows = detail_table(pane)
         self.assertTrue(has_amount(vrows[0]["Menge"].text(), "10", "g"))
         self.assertEqual(lot_marked(root), [str(self.vessel.pk)])
@@ -1469,8 +1492,9 @@ class VesselDialogTests(FormCase):
 
     def test_the_last_admitted_bottle_opened(self) -> None:
         """Scenario: The last admitted bottle opened."""
-        benz = make_substance("benzaldehyde", "Benzaldehyde")
-        tol = make_substance("toluene", "Toluene")
+        benz = make_substance("Benzaldehyde")
+        tol = make_substance("Toluene")
+        benz_id, tol_id = str(benz.pk), str(tol.pk)
         v_benz = make_vessel(self.kl, substance=benz, source="bought",
                              unit="g", amount="50", supplier="sigma")
         v_tol = make_vessel(self.kl, substance=tol, source="bought",
@@ -1478,11 +1502,11 @@ class VesselDialogTests(FormCase):
 
         self.client.cookies[CHEMICAL_COOKIE] = "details"
         first_root = page(self.client.get(
-            f"{CHEMICALS}?sealed=1&selected=benzaldehyde"))
+            f"{CHEMICALS}?sealed=1&selected={benz_id}"))
         self.assertEqual(
-            list(row_map(first_root)), ["benzaldehyde", "toluene"])
+            list(row_map(first_root)), [benz_id, tol_id])
         self.assertEqual(
-            pane_of(first_root).get("data-item"), "benzaldehyde")
+            pane_of(first_root).get("data-item"), benz_id)
 
         done1 = self.client.post(vessel_url(v_benz, "withdraw"), {
             "step": str(self.step.pk), "amount": "1",
@@ -1490,11 +1514,11 @@ class VesselDialogTests(FormCase):
         self.assertEqual(done1.status_code, 204)
 
         second_root = page(self.client.get(
-            f"{CHEMICALS}?sealed=1&selected=benzaldehyde"))
-        self.assertEqual(list(row_map(second_root)), ["toluene"])
-        self.assertEqual(outer_marked(second_root), ["toluene"])
-        self.assertEqual(pane_of(second_root).get("data-item"), "toluene")
-        self.assertEqual(field_value(second_root, "selected"), "toluene")
+            f"{CHEMICALS}?sealed=1&selected={benz_id}"))
+        self.assertEqual(list(row_map(second_root)), [tol_id])
+        self.assertEqual(outer_marked(second_root), [tol_id])
+        self.assertEqual(pane_of(second_root).get("data-item"), tol_id)
+        self.assertEqual(field_value(second_root, "selected"), tol_id)
 
         done2 = self.client.post(vessel_url(v_tol, "withdraw"), {
             "step": str(self.step.pk), "amount": "1",
@@ -1502,7 +1526,7 @@ class VesselDialogTests(FormCase):
         self.assertEqual(done2.status_code, 204)
 
         third_root = page(self.client.get(
-            f"{CHEMICALS}?sealed=1&selected=toluene"))
+            f"{CHEMICALS}?sealed=1&selected={tol_id}"))
         self.assertEqual(row_map(third_root), {})
         self.assertEqual(outer_marked(third_root), [])
         self.assertIsNone(pane_of(third_root).get("data-item"))
@@ -1519,8 +1543,9 @@ LOT_VALUES = {
 }
 
 
-def lot_url(base: str, key: str, vessel: Vessel) -> str:
-    return f"{base}{key}/lots/{vessel.pk}/"
+def lot_url(base: str, substance: Any, vessel: Vessel) -> str:
+    ident = getattr(substance, "pk", substance)
+    return f"{base}{ident}/lots/{vessel.pk}/"
 
 
 def single(root: Element) -> Element:
@@ -1535,18 +1560,20 @@ def ids_of(root: Element) -> list[str]:
 
 
 class LotCase(InventoryCase):
-    """``acetophenone`` with three stored intermediate vessels in
-    ``Regal 1``, in the order of their ids, and ``benzaldehyde`` with two
+    """``Acetophenone`` with three stored intermediate vessels in
+    ``Regal 1``, in the order of their ids, and ``Benzaldehyde`` with two
     sealed bottles."""
 
     def setUp(self) -> None:
         super().setUp()
-        self.aceto = make_substance("acetophenone", "Acetophenone")
+        self.aceto = make_substance("Acetophenone")
+        self.aceto_id = str(self.aceto.pk)
         self.lots = [
             make_vessel(self.kl, substance=self.aceto, unit="g",
                         amount=str(n), location="shelf-1")
             for n in (1, 2, 3)]
-        self.benz = make_substance("benzaldehyde", "Benzaldehyde")
+        self.benz = make_substance("Benzaldehyde")
+        self.benz_id = str(self.benz.pk)
         self.bottles = [
             make_vessel(self.kl, substance=self.benz, source="bought",
                         unit="g", amount=str(n), supplier="sigma")
@@ -1567,7 +1594,7 @@ class LotSplitTests(LotCase):
     """The pane of a substance with vessels is a second split."""
 
     def test_the_pane_holds_a_columns_split_of_the_lots(self) -> None:
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         pane = pane_of(root)
         splits = pane.find_all("div", cls="split")
         self.assertEqual(len(splits), 1)
@@ -1584,7 +1611,7 @@ class LotSplitTests(LotCase):
         self.assertIsNotNone(second.find("aside", id="lot-detail"))
 
     def test_the_lot_table_is_a_main_table_that_sorts(self) -> None:
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         found = root.find_all("table", id=LOT_TABLE)
         self.assertEqual(len(found), 1)
         found = found[0]
@@ -1595,7 +1622,7 @@ class LotSplitTests(LotCase):
                       (found.get("data-controller") or "").split())
 
     def test_the_rows_ask_for_their_lot_and_the_body_takes_it(self) -> None:
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         body = root.find("tbody", id="lot-rows")
         self.assertIsNotNone(body)
         self.assertEqual(
@@ -1611,11 +1638,11 @@ class LotSplitTests(LotCase):
         for row, vessel in zip(lot_rows(root), self.lots):
             self.assertEqual(
                 path_of(row.get("hx-get")),
-                lot_url(INTERMEDIATES, "acetophenone", vessel))
+                lot_url(INTERMEDIATES, self.aceto_id, vessel))
             self.assertEqual(row.get("hx-trigger"), "item-select")
 
     def test_one_lot_is_selected_and_its_details_are_shown(self) -> None:
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         first = self.lots[0]
         self.assertEqual(lot_marked(root), [str(first.pk)])
         details = lot_pane(root)
@@ -1624,7 +1651,7 @@ class LotSplitTests(LotCase):
 
     def test_the_lot_details_are_a_head_and_widgets(self) -> None:
         self.client.force_login(self.kl)
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         details = lot_pane(root)
         head = pane_head(details)
         self.assertIsNotNone(head)
@@ -1640,7 +1667,7 @@ class LotSplitTests(LotCase):
 
     def test_the_lot_actions_are_in_a_popover_for_a_signed_in_user(
             self) -> None:
-        root = self.listing(query="?selected=acetophenone", signed_in=True)
+        root = self.listing(query=f"?selected={self.aceto_id}", signed_in=True)
         details = lot_pane(root)
         menu = details.find(id="lot-actions")
         self.assertIsNotNone(menu)
@@ -1657,10 +1684,10 @@ class LotSplitTests(LotCase):
 
     def test_no_id_repeats_on_the_page(self) -> None:
         for signed_in in (False, True):
-            for base, key in ((INTERMEDIATES, "acetophenone"),
-                              (CHEMICALS, "benzaldehyde")):
+            for base, sid in ((INTERMEDIATES, self.aceto_id),
+                              (CHEMICALS, self.benz_id)):
                 with self.subTest(base=base, signed_in=signed_in):
-                    root = self.listing(base, f"?selected={key}",
+                    root = self.listing(base, f"?selected={sid}",
                                         signed_in=signed_in)
                     found = ids_of(root)
                     self.assertEqual(
@@ -1673,10 +1700,10 @@ class LotSplitTests(LotCase):
 
     def test_nothing_in_the_pane_but_the_pane_is_refreshed(self) -> None:
         for signed_in in (False, True):
-            for base, key in ((INTERMEDIATES, "acetophenone"),
-                              (CHEMICALS, "benzaldehyde")):
+            for base, sid in ((INTERMEDIATES, self.aceto_id),
+                              (CHEMICALS, self.benz_id)):
                 with self.subTest(base=base, signed_in=signed_in):
-                    pane = pane_of(self.listing(base, f"?selected={key}",
+                    pane = pane_of(self.listing(base, f"?selected={sid}",
                                                 signed_in=signed_in))
                     self.assertIn("data-refresh", pane.attrs)
                     self.assertEqual(
@@ -1684,30 +1711,31 @@ class LotSplitTests(LotCase):
                          if "data-refresh" in e.attrs], [])
 
     def test_a_pane_without_vessels_has_no_second_split(self) -> None:
-        root = self.listing(INTERMEDIATES, "?selected=acetophenone&flask=1")
+        root = self.listing(
+            INTERMEDIATES, f"?selected={self.aceto_id}&flask=1")
         # No vessel of the substance is a flask: the list is empty.
         self.assertEqual(pane_of(root).find_all("div", cls="split"), [])
         details = self.client.get(
-            f"{INTERMEDIATES}acetophenone/?flask=1", **HTMX)
+            f"{INTERMEDIATES}{self.aceto_id}/?flask=1", **HTMX)
         found = page(details)
         self.assertIn("Keine Gefäße", found.text())
         self.assertIsNone(found.find(id=LOT_TABLE))
         self.assertIsNone(found.find(id="lot-detail"))
 
     def test_the_lot_columns_in_german_and_english(self) -> None:
-        for base, key, german, english in (
-                (INTERMEDIATES, "acetophenone", DETAIL_COLS_INT_DE,
+        for base, sid, german, english in (
+                (INTERMEDIATES, self.aceto_id, DETAIL_COLS_INT_DE,
                  DETAIL_COLS_INT_EN),
-                (CHEMICALS, "benzaldehyde", DETAIL_COLS_CHEM_DE,
+                (CHEMICALS, self.benz_id, DETAIL_COLS_CHEM_DE,
                  DETAIL_COLS_CHEM_EN)):
             with self.subTest(base=base):
                 self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
                 header, _ = detail_table(
-                    pane_of(self.listing(base, f"?selected={key}")))
+                    pane_of(self.listing(base, f"?selected={sid}")))
                 self.assertEqual(header, german)
                 self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
                 header, _ = detail_table(
-                    pane_of(self.listing(base, f"?selected={key}")))
+                    pane_of(self.listing(base, f"?selected={sid}")))
                 self.assertEqual(header, english)
 
 
@@ -1717,7 +1745,7 @@ class SelectingALotTests(LotCase):
     def test_a_lot_names_the_marked_row_and_its_details(self) -> None:
         second = self.lots[1]
         root = self.listing(
-            query=f"?selected=acetophenone&lot={second.pk}")
+            query=f"?selected={self.aceto_id}&lot={second.pk}")
         self.assertEqual(lot_marked(root), [str(second.pk)])
         self.assertEqual(lot_pane(root).get("data-item"), str(second.pk))
 
@@ -1727,7 +1755,7 @@ class SelectingALotTests(LotCase):
                       str(self.lots[0].pk + 1000), "1.5"):
             with self.subTest(lot=value):
                 root = self.listing(
-                    query=f"?selected=acetophenone&lot={value}")
+                    query=f"?selected={self.aceto_id}&lot={value}")
                 self.assertEqual(lot_marked(root),
                                  [str(self.lots[0].pk)])
                 self.assertEqual(lot_pane(root).get("data-item"),
@@ -1738,7 +1766,7 @@ class SelectingALotTests(LotCase):
                     location="shelf-2")
         hidden = self.lots[0]
         root = self.listing(
-            query=f"?selected=acetophenone&location=shelf-2"
+            query=f"?selected={self.aceto_id}&location=shelf-2"
                   f"&lot={hidden.pk}")
         self.assertEqual(len(lot_ids(root)), 1)
         self.assertNotIn(str(hidden.pk), lot_ids(root))
@@ -1747,28 +1775,28 @@ class SelectingALotTests(LotCase):
     def test_a_lot_is_read_where_the_substance_is_selected(self) -> None:
         second = self.bottles[1]
         root = self.listing(
-            CHEMICALS, f"?selected=benzaldehyde&lot={second.pk}")
+            CHEMICALS, f"?selected={self.benz_id}&lot={second.pk}")
         self.assertEqual(lot_marked(root), [str(second.pk)])
 
     def test_the_filter_bar_and_the_headers_name_the_lot(self) -> None:
         second = self.lots[1]
         root = self.listing(
-            query=f"?selected=acetophenone&lot={second.pk}")
+            query=f"?selected={self.aceto_id}&lot={second.pk}")
         fields = {c.get("name"): c.get("value") for c in
                   root.find(id="filter-selected").find_all(
                       "input", type="hidden")}
-        self.assertEqual(fields, {"selected": "acetophenone",
+        self.assertEqual(fields, {"selected": self.aceto_id,
                                   "lot": str(second.pk)})
         links = root.find(id="item-head").find_all("a")
         self.assertTrue(links)
         for link in links:
             found = query_of(link.get("href"))
-            self.assertEqual(found.get("selected"), ["acetophenone"])
+            self.assertEqual(found.get("selected"), [self.aceto_id])
             self.assertEqual(found.get("lot"), [str(second.pk)])
             self.assertEqual(query_of(link.get("hx-get")), found)
 
     def test_the_resolved_first_lot_is_named_too(self) -> None:
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         fields = {c.get("name"): c.get("value") for c in
                   root.find(id="filter-selected").find_all(
                       "input", type="hidden")}
@@ -1788,9 +1816,9 @@ class SelectingALotTests(LotCase):
     def test_the_lot_details_endpoint(self) -> None:
         """The lot's details alone, its address, and the redirect."""
         second = self.lots[1]
-        path = lot_url(INTERMEDIATES, "acetophenone", second)
+        path = lot_url(INTERMEDIATES, self.aceto_id, second)
         response = self.client.get(path, **current(
-            f"{INTERMEDIATES}?location=shelf-1&selected=acetophenone"))
+            f"{INTERMEDIATES}?location=shelf-1&selected={self.aceto_id}"))
         self.assertEqual(response.status_code, 200)
         root = page(response)
         for tag in ("html", "head", "body", "main", "nav", "script"):
@@ -1803,7 +1831,7 @@ class SelectingALotTests(LotCase):
                              vary_of(response))
         self.assertEqual(
             response["HX-Replace-Url"],
-            f"{INTERMEDIATES}?location=shelf-1&selected=acetophenone"
+            f"{INTERMEDIATES}?location=shelf-1&selected={self.aceto_id}"
             f"&lot={second.pk}")
         plain = self.client.get(path)
         self.assertIn(plain.status_code, (302, 303))
@@ -1811,28 +1839,28 @@ class SelectingALotTests(LotCase):
         self.assertEqual(target.path, INTERMEDIATES)
         self.assertEqual(
             parse_qs(target.query),
-            {"selected": ["acetophenone"], "lot": [str(second.pk)]})
+            {"selected": [self.aceto_id], "lot": [str(second.pk)]})
         self.assertLessEqual({"hx-request", "hx-current-url"},
                              vary_of(plain))
 
     def test_the_lot_endpoint_ignores_a_foreign_current_url(self) -> None:
-        path = lot_url(INTERMEDIATES, "acetophenone", self.lots[2])
+        path = lot_url(INTERMEDIATES, self.aceto_id, self.lots[2])
         response = self.client.get(path, **current(
             f"{INTERMEDIATES}?location=Nowhere&selected=x",
             host="evil.example"))
         self.assertEqual(
             response["HX-Replace-Url"],
-            f"{INTERMEDIATES}?selected=acetophenone&lot={self.lots[2].pk}")
+            f"{INTERMEDIATES}?selected={self.aceto_id}&lot={self.lots[2].pk}")
 
     def test_the_lot_endpoint_of_the_commercial_chemicals(self) -> None:
-        path = lot_url(CHEMICALS, "benzaldehyde", self.bottles[1])
+        path = lot_url(CHEMICALS, self.benz_id, self.bottles[1])
         response = self.client.get(path, **HTMX)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(single(page(response)).get("data-item"),
                          str(self.bottles[1].pk))
         self.assertEqual(
             response["HX-Replace-Url"],
-            f"{CHEMICALS}?selected=benzaldehyde&lot={self.bottles[1].pk}")
+            f"{CHEMICALS}?selected={self.benz_id}&lot={self.bottles[1].pk}")
 
     def test_the_rows_of_the_substance_list_name_no_lot(self) -> None:
         root = self.listing(query=f"?lot={self.lots[1].pk}")
@@ -1846,16 +1874,16 @@ class LotNotFoundTests(LotCase):
     def test_a_lot_of_another_substance_or_category(self) -> None:
         # The lot of its own substance and category is found.
         self.assertEqual(self.client.get(
-            lot_url(INTERMEDIATES, "acetophenone", self.lots[0]),
+            lot_url(INTERMEDIATES, self.aceto_id, self.lots[0]),
             **HTMX).status_code, 200)
         self.assertEqual(self.client.get(
-            lot_url(CHEMICALS, "benzaldehyde", self.bottles[0]),
+            lot_url(CHEMICALS, self.benz_id, self.bottles[0]),
             **HTMX).status_code, 200)
         for path in (
-                lot_url(INTERMEDIATES, "acetophenone", self.bottles[0]),
-                lot_url(CHEMICALS, "acetophenone", self.lots[0]),
-                lot_url(INTERMEDIATES, "benzaldehyde", self.lots[0]),
-                lot_url(INTERMEDIATES, "benzaldehyde", self.bottles[0])):
+                lot_url(INTERMEDIATES, self.aceto_id, self.bottles[0]),
+                lot_url(CHEMICALS, self.aceto_id, self.lots[0]),
+                lot_url(INTERMEDIATES, self.benz_id, self.lots[0]),
+                lot_url(INTERMEDIATES, self.benz_id, self.bottles[0])):
             for extra in (HTMX, {}):
                 with self.subTest(path=path, htmx=bool(extra)):
                     self.assertEqual(
@@ -1865,12 +1893,13 @@ class LotNotFoundTests(LotCase):
         used = make_vessel(self.kl, substance=self.aceto, unit="g",
                            amount="0")
         self.assertEqual(self.client.get(
-            lot_url(INTERMEDIATES, "acetophenone", self.lots[1]),
+            lot_url(INTERMEDIATES, self.aceto_id, self.lots[1]),
             **HTMX).status_code, 200)
         for path in (
                 lot_url(INTERMEDIATES, "no-such-substance", self.lots[0]),
-                f"{INTERMEDIATES}acetophenone/lots/{used.pk + 999}/",
-                lot_url(INTERMEDIATES, "acetophenone", used)):
+                lot_url(INTERMEDIATES, self.aceto.pk + 999999, self.lots[0]),
+                f"{INTERMEDIATES}{self.aceto_id}/lots/{used.pk + 999}/",
+                lot_url(INTERMEDIATES, self.aceto_id, used)):
             for extra in (HTMX, {}):
                 with self.subTest(path=path, htmx=bool(extra)):
                     self.assertEqual(
@@ -1881,22 +1910,22 @@ class LotNotFoundTests(LotCase):
         opened = self.bottles[0]
         Vessel.objects.filter(pk=opened.pk).update(
             opened_on=date(2026, 3, 5))
-        path = lot_url(CHEMICALS, "benzaldehyde", opened)
+        path = lot_url(CHEMICALS, self.benz_id, opened)
         self.assertEqual(self.client.get(path, **current(
-            f"{CHEMICALS}?sealed=1&selected=benzaldehyde")).status_code, 404)
+            f"{CHEMICALS}?sealed=1&selected={self.benz_id}")).status_code, 404)
         self.assertEqual(self.client.get(path, **current(
-            f"{CHEMICALS}?selected=benzaldehyde")).status_code, 200)
+            f"{CHEMICALS}?selected={self.benz_id}")).status_code, 200)
 
     def test_the_request_query_filters_without_a_current_url(self) -> None:
         opened = self.bottles[0]
         Vessel.objects.filter(pk=opened.pk).update(
             opened_on=date(2026, 3, 5))
-        path = lot_url(CHEMICALS, "benzaldehyde", opened)
+        path = lot_url(CHEMICALS, self.benz_id, opened)
         self.assertEqual(
             self.client.get(path + "?sealed=1", **HTMX).status_code, 404)
         self.assertEqual(self.client.get(path, **HTMX).status_code, 200)
         foreign = self.client.get(path + "?sealed=1", **current(
-            f"{CHEMICALS}?selected=benzaldehyde", host="evil.example"))
+            f"{CHEMICALS}?selected={self.benz_id}", host="evil.example"))
         self.assertEqual(foreign.status_code, 404)
 
 
@@ -1904,23 +1933,23 @@ class NewSubstanceTests(LotCase):
     """Scenario: A new substance brings its first lot."""
 
     def test_the_substance_endpoint_names_its_first_lot(self) -> None:
-        other = make_substance("other-int", "Other")
+        other = make_substance("Other")
         earlier = make_vessel(self.kl, substance=other, unit="g",
                               amount="5")
         response = self.client.get(
-            f"{INTERMEDIATES}acetophenone/",
-            **current(f"{INTERMEDIATES}?selected=other-int"
+            f"{INTERMEDIATES}{self.aceto_id}/",
+            **current(f"{INTERMEDIATES}?selected={other.pk}"
                       f"&lot={earlier.pk}"))
         address = replaced(self, response)
         self.assertEqual(urlsplit(address).path, INTERMEDIATES)
         self.assertEqual(query_of(address), {
-            "selected": ["acetophenone"], "lot": [str(self.lots[0].pk)]})
+            "selected": [self.aceto_id], "lot": [str(self.lots[0].pk)]})
 
     def test_an_earlier_lot_is_ignored_even_when_it_is_the_same_substance(
             self) -> None:
         response = self.client.get(
-            f"{INTERMEDIATES}acetophenone/?lot={self.lots[2].pk}",
-            **current(f"{INTERMEDIATES}?selected=acetophenone"
+            f"{INTERMEDIATES}{self.aceto_id}/?lot={self.lots[2].pk}",
+            **current(f"{INTERMEDIATES}?selected={self.aceto_id}"
                       f"&lot={self.lots[2].pk}"))
         self.assertEqual(
             query_of(replaced(self, response)).get("lot"),
@@ -1937,28 +1966,28 @@ class NewSubstanceTests(LotCase):
             date=date(2020, 1, 1))
         make_vessel(self.kl, substance=self.aceto, unit="g", amount="9",
                     date=date(2021, 1, 1))
-        response = self.client.get(f"{INTERMEDIATES}acetophenone/", **HTMX)
+        response = self.client.get(f"{INTERMEDIATES}{self.aceto_id}/", **HTMX)
         self.assertEqual(query_of(replaced(self, response)).get("lot"),
                          [str(old.pk)])
-        root = self.listing(query="?selected=acetophenone")
+        root = self.listing(query=f"?selected={self.aceto_id}")
         self.assertEqual(lot_ids(root)[0], str(old.pk))
         self.assertEqual(lot_ids(root)[-1], str(self.lots[-1].pk))
 
     def test_no_lot_is_named_when_the_filters_admit_no_vessel(self) -> None:
         response = self.client.get(
-            f"{INTERMEDIATES}acetophenone/?flask=1", **HTMX)
+            f"{INTERMEDIATES}{self.aceto_id}/?flask=1", **HTMX)
         address = replaced(self, response)
         self.assertEqual(query_of(address).get("selected"),
-                         ["acetophenone"])
+                         [self.aceto_id])
         self.assertNotIn("lot", query_of(address))
 
     def test_the_lists_push_address_names_the_resolved_lot(self) -> None:
         for query, wanted in (
                 ("", self.lots[0]),
                 (f"?lot={self.lots[1].pk}", self.lots[1]),
-                (f"?selected=acetophenone&lot={self.lots[2].pk}",
+                (f"?selected={self.aceto_id}&lot={self.lots[2].pk}",
                  self.lots[2]),
-                (f"?selected=acetophenone&lot={self.bottles[0].pk}",
+                (f"?selected={self.aceto_id}&lot={self.bottles[0].pk}",
                  self.lots[0])):
             with self.subTest(query=query):
                 response = self.client.get(INTERMEDIATES + query, **HTMX)
@@ -1966,7 +1995,7 @@ class NewSubstanceTests(LotCase):
                 self.assertEqual(query_of(pushed).get("lot"),
                                  [str(wanted.pk)])
                 self.assertEqual(query_of(pushed).get("selected"),
-                                 ["acetophenone"])
+                                 [self.aceto_id])
 
 
 class LotDialogTests(FormCase):
@@ -1974,7 +2003,7 @@ class LotDialogTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.sub = make_substance("benzaldehyde", "Benzaldehyde")
+        self.sub = make_substance("Benzaldehyde")
         self.task = make_task(self.kl, self.sub, steps=1, started=past(1))
         self.step = self.task.steps.get()
         self.first, self.second = [
@@ -1984,8 +2013,9 @@ class LotDialogTests(FormCase):
 
     def test_the_selected_lot_opened(self) -> None:
         self.client.cookies[CHEMICAL_COOKIE] = "details"
+        sid = str(self.sub.pk)
         before = page(self.client.get(
-            f"{CHEMICALS}?sealed=1&selected=benzaldehyde"
+            f"{CHEMICALS}?sealed=1&selected={sid}"
             f"&lot={self.second.pk}"))
         self.assertEqual(lot_ids(before),
                          [str(self.first.pk), str(self.second.pk)])
@@ -1998,10 +2028,10 @@ class LotDialogTests(FormCase):
 
         # The page is fetched from the address that still names the
         # second bottle, which no longer is a lot.
-        stale = f"{CHEMICALS}?sealed=1&selected=benzaldehyde" \
+        stale = f"{CHEMICALS}?sealed=1&selected={sid}" \
                 f"&lot={self.second.pk}"
         after = page(self.client.get(stale))
-        self.assertEqual(outer_marked(after), ["benzaldehyde"])
+        self.assertEqual(outer_marked(after), [sid])
         self.assertEqual(lot_ids(after), [str(self.first.pk)])
         self.assertEqual(lot_marked(after), [str(self.first.pk)])
         self.assertEqual(lot_pane(after).get("data-item"),

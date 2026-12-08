@@ -167,11 +167,12 @@ class StockEntryTests(FormCase):
                 self.assertIn(shown, history)
 
     def test_new_item_form_takes_a_date(self) -> None:
-        make_article(make_substance("altbestand", "Altbestand"))
+        alt = make_substance("Altbestand")
+        make_article(alt)
         response = self.client.post(NEW_ITEM, item_data(
-            article="altbestand", size="10",
+            article=str(alt.pk), size="10",
             unit="mg", quantity="3", stocked_on="2021-06-01"))
-        item = Item.objects.get(article__substance__key="altbestand")
+        item = Item.objects.get(article__substance=alt)
         self.assertRedirects(response, item_url(item),
                              fetch_redirect_response=False)
         self.assertEqual(item.stocked_on, date(2021, 6, 1))

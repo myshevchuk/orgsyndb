@@ -41,7 +41,7 @@ class WithdrawalCase(StepCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.intermediate = substance_for("4-acetylbiphenyl")
+        self.intermediate = substance_for("4-Acetylbiphenyl")
         self.task = self.follow()
         self.first, self.second = steps_of(self.task)
         self.vessel = make_vessel(self.kl, substance=self.intermediate,

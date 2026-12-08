@@ -3085,7 +3085,7 @@ class TemplateWiringTests(PlanningCase):
                      if "split-list" in self.controllers(node)], [])
 
     def test_batch_narrow_wiring_on_item_and_delivery_forms(self) -> None:
-        make_substance("cinnamic-acid", "Cinnamic acid")
+        make_substance("(E)-Cinnamic acid")
         make_batch(self.kl, "CH-0012", number="KL0412")
         for path in (HISTORICAL_NOTE, NEW_ITEM):
             with self.subTest(path=path):

@@ -90,7 +90,7 @@ class PreparedWhileOpenTests(InventoryCase):
         step = task.steps.get()
         url = f"{NEW_BATCH}?step={step.pk}"
         root = page(self.client.get(url))
-        self.assertEqual(field_value(root, "substance"), "cinnamic-acid")
+        self.assertEqual(field_value(root, "substance"), str(task.substance_id))
         close(task, "ended")
         before = inventory_snapshot()
         done = self.client.post(url, batch_data(

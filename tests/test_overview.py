@@ -224,9 +224,9 @@ class FigureTests(OverviewCase):
         vessels of any substance holding an amount above zero)."""
         self.item("CH-0012", quantity=5)
         self.vessel("CH-0012", "mg", "50")
-        self.vessel("acetophenone", "mg", "5", source="made")
+        self.vessel("Acetophenone", "mg", "5", source="made")
         self.vessel("CH-0012", "mg", "20", source="bought", supplier="sigma")
-        self.vessel("acetophenone", "mg", "0")
+        self.vessel("Acetophenone", "mg", "0")
         self.vessel("CH-0012", "g", "2", flask=True)
         self.assertEqual(figure_values(self.get())["Offene Gefäße"], "4")
 
@@ -384,12 +384,12 @@ class NextSynthesesTests(OverviewCase):
 
     def test_the_article_links_its_article_page(self) -> None:
         """Scenario: Next syntheses (the article's page)."""
-        self.planned_item("NV-1", size="5", quantity=0)
+        first = self.planned_item("NV-1", size="5", quantity=0)
         self.planned_item("NV-1", size="1", quantity=0)
         found = rows(self.get(), "Nächste Synthesen")
         self.assertEqual(
             [a.get("href") for a in found[0]["Artikelnr."].find_all("a")],
-            ["/inventory/articles/nv-1/"])
+            [f"/inventory/articles/{first.article.substance_id}/"])
 
 
 class EmptyTests(OverviewCase):

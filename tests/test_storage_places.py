@@ -203,7 +203,7 @@ class ModelTests(TestCase):
         child = make_place("shelf", "Shelf", parent, label_de="Fach")
         item_place = make_place("tray", "Tray", parent)
         vessel_place = make_place("rack", "Rack", parent)
-        sub = make_substance("cinnamic-acid", "Cinnamic acid")
+        sub = make_substance("(E)-Cinnamic acid")
         from . import make_item, make_vessel
         make_item(kl, "CH-0012", place=item_place)
         make_vessel(kl, substance=sub, location=vessel_place)
@@ -806,8 +806,8 @@ class ItemListAndDetailsTests(InventoryCase):
         place = make_place("shelf-1", "Shelf 1", label_de="Fach 1")
         self.item("CH-0012", place=place)
         self.vessel("CH-0012", location=place, number="B-1")
-        self.vessel("acetophenone", location=place, number="I-1")
-        self.vessel("benzaldehyde", source="bought", supplier="sigma",
+        self.vessel("Acetophenone", location=place, number="I-1")
+        self.vessel("Benzaldehyde", source="bought", supplier="sigma",
                     location=place)
         for url, param in ((LIST, "place"), (LIST, "location"),
                            (BULK, "location"),
@@ -829,8 +829,8 @@ class ItemListAndDetailsTests(InventoryCase):
         b = make_place("b", "B")
         self.item("CH-0012", place=b)
         self.vessel("CH-0012", location=b, number="B-1")
-        self.vessel("acetophenone", location=b, number="I-1")
-        self.vessel("benzaldehyde", source="bought", supplier="sigma",
+        self.vessel("Acetophenone", location=b, number="I-1")
+        self.vessel("Benzaldehyde", source="bought", supplier="sigma",
                     location=b)
         item_list = page(self.client.get(f"{LIST}?place=z"))
         self.assertEqual(table(item_list)[1], [])
@@ -918,7 +918,7 @@ class VesselListsAndDetailsTests(InventoryCase):
         rack = make_place("rack", "Rack", freezer, label_de="Gestell")
         box = make_place("box", "Box", rack)
         cupboard = make_place("cupboard", "Cupboard", label_de="Schrank")
-        self.vessel("acetophenone", "mg", "50", location=box, number="B-I")
+        self.vessel("Acetophenone", "mg", "50", location=box, number="B-I")
         self.vessel("CH-0012", "mg", "50", location=cupboard,
                     source="bought")
 
@@ -959,13 +959,13 @@ class VesselListsAndDetailsTests(InventoryCase):
         room_a = make_place("room-a", "Room A", label_de="Raum A")
         place_a = make_place("place-a", "Place A", room_a, label_de="Ort A")
         place_b = make_place("place-b", "Place B", label_de="Ort B")
-        self.vessel("acetophenone", "mg", "50", location=place_a,
+        self.vessel("Acetophenone", "mg", "50", location=place_a,
                     number="INT-A")
-        self.vessel("benzaldehyde", "mg", "50", location=place_b,
+        self.vessel("Benzaldehyde", "mg", "50", location=place_b,
                     number="INT-B")
-        self.vessel("acetone", "mg", "50", source="bought", supplier="sigma",
+        self.vessel("Acetone", "mg", "50", source="bought", supplier="sigma",
                     location=place_a, supplier_batch="SUP-A")
-        self.vessel("toluene", "mg", "50", source="bought", supplier="tci",
+        self.vessel("Toluene", "mg", "50", source="bought", supplier="tci",
                     location=place_b, supplier_batch="SUP-B")
 
         expected = [
@@ -984,13 +984,13 @@ class VesselListsAndDetailsTests(InventoryCase):
             self) -> None:
         rack_10 = make_place("rack-10", "Rack 10")
         rack_2 = make_place("rack-2", "Rack \u0662")
-        self.vessel("acetophenone", "mg", "10", location=rack_10,
+        self.vessel("Acetophenone", "mg", "10", location=rack_10,
                     number="I-1")
-        self.vessel("acetophenone", "mg", "10", location=rack_2,
+        self.vessel("Acetophenone", "mg", "10", location=rack_2,
                     number="I-2")
-        self.vessel("benzaldehyde", "mg", "10", source="bought",
+        self.vessel("Benzaldehyde", "mg", "10", source="bought",
                     supplier="sigma", location=rack_10)
-        self.vessel("benzaldehyde", "mg", "10", source="bought",
+        self.vessel("Benzaldehyde", "mg", "10", source="bought",
                     supplier="tci", location=rack_2)
         for url in (INTERMEDIATES, CHEMICALS):
             with self.subTest(url=url):
