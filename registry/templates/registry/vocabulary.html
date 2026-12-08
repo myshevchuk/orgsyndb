@@ -9,12 +9,11 @@
 <div class="table-scroll">
 <table class="aux-table vocabulary-table">
 <thead>
-<tr><th scope="col">{% translate "Key" %}</th><th scope="col">{% translate "Label" %}</th><th scope="col">{% translate "German label" %}</th>{% if tree %}<th scope="col">{% translate "Parent" %}</th>{% endif %}<th scope="col" class="number">{% translate "In use" %}</th></tr>
+<tr><th scope="col">{% translate "Label" %}</th><th scope="col">{% translate "German label" %}</th>{% if tree %}<th scope="col">{% translate "Parent" %}</th>{% endif %}<th scope="col" class="number">{% translate "In use" %}</th></tr>
 </thead>
 <tbody>
 {% for term, depth, count in terms %}<tr>
-<td class="term-depth-{{ depth }}" style="padding-inline-start: {{ depth }}.5em">{% if user.is_authenticated %}<a href="/registry/{{ name }}/{{ term.key }}/edit/" data-dialog>{{ term.key }}</a>{% else %}{{ term.key }}{% endif %}</td>
-<td>{{ term.label }}</td>
+<td class="term-depth-{{ depth }}" style="padding-inline-start: {{ depth }}.5em">{% if user.is_authenticated %}<a href="{% url 'term_edit' name term.pk %}" data-dialog>{{ term.label }}</a>{% else %}{{ term.label }}{% endif %}</td>
 <td>{{ term.label_de }}</td>
 {% if tree %}<td>{% if term.parent %}{{ term.parent.shown_label }}{% endif %}</td>
 {% endif %}<td class="number">{{ count }}</td>

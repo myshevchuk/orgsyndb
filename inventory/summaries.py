@@ -108,7 +108,7 @@ def location_summary(vessels: Iterable[Vessel], *, show_flask: bool = False
     stored = [vessel for vessel in listed if not vessel.flask]
     named = sorted(
         {vessel.location for vessel in stored if vessel.location is not None},
-        key=lambda place: (sort_value(place.path) or (), place.key))
+        key=lambda place: (sort_value(place.path) or (), place.pk))
     unrecorded = any(vessel.location is None for vessel in stored)
     all_locations = [*(place.path for place in named),
                      *([str(_("not recorded"))] if unrecorded else [])]

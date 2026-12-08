@@ -11,11 +11,9 @@ msgstr ""
 msgid "Vocabularies"
 msgstr "Vokabulare"
 
-msgid "Enter lower-case letters and digits, joined by single hyphens, such as carboxylic-acids."
-msgstr "Kleinbuchstaben und Ziffern eingeben, verbunden durch einzelne Bindestriche, etwa carboxylic-acids."
-
-msgid "Key"
-msgstr "Schlüssel"
+#, python-format
+msgid "The label duplicates the term \"%(term)s\"."
+msgstr "Die Bezeichnung ist bereits für den Begriff „%(term)s“ vergeben."
 
 msgid "Label"
 msgstr "Bezeichnung"

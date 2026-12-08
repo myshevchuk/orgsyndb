@@ -30,7 +30,8 @@ from orgsyndb_web.lists import (
     htmx_list_push_url, list_view, pick_selected, section, sort_value,
     split_major,
 )
-from vocabulary.models import Project, ReactionType, filed_under, tree_order
+from vocabulary.models import (BaseTerm, Project, ReactionType, filed_under,
+                               term_id, tree_order)
 
 PROCEDURES = _("Procedures")
 SEQUENCES = pgettext_lazy("collection", "Sequences")
@@ -188,11 +189,10 @@ def _choices(name: str, label: Any, value: str, options: dict[str, Any],
             "options": list(options.items()), "default": default}
 
 
-def _term_choices(terms: Iterable[tuple[Any, int]]) -> dict[str, Any]:
-    """Return the All choice and term labels in tree order."""
-    return {"": ALL, **{
-        term.key: "\u2002" * depth + term.shown_label for term, depth in terms
-    }}
+def _term_choices(terms: Iterable[tuple[BaseTerm, int]]) -> dict[str, Any]:
+    """Return the All choice and indented term labels by ID."""
+    return {"": ALL, **{str(term.pk): "\u2002" * depth + term.shown_label
+                        for term, depth in terms}}
 
 
 def _catalogue_section(request: HttpRequest, kind: str,
@@ -267,16 +267,20 @@ def procedure_list(request: HttpRequest) -> HttpResponse:
     words = query.get("q", "").strip()
     types = _term_choices(tree_order(ReactionType.objects.all()))
     projects = _term_choices(tree_order(Project.objects.all()))
-    reaction = clean_choice(query.get("type", ""), types)
-    project = clean_choice(query.get("project", ""), projects)
+    reaction_id = term_id(query.get("type", "").strip())
+    project_id = term_id(query.get("project", "").strip())
+    reaction = clean_choice("" if reaction_id is None else str(reaction_id),
+                            types)
+    project = clean_choice("" if project_id is None else str(project_id),
+                           projects)
     state = clean_choice(query.get("state", ""), PROCEDURE_STATES, "active")
     kind = clean_choice(query.get("kind", ""), KINDS)
     procedures = list(_procedures(words))
     counts = Counter(p.state for p in procedures)
-    project_ids = filed_under(Project, project) if project else set()
+    project_ids = filed_under(Project, project_id) if project else set()
     rows = _procedure_rows(
         (p for p in procedures
-         if (not reaction or p.reaction_type.key == reaction)
+         if (not reaction or p.reaction_type_id == reaction_id)
          and (not project or p.project_id in project_ids)
          and (not kind or p.general == (kind == "general"))),
         words, state)

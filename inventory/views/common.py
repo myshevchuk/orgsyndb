@@ -1,6 +1,5 @@
 """Shared paths, navigation, and URL helpers for inventory views."""
 
-import re
 from collections.abc import Callable, Iterable
 from datetime import date
 from typing import Any
@@ -12,7 +11,7 @@ from django.utils.translation import pgettext_lazy
 from inventory.models import (Article, Batch, DeliveryNote, Item, Source,
                               StoragePlace, Vessel)
 from orgsyndb_web.lists import Section, section
-from vocabulary.models import KEY_PATTERN, descendant_ids, tree_order
+from vocabulary.models import descendant_ids, term_id, tree_order
 
 LIST = "/inventory/end-products/"
 INTERMEDIATES = "/inventory/intermediates/"
@@ -161,15 +160,16 @@ def note_url(note: DeliveryNote, action: str = "") -> str:
         f"{action}/" if action else "")
 
 
-def place_subtree_ids(key: str, *, root_only: bool = False) -> set[int]:
-    """Return the IDs of the place keyed KEY and its descendants.
+def place_subtree_ids(value: str, *, root_only: bool = False) -> set[int]:
+    """Return the IDs of the place named by VALUE and its descendants.
 
-    Return an empty set for an invalid or unknown key, and for a key
-    below the top level when ROOT_ONLY is true.
+    Return an empty set if VALUE names no place, or if ROOT_ONLY is true
+    and the place is below the top level.
     """
-    if not re.fullmatch(KEY_PATTERN, key):
+    pk = term_id(value)
+    if pk is None:
         return set()
-    places = StoragePlace.objects.filter(key=key)
+    places = StoragePlace.objects.filter(pk=pk)
     if root_only:
         places = places.filter(parent__isnull=True)
     place = places.first()
@@ -180,10 +180,10 @@ def offered_places(places: Iterable[StoragePlace], active: str = "", *,
                    include: Callable[[StoragePlace], bool] | None = None,
                    label: Callable[[StoragePlace], str] | None = None,
                    ) -> list[tuple[str, str]]:
-    """Return ``(key, label)`` pairs for PLACES and their ancestors.
+    """Return ``(ID, label)`` pairs for PLACES and their ancestors.
 
-    Offer them in tree order, including a known ACTIVE key at its tree
-    position. Append ``(ACTIVE, ACTIVE)`` for an unknown or invalid key.
+    Offer them in tree order, keeping the ACTIVE value selected at its
+    tree position. Append ``(ACTIVE, ACTIVE)`` if it names no place.
     INCLUDE, when given, limits the choices other than ACTIVE. LABEL,
     when given, supplies each place's label in place of its full path.
     """
@@ -195,11 +195,12 @@ def offered_places(places: Iterable[StoragePlace], active: str = "", *,
             current = current.parent
     included = {pk for pk, term in tree_nodes.items()
                 if include is None or include(term)}
+    active_id = term_id(active)
     unknown = ""
-    if active and all(tree_nodes[pk].key != active for pk in included):
+    if active and active_id not in included:
         found = (StoragePlace.objects.select_related("parent__parent")
-                 .filter(key=active).first()
-                 if re.fullmatch(KEY_PATTERN, active) else None)
+                 .filter(pk=active_id).first()
+                 if active_id is not None else None)
         if found is not None:
             included.add(found.pk)
             current = found
@@ -208,7 +209,8 @@ def offered_places(places: Iterable[StoragePlace], active: str = "", *,
                 current = current.parent
         else:
             unknown = active
-    options = [(term.key, term.path if label is None else label(term))
+    options = [(active if term.pk == active_id else str(term.pk),
+                term.path if label is None else label(term))
                for term, _depth in tree_order(tree_nodes.values())
                if term.pk in included]
     if unknown:

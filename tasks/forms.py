@@ -20,7 +20,6 @@ from registry.models import Substance
 from tasks.models import CLOSED_STATES, Task
 from tasks.steps import StepChange
 from vocabulary.forms import searchable
-from vocabulary.models import Group, descendants
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
@@ -29,17 +28,14 @@ NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 def lab_made_substance_ids() -> set[str]:
     """Return IDs as text for in-house substances for the default task choices.
 
-    This covers the synthesised group and its descendants, articles,
-    products of non-withdrawn entries and procedures, and substances
-    with made batches.
+    A substance qualifies through an article, a product of a non-withdrawn
+    entry of a non-withdrawn procedure, or a made batch.
     """
-    root = Group.objects.filter(key="synthesised").first()
-    groups = [root, *descendants(root)] if root is not None else []
     products = EntrySubstance.objects.filter(
         role=Role.PRODUCT, entry__withdrawn=False,
         entry__procedure__withdrawn=False).values("substance_id")
     return {str(pk) for pk in Substance.objects.filter(
-        Q(group__in=groups) | Q(article__isnull=False)
+        Q(article__isnull=False)
         | Q(pk__in=products) | Q(batches__source=Source.MADE)
     ).order_by().values_list("pk", flat=True).distinct()}
 

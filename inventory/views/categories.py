@@ -1,7 +1,6 @@
 """Intermediate and commercial chemical list and detail views."""
 
-import re
-
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
@@ -30,8 +29,8 @@ from orgsyndb_web.lists import (Order, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
                                 pick_selected, sort_value, split_major)
-from vocabulary.models import (KEY_PATTERN, ChemicalClass, Group, filed_under,
-                               tree_order)
+from vocabulary.models import (BaseTerm, ChemicalClass, Group, filed_under,
+                               term_id, tree_order)
 
 
 @dataclass(frozen=True)
@@ -202,13 +201,14 @@ def _admits_intermediate(vessel: Vessel, filters: CategoryFilters,
 
 
 def _admits_commercial(vessel: Vessel, filters: CategoryFilters,
-                       admitted_groups: set[Any] | None) -> bool:
+                       admitted_groups: set[int] | None,
+                       supplier_id: int | None) -> bool:
     batch = vessel.batch
     if admitted_groups is not None \
             and batch.substance.group_id not in admitted_groups:
         return False
-    if filters.supplier and (batch.supplier is None
-                             or batch.supplier.key != filters.supplier):
+    if filters.supplier and (supplier_id is None
+                             or batch.supplier_id != supplier_id):
         return False
     if filters.sealed and vessel.opened_on is not None:
         return False
@@ -222,13 +222,14 @@ def filter_category_vessels(vessels: list[Vessel], filters: CategoryFilters,
     is_int = CONFIGS[category].is_intermediate
     words = filters.q.casefold()
     admitted_terms = (
-        filed_under(ChemicalClass, filters.chemical_class)
+        filed_under(ChemicalClass, term_id(filters.chemical_class))
         if is_int and filters.chemical_class
-        else filed_under(Group, filters.group)
+        else filed_under(Group, term_id(filters.group))
         if not is_int and filters.group else None
     )
     admitted_locations = (place_subtree_ids(filters.location)
                           if filters.location else None)
+    supplier_id = term_id(filters.supplier)
     result: list[Vessel] = []
     for vessel in vessels:
         if words and words not in vessel_searched(vessel, is_int):
@@ -239,7 +240,8 @@ def filter_category_vessels(vessels: list[Vessel], filters: CategoryFilters,
         admitted = (_admits_intermediate(vessel, filters, admitted_terms,
                                          today)
                     if is_int
-                    else _admits_commercial(vessel, filters, admitted_terms))
+                    else _admits_commercial(vessel, filters, admitted_terms,
+                                            supplier_id))
         if admitted:
             result.append(vessel)
     return result
@@ -309,12 +311,10 @@ def category_rows(vessels: list[Vessel], category: str, today: date,
     return rows
 
 
-def stale_key(key: str, terms: list[tuple[Any, int]]) -> str:
-    """Return KEY, a vocabulary filter's value, when it names none of
-    TERMS, so that the filter can still offer it as the value in force;
-    else the empty string."""
-    return key if key and all(term.key != key for term, _ in terms) \
-        else ""
+def unknown_term(value: str, pk: int | None,
+                 terms: Sequence[tuple[BaseTerm, int]]) -> str:
+    """Return VALUE if PK names none of TERMS, or an empty string."""
+    return value if all(term.pk != pk for term, _ in terms) else ""
 
 
 def _offered_options(all_vessels: list[Vessel],
@@ -328,18 +328,20 @@ def _offered_options(all_vessels: list[Vessel],
         filters.location)
     suppliers: list[tuple[str, str]] = []
     if not is_int:
-        by_key = {vessel.batch.supplier.key: vessel.batch.supplier.shown_label
-                  for vessel in all_vessels
-                  if vessel.batch.supplier is not None}
-        if filters.supplier and filters.supplier not in by_key:
-            active = (Supplier.objects.filter(key=filters.supplier).first()
-                      if re.fullmatch(KEY_PATTERN, filters.supplier)
-                      else None)
-            by_key[filters.supplier] = (active.shown_label if active
-                                        else filters.supplier)
-        suppliers = sorted(by_key.items(),
-                           key=lambda pair: (sort_value(pair[1]) or (),
-                                             pair[0]))
+        named = {vessel.batch.supplier_id: vessel.batch.supplier
+                 for vessel in all_vessels
+                 if vessel.batch.supplier is not None}
+        active_id = term_id(filters.supplier)
+        if active_id is not None and active_id not in named:
+            active = Supplier.objects.filter(pk=active_id).first()
+            if active is not None:
+                named[active_id] = active
+        options = [(term.pk, term.shown_label) for term in named.values()]
+        if filters.supplier and active_id not in named:
+            options.append((active_id, filters.supplier))
+        options.sort(key=lambda pair: (sort_value(pair[1]) or (), pair[0] or 0))
+        suppliers = [(filters.supplier if pk == active_id else str(pk), label)
+                     for pk, label in options]
     return locations, suppliers
 
 
@@ -442,6 +444,8 @@ def category_list_response(request: HttpRequest, category: str
                if config.is_intermediate else [])
     groups = ([] if config.is_intermediate
               else tree_order(Group.objects.select_related("parent")))
+    class_id = term_id(filters.chemical_class)
+    group_id = term_id(filters.group)
     filter_pairs = filters.filter_pairs(category)
     lot_extra = [("lot", lot)] if lot else ()
     response = render(request, "inventory/category_list.html", {
@@ -473,8 +477,10 @@ def category_list_response(request: HttpRequest, category: str
         "suppliers": offered_suppliers,
         "classes": classes,
         "groups": groups,
-        "stale_class": stale_key(filters.chemical_class, classes),
-        "stale_group": stale_key(filters.group, groups),
+        "class_id": class_id,
+        "group_id": group_id,
+        "stale_class": unknown_term(filters.chemical_class, class_id, classes),
+        "stale_group": unknown_term(filters.group, group_id, groups),
         "section": lab_stock(config.base_url),
     })
     return htmx_list_push_url(

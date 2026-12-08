@@ -82,7 +82,7 @@ def mark_suggested(
 
 
 def place_field(label: Any, *, help_text: Any = "") -> TermChoiceField:
-    """Return an optional searchable choice of storage places by key,
+    """Return an optional searchable choice of storage places by ID,
     labelled by their path."""
     return TermChoiceField(
         queryset=StoragePlace.objects.all(), required=False, empty_label="–",
@@ -220,7 +220,7 @@ class ArticleEditForm(forms.Form):
     def __init__(self, *args: Any, article: Article, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if article.category_id is not None:
-            self.initial.setdefault("category", article.category.key)
+            self.initial.setdefault("category", article.category_id)
 
 
 class ArticleField(forms.CharField):
@@ -361,7 +361,7 @@ class ItemEditForm(MetadataForm):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if self.instance.place_id is not None:
-            self.initial["place"] = self.instance.place.key
+            self.initial["place"] = self.instance.place_id
 
 
 class ArticleNumberForm(forms.Form):
@@ -681,7 +681,7 @@ class NoteEditForm(MetadataForm):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if self.instance.recipient_id is not None:
-            self.initial["recipient"] = self.instance.recipient.key
+            self.initial["recipient"] = self.instance.recipient_id
 
     def clean_number(self) -> str:
         """Return the number and refuse a mismatch or another note's number."""
@@ -1130,7 +1130,7 @@ class BatchEditForm(UniqueBatchNumber, BatchNumberConfirmation,
                          "yield_unit"):
                 del self.fields[name]
             if batch.supplier_id is not None:
-                self.initial["supplier"] = batch.supplier.key
+                self.initial["supplier"] = batch.supplier_id
 
     def clean(self) -> dict[str, Any]:
         """Set the yield of a made batch from the amount and unit
@@ -1441,7 +1441,7 @@ class VesselEditForm(MetadataForm):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if self.instance.location_id is not None:
-            self.initial["location"] = self.instance.location.key
+            self.initial["location"] = self.instance.location_id
         if self.instance.batch.source != Source.BOUGHT:
             del self.fields["opened_on"]
         else:

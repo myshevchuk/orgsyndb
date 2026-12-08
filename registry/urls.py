@@ -17,6 +17,6 @@ urlpatterns = [
     re_path(r"^(?P<vocabulary>[a-z-]+)/$", views.vocabulary_page,
             name="vocabulary"),
     path("<str:vocabulary>/new/", views.term_new, name="term_new"),
-    path("<str:vocabulary>/<str:key>/edit/", views.term_edit,
+    path("<str:vocabulary>/<int:pk>/edit/", views.term_edit,
          name="term_edit"),
 ]

@@ -105,7 +105,6 @@ class StoragePlace(BaseTreeTerm):
     compartment under it, or a box under a compartment."""
 
     MAX_DEPTH = 3
-    natural_tree_order = True
 
     history = RecordedHistory()
 

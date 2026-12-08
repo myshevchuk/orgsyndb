@@ -34,7 +34,7 @@ from orgsyndb_web.dialogs import (for_dialog, form_page, form_view,
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
-from vocabulary.models import label_order
+from vocabulary.models import label_order, term_id
 
 NOTE_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("number", gettext_lazy("Number"),
@@ -439,7 +439,7 @@ def _collect_start(request: HttpRequest, title: str,
     dialog = for_dialog(request)
     choices = [
         (recipient, counts[recipient.pk],
-         reverse("note_new", query={"recipient": recipient.key}))
+         reverse("note_new", query={"recipient": recipient.pk}))
         for recipient in sorted(recipients.values(), key=label_order)]
     return render(
         request, "inventory/note_start.html#form" if dialog
@@ -452,7 +452,7 @@ def _collect_start(request: HttpRequest, title: str,
 def note_new(request: HttpRequest) -> HttpResponse:
     """Make a delivery note from the open deliveries of one recipient.
 
-    The query's ``recipient`` names the recipient by key. A GET, or a
+    The query's ``recipient`` names the recipient by ID. A GET, or a
     POST without ``recipient``, naming no recipient with open
     deliveries shows the collection form of the only recipient that has
     any, else a choice of those recipients, else a note that there are
@@ -460,23 +460,23 @@ def note_new(request: HttpRequest) -> HttpResponse:
     shows a refusal on the form when the recipient is unknown or a
     chosen delivery is no longer open to it.
     """
-    key = request.GET.get("recipient", "")
-    posted = request.method == "POST" and bool(key)
+    value = request.GET.get("recipient", "")
+    pk = term_id(value.strip())
+    posted = request.method == "POST" and bool(value)
     title = _("New delivery note")
     if posted:
-        recipient = Recipient.objects.filter(key=key).first()
+        recipient = Recipient.objects.filter(pk=pk).first()
     else:
         counts = dict(bookings.open_deliveries().filter(
             recipient__isnull=False).values("recipient_id").annotate(
                 count=Count("pk")).values_list("recipient_id", "count"))
         recipients = Recipient.objects.in_bulk(counts)
-        recipient = next((candidate for candidate in recipients.values()
-                          if candidate.key == key), None)
+        recipient = recipients.get(pk)
         if recipient is None:
             if len(recipients) != 1:
                 return _collect_start(request, title, counts, recipients)
             (recipient,) = recipients.values()
-        key = recipient.key
+        value = str(recipient.pk)
 
     form = CollectForm(
         request.POST if posted else None, recipient=recipient,
@@ -490,13 +490,13 @@ def note_new(request: HttpRequest) -> HttpResponse:
         return saved(request, _("Delivery note %(note)s booked.")
                      % {"note": note}, note_url(note), note, created=True)
 
-    shown = recipient.shown_label if recipient is not None else key
+    shown = recipient.shown_label if recipient is not None else value
     return form_page(request, form, book,
                      {"title": title,
                       "context_line": f"{_('Recipient')}: {shown}",
                       "width": "sheet",
                       "action": reverse("note_new",
-                                        query={"recipient": key}),
+                                        query={"recipient": value}),
                       "cancel": OPEN_DELIVERIES},
                      "inventory/collect_form.html")
 

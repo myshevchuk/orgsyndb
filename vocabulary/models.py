@@ -1,18 +1,19 @@
 """The vocabularies: chemical classes, groups and projects, each a tree of
 terms, and reaction types, a flat list.
 
-Every term has a fixed KEY and a label in English and, optionally, in
-German. A term of a tree may be filed under a PARENT of its own
-vocabulary, never under itself or under a term filed under it. A term
-that a substance or another term refers to cannot be deleted.
+Every term has an English label and an optional German label. A tree
+term may belong to a parent of its own vocabulary. A referenced term
+cannot be deleted.
 """
 
+import re
 from collections.abc import Iterable
 from typing import Any
 
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
-from django.db import models
+from django.db import models, router
+from django.db.models import F, Value
+from django.db.models.functions import Coalesce, Lower, NullIf, Trim
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
@@ -20,39 +21,87 @@ from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lists import sort_value
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
 
-KEY_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
-key_rule = RegexValidator(
-    KEY_PATTERN, _("Enter lower-case letters and digits, joined by single "
-                   "hyphens, such as carboxylic-acids."))
-
 
 def german() -> bool:
     """Whether the active language is German."""
     return (get_language() or "").startswith("de")
 
 
-class BaseTerm(models.Model):
-    """A term of a vocabulary: its KEY, its LABEL on an English site and
-    LABEL_DE on a German one."""
+def _english_label(label: str | Value = "label") -> Lower:
+    return Lower(Trim(label))
 
-    key = models.CharField(_("Key"), max_length=50, unique=True,
-                           validators=[key_rule])
+
+def _german_label(label: str | Value = "label",
+                  label_de: str | Value = "label_de") -> Lower:
+    return Lower(Coalesce(NullIf(Trim(label_de), Value("")), Trim(label)))
+
+
+def _unique_labels(*, tree: bool = False) -> list[models.UniqueConstraint]:
+    parent = (F("parent"),) if tree else ()
+    return [
+        models.UniqueConstraint(
+            expression, *parent, nulls_distinct=False if tree else None,
+            name=f"%(app_label)s_%(class)s_{language}_label_unique",
+        )
+        for language, expression in (
+            ("en", _english_label()), ("de", _german_label()))
+    ]
+
+
+class BaseTerm(models.Model):
+    """Store the English and optional German labels of a vocabulary term."""
+
     label = models.CharField(_("Label"), max_length=100)
     label_de = models.CharField(_("German label"), max_length=100,
                                 blank=True)
 
     class Meta:
         abstract = True
-        ordering = ["key"]
+        ordering = ["label", "id"]
+        constraints = _unique_labels()
 
     def __str__(self) -> str:
-        return self.key
+        return self.shown_label
 
     @property
     def shown_label(self) -> str:
-        """The label in the active language: ``label_de`` on a German
-        site when the term has one, else ``label``."""
-        return self.label_de if german() and self.label_de else self.label
+        """Return the German label in German when present, else English."""
+        if german() and self.label_de and self.label_de.strip(" "):
+            return self.label_de
+        return self.label
+
+    def clean(self) -> None:
+        """Raise field errors for labels that match a sibling's label."""
+        super().clean()
+        if not isinstance(self.label, str) or not isinstance(
+                self.label_de, str):
+            return
+        model = type(self)
+        using = router.db_for_write(model, instance=self)
+        siblings = model.objects.using(using)
+        if isinstance(self, BaseTreeTerm):
+            siblings = siblings.filter(parent_id=self.parent_id)
+        if not self._state.adding:
+            siblings = siblings.exclude(pk=self.pk)
+
+        english = Value(self.label)
+        german_label = Value(self.label_de)
+        german_field = "label_de" if self.label_de.strip(" ") else "label"
+        errors: dict[str, ValidationError] = {}
+        for field, stored, entered in (
+            ("label", _english_label(), _english_label(english)),
+            (german_field, _german_label(),
+             _german_label(english, german_label)),
+        ):
+            if field in errors:
+                continue
+            match = siblings.alias(shown=stored).filter(shown=entered).first()
+            if match is not None:
+                errors[field] = ValidationError(
+                    _('The label duplicates the term "%(term)s".'),
+                    code="duplicate_label", params={"term": str(match)})
+        if errors:
+            raise ValidationError(errors)
 
 
 class Term(LockedWrites, BaseTerm):
@@ -83,6 +132,7 @@ class BaseTreeTerm(BaseTerm):
 
     class Meta(BaseTerm.Meta):
         abstract = True
+        constraints = _unique_labels(tree=True)
 
     @property
     def path(self) -> str:
@@ -99,9 +149,11 @@ class BaseTreeTerm(BaseTerm):
         return PATH_SEPARATOR.join(reversed(parts))
 
     def clean(self) -> None:
-        """Refuse a parent that is the term itself or a term filed under
-        it, or that would put the term or any term filed under it below
-        ``MAX_DEPTH``, with the error at ``parent``."""
+        """Validate sibling labels, ancestry and the tree depth limit.
+
+        Raise field errors. A parent cannot be this term or a descendant,
+        and the subtree cannot extend below ``MAX_DEPTH``.
+        """
         super().clean()
         if self.parent_id is None:
             return
@@ -123,7 +175,7 @@ class TreeTerm(Term, BaseTreeTerm):
     """A term of a registry vocabulary that may be filed under a PARENT
     of its own vocabulary. Saves and deletions take the transaction lock."""
 
-    class Meta(Term.Meta):
+    class Meta(BaseTreeTerm.Meta):
         abstract = True
 
 
@@ -178,10 +230,8 @@ def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
     """Return TERMS each with its depth, a parent before the terms filed
     under it and those before its next sibling.
 
-    Siblings sort by ``label_order`` when the term model sets
-    ``natural_tree_order = True``, and otherwise in key order. A term
-    whose parent is not among TERMS stands at the top, at depth zero;
-    flat terms are all at depth zero.
+    Siblings sort by shown label and ID. A term whose parent is absent
+    from TERMS is at depth zero, as are all flat terms.
     """
     every = list(terms)
     known = {term.pk for term in every}
@@ -190,15 +240,10 @@ def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
         parent = getattr(term, "parent_id", None)
         children.setdefault(parent if parent in known else None,
                             []).append(term)
-    order_key = (
-        label_order
-        if every and getattr(type(every[0]), "natural_tree_order", False)
-        else lambda each: each.key
-    )
     found: list[tuple[T, int]] = []
 
     def visit(parent: Any, depth: int) -> None:
-        for term in sorted(children.get(parent, []), key=order_key):
+        for term in sorted(children.get(parent, []), key=label_order):
             found.append((term, depth))
             visit(term.pk, depth + 1)
 
@@ -206,10 +251,10 @@ def tree_order[T: BaseTerm](terms: Iterable[T]) -> list[tuple[T, int]]:
     return found
 
 
-def label_order(term: BaseTerm) -> tuple[Any, str]:
+def label_order(term: BaseTerm) -> tuple[Any, int]:
     """Return the sort key of TERM: its shown label as the main lists
-    order text, digit runs by value, then its key."""
-    return sort_value(term.shown_label) or (), term.key
+    order text, digit runs by value, then its ID."""
+    return sort_value(term.shown_label) or (), term.pk
 
 
 def descendant_ids(term: BaseTreeTerm) -> set[Any]:
@@ -230,14 +275,24 @@ def descendants(term: BaseTreeTerm) -> list[Any]:
     return list(type(term).objects.filter(pk__in=descendant_ids(term)))
 
 
-def filed_under(model: type[BaseTreeTerm], key: str) -> set[Any]:
-    """Return the IDs of MODEL's term with KEY and all its descendants.
+def term_id(value: str) -> int | None:
+    """Return VALUE as a decimal term ID, or None for invalid input."""
+    if not re.fullmatch(r"[0-9]+", value):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
 
-    Return an empty set when no term has KEY.
+
+def filed_under(model: type[BaseTreeTerm], pk: int | None) -> set[int]:
+    """Return the IDs of MODEL's term PK and all its descendants.
+
+    Return an empty set if PK names no term.
     """
-    if "\x00" in key:
+    if pk is None:
         return set()
-    term = model.objects.filter(key=key).first()
+    term = model.objects.filter(pk=pk).first()
     return set() if term is None else {term.pk, *descendant_ids(term)}
 
 

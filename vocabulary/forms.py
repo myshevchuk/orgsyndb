@@ -52,14 +52,15 @@ class PathTreeIterator(ModelChoiceIterator):
 
 
 class TermChoiceField(forms.ModelChoiceField):
-    """A choice of one term by its key, offered in tree order by its
-    path of labels in the active language, marked as a searchable
-    choice."""
+    """Offer one term by ID in a searchable, tree-ordered choice.
+
+    Display each term as its path in the active language.
+    """
 
     iterator = PathTreeIterator
 
     def __init__(self, **kwargs: Any) -> None:
-        super().__init__(to_field_name="key", **kwargs)
+        super().__init__(**kwargs)
         searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
@@ -67,21 +68,19 @@ class TermChoiceField(forms.ModelChoiceField):
 
 
 class TermsChoiceField(forms.ModelMultipleChoiceField):
-    """A choice of several terms by their keys, offered in tree order,
-    each labelled with its ancestors' labels in the active language."""
+    """Offer several terms by ID in tree order.
+
+    Display each term as its path in the active language.
+    """
 
     iterator = PathTreeIterator
-
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(to_field_name="key", **kwargs)
 
     def label_from_instance(self, obj: Any) -> str:
         return obj.shown_label
 
 
 class ShownLabelChoices(ModelChoiceIterator):
-    """The choices of a ``TermRecordField``, ordered by shown label
-    regardless of case and then by key."""
+    """Order the choices of a ``TermRecordField`` by shown label and ID."""
 
     def __iter__(self) -> Iterator[Any]:
         if self.field.empty_label is not None:
@@ -92,8 +91,7 @@ class ShownLabelChoices(ModelChoiceIterator):
 
 
 class TermRecordField(forms.ModelChoiceField):
-    """A choice among terms of a ``BaseTerm`` model by key, offered by
-    shown label in the active language, marked as a searchable choice."""
+    """Offer one term by ID in a searchable choice ordered by shown label."""
 
     iterator = ShownLabelChoices
 
@@ -101,7 +99,7 @@ class TermRecordField(forms.ModelChoiceField):
         kwargs.setdefault("queryset", model.objects.all())
         kwargs.setdefault("required", False)
         kwargs.setdefault("empty_label", "–")
-        super().__init__(to_field_name="key", **kwargs)
+        super().__init__(**kwargs)
         searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
@@ -114,13 +112,10 @@ def term_form(model: type[BaseTerm], instance: BaseTerm | None = None,
     """Return the form of a new term of MODEL, or of INSTANCE, bound to
     DATA when given. AUTO_ID overrides the field ID pattern when given.
 
-    The key is entered on the new form only and is fixed afterwards. The
-    parent of a tree's term is a choice of its vocabulary's terms, the
+    The parent of a tree's term is a choice of its vocabulary's terms, the
     term itself and those filed under it left out, or none.
     """
     fields = ["label", "label_de"]
-    if instance is None:
-        fields.insert(0, "key")
     if is_tree(model):
         fields.append("parent")
 
@@ -143,6 +138,4 @@ def term_form(model: type[BaseTerm], instance: BaseTerm | None = None,
         form.fields["parent"] = TermChoiceField(
             queryset=terms, required=False, empty_label="–",
             label=parent.label, help_text=parent.help_text)
-        if instance is not None and instance.parent is not None:
-            form.initial["parent"] = instance.parent.key
     return form

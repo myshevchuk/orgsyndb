@@ -10,7 +10,7 @@
 {% if not is_intermediate %}<c-filter-select name="group" :label="group_label">
 <option value=""{% if not filters.group %} selected{% endif %}>{% translate "All" %}</option>
 {% if stale_group %}<option value="{{ stale_group }}" selected>{{ stale_group }}</option>
-{% endif %}{% for term, depth in groups %}<option value="{{ term.key }}"{% if term.key == filters.group %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
+{% endif %}{% for term, depth in groups %}<option value="{{ term.pk|unlocalize }}"{% if term.pk == group_id %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
 {% endfor %}</c-filter-select>
 {% endif %}<c-filter-select id="filter-location" name="location" :label="location_label" data-refresh>
 <option value=""{% if not filters.location %} selected{% endif %}>{% translate "All" %}</option>
@@ -19,7 +19,7 @@
 {% if is_intermediate %}<c-filter-select name="class" :label="class_label">
 <option value=""{% if not filters.chemical_class %} selected{% endif %}>{% translate "All" %}</option>
 {% if stale_class %}<option value="{{ stale_class }}" selected>{{ stale_class }}</option>
-{% endif %}{% for term, depth in classes %}<option value="{{ term.key }}"{% if term.key == filters.chemical_class %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
+{% endif %}{% for term, depth in classes %}<option value="{{ term.pk|unlocalize }}"{% if term.pk == class_id %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-check name="flask" :label="flask_label" :checked="filters.flask" />
 <c-filter-check name="old" :label="old_label" :checked="filters.old" />

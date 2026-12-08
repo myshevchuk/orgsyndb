@@ -109,18 +109,11 @@ class OpeningOnlyAdmin(NoAddAdmin, RecordAdmin):
 
 @admin.register(ArticleCategory, Recipient, Supplier)
 class FlatTermAdmin(SimpleHistoryAdmin):
-    """Flat inventory vocabularies, whose key is read-only once the term
-    exists. A term named by a record cannot be deleted."""
+    """Manage flat inventory terms and protect terms in use."""
 
-    list_display = ("key", "label", "label_de")
-    search_fields = ("key", "label", "label_de")
-    ordering = ("key",)
-
-    def get_readonly_fields(self, request: HttpRequest,
-                            obj: Any = None) -> tuple[str, ...]:
-        """Show the key read-only on the change page of OBJ."""
-        fixed = tuple(super().get_readonly_fields(request, obj))
-        return fixed if obj is None else ("key", *fixed)
+    list_display = ("label", "label_de")
+    search_fields = ("label", "label_de")
+    ordering = ("label", "id")
 
     def get_deleted_objects(self, objs: Any, request: HttpRequest
                             ) -> tuple[Any, ...]:
@@ -135,11 +128,9 @@ class FlatTermAdmin(SimpleHistoryAdmin):
 
 @admin.register(StoragePlace)
 class StoragePlaceAdmin(FlatTermAdmin):
-    """Storage places, whose key is read-only once the place exists. A
-    place named by an item, a vessel or a child place cannot be
-    deleted."""
+    """Manage storage places and protect places in use."""
 
-    list_display = ("key", "label", "label_de", "parent")
+    list_display = ("label", "label_de", "parent")
     list_select_related = ("parent__parent",)
 
     def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
