@@ -28,9 +28,9 @@ HISTORICAL_NOTE = "/inventory/deliveries/historical/"
 MAINTENANCE = "/maintenance/"
 OPEN_DELIVERIES = "/inventory/deliveries/open/"
 NEW_OPEN = "/inventory/deliveries/open/new/"
-# The key of the recipient of the open deliveries that the helpers book
-# when a test names none.
-RECIPIENT = "production"
+# The English label of the recipient of the open deliveries that the
+# helpers book when a test names none.
+RECIPIENT = "Production"
 NEW_BATCH = "/inventory/batches/new/"
 COMPOUND_PAGE = re.compile(r"/compounds/[^/]+/\Z")
 SUBSTANCE_PAGE = re.compile(r"/registry/substances/\d+/\Z")
@@ -597,13 +597,13 @@ def note_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
 
 
 def recipient_record(recipient: Any = None) -> Any:
-    """The ``Recipient`` record for ``recipient`` (a ``Recipient``, a
-    key, or None / empty string for none)."""
+    """The ``Recipient`` record for ``recipient`` (a ``Recipient``, an
+    English label, or None / empty string for none)."""
     if recipient is None or recipient == "":
         return None
     if isinstance(recipient, str):
         if recipient == RECIPIENT:
-            return make_recipient(RECIPIENT, "Produktion")
+            return make_recipient(RECIPIENT, label_de="Produktion")
         return make_recipient(recipient)
     return recipient
 
@@ -634,8 +634,12 @@ def open_data(*lines: tuple[Any, ...], **over: str) -> dict[str, str]:
     ``RECIPIENT`` and the check box ``own_use`` is unchecked, unless
     OVER says otherwise."""
     if "recipient" not in over:
-        make_recipient(RECIPIENT, "Produktion")
-    data = {"date": TODAY.isoformat(), "recipient": RECIPIENT, "note": ""}
+        recipient = recipient_record(RECIPIENT)
+        initial_recipient = str(recipient.pk)
+    else:
+        initial_recipient = ""
+    data = {"date": TODAY.isoformat(), "recipient": initial_recipient,
+            "note": ""}
     for index in range(10):
         data[f"item_{index}"] = ""
         data[f"batch_{index}"] = ""
@@ -660,10 +664,15 @@ def collect_data(deliveries: Any, **over: Any) -> dict[str, Any]:
 
 
 def collect_url(recipient: Any = RECIPIENT) -> str:
-    """The address of the collection form of ``recipient``, the key
+    """The address of the collection form of ``recipient``, its ID
     encoded in the query."""
-    key = recipient.key if hasattr(recipient, "key") else recipient
-    return f"{NEW_NOTE}?{urlencode({'recipient': key})}"
+    if hasattr(recipient, "pk"):
+        value = str(recipient.pk)
+    elif recipient == RECIPIENT:
+        value = str(recipient_record(RECIPIENT).pk)
+    else:
+        value = str(recipient)
+    return f"{NEW_NOTE}?{urlencode({'recipient': value})}"
 
 
 def collect_links(root: Any) -> list[Any]:

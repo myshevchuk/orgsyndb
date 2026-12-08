@@ -153,8 +153,7 @@ class ShellTests(TestCase):
                 self.assertEqual(ns.marks(response), expected)
         with self.subTest(path="/procedures/OSDB-0001/"):
             from vocabulary.models import ReactionType
-            ReactionType.objects.get_or_create(
-                key="acylation", defaults={"label": "Acylation"})
+            ReactionType.objects.get_or_create(label="Acylation")
             make_procedure("OSDB-0001")
             response = self.client.get("/procedures/OSDB-0001/")
             self.assertEqual(response.status_code, 200)

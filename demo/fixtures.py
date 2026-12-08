@@ -9,13 +9,13 @@ from collection.models import (EntrySubstance, Procedure, ProcedureRevision,
                                Reagent, RevisionAuthor, Role, ScopeEntry,
                                Sequence, Step)
 from demo import procedures, registry
-from demo.registry import DemoSubstance
+from demo.registry import DemoSubstance, DemoTerm
 from inventory.models import Article
 from journal.entries import entry_for
 from journal.models import Notebook
 from registry.models import Substance, SubstanceClass
-from vocabulary.models import (ChemicalClass, Group, Project, ReactionType,
-                               is_tree)
+from vocabulary.models import (BaseTerm, ChemicalClass, Group, Project,
+                               ReactionType)
 
 TERM_MODELS = {
     "chemical-classes": ChemicalClass,
@@ -34,38 +34,37 @@ def _save[Record: models.Model](record: Record) -> Record:
     return record
 
 
-def write_registry(users: dict[str, User], author: User
-                   ) -> dict[DemoSubstance, Substance]:
+def write_registry(users: dict[str, User], author: User) -> tuple[
+    dict[DemoTerm, BaseTerm], dict[DemoSubstance, Substance]
+]:
     """Write the demo registry and notebooks with history by AUTHOR.
 
     USERS maps owners' user names to their accounts. Return the saved
-    substances by their demo records. The caller provides the transaction
-    and an empty registry. Raise ValidationError for invalid demo records.
+    terms and substances by their demo records. The caller provides the
+    transaction and an empty registry. Raise ValidationError for invalid
+    demo records.
     """
-    terms: dict[str, dict[str, models.Model]] = {}
+    terms: dict[DemoTerm, BaseTerm] = {}
     for slug, model in TERM_MODELS.items():
-        by_key = terms[slug] = {}
         for row in registry.VOCABULARIES[slug]:
-            term = model(key=row["key"], label=row["label"],
-                         label_de=row["label_de"] or "")
-            if is_tree(model) and row["parent"] is not None:
-                term.parent = by_key[row["parent"]]
+            term = model(label=row.label, label_de=row.label_de or "")
+            if row.parent is not None:
+                term.parent = terms[row.parent]
             term._history_user = author
-            by_key[term.key] = _save(term)
+            terms[row] = _save(term)
 
     substances: dict[DemoSubstance, Substance] = {}
     for row in registry.SUBSTANCES:
         substance = Substance(
-            group=terms["inventory-groups"][row.group],
+            group=terms[row.group],
             mw=Decimal(str(row.mw)) if row.mw is not None else None,
             mw_override=row.mw_override,
             **{field: getattr(row, field) or "" for field in SUBSTANCE_TEXTS})
         substance._history_user = author
         substances[row] = _save(substance)
-        for key in sorted(set(row.chemical_classes)):
+        for term in row.chemical_classes:
             membership = SubstanceClass(
-                substance=substance,
-                chemical_class=terms["chemical-classes"][key])
+                substance=substance, chemical_class=terms[term])
             membership._history_user = author
             _save(membership)
         if row.article_number:
@@ -78,20 +77,19 @@ def write_registry(users: dict[str, User], author: User
         notebook = Notebook(code=row["code"], user=users[row["user"]])
         notebook._history_user = author
         _save(notebook)
-    return substances
+    return terms, substances
 
 
 def write_procedures(users: dict[str, User], author: User,
+                     terms: dict[DemoTerm, BaseTerm],
                      substances: dict[DemoSubstance, Substance]) -> None:
     """Write the demo procedures and sequences with their related rows.
 
     USERS maps author names to their accounts. AUTHOR records the changes.
-    SUBSTANCES maps demo substances to their saved records. The caller
+    TERMS and SUBSTANCES map demo records to saved records. The caller
     provides the transaction, registry and notebooks. Raise
     ValidationError for invalid demo records.
     """
-    reaction_types = ReactionType.objects.in_bulk(field_name="key")
-    projects = Project.objects.in_bulk(field_name="key")
     entries: dict[tuple[str, int], ScopeEntry] = {}
 
     def record[Record: models.Model](row: Record) -> Record:
@@ -101,8 +99,8 @@ def write_procedures(users: dict[str, User], author: User,
     for row in procedures.PROCEDURES:
         procedure = record(Procedure(
             key=row["id"], general=row["general"],
-            reaction_type=reaction_types[row["reaction_type"]],
-            project=projects[row["project"]] if row["project"] else None,
+            reaction_type=terms[row["reaction_type"]],
+            project=terms[row["project"]] if row["project"] else None,
             journal_entry=entry_for(row["notebook"])
             if row["notebook"] else None))
         sections = row["sections"].copy()

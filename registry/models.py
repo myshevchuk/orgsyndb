@@ -205,7 +205,8 @@ class SubstanceClass(LockedWrites, models.Model):
     history = RecordedHistory()
 
     class Meta:
-        ordering = ["substance__name", "substance_id", "chemical_class__key"]
+        ordering = ["substance__name", "substance_id",
+                    "chemical_class__label", "chemical_class_id"]
         verbose_name = _("chemical class of a substance")
         verbose_name_plural = _("chemical classes of substances")
         constraints = [
@@ -214,4 +215,4 @@ class SubstanceClass(LockedWrites, models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.substance}: {self.chemical_class.key}"
+        return f"{self.substance}: {self.chemical_class.shown_label}"

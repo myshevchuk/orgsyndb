@@ -60,7 +60,8 @@ class ArticleListBrowserTests(BrowserCase):
         category.select_option(label="Ester")
         expect(self.rows).to_have_count(1)
         expect(self.rows).to_contain_text("Zimtsäure")
-        expect(self.page).to_have_url(re.compile(r"[?&]category=esters\b"))
+        expect(self.page).to_have_url(
+            re.compile(rf"[?&]category={self.category.pk}\b"))
         self.assert_same_document()
         self.page.go_back()
         expect(category).to_have_value("")

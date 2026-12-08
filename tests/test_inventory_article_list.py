@@ -84,7 +84,7 @@ class ArticleListCase(InventoryCase):
         """The article ``CH-0012`` of the category ``esters`` labelled
         ``Esters`` and ``Ester``, with the items A and B of the scenario
         "Articles and their dates"."""
-        esters = make_category("esters", "Esters", label_de="Ester")
+        esters = make_category("Esters", label_de="Ester")
         first = self.item("CH-0012", category=esters,
                           stocked_on=date(2021, 1, 10))
         self.deliver(first, 1, date(2021, 2, 3))
@@ -215,8 +215,8 @@ class ArticleListTests(ArticleListCase):
 
     def test_every_column_sorts(self) -> None:
         """Requirement: Article list (every column sorts)."""
-        acids = make_category("acids", "Acids", label_de="Säure")
-        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säure")
+        esters = make_category("Esters", label_de="Ester")
         older = self.item("NV-1", "Beta", category=acids,
                           stocked_on=date(2025, 3, 1))
         newer = self.item("NV-2", "Gamma", category=esters,
@@ -277,36 +277,38 @@ class ArticleListTests(ArticleListCase):
 
     def test_category_filter_and_offered_categories(self) -> None:
         """Requirement: Article list (`category` those of the article
-        category with that key, the page offering each category in use)."""
-        acids = make_category("acids", "Acids", label_de="Säure")
-        esters = make_category("esters", "Esters", label_de="Ester")
+        category with that ID, the page offering each category in use)."""
+        acids = make_category("Acids", label_de="Säure")
+        esters = make_category("Esters", label_de="Ester")
         nv1 = key_of(self.item("NV-1", "Beta", category=acids))
         nv2 = key_of(self.item("NV-2", "Gamma", category=esters))
         nv3 = key_of(self.item("NV-3", "Delta", category=esters))
         self.item("NV-4", "Eta")
-        self.assertEqual(self.keys("?category=acids"), [nv1])
-        self.assertEqual(self.keys("?category=esters"), [nv2, nv3])
+        self.assertEqual(self.keys(f"?category={acids.pk}"), [nv1])
+        self.assertEqual(self.keys(f"?category={esters.pk}"), [nv2, nv3])
         self.assertEqual(self.keys("?category=nirgends"), [])
+        self.assertEqual(self.keys("?category=999999"), [])
         offered = {o.get("value"): o.text() for o in
                    self.listing().find("select", name="category"
                                        ).find_all("option")
                    if o.get("value")}
-        self.assertEqual(offered, {"acids": "Säure", "esters": "Ester"})
+        self.assertEqual(
+            offered, {str(acids.pk): "Säure", str(esters.pk): "Ester"})
 
     def test_filters_combine_and_keep_their_values(self) -> None:
         """Requirement: Article list (GET parameters select the articles
         listed and keep their values)."""
-        acids = make_category("acids", "Acids", label_de="Säure")
-        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säure")
+        esters = make_category("Esters", label_de="Ester")
         self.item("NV-1", "Beta", category=esters)
         gamma = key_of(self.item(None, "Gamma", category=esters))
         self.item(None, "Delta", category=acids)
         self.assertEqual(
-            self.keys("?category=esters&unnumbered=1"),
+            self.keys(f"?category={esters.pk}&unnumbered=1"),
             [gamma])
-        root = self.listing("?q=ga&category=esters&unnumbered=1")
+        root = self.listing(f"?q=ga&category={esters.pk}&unnumbered=1")
         self.assertEqual(field_value(root, "q"), "ga")
-        self.assertEqual(field_value(root, "category"), "esters")
+        self.assertEqual(field_value(root, "category"), str(esters.pk))
         self.assertEqual(field_value(root, "unnumbered"), "on")
 
     def test_the_list_needs_no_sign_in(self) -> None:
@@ -427,7 +429,7 @@ class ArticleDetailTests(ArticleListCase):
         """Requirement: Article list (the parts `Artikeldaten`, `Gebinde`,
         `Prognose`, `Bulk` and `Aufgaben` as the article's page shows
         them, its change history left to the page)."""
-        esters = make_category("esters", "Esters", label_de="Ester")
+        esters = make_category("Esters", label_de="Ester")
         item = self.item("CH-0012", category=esters)
         ident = key_of(item)
         vessel = self.vessel("CH-0012", "mg", "50", number="B-1")

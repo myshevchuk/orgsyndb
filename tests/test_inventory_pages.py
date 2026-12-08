@@ -37,8 +37,7 @@ class PageCase(InventoryCase):
 class ItemHeadTests(PageCase):
 
     def test_the_heading_and_the_record(self) -> None:
-        end = make_category("end-products", "End products",
-                            label_de="Endprodukt")
+        end = make_category("End products", label_de="Endprodukt")
         item = self.item("CH-0012", name="Zimtsäure", size="2.5",
                          unit="mg", quantity=7, category=end,
                          note="Zeile eins")
@@ -184,7 +183,9 @@ class LedgerTests(PageCase):
     def test_a_row_shows_the_booking(self) -> None:
         item = self.item("CH-0012", quantity=10)
         self.deliver(item, 2, date(2026, 10, 15), number="LS-9",
-                     recipient="production", note="Eilig", user=self.ae)
+                     recipient=make_recipient("Production",
+                                              label_de="Produktion"),
+                     note="Eilig", user=self.ae)
         _, row = ledger(self.show(item_url(item)))[0]
         text = row.text()
         for expected in ("15.10.2026", "AE", "LS-9", "Produktion", "Eilig"):
@@ -282,8 +283,7 @@ class VesselPageTests(PageCase):
         item = self.item("CH-0012", size="10", unit="umol", quantity=0)
         vessel = self.vessel(
             "CH-0012", "mg", "50", number="B-1",
-            location=make_place("cold-room", "Cold room",
-                                label_de="Kühlraum"),
+            location=make_place("Cold room", label_de="Kühlraum"),
             date=date(2026, 10, 1), note="Rest")
         from inventory.bookings import fill
         fill(self.kl, item, count=5, vessel=vessel)
@@ -324,7 +324,7 @@ class VesselPageTests(PageCase):
     def test_the_substance_the_source_and_the_kind(self) -> None:
         self.item("CH-0012")
         commercial = self.vessel("Acetophenone", "mg", "5", source="bought",
-                                 supplier="sigma")
+                                 supplier="Sigma")
         root = self.show(vessel_url(commercial))
         self.assertIn(
             f"/registry/substances/{commercial.batch.substance_id}/",
@@ -359,7 +359,7 @@ class VesselPageTests(PageCase):
         flask = self.vessel("CH-0012", "g", "2", number="KL0412",
                             flask=True)
         out, into = transfer(self.kl, flask, amount=Decimal("1.5"),
-                             location=make_place("fridge-2"))
+                             location=make_place("Fridge 2"))
         rows = vessel_ledger(self.show(vessel_url(flask)))
         self.assertEqual([kind for kind, _ in rows],
                          ["transfer_out", "opening"])
@@ -402,7 +402,7 @@ class VesselPageTests(PageCase):
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         close_flasks(self.kl, task, "ended", None)
         rows = vessel_ledger(self.show(vessel_url(flask)))
         self.assertEqual([kind for kind, _ in rows],
@@ -480,7 +480,7 @@ class BatchPageTests(PageCase):
 
     def test_a_bought_batch(self) -> None:
         batch = make_batch(
-            self.kl, "Acetophenone", source="bought", supplier="sigma",
+            self.kl, "Acetophenone", source="bought", supplier="Sigma",
             supplier_article_number="C80857", supplier_batch="MKCK1234",
             date=date(2026, 11, 2))
         root = self.show(batch_url(batch))
@@ -505,9 +505,9 @@ class BatchPageTests(PageCase):
         self.item("CH-0012")
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
         used = make_vessel(self.kl, batch, unit="mg", amount="0",
-                           location="place-a")
+                           location="Place A")
         first = make_vessel(self.kl, batch, unit="g", amount="1",
-                            location=make_place("place-b", "B"))
+                            location=make_place("B"))
         second = make_vessel(self.kl, batch, unit="mg", amount="30",
                              flask=True)
         root = self.show(batch_url(batch))
@@ -547,7 +547,7 @@ class BatchPageTests(PageCase):
         from inventory.bookings import fill
         fill(self.kl, item, count=5, vessel=flask)
         _out, into = transfer(self.kl, flask, amount=Decimal("1992.592"),
-                              location=make_place("fridge-2"))
+                              location=make_place("Fridge 2"))
         root = self.show(batch_url(batch))
         order = [a.get("href") for a in root.find("main").find_all("a")
                  if a.get("href") in (vessel_url(flask),
@@ -663,7 +663,8 @@ class NotePageTests(PageCase):
                            quantity=9)
         note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
-            recipient=make_recipient("production", "Produktion"), note="Eilig",
+            recipient=make_recipient("Production", label_de="Produktion"),
+            note="Eilig",
             lines=[delivery_line(first, 2), delivery_line(second, 3)])
         root = self.show(note_url(note))
         self.assertIn("LS-9", root.find("h1").text())
@@ -736,8 +737,7 @@ class OpenDeliveryItemPageTests(PageCase):
         own use)."""
         item = self.item("CH-0012", quantity=10)
         open_ = self.open_delivery(item, 2, date(2026, 10, 28),
-                                   recipient=make_recipient("weber",
-                                                            "AK Weber"))
+                                   recipient=make_recipient("AK Weber"))
         own = self.own_use(item, 1, date(2026, 10, 29))
         self.client.force_login(self.kl)
         root = self.show(item_url(item))
@@ -760,8 +760,7 @@ class OpenDeliveryItemPageTests(PageCase):
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         item = self.item("CH-0012", quantity=10)
         open_ = self.open_delivery(item, 2, date(2026, 10, 28),
-                                   recipient=make_recipient("weber",
-                                                            "AK Weber"))
+                                   recipient=make_recipient("AK Weber"))
         own = self.own_use(item, 1, date(2026, 10, 29))
         self.client.force_login(self.kl)
         root = self.show(item_url(item))
@@ -785,14 +784,15 @@ class OpenDeliveryItemPageTests(PageCase):
     def test_a_note_s_recipient_edit_shows_on_its_deliveries(self) -> None:
         """Scenario: A delivery takes its note's recipient (the ledger)."""
         item = self.item("CH-0012", quantity=10)
-        weber = make_recipient("weber", "AK Weber")
-        make_recipient("weber-schulz", "AK Weber-Schulz")
+        weber = make_recipient("AK Weber")
+        weber_schulz = make_recipient("AK Weber-Schulz")
         movement = self.open_delivery(item, 2, date(2026, 10, 28),
                                       recipient=weber)
         note = self.collect([movement], date(2026, 10, 30), number="LS-001")
         self.client.force_login(self.kl)
         self.client.post(note_url(note, "edit"), {
-            "number": "LS-001", "recipient": "weber-schulz", "note": ""})
+            "number": "LS-001", "recipient": str(weber_schulz.pk),
+            "note": ""})
         (row,) = [row for kind, row in ledger(self.show(item_url(item)))
                   if kind == "delivery"]
         self.assertIn("AK Weber-Schulz", row.text())
@@ -800,8 +800,9 @@ class OpenDeliveryItemPageTests(PageCase):
     def test_a_collected_delivery_shows_its_note(self) -> None:
         item = self.item("CH-0012", quantity=10)
         movement = self.open_delivery(item, 2, date(2026, 10, 28))
-        self.collect([movement], date(2026, 10, 30), number="LS-W",
-                     recipient="production")
+        self.collect(
+            [movement], date(2026, 10, 30), number="LS-W",
+            recipient=make_recipient("Production", label_de="Produktion"))
         (row,) = [row for kind, row in ledger(self.show(item_url(item)))
                   if kind == "delivery"]
         self.assertIn("LS-W", row.text())

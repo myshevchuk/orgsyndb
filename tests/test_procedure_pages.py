@@ -177,7 +177,7 @@ class ProcedurePageTests(CollectionCase):
     def test_details_scope_sections_and_revisions_display(self) -> None:
         """Requirement: Procedure pages (Angaben, Anwendungsbereich,
         sections in order, Revisionen newest first)."""
-        project = Project.objects.get(key="first-year-practical")
+        project = Project.objects.get(label="First-year practical")
         j_entry = entry_of("AE-1/2")
         proc = make_procedure(
             "OSDB-0009", title="Reduktion", general=True,
@@ -404,3 +404,21 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("Neu", draft_history)
         self.assertIn(self.kl.initials, draft_history)
         self.assertIn("Salicylsäure", draft_history)
+
+    def test_history_names_terms_by_shown_label(self) -> None:
+        from vocabulary.models import ReactionType
+        self.client.force_login(self.kl)
+        proc = make_procedure("OSDB-0002", title="Alt")
+        reduction = ReactionType.objects.get(label="Reduction")
+        biaryls = Project.objects.get(label="Biaryls")
+        with ticking(berlin(2026, 11, 3, 10)):
+            done = self.client.post("/procedures/OSDB-0002/classification/", {
+                "reaction_type": str(reduction.pk),
+                "project": str(biaryls.pk),
+                "journal_entry": "",
+            })
+        self.assertEqual(done.status_code, 302)
+        text = history_text(page(self.client.get("/procedures/OSDB-0002/")))
+        self.assertIn("Acylierung", text)
+        self.assertIn("Reduktion", text)
+        self.assertIn("Biaryle", text)

@@ -174,30 +174,64 @@ class RegistryTests(SeededCase):
         from vocabulary.models import (ChemicalClass, Group, Project,
                                        ReactionType, is_tree)
         expected = demo_registry().VOCABULARIES
-        for slug, model in (("chemical-classes", ChemicalClass),
-                            ("inventory-groups", Group),
-                            ("projects", Project),
-                            ("reaction-types", ReactionType)):
-            with self.subTest(vocabulary=slug):
+        self.assertEqual(
+            set(expected),
+            {"chemical-classes", "inventory-groups", "projects",
+             "reaction-types"})
+
+        def orm_chain(row) -> tuple[str, ...]:
+            chain = []
+            parent = getattr(row, "parent", None)
+            while parent is not None:
+                chain.append(parent.label)
+                parent = parent.parent
+            return tuple(reversed(chain))
+
+        def demo_chain(term) -> tuple[str, ...]:
+            chain = []
+            parent = term.parent
+            while parent is not None:
+                chain.append(parent.label)
+                parent = parent.parent
+            return tuple(reversed(chain))
+
+        for vocab_name, model in (("chemical-classes", ChemicalClass),
+                                  ("inventory-groups", Group),
+                                  ("projects", Project),
+                                  ("reaction-types", ReactionType)):
+            with self.subTest(vocabulary=vocab_name):
+                rows = list(model.objects.all())
                 actual = {
-                    row.key: (
-                        row.label,
-                        row.label_de,
-                        (row.parent.key if row.parent_id else None)
-                        if is_tree(model) else None,
-                    )
-                    for row in model.objects.select_related(
-                        *(("parent",) if is_tree(model) else ()))
+                    (row.label, row.label_de,
+                     orm_chain(row) if is_tree(model) else ())
+                    for row in rows
                 }
                 wanted = {
-                    term["key"]: (
-                        term["label"],
-                        term["label_de"] or "",
-                        term.get("parent"),
-                    )
-                    for term in expected[slug]
+                    (term.label, term.label_de or "",
+                     demo_chain(term) if is_tree(model) else ())
+                    for term in expected[vocab_name]
                 }
                 self.assertEqual(actual, wanted)
+
+    def test_no_seeded_vocabulary_has_duplicate_siblings(self) -> None:
+        from inventory.models import (ArticleCategory, Recipient,
+                                      StoragePlace, Supplier)
+        from vocabulary.models import (ChemicalClass, Group, Project,
+                                       ReactionType)
+        for model in (ChemicalClass, Group, Project, ReactionType,
+                      ArticleCategory, Recipient, Supplier, StoragePlace):
+            with self.subTest(model=model.__name__):
+                seen_en: set[tuple[int | None, str]] = set()
+                seen_de: set[tuple[int | None, str]] = set()
+                for row in model.objects.all():
+                    parent_id = getattr(row, "parent_id", None)
+                    en = (parent_id, row.label.strip().lower())
+                    de_raw = row.label_de.strip() or row.label
+                    de = (parent_id, de_raw.strip().lower())
+                    self.assertNotIn(en, seen_en)
+                    self.assertNotIn(de, seen_de)
+                    seen_en.add(en)
+                    seen_de.add(de)
 
     def test_the_registry_file_lists_the_demo_accounts(self) -> None:
         """Requirement: Demo accounts (the registry file lists the five
@@ -231,10 +265,11 @@ class RegistryTests(SeededCase):
             with self.subTest(substance=entry.name):
                 row = Substance.objects.select_related("group").get(
                     name=entry.name)
-                self.assertEqual(row.group.key, entry.group)
+                self.assertEqual(row.group.label, entry.group.label)
                 self.assertEqual(
-                    sorted(row.chemical_classes.values_list("key", flat=True)),
-                    sorted(entry.chemical_classes))
+                    sorted(row.chemical_classes.values_list(
+                        "label", flat=True)),
+                    sorted(t.label for t in entry.chemical_classes))
                 expected_mw = (Decimal(str(entry.mw))
                                if entry.mw is not None else None)
                 self.assertEqual(row.mw, expected_mw)
@@ -370,9 +405,10 @@ class NotebookTests(SeededCase):
         from .collection_support import journal_of
         for procedure in demo_procedures()["procedures"]:
             with self.subTest(procedure=procedure["id"]):
+                project = procedure["project"]
                 self.assertEqual(journal_of(procedure["id"]),
                                  (procedure["notebook"],
-                                  procedure["project"]))
+                                  None if project is None else project.label))
 
     def test_only_the_named_entries_exist(self) -> None:
         """Requirement: Notebooks and entries: those the procedures name
@@ -1049,7 +1085,7 @@ class InventoryTests(SeededCase):
                 self.assertIn(
                     f"/inventory/batches/{movement.batch_id}/", hrefs)
         self.assertEqual({recipient_of(a) for a in collect_links(root)},
-                         {movement.recipient.key for movement in opened})
+                         {str(movement.recipient_id) for movement in opened})
         link = self.get(DELIVERIES).find("a", href=OPEN_DELIVERIES)
         self.assertIsNotNone(link)
         self.assertTrue(has_number(link.text(), str(opened.count())),
@@ -1071,7 +1107,7 @@ class SampleVesselTests(SeededCase):
         used = sample_chemicals()
         return sorted(
             entry.name for entry in demo_registry().SUBSTANCES
-            if entry.group in ("starting-materials", "reagents")
+            if entry.group.label in ("Starting materials", "Reagents")
             and entry.name not in used["started"] | used["made"])
 
     def test_every_substance_a_sample_uses_has_an_open_vessel(self) -> None:
@@ -1736,22 +1772,22 @@ class LanguageTests(TestCase):
         """Scenario: Categories in both languages."""
         from inventory.models import Article, ArticleCategory
         seed_once(DAY)
-        de_categories = list(ArticleCategory.objects.order_by("key")
-                             .values_list("key", "label", "label_de"))
+        de_categories = list(ArticleCategory.objects.order_by("label", "id")
+                             .values_list("label", "label_de"))
         self.assertTrue(de_categories)
-        for key, label, label_de in de_categories:
-            with self.subTest(key=key):
+        for label, label_de in de_categories:
+            with self.subTest(label=label):
                 self.assertTrue(label)
                 self.assertTrue(label_de)
         self.assertTrue(Article.objects.filter(
             category__isnull=False).exists())
-        make_category("obsolete", "Obsolete", label_de="Veraltet")
+        make_category("Obsolete", label_de="Veraltet")
         with override_settings(ORGSYNDB_LANGUAGE="en"), frozen(noon(DAY)):
             run("--replace")
         self.assertFalse(
-            ArticleCategory.objects.filter(key="obsolete").exists())
-        en_categories = list(ArticleCategory.objects.order_by("key")
-                             .values_list("key", "label", "label_de"))
+            ArticleCategory.objects.filter(label="Obsolete").exists())
+        en_categories = list(ArticleCategory.objects.order_by("label", "id")
+                             .values_list("label", "label_de"))
         self.assertEqual(en_categories, de_categories)
 
 
@@ -1783,11 +1819,11 @@ def snapshot() -> dict:
     from tasks.models import Task
     return {
         "categories": sorted(ArticleCategory.objects.values_list(
-            "key", "label", "label_de")),
+            "label", "label_de")),
         "recipients": sorted(Recipient.objects.values_list(
-            "key", "label", "label_de")),
+            "label", "label_de")),
         "suppliers": sorted(Supplier.objects.values_list(
-            "key", "label", "label_de")),
+            "label", "label_de")),
         "substances": sorted(Substance.objects.values_list("name", "name_de")),
         "items": sorted(Item.objects.values_list(
             "article__article_number", "size", "unit", "quantity"),

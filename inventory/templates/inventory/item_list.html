@@ -11,7 +11,7 @@
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
 <option value=""{% if not filters.category %} selected{% endif %}>{% translate "All categories" %}</option>
-{% for category in categories %}<option value="{{ category.key }}"{% if category.key == filters.category %} selected{% endif %}>{{ category.shown_label }}</option>
+{% for category in categories %}<option value="{{ category.pk|unlocalize }}"{% if category.pk == filters.category_id %} selected{% endif %}>{{ category.shown_label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-select id="filter-container" name="container" :label="container_label" data-refresh>
 <option value=""{% if not filters.container %} selected{% endif %}>{% translate "All" %}</option>

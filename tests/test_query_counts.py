@@ -26,7 +26,7 @@ class ReadPathQueryCountTests(InventoryCase):
         enter_consumption(self.kl, item, year=2025, quarter=1, count=4)
         book_collected_note(
             self.kl, number=f"LS-{number}", date=day,
-            recipient=make_recipient("meyer", "AK Meyer"),
+            recipient=make_recipient("Meyer group", label_de="AK Meyer"),
             lines=[delivery_line(item, 2)])
         make_vessel(self.kl, article=number)
         make_task(self.kl, substance=number)
@@ -64,14 +64,14 @@ class ReadPathQueryCountTests(InventoryCase):
         items = [self.item(number, quantity=10) for number in ARTICLES]
         book_collected_note(
             self.kl, number="LS-1", date=date(2026, 2, 1),
-            recipient=make_recipient("ak-a", "AK A"),
+            recipient=make_recipient("AK A"),
             lines=[delivery_line(items[0], 1)])
         one = self._query_count(DELIVERIES)
 
         for index, item in enumerate(items[1:], start=2):
             book_collected_note(
                 self.kl, number=f"LS-{index}", date=date(2026, 2, index),
-                recipient=make_recipient(f"ak-{index}", f"AK {index}"),
+                recipient=make_recipient(f"AK {index}"),
                 lines=[delivery_line(item, 1)])
         four = self._query_count(DELIVERIES)
         self.assertEqual(four, one)
@@ -79,12 +79,12 @@ class ReadPathQueryCountTests(InventoryCase):
     def test_vessel_page_constant_query_count(self) -> None:
         source = make_vessel(self.kl, article="CH-0101", amount="100")
         transfer(self.kl, source, amount=Decimal("5"),
-                 location=make_place("s-1"))
+                 location=make_place("Shelf 1"))
         one = self._query_count(vessel_url(source))
 
         for index in range(2, 5):
             transfer(self.kl, source, amount=Decimal("5"),
-                     location=make_place(f"s-{index}"))
+                     location=make_place(f"Shelf {index}"))
         four = self._query_count(vessel_url(source))
         self.assertEqual(four, one)
 

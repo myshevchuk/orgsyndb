@@ -121,70 +121,82 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
 
 
-def make_group(key: str = "purchased", label: str | None = None,
-               parent: Any = None, **fields: Any) -> Any:
-    """The group ``key``, created when there is none; ``fields``, such
-    as ``label_de``, are for a group that has to be created."""
+_UNSET = object()
+
+
+def _get_or_create_term(model: Any, label: str, parent: Any = _UNSET,
+                        **fields: Any) -> Any:
+    """Find a term of ``model`` by its English ``label`` (and ``parent``
+    when given), or create it with ``fields``."""
+    qs = model.objects.filter(label__iexact=label.strip())
+    if parent is not _UNSET:
+        qs = qs.filter(parent=parent)
+        fields = {"parent": parent, **fields}
+    found = qs.first()
+    if found is not None:
+        return found
+    return model.objects.create(label=label, **fields)
+
+
+def make_group(label: str = "Purchased", parent: Any = None,
+               **fields: Any) -> Any:
+    """The group ``label`` under ``parent``, created when there is none;
+    ``fields``, such as ``label_de``, are for a group that has to be
+    created."""
     from vocabulary.models import Group
-    return Group.objects.get_or_create(key=key, defaults={
-        "label": label or key.replace("-", " ").title(),
-        "parent": parent, **fields})[0]
+    return _get_or_create_term(Group, label, parent, **fields)
 
 
-def make_class(key: str = "alcohols", label: str | None = None,
-               parent: Any = None, **fields: Any) -> Any:
-    """The chemical class ``key``, created when there is none."""
+def make_class(label: str = "Alcohols", parent: Any = None,
+               **fields: Any) -> Any:
+    """The chemical class ``label`` under ``parent``, created when there
+    is none."""
     from vocabulary.models import ChemicalClass
-    return ChemicalClass.objects.get_or_create(key=key, defaults={
-        "label": label or key.replace("-", " ").title(),
-        "parent": parent, **fields})[0]
+    return _get_or_create_term(ChemicalClass, label, parent, **fields)
 
 
-def make_category(key: str = "esters", label: str | None = None,
-                  **fields: Any) -> Any:
-    """The article category ``key``, created when there is none;
+def make_category(label: str = "Esters", **fields: Any) -> Any:
+    """The article category ``label``, created when there is none;
     ``fields``, such as ``label_de``, are for a category that has to be
     created."""
     from inventory.models import ArticleCategory
-    return ArticleCategory.objects.get_or_create(key=key, defaults={
-        "label": label or key.replace("-", " ").title(), **fields})[0]
+    return _get_or_create_term(ArticleCategory, label, **fields)
 
 
-def make_recipient(key: str = "production", label: str | None = None,
-                   **fields: Any) -> Any:
-    """The recipient ``key``, created when there is none; ``fields``,
+def make_recipient(label: str = "Production", **fields: Any) -> Any:
+    """The recipient ``label``, created when there is none; ``fields``,
     such as ``label_de``, are for a recipient that has to be created."""
     from inventory.models import Recipient
-    return Recipient.objects.get_or_create(key=key, defaults={
-        "label": label or key.replace("-", " ").title(), **fields})[0]
+    return _get_or_create_term(Recipient, label, **fields)
 
 
-def make_supplier(key: str = "sigma", label: str | None = None,
-                  **fields: Any) -> Any:
-    """The supplier ``key``, created when there is none; ``fields``,
+def make_supplier(label: str = "Sigma", **fields: Any) -> Any:
+    """The supplier ``label``, created when there is none; ``fields``,
     such as ``label_de``, are for a supplier that has to be created."""
     from inventory.models import Supplier
-    return Supplier.objects.get_or_create(key=key, defaults={
-        "label": label or key.replace("-", " ").title(), **fields})[0]
+    return _get_or_create_term(Supplier, label, **fields)
 
 
-def make_place(key: str = "shelf-1", label: str | None = None,
-               parent: Any = None, **fields: Any) -> Any:
-    """The storage place ``key``, created when there is none; ``fields``,
-    such as ``label_de``, are for a place that has to be created."""
+def make_place(label: str = "Shelf 1", parent: Any = None,
+               **fields: Any) -> Any:
+    """The storage place ``label`` under ``parent`` (a ``StoragePlace``
+    or a label path joined by `` › ``), created when there is none;
+    ``fields``, such as ``label_de``, are for a place that has to be
+    created."""
     from inventory.models import StoragePlace
     if isinstance(parent, str):
-        parent = make_place(parent)
-    return StoragePlace.objects.get_or_create(key=key, defaults={
-        "label": label or key.replace("-", " ").title(),
-        "parent": parent, **fields})[0]
+        node = None
+        for part in parent.split(" \u203a "):
+            node = make_place(part, parent=node)
+        parent = node
+    return _get_or_create_term(StoragePlace, label, parent, **fields)
 
 
 def make_substance(name: str, group: Any = None, classes: Any = (),
                    **fields: Any) -> Any:
     """The substance ``name``, created when there is none, in ``group``
-    (a ``Group``, a group's key, or ``purchased`` by default) and the
-    chemical classes ``classes``, which are keys or terms. A field
+    (a ``Group``, its English label, or ``Purchased`` by default) and
+    the chemical classes ``classes``, which are labels or terms. A field
     given for an existing substance replaces its value. ``mw`` may be a
     string or a number."""
     from decimal import Decimal
@@ -220,6 +232,24 @@ def demo_substance(name: str) -> Any:
     if found is not None:
         return found
     return Substance.objects.get(name__iexact=name)
+
+
+def demo_term(model: Any, label: str, parent: Any = _UNSET) -> Any:
+    """The saved term of ``model`` (a model class or vocabulary URL name)
+    whose English label is ``label`` (matching case-insensitively when
+    exact case finds none)."""
+    if isinstance(model, str):
+        from .registry_support import vocabulary_model
+        model = vocabulary_model(model)
+    qs = model.objects.all()
+    if parent is not _UNSET:
+        if isinstance(parent, str):
+            parent = demo_term(model, parent)
+        qs = qs.filter(parent=parent)
+    found = qs.filter(label=label).first()
+    if found is not None:
+        return found
+    return qs.get(label__iexact=label)
 
 
 # The substances of the demo collection that have an item number, by
@@ -301,7 +331,7 @@ def _new_substance(name: str, **fields: Any) -> Any:
 def make_article(substance: Any, number: str | None = None,
                  category: Any = None, user: Any = None) -> Any:
     """The article of ``substance``, created when there is none. A
-    number or a category (an ``ArticleCategory`` or its key) given for
+    number or a category (an ``ArticleCategory`` or its label) given for
     an existing article is set when the article lacks it (number) or
     when given (category). ``user``, when given, is the history's user
     of what this call saves."""
@@ -453,7 +483,7 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
     ``substance_for(article)``, which ``make_item`` gives to the item of
     that article number. A made batch with no ``number`` gets a number
     of its own; a bought batch has none. ``supplier`` is a ``Supplier``,
-    a supplier's key, or None. ``yield_amount`` is given in
+    a supplier's label, or None. ``yield_amount`` is given in
     ``yield_unit`` and kept in its base unit; ``task_step`` is the step
     that made the batch."""
     from decimal import Decimal
@@ -543,17 +573,17 @@ def load_demo_registry() -> None:
         "projects": Project,
         "reaction-types": ReactionType,
     }
-    created: dict[str, dict[str, Any]] = {}
-    for slug, model in vocabularies.items():
-        created[slug] = {}
-        for row in demo_registry_module.VOCABULARIES[slug]:
-            parent = (created[slug][row["parent"]]
-                      if is_tree(model) and row.get("parent") else None)
+    created: dict[str, dict[Any, Any]] = {}
+    for vocab_name, model in vocabularies.items():
+        created[vocab_name] = {}
+        for entry in demo_registry_module.VOCABULARIES[vocab_name]:
+            parent = (created[vocab_name][entry.parent]
+                      if is_tree(model) and entry.parent is not None
+                      else None)
             term = model.objects.create(
-                key=row["key"], label=row["label"],
-                label_de=row.get("label_de") or "",
+                label=entry.label, label_de=entry.label_de or "",
                 **({"parent": parent} if is_tree(model) else {}))
-            created[slug][term.key] = term
+            created[vocab_name][entry] = term
     text_fields = ("name", "name_de", "short_name", "formula", "smiles",
                    "molfile", "cas", "note")
     for entry in demo_registry_module.SUBSTANCES:
@@ -562,10 +592,10 @@ def load_demo_registry() -> None:
             mw=None if entry.mw is None else Decimal(repr(entry.mw)),
             mw_override=bool(entry.mw_override),
             **{f: getattr(entry, f) or "" for f in text_fields})
-        for key in sorted(set(entry.chemical_classes)):
+        for class_term in dict.fromkeys(entry.chemical_classes):
             SubstanceClass.objects.create(
                 substance=substance,
-                chemical_class=created["chemical-classes"][key])
+                chemical_class=created["chemical-classes"][class_term])
         if entry.article_number:
             Article.objects.create(
                 substance=substance, article_number=entry.article_number)

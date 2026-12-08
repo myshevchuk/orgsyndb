@@ -207,10 +207,8 @@ class SubstanceForm(forms.ModelForm):
         if self.instance.pk is not None:
             if self.instance.mw is not None:
                 self.initial["mw"] = plain(self.instance.mw)
-            self.initial["group"] = self.instance.group.key
             self.initial["chemical_classes"] = list(
-                self.instance.chemical_classes.values_list("key",
-                                                           flat=True))
+                self.instance.chemical_classes.values_list("pk", flat=True))
         order = ["name", "name_de", "short_name", "group",
                  "chemical_classes", "formula", "mw", "smiles", "cas",
                  "note", "molfile", "remove_structure", "mw_override"]
@@ -363,7 +361,7 @@ class SubstanceForm(forms.ModelForm):
                 substance.classes.exclude(
                     chemical_class__in=chosen).delete()
                 held = set(substance.chemical_classes.all())
-                for term in sorted(chosen - held, key=lambda term: term.key):
+                for term in sorted(chosen - held, key=lambda term: term.pk):
                     SubstanceClass.objects.create(substance=substance,
                                                   chemical_class=term)
         return substance

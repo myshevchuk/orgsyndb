@@ -41,8 +41,7 @@ class Collection:
     """Procedure rows made directly, one at a time."""
 
     def __init__(self) -> None:
-        ReactionType.objects.get_or_create(key="acylation",
-                                           defaults={"label": "Acylation"})
+        ReactionType.objects.get_or_create(label="Acylation")
         self.substances: dict[str, Any] = {}
 
     def add(self, key: str, *entries: tuple[list[str], list[tuple]],

@@ -139,7 +139,7 @@ class ItemPageStockTests(StockPageCase):
         self.filled(item, 1, self.a)
         book_collected_note(
             self.kl, date=date(2026, 11, 2), number="LS-1",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[(item, self.a, 3)])
         rows = ledger(self.show(item_url(item)))
         self.assertEqual([kind for kind, _ in rows],
@@ -227,7 +227,7 @@ class NotePageStockTests(StockPageCase):
 
     def test_a_bought_batch_is_shown_by_its_supplier_batch(self) -> None:
         bought = make_batch(self.kl, "CH-0012", source="bought",
-                            supplier="sigma", supplier_batch="MK99")
+                            supplier="Sigma", supplier_batch="MK99")
         item = self.item("CH-0012", quantity=5)
         note = book_collected_note(
             self.kl, date=date(2026, 11, 2), number="LS-1",
@@ -480,11 +480,11 @@ class BatchPageStockTests(StockPageCase):
         fill(self.kl, item, count=5, vessel=vessel, amount=Decimal("1"))
         note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-2026-117",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[(item, self.a, 2)])
         old = historical_note(
             self.kl, date=date(2025, 3, 12), number="ALT-1",
-            recipient=make_recipient("labor", "Labor"),
+            recipient=make_recipient("Lab", label_de="Labor"),
             lines=[(item, self.a, 1)])
         root = self.show(batch_url(self.a))
         delivered = next(a for a in root.find_all("a")

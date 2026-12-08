@@ -115,8 +115,8 @@ def has_level(cell: Element, level: str) -> bool:
 def head_data(url: str, **over: str) -> dict[str, str]:
     """Head fields for ``url`` (``HISTORICAL_NOTE`` or ``NEW_OPEN``)."""
     if url == NEW_OPEN:
-        make_recipient("production", "Produktion")
-        data = {"date": TODAY.isoformat(), "recipient": "production",
+        prod = make_recipient("Production", label_de="Produktion")
+        data = {"date": TODAY.isoformat(), "recipient": str(prod.pk),
                 "note": ""}
     else:
         data = {"number": "LS-001", "date": TODAY.isoformat(), "recipient": "",

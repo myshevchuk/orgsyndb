@@ -189,11 +189,11 @@ class VesselShortcutTests(ShortcutFormCase):
     def test_transfer_conserves_mass_and_ignores_opening_inputs(self) -> None:
         flask = self.vessel(batch=self.batch_record, unit="g", amount="4",
                             flask=True)
-        fridge = make_place("fridge-1", "Fridge 1", label_de="Kühlschrank 1")
+        fridge = make_place("Fridge 1", label_de="Kühlschrank 1")
         response = self.client.post(f"{NEW_VESSEL}?scope=bulk", {
             "mode": "transfer", "source": flask.pk, "amount": "1,5",
             "batch": "not-a-batch", "unit": "not-a-unit",
-            "location": fridge.key, "date": TODAY.isoformat(),
+            "location": str(fridge.pk), "date": TODAY.isoformat(),
             "note": "Reserve",
         })
         target = Vessel.objects.get(batch=self.batch_record, flask=False)
@@ -381,7 +381,7 @@ class ReceiptFormTests(ShortcutFormCase):
 
     def test_retry_shows_only_errors_in_the_chosen_source(self) -> None:
         response = self.client.post(NEW_BATCH, batch_data(
-            source="bought", supplier="unknown", number="x" * 31,
+            source="bought", supplier="999999", number="x" * 31,
             journal_entry="no-such-entry"))
         self.refused(response, "supplier")
         self.assertEqual(set(context_form(response).errors), {"supplier"})
@@ -456,17 +456,17 @@ class TermShortcutTests(ShortcutFormCase):
 
     def test_page_cancel_and_save_use_only_a_local_next(self) -> None:
         receipt = f"{NEW_BATCH}?source=bought"
-        for key, next_path, expected in (
-                ("sigma", receipt, receipt),
-                ("merck", "https://example.com/", term_url("suppliers")),
-                ("fisher", "//example.com/", term_url("suppliers"))):
+        for label, next_path, expected in (
+                ("Sigma", receipt, receipt),
+                ("Merck", "https://example.com/", term_url("suppliers")),
+                ("Fisher", "//example.com/", term_url("suppliers"))):
             with self.subTest(next_path=next_path):
                 url = NEW_SUPPLIER + "?" + urlencode({"next": next_path})
                 self.assert_cancel(self.get_form(url), expected)
-                response = self.client.post(url, {"key": key, "label": key})
+                response = self.client.post(url, {"label": label})
                 self.assertRedirects(response, expected,
                                      fetch_redirect_response=False)
-                self.assertTrue(Supplier.objects.filter(key=key).exists())
+                self.assertTrue(Supplier.objects.filter(label=label).exists())
 
     def test_supplier_subdialog_uses_distinct_ids_and_sends_shown_label(
             self) -> None:
@@ -476,35 +476,38 @@ class TermShortcutTests(ShortcutFormCase):
         form = page(response).find("form", method="post")
         self.assertEqual(form.get("hx-target"), "#lab-subdialog-body")
         plain = self.get_form(NEW_SUPPLIER, **HTMX)
-        for field in ("key", "label", "label_de"):
+        for field in ("label", "label_de"):
             self.assertEqual(form.find("input", name=field).get("id"),
                              f"id_sub_{field}")
             self.assertEqual(plain.find("input", name=field).get("id"),
                              f"id_{field}")
         saved = self.client.post(NEW_SUPPLIER, {
-            "key": "sigma", "label": "Sigma Supplies", "label_de": "Sigma DE",
+            "label": "Sigma Supplies", "label_de": "Sigma DE",
         }, **SUBDIALOG)
         event = self.saved_event(saved)
-        self.assertEqual((event["key"], event["label"]), ("sigma", "Sigma DE"))
+        supplier = Supplier.objects.get(label="Sigma Supplies")
+        self.assertEqual((event["key"], event["label"]),
+                         (str(supplier.pk), "Sigma DE"))
         self.assertIn("hx-target", vary_of(saved))
         self.assertEqual(sent_messages(saved), [])
         self.assertIsNone(page(self.client.get(term_url("suppliers"))).find(
             "ul", cls="lab-messages"))
 
     def test_storage_place_subdialog_sends_its_full_path(self) -> None:
-        cabinet = make_place("cabinet", "Cabinet", label_de="Schrank")
-        shelf = make_place("shelf", "Shelf", parent=cabinet, label_de="Fach")
+        cabinet = make_place("Cabinet", label_de="Schrank")
+        shelf = make_place("Shelf", parent=cabinet, label_de="Fach")
         url = term_url("storage-places", "new")
         form = self.get_form(url, **SUBDIALOG)
         self.assertEqual(form.find("select", name="parent").get("id"),
                          "id_sub_parent")
         saved = self.client.post(url, {
-            "key": "box", "label": "Box", "parent": shelf.key,
+            "label": "Box", "parent": str(shelf.pk),
         }, **SUBDIALOG)
         event = self.saved_event(saved)
+        box = StoragePlace.objects.get(label="Box", parent=shelf)
         self.assertEqual((event["key"], event["label"]),
-                         ("box", "Schrank › Fach › Box"))
-        self.assertEqual(StoragePlace.objects.get(key="box").parent, shelf)
+                         (str(box.pk), "Schrank › Fach › Box"))
+        self.assertEqual(box.parent, shelf)
         self.assertEqual(sent_messages(saved), [])
 
 
@@ -512,7 +515,7 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
 
     def test_lab_made_options_and_toggle_defaults(self) -> None:
         commercial = make_substance("Benzaldehyde",
-                                    group=make_group("reagents"))
+                                    group=make_group("Reagents"))
         make_article(self.cinnamic, "CH-0012")
         task = make_task(self.kl, commercial)
         cid = str(commercial.pk)
@@ -539,11 +542,10 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
                 }).text(), "Alle Substanzen anzeigen")
                 self.assertEqual(field_value(form, "substance"), selected)
 
-    def test_lab_made_includes_group_descendants_batches_and_live_products(
-            self) -> None:
-        root = make_group("synthesised")
-        child = make_group("in-house", parent=root)
-        leaf = make_group("in-house-intermediates", parent=child)
+    def test_lab_made_includes_batches_and_live_products(self) -> None:
+        root = make_group("Synthesised")
+        child = make_group("In-house", parent=root)
+        leaf = make_group("In-house intermediates", parent=child)
         subs = {
             "group-root": make_substance("group-root", group=root),
             "group-leaf": make_substance("group-leaf", group=leaf),
@@ -552,8 +554,7 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
         }
         self.batch(substance=subs["made-by-batch"])
         self.batch(substance=subs["bought-by-batch"], source="bought")
-        ReactionType.objects.get_or_create(key="acylation",
-                                           defaults={"label": "Acylation"})
+        ReactionType.objects.get_or_create(label="Acylation")
         current = make_procedure()
         withdrawn = make_procedure("OSDB-0003", withdrawn=True)
         live_entry = make_entry(current)
@@ -567,15 +568,15 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
             make_entry_substance(entry, subs[name], role)
         actual = options(self.get_form(NEW_TASK), "substance")
         self.assertLessEqual(
-            {str(subs[k].pk) for k in ("live-substrate", "removed-product",
+            {str(subs[k].pk) for k in ("group-root", "group-leaf",
+                                       "live-substrate", "removed-product",
                                        "withdrawn-product",
                                        "bought-by-batch")},
             actual.keys())
         self.assertEqual(
             {key for key, option in actual.items()
              if option.get("data-lab-made") == "1"},
-            {str(subs[k].pk) for k in ("group-root", "group-leaf",
-                                       "made-by-batch", "live-product")})
+            {str(subs[k].pk) for k in ("made-by-batch", "live-product")})
 
     def test_commercial_substance_can_be_posted_with_show_all_unchecked(
             self) -> None:

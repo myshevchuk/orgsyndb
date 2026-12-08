@@ -153,12 +153,12 @@ class FigureTests(OverviewCase):
         """The books of scenario Deliveries counted on their day."""
         item = self.item("CH-0012", quantity=40)
         first = self.open_delivery(item, 2, date(2026, 9, 30),
-                                   recipient=make_recipient("weber",
-                                                            "AK Weber"))
+                                   recipient=make_recipient(
+                                       "Weber group", label_de="AK Weber"))
         self.collect([first], date(2026, 10, 2))
         self.open_delivery(item, 1, date(2026, 11, 2),
-                           recipient=make_recipient("production",
-                                                    "Produktion"))
+                           recipient=make_recipient(
+                               "Production", label_de="Produktion"))
         self.own_use(item, 4, date(2026, 11, 3))
 
     def test_deliveries_counted_on_their_day(self) -> None:
@@ -204,13 +204,14 @@ class FigureTests(OverviewCase):
         from inventory.models import DeliveryNote
         item = self.item("CH-0012", quantity=40)
         delivery = self.open_delivery(item, 2, date(2026, 10, 1),
-                                      recipient=make_recipient("weber",
-                                                               "AK Weber"))
-        weber_schulz = make_recipient("weber-schulz", "AK Weber-Schulz")
+                                      recipient=make_recipient(
+                                          "Weber group", label_de="AK Weber"))
+        weber_schulz = make_recipient(
+            "Weber-Schulz group", label_de="AK Weber-Schulz")
         note = self.collect([delivery], date(2026, 10, 2))
         self.client.force_login(self.kl)
         self.client.post(f"/inventory/deliveries/{note.pk}/edit/", {
-            "number": "LS-001", "recipient": "weber-schulz", "note": ""})
+            "number": "LS-001", "recipient": str(weber_schulz.pk), "note": ""})
         self.assertEqual(DeliveryNote.objects.get().recipient,
                          weber_schulz)
         self.client.logout()
@@ -277,8 +278,7 @@ class FigureTests(OverviewCase):
         for number in range(7):
             item = self.item(f"A-{number}", quantity=20)
             self.deliver(item, number + 1, date(2026, 5, 1),
-                         recipient=make_recipient(f"recipient-{number}",
-                                                  f"Empfänger {number}"))
+                         recipient=make_recipient(f"Empfänger {number}"))
         root = self.get()
         for title in ("Meistgefragt 2026", "Empfänger 2026",
                       "Letzte Lieferscheine"):

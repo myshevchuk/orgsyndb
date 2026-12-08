@@ -198,10 +198,10 @@ class CollectionTests(unittest.TestCase):
                                  ("FK", name, True))
                 self.assertEqual(
                     [c.name for c in self.table(name).columns],
-                    ["id", "key", "label", "label_de", "parent_id"])
+                    ["id", "label", "label_de", "parent_id"])
         self.assertEqual(
             [c.name for c in self.table("vocabulary_reactiontype").columns],
-            ["id", "key", "label", "label_de"])
+            ["id", "label", "label_de"])
 
     def test_the_columns_of_a_task_and_its_steps(self) -> None:
         """Scenario: Only the application's tables (`tasks_taskstep`),
@@ -498,6 +498,13 @@ class ConstraintTests(unittest.TestCase):
     def test_the_item_identity_has_no_nullable_column(self) -> None:
         self.assertNotIn("inventory_item_identity",
                          [note[0] for note in self.schema.null_notes])
+
+    def test_no_null_note_where_nulls_are_not_distinct(self) -> None:
+        noted = [note[0] for note in self.schema.null_notes]
+        for constraint in self.schema.constraints:
+            if constraint.nulls_distinct is False:
+                with self.subTest(constraint=constraint.name):
+                    self.assertNotIn(constraint.name, noted)
 
     def test_conditions(self) -> None:
         self.assertEqual(sd.condition_text(Q(size__gt=0) | Q(unit="mg"),

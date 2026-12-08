@@ -298,12 +298,11 @@ class VesselPreviewTests(FormCase):
         self.batch_a = self.batch("CH-0012", number="KL0412")
         self.source = make_vessel(
             self.kl, self.batch_a, unit="g", amount="2", flask=True)
-        self.cupboard = make_place(
-            "cupboard", "Cupboard", label_de="Schrank")
+        self.cupboard = make_place("Cupboard", label_de="Schrank")
         self.shelf1 = make_place(
-            "shelf-1", "Shelf 1", self.cupboard, label_de="Fach 1")
+            "Shelf 1", self.cupboard, label_de="Fach 1")
         self.shelf2 = make_place(
-            "shelf-2", "Shelf 2", self.cupboard, label_de="Fach 2")
+            "Shelf 2", self.cupboard, label_de="Fach 2")
         self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
         self.step = self.task.steps.get()
 
@@ -389,7 +388,7 @@ class VesselPreviewTests(FormCase):
         flask = make_product_batch(task, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         Task.objects.filter(pk=task.pk).update(ended=past(1))
         close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
         done = self.client.post(
@@ -474,7 +473,7 @@ class VesselPreviewTests(FormCase):
 
         to_new = self.client.post(
             url, self.transfer_post(
-                amount="0.5", location="shelf-2", preview="1"),
+                amount="0.5", location=str(self.shelf2.pk), preview="1"),
         )
         new_text = assert_preview_only(self, to_new).text()
         self.assertIn("2 g → 1,5 g", new_text)
@@ -484,8 +483,8 @@ class VesselPreviewTests(FormCase):
 
         both = self.client.post(
             url, self.transfer_post(
-                amount="0.5", target=str(target.pk), location="shelf-2",
-                preview="1"),
+                amount="0.5", target=str(target.pk),
+                location=str(self.shelf2.pk), preview="1"),
         )
         both_text = assert_preview_only(self, both).text()
         self.assertIn("2 g → 1,5 g", both_text)
@@ -506,7 +505,8 @@ class VesselPreviewTests(FormCase):
 
         refused = self.client.post(
             url, self.transfer_post(
-                amount="0.5", target=str(target.pk), location="shelf-2"),
+                amount="0.5", target=str(target.pk),
+                location=str(self.shelf2.pk)),
         )
         self.refused(refused, "location")
         refused_root = page(refused)

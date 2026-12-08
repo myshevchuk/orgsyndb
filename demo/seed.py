@@ -19,7 +19,7 @@ from collection.models import (EntrySubstance, Procedure, ScopeEntry,
                                Sequence, Step)
 from demo import data, fixtures
 from demo.models import DemoMark
-from demo.registry import DemoSubstance
+from demo.registry import DemoSubstance, DemoTerm
 from inventory import bookings
 from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
                               DeliveryLine, DeliveryNote, EnteredConsumption,
@@ -32,7 +32,8 @@ from planning.models import Parameters
 from registry.models import Substance, SubstanceClass
 from tasks.models import CLOSED_STATES, Counter, Task, TaskStep
 from tasks.steps import StepChange
-from vocabulary.models import ChemicalClass, Group, Project, ReactionType
+from vocabulary.models import (BaseTerm, BaseTreeTerm, ChemicalClass, Group,
+                               Project, ReactionType)
 
 TERMS = (ChemicalClass, Group, Project, ReactionType)
 
@@ -70,14 +71,23 @@ def is_demo() -> bool:
     return DemoMark.objects.exists()
 
 
+def _delete_tree(model: type[BaseTreeTerm]) -> None:
+    """Delete the terms of MODEL, with children before their parents.
+
+    Raise ProtectedError if a reference prevents deletion.
+    """
+    while model.objects.filter(children__isnull=True).delete()[0]:
+        pass
+    model.objects.all().delete()
+
+
 def clear() -> None:
     """Delete every lab record, with its movements, lines and change
     history, and set the task counter to zero. The caller provides the
     transaction, in which the lock (``orgsyndb_web.lock``) is taken
     first.
 
-    Delete dependent records before the records they protect. Unlink
-    vocabulary parents before deleting their terms.
+    Delete dependent records before the records they protect.
     """
     lock.hold()
     Movement.objects.exclude(reverses=None).delete()
@@ -105,14 +115,12 @@ def clear() -> None:
     ArticleCategory.objects.all().delete()
     Recipient.objects.all().delete()
     Supplier.objects.all().delete()
-    StoragePlace.objects.update(parent=None)
-    StoragePlace.objects.all().delete()
+    _delete_tree(StoragePlace)
     SubstanceClass.objects.all().delete()
     Substance.objects.all().delete()
-    for model in TERMS:
-        if model is not ReactionType:
-            model.objects.update(parent=None)
-        model.objects.all().delete()
+    for model in (ChemicalClass, Group, Project):
+        _delete_tree(model)
+    ReactionType.objects.all().delete()
     Parameters.objects.all().delete()
     DemoMark.objects.all().delete()
     for model in histories():
@@ -164,6 +172,7 @@ class _Writer:
 
     def __init__(self) -> None:
         self.users: dict[str, User] = {}
+        self.terms: dict[DemoTerm, BaseTerm] = {}
         self.substances: dict[DemoSubstance, Substance] = {}
         self.categories: dict[str, ArticleCategory] = {}
         self.recipients: dict[str, Recipient] = {}
@@ -184,11 +193,11 @@ class _Writer:
             case data.CreateAccount(account=account):
                 self.users[account.username] = self.account(change)
             case data.LoadRegistry():
-                self.substances = fixtures.write_registry(
+                self.terms, self.substances = fixtures.write_registry(
                     self.users, self.users[change.user])
             case data.CreateCategory():
                 category = ArticleCategory(
-                    key=change.key, label=change.label,
+                    label=change.label,
                     label_de=change.label_de)
                 category.full_clean()
                 category._history_user = user
@@ -196,7 +205,7 @@ class _Writer:
                 self.categories[change.key] = category
             case data.CreateRecipient():
                 recipient = Recipient(
-                    key=change.key, label=change.label,
+                    label=change.label,
                     label_de=change.label_de)
                 recipient.full_clean()
                 recipient._history_user = user
@@ -204,7 +213,7 @@ class _Writer:
                 self.recipients[change.key] = recipient
             case data.CreateSupplier():
                 supplier = Supplier(
-                    key=change.key, label=change.label,
+                    label=change.label,
                     label_de=change.label_de)
                 supplier.full_clean()
                 supplier._history_user = user
@@ -212,7 +221,7 @@ class _Writer:
                 self.suppliers[change.key] = supplier
             case data.CreatePlace():
                 place = StoragePlace(
-                    key=change.key, label=change.label,
+                    label=change.label,
                     label_de=change.label_de,
                     parent=(self.places[change.parent]
                             if change.parent else None))
@@ -226,7 +235,8 @@ class _Writer:
                 step._history_user = user
                 step.save(update_fields=["journal_entry"])
             case data.WriteProcedures():
-                fixtures.write_procedures(self.users, user, self.substances)
+                fixtures.write_procedures(
+                    self.users, user, self.terms, self.substances)
             case data.SaveParameters(fields=fields):
                 self.save_parameters(user, fields)
             case data.OpenItem():

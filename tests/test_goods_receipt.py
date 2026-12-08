@@ -51,9 +51,9 @@ class GoodsReceiptTests(FormCase):
         self.assert_receipt(self.client.get(RECEIPT))
 
     def test_receipt_ignores_a_posted_made_source_and_number(self) -> None:
-        supplier = make_supplier("sigma", "Sigma")
+        supplier = make_supplier("Sigma")
         response = self.client.post(RECEIPT, batch_data(
-            source="made", number="KL0412", supplier=supplier.key,
+            source="made", number="KL0412", supplier=str(supplier.pk),
             supplier_article_number="C80857", supplier_batch="MKCK1234"))
         self.assertEqual(response.status_code, 302)
         batch = Batch.objects.get()

@@ -46,8 +46,8 @@ class FieldTests(TestCase):
         self.assertNotIn("key", {f.name for f in Substance._meta.get_fields()})
 
     def test_a_substance_keeps_its_fields(self) -> None:
-        group = make_group("final-products")
-        acids = make_class("carboxylic-acids")
+        group = make_group("Final products")
+        acids = make_class("Carboxylic acids")
         made = Substance.objects.create(
             name="(E)-Cinnamic acid", name_de="(E)-Zimtsäure",
             short_name="ZS", group=group, formula="C9H8O2",
@@ -163,7 +163,7 @@ class ClassTests(TestCase):
 
     def test_a_substance_has_one_row_per_class(self) -> None:
         made = make_substance("a")
-        ketones = make_class("ketones")
+        ketones = make_class("Ketones")
         SubstanceClass.objects.create(substance=made,
                                       chemical_class=ketones)
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -171,10 +171,10 @@ class ClassTests(TestCase):
                                           chemical_class=ketones)
 
     def test_a_substance_may_have_several_classes(self) -> None:
-        made = make_substance("a", classes=["ketones", "aryl-ketones"])
+        made = make_substance("a", classes=["Ketones", "Aryl ketones"])
         self.assertEqual(
-            {term.key for term in made.chemical_classes.all()},
-            {"ketones", "aryl-ketones"})
+            {term.label for term in made.chemical_classes.all()},
+            {"Ketones", "Aryl ketones"})
         self.assertEqual(SubstanceClass.objects.filter(
             substance=made).count(), 2)
 
@@ -182,7 +182,7 @@ class ClassTests(TestCase):
         self.assertEqual(make_substance("a").chemical_classes.count(), 0)
 
     def test_many_substances_may_share_a_class(self) -> None:
-        make_substance("a", classes=["ketones"])
+        make_substance("a", classes=["Ketones"])
         make_substance("b", classes=["ketones"])
         self.assertEqual(SubstanceClass.objects.count(), 2)
 

@@ -801,13 +801,15 @@ places** (**Stoffklassen**, **Bestandsgruppen**, **Projekte**,
 **Lieferanten** and **Lagerorte**).
 The first three vocabularies and storage places form trees, where a term
 can sit under a parent. The storage tree has at most three levels.
-Each page shows keys, labels in both languages, parents where
+Each page shows labels in both languages, parents where
 applicable and how many records use each term. It counts substances
 for chemical classes and inventory groups, procedures including
 withdrawn ones for projects and reaction types, articles
 for article categories, delivery notes and deliveries for recipients,
 batches for suppliers, and items and vessels for storage places.
-Parents appear before their children, with siblings ordered by key.
+The database assigns each term a numeric ID. Parents appear before their
+children. The page sorts the terms under each parent and at the top level
+by the label for the site's language, then by ID.
 
 Open **Lagerorte** (**Storage places**) at `/registry/storage-places/`
 to manage the places where you keep containers and vessels. A top-level
@@ -819,12 +821,17 @@ place at any level.
 
 To add a missing inventory group or class before creating a substance,
 open its vocabulary and choose **Neuer Begriff** (**New term**). In the
-dialog, enter a unique key and an English label. A key uses lowercase
-letters and digits joined by single hyphens. You can add a German label
-and, in a tree, a parent. The parent cannot be the term itself or one
-filed under it. Choose a term's key to open its editing dialog and change
-its labels or parent. Its key stays fixed. Changes to substances and
-terms keep a history.
+dialog, enter the required English label. You can add a German label
+and, in a tree, choose a parent. The parent cannot be the term itself or
+one filed under it.
+
+Within a vocabulary, the form rejects matching labels in either language
+among terms that share a parent or among terms with no parent. It ignores
+case and surrounding spaces. On the German site, a term with no German
+label uses its English label.
+
+When signed in, choose a term's English label to open its edit dialog and
+change its labels or parent. Changes to substances and terms keep a history.
 Staff can delete them in `/admin/` only while no record uses them
 and no term is filed under them; the registry pages offer no deletion.
 
@@ -1101,7 +1108,7 @@ search to find a substance by name, CAS number, batch or supplier. On
 Use **Ort** (**Location**) on either list to find stored vessels at a
 place and anywhere under it. The choices show the places in use on the
 list and the places above them in the tree. The address uses the place's
-key in the `location` parameter.
+ID in the `location` parameter.
 
 The filters narrow both the vessels listed and the totals. **Menge**
 (**Amount**) adds the amounts separately for each unit (`mg`, `g`,
@@ -1402,7 +1409,7 @@ categories**) or one category in use. **Gebinde** offers **Alle**
 as well as the places used by items that match the other filters and
 the places above them in the tree. Choose a place to include items
 there and anywhere under it.
-The address uses the place's key in the `place` parameter. Choices apply
+The address uses the place's ID in the `place` parameter. Choices apply
 as soon as they change. Consumption, coverage and bulk have no filter.
 
 The summary at the top right shows how many items match out of the whole
@@ -1991,7 +1998,7 @@ Search by name, article number or batch, or filter by **Ort**,
 **Herkunft** (**Source**) or **Nur Kolben** (**Flasks only**).
 Use **Ort** to find stored vessels at a place or anywhere under it.
 The choices show the places in use on the list and the places above
-them in the tree. The address uses the place's key in the `location`
+them in the tree. The address uses the place's ID in the `location`
 parameter.
 
 **Reicht für** (**Fills**) shows how many whole containers the vessel

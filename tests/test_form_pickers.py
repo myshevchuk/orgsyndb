@@ -203,8 +203,8 @@ class SearchableChoiceMarkupTests(FormCase):
 
     def test_underlying_select_submits_item_ids(self) -> None:
         """Scenario: Underlying select submits item ids."""
-        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
-        box = make_place("box-7", "Box 7", shelf)
+        shelf = make_place("Shelf 2", label_de="Fach 2")
+        box = make_place("Box 7", shelf)
         item = self.item("CH-0012", size="100", unit="mg", quantity=5,
                          place=box)
         root = page(self.client.get(HISTORICAL_NOTE))
@@ -247,7 +247,9 @@ class SearchableChoiceMarkupTests(FormCase):
             (substance_url(self.cinnamic.pk, "edit"),
              ("chemical_classes", "group"), ()),
             (term_url("chemical-classes", "new"), ("parent",), ()),
-            (term_url("chemical-classes", "carboxylic-acids", "edit"),
+            (term_url("chemical-classes",
+                      ChemicalClass.objects.get(label="Carboxylic acids"),
+                      "edit"),
              ("parent",), ()),
             (term_url("groups", "new"), ("parent",), ()),
             (term_url("projects", "new"), ("parent",), ()),
@@ -281,7 +283,9 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_SUBSTANCE, "group", "–"),
             (substance_url(self.cinnamic.pk, "edit"), "group", "–"),
             (term_url("chemical-classes", "new"), "parent", "–"),
-            (term_url("chemical-classes", "carboxylic-acids", "edit"),
+            (term_url("chemical-classes",
+                      ChemicalClass.objects.get(label="Carboxylic acids"),
+                      "edit"),
              "parent", "–"),
             (item_url(self.stocked_item, "fill"), "vessel", "–"),
             (item_url(self.stocked_item, "correct"), "batch", "unbekannt · 5"),
@@ -305,8 +309,7 @@ class SearchableChoiceMarkupTests(FormCase):
         scope entries; reagent units stay native)."""
         from vocabulary.models import ReactionType
         from .collection_support import make_entry, make_procedure, make_sequence
-        ReactionType.objects.get_or_create(
-            key="acylation", defaults={"label": "Acylation"})
+        ReactionType.objects.get_or_create(label="Acylation")
         procedure = make_procedure("OSDB-0001", general=True)
         make_entry(procedure, "a >> b", position=1)
         sequence = make_sequence("SEQ-0001", target="(E)-Cinnamic acid")
@@ -454,15 +457,16 @@ class ChemicalClassPickerTests(FormCase):
     def setUp(self) -> None:
         super().setUp()
         build_registry()
-        carbonyl = ChemicalClass.objects.get(key="carbonyl-compounds")
-        derivatives = make_class(
-            "carboxylic-acid-derivatives", "Carboxylic acid derivatives",
-            carbonyl, label_de="Carbonsäurederivate")
-        self.esters = make_class(
-            "esters", "Esters", derivatives, label_de="Ester")
+        self.carbonyl = ChemicalClass.objects.get(label="Carbonyl compounds")
+        self.derivatives = make_class(
+            "Carboxylic acid derivatives", self.carbonyl,
+            label_de="Carbonsäurederivate")
+        self.esters = make_class("Esters", self.derivatives, label_de="Ester")
+        self.acids = ChemicalClass.objects.get(label="Carboxylic acids")
+        self.ketones = ChemicalClass.objects.get(label="Ketones")
+        self.aryl_ketones = ChemicalClass.objects.get(label="Aryl ketones")
         self.existing = make_substance(
-            "Ethyl formate",
-            classes=["esters", "carbonyl-compounds"])
+            "Ethyl formate", classes=[self.esters, self.carbonyl])
 
     def test_classes_show_parent_paths_in_tree_order(self) -> None:
         """Scenario: Chemical classes with their parents."""
@@ -474,14 +478,15 @@ class ChemicalClassPickerTests(FormCase):
         options = [(o.get("value"), o.text()) for o in select.find_all("option")
                    if o.get("value")]
         self.assertEqual(options, [
-            ("carbonyl-compounds", "Carbonylverbindungen"),
-            ("carboxylic-acid-derivatives",
+            (str(self.carbonyl.pk), "Carbonylverbindungen"),
+            (str(self.derivatives.pk),
              "Carbonylverbindungen › Carbonsäurederivate"),
-            ("esters",
+            (str(self.esters.pk),
              "Carbonylverbindungen › Carbonsäurederivate › Ester"),
-            ("carboxylic-acids", "Carbonylverbindungen › Carbonsäuren"),
-            ("ketones", "Carbonylverbindungen › Ketone"),
-            ("aryl-ketones", "Carbonylverbindungen › Ketone › Arylketone"),
+            (str(self.acids.pk), "Carbonylverbindungen › Carbonsäuren"),
+            (str(self.ketones.pk), "Carbonylverbindungen › Ketone"),
+            (str(self.aryl_ketones.pk),
+             "Carbonylverbindungen › Ketone › Arylketone"),
         ])
         self.assertEqual([o for o in select.find_all("option")
                           if "selected" in o.attrs], [])
@@ -491,13 +496,13 @@ class ChemicalClassPickerTests(FormCase):
         en_options = {o.get("value"): o.text()
                       for o in _non_empty_options(en_root, "chemical_classes")}
         self.assertEqual(
-            en_options["esters"],
+            en_options[str(self.esters.pk)],
             "Carbonyl compounds › Carboxylic acid derivatives › Esters")
 
     def test_empty_or_forged_classes_refused(self) -> None:
         before = Substance.objects.count()
         root = page(self.client.get(NEW_SUBSTANCE))
-        for classes in ([], ["no-such-class"]):
+        for classes in ([], ["999999"]):
             with self.subTest(classes=classes):
                 response = self.client.post(
                     NEW_SUBSTANCE,
@@ -514,7 +519,7 @@ class ChemicalClassPickerTests(FormCase):
         self.assertIsNotNone(select)
         chosen = {o.get("value") for o in select.find_all("option")
                   if "selected" in o.attrs}
-        self.assertEqual(chosen, {"carbonyl-compounds", "esters"})
+        self.assertEqual(chosen, {str(self.carbonyl.pk), str(self.esters.pk)})
 
 
 class AmountFieldsTests(FormCase):
@@ -571,8 +576,7 @@ class AmountFieldsTests(FormCase):
         follow Amount fields)."""
         from vocabulary.models import ReactionType
         from .collection_support import make_procedure
-        ReactionType.objects.get_or_create(
-            key="acylation", defaults={"label": "Acylation"})
+        ReactionType.objects.get_or_create(label="Acylation")
         procedure = make_procedure("OSDB-0001")
         for url, field_name in (
                 (f"/procedures/{procedure.key}/revisions/1/details/",
@@ -692,26 +696,23 @@ class OptionalRecordChoicePostTests(StepCase):
 
     def test_new_term_with_empty_parent_saves(self) -> None:
         done = self.client.post(term_url("chemical-classes", "new"), {
-            "key": "fresh-class", "label": "Fresh", "label_de": "Frisch",
-            "parent": "",
+            "label": "Fresh", "label_de": "Frisch", "parent": "",
         })
         self.assertRedirects(done, term_url("chemical-classes"),
                              fetch_redirect_response=False)
-        self.assertIsNone(
-            ChemicalClass.objects.get(key="fresh-class").parent)
+        self.assertIsNone(ChemicalClass.objects.get(label="Fresh").parent)
 
     def test_edit_term_with_empty_parent_clears_parent(self) -> None:
-        self.assertIsNotNone(
-            ChemicalClass.objects.get(key="carboxylic-acids").parent)
+        acids = ChemicalClass.objects.get(label="Carboxylic acids")
+        self.assertIsNotNone(acids.parent)
         done = self.client.post(
-            term_url("chemical-classes", "carboxylic-acids", "edit"), {
+            term_url("chemical-classes", acids, "edit"), {
                 "label": "Carboxylic acids", "label_de": "Carbonsäuren",
                 "parent": "",
             })
         self.assertRedirects(done, term_url("chemical-classes"),
                              fetch_redirect_response=False)
-        self.assertIsNone(
-            ChemicalClass.objects.get(key="carboxylic-acids").parent)
+        self.assertIsNone(ChemicalClass.objects.get(pk=acids.pk).parent)
 
     def test_new_item_with_empty_batch_saves_unknown_share(self) -> None:
         make_article(Substance.objects.get(name="(E)-Cinnamic acid"),
@@ -735,11 +736,11 @@ class OptionalRecordChoicePostTests(StepCase):
 
     def test_vessel_transfer_with_empty_target_creates_new_vessel(
             self) -> None:
-        shelf = make_place("shelf-2", "Shelf 2", label_de="Regal 2")
+        shelf = make_place("Shelf 2", label_de="Regal 2")
         vessel = make_vessel(self.kl, article="CH-0012", unit="g",
                              amount="2", flask=True)
         done = self.client.post(vessel_url(vessel, "transfer"), {
-            "amount": "0.5", "target": "", "location": "shelf-2",
+            "amount": "0.5", "target": "", "location": str(shelf.pk),
             "date": TODAY.isoformat(), "note": "",
         })
         self.assertRedirects(done, vessel_url(vessel),

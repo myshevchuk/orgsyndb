@@ -91,13 +91,15 @@ class HistoryTable:
 class Constraint:
     """A constraint of TABLE: KIND ``unique`` over COLUMNS, or ``check``
     of CONDITION; a unique constraint may also have a CONDITION. NAME is
-    None for a ``unique_together`` entry."""
+    None for a ``unique_together`` entry. NULLS_DISTINCT is None when the
+    unique constraint uses the database default."""
 
     table: str
     name: str | None
     kind: str
     columns: tuple[str, ...] = ()
     condition: str | None = None
+    nulls_distinct: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -268,11 +270,15 @@ def condition_text(condition: Q, model: type[models.Model],
 
 def expression_text(expression: object,
                     model: type[models.Model]) -> str:
-    """Return EXPRESSION, a field of MODEL (``F``) or a database function
-    of such fields, such as ``Lower("email")``, written as SQL. Raises
-    ValueError for any other expression."""
-    if isinstance(expression, models.F):
-        return model._meta.get_field(expression.name).column
+    """Return EXPRESSION as SQL for MODEL.
+
+    Accept field references, literals and database functions over them.
+    Raise ValueError for unsupported expressions or literal values.
+    """
+    if isinstance(expression, models.Value):
+        return literal(expression.value, model)
+    if isinstance(expression, F):
+        return literal(expression, model)
     if isinstance(expression, models.Func) and expression.function:
         inner = ", ".join(expression_text(part, model) for part in
                           expression.get_source_expressions())
@@ -390,7 +396,8 @@ def constraints_of(model: type[models.Model]) -> list[Constraint]:
                     + tuple(expression_text(expression, model)
                             for expression in constraint.expressions),
                     condition_text(constraint.condition, model)
-                    if constraint.condition else None))
+                    if constraint.condition else None,
+                    nulls_distinct=constraint.nulls_distinct))
             elif isinstance(constraint, models.CheckConstraint):
                 found.append(Constraint(
                     table, constraint.name, "check",
@@ -460,7 +467,8 @@ def _collect(connection: BaseDatabaseWrapper) -> Schema:
                 if x.nullable}
     null_notes = tuple(
         (c.name, c.table, column) for c in constraints
-        if c.kind == "unique" and c.name for column in c.columns
+        if c.kind == "unique" and c.name and c.nulls_distinct is not False
+        for column in c.columns
         if (c.table, column) in nullable)
     return Schema(
         tables=tuple(tables), history=history,

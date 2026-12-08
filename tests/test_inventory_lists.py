@@ -75,8 +75,7 @@ class ItemColumnTests(ListCase):
         self.assertEqual(table(self.listing())[0], COLUMNS_EN)
 
     def test_a_row(self) -> None:
-        end = make_category("end-products", "End products",
-                            label_de="Endprodukt")
+        end = make_category("End products", label_de="Endprodukt")
         item = self.means_item("CH-0012", name="Zimtsäure",
                                category=end, note="Notiz")
         row = self.rows()[0]
@@ -250,20 +249,17 @@ class ItemFilterTests(ListCase):
         self.assertEqual(len(self.articles()), 6)
 
     def test_category_filter(self) -> None:
-        end = make_category("end-products", "End products",
-                            label_de="Endprodukt")
-        inter = make_category("intermediates", "Intermediates",
-                              label_de="Zwischenstufe")
+        end = make_category("End products", label_de="Endprodukt")
+        inter = make_category("Intermediates", label_de="Zwischenstufe")
         self.item("K-1", category=end)
         self.item("K-2", category=inter)
         self.item("K-3", category=end)
         self.item("K-4")
-        self.assertEqual(self.articles("?category=end-products"),
-                         ["K-1", "K-3"])
-        self.assertEqual(self.articles("?category=intermediates"), ["K-2"])
+        self.assertEqual(self.articles(f"?category={end.pk}"), ["K-1", "K-3"])
+        self.assertEqual(self.articles(f"?category={inter.pk}"), ["K-2"])
 
     def test_text_filter(self) -> None:
-        green = make_category("green", "Green", label_de="Grün")
+        green = make_category("Green", label_de="Grün")
         self.item("AB-1", name="Probe Eins")
         self.item("AB-2", name="Beta", category=green)
         self.item("AB-3", name="Gamma", note="Hinweis Xyz")
@@ -277,10 +273,8 @@ class ItemFilterTests(ListCase):
                 self.assertEqual(self.articles(f"?q={quote(text)}"), want)
 
     def test_filters_combine(self) -> None:
-        end = make_category("end-products", "End products",
-                            label_de="Endprodukt")
-        inter = make_category("intermediates", "Intermediates",
-                              label_de="Zwischenstufe")
+        end = make_category("End products", label_de="Endprodukt")
+        inter = make_category("Intermediates", label_de="Zwischenstufe")
         self.with_mean_quarter(
             self.item("F-1", quantity=0, category=end), 4)
         self.with_mean_quarter(
@@ -288,13 +282,13 @@ class ItemFilterTests(ListCase):
         self.with_mean_quarter(
             self.item("F-3", quantity=8, category=end), 4)
         self.assertEqual(
-            self.articles("?category=end-products&stock=out&q=f-"), ["F-1"])
+            self.articles(f"?category={end.pk}&stock=out&q=f-"), ["F-1"])
 
     def test_filters_keep_their_values_in_the_form(self) -> None:
-        green = make_category("green", "Green", label_de="Grün")
+        green = make_category("Green", label_de="Grün")
         self.item("G-1", category=green)
-        root = self.listing("?category=green&stock=low&q=g-")
-        self.assertEqual(field_value(root, "category"), "green")
+        root = self.listing(f"?category={green.pk}&stock=low&q=g-")
+        self.assertEqual(field_value(root, "category"), str(green.pk))
         self.assertEqual(field_value(root, "stock"), "low")
         self.assertEqual(field_value(root, "q"), "g-")
 
@@ -316,10 +310,10 @@ class ItemListFurnishingTests(ListCase):
         self.assertEqual(self.summary(self.listing()), "7 von 7 Gebinden")
 
     def test_the_count_follows_the_filter(self) -> None:
-        one = make_category("one", "One", label_de="Eins")
+        one = make_category("One", label_de="Eins")
         for number in range(7):
             self.item(f"C-{number}", category=one if number < 3 else None)
-        self.assertEqual(self.summary(self.listing("?category=one")),
+        self.assertEqual(self.summary(self.listing(f"?category={one.pk}")),
                          "3 von 7 Gebinden")
 
     def test_one_item(self) -> None:
@@ -514,7 +508,7 @@ class BatchListTests(InventoryCase):
             yield_amount="2", yield_unit="g")
         make_vessel(self.kl, made, unit="g", amount="2")
         bought = make_batch(
-            self.kl, "Acetophenone", source="bought", supplier="sigma",
+            self.kl, "Acetophenone", source="bought", supplier="Sigma",
             supplier_batch="MKCK1234", date=date(2026, 11, 2))
         header, rows = table(self.listing())
         self.assertEqual([r["Charge"].text() for r in rows],
@@ -545,7 +539,7 @@ class BatchListTests(InventoryCase):
     def test_the_source_and_the_supplier(self) -> None:
         self.batch("X-1", number="B-M", source="made")
         self.batch("X-1", source="bought", supplier_batch="B-B")
-        self.batch("X-1", source="bought", supplier="sigma",
+        self.batch("X-1", source="bought", supplier="Sigma",
                    supplier_batch="B-S")
         rows = self.rows()
         self.assertEqual(rows["B-M"]["Herkunft"].text(), "hergestellt")
@@ -555,7 +549,7 @@ class BatchListTests(InventoryCase):
     def test_the_source_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.batch("X-1", number="B-M", source="made")
-        self.batch("X-1", source="bought", supplier="sigma",
+        self.batch("X-1", source="bought", supplier="Sigma",
                    supplier_batch="B-S")
         rows = {r["Batch"].text(): r for r in table(self.listing())[1]}
         self.assertEqual(rows["B-M"]["Source"].text(), "made")
@@ -569,13 +563,13 @@ class BatchListTests(InventoryCase):
 
     def test_a_bought_batch_without_a_supplier_batch_shows_its_id(
             self) -> None:
-        batch = self.batch("X-1", source="bought", supplier="sigma")
+        batch = self.batch("X-1", source="bought", supplier="Sigma")
         self.assertIn(f"#{batch.pk}", self.rows())
 
     def test_batches_of_an_intermediate_have_no_article_number(self) -> None:
         self.item("CH-0012", name="Zimtsäure")
         self.batch("Acetophenone", number="B-I")
-        self.batch("CH-0012", source="bought", supplier="sigma",
+        self.batch("CH-0012", source="bought", supplier="Sigma",
                    supplier_batch="B-C")
         rows = self.rows()
         self.assertEqual(rows["B-I"]["Artikelnr."].text(), "")
@@ -592,9 +586,9 @@ class BatchListTests(InventoryCase):
         from . import make_vessel
         batch = self.batch("X-1", number="B-S")
         make_vessel(self.kl, batch, unit="g", amount="1", flask=True)
-        make_vessel(self.kl, batch, unit="g", amount="0.5", location="place-a")
-        make_vessel(self.kl, batch, unit="mg", amount="30", location="place-b")
-        make_vessel(self.kl, batch, unit="mg", amount="0", location="place-c")
+        make_vessel(self.kl, batch, unit="g", amount="0.5", location="Place A")
+        make_vessel(self.kl, batch, unit="mg", amount="30", location="Place B")
+        make_vessel(self.kl, batch, unit="mg", amount="0", location="Place C")
         text = self.rows()["B-S"]["Bestand"].text()
         self.assertTrue(has_amount(text, "1,5", "g"), text)
         self.assertTrue(has_amount(text, "30", "mg"), text)
@@ -629,7 +623,7 @@ class BatchListTests(InventoryCase):
     def test_searching_batches(self) -> None:
         """Scenario: Searching batches."""
         self.batch("CH-0012", number="KL0412", date=date(2026, 10, 30))
-        self.batch("Acetophenone", source="bought", supplier="sigma",
+        self.batch("Acetophenone", source="bought", supplier="Sigma",
                    supplier_batch="MKCK1234", date=date(2026, 11, 2))
         self.assertEqual(self.numbers("?q=kl04"), ["KL0412"])
         self.assertEqual(self.numbers("?q=sigma"), ["MKCK1234"])
@@ -637,7 +631,7 @@ class BatchListTests(InventoryCase):
     def test_the_search_covers_number_supplier_batch_supplier_and_substance(
             self) -> None:
         self.batch("CH-0012", number="KL0412")
-        self.batch("Acetophenone", source="bought", supplier="merck",
+        self.batch("Acetophenone", source="bought", supplier="Merck",
                    supplier_batch="ZZ99")
         cases = {"kl0412": ["KL0412"], "KL04": ["KL0412"],
                  "zz9": ["ZZ99"], "merck": ["ZZ99"], "MERCK": ["ZZ99"],
@@ -695,8 +689,7 @@ class VesselListTests(InventoryCase):
         self.item("CH-0012", name="Zimtsäure")
         vessel = self.vessel(
             "CH-0012", "mg", "50", number="B-1",
-            location=make_place("cold-room", "Cold room",
-                                label_de="Kühlraum"),
+            location=make_place("Cold room", label_de="Kühlraum"),
             date=date(2026, 10, 1), note="Rest")
         row = self.rows()["B-1"]
         self.assertEqual(row["Gefäß"].text(), f"#{vessel.pk}")
@@ -750,7 +743,7 @@ class VesselListTests(InventoryCase):
         make_vessel(self.kl, made, unit="g", amount="2")
         self.vessel("X-1", number="B-M", source="made")
         self.vessel("X-1", source="bought", supplier_batch="B-B")
-        self.vessel("X-1", source="bought", supplier="sigma",
+        self.vessel("X-1", source="bought", supplier="Sigma",
                     supplier_batch="B-S")
         rows = self.rows()
         self.assertEqual(rows["B-T"]["Herkunft"].text(), task.number)
@@ -764,7 +757,7 @@ class VesselListTests(InventoryCase):
     def test_the_english_source_has_no_word_either(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.vessel("X-1", number="B-M", source="made")
-        self.vessel("X-1", source="bought", supplier="sigma",
+        self.vessel("X-1", source="bought", supplier="Sigma",
                     supplier_batch="B-S")
         rows = {r["Batch"].text(): r for r in table(self.listing())[1]}
         self.assertEqual(rows["B-M"]["Source"].text(), "")
@@ -780,7 +773,7 @@ class VesselListTests(InventoryCase):
         made = make_batch(self.kl, "CH-0012", number="B-T",
                           task_step=task.steps.get())
         make_vessel(self.kl, made, unit="g", amount="2")
-        self.vessel("X-1", source="bought", supplier="zeta",
+        self.vessel("X-1", source="bought", supplier="Zeta",
                     supplier_batch="B-S")
         self.vessel("X-1", number="B-M", source="made")
         self.assertEqual(self.batches("?sort=source"),
@@ -830,14 +823,14 @@ class VesselListTests(InventoryCase):
         self.item("CH-0012", name="Zimtsäure")
         product = self.batch("CH-0012", number="KL0412")
         intermediate = self.batch("Acetophenone", number="B-I")
-        stored_product = self.vessel(batch=product, location="shelf")
+        stored_product = self.vessel(batch=product, location="Shelf")
         product_flask = self.vessel(batch=product, flask=True)
         intermediate_flask = self.vessel(batch=intermediate, flask=True)
         stored_intermediate = self.vessel(batch=intermediate,
-                                          location="shelf")
+                                          location="Shelf")
         used_up_flask = self.vessel("Acetophenone", amount="0", flask=True)
         commercial = self.vessel("Acetophenone", source="bought",
-                                 supplier="sigma", supplier_batch="B-R")
+                                 supplier="Sigma", supplier_batch="B-R")
 
         open_vessels = (stored_product, product_flask, intermediate_flask,
                         stored_intermediate, commercial)
@@ -965,7 +958,7 @@ class DeliveryListTests(InventoryCase):
         batch = self.batch("CH-0012", number="KL12")
         note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[delivery_line(first, 2, batch), delivery_line(second, 7)])
         header, rows = table(self.listing())
         self.assertEqual(header, ["Nummer", "Datum", "Empfänger", "Zeilen"])
@@ -987,10 +980,11 @@ class DeliveryListTests(InventoryCase):
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=20)
         batch = self.batch("CH-0012", number="KL12")
-        book_collected_note(self.kl, date=date(2026, 10, 15), number="LS-9",
-                  recipient=make_recipient("production", "Produktion"),
-                  lines=[delivery_line(first, 2, batch),
-                         delivery_line(second, 7)])
+        book_collected_note(
+            self.kl, date=date(2026, 10, 15), number="LS-9",
+            recipient=make_recipient("Production", label_de="Produktion"),
+            lines=[delivery_line(first, 2, batch),
+                   delivery_line(second, 7)])
         root = self.listing()
         self.assertNotIn("Inhalt", table(root)[0])
         self.assertNotIn("Contents", table(root)[0])
@@ -1015,11 +1009,11 @@ class DeliveryListTests(InventoryCase):
         second = self.item("X-1", name="Anderes", size="2.5", unit="mg",
                            quantity=20)
         made = self.batch("CH-0012", number="KL12")
-        bought = self.batch("X-1", source="bought", supplier="sigma",
+        bought = self.batch("X-1", source="bought", supplier="Sigma",
                             supplier_batch="S-77")
         note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[delivery_line(first, 2, made),
                    delivery_line(second, 7, bought)])
         text = must_pane(self.listing(f"?selected={note.pk}")).text()
@@ -1038,7 +1032,7 @@ class DeliveryListTests(InventoryCase):
         item = self.item("CH-0012", name="Zimtsäure", quantity=20)
         note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-9",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[delivery_line(item, 2, self.batch("CH-0012"))])
         pane = must_pane(self.listing(f"?selected={note.pk}"))
         head = pane_head(pane)
@@ -1135,11 +1129,13 @@ class DeliveryListTests(InventoryCase):
     def test_text_filter(self) -> None:
         item = self.item(quantity=20)
         self.deliver(item, 1, number="LS-2026-117",
-                     recipient=make_recipient("production", "Produktion"))
+                     recipient=make_recipient("Production",
+                                              label_de="Produktion"))
         self.deliver(item, 1, number="AB-1",
-                     recipient=make_recipient("labor-nord", "Labor Nord"))
+                     recipient=make_recipient("Lab North",
+                                              label_de="Labor Nord"))
         self.deliver(item, 1, number="CD-2",
-                     recipient=make_recipient("other", "Anderes"),
+                     recipient=make_recipient("Other", label_de="Anderes"),
                      note="Produktion eilig")
         cases = {"ls-2026": ["LS-2026-117"], "LS-": ["LS-2026-117"],
                  "produktion": ["LS-2026-117"], "NORD": ["AB-1"],
@@ -1196,7 +1192,7 @@ class DeliveryListTests(InventoryCase):
             self.open_delivery(item, 2, date(2026, 10, 27), batch=batch),
             self.open_delivery(other, 1, date(2026, 10, 27))]
         note = self.collect(deliveries, date(2026, 10, 30), number="LS-W",
-                            recipient="production")
+                            recipient="Production")
         row = row_for(self.listing(), str(note.pk)).text()
         self.assertIn("Produktion", row)
         self.assertIn("30.10.2026", row)
@@ -1283,7 +1279,7 @@ class DeliveryListTests(InventoryCase):
         self.deliver(first, 1, date(2026, 10, 20), number="LS-2026-200")
         note = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-2026-156",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[delivery_line(first, 2, batch1),
                    delivery_line(second, 3, batch2)])
         self.client.cookies[DELIVERY_COOKIE] = "details"

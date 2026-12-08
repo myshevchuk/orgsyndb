@@ -68,8 +68,8 @@ class SubdialogBrowserTests(BrowserCase):
     def test_new_substance_returns_to_article_form(self) -> None:
         """Form dialogs: Neue Substanz selects a new article substance."""
         make_substance("Aceton")
-        make_group("reagents", label_de="Reagenzien")
-        make_class("ketones", label_de="Ketone")
+        make_group("Reagents", label_de="Reagenzien")
+        make_class("Ketones", label_de="Ketone")
         self.page.goto(ARTICLES)
         self.mark_document()
         host = self.open_form("Neuer Artikel")
@@ -230,7 +230,7 @@ class SubdialogBrowserTests(BrowserCase):
     def test_new_recipient_returns_to_open_delivery_form(self) -> None:
         """Form dialogs: Neuer Empfänger updates Abgabe buchen alone."""
         make_item(self.user, "CH-0012")
-        make_recipient("production", "Produktion")
+        make_recipient("Production", label_de="Produktion")
         self.page.goto(OPEN_DELIVERIES)
         self.mark_document()
         host = self.open_form("Abgabe buchen")
@@ -244,21 +244,19 @@ class SubdialogBrowserTests(BrowserCase):
         expect(count).to_have_value("2")
 
         sub = self.open_auxiliary(host, "Neuer Empfänger", title)
-        key = sub.locator("#id_sub_key")
-        key.fill("production")
-        sub.locator("#id_sub_label").fill("Quality control")
+        label = sub.locator("#id_sub_label")
+        label.fill("Production")
         sub.locator("#id_sub_label_de").fill("Qualitätskontrolle")
         save(sub).click()
-        self.assert_errors(sub, "id_sub_key")
+        self.assert_errors(sub, "id_sub_label")
         expect(self.page.locator("#lab-dialog #id_count_0")
                ).to_have_value("2")
         self.assertEqual(Recipient.objects.count(), 1)
-        key.fill("quality-control")
+        label.fill("Quality control")
         save(sub).click()
         self.assert_returned(sub, host)
-        expect(host.locator("#id_recipient")).to_have_value("quality-control")
+        created = Recipient.objects.get(label="Quality control")
+        expect(host.locator("#id_recipient")).to_have_value(str(created.pk))
         expect(selected_option(choice(host, "id_recipient"),
                                "Qualitätskontrolle")).to_be_visible()
         expect(count).to_have_value("2")
-        self.assertTrue(Recipient.objects.filter(key="quality-control")
-                        .exists())

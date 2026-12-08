@@ -139,7 +139,7 @@ class ListTests(AdminCase):
 
     def test_search_batches_by_number_and_supplier_batch(self) -> None:
         made = self.batch("CH-0012", number="KL0412")
-        bought = self.batch("CH-0012", source="bought", supplier="sigma",
+        bought = self.batch("CH-0012", source="bought", supplier="Sigma",
                             supplier_batch="MKCK1234")
         for query, want, other in (("kl04", made, bought),
                                    ("mkck", bought, made)):
@@ -246,7 +246,7 @@ class ReadOnlyTests(AdminCase):
                 self.assertNotIn(fixed, names)
 
     def test_the_vessel_page_shows_its_fixed_fields(self) -> None:
-        vessel = self.vessel("CH-0012", number="B-1", location="shelf")
+        vessel = self.vessel("CH-0012", number="B-1", location="Shelf")
         text = self.client.get(
             f"{VESSELS}{vessel.pk}/change/").content.decode("utf-8")
         self.assertIn("B-1", text)

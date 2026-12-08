@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
-from functools import partial
+from functools import cached_property, partial
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -46,6 +46,7 @@ from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 list_view, pairs_sort_key, pick_selected,
                                 sort_value, split_major)
 from planning import plan
+from vocabulary.models import term_id
 
 
 @dataclass(frozen=True)
@@ -126,12 +127,12 @@ def item_place_label(place: StoragePlace | None, show_location: bool) -> str:
     return place_sub_path(place)
 
 
-def location_subtree_ids(key: str) -> set[int]:
-    """Return the IDs at or below the top-level location keyed KEY.
+def location_subtree_ids(value: str) -> set[int]:
+    """Return the IDs at or below the top-level location named by VALUE.
 
-    Return an empty set when KEY does not name a top-level location.
+    Return an empty set when VALUE does not name a top-level location.
     """
-    return place_subtree_ids(key, root_only=True)
+    return place_subtree_ids(value, root_only=True)
 
 
 @dataclass(frozen=True)
@@ -201,7 +202,7 @@ def active_columns(show_location: bool) -> tuple[ColumnSpec, ...]:
 class ItemFilters:
     """The item list's filter values and resolved sort order.
 
-    Q is the search text, CATEGORY an article category key, and CONTAINER
+    Q is the search text, CATEGORY an article category ID, and CONTAINER
     a size and unit as ``container_code`` gives them. STOCK is a stock
     level or empty. LOCATION names a top-level storage location and
     PLACE any storage place. Each admits items at or below that place.
@@ -214,6 +215,11 @@ class ItemFilters:
     container: str = ""
     location: str = ""
     place: str = ""
+
+    @cached_property
+    def category_id(self) -> int | None:
+        """Return the requested category ID, or None for invalid input."""
+        return term_id(self.category)
 
     @property
     def sort(self) -> str:
@@ -257,8 +263,8 @@ class ItemFilters:
         item = row.item
         return ((place_ids is None or item.place_id in place_ids)
                 and (not self.category
-                 or (item.category is not None
-                     and item.category.key == self.category))
+                 or (self.category_id is not None
+                     and item.article.category_id == self.category_id))
                 and (not self.container
                      or container_code(item) == self.container)
                 and (not self.stock or row.figures.level == self.stock)
@@ -502,7 +508,7 @@ def item_list(request: HttpRequest) -> HttpResponse:
         shown = by_category(shown)
     in_use_categories = sorted(
         {item.category for item in items if item.category is not None},
-        key=lambda cat: (natural(cat.shown_label), cat.key))
+        key=lambda cat: (natural(cat.shown_label), cat.pk))
     shown = grouped(shown, in_use_categories)
     containers = {container_code(item): item.container for item in
                   sorted(items, key=Item.container_order)}

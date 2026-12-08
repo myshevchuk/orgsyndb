@@ -329,14 +329,15 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
             [cinnamic, acetophenone, bare],
             key=lambda s: (s.shown_name.casefold(), s.pk),
         )
+        final_id = str(cinnamic.group_id)
         cases = [
             (
-                f"{REGISTRY_URL}?q=+zimt+&group=+final-products+&class=",
-                {"q": "zimt", "group": "final-products"},
-                f"{REGISTRY_URL}?q=zimt&group=final-products",
+                f"{REGISTRY_URL}?q=+zimt+&group=+{final_id}+&class=",
+                {"q": "zimt", "group": final_id},
+                f"{REGISTRY_URL}?q=zimt&group={final_id}",
                 [cinnamic],
                 "1",
-                ("group", "final-products"),
+                ("group", final_id),
             ),
             (
                 f"{REGISTRY_URL}?group=nope",
@@ -345,6 +346,14 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
                 [],
                 "0",
                 ("group", "nope"),
+            ),
+            (
+                f"{REGISTRY_URL}?group=999999",
+                {"group": "999999"},
+                f"{REGISTRY_URL}?group=999999",
+                [],
+                "0",
+                ("group", "999999"),
             ),
             (
                 f"{REGISTRY_URL}?group=nope&q=zimt",

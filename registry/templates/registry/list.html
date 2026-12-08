@@ -10,12 +10,12 @@
 <c-filter-select name="group" :label="group_label">
 <option value=""{% if not group %} selected{% endif %}>{% translate "All" context "registry" %}</option>
 {% if group_unknown %}<option value="{{ group }}" selected>{{ group }}</option>
-{% endif %}{% for term, depth in groups %}<option value="{{ term.key }}"{% if term.key == group %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
+{% endif %}{% for term, depth in groups %}<option value="{{ term.pk|unlocalize }}"{% if term.pk == group_id %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-select name="class" :label="class_label">
 <option value=""{% if not chemical_class %} selected{% endif %}>{% translate "All" context "registry" %}</option>
 {% if class_unknown %}<option value="{{ chemical_class }}" selected>{{ chemical_class }}</option>
-{% endif %}{% for term, depth in classes %}<option value="{{ term.key }}"{% if term.key == chemical_class %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
+{% endif %}{% for term, depth in classes %}<option value="{{ term.pk|unlocalize }}"{% if term.pk == class_id %} selected{% endif %}>{% indent depth %}{{ term.shown_label }}</option>
 {% endfor %}</c-filter-select>
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>

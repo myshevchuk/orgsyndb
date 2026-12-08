@@ -118,7 +118,7 @@ class HeadingTests(ArticleCase):
         return found
 
     def test_the_category_is_shown(self) -> None:
-        self.item("CH-0012", category=make_category("acids", "Acids",
+        self.item("CH-0012", category=make_category("Acids",
                                                     label_de="Säuren"))
         shown = self.values(self.show("CH-0012"))
         self.assertEqual(shown.get("Kategorie"), "Säuren")
@@ -344,7 +344,7 @@ class BulkTests(ArticleCase):
         item = self.item("CH-0012")
         stored = self.vessel(
             "CH-0012", "mg", "50", number="B-1",
-            location=make_place("shelf-1", "Shelf 1", label_de="Regal 1"))
+            location=make_place("Shelf 1", label_de="Regal 1"))
         flask = self.vessel("CH-0012", "g", "4", number="B-2", flask=True)
         bare = self.vessel("CH-0012", "mg", "20", number="B-3")
         self.vessel("CH-0012", "mg", "0", number="USED")
@@ -449,7 +449,7 @@ class HistoryTests(ArticleCase):
     def test_the_history_of_the_article(self) -> None:
         item = self.item("CH-0012")
         article = item.article
-        article.category = make_category("acids", "Acids", label_de="Säuren")
+        article.category = make_category("Acids", label_de="Säuren")
         article._history_user = self.ae
         article.save()
         entries = history_entries(self.show(item))

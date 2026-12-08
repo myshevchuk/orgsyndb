@@ -37,25 +37,25 @@ DEMO_CREDITS = {
 # The notebook and the project the nine oldest procedures of the demo
 # name (sample-procedures "Demo collection").
 DEMO_JOURNAL = {
-    "OSDB-0001": ("AE-1/1", "first-year-practical"),
-    "OSDB-0002": ("AE-1/2", "first-year-practical"),
-    "OSDB-0003": ("AE-1/3", "first-year-practical"),
-    "OSDB-0004": ("AE-2/7", "biaryls"),
-    "OSDB-0005": ("AE-2/8", "biaryls"),
-    "OSDB-0006": ("CE-1/4", "first-year-practical"),
-    "OSDB-0007": ("AE-2/11", "cinnamates"),
-    "OSDB-0008": ("AE-2/12", "cinnamates"),
-    "OSDB-0009": ("CE-3/1", "advanced-practical"),
+    "OSDB-0001": ("AE-1/1", "First-year practical"),
+    "OSDB-0002": ("AE-1/2", "First-year practical"),
+    "OSDB-0003": ("AE-1/3", "First-year practical"),
+    "OSDB-0004": ("AE-2/7", "Biaryls"),
+    "OSDB-0005": ("AE-2/8", "Biaryls"),
+    "OSDB-0006": ("CE-1/4", "First-year practical"),
+    "OSDB-0007": ("AE-2/11", "Cinnamates"),
+    "OSDB-0008": ("AE-2/12", "Cinnamates"),
+    "OSDB-0009": ("CE-3/1", "Advanced practical"),
 }
 
 _BASE_PROCEDURES = [
     {
         "key": "OSDB-0001",
         "title": "Salicylsäure",
-        "reaction_type": "hydrolysis",
+        "reaction_type": "Hydrolysis",
         "general": False,
         "notebook": "AE-1/1",
-        "project": "first-year-practical",
+        "project": "First-year practical",
         "entries": [
             (["Methyl salicylate"], [("Salicylic acid", 80.0)]),
         ],
@@ -63,10 +63,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0002",
         "title": "Aspirin (Acetylsalicylsäure)",
-        "reaction_type": "acylation",
+        "reaction_type": "Acylation",
         "general": False,
         "notebook": "AE-1/2",
-        "project": "first-year-practical",
+        "project": "First-year practical",
         "entries": [
             (["Salicylic acid", "Acetic anhydride"],
              [("Acetylsalicylic acid", 75.0)]),
@@ -75,10 +75,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0003",
         "title": "Isopentylacetat",
-        "reaction_type": "esterification",
+        "reaction_type": "Esterification",
         "general": False,
         "notebook": "AE-1/3",
-        "project": "first-year-practical",
+        "project": "First-year practical",
         "entries": [
             (["Isopentyl alcohol", "Acetic acid"],
              [("Isopentyl acetate", 70.0)]),
@@ -87,10 +87,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0004",
         "title": "4-Acetylbiphenyl",
-        "reaction_type": "cross-coupling",
+        "reaction_type": "Cross-coupling",
         "general": False,
         "notebook": "AE-2/7",
-        "project": "biaryls",
+        "project": "Biaryls",
         "entries": [
             (["4′-Bromoacetophenone", "Phenylboronic acid"],
              [("4-Acetylbiphenyl", 85.0)]),
@@ -99,10 +99,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0005",
         "title": "1-(Biphenyl-4-yl)ethanol",
-        "reaction_type": "reduction",
+        "reaction_type": "Reduction",
         "general": False,
         "notebook": "AE-2/8",
-        "project": "biaryls",
+        "project": "Biaryls",
         "entries": [
             (["4-Acetylbiphenyl"], [("1-(Biphenyl-4-yl)ethanol", 90.0)]),
         ],
@@ -110,10 +110,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0006",
         "title": "Dibenzylidenaceton",
-        "reaction_type": "aldol-condensation",
+        "reaction_type": "Aldol condensation",
         "general": False,
         "notebook": "CE-1/4",
-        "project": "first-year-practical",
+        "project": "First-year practical",
         "entries": [
             (["Benzaldehyde", "Acetone"], [("Dibenzylideneacetone", 85.0)]),
         ],
@@ -121,10 +121,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0007",
         "title": "Zimtsäureethylester",
-        "reaction_type": "olefination",
+        "reaction_type": "Olefination",
         "general": False,
         "notebook": "AE-2/11",
-        "project": "cinnamates",
+        "project": "Cinnamates",
         "entries": [
             (["Benzaldehyde", "Ethyl (triphenylphosphoranylidene)acetate"],
              [("Ethyl (E)-cinnamate", 80.0)]),
@@ -133,10 +133,10 @@ _BASE_PROCEDURES = [
     {
         "key": "OSDB-0008",
         "title": "Zimtsäure",
-        "reaction_type": "hydrolysis",
+        "reaction_type": "Hydrolysis",
         "general": False,
         "notebook": "AE-2/12",
-        "project": "cinnamates",
+        "project": "Cinnamates",
         "entries": [
             (["Ethyl (E)-cinnamate"], [("(E)-Cinnamic acid", 90.0)]),
         ],
@@ -145,10 +145,10 @@ _BASE_PROCEDURES = [
         "key": "OSDB-0009",
         "title": ("Sekundäre Benzylalkohole durch Reduktion mit "
                   "Natriumborhydrid"),
-        "reaction_type": "reduction",
+        "reaction_type": "Reduction",
         "general": True,
         "notebook": "CE-3/1",
-        "project": "advanced-practical",
+        "project": "Advanced practical",
         "entries": [
             (["4-Acetylbiphenyl"], [("1-(Biphenyl-4-yl)ethanol", 90.0)]),
             (["Acetophenone"], [("1-Phenylethanol", 85.0)]),
@@ -223,7 +223,7 @@ def make_procedure(key: str = "OSDB-0002", *, title: str = "Aspirin",
     from collection.models import Procedure
     from vocabulary.models import ReactionType
     values = {"key": key,
-              "reaction_type": ReactionType.objects.get(key="acylation"),
+              "reaction_type": ReactionType.objects.get(label="Acylation"),
               "general": False}
     procedure = Procedure.objects.create(**{**values, **fields})
     if revision:
@@ -292,15 +292,15 @@ def add_collection_procedure(spec: dict[str, Any]) -> Any:
     """Write a procedure, its revision 1, authors, scope entries and
     entry substances from ``spec``."""
     from vocabulary.models import Project, ReactionType
-    project_key = spec.get("project")
+    project_label = spec.get("project")
     procedure = make_procedure(
         spec["key"],
         title=spec["title"],
-        reaction_type=ReactionType.objects.get(key=spec["reaction_type"]),
+        reaction_type=ReactionType.objects.get(label=spec["reaction_type"]),
         general=spec["general"],
         journal_entry=_journal_entry(spec.get("notebook")),
-        project=(Project.objects.get(key=project_key)
-                 if project_key else None),
+        project=(Project.objects.get(label=project_label)
+                 if project_label else None),
     )
     revision = procedure.revisions.get(number=1)
     for pos, username in enumerate(DEMO_CREDITS.get(spec["key"], ()), 1):
@@ -350,7 +350,7 @@ def add_longer_sequences() -> None:
         add_collection_procedure({
             "key": "OSDB-0990",
             "title": "Zimtsäureethylester",
-            "reaction_type": "olefination",
+            "reaction_type": "Olefination",
             "general": False,
             "entries": [(["Acetone"], [("Benzaldehyde", 90.0)])],
         })
@@ -514,13 +514,13 @@ def dump() -> dict[str, list[dict[str, Any]]]:
 
 def journal_of(key: str) -> tuple[str | None, str | None]:
     """The journal entry, written ``<code>/<number>``, and the project's
-    key that the procedure ``key`` names, each None for none."""
+    English label that the procedure ``key`` names, each None for none."""
     from collection.models import Procedure
     found = Procedure.objects.select_related(
         "journal_entry__notebook", "project").get(key=key)
     return (None if found.journal_entry is None
             else str(found.journal_entry),
-            None if found.project is None else found.project.key)
+            None if found.project is None else found.project.label)
 
 
 def entries_of(key: str) -> list[Any]:

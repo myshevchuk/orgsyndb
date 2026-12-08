@@ -10,8 +10,8 @@ from vocabulary.models import ChemicalClass, Group
 
 from django.test import override_settings
 
-from . import (context_form, demo_substance, field_value, make_substance,
-               page, sent_messages)
+from . import (context_form, demo_substance, demo_term, field_value,
+               make_substance, page, sent_messages)
 from .demo_support import SeededCase
 from .inventory_support import NEW_ARTICLE
 from .registry_support import (NEW_SUBSTANCE, REGISTRY, VOCABULARIES,
@@ -23,11 +23,14 @@ from .structure_support import (ACETONE, ACETONE_WITH_AN_ALIAS, ALIAS,
                                 upload)
 
 TREES = ["chemical-classes", "groups", "projects"]
-# The groups and classes of the registry in the order of their pages.
-GROUP_ORDER = ["purchased", "reagents", "starting-materials",
-               "synthesised", "final-products", "intermediates"]
-CLASS_ORDER = ["carbonyl-compounds", "carboxylic-acids", "ketones",
-               "aryl-ketones"]
+# The groups and classes of the registry in the order of their pages
+# on the German site (by shown label).
+GROUP_ORDER_DE = ["Synthesised", "Final products", "Intermediates",
+                  "Purchased", "Starting materials", "Reagents"]
+GROUP_ORDER_EN = ["Purchased", "Reagents", "Starting materials",
+                  "Synthesised", "Final products", "Intermediates"]
+CLASS_ORDER = ["Carbonyl compounds", "Carboxylic acids", "Ketones",
+               "Aryl ketones"]
 
 
 class FormCase(RegistryCase):
@@ -45,13 +48,11 @@ class FormCase(RegistryCase):
         if field is not None:
             self.assertIn(field, errors)
 
-    def keys_of(self, root: Any, field: str) -> list[str]:
-        """The keys of the terms a control offers, in its order."""
-        every = {}
-        for model in (Group, ChemicalClass):
-            for term in model.objects.all():
-                every[str(term.pk)] = term.key
-                every[term.key] = term.key
+    def labels_of(self, root: Any, field: str) -> list[str]:
+        """The English labels of the terms a control offers by ID, in
+        its order."""
+        model = ChemicalClass if field == "chemical_classes" else Group
+        every = {str(term.pk): term.label for term in model.objects.all()}
         return [every[e.get("value")] for e in offered(root, field)]
 
 
@@ -65,15 +66,15 @@ def control_names(form: Any) -> set[str]:
 
 def substance_data(root: Any, **over: Any) -> dict[str, Any]:
     """The new-substance form's fields for ``Ethyl acetate`` in the
-    group ``reagents`` and the class ``ketones``, as the page ``root``
+    group ``Reagents`` and the class ``Ketones``, as the page ``root``
     offers them, with ``over`` applied."""
     data = {
         "name": "Ethyl acetate", "name_de": "",
         "short_name": "", "group": choice_value(
-            root, "group", Group.objects.get(key="reagents")),
+            root, "group", Group.objects.get(label="Reagents")),
         "chemical_classes": [choice_value(
             root, "chemical_classes",
-            ChemicalClass.objects.get(key="ketones"))],
+            ChemicalClass.objects.get(label="Ketones"))],
         "formula": "", "mw": "", "smiles": "", "cas": "", "note": ""}
     data.update(over)
     return data
@@ -90,9 +91,9 @@ class NewSubstanceTests(FormCase):
         found = Substance.objects.get(name="Ethyl acetate")
         self.assertEqual(found.mw, Decimal("88.11"))
         self.assertEqual(found.name, "Ethyl acetate")
-        self.assertEqual(found.group.key, "reagents")
-        self.assertEqual({t.key for t in found.chemical_classes.all()},
-                         {"ketones"})
+        self.assertEqual(found.group.label, "Reagents")
+        self.assertEqual({t.label for t in found.chemical_classes.all()},
+                         {"Ketones"})
         self.assertEqual(found.history.get().history_type, "+")
         self.assertEqual(found.history.get().history_user, self.kl)
         self.assertRedirects(done, substance_url(found),
@@ -162,11 +163,11 @@ class NewSubstanceTests(FormCase):
         self.client.post(NEW_SUBSTANCE, substance_data(
             root, chemical_classes=[
                 choice_value(root, "chemical_classes",
-                             ChemicalClass.objects.get(key=key))
-                for key in ("ketones", "carboxylic-acids")]))
+                             ChemicalClass.objects.get(label=label))
+                for label in ("Ketones", "Carboxylic acids")]))
         found = Substance.objects.get(name="Ethyl acetate")
-        self.assertEqual({t.key for t in found.chemical_classes.all()},
-                         {"ketones", "carboxylic-acids"})
+        self.assertEqual({t.label for t in found.chemical_classes.all()},
+                         {"Ketones", "Carboxylic acids"})
         self.assertEqual(SubstanceClass.objects.filter(
             substance=found).count(), 2)
 
@@ -188,7 +189,11 @@ class NewSubstanceTests(FormCase):
 
     def test_the_groups_come_in_the_order_of_their_page(self) -> None:
         root = self.get(NEW_SUBSTANCE)
-        self.assertEqual(self.keys_of(root, "group"), GROUP_ORDER)
+        self.assertEqual(self.labels_of(root, "group"), GROUP_ORDER_DE)
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_root = self.get(NEW_SUBSTANCE)
+            self.assertEqual(self.labels_of(en_root, "group"),
+                             GROUP_ORDER_EN)
 
     def test_the_classes_are_a_multiple_choice_in_the_order_of_their_page(
             self) -> None:
@@ -197,7 +202,7 @@ class NewSubstanceTests(FormCase):
         select = root.find("select", name="chemical_classes")
         self.assertIsNotNone(select)
         self.assertIn("multiple", select.attrs)
-        self.assertEqual(self.keys_of(root, "chemical_classes"),
+        self.assertEqual(self.labels_of(root, "chemical_classes"),
                          CLASS_ORDER)
 
     def test_the_form_in_english(self) -> None:
@@ -303,10 +308,10 @@ class EditSubstanceTests(FormCase):
             "name": "(E)-Cinnamic acid",
             "name_de": "(E)-Zimtsäure", "short_name": "ZS",
             "group": choice_value(root, "group",
-                                  Group.objects.get(key="final-products")),
+                                  Group.objects.get(label="Final products")),
             "chemical_classes": [choice_value(
                 root, "chemical_classes",
-                ChemicalClass.objects.get(key="carboxylic-acids"))],
+                ChemicalClass.objects.get(label="Carboxylic acids"))],
             "formula": "C9H8O2", "mw": "148,16",
             "smiles": "OC(=O)/C=C/c1ccccc1", "cas": "140-10-3",
             "note": "Notiz"}
@@ -325,7 +330,9 @@ class EditSubstanceTests(FormCase):
         self.assertIsNotNone(select)
         chosen = [o.get("value") for o in select.find_all("option")
                   if "selected" in o.attrs]
-        self.assertEqual(chosen, ["carboxylic-acids"])
+        self.assertEqual(
+            chosen, [str(ChemicalClass.objects.get(
+                label="Carboxylic acids").pk)])
 
     def test_the_form_has_no_key(self) -> None:
         root = self.get(self.url())
@@ -363,31 +370,31 @@ class EditSubstanceTests(FormCase):
         root = self.get(self.url())
         self.client.post(self.url(), self.data(chemical_classes=[
             choice_value(root, "chemical_classes",
-                         ChemicalClass.objects.get(key=key))
-            for key in ("ketones", "aryl-ketones")]))
+                         ChemicalClass.objects.get(label=label))
+            for label in ("Ketones", "Aryl ketones")]))
         found = Substance.objects.get(pk=cinnamic.pk)
-        self.assertEqual({t.key for t in found.chemical_classes.all()},
-                         {"ketones", "aryl-ketones"})
+        self.assertEqual({t.label for t in found.chemical_classes.all()},
+                         {"Ketones", "Aryl ketones"})
 
     def test_a_change_of_classes_is_in_the_history(self) -> None:
         cinnamic = self.records["cinnamic"]
         root = self.get(self.url())
         self.client.post(self.url(), self.data(chemical_classes=[
             choice_value(root, "chemical_classes",
-                         ChemicalClass.objects.get(key="ketones"))]))
+                         ChemicalClass.objects.get(label="Ketones"))]))
         records = SubstanceClass.history.filter(substance=cinnamic)
-        changes = {(r.history_type, r.chemical_class.key, r.history_user)
+        changes = {(r.history_type, r.chemical_class.label, r.history_user)
                    for r in records.exclude(
                        history_id__in=self.before_classes)}
-        self.assertEqual(changes, {("+", "ketones", self.kl),
-                                   ("-", "carboxylic-acids", self.kl)})
+        self.assertEqual(changes, {("+", "Ketones", self.kl),
+                                   ("-", "Carboxylic acids", self.kl)})
 
     def test_a_substance_keeps_its_classes_without_a_change(self) -> None:
         cinnamic = self.records["cinnamic"]
         self.client.post(self.url(), self.data())
         found = Substance.objects.get(pk=cinnamic.pk)
-        self.assertEqual({t.key for t in found.chemical_classes.all()},
-                         {"carboxylic-acids"})
+        self.assertEqual({t.label for t in found.chemical_classes.all()},
+                         {"Carboxylic acids"})
         self.assertEqual(SubstanceClass.objects.filter(
             substance=found).count(), 1)
 
@@ -574,8 +581,8 @@ class DuplicateWarningTests(FormCase):
             Substance.objects.filter(name="Diethyl ether").exists())
 
     def test_edit_with_existing_duplicate_saves_without_warning(self) -> None:
-        first = make_substance("First dup", classes=["ketones"],
-                               cas="64-17-5")
+        ketones = demo_term(ChemicalClass, "Ketones")
+        first = make_substance("First dup", classes=[ketones], cas="64-17-5")
         make_substance("Second dup", cas="64-17-5")
         url = substance_url(first, "edit")
         done = self.client.post(url, self.edit_data(first, note="Updated"))
@@ -585,10 +592,10 @@ class DuplicateWarningTests(FormCase):
         self.assertEqual(first.note, "Updated")
 
     def test_edit_warns_only_for_newly_matched_fields(self) -> None:
-        first = make_substance("First dup", classes=["ketones"],
-                               cas="64-17-5")
+        ketones = demo_term(ChemicalClass, "Ketones")
+        first = make_substance("First dup", classes=[ketones], cas="64-17-5")
         second = make_substance("Second dup", cas="64-17-5")
-        ethanol = make_substance("Ethanol", classes=["ketones"])
+        ethanol = make_substance("Ethanol", classes=[ketones])
         url = substance_url(first, "edit")
         warn = self.client.post(url, self.edit_data(first, name="ethanol"))
         self.assertEqual(warn.status_code, 200)
@@ -608,8 +615,9 @@ class DuplicateWarningTests(FormCase):
                              fetch_redirect_response=False)
 
     def test_edit_structure_warns_only_when_formula_changes(self) -> None:
+        ketones = demo_term(ChemicalClass, "Ketones")
         target = make_substance(
-            "Drawn ethanol", classes=["ketones"], molfile=ETHANOL,
+            "Drawn ethanol", classes=[ketones], molfile=ETHANOL,
             formula="C2H6O")
         make_substance("Other C2H6O", formula="C2H6O")
         other_c3 = make_substance("Other C3H6O", formula="C3H6O")
@@ -700,11 +708,11 @@ class TermFormTests(FormCase):
     def new(self, vocabulary: str) -> str:
         return term_url(vocabulary, "new")
 
-    def edit(self, vocabulary: str, key: str) -> str:
-        return term_url(vocabulary, key, "edit")
+    def edit(self, vocabulary: str, term: Any) -> str:
+        return term_url(vocabulary, term, "edit")
 
     def data(self, vocabulary: str, **over: Any) -> dict[str, Any]:
-        data = {"key": "fresh", "label": "Fresh", "label_de": "Frisch"}
+        data = {"label": "Fresh", "label_de": "Frisch"}
         if vocabulary in TREES:
             data["parent"] = ""
         data.update(over)
@@ -716,7 +724,7 @@ class TermFormTests(FormCase):
                 done = self.client.post(self.new(vocabulary),
                                         self.data(vocabulary))
                 found = vocabulary_model(vocabulary).objects.get(
-                    key="fresh")
+                    label="Fresh")
                 self.assertEqual((found.label, found.label_de),
                                  ("Fresh", "Frisch"))
                 self.assertEqual(found.history.get().history_type, "+")
@@ -727,49 +735,104 @@ class TermFormTests(FormCase):
 
     def test_a_new_term_under_a_parent(self) -> None:
         root = self.get(self.new("groups"))
-        parent = Group.objects.get(key="reagents")
+        parent = Group.objects.get(label="Reagents")
         self.client.post(self.new("groups"), self.data(
             "groups", parent=choice_value(root, "parent", parent)))
-        self.assertEqual(Group.objects.get(key="fresh").parent, parent)
+        self.assertEqual(Group.objects.get(label="Fresh").parent, parent)
 
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         for vocabulary in VOCABULARIES:
             with self.subTest(vocabulary=vocabulary):
                 root = self.get(self.new(vocabulary))
-                form = root.find("input", name="key").closest("form")
+                form = root.find("input", name="label").closest("form")
                 names = control_names(form)
+                self.assertNotIn("key", names)
                 self.assertEqual(
-                    names, {"key", "label", "label_de"}
+                    names, {"label", "label_de"}
                     | ({"parent"} if vocabulary in TREES else set()))
 
     def test_a_term_is_filed_under_a_term_of_its_vocabulary(self) -> None:
         root = self.get(self.new("groups"))
-        self.assertEqual(self.keys_of(root, "parent"), GROUP_ORDER)
+        self.assertEqual(self.labels_of(root, "parent"), GROUP_ORDER_DE)
 
-    def test_bad_key(self) -> None:
-        """Scenario: Bad key."""
-        before = vocabulary_model("projects").objects.count()
-        self.refused(self.client.post(self.new("projects"), self.data(
-            "projects", key="Teaching 2")), "key")
-        self.assertEqual(vocabulary_model("projects").objects.count(),
-                         before)
+    def test_subdialog_ids_and_lab_saved_carry_the_id(self) -> None:
+        from inventory.models import StoragePlace, Supplier
+        parent = StoragePlace.objects.create(
+            label="Cabinet", label_de="Schrank")
+        sub_page = self.client.get(
+            self.new("storage-places"),
+            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
+        self.assertEqual(sub_page.status_code, 200)
+        self.assertIn("hx-target", sub_page.get("Vary", "").lower())
+        self.assertIsNotNone(page(sub_page).find("input", id="id_sub_label"))
+        tree_done = self.client.post(
+            self.new("storage-places"),
+            {"label": "Shelf 1", "label_de": "Fach 1",
+             "parent": str(parent.pk)},
+            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
+        self.assertEqual(tree_done.status_code, 204)
+        self.assertEqual(sent_messages(tree_done), [])
+        shelf = StoragePlace.objects.get(label="Shelf 1", parent=parent)
+        saved = json.loads(tree_done["HX-Trigger"])["lab-saved"]
+        self.assertEqual(
+            (saved["key"], saved["label"]),
+            (str(shelf.pk), "Schrank \u203a Fach 1"))
 
-    def test_keys_that_break_the_pattern(self) -> None:
-        for vocabulary in VOCABULARIES:
-            for key in ("", "Upper", "two words", "-a", "a-", "a--b",
-                        "k" * 51):
-                with self.subTest(vocabulary=vocabulary, key=key):
-                    self.refused(self.client.post(
-                        self.new(vocabulary),
-                        self.data(vocabulary, key=key)), "key")
-            self.assertEqual(
-                vocabulary_model(vocabulary).objects.filter(
-                    key="fresh").count(), 0)
+        flat_done = self.client.post(
+            self.new("suppliers"),
+            {"label": "Sigma-Aldrich", "label_de": "Sigma-Aldrich DE"},
+            HTTP_HX_REQUEST="true", HTTP_HX_TARGET="div#lab-subdialog-body")
+        self.assertEqual(flat_done.status_code, 204)
+        self.assertEqual(sent_messages(flat_done), [])
+        supplier = Supplier.objects.get(label="Sigma-Aldrich")
+        saved = json.loads(flat_done["HX-Trigger"])["lab-saved"]
+        self.assertEqual((saved["key"], saved["label"]),
+                         (str(supplier.pk), "Sigma-Aldrich DE"))
 
-    def test_a_taken_key_is_refused(self) -> None:
-        self.refused(self.client.post(self.new("groups"), self.data(
-            "groups", key="reagents")), "key")
-        self.assertEqual(Group.objects.filter(key="reagents").count(), 1)
+    def test_duplicate_among_siblings_is_refused_on_new_form(self) -> None:
+        """Scenario: Duplicate among siblings."""
+        from inventory.models import StoragePlace
+        cabinet = StoragePlace.objects.create(label="Schrank 1")
+        fridge = StoragePlace.objects.create(label="Kühlschrank")
+        StoragePlace.objects.create(label="Fach 1", parent=cabinet)
+        self.refused(self.client.post(self.new("storage-places"), {
+            "label": " fach 1 ", "label_de": "",
+            "parent": str(cabinet.pk)}), "label")
+        self.assertEqual(
+            StoragePlace.objects.filter(parent=cabinet).count(), 1)
+        ok = self.client.post(self.new("storage-places"), {
+            "label": "Fach 1", "label_de": "", "parent": str(fridge.pk)})
+        self.assertEqual(ok.status_code, 302)
+        self.assertEqual(
+            StoragePlace.objects.filter(parent=fridge).count(), 1)
+
+    def test_duplicate_german_label_is_refused_on_new_form(self) -> None:
+        """Scenario: Duplicate German label."""
+        from inventory.models import Recipient
+        Recipient.objects.create(label="Weber group", label_de="AK Weber")
+        for blank_de in ("", "   "):
+            self.refused(self.client.post(self.new("recipients"), {
+                "label": "AK Weber", "label_de": blank_de}), "label")
+        self.refused(self.client.post(self.new("recipients"), {
+            "label": "Weber lab", "label_de": " ak weber "}), "label_de")
+        self.assertEqual(Recipient.objects.count(), 1)
+
+    def test_duplicate_is_refused_on_edit(self) -> None:
+        """Scenario: Duplicate on edit."""
+        from vocabulary.models import ReactionType
+        oxidation = ReactionType.objects.create(label="Oxidation")
+        reduction = ReactionType.objects.create(label="Reduction")
+        self.refused(self.client.post(
+            self.edit("reaction-types", reduction),
+            {"label": "OXIDATION", "label_de": ""}), "label")
+        reduction.refresh_from_db()
+        self.assertEqual(reduction.label, "Reduction")
+        ok = self.client.post(
+            self.edit("reaction-types", oxidation),
+            {"label": "Oxidation ", "label_de": "Oxidationen"})
+        self.assertEqual(ok.status_code, 302)
+        oxidation.refresh_from_db()
+        self.assertEqual(oxidation.label_de, "Oxidationen")
 
     def test_the_label_is_required(self) -> None:
         for vocabulary in VOCABULARIES:
@@ -787,22 +850,20 @@ class TermFormTests(FormCase):
     def test_the_german_label_may_be_empty(self) -> None:
         self.client.post(self.new("groups"), self.data("groups",
                                                        label_de=""))
-        self.assertTrue(Group.objects.filter(key="fresh").exists())
+        self.assertTrue(Group.objects.filter(label="Fresh").exists())
 
-    def test_edit_keeps_the_key(self) -> None:
+    def test_edit_updates_term_and_history_without_key(self) -> None:
         for vocabulary in VOCABULARIES:
             model = vocabulary_model(vocabulary)
-            model.objects.create(key="old", label="Old")
+            term = model.objects.create(label="Old")
             with self.subTest(vocabulary=vocabulary):
-                root = self.get(self.edit(vocabulary, "old"))
+                root = self.get(self.edit(vocabulary, term))
                 self.assertIsNone(root.find("input", name="key"))
                 done = self.client.post(
-                    self.edit(vocabulary, "old"),
-                    self.data(vocabulary, key="changed", label="New"))
-                found = model.objects.get(key="old")
+                    self.edit(vocabulary, term),
+                    self.data(vocabulary, label="New"))
+                found = model.objects.get(pk=term.pk)
                 self.assertEqual(found.label, "New")
-                self.assertFalse(model.objects.filter(
-                    key="changed").exists())
                 self.assertEqual(
                     found.history.order_by("-history_id").first()
                     .history_type, "~")
@@ -810,85 +871,94 @@ class TermFormTests(FormCase):
                                      fetch_redirect_response=False)
 
     def test_the_edit_form_shows_the_term(self) -> None:
-        root = self.get(self.edit("groups", "reagents"))
+        reagents = Group.objects.get(label="Reagents")
+        root = self.get(self.edit("groups", reagents))
         self.assertEqual(field_value(root, "label"), "Reagents")
         self.assertEqual(field_value(root, "label_de"), "Reagenzien")
 
     def test_the_parent_choice_leaves_out_the_term_and_its_descendants(
             self) -> None:
-        root = self.get(self.edit("groups", "purchased"))
-        self.assertEqual(self.keys_of(root, "parent"),
-                         ["synthesised", "final-products", "intermediates"])
-        root = self.get(self.edit("groups", "reagents"))
+        purchased = Group.objects.get(label="Purchased")
+        reagents = Group.objects.get(label="Reagents")
+        root = self.get(self.edit("groups", purchased))
+        self.assertEqual(self.labels_of(root, "parent"),
+                         ["Synthesised", "Final products", "Intermediates"])
+        root = self.get(self.edit("groups", reagents))
         self.assertEqual(
-            self.keys_of(root, "parent"),
-            ["purchased", "starting-materials", "synthesised",
-             "final-products", "intermediates"])
+            self.labels_of(root, "parent"),
+            ["Synthesised", "Final products", "Intermediates",
+             "Purchased", "Starting materials"])
 
     def test_the_parent_may_be_none(self) -> None:
-        self.client.post(self.edit("groups", "reagents"), self.data(
+        reagents = Group.objects.get(label="Reagents")
+        self.client.post(self.edit("groups", reagents), self.data(
             "groups", label="Reagents", parent=""))
-        self.assertIsNone(Group.objects.get(key="reagents").parent)
+        self.assertIsNone(Group.objects.get(pk=reagents.pk).parent)
 
     def test_no_loop(self) -> None:
         """Scenario: No loop."""
-        self.assertEqual(Group.objects.get(key="starting-materials")
-                         .parent.key, "purchased")
-        child = Group.objects.get(key="starting-materials")
-        for value in (str(child.pk), child.key):
-            with self.subTest(value=value):
-                self.refused(self.client.post(
-                    self.edit("groups", "purchased"),
-                    self.data("groups", label="Purchased", parent=value)),
-                    "parent")
-                self.assertIsNone(Group.objects.get(key="purchased").parent)
+        purchased = Group.objects.get(label="Purchased")
+        child = Group.objects.get(label="Starting materials")
+        self.assertEqual(child.parent, purchased)
+        self.refused(self.client.post(
+            self.edit("groups", purchased),
+            self.data("groups", label="Purchased", parent=str(child.pk))),
+            "parent")
+        self.assertIsNone(Group.objects.get(pk=purchased.pk).parent)
 
     def test_a_term_is_not_its_own_parent(self) -> None:
-        own = Group.objects.get(key="reagents")
-        for value in (str(own.pk), own.key):
-            with self.subTest(value=value):
-                self.refused(self.client.post(
-                    self.edit("groups", "reagents"),
-                    self.data("groups", label="Reagents", parent=value)),
-                    "parent")
-        self.assertEqual(Group.objects.get(key="reagents").parent.key,
-                         "purchased")
+        own = Group.objects.get(label="Reagents")
+        self.refused(self.client.post(
+            self.edit("groups", own),
+            self.data("groups", label="Reagents", parent=str(own.pk))),
+            "parent")
+        self.assertEqual(Group.objects.get(pk=own.pk).parent.label,
+                         "Purchased")
 
     def test_no_loop_through_a_grandchild(self) -> None:
-        deep = Group.objects.create(
-            key="deep", label="Deep",
-            parent=Group.objects.get(key="reagents"))
-        for value in (str(deep.pk), deep.key):
-            with self.subTest(value=value):
-                self.refused(self.client.post(
-                    self.edit("groups", "purchased"),
-                    self.data("groups", label="Purchased", parent=value)),
-                    "parent")
-        self.assertIsNone(Group.objects.get(key="purchased").parent)
+        purchased = Group.objects.get(label="Purchased")
+        reagents = Group.objects.get(label="Reagents")
+        deep = Group.objects.create(label="Deep", parent=reagents)
+        self.refused(self.client.post(
+            self.edit("groups", purchased),
+            self.data("groups", label="Purchased", parent=str(deep.pk))),
+            "parent")
+        self.assertIsNone(Group.objects.get(pk=purchased.pk).parent)
 
     def test_unknown_terms_and_vocabularies_answer_404(self) -> None:
+        from vocabulary.models import Project
+        from vocabulary.models import Group
+        absent = max(Group.objects.values_list("pk", flat=True),
+                     default=0) + 1000
+        project = Project.objects.create(pk=absent, label="Teaching")
         for path in (self.edit("groups", "nope"),
-                     self.new("nope"), self.edit("nope", "x")):
+                     self.edit("projects", "teaching"),
+                     self.edit("groups", "999999"),
+                     self.edit("groups", project.pk),
+                     self.new("nope"),
+                     self.edit("nope", "1")):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
                 self.assertEqual(self.client.post(path, {}).status_code,
                                  404)
 
+
 class SignInTests(RegistryCase):
 
     def paths(self) -> dict[str, dict[str, Any]]:
         cinnamic = self.records["cinnamic"]
+        reagents = Group.objects.get(label="Reagents")
         paths: dict[str, dict[str, Any]] = {
             NEW_SUBSTANCE: {"name": "Ethyl"},
             substance_url(cinnamic, "edit"): {"name": "X"}}
         for vocabulary in VOCABULARIES:
-            paths[term_url(vocabulary, "new")] = {"key": "fresh",
-                                                  "label": "Fresh"}
-        paths[term_url("groups", "reagents", "edit")] = {"label": "X"}
+            paths[term_url(vocabulary, "new")] = {"label": "Fresh"}
+        paths[term_url("groups", reagents, "edit")] = {"label": "X"}
         return paths
 
     def test_form_without_sign_in(self) -> None:
         cinnamic = self.records["cinnamic"]
+        reagents = Group.objects.get(label="Reagents")
         before = (Substance.objects.count(), Group.objects.count())
         for path, data in self.paths().items():
             login = f"/accounts/login/?next={path}"
@@ -902,7 +972,7 @@ class SignInTests(RegistryCase):
                 self.assertEqual(done["Location"], login)
         self.assertEqual(before, (Substance.objects.count(),
                                   Group.objects.count()))
-        self.assertEqual(Group.objects.get(key="reagents").label,
+        self.assertEqual(Group.objects.get(pk=reagents.pk).label,
                          "Reagents")
         cinnamic.refresh_from_db()
         self.assertEqual(cinnamic.name, "(E)-Cinnamic acid")

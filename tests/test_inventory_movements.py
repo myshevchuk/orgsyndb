@@ -30,7 +30,7 @@ class DeliveryTests(InventoryCase):
         batch = self.batch("CH-0001", number="KL0412")
         note = book_collected_note(
             self.kl, date=TODAY, number="LS-2026-117",
-            recipient=make_recipient("production", "Produktion"),
+            recipient=make_recipient("Production", label_de="Produktion"),
             lines=[delivery_line(item, 2, batch)])
         self.assertEqual(fresh(item).quantity, 3)
         movement = newest_movement(item)
@@ -46,7 +46,7 @@ class DeliveryTests(InventoryCase):
 
     def test_the_note_is_stored_with_its_fields(self) -> None:
         item = self.item()
-        prod = make_recipient("production", "Produktion")
+        prod = make_recipient("Production", label_de="Produktion")
         made = book_collected_note(
             self.kl, date=date(2026, 10, 15), number="LS-1", recipient=prod,
             note="Eilig", lines=[delivery_line(item, 2)])

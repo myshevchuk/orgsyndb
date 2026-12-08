@@ -32,7 +32,8 @@ class ArticleDialogBrowserTests(BrowserCase):
         self.category = make_category(label_de="Ester")
         make_article(self.original, "CH-0001", self.category, self.user)
         self.page.goto(
-            f"{ARTICLES}?category=esters&selected={self.original.pk}")
+            f"{ARTICLES}?category={self.category.pk}"
+            f"&selected={self.original.pk}")
         self.page.get_by_title("Details, Tabelle größer").click()
         self.address = self.page.url
         self.mark_document()
@@ -90,7 +91,7 @@ class ArticleDialogBrowserTests(BrowserCase):
         expect(self.page).to_have_url(
             re.compile(rf"[?&]selected={self.substance.pk}\b"))
         expect(self.page.locator("#filter-category")
-               ).to_have_value("esters")
+               ).to_have_value(str(self.category.pk))
         self.assert_same_document()
         article = Article.objects.get(substance=self.substance)
         self.assertEqual(article.article_number, "CH-0002")

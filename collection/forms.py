@@ -47,8 +47,8 @@ class ClassificationForm(forms.Form):
         if procedure is not None:
             taken = taken.exclude(pk=procedure.pk)
             self.initial.update(
-                reaction_type=procedure.reaction_type.key,
-                project=procedure.project.key if procedure.project else "",
+                reaction_type=procedure.reaction_type_id,
+                project=procedure.project_id,
                 journal_entry=procedure.journal_entry_id)
         self.fields["journal_entry"].queryset = Entry.objects.exclude(
             pk__in=taken.values("journal_entry_id")).select_related("notebook")

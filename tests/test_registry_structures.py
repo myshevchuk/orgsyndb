@@ -207,13 +207,13 @@ class AdminStructureTests(RegistryCase):
         data = {
             "name": "Admin made", "name_de": "",
             "short_name": "", "group": str(Group.objects.get(
-                key="reagents").pk), "formula": "", "mw": "",
+                label="Reagents").pk), "formula": "", "mw": "",
             "smiles": "", "molfile": ACETONE, "cas": "", "note": "",
             "classes-TOTAL_FORMS": "1", "classes-INITIAL_FORMS": "0",
             "classes-MIN_NUM_FORMS": "0", "classes-MAX_NUM_FORMS": "1000",
             "classes-0-id": "", "classes-0-substance": "",
             "classes-0-chemical_class": str(ChemicalClass.objects.get(
-                key="ketones").pk)}
+                label="Ketones").pk)}
         data.update(over)
         return data
 

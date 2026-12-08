@@ -229,8 +229,8 @@ Rows are ordered by ID. Above the table a line `#procedure-counts` counts the pr
 The list filters with GET parameters in a form above it, and each filter keeps its value in the form:
 
 - `q`, a search field labelled `Vorschriften suchen` (`Search procedures`): text found, regardless of case, in the ID, the shown title, or the name, German name, short name or CAS number of a substance of one of the procedure's scope entries that are not withdrawn or of a reagent of its shown revision;
-- `type`, a choice `Reaktionstyp` (`Reaction type`) offering `Alle` (`All`) and the reaction types: the procedures of that reaction type;
-- `project`, a choice `Projekt` (`Project`) offering `Alle` and the projects in the order of their page: the procedures filed under that project or a project below it, at any depth;
+- `type`, a choice `Reaktionstyp` (`Reaction type`) offering `Alle` (`All`) and the reaction types in the order of their page: the procedures of the reaction type with that ID;
+- `project`, a choice `Projekt` (`Project`) offering `Alle` and the projects in the order of their page: the procedures filed under the project with that ID or a project below it, at any depth;
 - `state`, a choice `Status` (`State`): `active`, `Aktiv` (`Active`), the procedures that are not withdrawn, the default; `draft`, `checked` and `withdrawn`, the procedures in that state; and `all`, `Alle`;
 - `kind`, a choice `Art` (`Kind`) offering `Alle`, `general`, `Allgemein` (`General`), and `specific`, `Spezifisch` (`Specific`).
 
@@ -247,7 +247,7 @@ The list implements live list updates (web-app "Live lists") as the task list do
 - **THEN** the table lists `OSDB-0002` and `OSDB-0025` and no other procedure, though neither title holds the text
 
 #### Scenario: Filters together
-- **WHEN** the database holds a checked general procedure of the reaction type `reduction` filed under a project below `biaryls`, a draft of the same kind, and a checked specific procedure of the reaction type `reduction`, and a test client requests `/procedures/?type=reduction&project=biaryls&state=checked&kind=general`
+- **WHEN** the database holds a checked general procedure of the reaction type `reduction` filed under a project below `biaryls`, a draft of the same kind, and a checked specific procedure of the reaction type `reduction`, and a test client requests `/procedures/?type=<r>&project=<b>&state=checked&kind=general`, `<r>` and `<b>` the IDs of `reduction` and `biaryls`
 - **THEN** the table lists the first procedure alone, and the form shows `reduction`, `biaryls`, `checked` and `general`
 
 #### Scenario: Withdrawn and unknown values

@@ -189,11 +189,12 @@ class FilterTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        synthesised = make_group("synthesised")
-        final = make_group("final-products", parent=synthesised)
-        cls.a = make_substance("a", group=final)
-        cls.b = make_substance("b", group=synthesised)
-        cls.c = make_substance("c", group=make_group("purchased"))
+        cls.purchased = make_group("Purchased")
+        cls.synthesised = make_group("Synthesised")
+        cls.final = make_group("Final products", parent=cls.synthesised)
+        cls.a = make_substance("a", group=cls.final)
+        cls.b = make_substance("b", group=cls.synthesised)
+        cls.c = make_substance("c", group=cls.purchased)
 
     def listed(self, query: str) -> list[str]:
         response = self.client.get(f"{REGISTRY}?{query}")
@@ -203,36 +204,39 @@ class FilterTests(TestCase):
                       for a in main.find(id="item-rows").find_all("a"))
 
     def test_a_group_takes_the_groups_below(self) -> None:
-        self.assertEqual(self.listed("group=synthesised"),
+        self.assertEqual(self.listed(f"group={self.synthesised.pk}"),
                          sorted([str(self.a.pk), str(self.b.pk)]))
-        self.assertEqual(self.listed("group=final-products"),
+        self.assertEqual(self.listed(f"group={self.final.pk}"),
                          [str(self.a.pk)])
         self.assertEqual(self.listed("group=nope"), [])
+        self.assertEqual(self.listed("group=999999"), [])
         self.assertEqual(self.listed("group="),
                          sorted([str(self.a.pk), str(self.b.pk),
                                  str(self.c.pk)]))
 
     def test_a_class_takes_the_classes_below(self) -> None:
         from . import make_class
-        carbonyl = make_class("carbonyl-compounds")
-        d = make_substance("d", classes=[make_class("ketones",
-                                                    parent=carbonyl)])
+        carbonyl = make_class("Carbonyl compounds")
+        ketones = make_class("Ketones", parent=carbonyl)
+        d = make_substance("d", classes=[ketones])
         e = make_substance("e", classes=[carbonyl])
-        self.assertEqual(self.listed("class=carbonyl-compounds"),
+        self.assertEqual(self.listed(f"class={carbonyl.pk}"),
                          sorted([str(d.pk), str(e.pk)]))
-        self.assertEqual(self.listed("class=ketones"), [str(d.pk)])
+        self.assertEqual(self.listed(f"class={ketones.pk}"), [str(d.pk)])
         self.assertEqual(self.listed("class=nope"), [])
+        self.assertEqual(self.listed("class=999999"), [])
 
     def test_the_filters_and_the_search_narrow_together(self) -> None:
-        self.assertEqual(self.listed("group=synthesised&q=a"),
+        self.assertEqual(self.listed(f"group={self.synthesised.pk}&q=a"),
                          [str(self.a.pk)])
 
     def test_the_form_keeps_its_values(self) -> None:
-        response = self.client.get(f"{REGISTRY}?group=final-products&q=a")
+        response = self.client.get(
+            f"{REGISTRY}?group={self.final.pk}&q=a")
         form = page(response).find("main").find("form")
         chosen = form.find("select", name="group").find(
             "option", attrs={"selected": True})
-        self.assertEqual(chosen.get("value"), "final-products")
+        self.assertEqual(chosen.get("value"), str(self.final.pk))
         self.assertEqual(form.find("input", name="q").get("value"), "a")
 
     def test_the_choices(self) -> None:
@@ -244,5 +248,7 @@ class FilterTests(TestCase):
                                   "class": "Stoffklasse"})
         values = [o.get("value") for o in
                   form.find("select", name="group").find_all("option")]
-        self.assertEqual(values, ["", "purchased", "synthesised",
-                                  "final-products"])
+        self.assertEqual(
+            values,
+            ["", str(self.purchased.pk), str(self.synthesised.pk),
+             str(self.final.pk)])

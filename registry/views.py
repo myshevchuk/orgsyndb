@@ -29,7 +29,7 @@ from tasks.models import Task
 from vocabulary.forms import term_form
 from vocabulary.models import (BaseTerm, ChemicalClass, Group, Project,
                                ReactionType, filed_under, is_tree,
-                               tree_order)
+                               term_id, tree_order)
 
 REGISTRY = "/registry/"
 SUBSTANCE_COOKIE = "substance-list-view"
@@ -111,15 +111,17 @@ def substance_list(request: HttpRequest) -> HttpResponse:
     query = request.GET.get("q", "").strip()
     group = request.GET.get("group", "").strip()
     chemical_class = request.GET.get("class", "").strip()
+    group_id = term_id(group)
+    class_id = term_id(chemical_class)
     order = Order.from_query(request.GET, SUBSTANCE_COLUMNS, "name")
     words = query.casefold()
     every = Substance.objects.select_related("group", "article") \
         .prefetch_related("chemical_classes").defer("structure_svg")
     if group:
-        every = every.filter(group__in=filed_under(Group, group))
+        every = every.filter(group__in=filed_under(Group, group_id))
     if chemical_class:
         every = every.filter(chemical_classes__in=filed_under(
-            ChemicalClass, chemical_class)).distinct()
+            ChemicalClass, class_id)).distinct()
     shown = sorted((substance for substance in every
                     if not words or words in searched(substance)),
                    key=lambda substance: (substance.shown_name.casefold(),
@@ -151,12 +153,13 @@ def substance_list(request: HttpRequest) -> HttpResponse:
         "major": split_major(request, SUBSTANCE_SPLIT_COOKIE, "first"),
         "q": query, "group": group,
         "chemical_class": chemical_class,
+        "group_id": group_id, "class_id": class_id,
         "groups": groups,
         "classes": classes,
         "group_unknown": bool(group) and all(
-            term.key != group for term, _ in groups),
+            term.pk != group_id for term, _ in groups),
         "class_unknown": bool(chemical_class) and all(
-            term.key != chemical_class for term, _ in classes),
+            term.pk != class_id for term, _ in classes),
         "section": section(_("Substances"), REGISTRY, (
             (REGISTRY, _("Substances"), Substance.objects.count()),)),
     })
@@ -443,7 +446,7 @@ def term_new(request: HttpRequest, vocabulary: str) -> HttpResponse:
         return saved(
             request, _("%(record)s saved.") % {"record": record},
             target, record,
-            extra={"key": record.key,
+            extra={"key": str(record.pk),
                    "label": record.path if is_tree(model)
                    else record.shown_label})
 
@@ -454,13 +457,12 @@ def term_new(request: HttpRequest, vocabulary: str) -> HttpResponse:
 
 
 @form_view
-def term_edit(request: HttpRequest, vocabulary: str, key: str
+def term_edit(request: HttpRequest, vocabulary: str, pk: int
               ) -> HttpResponse:
-    """Change the term KEY of VOCABULARY, its key excepted; answer 404
-    for an unknown vocabulary or key."""
+    """Edit term PK of VOCABULARY or answer 404 if either is unknown."""
     model = vocabulary_of(vocabulary)[0]
-    term = get_object_or_404(model, key=key)
+    term = get_object_or_404(model, pk=pk)
     page = f"{REGISTRY}{vocabulary}/"
     return record_form(
         request, term_form(model, term, data=request.POST or None),
-        _("Edit"), page, lambda term: page, context_line=term.key)
+        _("Edit"), page, lambda term: page, context_line=str(term))

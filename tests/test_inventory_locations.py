@@ -44,11 +44,11 @@ class ItemFormTests(FormCase):
         make_article(self.cinnamic, "CH-0012")
 
     def test_a_new_item_with_its_location(self) -> None:
-        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
+        shelf = make_place("Shelf 2", label_de="Fach 2")
         self.client.post(NEW_ITEM, {
             "article": str(self.cinnamic.pk), "size": "10", "unit": "umol",
             "quantity": "3",
-            "stocked_on": "", "place": "shelf-2", "note": ""})
+            "stocked_on": "", "place": str(shelf.pk), "note": ""})
         item = Item.objects.get()
         self.assertEqual(item.place, shelf)
 
@@ -60,23 +60,23 @@ class ItemFormTests(FormCase):
         self.assertIsNone(Item.objects.get().place)
 
     def test_the_edit_form_changes_them(self) -> None:
-        shelf = make_place("shelf-3", "Shelf 3", label_de="Fach 3")
+        shelf = make_place("Shelf 3", label_de="Fach 3")
         item = self.item("CH-0012")
         self.client.post(item_url(item, "edit"), {
             "note": "",
             "status": "active", "stocked_on": "2019-01-02",
-            "place": "shelf-3"})
+            "place": str(shelf.pk)})
         self.assertEqual(fresh(item).place, shelf)
 
     def test_the_history_shows_them(self) -> None:
-        room = make_place("room", "Room", label_de="Raum")
-        shelf2 = make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
-        make_place("shelf-3", "Shelf 3", room, label_de="Fach 3")
+        room = make_place("Room", label_de="Raum")
+        shelf2 = make_place("Shelf 2", room, label_de="Fach 2")
+        shelf3 = make_place("Shelf 3", room, label_de="Fach 3")
         item = self.item("CH-0012", place=shelf2)
         self.client.post(item_url(item, "edit"), {
             "note": "",
             "status": "active", "stocked_on": "2019-01-02",
-            "place": "shelf-3"})
+            "place": str(shelf3.pk)})
         history = history_widget(page(self.client.get(
             item_url(item)))).text()
         for shown in ("Lagerort", "Raum \u203a Fach 2", "Raum \u203a Fach 3"):
@@ -96,14 +96,14 @@ class ItemFormTests(FormCase):
 class ListTests(InventoryCase):
 
     def test_a_single_location_collapses_to_compartment_and_box(self) -> None:
-        room = make_place("room", "Room", label_de="Raum")
-        shelf2 = make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
-        shelf10 = make_place("shelf-10", "Shelf 10", room, label_de="Fach 10")
-        box = make_place("box-7", "Box 7", shelf2)
+        room = make_place("Room", label_de="Raum")
+        shelf2 = make_place("Shelf 2", room, label_de="Fach 2")
+        shelf10 = make_place("Shelf 10", room, label_de="Fach 10")
+        box = make_place("Box 7", shelf2)
         self.item("A-1", place=box)
         self.item("A-2", place=shelf10)
         self.item("A-3", place=room)
-        make_place("unused-root")
+        make_place("Unused root")
         self.client.cookies["item-list-view"] = "details"
         root = page(self.client.get(LIST))
         header, rows = table(root)
@@ -116,30 +116,32 @@ class ListTests(InventoryCase):
                           ("Fach 10", "Raum › Fach 10"), ("Raum", "Raum")])
         details = root.find(id="item-detail")
         self.assertIn("Raum › Fach 2 › Box 7", details.text())
-        for place, expected in (("shelf-2", ["A-1"]),
-                                ("room", ["A-1", "A-2", "A-3"])):
+        for place, expected in ((shelf2, ["A-1"]),
+                                (room, ["A-1", "A-2", "A-3"])):
             with self.subTest(place=place):
-                filtered = page(self.client.get(LIST, {"place": place}))
-                self.assertEqual(field_value(filtered, "place"), place)
+                filtered = page(self.client.get(
+                    LIST, {"place": str(place.pk)}))
+                self.assertEqual(field_value(filtered, "place"), str(place.pk))
                 filtered_header, filtered_rows = table(filtered)
                 self.assertEqual(filtered_header, header)
                 self.assertEqual([row["Artikelnr."].text()
                                   for row in filtered_rows], expected)
 
     def test_the_filters_offer_the_values_in_use(self) -> None:
-        room = make_place("room", "Room", label_de="Raum")
-        make_place("shelf-10", "Shelf 10", room, label_de="Fach 10")
-        make_place("shelf-2", "Shelf 2", room, label_de="Fach 2")
-        kept(self.item("A-1"), "shelf-10")
-        kept(self.item("A-2"), "shelf-2")
+        room = make_place("Room", label_de="Raum")
+        shelf10 = make_place("Shelf 10", room, label_de="Fach 10")
+        shelf2 = make_place("Shelf 2", room, label_de="Fach 2")
+        kept(self.item("A-1"), shelf10)
+        kept(self.item("A-2"), shelf2)
         self.item("A-3", place=room)
-        root = page(self.client.get(LIST + "?place=shelf-10"))
+        root = page(self.client.get(f"{LIST}?place={shelf10.pk}"))
         select = root.find("select", name="place")
         self.assertEqual([(option.get("value"), option.text())
                           for option in select.find_all("option")],
-                         [("", "Alle"), ("room", "Raum"),
-                          ("shelf-2", "Fach 2"), ("shelf-10", "Fach 10")])
-        self.assertEqual(field_value(root, "place"), "shelf-10")
+                         [("", "Alle"), (str(room.pk), "Raum"),
+                          (str(shelf2.pk), "Fach 2"),
+                          (str(shelf10.pk), "Fach 10")])
+        self.assertEqual(field_value(root, "place"), str(shelf10.pk))
 
     def test_no_check_boxes_for_visitors(self) -> None:
         self.item("CH-0012")
@@ -207,9 +209,9 @@ class TickingTests(FormCase):
 
     def test_rows_name_the_location(self) -> None:
         """Scenario: Rows name the location."""
-        shelf2 = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
-        box7 = make_place("box-7", "Box 7", shelf2)
-        box4 = make_place("box-4", "Box 4")
+        shelf2 = make_place("Shelf 2", label_de="Fach 2")
+        box7 = make_place("Box 7", shelf2)
+        box4 = make_place("Box 4")
         kept(self.item("CH-0012", "(E)-Zimtsäure", "100", "mg"), box7)
         kept(self.item("CH-0010", "Aspirin", "1", "g"), box4)
         self.item("CH-0016", "Isopentylacetat", "5", "g")
@@ -225,8 +227,8 @@ class TickingTests(FormCase):
 class PageTests(FormCase):
 
     def test_the_item_page_shows_the_locations(self) -> None:
-        shelf2 = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
-        box7 = make_place("box-7", "Box 7", shelf2)
+        shelf2 = make_place("Shelf 2", label_de="Fach 2")
+        box7 = make_place("Box 7", shelf2)
         item = kept(self.item("CH-0012"), box7)
         bare = self.item("CH-0010")
         for record, wanted in ((item, "Fach 2 \u203a Box 7"),
@@ -238,8 +240,8 @@ class PageTests(FormCase):
 
     def test_a_pick_list(self) -> None:
         """Scenario: A pick list."""
-        shelf2 = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
-        box7 = make_place("box-7", "Box 7", shelf2)
+        shelf2 = make_place("Shelf 2", label_de="Fach 2")
+        box7 = make_place("Box 7", shelf2)
         item = kept(self.item("CH-0012", quantity=5), box7)
         note = self.deliver(item, 2)
         header, rows = table(page(self.client.get(note_url(note))))

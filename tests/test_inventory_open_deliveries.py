@@ -116,7 +116,7 @@ class BookOpenTests(OpenCase):
     def test_an_open_delivery_lowers_the_stock(self) -> None:
         """Scenario: An open delivery lowers the stock."""
         item = self.stocked("CH-0012", (self.a, 5))
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         moved = self.book((item, self.a, 2), recipient=weber)
         self.assertEqual(fresh(item).quantity, 3)
         self.assertEqual(share(item, self.a), 3)
@@ -218,7 +218,7 @@ class RecipientBookingTests(OpenCase):
     def test_every_row_takes_the_bookings_recipient(self) -> None:
         first = self.stocked("CH-0012", (self.a, 5), (self.b, 2))
         second = self.stocked("CH-0013", (self.c, 3))
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         moved = self.book((first, self.a, 1), (first, self.b, 2),
                           (second, self.c, 3), recipient=weber)
         self.assertEqual(
@@ -236,7 +236,7 @@ class RecipientBookingTests(OpenCase):
 
     def test_a_recipient_together_with_own_use_is_refused(self) -> None:
         item = self.stocked("CH-0012", (self.a, 5))
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         with self.invalid():
             self.book((item, self.a, 1), recipient=weber,
                       own_use=True)
@@ -277,7 +277,7 @@ class RecipientBookingTests(OpenCase):
         item = self.stocked("CH-0012", (self.a, 5))
         (own,) = self.book((item, self.a, 1), own_use=True)
         (open_,) = self.book((item, self.a, 1),
-                             recipient=make_recipient("weber", "AK Weber"))
+                             recipient=make_recipient("AK Weber"))
         self.assertEqual(
             list(bookings.open_deliveries().order_by("pk")), [open_])
         self.assertNotIn(own, bookings.open_deliveries())
@@ -314,8 +314,8 @@ class RecipientBookingTests(OpenCase):
     def test_two_recipient_records_are_not_merged(
             self) -> None:
         item = self.stocked("CH-0012", (self.a, 5))
-        first = make_recipient("weber-1", "AK Weber")
-        second = make_recipient("weber-2", "AK Weber")
+        first = make_recipient("AK Weber 1")
+        second = make_recipient("AK Weber 2")
         self.book((item, self.a, 1), recipient=first)
         self.book((item, self.a, 1), recipient=second)
         self.assertEqual(
@@ -342,7 +342,7 @@ class MovementConstraintTests(OpenCase):
         self.assertTrue(fresh(movement).own_use)
 
     def test_a_recipient_on_a_delivery_without_a_note_is_stored(self) -> None:
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         movement = self.store(recipient=weber)
         self.assertEqual(fresh(movement).recipient, weber)
         self.assertFalse(fresh(movement).own_use)
@@ -368,7 +368,7 @@ class MovementConstraintTests(OpenCase):
     def test_own_use_with_a_recipient_is_refused(self) -> None:
         with self.assertRaises(IntegrityError):
             self.store(own_use=True,
-                       recipient=make_recipient("weber", "AK Weber"))
+                       recipient=make_recipient("AK Weber"))
 
 
 class BookOpenRefusalTests(OpenCase):
@@ -685,7 +685,7 @@ class RecipientCollectCase(CollectCase):
     def setUp(self) -> None:
         super().setUp()
         self.third = self.stocked("CH-0010", (None, 6))
-        self.weber = make_recipient("weber", "AK Weber")
+        self.weber = make_recipient("AK Weber")
         self.d4 = self.open_delivery(self.third, 1, WEDNESDAY,
                                      recipient=self.weber)
         self.own = self.open_delivery(self.third, 1, WEDNESDAY,
@@ -746,11 +746,6 @@ class CollectRecipientTests(RecipientCollectCase):
         with self.invalid_collection():
             self.collect([self.d1, self.d2, self.d3], FRIDAY,
                          recipient=self.weber)
-
-    def test_two_recipients_of_one_label_do_not_mix(self) -> None:
-        twin = make_recipient("weber-twin", "AK Weber")
-        with self.invalid_collection():
-            self.collect([self.d4], FRIDAY, recipient=twin)
 
     def test_a_note_to_no_recipient_is_refused(self) -> None:
         with self.invalid_collection():
@@ -946,7 +941,8 @@ class OpenListTests(OpenCase):
 
     def test_the_deliveries_of_each_group_are_in_date_order(self) -> None:
         item = self.stocked("CH-0012", (self.a, 20))
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
+        prod = recipient_record(RECIPIENT)
         w_late = self.book((item, self.a, 1), day=WEDNESDAY,
                            recipient=weber)[0]
         p_late = self.book((item, self.a, 1), day=WEDNESDAY)[0]
@@ -955,25 +951,27 @@ class OpenListTests(OpenCase):
         p_early = self.book((item, self.a, 1), day=MONDAY)[0]
         self.assertEqual(
             self.layout(self.show()),
-            [("collect", "weber"), ("reverse", movement_url(w_early)),
-             ("reverse", movement_url(w_late)), ("collect", RECIPIENT),
+            [("collect", str(weber.pk)), ("reverse", movement_url(w_early)),
+             ("reverse", movement_url(w_late)), ("collect", str(prod.pk)),
              ("reverse", movement_url(p_early)),
              ("reverse", movement_url(p_late))])
 
     def test_the_deliveries_are_grouped_by_recipient(self) -> None:
         """Scenario: Grouped by recipient."""
         item = self.stocked("CH-0012", (self.a, 20))
+        prod = recipient_record(RECIPIENT)
         produktion = self.book((item, self.a, 4), recipient=RECIPIENT)[0]
-        ak_weber = make_recipient("weber", "AK Weber")
+        ak_weber = make_recipient("AK Weber")
         weber = [self.book((item, self.a, count), recipient=ak_weber,
                            day=day)[0]
                  for count, day in ((5, MONDAY), (6, WEDNESDAY))]
         root = self.show()
         self.assertEqual(
             self.layout(root),
-            [("collect", "weber"), ("reverse", movement_url(weber[0])),
+            [("collect", str(ak_weber.pk)),
+             ("reverse", movement_url(weber[0])),
              ("reverse", movement_url(weber[1])),
-             ("collect", RECIPIENT),
+             ("collect", str(prod.pk)),
              ("reverse", movement_url(produktion))])
         links = collect_links(root)
         self.assertEqual([a.text() for a in links],
@@ -989,23 +987,13 @@ class OpenListTests(OpenCase):
 
     def test_the_groups_stand_in_order_regardless_of_case(self) -> None:
         item = self.stocked("CH-0012", (self.a, 20))
-        for key, name in (("gamma", "Gamma"), ("alpha", "alpha"),
-                          ("beta", "Beta")):
-            self.book((item, self.a, 1), recipient=make_recipient(key, name))
+        made = [make_recipient(name) for name in ("Gamma", "alpha", "Beta")]
+        for recipient in made:
+            self.book((item, self.a, 1), recipient=recipient)
+        gamma, alpha, beta = made
         self.assertEqual(
             [recipient_of(a) for a in collect_links(self.show())],
-            ["alpha", "beta", "gamma"])
-
-    def test_two_recipients_with_different_spellings_are_two_groups(
-            self) -> None:
-        item = self.stocked("CH-0012", (self.a, 20))
-        self.book((item, self.a, 1),
-                  recipient=make_recipient("weber-upper", "AK Weber"))
-        self.book((item, self.a, 1),
-                  recipient=make_recipient("weber-lower", "ak weber"))
-        self.assertEqual(
-            sorted(recipient_of(a) for a in collect_links(self.show())),
-            ["weber-lower", "weber-upper"])
+            [str(alpha.pk), str(beta.pk), str(gamma.pk)])
 
     def test_a_reversal_link_opens_a_dialog(self) -> None:
         item = self.stocked("CH-0012", (self.a, 9))
@@ -1028,14 +1016,14 @@ class OpenListTests(OpenCase):
     def test_a_delivery_for_own_use_is_not_listed(self) -> None:
         """Scenario: Own use (the list)."""
         item = self.stocked("CH-0012", (self.a, 9))
-        (kept,) = self.book((item, self.a, 1),
-                            recipient=make_recipient("weber", "AK Weber"))
+        weber = make_recipient("AK Weber")
+        (kept,) = self.book((item, self.a, 1), recipient=weber)
         (own,) = self.book((item, self.a, 2), own_use=True)
         root = self.show()
         self.assertEqual(self.reversal_links(root), [movement_url(kept)])
         self.assertIsNone(root.find("a", href=movement_url(own)))
         self.assertEqual([recipient_of(a) for a in collect_links(root)],
-                         ["weber"])
+                         [str(weber.pk)])
 
     def test_a_list_of_own_use_alone_has_no_group(self) -> None:
         item = self.stocked("CH-0012", (self.a, 9))
@@ -1081,7 +1069,7 @@ class OpenListTests(OpenCase):
         item = self.stocked("CH-0012", (self.a, 9))
         self.book((item, self.a, 1))
         self.book((item, self.a, 1),
-                  recipient=make_recipient("weber", "AK Weber"))
+                  recipient=make_recipient("AK Weber"))
         root = self.show(signed_in=False)
         hrefs = link_hrefs(root)
         self.assertEqual(self.reversal_links(root), [])
@@ -1104,17 +1092,18 @@ class OpenListTests(OpenCase):
     def test_reversing_the_last_delivery_of_a_group_removes_the_group(
             self) -> None:
         item = self.stocked("CH-0012", (self.a, 20))
+        prod = str(recipient_record(RECIPIENT).pk)
         (alone,) = self.book((item, self.a, 1),
-                             recipient=make_recipient("weber", "AK Weber"))
+                             recipient=make_recipient("AK Weber"))
         pair = [self.book((item, self.a, 1))[0] for _ in range(2)]
         self.client.force_login(self.kl)
         self.client.post(movement_url(alone), {"note": "falsch"})
         self.assertEqual([recipient_of(a) for a in collect_links(
-            self.show())], [RECIPIENT])
+            self.show())], [prod])
         self.client.post(movement_url(pair[0]), {"note": "falsch"})
         root = self.show()
         self.assertEqual(self.layout(root),
-                         [("collect", RECIPIENT),
+                         [("collect", prod),
                           ("reverse", movement_url(pair[1]))])
         self.assertTrue(has_number(
             block_around(collect_links(root)[0],
@@ -1122,13 +1111,13 @@ class OpenListTests(OpenCase):
 
     def test_a_collected_group_leaves_the_list(self) -> None:
         item = self.stocked("CH-0012", (self.a, 20))
+        prod = str(recipient_record(RECIPIENT).pk)
         (weber,) = self.book((item, self.a, 1),
-                             recipient=make_recipient("weber", "AK Weber"))
+                             recipient=make_recipient("AK Weber"))
         self.book((item, self.a, 1))
         self.collect([weber], TODAY)
         self.assertEqual(
-            [recipient_of(a) for a in collect_links(self.show())],
-            [RECIPIENT])
+            [recipient_of(a) for a in collect_links(self.show())], [prod])
 
 
 class OpenFormTests(FormCase):
@@ -1240,10 +1229,10 @@ class OpenFormTests(FormCase):
     def test_booking_open_deliveries(self) -> None:
         first = self.stocked("CH-0012", (self.a, 5))
         second = self.stocked("CH-0013", (self.c, 3))
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         done = self.client.post(NEW_OPEN, open_data(
             (first, 2, self.a), (second, 3, self.c), date="2026-10-28",
-            note="Eilig", recipient="weber"))
+            note="Eilig", recipient=str(weber.pk)))
         self.assertRedirects(done, OPEN_DELIVERIES,
                              fetch_redirect_response=False)
         self.assertMessageNames(done, "2")
@@ -1261,9 +1250,9 @@ class OpenFormTests(FormCase):
     def test_an_open_delivery_lowers_the_stock(self) -> None:
         """Scenario: An open delivery lowers the stock (the form)."""
         item = self.stocked("CH-0012", (self.a, 5))
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         self.client.post(NEW_OPEN, open_data((item, 2, self.a),
-                                             recipient="weber"))
+                                             recipient=str(weber.pk)))
         self.assertEqual(fresh(item).quantity, 3)
         movement = newest_movement(item)
         self.assertEqual((movement.kind, movement.count, movement.date),
@@ -1274,7 +1263,7 @@ class OpenFormTests(FormCase):
         listed = page(self.client.get(OPEN_DELIVERIES))
         self.assertIsNotNone(listed.find("a", href=movement_url(movement)))
         self.assertEqual(
-            [recipient_of(a) for a in collect_links(listed)], ["weber"])
+            [recipient_of(a) for a in collect_links(listed)], [str(weber.pk)])
 
     def test_a_row_the_batch_lacks_containers_for_is_assigned(self) -> None:
         item = self.item("CH-0012", quantity=5)
@@ -1364,14 +1353,14 @@ class OpenFormTests(FormCase):
         self.assertNotIn(str(bare.pk), offered)
 
     def test_the_form_keeps_what_was_typed(self) -> None:
-        make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         item = self.stocked("CH-0012", (self.a, 1))
         done = self.client.post(NEW_OPEN, open_data(
             (item, 4, self.a), note="Eilig", date="2026-10-28",
-            recipient="weber"))
+            recipient=str(weber.pk)))
         root = page(done)
         self.assertEqual(field_value(root, "note"), "Eilig")
-        self.assertEqual(field_value(root, "recipient"), "weber")
+        self.assertEqual(field_value(root, "recipient"), str(weber.pk))
         self.assertEqual(field_value(root, "own_use"), "")
         self.assertEqual(field_value(root, "date"), "2026-10-28")
         self.assertEqual(field_value(root, "item_0"), str(item.pk))
@@ -1397,10 +1386,10 @@ class OpenFormTests(FormCase):
         self.assertTrue(any("Own use" in text for text in labels), labels)
 
     def test_a_recipient_is_booked_with_the_form(self) -> None:
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         item = self.stocked("CH-0012", (self.a, 5))
         done = self.client.post(NEW_OPEN, open_data(
-            (item, 1, self.a), recipient="weber"))
+            (item, 1, self.a), recipient=str(weber.pk)))
         self.assertEqual(done.status_code, 302)
         (movement,) = still_open()
         self.assertEqual((movement.recipient, movement.own_use),
@@ -1427,15 +1416,15 @@ class OpenFormTests(FormCase):
 
     def test_a_recipient_is_required(self) -> None:
         """Scenario: A recipient is required."""
-        make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         item = self.stocked("CH-0012", (self.a, 5))
         before = snapshot()
         held = stock_snapshot()
         for name, data in (
                 ("neither", open_data((item, 2, self.a), recipient="")),
                 ("unknown", open_data((item, 2, self.a),
-                                      recipient="no-such-recipient")),
-                ("both", open_data((item, 2, self.a), recipient="weber",
+                                      recipient="999999")),
+                ("both", open_data((item, 2, self.a), recipient=str(weber.pk),
                                    own_use="on"))):
             with self.subTest(name):
                 done = self.client.post(NEW_OPEN, data)
@@ -1447,14 +1436,14 @@ class OpenFormTests(FormCase):
 
     def test_the_form_keeps_own_use_and_the_recipient_when_refused(
             self) -> None:
-        make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         item = self.stocked("CH-0012", (self.a, 5))
         done = self.client.post(NEW_OPEN, open_data(
-            (item, 1, self.a), recipient="weber", own_use="on"))
+            (item, 1, self.a), recipient=str(weber.pk), own_use="on"))
         self.refused(done, "recipient")
         root = page(done)
         self.assertEqual(field_value(root, "own_use"), "on")
-        self.assertEqual(field_value(root, "recipient"), "weber")
+        self.assertEqual(field_value(root, "recipient"), str(weber.pk))
 
     def test_the_list_shows_the_message(self) -> None:
         item = self.stocked("CH-0012", (self.a, 5))
@@ -1512,13 +1501,14 @@ class CollectFormTests(CollectFormCase):
         self.assertEqual(editable, [])
 
     def test_the_form_posts_to_the_recipient_s_address(self) -> None:
+        weber = make_recipient("AK Weber & Co")
         self.open_delivery(self.first, 1, WEDNESDAY, batch=self.a,
-                           recipient=make_recipient("weber", "AK Weber & Co"))
-        response = self.client.get(collect_url("weber"))
+                           recipient=weber)
+        response = self.client.get(collect_url(weber))
         self.assertEqual(response.status_code, 200)
         main = page(response).find("main")
         self.assertEqual(main.find("form").get("action"),
-                         collect_url("weber"))
+                         collect_url(weber))
         self.assertIn("AK Weber & Co", main.text())
 
     def test_every_open_delivery_is_checked_by_default(self) -> None:
@@ -1752,7 +1742,7 @@ class CollectFormRecipientTests(CollectFormCase):
         super().setUp()
         self.third = self.item("CH-0010", quantity=0)
         set_shares(self.third, (None, 6))
-        self.weber = make_recipient("weber", "AK Weber")
+        self.weber = make_recipient("AK Weber")
         self.d4 = self.open_delivery(self.third, 1, WEDNESDAY,
                                      recipient=self.weber)
         self.own = self.open_delivery(self.third, 1, WEDNESDAY,
@@ -1763,7 +1753,7 @@ class CollectFormRecipientTests(CollectFormCase):
             self.offered(recipient=RECIPIENT),
             {str(self.d1.pk): True, str(self.d2.pk): True,
              str(self.d3.pk): True})
-        self.assertEqual(self.offered(recipient="weber"),
+        self.assertEqual(self.offered(recipient=self.weber),
                          {str(self.d4.pk): True})
 
     def test_the_week_s_note_of_one_recipient(self) -> None:
@@ -1790,11 +1780,13 @@ class CollectFormRecipientTests(CollectFormCase):
         self.assertEqual(still_open(), [self.d4])
         listed = page(self.client.get(OPEN_DELIVERIES))
         self.assertEqual(
-            [recipient_of(a) for a in collect_links(listed)], ["weber"])
+            [recipient_of(a) for a in collect_links(listed)],
+            [str(self.weber.pk)])
 
     def test_a_posted_recipient_does_not_change_the_notes(self) -> None:
-        done = self.client.post(collect_url("weber"), collect_data(
-            [self.d4], date="2026-10-30", recipient=RECIPIENT))
+        done = self.client.post(collect_url(self.weber), collect_data(
+            [self.d4], date="2026-10-30",
+            recipient=str(recipient_record(RECIPIENT).pk)))
         self.assertEqual(done.status_code, 302)
         self.assertEqual(DeliveryNote.objects.get().recipient, self.weber)
 
@@ -1810,7 +1802,7 @@ class CollectFormRecipientTests(CollectFormCase):
                          [self.d1, self.d2, self.d3, self.d4])
 
     def test_a_delivery_for_own_use_is_refused(self) -> None:
-        done = self.client.post(collect_url("weber"), collect_data(
+        done = self.client.post(collect_url(self.weber), collect_data(
             [self.d4, self.own], date="2026-10-30"))
         self.refused(done)
         self.assertEqual(DeliveryNote.objects.count(), 0)
@@ -1821,23 +1813,24 @@ class CollectFormRecipientTests(CollectFormCase):
         """Scenario: Collected twice (the only open delivery)."""
         data = collect_data([self.d4], date="2026-10-30")
         self.assertEqual(
-            self.client.get(collect_url("weber")).status_code, 200)
-        first = self.client.post(collect_url("weber"), data)
+            self.client.get(collect_url(self.weber)).status_code, 200)
+        first = self.client.post(collect_url(self.weber), data)
         self.assertEqual(first.status_code, 302)
         note = DeliveryNote.objects.get()
         self.assertEqual(fresh(self.d4).delivery_note, note)
         before = snapshot()
         second = self.client.post(
-            collect_url("weber"), {**data, "number": "LS-2"})
+            collect_url(self.weber), {**data, "number": "LS-2"})
         self.refused(second)
         self.assertEqual(snapshot(), before)
         self.assertEqual(DeliveryNote.objects.count(), 1)
 
     def test_an_unusable_key_shows_the_current_choice(self) -> None:
-        make_recipient("nobody", "Niemand")
+        nobody = make_recipient("Nobody", label_de="Niemand")
+        prod = str(recipient_record(RECIPIENT).pk)
         for name, address in (
-                ("a recipient without a delivery", collect_url("nobody")),
-                ("an unknown key", collect_url("no-such-recipient")),
+                ("a recipient without a delivery", collect_url(nobody)),
+                ("an unknown id", collect_url("999999")),
                 ("no recipient", NEW_NOTE),
                 ("an empty recipient, which own use has",
                  collect_url(""))):
@@ -1846,12 +1839,12 @@ class CollectFormRecipientTests(CollectFormCase):
                 self.assertEqual(done.status_code, 200)
                 self.assertEqual(
                     [recipient_of(a) for a in collect_links(page(done))],
-                    ["weber", RECIPIENT])
+                    [str(self.weber.pk), prod])
 
     def test_a_reload_shows_the_remaining_recipient(self) -> None:
-        self.client.post(collect_url("weber"), collect_data(
+        self.client.post(collect_url(self.weber), collect_data(
             [self.d4], date="2026-10-30"))
-        done = self.client.get(collect_url("weber"))
+        done = self.client.get(collect_url(self.weber))
         self.assertEqual(done.status_code, 200)
         form = page(done).find("main").find("form")
         self.assertEqual(form.get("action"), collect_url(RECIPIENT))
@@ -1863,9 +1856,9 @@ class CollectFormRecipientTests(CollectFormCase):
 class NewNoteStartTests(FormCase):
 
     def test_nothing_to_collect_offers_to_book_a_delivery(self) -> None:
-        make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         before = snapshot()
-        for url in (NEW_NOTE, collect_url("weber")):
+        for url in (NEW_NOTE, collect_url(weber)):
             with self.subTest(url=url):
                 response = self.client.get(url, **HTMX)
                 self.assertEqual(response.status_code, 200)
@@ -1884,10 +1877,11 @@ class NewNoteStartTests(FormCase):
         self.assertEqual(snapshot(), before)
 
     def test_one_recipient_opens_its_collection_form(self) -> None:
-        make_recipient(RECIPIENT, "Produktion")
-        weber = make_recipient("weber", "AK Weber")
+        make_recipient(RECIPIENT, label_de="Produktion")
+        weber = make_recipient("AK Weber")
         delivery = self.open_delivery(self.item(), 1, recipient=weber)
-        for url in (NEW_NOTE, collect_url(), collect_url("no-such-recipient")):
+        for url in (NEW_NOTE, collect_url(), collect_url("999999"),
+                    collect_url("no-such-recipient")):
             with self.subTest(url=url):
                 response = self.client.get(url, **HTMX)
                 self.assertEqual(response.status_code, 200)
@@ -1904,7 +1898,7 @@ class NewNoteStartTests(FormCase):
 
     def test_several_recipients_are_choices_in_the_same_dialog(self) -> None:
         item = self.item(quantity=10)
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("AK Weber")
         self.open_delivery(item, 4)
         first = self.open_delivery(item, 1, recipient=weber)
         second = self.open_delivery(item, 2, recipient=weber)

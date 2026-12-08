@@ -138,8 +138,7 @@ class DetailsOfAnItemTests(DetailCase):
         self.deliver(item, 2, date(2026, 10, 15))
         vessel = self.vessel(
             "CH-0012", "mg", "50", number="B-7",
-            location=make_place("fridge-2", "Fridge 2",
-                                label_de="Kühlschrank 2"))
+            location=make_place("Fridge 2", label_de="Kühlschrank 2"))
         root = self.listing(f"?selected={item.pk}")
         pane = pane_of(root)
         self.assertEqual(pane.get("data-item"), str(item.pk))
@@ -238,8 +237,8 @@ class DetailsOfAnItemTests(DetailCase):
 
     def test_the_locations_that_are_set(self) -> None:
         self.decoy()
-        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
-        box = make_place("box-7", "Box 7", shelf)
+        shelf = make_place("Shelf 2", label_de="Fach 2")
+        box = make_place("Box 7", shelf)
         item = self.item("CH-0012", quantity=1, place=box)
         self.vessel("CH-0012", "mg", "50")
         pane = self.listed(item)
@@ -252,7 +251,7 @@ class DetailsOfAnItemTests(DetailCase):
         location)."""
         self.decoy()
         item = self.item("CH-0012", "(E)-Zimtsäure", quantity=1,
-                         place="shelf-2")
+                         place="Shelf 2")
         flask = self.vessel("CH-0012", "g", "2", number="KL0412",
                             flask=True)
         pane = self.listed(item)
@@ -266,7 +265,7 @@ class DetailsOfAnItemTests(DetailCase):
             self) -> None:
         self.decoy()
         item = self.item("CH-0012", "(E)-Zimtsäure", quantity=1,
-                         place="shelf-2")
+                         place="Shelf 2")
         self.vessel("CH-0012", "mg", "50", number="KL0412")
         pane = self.listed(item)
         self.assertEqual(pane.text().count(MISSING), 1)
@@ -328,7 +327,7 @@ class PaneHeadAndWidgetTests(DetailCase):
 
     def test_the_data_is_in_widgets_in_a_grid(self) -> None:
         self.decoy()
-        item = self.item("CH-0012", place="shelf-2", note="Kühl")
+        item = self.item("CH-0012", place="Shelf 2", note="Kühl")
         self.vessel("CH-0012", "mg", "50")
         pane = self.listed(item)
         found = pane_widgets(pane)
@@ -384,30 +383,31 @@ class ChosenItemTests(DetailCase):
 
     def test_the_first_item_selected(self) -> None:
         """Scenario: The first item selected."""
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
         first = self.item("A-1", category=acids)
         second = self.item("A-2", category=esters)
         for view in VIEWS:
             for query, wanted in (
                     ("", second),
                     (f"?selected={second.pk + 999}", second),
-                    (f"?category=acids&selected={second.pk}",
+                    (f"?category={acids.pk}&selected={second.pk}",
                      first)):
                 with self.subTest(query=query, view=view):
                     self.assertEqual(self.shown(query, view),
                                      str(wanted.pk))
-            with self.subTest(view=view):
-                root = self.listing(
-                    f"?category=bases&selected={second.pk}", view)
-                self.assertEqual(root.find_all(attrs={"data-item": True}),
-                                 [])
-                self.assertEqual(chosen_rows(root), [])
+            for bad_cat in ("bases", "999999"):
+                with self.subTest(view=view, category=bad_cat):
+                    root = self.listing(
+                        f"?category={bad_cat}&selected={second.pk}", view)
+                    self.assertEqual(
+                        root.find_all(attrs={"data-item": True}), [])
+                    self.assertEqual(chosen_rows(root), [])
 
     def test_a_listed_item_is_selected_wherever_it_stands(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        bases = make_category("bases", "Bases", label_de="Basen")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        bases = make_category("Bases", label_de="Basen")
         self.item("A-1", category=acids)
         second = self.item("A-2", category=esters)
         third = self.item("A-3", category=bases)
@@ -427,12 +427,12 @@ class ChosenItemTests(DetailCase):
                                      str(first.pk))
 
     def test_an_item_the_filters_leave_out_is_not_selected(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         listed = self.item("A-1", category=esters)
         left_out = self.item("A-2", category=acids)
         for view in VIEWS:
-            for query in (f"?category=esters&selected={left_out.pk}",
+            for query in (f"?category={esters.pk}&selected={left_out.pk}",
                           f"?q=A-1&selected={left_out.pk}"):
                 with self.subTest(query=query, view=view):
                     root = self.listing(query, view)
@@ -443,8 +443,8 @@ class ChosenItemTests(DetailCase):
                                      [str(listed.pk)])
 
     def test_the_selected_row_is_marked_in_both_views(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         self.item("A-1", category=esters)
         second = self.item("A-2", category=acids)
         for view in VIEWS:
@@ -462,8 +462,8 @@ class ChosenItemTests(DetailCase):
                          if row[header[0]].parent is marked[0]], [wanted])
 
     def test_the_pane_is_in_the_page_in_both_views(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         self.item("A-1", category=esters)
         second = self.item("A-2", category=acids)
         for view in VIEWS:
@@ -476,8 +476,8 @@ class ChosenItemTests(DetailCase):
                 self.assertIn("A-2", pane_of(root).text())
 
     def test_detail_is_no_longer_read(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
         first = self.item("A-1", category=esters)
         second = self.item("A-2", category=acids)
         for view in VIEWS:
@@ -492,9 +492,9 @@ class ChosenItemTests(DetailCase):
                                      [str(first.pk)])
 
     def test_selected_wins_over_detail(self) -> None:
-        esters = make_category("esters", "Esters", label_de="Ester")
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        bases = make_category("bases", "Bases", label_de="Basen")
+        esters = make_category("Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        bases = make_category("Bases", label_de="Basen")
         self.item("A-1", category=esters)
         second = self.item("A-2", category=acids)
         third = self.item("A-3", category=bases)
@@ -541,11 +541,11 @@ class RowTests(DetailCase):
     def test_rows_ask_for_their_details_and_the_body_takes_them(
             self) -> None:
         """Scenario: Another item in place (the list's attributes)."""
-        esters = make_category("esters", "Esters", label_de="Ester")
+        esters = make_category("Esters", label_de="Ester")
         items = [self.item("A-1", category=esters),
                  self.item("A-2", category=esters),
                  self.item(None, "Neuverbindung 9")]
-        root = self.listing("?category=esters")
+        root = self.listing(f"?category={esters.pk}")
         grid = root.find("table")
         body = grid.find("tbody")
         # The rows take these from the body (htmx 4: `:inherited`).
@@ -646,14 +646,14 @@ class DetailViewTests(DetailCase):
 
     def test_another_item_in_place(self) -> None:
         """Scenario: Another item in place."""
-        acids = make_category("acids", "Acids", label_de="Säuren")
-        esters = make_category("esters", "Esters", label_de="Ester")
+        acids = make_category("Acids", label_de="Säuren")
+        esters = make_category("Esters", label_de="Ester")
         self.item("A-1", category=acids)
         self.item("A-2", category=esters)
         third = self.item("A-3", category=esters)
         self.enter(third, 2026, 1, 3)
-        self.vessel("A-3", "mg", "50", number="B-3", location="shelf-1")
-        root = self.listing("?category=esters")
+        self.vessel("A-3", "mg", "50", number="B-3", location="Shelf 1")
+        root = self.listing(f"?category={esters.pk}")
         row = next((r for r in body_rows(root)
                     if r.get("data-item") == str(third.pk)), None)
         self.assertIsNotNone(row, "no row names the item")
@@ -663,7 +663,7 @@ class DetailViewTests(DetailCase):
         alone = [c for c in pane.children if isinstance(c, Element)]
         self.assertEqual(len(alone), 1)
         self.assertEqual(alone[0].get("data-item"), str(third.pk))
-        listed = self.pane(f"?category=esters&selected={third.pk}")
+        listed = self.pane(f"?category={esters.pk}&selected={third.pk}")
         self.assertEqual(outline(alone[0]), outline(listed))
         plain = self.client.get(row.get("hx-get"))
         self.assertIn(plain.status_code, (302, 303))
@@ -674,7 +674,7 @@ class DetailViewTests(DetailCase):
 
     def test_the_loaded_pane_matches_the_lists_for_each_item(self) -> None:
         items = [self.means_item("A-1"), self.item(None, "Neuverbindung 9"),
-                 self.item("A-3", status="discontinued", place="shelf-2")]
+                 self.item("A-3", status="discontinued", place="Shelf 2")]
         self.vessel("A-1", "mg", "50", number="B-1")
         for item in items:
             with self.subTest(item=item.pk):

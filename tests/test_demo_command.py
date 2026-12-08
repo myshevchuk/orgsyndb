@@ -94,7 +94,7 @@ class RecordsPresentTests(TestCase):
         self.assertEqual(demo_marks(), 0)
 
     def test_an_article_category_alone_is_a_lab_record(self) -> None:
-        make_category("existing", "Existing").history.all().delete()
+        make_category("Existing").history.all().delete()
         before = lab_records()
         self.assertEqual(before["terms"], 1)
         for args in ((), ("--replace",)):
@@ -177,7 +177,7 @@ class ReplaceTests(TestCase):
         loose = make_batch(kl, "CH-0012", number="STRAY-1")
         stored = make_batch(kl, "CH-0012", number="STRAY-2")
         from . import make_place
-        shelf = make_place("shelf", "Shelf", label_de="Regal")
+        shelf = make_place("Shelf", label_de="Regal")
         vessel = make_vessel(kl, stored, location=shelf)
         # A share of an item in a batch.
         shared = make_batch(kl, "CH-0012", number="STRAY-3")
@@ -241,15 +241,15 @@ class ReplaceTests(TestCase):
         kl = make_user("kl", "KL9")
         make_task(kl, substance="CH-0012", note="added after seeding")
         make_substance("stray-substance")
-        make_group("stray-group")
-        make_category("obsolete", "Obsolete")
+        make_group("Stray group")
+        make_category("Obsolete")
         with frozen(noon(DAY)):
             run("--replace")
         self.assertFalse(Substance.objects.filter(
             name="stray-substance").exists())
-        self.assertFalse(Group.objects.filter(key="stray-group").exists())
+        self.assertFalse(Group.objects.filter(label="Stray group").exists())
         self.assertFalse(ArticleCategory.objects.filter(
-            key="obsolete").exists())
+            label="Obsolete").exists())
         self.assertEqual(Substance.objects.count(),
                          len(demo_registry().SUBSTANCES))
         users = get_user_model().objects
@@ -436,6 +436,8 @@ class DataSetProceduresTests(TestCase):
             with self.subTest(id=body["id"]):
                 row = Procedure.objects.get(key=body["id"])
                 self.assertEqual(row.general, body["general"])
+                self.assertEqual(row.reaction_type.label,
+                                 body["reaction_type"].label)
                 self.assertEqual(row.language, "de")
                 self.assertEqual(row.state, "draft")
                 rev = row.revisions.get()
@@ -462,9 +464,11 @@ class DataSetProceduresTests(TestCase):
                         body.get("sections", {}).get(section, ""))
                 self.assertEqual(
                     authors_of(body["id"]), body.get("authors", []))
+                proj = body.get("project")
                 self.assertEqual(
                     journal_of(body["id"]),
-                    (body.get("notebook"), body.get("project")))
+                    (body.get("notebook"),
+                     None if proj is None else proj.label))
                 reagent_specs = body.get("reagents", [])
                 self.assertTrue(reagent_specs, f"{body['id']} has no reagents")
                 reagent_rows = list(rev.reagents.order_by("position"))
@@ -583,8 +587,7 @@ class DataSetProceduresTests(TestCase):
         already triggering the guard.
         """
         from vocabulary.models import ReactionType
-        ReactionType.objects.get_or_create(
-            key="acylation", defaults={"label": "Acylation"})
+        ReactionType.objects.get_or_create(label="Acylation")
         make_procedure(STRAY)
         with frozen(noon(DAY)), self.assertRaises(CommandError) as caught:
             run()

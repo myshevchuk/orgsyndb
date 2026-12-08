@@ -34,7 +34,7 @@ class OverlapTests(TransactionTestCase):
 
     def setUp(self) -> None:
         self.kl = make_user("kl", "KL", "Klara", "Lehmann")
-        self.recipient = make_recipient("production", "Produktion")
+        self.recipient = make_recipient("Production", label_de="Produktion")
         self.a = make_batch(self.kl, "CH-0012", number="KL0412")
         self.b = make_batch(self.kl, "CH-0012", number="KL0413")
         self.item = make_item(self.kl, "CH-0012", size="10", unit="umol",

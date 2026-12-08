@@ -54,7 +54,7 @@ class ClosingServiceTests(InventoryCase):
             self.task, "2", "g", flask=True, number="K-1").vessels.get()
         stored = make_vessel(
             self.kl, flask1.batch, unit="g", amount="1",
-            location=make_place("shelf"))
+            location=make_place("Shelf"))
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
             number="K-INT", task_step=self.step1, yield_amount="300",
@@ -82,7 +82,7 @@ class ClosingServiceTests(InventoryCase):
             self.task, "2", "g", flask=True, number="K-END").vessels.get()
         # Exactly 5 % of 2 g is 100 mg: small rest.
         transfer(self.kl, flask, amount=Decimal("1.9"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         booked = close_flasks(self.kl, self.task, State.ENDED, None)
         self.assertEqual(len(booked), 1)
         self.assertEqual((newest(flask).kind, newest(flask).amount),
@@ -243,7 +243,7 @@ class ClosingServiceTests(InventoryCase):
         self.assertEqual(fresh(flask).amount, Decimal("300"))
 
         transfer(self.kl, flask, amount=Decimal("100"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         with self.assertRaises(FlaskRestRefused):
             close_flasks(self.kl, self.task, State.FAILED, fail_token)
         self.assertEqual(fresh(flask).amount, Decimal("200"))
@@ -281,7 +281,7 @@ class TaskActionGuardTests(TaskCase):
         batch = make_product_batch(task, "2", "g", flask=True)
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         stored = batch.vessels.get(flask=False)
 
         done = self.act(task, "end")
@@ -301,7 +301,7 @@ class TaskActionGuardTests(TaskCase):
         batch = make_product_batch(task, "2", "g", flask=True, number="KL0412")
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.5"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
 
         refused = self.act(task, "end")
         self.assertRedirects(refused, task_url(task),
@@ -371,7 +371,7 @@ class TaskActionGuardTests(TaskCase):
         self.assertIn("data-dialog", link.attrs)
 
         transfer(self.kl, flask, amount=Decimal("300"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         emptied = page(self.client.get(task_url(task)))
         self.assertIsNotNone(
             emptied.find("form", action=task_url(task, "fail")))
@@ -469,7 +469,7 @@ class TaskActionGuardTests(TaskCase):
         stale = confirm_value(self.client.get(url))
 
         transfer(self.kl, flask, amount=Decimal("100"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
 
         for post_data in ({"confirm_flasks": stale}, {}):
             with self.subTest(post_data=post_data):
@@ -485,7 +485,7 @@ class TaskActionGuardTests(TaskCase):
                 self.assertEqual(fresh(flask).amount, Decimal("200"))
 
         transfer(self.kl, flask, amount=Decimal("200"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         done = self.act(task, "fail")
         self.assertRedirects(done, task_url(task),
                              fetch_redirect_response=False)
@@ -506,7 +506,7 @@ class TaskActionGuardTests(TaskCase):
         url = task_url(task, "fail/confirm")
         token = confirm_value(self.client.get(url))
         transfer(self.kl, flask, amount=Decimal("300"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
 
         done = self.client.post(url, {"confirm_flasks": token})
         self.assertRedirects(done, task_url(task),
@@ -562,7 +562,7 @@ class TaskFormGuardTests(TaskCase):
         flask = make_product_batch(
             task, "2", "g", flask=True).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.5"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
 
         done = self.change(task, ended="2025-03-04")
         self.assertEqual(done.status_code, 200)
@@ -656,7 +656,7 @@ class TaskFormGuardTests(TaskCase):
         warned = self.change(task, cancelled="on")
         token = confirm_value(warned)
         transfer(self.kl, flask, amount=Decimal("300"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
 
         done = self.change(task, cancelled="on", confirm_flasks=token)
         self.assertRedirects(done, task_url(task),
@@ -680,7 +680,7 @@ class TaskFormGuardTests(TaskCase):
         warned = self.change(task, cancelled="on")
         stale = confirm_value(warned)
         transfer(self.kl, flask, amount=Decimal("100"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         re_warned = self.change(task, cancelled="on", confirm_flasks=stale)
         self.assertEqual(re_warned.status_code, 200)
         warning = page(re_warned).find(cls="lab-warning")
@@ -754,7 +754,7 @@ class AdminGuardTests(AdminBase):
             amount=Decimal("2"), unit="g")
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
 
         done = self.post(task, ended=yesterday)
@@ -772,7 +772,7 @@ class AdminGuardTests(AdminBase):
         flask = make_product_batch(
             task, "2", "g", flask=True).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.5"),
-                 location=make_place("shelf"))
+                 location=make_place("Shelf"))
 
         done = self.post(task, ended="2025-03-04")
         self.assertEqual(done.status_code, 200)

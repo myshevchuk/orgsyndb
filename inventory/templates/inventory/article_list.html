@@ -9,7 +9,7 @@
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
 <option value=""{% if not category %} selected{% endif %}>{% translate "All categories" %}</option>
-{% for value in categories %}<option value="{{ value.key }}"{% if value.key == category %} selected{% endif %}>{{ value.shown_label }}</option>
+{% for value in categories %}<option value="{{ value.pk|unlocalize }}"{% if value.pk == category_id %} selected{% endif %}>{{ value.shown_label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-check name="unnumbered" :label="unnumbered_label" :checked="unnumbered" />
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>

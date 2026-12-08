@@ -20,6 +20,7 @@ from inventory.views.common import (ARTICLE_COOKIE, ARTICLE_SPLIT_COOKIE,
 from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
+from vocabulary.models import term_id
 
 
 @dataclass(frozen=True)
@@ -100,23 +101,24 @@ def article_list(request: HttpRequest) -> HttpResponse:
     """List the articles in the requested or default order, with the
     days they were introduced and first delivered; ``q``, ``category``
     and ``unnumbered=1`` select among them. The article whose substance's
-    key ``selected`` names among those listed, else the first, is
+    ID ``selected`` names among those listed, else the first, is
     selected, in the view the cookie ``article-list-view`` remembers."""
     q = request.GET.get("q", "").strip()
     category = request.GET.get("category", "").strip()
+    category_id = term_id(category)
     unnumbered = request.GET.get("unnumbered") == "1"
     order = Order.from_query(request.GET, ARTICLE_COLUMNS, "number")
     everything = article_rows()
     categories = sorted(
         {row.article.category for row in everything
          if row.article.category is not None},
-        key=lambda cat: (natural(cat.shown_label), cat.key))
+        key=lambda cat: (natural(cat.shown_label), cat.pk))
     words = q.casefold()
     rows = order.ordered([
         row for row in everything
         if (not words or words in row.searched())
-        and (not category or (row.article.category is not None
-                              and row.article.category.key == category))
+        and (not category or (category_id is not None
+                              and row.article.category_id == category_id))
         and (not unnumbered or row.article.article_number is None)])
     chosen, selected = pick_selected(
         rows, request.GET.get("selected", ""),
@@ -140,6 +142,7 @@ def article_list(request: HttpRequest) -> HttpResponse:
         "major": split_major(request, ARTICLE_SPLIT_COOKIE, "first"),
         "q": q,
         "category": category,
+        "category_id": category_id,
         "categories": categories,
         "unnumbered": unnumbered,
         "section": end_products(ARTICLES),

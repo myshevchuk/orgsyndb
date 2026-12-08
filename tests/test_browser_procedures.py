@@ -30,8 +30,7 @@ class ProcedureBrowserTests(BrowserCase):
     def setUp(self) -> None:
         super().setUp()
         from vocabulary.models import ReactionType
-        ReactionType.objects.get_or_create(
-            key="acylation", defaults={"label": "Acylation"})
+        ReactionType.objects.get_or_create(label="Acylation")
         self.salicylic = make_substance(
             "Salicylic acid", name_de="Salicylsäure", mw="138.12")
         self.acetic = make_substance(
@@ -167,8 +166,7 @@ class ProcedurePrintBrowserTests(BrowserCase):
         from django.utils import timezone
         from vocabulary.models import ReactionType
         ReactionType.objects.get_or_create(
-            key="acylation", defaults={"label": "Acylation",
-                                       "label_de": "Acylierung"})
+            label="Acylation", defaults={"label_de": "Acylierung"})
         self.salicylic = make_substance(
             "Salicylic acid", name_de="Salicylsäure", mw="138.12")
         self.acetic = make_substance(
@@ -252,8 +250,7 @@ class CatalogueSelectionBrowserTests(BrowserCase):
         super().setUp()
         from vocabulary.models import ReactionType
         ReactionType.objects.get_or_create(
-            key="acylation", defaults={"label": "Acylation",
-                                       "label_de": "Acylierung"})
+            label="Acylation", defaults={"label_de": "Acylierung"})
         sal = make_substance("Salicylic acid", name_de="Salicylsäure")
         asa = make_substance("Acetylsalicylic acid",
                              name_de="Acetylsalicylsäure")

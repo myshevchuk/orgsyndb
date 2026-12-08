@@ -160,14 +160,14 @@ class DialogFormMarkupTests(FormCase):
 class ModeSubmissionTests(FormCase):
 
     def test_each_batch_source_saves_without_inactive_fields(self) -> None:
-        supplier = make_supplier("sigma", "Sigma-Aldrich")
+        supplier = make_supplier("Sigma-Aldrich")
         defaults = batch_data()
         common = {name: defaults[name] for name in (
             "substance", "date", "note", "amount", "unit", "location",
         )}
         for source, active in (
                 ("made", {"number": "KL0501"}),
-                ("bought", {"supplier": supplier.key})):
+                ("bought", {"supplier": str(supplier.pk)})):
             done = self.client.post(NEW_BATCH, {
                 **common, **active, "source": source,
             })

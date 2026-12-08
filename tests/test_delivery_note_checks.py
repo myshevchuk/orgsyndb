@@ -21,7 +21,7 @@ class DeliveryNoteCheckTests(InventoryCase):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(override("en"))
-        self.recipient = make_recipient("production", "Production")
+        self.recipient = make_recipient("Production")
         self.first = self.item("CH-0001", quantity=5)
         self.second = self.item("CH-0002", quantity=5)
         self.third = self.item("CH-0003", quantity=5)

@@ -72,7 +72,7 @@ class OverviewCase(PlanningCase):
         from inventory.models import Movement
         zimt = self.item("CH-0012", "(E)-Zimtsäure", quantity=40)
         aspirin = self.item("CH-0010", "Aspirin", quantity=40)
-        weber = make_recipient("weber", "AK Weber")
+        weber = make_recipient("Weber group", label_de="AK Weber")
         self.deliver(zimt, 3, date(2026, 3, 2), recipient=weber,
                      number="LS-1")
         historical_note(self.kl, date=date(2026, 10, 1), number="LS-2",
