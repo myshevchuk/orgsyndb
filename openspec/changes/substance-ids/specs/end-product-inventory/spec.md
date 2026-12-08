@@ -1,0 +1,815 @@
+## MODIFIED Requirements
+
+### Requirement: Items
+The `inventory` package SHALL keep items, each a container size of an article (Articles), with a change history:
+
+- `article`, fixed once the item is created;
+- `size`, a decimal greater than zero with up to three places, and `unit`, one of `mg`, `umol` (shown `µmol`), `g` and `mmol`;
+- `quantity`, the whole number of containers left, at least zero, changed only by movements, the sum of the item's shares (Stock by batch);
+- `note`, optional text;
+- `status`, one of `active` (`aktiv`, `active`), the default, `not_needed` (`nicht benötigt`, `not needed`) and `discontinued` (`auslaufend`, `discontinued`), the state set by hand of a size that is set aside;
+- `stocked_on` (`Im Bestand seit`, `In stock since`), the day the item entered stock, or none, never after today;
+- `place` (`Lagerort`, `Storage place`), where its containers are kept, one of the storage places (Storage places), or none.
+
+The first movement that leaves an item holding containers while it has no `stocked_on` sets it to that movement's date; it may be edited. An item whose `stocked_on` lies in the current calendar year is new (`neu`, `new`).
+
+No two items of one article share size and unit. The size and unit are fixed once the item is created, in the views and the admin alike. An item's substance, name, article number and category are its article's, so every size of an article has the same substance and molar mass. An item without an article number, one whose article has none, cannot be delivered and cannot have consumption entered. An item shows as its article number, container and name, or as its container and name when it has no article number. Containers compare by amount: units of mass before units of amount of substance, then by size in mg or µmol.
+
+#### Scenario: Substance through the article
+- **WHEN** the demo data set is written and an item has the article number `CH-0012`
+- **THEN** its substance is `(E)-Cinnamic acid`, and its name `(E)-Zimtsäure` links to `/registry/substances/<id>/`, `<id>` its ID, wherever it shows
+
+#### Scenario: One article in two sizes
+- **WHEN** the substance `(E)-Cinnamic acid` has an article and a signed-in user creates items of that article of 10 µmol and of 50 µmol, then a third of 10 µmol
+- **THEN** the first two are saved, as sizes of one article, and the third is refused with an error at the size
+
+#### Scenario: Positions without an article number
+- **WHEN** a signed-in user creates an article of a substance `new-compound-9` without an article number, and then creates an item of 10 mg of that article
+- **THEN** the item is saved as the first size of that article, without an article number
+
+#### Scenario: Stock entry by the first filling
+- **WHEN** on 2026-11-04 a signed-in user creates an item with an opening count of 0, fills 3 containers from a vessel of its substance dated 2026-10-20, and fills 2 more dated 2026-11-02
+- **THEN** its `stocked_on` is 2026-10-20 and it is new
+
+#### Scenario: Stock entry by the opening count
+- **WHEN** on 2026-11-04 a signed-in user creates an item with an opening count of 5, and then gives it the `stocked_on` 2019-05-02 in its edit form
+- **THEN** its `stocked_on` was 2026-11-04 and is 2019-05-02, its history records the change, and it is not new
+
+### Requirement: Delivery notes
+The `inventory` package SHALL keep delivery notes (`Lieferscheine`), each with a change history: `number`, optional, at most 30 characters, unique among notes when given; `date`, never after today; `recipient`, optional, one of the recipients (Recipients and suppliers); `note`; `historical`; `reversed` and `reversal_note`, the flag of a reversed historical note and the note it was reversed with; `created_by` and `created_at`; and one or more lines, each an item with an article number, a `batch` of the item's substance and a `count` above zero, no item and batch twice in one note. A line of an item without an article number, a line without a batch, and a line whose batch is of another substance are refused, current or historical. A note shows as its number, or as `#<id>` when it has none.
+
+A current note, `historical` off, is made only from open deliveries and books nothing: its lines record the deliveries it collects, all of one recipient, which is the note's (Open deliveries); the stock changed when those deliveries were booked. No note books a delivery. A historical note, `historical` on, records deliveries made before they could be booked, such as those of old paper delivery notes, and is entered with the historical delivery note form (Inventory forms): its lines change no quantity. A historical note is refused when one of its lines' items has an entered consumption value for the quarter of the note's date, and an entered value is refused for a quarter in which the item has lines of a historical note that is not reversed. A signed-in user may mark a historical note reversed, with a required note; a current note's deliveries are reversed one by one through their movements; a line of a current note shows as reversed when all its deliveries are, and as partly reversed when some are, and the note shows as reversed when all its deliveries are, and as partly reversed when some are. A note's date, kind and lines are fixed once it is created, its number, recipient and note may be edited, and no note is deleted, in the views or the admin.
+
+#### Scenario: A note books no stock
+- **WHEN** an item holds 5 containers of the batch `KL0412`, a signed-in user books an open delivery of 2 of it to `Produktion`, and then makes a note for `Produktion` from it
+- **THEN** the item has 3 after the delivery and still 3 after the note, and the note has one line of 2 of `KL0412`
+
+#### Scenario: Historical note
+- **WHEN** a signed-in user enters a historical note dated 2025-03-12 with 4 containers of the batch `KL0412` of an item holding 5 that has no entered value for the first quarter of 2025
+- **THEN** the item still has 5, and its consumption in the first quarter of 2025 is 4
+
+#### Scenario: Historical note in a quarter with an entered value
+- **WHEN** an item has the entered value 6 for the first quarter of 2025 and a signed-in user enters a historical note dated 2025-03-12 with a line of that item
+- **THEN** the form shows an error at that line and nothing is saved
+
+#### Scenario: First delivery needs the article number
+- **WHEN** an item without an article number holds 5 containers and a signed-in user posts the open-delivery form with a row of 2 of it, and the historical delivery note form with the same row
+- **THEN** neither form offers the item, each shows an error at that row's item, no delivery or note exists and the item keeps 5
+
+#### Scenario: Two batches of one item
+- **WHEN** a signed-in user enters a historical note with 2 containers of `KL0412` and 1 of `KL0413` of one item, and then posts another historical note with two rows of 1 of `KL0412` of that item
+- **THEN** the first note has both lines, and the second form shows an error at its second row and saves nothing
+
+#### Scenario: One of two batch lines reversed
+- **WHEN** a current note dated in the third quarter of 2026 collects open deliveries of 2 containers of `KL0412` and 3 of `KL0413` of one item, both dated in that quarter, and a signed-in user reverses the delivery of `KL0412`
+- **THEN** the item's consumption in that quarter is 3, the note shows as partly reversed, and on its page only the line of `KL0412` shows `storniert`
+
+#### Scenario: A batch of another substance
+- **WHEN** a signed-in user posts the open-delivery form, and then the historical delivery note form, with a row of an item of `(E)-Cinnamic acid` naming a batch of `Acetophenone`
+- **THEN** each form shows an error at that row's batch and nothing is saved
+
+### Requirement: Item list
+`/inventory/end-products/` SHALL list the items under the heading `Endprodukte` (`End products`); `/inventory/` redirects to it. It shows them in one of two views, `Tabelle` (`Table`) and `Details` (`Details`). Both views show its table, with these columns in this order:
+
+- the article number, linking to the item's page;
+- the name, linking to its article's page (Article page), followed by the mark `neu` (`new`), a `sup.mark-new`, for a new item;
+- the category;
+- the container;
+- the quantity, its cell carrying its level as Stock levels states;
+- the mean per year and the current year's consumption, each cell carrying its heat as Consumption heat states;
+- the coverage;
+- the storage location (`Lagerort`, `Storage location`, sort key `location`), shown automatically when the items in the database with a storage place span two or more top-level storage locations or when the `location` filter is in force, and omitted otherwise;
+- the compartment and box (`Fach / Box`, `Compartment / Box`, sort key `place`), showing the item's path below its top-level storage location (empty for an item placed directly at a top-level location when the `Lagerort` column is shown, and that top-level location's shown label when the `Lagerort` column is omitted), with the place's full path in the cell's `title`;
+- the item's bulk (Filling from bulk) by unit.
+
+By default the rows are ordered by the category's shown label as web-app "Main lists" orders text, items without one last, then by article number, items without one after the others and by name regardless of case, then by container (Items).
+
+GET parameters select the items listed: `q` those in whose article number, category's label or German label, or note, or in whose substance's name, German name or short name, the text is found regardless of case; `category` those of the article category with that key; `location` those at the top-level storage location with that key or a place under it (a non-root place key or unknown key matching none); `place` those at the storage place with that key or a place under it (Storage places), cleared automatically (including from the pushed URL, header links, and stock links) when `location` names a known top-level storage location and `place` names a known storage place that does not lie at or under `location`; `container` those of that size and unit, given as the size without trailing zeros and the unit's code, such as `2.5 mg` or `10 umol`; and `stock` those at that level, a value that names no level selecting every item. The page shows the value of each filter in force, offers each category and container in use, offers the `Lagerort` (`Storage location`) filter inside an always-present refresh target when the `Lagerort` column is shown (top-level storage locations of items admitted by all filters except `location` and `place`, in natural order, plus an active `location` not among them), offers the `Fach / Box` (`Compartment / Box`) filter narrowed to the chosen `location` when one is active (sub-places below the top-level location, plus the top-level location itself in single-location mode when an admitted item sits directly at it, labelled by sub-path when single-location or when `location` is chosen and by full path when multi-location with no `location` chosen, plus any remaining active `place` not among them), and offers each level with the number of items at it that the other filters admit, linking to the list with those filters and that level.
+
+A user switches between the views; the browser remembers the view last chosen in the cookie `item-list-view`, `table` or `details`, and the list opens in that view, in the table view without it or with another value. The address does not name the view.
+
+One item listed is selected: the one `selected=<id>` names among those listed; without it, or naming none of them, the first item listed, and none when the list is empty. The selected row is marked in both views. In either view, a click without a modifier key in a row, but not on its links or its check box, selects its item, and so do the arrow keys up and down; a link in a row leads where it links. Selecting an item loads its details in place; once they have arrived its row is marked and the address names it in `selected`, so that a reload selects the same item. The marked row and the address name the item whose details the list holds, also while another item's details are loading and when loading them fails. Filtering the list and changing its order keep the selected item while the list still holds it.
+
+The details view shows, with the table, the details of the selected item: its article number, name and container; its quantity with its level, and its coverage; its place as its full path, `nicht hinterlegt` (`not recorded`) when it is not set; each open vessel of its substance with its location, or `Kolben` for a flask without one, or `nicht hinterlegt`, its batch and its amount, linking to the vessel's page, and the number of containers the bulk would still fill (Filling from bulk); its consumption: the current year's so far, the means per year and per quarter, `–` for a mean there is not, and the consumption of each quarter of the current year and of the two years before it, with each year's sum, the quarters to come left empty, and the years whose quarters hold an entered value above zero; its note; and a link to its page, and for a signed-in user the item page's links but `Stornieren` (Item page) — including `Abfüllen` (`Fill`) only when the item's substance has at least one open vessel.
+
+A signed-in user sees a link `Neues Gebinde` (`New item`), and, in the row of each item that has an article number, a check box `item` with the item's id, belonging to a form that requests the open-delivery form `/inventory/deliveries/open/new/` (Open deliveries) with the button `Auswahl abgeben` (`Deliver selection`). On paper the list prints every row of its table, without the details.
+
+#### Scenario: Items without an article number last
+- **WHEN** the database holds items `CH-0012`, `Neuverbindung 9` without an article number, `CH-0001` and `Brücke 3` without an article number, none with a category, and a test client requests the list
+- **THEN** the rows show `CH-0001`, `CH-0012`, `Brücke 3` and `Neuverbindung 9`, and every name links to its article's page
+
+#### Scenario: By category first
+- **WHEN** the database holds `A-2` in the category `esters` labelled `Ester`, `A-1` in `acids` labelled `Säuren`, `A-3` in `esters`, `A-5` in `charge-10` labelled `Charge 10`, `A-6` in `charge-2` labelled `Charge 2` and `A-4` without a category, and a test client requests the list, then with the category column sorted descending
+- **THEN** the rows show `A-6`, `A-5`, `A-2`, `A-3`, `A-1` and `A-4`, then `A-1`, `A-2`, `A-3`, `A-5`, `A-6` and `A-4`
+
+#### Scenario: Sizes by amount
+- **WHEN** the database holds `CH-0012` in 1 g, 100 mg and 500 mg, and a test client requests the list
+- **THEN** the rows show 100 mg, 500 mg and 1 g in this order
+
+#### Scenario: Numbers alone
+- **WHEN** an item at the level low holds 3 containers and a test client requests the list
+- **THEN** its stock cell carries `level-low` and the title `niedrig`, holds `niedrig` in a `span.visually-hidden`, and shows `3` and no other text
+
+#### Scenario: Levels with their counts
+- **WHEN** the database holds two items at the level ok and one at low in the category `a`, and one dormant item in `b`, and a test client requests the list with `category=a`
+- **THEN** the list offers ok with 2 items, low with 1 and each other level with 0, and links low to the list with `category=a` and `stock=low`
+
+#### Scenario: One level exactly
+- **WHEN** the database holds items at the levels out, critical and low, and a test client requests the list with `stock=critical`
+- **THEN** it lists the item at critical alone
+
+#### Scenario: New items marked
+- **WHEN** on 2026-11-04 one item has the `stocked_on` 2026-02-01, another 2025-12-31, and a third none
+- **THEN** the list marks the first `neu` and neither other
+
+#### Scenario: Locations collapsed for a single storage location
+- **WHEN** one item is kept in the box `c-2-7`, labelled `Box 7`, of the compartment `c-2`, labelled `Fach 2`, of the storage location `c`, labelled `Schrank`, another in the compartment `c-10`, labelled `Fach 10`, of `c`, and a test client requests the list, once with `place=c-2`
+- **THEN** the table omits the `Lagerort` column and filter, the `Fach / Box` cells show `Fach 2 › Box 7` (with `title="Schrank › Fach 2 › Box 7"`) and `Fach 10` (with `title="Schrank › Fach 10"`), the details pane still shows the full path `Schrank › Fach 2 › Box 7`, and the filtered request lists the first item alone
+
+#### Scenario: Locations split for multiple storage locations
+- **WHEN** one item is kept in `Schrank 1 › Fach 2 › Box 7` (`c1-2-7`), another directly in `Schrank 1` (`c1`), and a third in `Schrank 2 › Fach 1` (`c2-1`), and a test client requests the list, then with `location=c1`, then with `location=c2&place=c1-2-7` (with `HX-Request: true`), then with `location=c1&place=c1`, and then with `location=c1-2-7`
+- **THEN** the first response shows both `Lagerort` and `Fach / Box` columns and filters, with `Schrank 1` / `Fach 2 › Box 7`, `Schrank 1` / empty, and `Schrank 2` / `Fach 1`; the second lists only the two `Schrank 1` items and narrows `Fach / Box` options to `Schrank 1`'s sub-places labelled by sub-path; the third clears the mismatched `place` from the rows, `HX-Push-Url`, header links, and stock links and lists the `Schrank 2` item; the fourth keeps `place=c1` selected and lists both `Schrank 1` items; and the fifth lists no items while keeping `c1-2-7` offered in `Lagerort`
+
+#### Scenario: Ticking rows
+- **WHEN** a signed-in user requests the list holding items `CH-0012` and `CH-0010` and an item without an article number
+- **THEN** the rows of `CH-0012` and `CH-0010` hold a check box `item` with their ids and the third none, and the form of the boxes requests `/inventory/deliveries/open/new/` by GET
+
+#### Scenario: Filters
+- **WHEN** the database holds `CH-0012` `(E)-Zimtsäure` of 100 mg in `acids` labelled `Säuren` with the note `Kühlschrank`, `CH-0010` `Aspirin` of 1 g in `acids` and `CH-0016` `Isopentylacetat` of 100 mg in `esters` labelled `Ester`, and a test client requests the list with `q=ZIMT`, with `q=kühl`, with `category=esters`, with `q=säure` and with `container=100 mg`
+- **THEN** the lists show `CH-0012`; `CH-0012`; `CH-0016`; `CH-0010` and `CH-0012`; and `CH-0016` and `CH-0012`, in the order of their categories; and each filter shows the value requested, the category by its shown label
+
+#### Scenario: The view from the cookie
+- **WHEN** a test client requests the list without a cookie, with the cookie `item-list-view` set to `details`, then to `table`, and then to `other`
+- **THEN** the second answer shows the details view and the others the table view, and no answer's links name a view
+
+#### Scenario: Details of an item
+- **WHEN** on 2026-11-04 an item `CH-0012` `(E)-Zimtsäure` of 100 mg holding 3 containers has no place, the entered values 4 for each quarter of 2024 and 6, 5 and 7 for the first three quarters of 2026, and a delivery of 2 dated 2026-10-15, an open vessel of the batch `B-7` holding `50` mg of its substance lies in `Kühlschrank 2`, and a test client requests the list with `selected` naming that item
+- **THEN** the details show `CH-0012`, `(E)-Zimtsäure`, `100 mg` and 3 containers with their level, `nicht hinterlegt` for the place, `Kühlschrank 2` and `B-7`, linking to the vessel's page, the consumption 4, 4, 4, 4 and 16 for 2024, 0, 0, 0, 0 and 0 for 2025, and 6, 5, 7, 2 and 20 for 2026, name 2024 and 2026 as holding entered values, and link to the item's page
+
+#### Scenario: The first item selected
+- **WHEN** the database holds `A-1` in the category `acids` labelled `Säuren` and `A-2` in `esters` labelled `Ester`, and a test client requests the list, then with `selected` naming no item, then with `category=acids` and `selected` naming `A-2`, and then with `category=bases` and `selected` naming `A-2`
+- **THEN** the first two lists mark the row of `A-2` and show its details, the third marks the row of `A-1` and show its details, and the fourth marks no row and shows none, in either view
+
+#### Scenario: The selection kept
+- **WHEN** the database holds `A-2` and `A-3` in `esters` and `A-1` in `acids`, and a test client requests the list with `category=esters` and `selected` naming `A-3`, then with `category=esters` alone, then with `category=esters` and `selected` naming `A-1`, and then with `category=bases`
+- **THEN** the filter form holds `selected` and the list's links to its stock levels, to its other orders and to its reset name it in `selected`: `A-3` in the first answer, `A-2` in the second and third, and in the fourth neither the form nor those links hold `selected`
+
+#### Scenario: Links in the details
+- **WHEN** a signed-in user requests the list with `selected` naming an item without an article number and without an open bulk vessel, then after an open bulk vessel of its substance is added, and a visitor requests it
+- **THEN** without an open bulk vessel the user's details link `Bestand korrigieren` and `Bearbeiten`, and none of `Abfüllen`, `Abgabe buchen`, `Verbrauch nachtragen` and `Artikelnr. eintragen`; with an open bulk vessel `Abfüllen` is also linked; the visitor's details hold none of these links
+
+#### Scenario: Another item in place
+- **WHEN** a test client requests the list with `category=esters` holding `A-2` and `A-3`, then, as htmx does, the details the row of `A-3` loads in place, and then the same address without htmx
+- **THEN** the second answer holds the details of `A-3` alone, as the list with `selected` naming `A-3` shows them; the third redirects to the list with `selected` naming `A-3`
+
+### Requirement: Inventory forms
+For a signed-in user, the application SHALL offer:
+
+- `/inventory/end-products/new-article/`: a new article for a substance that does not yet have one, chosen among substances without an article (web-app "Searchable choices"), each offered as its shown name and `ID <id>`, `<id>` its ID, joined by ` · `, ordered by shown name regardless of case and then by ID, posting the substance's ID, beside an inline `Neue Substanz` (`New substance`) sub-dialog link to `/registry/substances/new/?next=<form_url>` (omitted when the form itself is opened in `#lab-subdialog`); an optional `article_number` validated against `article_number_format` when given (blank normalized to none) and refused if another article has it; and an optional `category`, a choice among the article categories (web-app "Searchable choices"), or none. A substance that already has an article or does not exist is refused at the substance. `?next=<path>`, when naming a local path on the same host, sets the target of `Abbrechen` and of the redirect after a save as a page; any other value is ignored;
+- `/inventory/articles/<id>/edit/`, `<id>` the ID of the article's substance: the article's `category`, a choice among the article categories (web-app "Searchable choices"), or none, starting with the article's and saved on the article for every size of it; a key that names no article answers 404;
+- `/inventory/end-products/new/`: a new item with its `article`, chosen among existing articles (web-app "Searchable choices"), ordered by article number (unnumbered last) then shown name regardless of case, each offered as its heading (`<article_number> · <shown_name>` or `<shown_name>`) and posting its substance's ID, with `?article=<id>` pre-selecting that article when it exists and an inline `Neuer Artikel` (`New article`) sub-dialog link to `/inventory/end-products/new-article/?next=<form_url>` (omitted when opened in `#lab-subdialog`); its `size` and `unit`; its opening count and the `batch` it is of, optional, chosen among the batches of every substance, grouped under their substance's name as on a delivery note's row, narrowed to the chosen article's substance by the page's script, none standing for unknown batch; the `stocked_on`, optional, left empty for the opening count to set; the `place`, a choice among the storage places (web-app "Searchable choices"), each offered as its path in the order of their page, posting the place's key, or none; and its `note`;
+- `/inventory/items/<id>/edit/`: the item's `status`, `stocked_on`, `place`, chosen as on the new-item form, and `note`;
+- `/inventory/articles/<id>/number/`, `<id>` the ID of the article's substance: the article number of an article that has none, pre-filled with a read-only suggestion following the `article_number_format` application setting (default `CH-{n:04d}`, starting at `1` when no article number matches the format, such as `CH-0031` after `CH-0030` or `CH-0001` when none matches, or left empty and editable if the next number would exceed 30 characters) beside an `Ändern` (`Change`) button that unlocks the field for editing; after a validation error the field stays editable. An empty number, a number not matching `article_number_format` (exact prefix and suffix with one or more ASCII digits), and a number another article has are refused at the field, and for an article that has a number, or a key that names no article, the form answers 404;
+- `/inventory/deliveries/historical/`: a historical delivery note (`Historischer Lieferschein`, `Historical delivery note`), offered on the maintenance page (web-app "Maintenance page"), whose number is pre-filled with a read-only suggestion following the `delivery_note_number_format` application setting (default `LS-{n:03d}`, such as `LS-001` or `LS-015` after `LS-014`, or left empty and editable if the next number would exceed 30 characters) beside an `Ändern` (`Change`) button that unlocks it (required, and refused at the field when empty or not matching `delivery_note_number_format` with exact prefix, suffix and one or more ASCII digits), with rows for lines (Delivery rows), each offering the items with an article number, each shown as its article number, container and name and, where it is set, its place, joined by ` · `, and the batches of the substances of the items it offers, grouped under their substance's name, each shown as the batch shows; a row with only some of item, batch and count is refused at the field missing, and rows left empty are ignored; its recipient, a choice among the recipients posting the recipient's key, or none, as on the note's edit form; `?item=<id>`, given once or several times, puts those items in rows of their own in the order given, up to 50 (Delivery rows), leaving out ids of items it does not offer and ids given twice;
+- `/inventory/deliveries/<id>/reverse/`: marking a historical note reversed, with its note;
+- `/inventory/items/<id>/fill/`: a filling, its vessel chosen among the open vessels of the item's substance, or given as `?vessel=<id>`, which chooses that vessel when the form offers it, each offered as the vessel, its kind, `Kolben` (`Flask`) when it is a flask, its location where it has one, and its amount, joined by ` · `; and `/inventory/items/<id>/correct/`: a correction of one share, chosen among the batches of the item's substance, each with the item's containers of it, and `unbekannt` (`unknown`) with its containers of unknown batch, the default;
+- `/inventory/items/<id>/movements/<movement id>/reverse/`: the reversal of a delivery or filling, with its note;
+- `/inventory/items/<id>/consumption/`: the entered value of a year and quarter, replacing an earlier one of that quarter, or removing it when left empty; `?year=<year>&quarter=<quarter>`, naming a quarter that has begun, fixes the form to that quarter, which it names in place of the fields for the year and the quarter, and fills in its entered value, zero included, naming it as the value a save replaces, or leaves the count empty where the quarter has none; other values of the two parameters are ignored, and the form opens as without them; beside its fields the form shows the item's consumption as the item page does, its chart and its table of quarters with their links, a link choosing its quarter in the form;
+- `/inventory/deliveries/<id>/edit/`: a note's number (required, and refused at the field when empty or not matching `delivery_note_number_format` with exact prefix, suffix and one or more ASCII digits), recipient, a choice among the recipients (web-app "Searchable choices") posting the recipient's key, or none, starting with the note's, and note; an unknown key is refused at the recipient and saves nothing;
+- `/inventory/batches/new/`: a new batch (the goods receipt, titled `Wareneingang` / `Goods receipt`, when the form's address, not its input, names `source=bought` and no `step`; else `Neue Charge` / `New batch`) with its substance by ID (restricted to substances with an article when `?scope=bulk` is given), beside an inline `Neue Substanz` (`New substance`) sub-dialog link to `/registry/substances/new/?next=<form_url>` (omitted in `#lab-subdialog` and when recording a task step); its source, `hergestellt` when none is chosen, offered as a choice between `hergestellt` and `gekauft` on `Neue Charge` and not offered on `Wareneingang`, whose batch is bought whatever the input names; for a made batch its number — pre-filled when the form opens for a made batch with a read-only suggestion following the `batch_number_format` application setting (default `{initials}{n:04d}`, using `casefold()` matching, such as `KL0001` or `KL0413` after `KL0412`; left empty and editable when the format uses `{initials}` and the user has none, or when the next number would exceed 30 characters) beside an `Ändern` (`Change`) button, cleared if the source switches to `gekauft` and restored on switching back to `hergestellt` while still locked; entering a non-empty number that does not match the user's `batch_number_format` (when the format can be resolved for the user) warns on the first save without saving and saves on a second confirmation save for the same number, while hard form or booking errors still take precedence over the warning — and its journal entry, given as `<code>/<number>` as a task step names one (task-tracker "Task page"); for a bought batch its supplier, a choice among the suppliers (web-app "Searchable choices") posting the supplier's key, or none, beside an inline `Neuer Lieferant` (`New supplier`) sub-dialog link to `/registry/suppliers/new/?next=<form_url>` (omitted in `#lab-subdialog` and when recording a task step), an unknown key refused at the supplier, the supplier's article number and the supplier's batch; its date, today by default; its note; and, unless `?no_vessel=1` is given without a step, an amount, its unit and a location, a storage place chosen as on the new-item form, that open the batch's first vessel, a stored one, when the amount is given. On `Neue Charge`, the made-only fields (`number`, `journal_entry`) apply when the source is `hergestellt` and the bought-only fields (`supplier`, `supplier_article_number`, `supplier_batch`) when it is `gekauft`; the fields of the other source are not shown, on the initial render and live when the source is switched, and are ignored when posted, as the new-vessel form ignores the fields of its other mode, so that no field of the other source carries an error; switching never unlocks a server-disabled step journal field. A step's batch form, whose source is fixed, offers no source choice and no bought-only field. `?substance=<id>` fills in the substance, and `?source=bought` chooses `gekauft`. `?next=<path>`, when naming a local path on the same host (starting with `/` and not `//`), sets the target of `Abbrechen` and of the redirect after a save as a page; any other value is ignored. `?step=<id>` records a batch made by that task step: the source is `hergestellt`, the substance is filled in with the first product of the step's entry, or the task's substance for a step without one, and a substance the step does not make is refused; the journal entry is the step's, shown and not editable, when the step names one; and the amount is required and is the batch's yield, opening a flask when no location is given and a stored vessel at the location given. A step whose task is neither planned nor running, a number another made batch has regardless of case, an amount without its unit, and a journal entry whose code is no notebook's are refused. Saving in a dialog triggers `lab-saved` carrying `batch`, `key` (string batch ID), `label`, `substance`, and `substance_label`;
+- `/inventory/batches/<id>/edit/`: the number (warning on first save and saving on second confirmation when non-empty and not matching the user's `batch_number_format`), journal entry and yield of a made batch, the supplier, chosen as on the new-batch form and starting with the batch's, supplier's article number and supplier's batch of a bought one, and the date and note;
+- `/inventory/batches/<id>/vessels/new/`: a new stored vessel of the batch with its opening amount, its unit, its location, a storage place chosen as on the new-item form, and its note;
+- `/inventory/vessels/new/`: a new stored vessel created in one of two modes, `mode` choosing between `Aus Gefäß / Kolben umfüllen` (`Transfer from vessel / flask`, value `transfer`) and `Neuer Bestand zu bestehender Charge` (`New stock for existing batch`, value `opening`). `?scope=bulk` restricts candidate source vessels and batches to substances with an article; `?mode=transfer` or `?mode=opening` sets the initial mode, otherwise `transfer` is the default when at least one candidate open source vessel exists in scope and `opening` otherwise; `Abbrechen` defaults to `/inventory/end-products/bulk/` for `scope=bulk` and `/inventory/vessels/` otherwise, and `?next=<path>`, when naming a local path on the same host, sets both `Abbrechen` and the page-save redirect (which otherwise goes to the new vessel's page). Mode-specific fields are hidden (and disabled in the browser) when the other mode is active, and inactive-mode inputs are ignored on POST: in `transfer` mode, `source` (searchable choice of open vessels in scope, each showing its substance's name and vessel label and carrying its unit for display beside `amount`), `amount` (shown beside the selected source vessel's unit), `location` (optional storage place), `date` (today by default, not in future), and `note` book a mass-conserving transfer into a new stored vessel (`bookings.transfer`, refusing a depleted source at `source`); in `opening` mode, `batch` (searchable choice of batches in scope, each showing its batch and substance name, beside an inline `Neue Charge` / `New batch` sub-dialog link to `/inventory/batches/new/?no_vessel=1&next=<form_url>`, plus `scope=bulk` when in bulk scope, omitted in `#lab-subdialog`), `amount`, `unit`, `location` (optional storage place), and `note` open a new stored vessel (`bookings.open_vessel`). Saving in a dialog triggers `lab-saved` with `select` naming the new vessel (`kind: "vessel"`, `value: <id>`), which selects the new vessel on the vessel and bulk lists whenever the active filters admit it;
+- `/inventory/vessels/<id>/withdraw/`: a withdrawal from an open vessel into a step of a task that is planned or running, chosen among those tasks' steps or given as `?step=<id>`, with the amount in the vessel's unit and the date; an amount above the vessel's is refused;
+- `/inventory/vessels/<id>/transfer/`: a transfer from an open vessel, with the amount in the source vessel's unit, the date and a note, into a stored vessel of the same batch, chosen among them, or into a new vessel at the location chosen, a storage place chosen as on the new-item form; an amount above the vessel's, and a target whose unit converts from the source's only through a molar mass the substance lacks, are refused, the latter with an error at the target;
+- `/inventory/vessels/movements/<id>/reverse/`, a POST: reverses a withdrawal not yet reversed;
+- `/inventory/vessels/<id>/edit/`, for the location, a storage place chosen as on the new-item form and starting with the vessel's, and note and, for a vessel of a bought batch, its `opened_on`, which may be emptied to mark it sealed, and `/inventory/vessels/<id>/correct/`;
+- `/inventory/vessels/<id>/dispose/`, `Entsorgen` (`Dispose`), for an open flask of a task that is not closed: the amount, in the flask's unit and starting with its whole amount exactly as it holds it, the date and a required note; an amount above the flask's is refused, and a vessel that is not a flask or a flask whose task is closed answers the form with an error and books nothing.
+
+Every form above but the reversal of a withdrawal, a button, opens in a dialog over the page that offers it (web-app "Form dialogs"): the vessel's forms in the lists (Lists by substance) and on the vessel's page, the new batch and new vessel forms on the lists, the batch's details and page, the item page and a task's steps, the delivery note forms on the delivery list, its details, the delivery note's page, the open-delivery list (Open deliveries) and the maintenance page (web-app "Maintenance page"), the open-delivery form on the item list, its details, the item page and the open-delivery list, the new-article and article-edit forms on the article list, its details and the article page, and the new-item form on the item list, article details and article page.
+
+A batch of another substance than the item's is refused at the batch, on the new-item form and in a delivery row (Delivery rows). A delivery row offers only the batches of the substance of the item chosen in it, and the new-item form only those of the article's substance chosen in it, and a batch chosen that is no longer offered is cleared. A substance is chosen among every substance (web-app "Searchable choices"), each offered as its shown name, its article number where it has one, and `ID <id>`, `<id>` its ID, joined by ` · `, in order of the shown name regardless of case and then of the ID, each option naming its substance's ID for the scripts; the choice starts empty unless the form fills it in, so that an untouched required choice is an error at the field, a `?substance=` value that names no substance fills in nothing, and the edit of a record shows its substance chosen; the form submits the substance's ID, and a value that names no substance is an error at the field. A batch recorded from a step starts with the step's first product chosen and may be changed to another product of the step. Invalid input shows the form again with the errors beside their fields and saves nothing. A saved form leads, with a message naming the record, to the page of the delivery note for the forms of notes, to the page of the batch for the new-batch form (or to its valid `next` path when given), to the article's page for the new-article and article-edit forms (or to its valid `next` path when given on the new-article form), and to the page of the item, batch or vessel for every other (or to its valid `next` path when given on `/inventory/vessels/new/`); a form saved in a dialog leaves the page it was opened from in place instead. On an item's page and in the item list's details, the links to the item's edit form, its filling (when an open vessel exists), its count correction and its consumption, each link `Stornieren` beside a movement on its page, and `Abgabe buchen`, open those forms in a dialog over the page (web-app "Form dialogs"); so does the item list's `Auswahl abgeben` (Item list), which opens the open-delivery form for the ticked items.
+
+#### Scenario: New article
+- **WHEN** user `KL` requests `/inventory/end-products/new-article/` while `(E)-Cinnamic acid` already has an article and `New compound 9` does not, and posts `New compound 9` with an empty article number and category `acids`, then posts `(E)-Cinnamic acid`
+- **THEN** the form offers `New compound 9` and not `(E)-Cinnamic acid`, offers a `Neue Substanz` sub-dialog link to `/registry/substances/new/`, the first post creates the article without an article number in `acids` and redirects to `/inventory/articles/<id>/`, `<id>` the ID of `New compound 9`, and the second post refuses `(E)-Cinnamic acid` with an error at `substance`
+
+#### Scenario: Article paths take IDs
+- **WHEN** a substance has an article and a test client requests `/inventory/articles/<id>/`, `<id>` its ID, `/inventory/articles/new/` and `/inventory/end-products/new-article/`
+- **THEN** the first shows the substance's article page, the second answers 404 and the third opens the new-article form
+
+#### Scenario: New item
+- **WHEN** user `KL` posts an item of the existing article `(E)-Cinnamic acid` (`CH-0012`) of 10 µmol with an opening count of 12
+- **THEN** the item exists with 12 containers, its only movement is the opening count by `KL`, and the response redirects to its page
+
+#### Scenario: New item pre-selects article and offers sub-dialog
+- **WHEN** a signed-in user requests `/inventory/end-products/new/?article=<id>`, `<id>` the ID of `(E)-Cinnamic acid`
+- **THEN** the `article` choice has `(E)-Cinnamic acid` selected, offers a `Neuer Artikel` sub-dialog link, and has no `substance`, `article_number`, or `category` field
+
+#### Scenario: Unknown article
+- **WHEN** a signed-in user posts the new-item form naming an unknown article key or a substance without an article
+- **THEN** the form shows an error at `article` and nothing is saved
+
+#### Scenario: Entered consumption replaced
+- **WHEN** a signed-in user enters 4 for the second quarter of 2026 and then 5 for the same quarter
+- **THEN** the item has one entered value for that quarter, 5
+
+#### Scenario: Fixed identity
+- **WHEN** a signed-in user posts the edit form of an item with an article number with a different article number, size and unit
+- **THEN** those fields are unchanged
+
+#### Scenario: A batch from a step
+- **WHEN** on 2026-11-04 a signed-in user requests `/inventory/batches/new/?step=<id>` for the last step of a running task of `(E)-Cinnamic acid`, a step that names the journal entry `AE-1/9`
+- **THEN** the form holds the substance `(E)-Cinnamic acid`, the source `hergestellt`, the date 2026-11-04 and the journal entry `AE-1/9`, not editable, and posting it without an amount shows an error at the amount
+
+#### Scenario: Vessels offered for a filling
+- **WHEN** an item of `CH-0012` has an open flask of the batch `KL0412` holding `2` g and a used-up vessel of another batch, and a signed-in user requests the item's filling form
+- **THEN** it offers the flask alone, as `KL0412 #<id> · Endprodukt · Kolben · 2 g`
+
+#### Scenario: Substances offered
+- **WHEN** the demo data set is written and a signed-in user requests the new-batch form
+- **THEN** its substance choice offers `(E)-Cinnamic acid` as `(E)-Zimtsäure · CH-0012 · cinnamic-acid`
+
+#### Scenario: Delivery rows without positions lacking a number
+- **WHEN** items `CH-0012` and `Neuverbindung 9` without an article number exist and a signed-in user requests the historical delivery note form
+- **THEN** each row offers `CH-0012` and not `Neuverbindung 9`
+
+#### Scenario: Setting a size aside
+- **WHEN** a signed-in user posts the edit form of an item with the `status` `not_needed`
+- **THEN** the item has that status, its history records the change, and the list shows it as dormant
+
+#### Scenario: Stock entry in the future
+- **WHEN** on 2026-11-04 a signed-in user posts the edit form of an item with the `stocked_on` 2026-11-05
+- **THEN** the form shows an error at it and the item is unchanged
+
+#### Scenario: A note from the selection
+- **WHEN** a signed-in user requests `/inventory/deliveries/historical/?item=<a>&item=<b>&item=<a>&item=<c>`, `<c>` the id of an item without an article number
+- **THEN** the form holds two rows, the first holding item `<a>` and the second `<b>`
+
+#### Scenario: Rows name the location
+- **WHEN** an item `CH-0012` of 100 mg named `(E)-Zimtsäure` is kept in the box `Box 7` of the compartment `Fach 2` of the storage location `Schrank`, and a signed-in user requests the historical delivery note form
+- **THEN** its rows offer it as `CH-0012 · 100 mg · (E)-Zimtsäure · Schrank › Fach 2 › Box 7`
+
+#### Scenario: Item forms as dialogs
+- **WHEN** a signed-in user requests the item list with an item's details and that item's page while an open vessel of the item's substance exists
+- **THEN** in the details and on the page, the links `Abfüllen`, `Bestand korrigieren`, `Verbrauch nachtragen`, `Bearbeiten` and `Abgabe buchen`, and on the page each `Stornieren`, open their forms in a dialog
+
+#### Scenario: The form for a quarter
+- **WHEN** an item has the entered value 400 for the third quarter of 2026, and a signed-in user requests its consumption form with `?year=2026&quarter=3`
+- **THEN** the form names the quarter `Q3 2026` and has no field for the year or the quarter, holds the count 400, names 400 as the value a save replaces, and shows the item's chart and its table of quarters, the third quarter's row linking `Ändern` to the form for that quarter; the same request with `?year=2026&quarter=9` opens the form with fields for the year and the quarter and no value named
+
+#### Scenario: Opening count of a batch
+- **WHEN** a signed-in user posts an item of the article `(E)-Cinnamic acid` with an opening count of 4 and the batch `KL0412` of `(E)-Cinnamic acid`, and then another of another size naming a batch of `Acetophenone`
+- **THEN** the first item holds 4 containers of `KL0412`, and the second form shows an error at the batch and saves nothing
+
+#### Scenario: Batches narrowed to the item
+- **WHEN** a signed-in user's browser runs the page's script on the historical delivery note form, and the user chooses in a row an item of `(E)-Cinnamic acid` after choosing a batch of `Acetophenone`
+- **THEN** the row's batch choice offers the batches of `(E)-Cinnamic acid` alone, and no batch is chosen
+
+#### Scenario: A row needs its batch
+- **WHEN** a signed-in user posts a historical delivery note with a row holding an item and a count and no batch
+- **THEN** the form shows an error at that row's batch and nothing is saved
+
+#### Scenario: Shares offered for a correction
+- **WHEN** an item holds 3 containers of `KL0412` and 2 of unknown batch, its substance has the batch `KL0413` too, and a signed-in user requests its correction form
+- **THEN** it offers `unbekannt` with 2, chosen, `KL0412` with 3 and `KL0413` with 0
+
+#### Scenario: Opening date entered and cleared
+- **WHEN** on 2026-11-24 a signed-in user posts the edit form of a sealed vessel of a bought batch with the `opened_on` 2026-11-10, then with 2026-11-25, then with the field empty
+- **THEN** the vessel has the `opened_on` 2026-11-10 after the first, the form shows an error at the field and the vessel keeps 2026-11-10 after the second, and the vessel is sealed after the third
+
+#### Scenario: Goods receipt and conditional batch fields
+- **WHEN** a signed-in user requests `/inventory/batches/new/` and `/inventory/batches/new/?substance=<id>&source=bought`, `<id>` the ID of `Benzaldehyde`
+- **THEN** the first is titled `Neue Charge`, offers the source as a choice of `hergestellt` and `gekauft`, hides bought-only fields (`supplier`, `supplier_article_number`, `supplier_batch`), and offers `Neue Substanz` and `Neuer Lieferant` sub-dialog links; the second is titled `Wareneingang`, fills in `Benzaldehyde`, offers no source choice, and shows no made-only field (`number`, `journal_entry`)
+
+#### Scenario: Goods receipt books a bought batch
+- **WHEN** a signed-in user posts `/inventory/batches/new/?source=bought` for `Benzaldehyde` with the field `source` set to `made` and the number `KL0500`
+- **THEN** a bought batch of `Benzaldehyde` without a number is saved
+
+#### Scenario: Neue Charge keeps its choice on a retry
+- **WHEN** a signed-in user posts `/inventory/batches/new/` with the source `gekauft`, no substance, and then again with the source `hergestellt` and a substance, and a task step's batch form is requested with `?step=<id>&source=bought`
+- **THEN** the first shows `Neue Charge` again with `gekauft` chosen and an error at the substance; the second saves a made batch; the step's form is `Neue Charge` with the source `hergestellt`
+
+#### Scenario: New vessel two-mode shortcut
+- **WHEN** an open flask of `(E)-Cinnamic acid` (which has an article) holding `4` g and an open vessel of `Acetophenone` (which has no article) exist, and user `KL` requests `/inventory/vessels/new/?scope=bulk`, posts a transfer of `1,5` g from the flask into a new stored vessel at `Kühlschrank 1`, attempts to transfer from a depleted vessel, requests `/inventory/vessels/new/?scope=bulk&mode=opening`, and posts `/inventory/vessels/new/` in `opening` mode for a batch with `500` mg (and also requests `/inventory/vessels/new/?scope=bulk` when no open end-product vessel exists)
+- **THEN** the bulk form defaults to `transfer` (or `opening` when no open end-product vessel exists, and respects `?mode=opening`), offers only the `(E)-Cinnamic acid` flask as source and end-product batches with an inline `Neue Charge` sub-dialog link carrying `scope=bulk` and `no_vessel=1`, shows the chosen source vessel's unit beside `amount`, the transfer lowers the flask to `2,5` g and creates a new stored vessel of `1,5` g at `Kühlschrank 1`, transferring from a depleted vessel is refused at `source` with no vessel or movement created, and the opening post creates a new stored vessel of `500` mg and triggers `lab-saved` with `select.kind == "vessel"`
+
+#### Scenario: Vessel page forms as dialogs
+- **WHEN** a signed-in user requests the page of an open vessel
+- **THEN** its links `Entnahme`, `Umfüllen`, `Korrigieren` and `Bearbeiten` open their forms in a dialog
+
+#### Scenario: A new batch in a dialog selects it
+- **WHEN** a signed-in user's page posts a valid new batch for a dialog
+- **THEN** the batch is saved, the answer shows nothing in the dialog and tells the page that the batch was created, naming the batch list's selection by its id
+
+#### Scenario: Deliver the selection in a dialog
+- **WHEN** a signed-in user's page ticks two items with article numbers on the item list and presses `Auswahl abgeben`
+- **THEN** the open-delivery form opens in a dialog with those items in its first rows, in the order the list shows them
+
+#### Scenario: New batch returns to next path
+- **WHEN** a signed-in user requests `/inventory/batches/new/?substance=<id>&next=%2Finventory%2Fdeliveries%2Fopen%2Fnew%2F%3Fitem%3D1%26item%3D2`, `<id>` the ID of `(E)-Cinnamic acid`, as a page, posts invalid input and then a valid batch, and also requests and posts `/inventory/batches/new/` with `next=https://example.com/` and with `next=//example.com/`
+- **THEN** the first form links `Abbrechen` to `/inventory/deliveries/open/new/?item=1&item=2` before and after the validation error and redirects there after saving; the external and protocol-relative `next` values are ignored for both `Abbrechen` (batch list) and the post-save redirect (batch page)
+
+#### Scenario: Suggested numbers locked until edited
+- **WHEN** an article `CH-0030`, a delivery note `LS-014` alongside an unnumbered delivery note, and a made batch `KL0412` exist, and user `KL` requests the article number form for an unnumbered article, the historical delivery note form, the new delivery note form for a recipient with open deliveries, and the new-batch form (and also the new-batch form with `?source=bought`)
+- **THEN** the first four forms pre-fill `CH-0031`, `LS-015`, `LS-015`, and `KL0413` as read-only inputs beside an `Ändern` button; clicking `Ändern` unlocks, focuses and selects the field; posting either the untouched suggestion or a valid edited number saves that value; the goods-receipt form shows no number; and re-rendering any of them with a validation error leaves the number field editable without `Ändern`
+
+#### Scenario: Configured numbering format drives suggestion
+- **WHEN** the `delivery_note_number_format` setting is set to `DN-{n:04d}` and no delivery note matches it, and `batch_number_format` is set to `B-{n:03d}` for a user without initials
+- **THEN** the new delivery note form for a recipient with open deliveries and the historical delivery note form suggest `DN-0001`, and the new-batch form suggests `B-001`
+
+#### Scenario: Strict validation of article and delivery-note numbers
+- **WHEN** a signed-in user posts the article number form with `BAD-1` and then `CH-1`, and posts the historical delivery note form, the new delivery note form for a recipient with open deliveries, and the delivery note edit form with an empty number, with `ls-001`, and with `LS-1`, `LS-2`, and `LS-3` respectively
+- **THEN** `BAD-1`, the empty note numbers, and `ls-001` are refused at the number field; `CH-1`, `LS-1`, `LS-2`, and `LS-3` are accepted
+
+#### Scenario: Two-step confirmation for unusual batch numbers
+- **WHEN** user `KL` (with `batch_number_format` `{initials}{n:04d}`) posts the new-batch form for a made batch with the number `CUSTOM-1`, then posts again confirming `CUSTOM-1`, and then edits the batch to `CUSTOM-2` without confirmation and then with confirmation
+- **THEN** the first post of `CUSTOM-1` does not save and shows a warning naming the expected format `KL0001`; the second post saves the batch `CUSTOM-1`; the first edit to `CUSTOM-2` warns without saving, and the confirmed edit saves `CUSTOM-2`
+
+#### Scenario: The other source's fields are ignored
+- **WHEN** a signed-in user posts `Neue Charge` for `Benzaldehyde` with the source `gekauft`, the supplier `Sigma-Aldrich` and the number `KL0500`, and then with the source `hergestellt`, the number `KL0501` and the supplier `Sigma-Aldrich`
+- **THEN** the first saves a bought batch from `Sigma-Aldrich` without a number, and the second a made batch `KL0501` without a supplier
+
+### Requirement: Inventory in the admin
+The admin SHALL list articles, items, batches, vessels, delivery notes and the movements for staff, with search by article number and by the substance's names, and the change history of each record. It shows movements, delivery notes' dates, kinds and lines, an item's shares (Stock by batch), and the fixed fields read-only, an article's number among them once it has one; an article number entered there is given as the article number form gives it, only while the article has none. It deletes no movement or delivery note, deletes an article only while it has no items, deletes an item or vessel only while its one movement is the opening and, for an item, no delivery note has a line of it, and deletes a batch only while no vessel, share, delivery line or movement names it and no task step made it.
+
+#### Scenario: Deleting a booked item
+- **WHEN** a staff user deletes an item that has a delivery
+- **THEN** the admin refuses and the item remains
+
+#### Scenario: Article number in the admin
+- **WHEN** a staff user opens the change page of an article without a number and of the article `CH-0012`
+- **THEN** the first offers the article number as an input and the second shows it read-only
+
+#### Scenario: A stale change page keeps the number
+- **WHEN** a staff user loads the admin's change page of an article without a number, a signed-in user then gives it `CH-0021` in its article number form, and the staff user saves the change page with the article number left empty and a new category
+- **THEN** the article keeps `CH-0021` and has the new category
+
+### Requirement: Articles
+The `inventory` package SHALL keep articles, each with a change history: `substance`, a substance of the registry (lab-registry "Substances") and the article's primary key, so that an article is that one substance and a substance has at most one article; `article_number`, the number the article's delivery notes carry, at most 30 characters, unique among articles when given, or none (optional on creation and required before first delivery); and `category`, optional, a term of the article categories (Article categories). An article's name is its substance's name. An article without an article number may be given one once, which is refused when another article has it; from then on the number is fixed, in the views and the admin alike. An article that has items cannot be deleted.
+
+#### Scenario: Article number entered once
+- **WHEN** a signed-in user gives an article without an article number the number `CH-0021` in its article number form, and then posts that form again with the number `CH-0022`
+- **THEN** the article has the number `CH-0021`, its history records the change, and the second post answers 404 and leaves it unchanged
+
+#### Scenario: Article number taken
+- **WHEN** the article of `(E)-Cinnamic acid` has the number `CH-0012` and a signed-in user gives `CH-0012` to another article in its article number form
+- **THEN** the form shows an error at the article number and that article keeps none
+
+#### Scenario: One number for every size
+- **WHEN** an article without a number has items of 10 µmol and of 50 µmol and a signed-in user gives the article the number `CH-0021`
+- **THEN** both items show `CH-0021`
+
+### Requirement: Batches
+The `inventory` package SHALL keep batches (`Chargen`), each a quantity of one substance with one origin, with a change history:
+
+- `substance`, a substance of the registry;
+- `source` (`Herkunft`, `Source`), `made` (`hergestellt`, `made`) or `bought` (`gekauft`, `bought`);
+- for a made batch: `number` (`Charge`, `Batch`), required, at most 30 characters, unique among made batches regardless of case and of their substance; `journal_entry` (`Laborjournal`, `Lab notebook`), the journal entry it is written down in (lab-journal "Notebooks and entries"), or none; `task_step`, the task step that made it, or none: a step whose entry has the batch's substance among its products, or, for a step without an entry, whose task makes the batch's substance; and `yield` (`Ausbeute`, `Yield`), an amount above zero in one of the units `mg`, `g`, `umol` and `mmol`, or none;
+- for a bought batch: `supplier` (`Lieferant`, `Supplier`), one of the suppliers (Recipients and suppliers), and `supplier_article_number` (`Artikelnr. des Lieferanten`, `Supplier's article no.`) and `supplier_batch` (`Charge des Lieferanten`, `Supplier's batch`), at most 50 characters each, each optional; a bought batch has no number, journal entry, step or yield;
+- `date` (`Datum`, `Date`), the day it was made or received, or none, never after today;
+- `note`.
+
+The substance, source and `task_step` are fixed once the batch exists. A batch may be of any substance, intermediates and commercial chemicals among them, and one substance may have made and bought batches side by side; a journal entry may be named by no batch, one or several. A batch shows as its number, a bought batch as its supplier's batch number, and either, when it has none, as `#<id>`. A batch is recorded from a task step only while the step's task is planned or running, and then names the step's journal entry when the step names one. Its yield shows in its unit to three decimal places, rounded half up. A batch that has vessels, or that a task step made, cannot be deleted, except by `demo_data --replace` (lab-demo "Demo data command").
+
+#### Scenario: Made and bought batches
+- **WHEN** a signed-in user records a batch of `(E)-Cinnamic acid` made in the lab with the number `KL0412FA`, and another bought from the supplier `sigma` with the supplier's article number `C80857` and the supplier's batch `MKCK1234`
+- **THEN** both batches exist with their sources, the first showing as `KL0412FA` and the second as `MKCK1234` with its supplier and article number
+
+#### Scenario: Numbers unique regardless of case
+- **WHEN** a made batch `KL0412FA` of `(E)-Cinnamic acid` exists and a signed-in user records a made batch of `Acetophenone` with the number `kl0412fa`
+- **THEN** the form shows an error at the number and no batch is created
+
+#### Scenario: Fractions of one entry
+- **WHEN** the first step of a running task following `SEQ-0002` names the journal entry `CE-3/2`, and a signed-in user records from that step two batches of `4-Acetylbiphenyl`, `CE3002FA` and `CE3002FB`, and then one of `(E)-Cinnamic acid`
+- **THEN** the first two exist, each made by that step and naming `CE-3/2`, and the third is refused with an error at the substance
+
+#### Scenario: Not from an ended task
+- **WHEN** a signed-in user posts the new-batch form for a step of an ended task
+- **THEN** the form shows an error and no batch is created
+
+### Requirement: Vessels
+The `inventory` package SHALL keep vessels (`Gefäße`), each a weighed amount of one batch in one place, with a change history: `batch`; `unit`, one of `mg`, `g`, `umol` and `mmol`, in which the vessel is entered and shown; `amount`, at least zero, kept in the vessel's base unit, `mg` for `mg` and `g` and `µmol` for `µmol` and `mmol`, with six decimal places; `flask` (`Kolben`, `Flask`), whether it is its batch's reaction flask; `location` (`Ort`, `Location`), one of the storage places (Storage places), or none; `opened_on` (`Angebrochen am`, `Opened on`), for a vessel of a bought batch, the day it was first opened, or none while it is sealed (`versiegelt`, `sealed`), never after today, and none for a vessel of a made batch; and `note`. The batch, unit and `flask` are fixed once the vessel exists. A vessel's substance is its batch's, and a vessel belongs to every item of its substance's article, when the substance has one. Its amount shows in its unit to three decimal places, rounded half up. A vessel at zero is used up, and one above zero is open. A vessel of a bought batch opens sealed, unless a transfer makes it: a vessel a transfer makes is opened on the transfer's date. The first filling, withdrawal or transfer out of a sealed vessel sets its `opened_on` to that movement's date in the transaction that books it; a correction, and the reversal of the movement, leave it as it is. A vessel shows as its batch followed by `#<id>`.
+
+A flask is made only by recording a batch from a task step with its yield and without a location (Inventory forms), and a batch has at most one; every other vessel is stored. A vessel's kind (`Art`, `Kind`) follows its substance and batch alone, whether it is a flask or stored: `Endprodukt` (`End product`) when its substance has an article, else `Zwischenprodukt` (`Intermediate`) when its batch is made and `Handelschemikalie` (`Commercial chemical`) when it is bought. Whether a vessel is a flask (`Kolben`, `Flask`) is a separate container attribute.
+
+Its amount changes only by its movements, each holding `kind`, `amount`, `amount_after`, `date`, `booked_at`, `user`, `note`, and `task_step`, `transfer` and `reverses` where they apply, by one atomic conditional update in the transaction that stores the movement, as for items:
+
+- `opening` (`Anfangsmenge`, `Opening amount`), the amount the vessel opens with: its batch's yield, or an amount entered;
+- `filling` (`Abfüllung`, `Filling`), the amount taken into an item's containers, more than zero and at most the vessel's amount;
+- `withdrawal` (`Entnahme`, `Withdrawal`), the amount taken into a task step, named by `task_step`, more than zero and at most the vessel's amount;
+- `transfer_out` (`Umfüllung (Abgang)`, `Transfer out`) and `transfer_in` (`Umfüllung (Zugang)`, `Transfer in`), an amount passed from one vessel to another of the same batch, more than zero and at most the source's amount, booked together, the `transfer_in` naming the `transfer_out` as `transfer`; the target is a stored vessel, or a new stored vessel in the source's unit, whose first movement the `transfer_in` is; the `transfer_out` holds the amount in the source's base unit and the `transfer_in` that amount converted into the target's, rounded half up to six places, a transfer whose converted amount rounds to zero being refused whole, units converting as for a filling (Filling from bulk), and a transfer between a mass and an amount of substance is refused when the substance has no molar mass;
+- `correction` (`Korrektur`, `Correction`), the amount weighed, with a required note;
+- `remainder` (`Restausbuchung`, `Remainder written off`), a flask's whole amount when it is a small rest, booked when the task of its batch's step ends (task-tracker "Task record");
+- `disposal` (`Entsorgt`, `Disposed`), an amount taken from a flask and thrown away, more than zero and at most the flask's amount, with a required note giving the reason, booked by hand on the flask of a task that is not closed, or for its whole amount when its task is marked failed or cancelled with a confirmation (task-tracker "Task record");
+- `reversal` (`Storno`, `Reversal`), the amount a reversed filling or withdrawal returns, the withdrawal named by `reverses`, each withdrawal reversed at most once.
+
+A flask whose task is ended, failed or cancelled stays at zero: a correction or disposal of it, and the reversal of a filling or withdrawal from it, are refused. A disposal is not reversed. Recording a batch from a step and every booking on a flask check the task's state in the transaction that books, so that one prepared while the task was open and stored after it closed is refused and changes nothing; on PostgreSQL this holds for bookings and closures that overlap. Vessel movements are never edited or deleted, except that deleting a vessel in the admin deletes its opening movement with it, and `demo_data --replace` deletes every vessel with its movements.
+
+#### Scenario: Yield into the flask
+- **WHEN** a signed-in user records from the last step of a running task of `(E)-Cinnamic acid` a batch `KL0412` with the amount `2` g and no location
+- **THEN** the batch's yield is `2` g, and its one vessel is a flask holding `2` g whose only movement is the opening
+
+#### Scenario: Yield stored at once
+- **WHEN** a signed-in user records the same batch with the location `fridge-2`, labelled `Kühlschrank 2`
+- **THEN** its one vessel is stored in `Kühlschrank 2`, of the kind `Endprodukt`, holding `2` g, and the batch has no flask
+
+#### Scenario: Transfer into a new vessel
+- **WHEN** the flask of `KL0412` holds `2` g and a signed-in user transfers `1,5` g from it into a new vessel in `Kühlschrank 2`
+- **THEN** the flask holds `0,5` g and the new vessel `1,5` g, whose only movement is a `transfer_in` naming the flask's `transfer_out`
+
+#### Scenario: Transfer across units
+- **WHEN** a batch of `(E)-Cinnamic acid`, whose molar mass is 148.16, has a flask in `mg` holding `1000` mg and a stored vessel in `µmol` holding `100` µmol, and a signed-in user transfers `148,16`, in the flask's unit, from the flask into that vessel
+- **THEN** the flask holds `851,84` mg and the vessel `1100` µmol
+
+#### Scenario: Transfer without a molar mass
+- **WHEN** a batch of a substance without a molar mass has a flask in `mg` and a stored vessel in `µmol`, and a signed-in user posts a transfer from the flask into that vessel
+- **THEN** the form shows an error at the target and neither vessel changes
+
+#### Scenario: A closed task's flask stays empty
+- **WHEN** 5 containers of an item were filled from the flask of a batch whose task has since ended, and a signed-in user reverses that filling, and then corrects the flask to `1` g with a note
+- **THEN** both are refused with an error, the item keeps its containers and the flask holds nothing
+
+#### Scenario: Correction of a vessel
+- **WHEN** a signed-in user corrects a vessel of `50` mg to `47,5` mg with the note `nachgewogen`
+- **THEN** the vessel holds `47,5` mg and its newest movement is that correction
+
+#### Scenario: Withdrawal and its reversal
+- **WHEN** a signed-in user withdraws `500` mg of a vessel holding `2` g into a step of a running task, and then reverses the withdrawal
+- **THEN** the vessel holds `1,5` g after the withdrawal and `2` g after the reversal, the withdrawal names the step, the reversal names the withdrawal, and reversing it again is refused
+
+#### Scenario: Kinds of vessels
+- **WHEN** the database holds the flask of a made batch of `(E)-Cinnamic acid`, a stored vessel of the same batch, the flask and a stored vessel of a made batch of `Acetophenone`, which has no article, and one of a bought batch of `Acetophenone`
+- **THEN** their kinds are `Endprodukt`, `Endprodukt`, `Zwischenprodukt`, `Zwischenprodukt` and `Handelschemikalie`, with `flask` true on the two flasks alone
+
+#### Scenario: A bought bottle is opened by its first withdrawal
+- **WHEN** a signed-in user records a batch of `Acetophenone` bought from `Sigma` with `100` g in `Chemikalienschrank 1`, then on 2026-11-20 withdraws `5` g of its vessel into a step of a running task, and on 2026-11-22 another `5` g
+- **THEN** the vessel was sealed after the receipt and has the `opened_on` 2026-11-20 after both withdrawals
+
+#### Scenario: A made vessel is never sealed
+- **WHEN** a signed-in user posts the edit form of a stored vessel of a made batch with the `opened_on` 2026-11-20
+- **THEN** the vessel keeps no `opened_on`
+
+#### Scenario: Disposing of part of a flask
+- **WHEN** the flask of a running task's batch holds `2` g and a signed-in user disposes of `0,5` g with the note `zersetzt`, then `2` g, then `1` g without a note
+- **THEN** the flask holds `1,5` g, its newest movement is a `disposal` of `0,5` g with the note `zersetzt`, and the second and third are refused with an error
+
+### Requirement: Batch list
+`/inventory/batches/` SHALL list the batches, of every substance, with the columns `Charge`, `Name`, `Artikelnr.`, `Herkunft`, `Laborjournal`, `Datum`, `Ausbeute` and `Bestand` (`Batch`, `Name`, `Article no.`, `Source`, `Lab notebook`, `Date`, `Yield`, `Stock`): the batch as it shows, linking to its page; its substance's name, linking to the substance's page; the article number of the substance's article, empty when there is none; the source, `hergestellt` followed for a batch made by a step by its task's number linking to the task's page, or `gekauft` followed by the supplier when there is one; the journal entry, linking to its notebook's page; the date; the yield; and the amount in its open vessels by unit, `–` when it has none. The batches are ordered by date, newest first and batches without one last, then newest first. The GET parameter `q` lists the batches in whose number, supplier's batch number or supplier's label or German label, or in whose substance's name or German name, the text is found regardless of case; the form keeps its value. A signed-in user sees a link `Neue Charge` (`New batch`).
+
+#### Scenario: Batches of either source
+- **WHEN** the database holds a made batch `KL0412` of `(E)-Cinnamic acid` dated 2026-10-30, made by a step of task `T-007` and naming the journal entry `AE-1/9`, with an open vessel of `2` g, and a batch of `Acetophenone` bought from `Sigma` dated 2026-11-02 without vessels, and a test client requests the batch list
+- **THEN** it lists the bought batch first, with an empty article number, `gekauft · Sigma` and `–`, and then `KL0412` with `CH-0012`, `hergestellt · T-007` linking to the task's page, `AE-1/9` linking to `/journal/AE-1/` and `2 g`
+
+#### Scenario: Searching batches
+- **WHEN** the same database is listed with `q=kl04` and with `q=sigma`
+- **THEN** the first lists `KL0412` alone and the second the bought batch alone
+
+### Requirement: Vessel list
+`/inventory/vessels/` SHALL list the open vessels, of every substance, with the columns `Gefäß`, `Name`, `Art`, `Charge`, `Herkunft`, `Menge`, `Ort` and `Datum` (`Vessel`, `Name`, `Kind`, `Batch`, `Source`, `Amount`, `Location`, `Date`): `#<id>`, linking to the vessel's page; its substance's name, linking to the substance's page; its kind; its batch, linking to the batch's page; for a made batch the number of the task that made it, linking to the task's page, and for a bought one its supplier, empty when the batch names neither; its amount; its location; and its batch's date. The vessels are ordered by name regardless of case, then by their batch's date, oldest first and vessels without one last, then by id. `empty=1` adds the used-up vessels. `kind=<kind>`, one of `end-product`, `intermediate` and `commercial`, lists the vessels of that kind (including flasks of that kind); another value lists every kind. `flask=1` lists the flasks alone and combines with `kind` and `empty=1`. The page offers each kind and `Nur Kolben` (`Flasks only`) and shows those in force; a flask carries a `Kolben` (`Flask`) mark beside its kind. A signed-in user sees a primary link `Neues Gefäß` (`New vessel`) to `/inventory/vessels/new/`.
+
+#### Scenario: Used-up vessels
+- **WHEN** the database holds an open vessel and a used-up vessel, and a test client requests the vessel list with and without `empty=1`
+- **THEN** it lists both with it and only the open vessel without
+
+#### Scenario: Vessels by kind
+- **WHEN** the database holds an open flask and an open stored vessel of `(E)-Cinnamic acid`, an open flask and an open stored vessel of a made batch of `Acetophenone` (which has no article), a used-up flask of `Acetophenone`, and an open vessel of a batch of `Acetophenone` bought from `Sigma`, and a test client requests the vessel list, then `kind=end-product`, then `flask=1`, then `kind=end-product&flask=1`, then `flask=1&empty=1`, and then `kind=commercial`
+- **THEN** the unfiltered list shows the five open vessels with kinds `Endprodukt` (the flask marked `Kolben`), `Zwischenprodukt` (the flask marked `Kolben`) and `Handelschemikalie` (source `Sigma`); `kind=end-product` lists both vessels of `(E)-Cinnamic acid`; `flask=1` lists the two open flasks; `kind=end-product&flask=1` lists the flask of `(E)-Cinnamic acid` alone; `flask=1&empty=1` adds the used-up flask; and `kind=commercial` lists the bought vessel alone
+
+### Requirement: Bulk list
+`/inventory/end-products/bulk/` SHALL list the open vessels of every substance that has an article, flasks and vessels of bought batches among them, with the columns `Artikel`, `Gefäß`, `Charge`, `Herkunft`, `Menge`, `Ort`, `Datum` and `Reicht für` (`Article`, `Vessel`, `Batch`, `Source`, `Amount`, `Location`, `Date`, `Fills`): the article number, `ohne Nr.` (`no number`) for an article without one, and the substance's name, linking to the article's page (Article page); `#<id>`, linking to the vessel's page; the batch, linking to its page; the batch's source as the batch list shows it; the amount; the location, or `Kolben` (`Flask`) for a flask; the batch's date; and, for each item of the article, by size, the number of its containers the vessel would fill as Filling from bulk counts it, shown as `<number> × <size>` and joined by `oder` (`or`), or `Molmasse fehlt` (`Molar mass missing`) for an item the vessel does not convert into. For a signed-in user each such alternative links to that item's filling form with the vessel chosen. The vessels are ordered by article number, articles without one last and by name regardless of case, then by their batch's date, oldest first and vessels without one last, then by id.
+
+GET parameters select the vessels listed and keep their values: `q` those in whose article number, or in whose substance's name or German name, or batch number or supplier's batch, the text is found regardless of case; `location` those at the storage place with that key or a place under it; `source`, `made` or `bought`, those of batches of that source; and `flask=1` the flasks alone. The page offers the places as Storage places states. The list shows its vessels in the views `Tabelle` and `Details`, remembered in the cookie `bulk-list-view`, with one vessel selected by `selected=<id>`, as the item list does with its items. The details view shows, with the table, the selected vessel: its batch, source, amount, location, the containers it would fill, and its five newest movements as the vessel page shows them, with a link to the vessel's page. A signed-in user sees a primary link `Neues Gefäß` (`New vessel`) to `/inventory/vessels/new/?scope=bulk`.
+
+#### Scenario: Vessels of end products
+- **WHEN** the database holds an item `CH-0012` of 100 mg and one of 1 g of `(E)-Cinnamic acid`, whose substance has the molar mass 148.16, a stored vessel of a made batch of it holding `2,5` g, its task's flask holding `4` g, a vessel of a bought batch of it holding `50` g, and a vessel of a made batch of `Acetophenone`, which has no article, and a test client requests the bulk list
+- **THEN** it lists the three vessels of `(E)-Cinnamic acid` and not the vessel of `Acetophenone`, the flask with `Kolben`, the bought vessel with `gekauft`, and the stored vessel with `25 × 100 mg oder 2 × 1 g`
+
+#### Scenario: A vessel that does not convert
+- **WHEN** an item of 10 µmol of a substance without a molar mass has an open vessel of `600` mg
+- **THEN** the bulk list shows `Molmasse fehlt` for that item in the vessel's row
+
+#### Scenario: Filling from the bulk list
+- **WHEN** a signed-in user requests the bulk list holding a vessel of `(E)-Cinnamic acid` and follows the alternative of its item of 100 mg
+- **THEN** the filling form of that item opens with that vessel chosen
+
+#### Scenario: Flasks alone
+- **WHEN** the bulk list holds a flask and a stored vessel, and a test client requests it with `flask=1`
+- **THEN** it lists the flask alone
+
+### Requirement: Stock categories
+Every open vessel SHALL belong to one stock category, from two facts alone, whether its substance has an article and whether its batch is made or bought: `Endprodukte` (`End products`) when its substance has an article; else `Zwischenprodukte` (`Intermediates`) when its batch is made; else `Handelschemikalien` (`Commercial chemicals`). A flask belongs to the category of its batch like any other vessel. A substance can have vessels in more than one category; giving it an article moves all its vessels to `Endprodukte`.
+
+#### Scenario: Categories of vessels
+- **WHEN** the database holds a stored vessel and the flask of made batches of `(E)-Cinnamic acid`, which has an article, the flask of a made batch of `Acetophenone`, which has none, a stored vessel of another made batch of `Acetophenone` and a vessel of a bought batch of `Acetophenone`
+- **THEN** the two vessels of `(E)-Cinnamic acid` are `Endprodukte`, the flask and the stored made vessel of `Acetophenone` `Zwischenprodukte`, and the bought one `Handelschemikalien`
+
+### Requirement: Lists by substance
+`/inventory/intermediates/` and `/inventory/chemicals/` SHALL list the substances that have an open vessel of the category `Zwischenprodukte` and of `Handelschemikalien` respectively (Stock categories), one row per substance, under the headings `Zwischenprodukte` (`Intermediates`) and `Handelschemikalien` (`Commercial chemicals`), and ordered by the substance's name regardless of case. A signed-in user sees a link `Neue Charge` (`New batch`) to `/inventory/batches/new/` on the intermediate list and `Wareneingang` (`Goods receipt`) to `/inventory/batches/new/?source=bought` on the commercial chemical list.
+
+A row's cells describe the substance's open vessels of the list's category that the filters admit, its vessels for short. Locations are ordered by their paths as web-app "Main lists" orders text; other texts regardless of case.
+
+- `Substanz` (`Substance`): the substance's name, linking to its page, followed on the intermediate list by its chemical classes, by label, and on the commercial chemical list by its short name and CAS number where it has them; and the mark `+gekauft` (`+bought`) on the intermediate list, `+hergestellt` (`+made`) on the commercial chemical list, when the substance has an open vessel of the other of the two categories, whatever the filters;
+- `Menge` (`Amount`): the amount in its vessels summed per unit, the units in the order `mg`, `g`, `µmol`, `mmol`;
+- `Gefäße` (`Vessels`): their number, followed on the intermediate list by `<n> Kolben` (`<n> in flask`) when flasks are among them, and on the commercial chemical list by `(<n> versiegelt)` (`(<n> sealed)`) when sealed vessels are among them;
+- `Ort` (`Location`): from the stored vessels, the location they all share, else the first followed by `+<n>`, the number of other locations, a stored vessel without a location counting as the location `nicht hinterlegt` (`not recorded`), placed last; then, on the intermediate list, `im Kolben` (`in flask`) when flasks are among them, alone when all are flasks; a flask's own location is not shown;
+- on the intermediate list, `Herkunft` (`Source`): the numbers of the tasks whose steps made the batches, linking to the tasks' pages, in the order of the tasks' numbers by value, at most two followed by `+<n>`, then `ohne Auftrag` (`no task`) when a batch was made by no step, alone when none was; and `Alter` (`Age`): the age of the newest and of the oldest batch date among its vessels, joined by ` – `, or one when the two read alike, `–` when no batch has a date, and marked as old, in a `span.age-old`, when the oldest age is a year or more;
+- on the commercial chemical list, `Gruppe` (`Group`): the substance's inventory group; `Lieferanten` (`Suppliers`): the suppliers of the batches, `unbekannt` (`unknown`) for a batch without one, the first followed by `+<n>`, the number of the others; and `Angebrochen` (`Opened`): the earliest `opened_on` among its vessels, or `versiegelt` (`sealed`) when all are sealed.
+
+An age runs from a batch's date to today in whole calendar months, a month being complete on the same day of the month, or on a shorter month's last day: `heute` (`today`) for today, `1 Tag` (`1 day`) and `<n> Tage` (`<n> days`) below one month, `<n> Mon.` (`<n> mo.`) below twelve months, and `<y> J` (`<y> y`) or `<y> J <m> Mon.` (`<y> y <m> mo.`) from twelve months.
+
+GET parameters filter the list and keep their values; a filter on vessels admits vessels, and a row is listed while it has at least one vessel the filters admit:
+
+- on both lists, `q`: vessels in whose substance's name, German name, short name or CAS number, or in whose batch's number, supplier's batch or supplier's label or German label, the text is found regardless of case, and on the intermediate list also in the number of the task that made the batch; and `location`: stored vessels at the storage place with that key or a place under it, flasks never;
+- on the intermediate list, `class`: substances filed under the chemical class of that key or under a class filed below it, at any depth; `flask=1`: flasks; and `old=1`: vessels whose batch's age is a year or more;
+- on the commercial chemical list, `group`: substances filed under the inventory group of that key or under a group filed below it, at any depth; `supplier`: vessels of batches bought from the supplier with that key; and `sealed=1`: sealed vessels.
+
+A `class` or `group` key that names no term lists none. The page offers the places of the category's open stored vessels and those above them, as Storage places states, and each supplier of its bought batches by its shown label, and each term of the chemical classes or inventory groups in the order of the vocabulary's page; the value in force is offered even when no vessel has it any more. The list shows its substances in the views `Tabelle` and `Details`, remembered in the cookies `intermediate-list-view` and `chemical-list-view`, with one substance selected by `selected=<id>`, `<id>` its ID, as the item list does with its items.
+
+The details view shows, with the table, the selected substance and its vessels, the same vessels its row describes: its name, linking to its page, and for a signed-in user `Neue Charge` to `/inventory/batches/new/?substance=<id>` on the intermediate list and `Wareneingang` to `/inventory/batches/new/?substance=<id>&source=bought` on the commercial chemical list; and its lot table, a table of its vessels, ordered by their batch's date, oldest first and vessels without one last, then by id, with the columns `Gefäß`, `Charge`, `Menge`, `Ort`, `Herkunft` and `Datum` (`Vessel`, `Batch`, `Amount`, `Location`, `Source`, `Date`), and on the commercial chemical list `Angebrochen am` (`Opened on`) after `Datum`: `#<id>`, linking to the vessel's page; the batch, linking to its page; the amount; the location, `nicht hinterlegt` without one, or `Kolben` (`Flask`) for a flask; for a made batch the task's number linking to its page and the step's label, or `ohne Auftrag` when no step made it, followed by the journal entry linking to its notebook's page where the batch names one, and for a bought batch the supplier and the supplier's article number; the batch's date; and the `opened_on` or `versiegelt`. Each row of the lot table carries `data-item` with the vessel's id, and the lot table sorts in the browser (web-app "Widgets").
+
+One vessel of the lot table is selected, its lot: the one `lot=<id>` names among the vessels the table lists, else the first. Its row carries `aria-current="true"`, and a click without a modifier key in a row, not on its links, or the arrow keys up and down within the lot table, select another lot without changing the selected substance. With the lot table the details show the lot's details as the vessel list's details show a vessel (Vessel details): its note, its five newest movements and, for a signed-in user, `Entnahme` (`Withdraw`) on an open vessel, `Umfüllen` (`Transfer`), `Korrigieren` (`Correct`) and `Bearbeiten` (`Edit`), and `Entsorgen` (`Dispose`) on an open flask of a task that is not closed, which open the vessel's forms in a dialog over the page (web-app "Form dialogs"). The lot's details come from `/inventory/intermediates/<substance>/lots/<id>/` and `/inventory/chemicals/<substance>/lots/<id>/`, `<substance>` the substance's ID, which answer an htmx request with the lot's details alone and set `HX-Replace-Url` to the list's URL with the active filters, `selected` naming the substance and `lot` naming the vessel, vary on `HX-Request` and `HX-Current-URL`, and redirect any other request there; a key or an id that names no open vessel of the substance in the list's category answers 404, and so does an id of a vessel the active filters, those of a same-host `HX-Current-URL`, else of the request's query, do not admit. The list's address names the resolved `lot` whenever a lot is selected, as it names the resolved `selected`. The substance's details endpoint answers the selection of a substance: it shows and names the first vessel of its lot table as the lot, whatever `lot` the request or `HX-Current-URL` carries, and names no lot when the filters admit none of its vessels.
+
+The list selects only among the substances it lists, so after a save that leaves the selected substance no vessel the filters admit, the first substance listed is selected, and none when the list is empty. Details requested directly for a substance that has open vessels of the category, none of which the filters admit, show `Keine Gefäße` (`No vessels`) in place of the table.
+
+#### Scenario: Intermediates by substance
+- **WHEN** `Acetophenone`, which has no article, has a flask of a batch made by a step of task `T-021` holding `1` g, a stored vessel of the same batch holding `1,5` g in `Chemikalienschrank 3` and one of a batch made by a step of `T-008` holding `12` g there, and a bought vessel, and a test client requests the intermediate list
+- **THEN** it shows one row of `Acetophenone` with `14,5 g`, `3` and `1 Kolben`, `Chemikalienschrank 3` and `im Kolben`, `T-008` and `T-021`, and the mark `+gekauft`
+
+#### Scenario: Commercial chemicals by substance
+- **WHEN** `Benzaldehyde`, which has no article, has a bottle bought from `Sigma-Aldrich` holding `41` g in `Kühlschrank 1`, opened on 2026-03-05, and one bought from `TCI` holding `100` g in `Kühlschrank 2`, sealed, and a test client requests the commercial chemical list
+- **THEN** it shows one row of `Benzaldehyde` with `141 g`, `2 (1 versiegelt)`, `Kühlschrank 1 +1`, `Sigma-Aldrich +1` and `05.03.2026`
+
+#### Scenario: Filters narrow the sums
+- **WHEN** the same database is listed with `supplier=tci`, and then with `sealed=1`
+- **THEN** both show the row of `Benzaldehyde` with `100 g`, one vessel, `Kühlschrank 2`, `TCI` and `versiegelt`, and its details list that bottle alone
+
+#### Scenario: Locations not recorded
+- **WHEN** a substance has two bought bottles, one in `Regal 10` and one without a location, and another substance a flask alone on the intermediate list
+- **THEN** the first row shows `Regal 10 +1`, its details `nicht hinterlegt` for the second bottle, and the second row `im Kolben`
+
+#### Scenario: Containers of the selected substance
+- **WHEN** a signed-in user with the cookie `intermediate-list-view` set to `details` requests the intermediate list with `selected=<id>`, `<id>` the ID of `Acetophenone`
+- **THEN** the lot table shows the three vessels of `Acetophenone`, the flask with `Kolben` and `T-021`; the first is the selected lot, whose details offer `Entnahme`, `Umfüllen`, `Korrigieren` and `Bearbeiten` opening in a dialog; and the details link `Neue Charge` to `/inventory/batches/new/?substance=<id>`
+
+#### Scenario: Booking in a dialog
+- **WHEN** a signed-in user selects a vessel holding `12` g as the lot, opens its `Entnahme` and books `2` g into a step of a running task
+- **THEN** the dialog closes, the row shows the substance's amount `2` g lower, the lot table and the lot's details show the vessel with `10 g`, and the list's selection, lot and view are unchanged
+
+#### Scenario: The last admitted bottle opened
+- **WHEN** with `sealed=1` the commercial chemical list shows `Benzaldehyde` and `Toluene`, `Benzaldehyde` selected with one sealed bottle, and a signed-in user books a withdrawal from that bottle in its dialog; and then, with `Toluene` alone left and selected, books one from its only sealed bottle
+- **THEN** after the first save the list shows `Toluene` alone, selected, and the address names it; after the second the list shows no substance and the details none
+
+#### Scenario: One bottle with its movements
+- **WHEN** a substance has a single bought vessel, from which two withdrawals were booked, and a test client requests the commercial chemical list with `selected` naming it and the cookie `chemical-list-view` set to `details`
+- **THEN** the lot table lists that vessel alone, selected, and the lot's details show its opening and two withdrawals, the newest first
+
+#### Scenario: Ages
+- **WHEN** on 2026-11-24 one substance has intermediates of batches dated 2026-11-20 and 2026-04-06, another has one of a batch dated 2025-05-01, and a third one of a batch dated 2025-11-24
+- **THEN** the first row's age shows `4 Tage – 7 Mon.` with no `span.age-old`, the second row's `1 J 6 Mon.` and the third row's `1 J`, both in a `span.age-old`, and `old=1` lists the second and third substances alone
+
+#### Scenario: Month ends
+- **WHEN** on 2026-02-28 a batch is dated 2026-01-31, and on 2026-02-27 another is dated 2026-01-31
+- **THEN** the first shows `1 Mon.` and the second `27 Tage`
+
+#### Scenario: Classes below a class
+- **WHEN** `Acetophenone` has the chemical class `aryl-ketones`, filed under `ketones`, and a test client requests the intermediate list with `class=ketones`, and with `class=nothing`
+- **THEN** the first lists `Acetophenone` and the second lists no substance
+
+#### Scenario: Selecting a lot
+- **WHEN** `Acetophenone` has three stored intermediate vessels in the storage location `shelf-1`, labelled `Regal 1`, and a test client requests the intermediate list with `selected=<a>`, `<a>` the ID of `Acetophenone`, and `lot` naming the second, then with `lot` naming a vessel of another substance, and then requests the second vessel's lot details with `HX-Request: true` and a same-host `HX-Current-URL` of `/inventory/intermediates/?location=shelf-1&selected=<a>`, and once without htmx
+- **THEN** the first page marks the second vessel's row and shows its details; the second marks the first vessel's row; the htmx answer holds the lot's details alone, varies on `HX-Request` and `HX-Current-URL`, and sets `HX-Replace-Url` to `/inventory/intermediates/?location=shelf-1&selected=<a>&lot=<id>`; and the other answer redirects to the list with `selected=<a>` and `lot=<id>`
+
+#### Scenario: A lot the filters hide
+- **WHEN** `Benzaldehyde` has an opened and a sealed bottle, and a test client requests the opened bottle's lot details at `/inventory/chemicals/<b>/lots/<id>/`, `<b>` the ID of `Benzaldehyde`, with `HX-Request: true` and a same-host `HX-Current-URL` of `/inventory/chemicals/?sealed=1&selected=<b>`
+- **THEN** it answers 404
+
+#### Scenario: The selected lot opened
+- **WHEN** with `sealed=1` the commercial chemical list shows `Benzaldehyde` with two sealed bottles, the second selected as the lot, and a signed-in user books a withdrawal from it in its dialog
+- **THEN** after the save `Benzaldehyde` stays selected, the lot table lists the first bottle alone, it is the lot, its row is marked and its details shown, and the address names it as `lot`
+
+#### Scenario: A new substance brings its first lot
+- **WHEN** a test client requests `/inventory/intermediates/<id>/` with `HX-Request: true` and a same-host `HX-Current-URL` naming another substance and one of its lots
+- **THEN** `HX-Replace-Url` names `selected=<id>` and `lot` naming the first vessel of the lot table of the substance `<id>`, not the earlier lot
+
+#### Scenario: A lot of another substance
+- **WHEN** a test client requests `/inventory/intermediates/<a>/lots/<id>/`, `<a>` the ID of `Acetophenone`, with `<id>` naming a vessel of another substance, and `/inventory/chemicals/<a>/lots/<id>/` with `<id>` naming an intermediate vessel of `Acetophenone`
+- **THEN** both answer 404
+
+### Requirement: Live inventory lists
+All eight inventory lists—`/inventory/end-products/`, `/inventory/intermediates/`, `/inventory/chemicals/`, `/inventory/end-products/bulk/`, `/inventory/end-products/articles/`, `/inventory/deliveries/`, `/inventory/batches/`, and `/inventory/vessels/`—SHALL implement live list updates (web-app "Live lists") as main lists (web-app "Main lists"):
+
+- Each list's filter form updates `#item-rows` in place with `outerMorph` and updates its count, `#item-head`, `#item-detail` and `#filter-selected` out of band with disjoint `:outerMorph` selectors. It uses triggers scoped exclusively to its own controls: `submit`; a single `change` clause, `change target:select` when only selects are inside `#filters`, or a `change` trigger limited to the form's select and check box controls when both selects and checkboxes are inside `#filters`; and `search from:#filter-q` / `input delay:200ms from:#filter-q` where present. It synchronizes with split-view row requests on `#main:replace`.
+- Each list's column header links update `#item-rows` in place via HTMX with `hx-sync="#main:replace"`, and its count, `#item-head`, `#item-detail` and `#filters` out of band, keeping their `href` fallbacks.
+- On `/inventory/end-products/`, the header links (`#item-head`), the stock-status menu links (`#stock-entries`) and the `Reset` link in `#list-summary` use disjoint OOB targets that morph `#filters:outerMorph`, without separately targeting their children `#filter-selected` or `#filter-hidden`, so visible filter controls stay synchronized with the applied response and URL. They keep their `href` / `method="get"` fallbacks.
+- Each list's HTMX GET response sets `HX-Push-Url` to its canonical path and cleaned query. On every list the query names `sort` and `dir=desc` as web-app "Main lists" states, and the resolved `selected` (omitted when empty):
+  - `/inventory/end-products/`: nonempty `q`, `category`, `stock`, `container`, `place`, and `selected` naming an item ID;
+  - `/inventory/intermediates/`: nonempty `q`, `location`, `class`, `flask=1`, `old=1`, `selected` naming a substance's ID, and `lot` naming the resolved lot ("Lists by substance"), each omitted when there is none;
+  - `/inventory/chemicals/`: nonempty `q`, `location`, `group`, `supplier`, `sealed=1`, `selected` naming a substance's ID, and `lot` naming the resolved lot ("Lists by substance"), each omitted when there is none;
+  - `/inventory/end-products/bulk/`: trimmed `q`, nonempty `location`, valid `source`, `flask=1`, and `selected` naming a vessel ID;
+  - `/inventory/end-products/articles/`: trimmed `q`, nonempty `category`, `unnumbered=1`, and `selected` naming a substance's ID;
+  - `/inventory/deliveries/`: trimmed `q`, numeric `item`, and `selected` naming a note ID;
+  - `/inventory/batches/`: trimmed `q`, and `selected` naming a batch ID;
+  - `/inventory/vessels/`: valid `kind`, `flask=1`, `empty=1`, and `selected` naming a vessel ID.
+- The details endpoints set `HX-Replace-Url` to their list URL with the active filters and `selected` naming the requested record. They are `/inventory/items/<id>/detail/`, `/inventory/intermediates/<substance>/`, `/inventory/chemicals/<substance>/`, `/inventory/end-products/bulk/<id>/`, `/inventory/end-products/articles/<substance>/`, `<substance>` a substance's ID, `/inventory/deliveries/<id>/detail/`, `/inventory/batches/<id>/detail/`, and `/inventory/vessels/<id>/detail/`. The intermediate and commercial chemical lists' substance endpoints also name the substance's first lot, and their lot endpoints, `/inventory/intermediates/<substance>/lots/<id>/` and `/inventory/chemicals/<substance>/lots/<id>/`, name `selected` and `lot` ("Lists by substance").
+
+#### Scenario: Live filtering on category lists
+- **WHEN** a test client requests `/inventory/intermediates/?location=shelf-1&sealed=1&selected=missing`, `/inventory/intermediates/?location=nowhere`, and `/inventory/chemicals/?sealed=1&flask=1` with `HX-Request: true`
+- **THEN** each page's filter form carries `hx-get`, `hx-push-url="true"`, `hx-sync="#main:replace"`, scoped triggers, `hx-target="#item-rows"`, `hx-select="#item-rows"`, `hx-swap="outerMorph"`, and `hx-select-oob` naming `#category-count:outerMorph`, `#item-head:outerMorph`, `#item-detail:outerMorph`, and `#filter-selected:outerMorph`
+- **AND** the first sets `HX-Push-Url` to `/inventory/intermediates/?location=shelf-1&selected=<resolved>&lot=<resolved>`, dropping `sealed`; the second to `/inventory/intermediates/?location=nowhere` with no `selected`; and the third to `/inventory/chemicals/?sealed=1&selected=<resolved>&lot=<resolved>`, dropping `flask`
+
+#### Scenario: Live filtering, sorting, stock status, and reset on the item list
+- **WHEN** a test client requests `/inventory/end-products/?category=esters&stock=bogus&sort=stock&dir=desc&q=` with `HX-Request: true`
+- **THEN** `#filters`, the `#item-head` sort links, the `#stock-entries` links, and the `#list-summary` reset link carry HTMX live attributes targeting `#item-rows` with `outerMorph` and `hx-sync="#main:replace"`, and `#filters` triggers on a change of its `container` and `place` selects
+- **AND** the sort, stock, and Reset links' `hx-select-oob` morph `#filters:outerMorph` without overlapping `#filter-selected` or `#filter-hidden`, and `HX-Push-Url` equals `/inventory/end-products/?category=esters&sort=stock&dir=desc&selected=<resolved>`
+
+#### Scenario: Live filtering on bulk, article, delivery, batch, and vessel lists
+- **WHEN** a test client requests `/inventory/end-products/bulk/?flask=1&source=bogus&q=+CH+`, `/inventory/deliveries/?q=+LS+&item=abc`, `/inventory/batches/?q=+B-1+&sort=bogus`, `/inventory/vessels/?kind=bogus&empty=1&sort=amount`, and `/inventory/end-products/articles/?q=+zimt+&category=&unnumbered=1` with `HX-Request: true`
+- **THEN** each list's filter form carries scoped HTMX live attributes targeting `#item-rows` with `outerMorph`, `hx-sync="#main:replace"`, and `:outerMorph` OOB targets for its count, `#item-head`, `#item-detail` and `#filter-selected`
+- **AND** their `HX-Push-Url` headers drop invalid values, trim `q`, resolve `selected`, drop the batch list's unknown `sort`, keep the vessel list's `sort=amount`, and drop the article list's empty `category`
+
+#### Scenario: Inventory details endpoints replace the list URL
+- **WHEN** a test client requests these with `HX-Request: true`:
+  - `/inventory/items/<id>/detail/` with `HX-Current-URL: http://testserver/inventory/end-products/?category=esters&selected=999`;
+  - `/inventory/intermediates/<substance>/?location=shelf-1`;
+  - `/inventory/items/<id>/detail/` with a foreign-host `HX-Current-URL`;
+  - `/inventory/batches/<id>/detail/` with `HX-Current-URL: http://testserver/inventory/batches/?q=KL&sort=yield`;
+  - `/inventory/end-products/articles/<article>/` with `HX-Current-URL: http://testserver/inventory/end-products/articles/?unnumbered=1&selected=nope`
+- **THEN** the first sets `HX-Replace-Url` to `/inventory/end-products/?category=esters&selected=<id>`, the second to `/inventory/intermediates/?location=shelf-1&selected=<substance>&lot=<first>`, the third to `/inventory/end-products/?selected=<id>`, the fourth to `/inventory/batches/?q=KL&sort=yield&selected=<id>`, and the fifth to `/inventory/end-products/articles/?unnumbered=1&selected=<article>`
+- **AND** all five return only `#item-detail`
+
+### Requirement: Batch details
+The batch list SHALL be a main list (web-app "Main lists") whose details of a batch, `/inventory/batches/<id>/detail/`, show:
+
+- the batch as heading, linking to its page;
+- its substance, linking to its page, with the article number of the substance's article when there is one;
+- its source as the batch list shows it;
+- for a made batch, its journal entry, linking to its notebook's page, and its yield;
+- its date;
+- each field `–` when it has no value;
+- its open vessels in a table with the columns `Gefäß`, `Art`, `Ort` and `Menge` (`Vessel`, `Kind`, `Location`, `Amount`), each vessel as `#<id>` linking to its page, its kind marked `Kolben` for a flask and sorted by kind, its location (`–` when none), ordered as the batch page orders them, or `Keine` (`None`) when it has none;
+- a link `Chargenseite öffnen` (`Open batch page`) to the batch's page.
+
+For a signed-in user the details also link `Bearbeiten` (`Edit`) and `Neues Gefäß` (`New vessel`), as the batch page does.
+
+#### Scenario: Details of a batch
+- **WHEN** a made batch `KL0412` of `(E)-Cinnamic acid` naming the journal entry `AE-1/9` has a stored vessel of `2` g in `Kühlschrank 2` and a used-up flask, and a test client requests the batch list with `selected` naming it
+- **THEN** `#item-detail` is headed `KL0412` linking to `/inventory/batches/<id>/`, names `CH-0012`, links `AE-1/9` to `/journal/AE-1/`, lists the stored vessel with `Kühlschrank 2` and `2 g` and not the flask, and links `Chargenseite öffnen`
+
+### Requirement: Vessel details
+The vessel list SHALL be a main list (web-app "Main lists") whose details of a vessel, `/inventory/vessels/<id>/detail/`, show:
+
+- the vessel as heading, linking to its page;
+- its batch, linking to its page;
+- its substance, linking to its page, with the article number of the substance's article when there is one;
+- its kind, `Behälter` (`Container`) showing `Kolben` (`Flask`) when it is a flask, amount, location (`–` when none) and note;
+- for a vessel of a bought batch, `Angebrochen am <date>` (`Opened on <date>`) or `versiegelt` (`sealed`);
+- the mark `aufgebraucht` (`used up`) at zero;
+- its five newest movements in booking order, newest first, with date, kind, amount and note, as the bulk list's details show them;
+- a link `Gefäßseite öffnen` (`Open vessel page`) to the vessel's page.
+
+For a signed-in user the details offer `Korrigieren` (`Correct`) and `Bearbeiten` (`Edit`), and, on an open vessel, `Entnahme` (`Withdraw`) and `Umfüllen` (`Transfer`), and on an open flask of a task that is not closed also `Entsorgen` (`Dispose`). They open the vessel's forms in a dialog over the page (web-app "Form dialogs"), as the intermediate list's details do.
+
+#### Scenario: Details of a vessel
+- **WHEN** a bought vessel of `Benzaldehyde` from `Sigma-Aldrich` holding `41` g in `Kühlschrank 1`, opened on 2026-03-05, had two withdrawals booked, and a signed-in user requests the vessel list with `selected` naming it
+- **THEN** `#item-detail` is headed by the vessel linking to its page, shows `41 g`, `Kühlschrank 1` and `Angebrochen am 05.03.2026`, lists its opening and both withdrawals newest first, and offers `Entnahme`, `Umfüllen`, `Korrigieren` and `Bearbeiten` opening in a dialog
+
+#### Scenario: Entsorgen in the details
+- **WHEN** a signed-in user requests the vessel list with `selected` naming an open flask of a running task, and then a stored vessel
+- **THEN** the first's details offer `Entsorgen` opening in a dialog, and the second's do not
+
+#### Scenario: A used-up vessel
+- **WHEN** a signed-in user requests the vessel list with `empty=1` and `selected` naming a used-up vessel
+- **THEN** its details carry `aufgebraucht` and offer `Korrigieren` and `Bearbeiten` but neither `Entnahme` nor `Umfüllen`
+
+#### Scenario: The disposal form
+- **WHEN** a signed-in user requests the disposal form of an open flask of a running task holding `2` g, of a stored vessel, and of the flask of an ended task
+- **THEN** the first offers the amount `2` in `g`, the date and the note; posting it unchanged without a note shows an error at the note; the second and third answer with an error and book nothing
+
+### Requirement: Article page
+`/inventory/articles/<id>/`, `<id>` the ID of the article's substance, SHALL show an article and its sizes. Its heading is the article number and the article's name, the shown name of its substance, as `<number> · <name>`, or the name alone for an article without an article number. It shows the substance, linking to its page (lab-registry "Registry pages"), and the category, `–` when it has none, and its data in widgets (web-app "Widgets"), titled:
+
+- `Gebinde` (`Containers`): every item of the article, those whose `status` is `active` first and then the others, each group in the order of containers (Items). Each row holds the item's container, linking to the item's page; its `status` when it is not `active`; its quantity with its level (Stock levels); its mean per year and its current year's consumption (Consumption), `–` for a mean there is not; and its runway on hand (production-planning "Runway"), or `–` for an item without demand. It reads `Keine` (`None`) for an article without items.
+- `Prognose` (`Forecast`): the article's forecast, as `production-planning` states under Article forecast.
+- `Bulk`: each open vessel of the article's substance, with its location, or `Kolben` for a flask without one, or `nicht hinterlegt`, its batch and its amount, linking to the vessel's page; or `Keine` (`None`).
+- `Aufgaben` (`Tasks`): the tasks that match the article (production-planning "Matching tasks and articles"), running ones first, then planned ones, each of these by number, then the others by end date, newest first, those without one last, then by number, each with its number linking to its page and its state, a planned or running one marked `verspätet` (`late`) when its slack is below zero; or `Keine` (`None`).
+- `Änderungen` (`History`): the article's change history (web-app "Change history").
+
+The page's back link (web-app "Back links") leads to the article list with the article selected (Article list). A signed-in user sees: for an article without an article number, the button `Artikelnr. eintragen` (`Enter article number`), opening the article number form in a dialog; `Neues Gebinde` (`New item`), opening `/inventory/end-products/new/?article=<id>` in a dialog; and `Bearbeiten` (`Edit`), opening `/inventory/articles/<id>/edit/` in a dialog (web-app "Form dialogs"). An `<id>` that names no substance, and the ID of a substance without an article, answer 404. The page needs no sign-in.
+
+#### Scenario: Sizes of an article
+- **WHEN** the article `CH-0012` `(E)-Zimtsäure` has items of 1 g with the `status` `discontinued`, of 500 mg and of 100 mg, and a test client requests its page
+- **THEN** the page is headed `CH-0012 · (E)-Zimtsäure`, and its part `Gebinde` lists 100 mg, 500 mg and 1 g in this order, each linking to its item's page, the last with `auslaufend`
+
+#### Scenario: An article without an article number
+- **WHEN** the article of the substance `new-compound-9`, named `Neuverbindung 9`, has no article number and one item of 10 mg, and a test client requests its page
+- **THEN** the page is headed `Neuverbindung 9`, lists the item, and its part `Prognose` says `Kein Verbrauch, keine Prognose.`
+
+#### Scenario: No article, no page
+- **WHEN** a test client requests `/inventory/articles/0/` and the page of a substance that has no article
+- **THEN** both answer 404
+
+#### Scenario: Entering the article number
+- **WHEN** the articles `CH-0029` and `CH-0030` exist and a signed-in user opens, from the page of an article without an article number, `Artikelnr. eintragen`, and posts the number suggested
+- **THEN** the form suggests `CH-0031`, and after the post the article has `CH-0031` and its page shows it in the heading and no longer offers `Artikelnr. eintragen`
+
+### Requirement: Article list
+`/inventory/end-products/articles/` SHALL list every article, with the columns `Artikelnr.`, `Name`, `Kategorie`, `Eingeführt` and `Erste Lieferung` (`Article no.`, `Name`, `Category`, `Introduced`, `First delivery`): the article number, empty for an article without one; the article's name, linking to the article's page (Article page); its category, `–` when it has none; the day it was introduced, `–` when it has none; and the day of its first delivery, `–` when it has none. The first delivery is the earliest of the deliveries and lines of historical notes of its items that count as consumption (Consumption): a delivery that is neither reversed nor for own use, dated the day it was made whether a delivery note names it or not, or a line of a historical note that is not reversed, dated by its note. The day it was introduced is the earliest of the `stocked_on` of its items (Items) and its first delivery. Its default order is by `Artikelnr.` ascending: by article number, articles without one last, then by name regardless of case; every column sorts (web-app "Main lists").
+
+GET parameters select the articles listed and keep their values: `q` those in whose article number, category's label or German label, or in whose substance's name or German name, the text is found regardless of case; `category` those of the article category with that key, the page offering each category in use; and `unnumbered=1` (`Ohne Artikelnr.`, `Without article no.`) those without an article number. The list shows its articles in the views `Tabelle` and `Details`, remembered in the cookie `article-list-view`, with one article selected by `selected=<id>`, the ID of its substance. The details view shows, with the table, the selected article under its heading (Article page), with a link to the article's page and its parts `Artikeldaten` (`Article data`), `Gebinde`, `Prognose`, `Bulk` and `Aufgaben` as the article's page shows them, its change history left to the page. Its details endpoint is `/inventory/end-products/articles/<id>/`; an `<id>` that names no article answers 404. A signed-in user sees the link `Neuer Artikel` (`New article`) to `/inventory/end-products/new-article/`, and in the details of an article: `Artikelnr. eintragen` (`Enter article number`) when it has none, `Neues Gebinde` (`New item`) to `/inventory/end-products/new/?article=<id>`, and `Bearbeiten` (`Edit`) to `/inventory/articles/<id>/edit/`, each opening its form in a dialog over the list (web-app "Form dialogs"). The list needs no sign-in.
+
+#### Scenario: Articles and their dates
+- **WHEN** the article `CH-0012` of `(E)-Cinnamic acid`, German name `(E)-Zimtsäure`, of the category `esters` labelled `Esters` and `Ester`, has an item A with the `stocked_on` 2021-01-10, delivered on a note of 2021-02-03, and an item B with the `stocked_on` 2026-11-04, delivered on a historical note of 2019-06-01; the article of `New compound 9`, German name `Neuverbindung 9`, has no number, no category, one item without `stocked_on` and no delivery; and a test client requests the article list on a German site, then with `q=esters`
+- **THEN** it lists `CH-0012` first, with `(E)-Zimtsäure`, `Ester`, `01.06.2019` as introduced and `01.06.2019` as first delivery, and then `Neuverbindung 9` with an empty `Artikelnr.` and `–` for its category and both days, its name linking to `/inventory/articles/<id>/`, `<id>` its substance's ID; the second list holds `CH-0012` alone
+
+#### Scenario: Deliveries that do not count
+- **WHEN** an article's item has a historical note of 2026-01-05 that is reversed, a delivery on a note of 2026-02-01 that is reversed, a delivery for own use of 2026-03-01, an open delivery of 2026-04-02 later collected on a note of 2026-04-10, and the `stocked_on` 2026-05-01
+- **THEN** the article list shows `02.04.2026` as its first delivery and as the day it was introduced
+
+#### Scenario: Articles without a number
+- **WHEN** the database holds the articles `CH-0012` of `(E)-Cinnamic acid`, German name `(E)-Zimtsäure`, and `Neuverbindung 9`, without a number, and a test client requests the article list with `unnumbered=1`, and with `q=zimt`
+- **THEN** the first lists `Neuverbindung 9` alone and the second `CH-0012` alone
+
+#### Scenario: Details of an article
+- **WHEN** a signed-in user requests the article list with `selected=<id>`, `<id>` the ID of the substance of the article of `Neuverbindung 9`, that article having no number and one item of 10 mg
+- **THEN** the details are headed `Neuverbindung 9`, link to `/inventory/articles/<id>/`, list the item of 10 mg under `Gebinde`, and offer `Artikelnr. eintragen`, `Neues Gebinde` (with `?article=<id>`), and `Bearbeiten` opening their forms in dialogs; a visitor's details offer none of those links
+
+### Requirement: Article categories
+The `inventory` package SHALL keep the article categories (`Artikelkategorien`, `Article categories`), a flat vocabulary whose terms follow the rules of a term of lab-registry "Vocabularies": `key`, `label` and `label_de`, shown as `label_de` on a German site when it has one, else `label`, each term with a change history. An article names at most one category; an article's change history shows a category by its shown label as the category now has it, and a category since deleted as `–`; a category that an article names cannot be deleted. The demo data set writes its categories as terms, each with an English and a German label.
+
+#### Scenario: A category named by an article
+- **WHEN** the article of `(E)-Cinnamic acid` names the category `esters`, labelled `Esters` and `Ester`, the article of `aspirin` names `acids`, and a staff user allowed to delete categories requests on a German page the item list and the article's page, then the item list with `?category=esters`, and then deletes `esters` in the admin
+- **THEN** both pages show the category as `Ester`, the filtered list holds the items of `(E)-Cinnamic acid` and none of `aspirin`, and the admin refuses the deletion naming the article of `(E)-Cinnamic acid` as protecting it
+
+#### Scenario: A category in the change history
+- **WHEN** the article of `(E)-Cinnamic acid` changes from the category `esters` to `acids`, then `esters` is relabelled `Ester (alt)` in German, and the article's page is requested on a German site, then `esters` is deleted and the page requested again
+- **THEN** the first page's history shows the change from `Ester (alt)` to `Säuren`, the second's from `–` to `Säuren`
+
+#### Scenario: Categories offered on the new-article form
+- **WHEN** the categories `esters` and `acids` exist and a signed-in user requests the new-article form
+- **THEN** its category is a searchable choice offering both by their shown labels, with an empty option, and a post naming `no-such-category` shows an error at the category
+
+#### Scenario: Category chosen and cleared on the article edit form
+- **WHEN** the article of `(E)-Cinnamic acid` in `acids` has items of 50 µmol and 100 µmol, and a signed-in user requests the article's edit form, posts it with the category `esters`, and then posts it again with the category empty
+- **THEN** the form offers the category as a searchable choice with `acids` chosen, after the first post both items show `Ester`, and after the second neither shows a category
+
+### Requirement: Delivery rows
+The historical delivery note form (Inventory forms) and the open-delivery form (Open deliveries) SHALL hold their lines in rows added on demand, each row an item, a batch and a count as those forms describe, the fields of row `<n>` named `item_<n>`, `batch_<n>` and `count_<n>`, `<n>` a whole number below 1000. Requested without input, a form holds one row, `<n>` 0, or one row for each item `?item=` puts in it, up to 50. A posted form holds the rows its input names a field of, in order of `<n>`, the first 50 of them, and one row, `<n>` 0, when it names none; a row whose fields the input lacks is no row of the form, and shows no more when the form shows again. Empty rows are ignored.
+
+`Zeile hinzufügen` (`Add row`) is a plain button that adds an empty row below the last in the browser without requesting the form again, its `<n>` one above the highest of the form, moving focus to its item choice and saving nothing. A form of 50 rows, or whose highest `<n>` is 999, does not offer the button. Each row has a button `Zeile entfernen` (`Remove row`) while the form holds more than one row, which removes the row with its input.
+
+Each row holding an item offers a link `Neue Charge` (`New batch`) pointing to `/inventory/batches/new/?substance=<id>&next=<form_url>`, `<id>` the ID of the item's substance and `<form_url>` the delivery form's own action URL encoded as one query value; a row without an item hides the link. Following `Neue Charge` in the browser opens the new-batch form in a modal sub-dialog over the delivery form (web-app "Form dialogs") without discarding the delivery form's input. Once the batch is saved, the sub-dialog closes, the new batch is added to every row's batch choices (and to the row template) under its substance, selected in the row that opened the link when the saved batch belongs to that row's substance, and the preview updates; closing or cancelling the sub-dialog leaves the delivery form unchanged.
+
+Each row holding an item shows, under `Bestand danach` (`Stock after`), the item's quantity after the rows above it of the same item that are counted here. A row with an item, a batch of the item's substance and a count above zero is counted: it also shows an arrow and the quantity after its count too, with the level (Stock levels) the item would have with that quantity, everything else as of today before the booking, shown with the class `level-<level>` and its label as text; for an item whose level is `undelivered` before the booking, the level after is the one it would have, as of today, once its counted rows on the form up to this one are booked on the form's date (Consumption), so that a first delivery shows the level it leads to rather than `undelivered`; later rows of the item start from that quantity, and the containers it takes come from the share of its batch first and then from the share of unknown batch, as the booking assigns them (Stock by batch). Where its count exceeds what the item's containers of its batch and of unknown batch hold after the rows above it, the row is not counted: it shows `zu wenig` (`too few`) after the quantity instead, and later rows start from the quantity before it. Any other row holding an item shows the quantity alone, with its level. On the historical delivery note form, which changes no stock, every row holding an item shows the item's quantity alone, with its level. Where the item still holds containers of unknown batch in the shown stock (after the row when counted, or before the row when not counted, on a shortage, or on a historical note), the cell also notes how many, as `davon <n> unbekannt` (`<n> unknown`). Above the rows the form shows how many rows hold an item and a count above zero and their counts' sum, such as `3 Zeilen · 6 Gebinde` (`3 rows · 6 containers`). The cells and the sum are marked `Noch nicht gebucht` (`Not yet booked`); saving still decides, and a booking refused shows its errors as before.
+
+Posting a form with `preview` answers the cells of its rows and the sum alone, without the form, its fields or any error, and saves nothing. A form requests them so whenever a row's item, batch or count changes, the open-delivery form's date changes, or a row is added or removed, and shows them in place without disturbing the input or the focus, a row's cell emptied when it no longer holds an item.
+
+Beside its button that books, each form offers `Speichern und weitere` (`Save and add another`), which posts `again` and saves as that button does, with the same message, and then shows the form as it is requested without input, the date today, one empty row, no `?item=` items and nothing checked. Requested as a page, the save leads to the form's address without its query; saved in a dialog, the dialog stays open with the new form (web-app "Form dialogs"), and a main list selects the record created as after any save. Invalid input and a booking refused answer as they do for the button that books, with the input and the errors in the form.
+
+#### Scenario: One row to start
+- **WHEN** a signed-in user requests the historical delivery note form, the same with `?item=<a>&item=<b>`, and the open-delivery form
+- **THEN** the first holds one empty row, the second two rows holding `<a>` and `<b>`, and the third one empty row
+
+#### Scenario: A removed row is ignored
+- **WHEN** a signed-in user posts the open-delivery form with complete rows 0 and 2 and no fields of row 1, and then the same with row 2 asking for more containers than the item holds
+- **THEN** the first books two deliveries; the second shows the form with rows 0 and 2 alone, the error at `count_2` and in the summary linking to it, and books nothing
+
+#### Scenario: Row count bounds
+- **WHEN** a signed-in user posts the open-delivery form with empty rows 0 to 79 and no date, then with no row fields and no date
+- **THEN** the first shows the rows 0 to 49 and no `Zeile hinzufügen`, the second shows row 0 alone with `Zeile hinzufügen`
+
+#### Scenario: Stock after each row
+- **WHEN** an active item with deliveries in the current year holds 6 containers, 4 of the batch `KL0412` and 2 of unknown batch, with a mean of use per quarter of 4, and a signed-in user posts the open-delivery form with `preview` and the rows: 2 of the item's `KL0412`, 3 of its `KL0413`, 1 of its `KL0413`, and the item alone
+- **THEN** the answer holds no form field and no error, and shows `6 → 4` with the level `watch` for the first row, `4` with `zu wenig` for the second, `4 → 3` with `low` for the third, `3` with `low` for the fourth, and `3 Zeilen · 6 Gebinde`, and nothing is booked
+
+#### Scenario: A historical note leaves the stock
+- **WHEN** an item holds 6 containers and a signed-in user posts the historical delivery note form with `preview` and a row of 2 of it
+- **THEN** the row's cell shows 6 with its level and no arrow
+
+#### Scenario: Save and add another as a page
+- **WHEN** a signed-in user posts a valid historical delivery note with `again` to `/inventory/deliveries/historical/?item=<a>`
+- **THEN** the note is saved and the response redirects to `/inventory/deliveries/historical/`
+
+#### Scenario: Save and add another in a dialog
+- **WHEN** a signed-in user's page posts valid open deliveries with `again` for a dialog
+- **THEN** the deliveries are booked, and the answer holds the open-delivery form with one empty row and tells the page that the form was saved
+
+#### Scenario: Save and add another refused
+- **WHEN** a signed-in user's page posts for a dialog the open-delivery form with `again` and a row asking for more containers than the item holds
+- **THEN** the answer is the form with the input and the error at that row's count, it tells the page of no save, and nothing is booked
+
+#### Scenario: Unknown-batch hint in row preview
+- **WHEN** an active item holds 6 containers, 4 of `KL0412` and 2 of unknown batch, and a signed-in user posts the open-delivery form with `preview` and row 0 holding the item alone, then with row 0 taking 5 of `KL0412` and row 1 holding the item alone, then with row 0 taking 6 of `KL0412`, then with row 0 taking 7 of `KL0412` (shortage), and then posts the historical delivery note form with `preview` and row 0 taking 7 of `KL0412`
+- **THEN** the first preview notes `davon 2 unbekannt` on row 0; the second notes `davon 1 unbekannt` on row 0 (`6 → 1`) and `davon 1 unbekannt` on row 1 (`1`); the third (`6 → 0`) omits the unknown-batch note; the fourth (shortage) and fifth (historical) both note `davon 2 unbekannt`
+
+#### Scenario: New batch link on a delivery row
+- **WHEN** a signed-in user requests `/inventory/deliveries/open/new/?item=<a>` where `<a>` is an item of `(E)-Cinnamic acid`, opens `Neue Charge` on row 0 in the browser, and saves a new batch `KL9901` of `(E)-Cinnamic acid`, and then opens `Neue Charge` again and saves a batch `KL9902` after changing the substance to `Acetophenone`
+- **THEN** row 0 shows a visible `Neue Charge` link to `/inventory/batches/new/` with `substance=<id>`, `<id>` the ID of `(E)-Cinnamic acid`, and `next` naming `/inventory/deliveries/open/new/?item=<a>`; after saving `KL9901` in the sub-dialog, the sub-dialog closes, `KL9901` is offered in every row's batch choice under `(E)-Cinnamic acid` and selected in row 0, and the delivery form's other fields stay intact; after saving `KL9902` of `Acetophenone`, `KL9902` is added under `Acetophenone` and row 0 keeps `KL9901`
+
+#### Scenario: A first delivery shows the level it leads to
+- **WHEN** on 2026-12-05 an active item without entered values or deliveries holds 10 containers of unknown batch, and a signed-in user previews the open-delivery form with rows of the item and a batch of its substance counting 2, then 4, then 2 and 3 in two rows
+- **THEN** the first shows `10 → 8` with the level `ausreichend`, the second `10 → 6` with `beobachten`, and the third `10 → 8` with `ausreichend` on its first row and `8 → 5` with `beobachten` on its second; the item's level before the booking stays `noch nie abgegeben` wherever no count applies
+
+#### Scenario: A back-dated first delivery
+- **WHEN** on 2026-12-05 the same item is previewed on the open-delivery form dated 2026-07-01 with one row counting 4
+- **THEN** the row shows `10 → 6` with the level `ausreichend`, the level the item list shows once that delivery is booked
