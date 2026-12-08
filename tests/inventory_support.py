@@ -564,11 +564,9 @@ class FormCase(InventoryCase):
 
 
 def _cinnamic_id() -> str:
-    """The ID (as text) of ``(E)-Cinnamic acid``, created when absent."""
-    from registry.models import Substance
-    pk = Substance.objects.filter(name="(E)-Cinnamic acid").values_list(
-        "pk", flat=True).first()
-    return str(pk if pk is not None else substance_for("CH-0012").pk)
+    """The ID (as text) of the substance of ``CH-0012``, created when
+    absent, as ``FormCase`` finds it."""
+    return str(substance_for("CH-0012").pk)
 
 
 def item_data(**over: str) -> dict[str, str]:

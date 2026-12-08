@@ -73,8 +73,8 @@ class DetailTests(PageCase):
         self.assertIn("(E)-Zimtsäure", root.find("h1").text())
         self.assertIn(f"/registry/substances/{task.substance_id}/",
                       [a.get("href") for a in root.find_all("a")])
-        self.assertNotIn(f"/compounds/{task.substance_id}/",
-                         [a.get("href") for a in root.find_all("a")])
+        self.assertFalse([a for a in root.find_all("a")
+                          if a.get("href", "").startswith("/compounds/")])
 
     def test_an_article_without_items_matches(self) -> None:
         found = substance_for("CH-0099")

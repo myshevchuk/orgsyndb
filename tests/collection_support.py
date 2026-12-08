@@ -433,19 +433,21 @@ def change_entry(ident: str, entry_position: int = 1,
     from collection.models import Procedure, Step
     procedure = Procedure.objects.get(key=ident)
     old = procedure.entries.get(position=entry_position, withdrawn=False)
-    products = [(row.substance.name, row.yield_percent)
+    products = [(row.substance, row.yield_percent)
                 for row in old.substances.filter(role="product").order_by(
                     "position")]
     new_subs = substrates or ["Benzaldehyde"]
     max_pos = procedure.entries.aggregate(Max("position"))["position__max"]
     new_entry = make_entry(
-        procedure, signature_of(new_subs, products),
+        procedure, signature_of(
+            new_subs, [(substance.name, share) for substance, share
+                       in products]),
         position=(max_pos or 0) + 1)
     for pos, name in enumerate(new_subs, 1):
         make_entry_substance(new_entry, name, "substrate", position=pos)
-    for pos, (name, yield_percent) in enumerate(products, 1):
+    for pos, (substance, yield_percent) in enumerate(products, 1):
         make_entry_substance(
-            new_entry, name, "product", position=pos,
+            new_entry, substance, "product", position=pos,
             yield_percent=yield_percent)
     old.withdrawn = True
     old.save(update_fields=["withdrawn"])

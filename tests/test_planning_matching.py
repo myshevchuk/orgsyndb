@@ -40,6 +40,18 @@ class ArticleTests(PlanningCase):
                 links = article_links(page(response))
                 self.assertEqual([a.text() for a in links], wanted)
 
+    def test_a_namesake_matches_nothing(self) -> None:
+        """A task of another substance with the stocked substance's name
+        matches no article (Match by substance)."""
+        stocked = self.item("CH-0012", size="10", unit="umol", quantity=3)
+        name = stocked.article.substance.name
+        namesake = make_substance("Namesake", group=make_group())
+        namesake.name = name
+        namesake.save()
+        task = make_task(self.kl, substance=namesake)
+        response = self.client.get(f"/tasks/{task.number}/")
+        self.assertEqual(article_links(page(response)), [])
+
     def test_a_task_matches_the_items_of_its_article_in_the_plan(
             self) -> None:
         for size in ("10", "50"):

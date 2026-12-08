@@ -108,8 +108,8 @@ class ListTests(RegistryCase):
             ["acetone", "Benzaldehyde", "Zinc acetate"])
 
     def test_same_shown_name_is_ordered_by_id(self) -> None:
-        first = make_substance("Alpha one", name_de="Zeta same")
-        second = make_substance("Alpha two", name_de="Zeta same")
+        first = make_substance("Alpha two", name_de="Zeta same")
+        second = make_substance("Alpha one", name_de="Zeta same")
         _header, rows = table(self.get(REGISTRY))
         ids = [id_of(row) for row in rows
                if id_of(row) in (str(first.pk), str(second.pk))]

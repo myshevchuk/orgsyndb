@@ -54,8 +54,8 @@ class ItemHeadTests(PageCase):
         hrefs = [a.get("href") for a in root.find_all("a")]
         self.assertIn(
             f"/registry/substances/{item.article.substance_id}/", hrefs)
-        self.assertNotIn(
-            f"/compounds/{item.article.substance_id}/", hrefs)
+        self.assertFalse([h for h in hrefs
+                          if (h or "").startswith("/compounds/")])
 
     def test_the_substance_is_named_by_language(self) -> None:
         item = self.item("CH-0012")

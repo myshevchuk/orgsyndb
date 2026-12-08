@@ -20,7 +20,7 @@ from .main_lists_support import (body_of, cells, has_ancestor_class,
 from .registry_support import substance_url
 from .structure_support import ETHANOL
 from .test_inventory_dialogs import current
-from .widget_support import title_of
+from .widget_support import kv, title_of
 
 REGISTRY = "/registry/"
 OPEN_PAGE = "Substanzseite öffnen"
@@ -125,8 +125,10 @@ class FieldsTests(SubstanceDetailsCase):
     def test_the_fields_of_a_substance(self) -> None:
         acid = self.acid()
         self.item("CH-0012")
-        text = self.details(acid).text()
-        for shown in (str(acid.pk), "ZS", "Endprodukte", "Carbonsäuren",
+        found = self.details(acid)
+        self.assertEqual(kv(found)["ID"].text(), str(acid.pk))
+        text = found.text()
+        for shown in ("ZS", "Endprodukte", "Carbonsäuren",
                       "C9H8O2", "148,16", "140-10-3", "CH-0012"):
             self.assertIn(shown, text)
 
