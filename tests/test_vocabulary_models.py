@@ -201,6 +201,15 @@ class DuplicateSiblingTests(TestCase):
                         [term for term, _ in tree_order(model.objects.all())],
                         [b, a10, a2])
 
+    def test_equal_sort_keys_order_by_id(self) -> None:
+        for model in ALL:
+            with self.subTest(model=model.__name__):
+                earlier = model.objects.create(label="Box 2")
+                later = model.objects.create(label="Box 02")
+                self.assertEqual(
+                    [term for term, _ in tree_order([later, earlier])],
+                    [earlier, later])
+
 
 class TermProtectionTests(TestCase):
 

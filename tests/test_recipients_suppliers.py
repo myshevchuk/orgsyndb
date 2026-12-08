@@ -121,15 +121,15 @@ class ModelTests(TestCase):
             self.assertEqual(str(prod), "Production")
         sigma = Supplier.objects.create(
             label="Sigma-Aldrich", label_de="Sigma (DE)")
-        abcr = Supplier.objects.create(label="abcr")
+        abcr = Supplier.objects.create(label="ABCR")
         self.assertEqual(
             list(Supplier.objects.values_list("label", flat=True)),
-            ["abcr", "Sigma-Aldrich"])
+            ["ABCR", "Sigma-Aldrich"])
         with translation.override("de"):
             self.assertEqual(sigma.shown_label, "Sigma (DE)")
             self.assertEqual(str(sigma), "Sigma (DE)")
-            self.assertEqual(abcr.shown_label, "abcr")
-            self.assertEqual(str(abcr), "abcr")
+            self.assertEqual(abcr.shown_label, "ABCR")
+            self.assertEqual(str(abcr), "ABCR")
         with translation.override("en"):
             self.assertEqual(sigma.shown_label, "Sigma-Aldrich")
             self.assertEqual(str(sigma), "Sigma-Aldrich")

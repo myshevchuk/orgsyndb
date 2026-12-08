@@ -499,6 +499,13 @@ class ConstraintTests(unittest.TestCase):
         self.assertNotIn("inventory_item_identity",
                          [note[0] for note in self.schema.null_notes])
 
+    def test_no_null_note_where_nulls_are_not_distinct(self) -> None:
+        noted = [note[0] for note in self.schema.null_notes]
+        for constraint in self.schema.constraints:
+            if constraint.nulls_distinct is False:
+                with self.subTest(constraint=constraint.name):
+                    self.assertNotIn(constraint.name, noted)
+
     def test_conditions(self) -> None:
         self.assertEqual(sd.condition_text(Q(size__gt=0) | Q(unit="mg"),
                                            Item),

@@ -927,7 +927,10 @@ class TermFormTests(FormCase):
 
     def test_unknown_terms_and_vocabularies_answer_404(self) -> None:
         from vocabulary.models import Project
-        project = Project.objects.create(label="Teaching")
+        from vocabulary.models import Group
+        absent = max(Group.objects.values_list("pk", flat=True),
+                     default=0) + 1000
+        project = Project.objects.create(pk=absent, label="Teaching")
         for path in (self.edit("groups", "nope"),
                      self.edit("projects", "teaching"),
                      self.edit("groups", "999999"),

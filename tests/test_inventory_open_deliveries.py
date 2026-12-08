@@ -1880,7 +1880,8 @@ class NewNoteStartTests(FormCase):
         make_recipient(RECIPIENT, label_de="Produktion")
         weber = make_recipient("AK Weber")
         delivery = self.open_delivery(self.item(), 1, recipient=weber)
-        for url in (NEW_NOTE, collect_url(), collect_url("999999")):
+        for url in (NEW_NOTE, collect_url(), collect_url("999999"),
+                    collect_url("no-such-recipient")):
             with self.subTest(url=url):
                 response = self.client.get(url, **HTMX)
                 self.assertEqual(response.status_code, 200)

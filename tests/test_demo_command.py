@@ -436,6 +436,8 @@ class DataSetProceduresTests(TestCase):
             with self.subTest(id=body["id"]):
                 row = Procedure.objects.get(key=body["id"])
                 self.assertEqual(row.general, body["general"])
+                self.assertEqual(row.reaction_type.label,
+                                 body["reaction_type"].label)
                 self.assertEqual(row.language, "de")
                 self.assertEqual(row.state, "draft")
                 rev = row.revisions.get()

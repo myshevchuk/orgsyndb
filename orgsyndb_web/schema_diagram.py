@@ -467,7 +467,8 @@ def _collect(connection: BaseDatabaseWrapper) -> Schema:
                 if x.nullable}
     null_notes = tuple(
         (c.name, c.table, column) for c in constraints
-        if c.kind == "unique" and c.name for column in c.columns
+        if c.kind == "unique" and c.name and c.nulls_distinct is not False
+        for column in c.columns
         if (c.table, column) in nullable)
     return Schema(
         tables=tuple(tables), history=history,
