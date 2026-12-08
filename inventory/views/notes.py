@@ -287,7 +287,7 @@ def _note_form_context(request: HttpRequest, form: DeliveryRows,
     new_batch = reverse("batch_new")
     batch_urls = {
         row: f"{new_batch}?" + urlencode({
-            "substance": item.substance.key, "next": action,
+            "substance": item.article_id, "next": action,
         })
         for row, item in chosen.items()
     }

@@ -133,7 +133,7 @@ def item_url(item: Item, action: str = "") -> str:
 
 def article_url(article: Article) -> str:
     """Return the path of ARTICLE's page."""
-    return f"/inventory/articles/{article.substance.key}/"
+    return f"/inventory/articles/{article.pk}/"
 
 
 def consumption_url(item: Item, year: int, quarter: int) -> str:

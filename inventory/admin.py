@@ -160,7 +160,7 @@ class ArticleAdmin(NoAddAdmin, RecordAdmin):
     list_display = ("__str__", "article_number", "substance", "category")
     list_filter = ("category",)
     list_select_related = ("substance", "category")
-    search_fields = ("article_number", "substance__key", "substance__name",
+    search_fields = ("article_number", "substance__name",
                      "substance__name_de")
     readonly_fields = ("substance",)
 
@@ -220,8 +220,7 @@ class ItemAdmin(OpeningOnlyAdmin):
     list_display = ("__str__", "size", "unit", "quantity", "status")
     list_filter = ("status",)
     list_select_related = ("article__substance", "place__parent__parent")
-    search_fields = ("article__article_number", "article__substance__key",
-                     "article__substance__name",
+    search_fields = ("article__article_number", "article__substance__name",
                      "article__substance__name_de")
     readonly_fields = ("article", "size", "unit", "quantity", "shares")
 
@@ -261,7 +260,7 @@ class BatchAdmin(OpeningOnlyAdmin):
     list_filter = ("source",)
     list_select_related = ("substance", "supplier")
     search_fields = ("number", "supplier__label", "supplier__label_de",
-                     "supplier_batch", "substance__key", "substance__name",
+                     "supplier_batch", "substance__name",
                      "substance__name_de",
                      "substance__article__article_number")
     readonly_fields = ("substance", "source", "task_step", "yield_amount",
@@ -285,7 +284,7 @@ class VesselAdmin(OpeningOnlyAdmin):
                            "location__parent__parent")
     search_fields = ("batch__number", "batch__supplier_batch",
                      "batch__supplier__label", "batch__supplier__label_de",
-                     "batch__substance__key", "batch__substance__name",
+                     "batch__substance__name",
                      "batch__substance__name_de",
                      "batch__substance__article__article_number")
     readonly_fields = ("batch", "unit", "amount", "flask")
@@ -326,7 +325,6 @@ class MovementAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_select_related = ("item__article__substance", "user",
                            "delivery_note", "batch")
     search_fields = ("item__article__article_number",
-                     "item__article__substance__key",
                      "item__article__substance__name")
 
 
@@ -336,6 +334,5 @@ class VesselMovementAdmin(ReadOnlyAdmin, admin.ModelAdmin):
                     "booked_at", "user", "task_step")
     list_filter = ("kind",)
     list_select_related = ("vessel__batch__substance", "user")
-    search_fields = ("vessel__batch__substance__key",
-                     "vessel__batch__substance__name",
+    search_fields = ("vessel__batch__substance__name",
                      "vessel__batch__number")

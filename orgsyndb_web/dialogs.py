@@ -29,13 +29,13 @@ FORM_TEMPLATE = "orgsyndb_web/form.html"
 # the model's name: the kind the list names and the attribute of the
 # record that its ``selected`` parameter takes.
 SELECTION: dict[str, tuple[str, str]] = {
-    "article": ("article", "key"),
+    "article": ("article", "pk"),
     "item": ("item", "pk"),
     "batch": ("batch", "pk"),
     "vessel": ("vessel", "pk"),
     "deliverynote": ("note", "pk"),
     "task": ("task", "number"),
-    "substance": ("substance", "key"),
+    "substance": ("substance", "pk"),
 }
 
 
@@ -182,11 +182,13 @@ def _saved_detail(record: Model | None = None, created: bool = False,
     detail: dict[str, Any] = {}
     if record is not None:
         name = record._meta.model_name
-        detail[name] = record.pk
+        detail[name] = str(record.pk) if name == "substance" else record.pk
         if created and name in SELECTION:
             kind, attribute = SELECTION[name]
-            detail["select"] = {"kind": kind,
-                                "value": getattr(record, attribute)}
+            value = getattr(record, attribute)
+            if kind in {"article", "substance"}:
+                value = str(value)
+            detail["select"] = {"kind": kind, "value": value}
     if again:
         detail["again"] = True
     if extra is not None:

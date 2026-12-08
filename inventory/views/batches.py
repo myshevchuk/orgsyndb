@@ -88,8 +88,8 @@ def batch_list(request: HttpRequest) -> HttpResponse:
     """List the batches of every substance, newest date first by default
     and undated ones last, then newest recorded first, each with the
     amount in its open vessels; ``q`` selects those in whose number,
-    supplier's batch number or supplier, or in whose substance's key or
-    names, the text is found regardless of case."""
+    supplier's batch number or supplier, or in whose substance's names,
+    the text is found regardless of case."""
     q = request.GET.get("q", "").strip()
     order = Order.from_query(request.GET, BATCH_COLUMNS, "date",
                              default_descending=True)
@@ -103,7 +103,7 @@ def batch_list(request: HttpRequest) -> HttpResponse:
             batch.number, batch.supplier_batch,
             batch.supplier.label if batch.supplier else "",
             batch.supplier.label_de if batch.supplier else "",
-            substance.key, substance.name, substance.name_de,
+            substance.name, substance.name_de,
         ]).casefold()
         if not words or words in text:
             found.append(batch)
@@ -201,7 +201,7 @@ def step_initial(step: TaskStep) -> dict[str, Any]:
     """Return the values the new-batch form takes from STEP: the first
     substance the step makes, made in the lab, today."""
     products = step.products()
-    return {"substance": products[0].key if products else "",
+    return {"substance": products[0].pk if products else "",
             "source": Source.MADE, "date": timezone.localdate()}
 
 
@@ -209,7 +209,7 @@ def step_initial(step: TaskStep) -> dict[str, Any]:
 @vary_on_headers("HX-Target")
 def batch_new(request: HttpRequest) -> HttpResponse:
     """Record a batch, booked by the signed-in user; ``substance`` in the
-    query fills in the substance's key.
+    query fills in the substance's ID.
 
     The query ``source=bought`` with no query step opens a goods receipt
     for a bought batch. Otherwise, ``step`` in the query or posted makes
@@ -249,7 +249,7 @@ def batch_new(request: HttpRequest) -> HttpResponse:
             return_to or batch_url(batch), batch, created=True,
             extra={"key": str(batch.pk), "label": str(batch),
                    "option_label": f"{batch} · {batch.substance.shown_name}",
-                   "substance": batch.substance.key,
+                   "substance": str(batch.substance_id),
                    "substance_label": batch.substance.shown_name})
 
     if step is not None:

@@ -72,7 +72,7 @@ class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
                     "cancelled", "failed")
     list_filter = ("priority", "cancelled", "failed", "report", "qc_list")
     list_select_related = ("substance", "assignee")
-    search_fields = ("number", "substance__key", "substance__name",
+    search_fields = ("number", "substance__name",
                      "substance__name_de", "steps__batches__number")
     ordering = ("id",)
     readonly_fields = ("number", "sequence", "start_step", "created_by",

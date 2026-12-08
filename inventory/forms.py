@@ -32,7 +32,8 @@ from inventory.numbering import format_example, matches_number_format
 from inventory.summaries import natural
 from journal.entries import entry_for, named
 from orgsyndb_web.lab_settings import get_setting
-from registry.forms import SubstanceKeyField, SubstanceSelect, decimal_field
+from registry.forms import SubstanceField, SubstanceSelect, decimal_field
+from registry.models import substance_id
 from tasks.models import OPEN_STATES, TaskStep
 from vocabulary.forms import TermChoiceField, TermRecordField, searchable
 
@@ -111,27 +112,27 @@ def _validate_note_number(number: str, own: int | None = None) -> None:
 @dataclass(frozen=True)
 class SubstanceGroup:
     """The heading of the batches of one substance in a batch choice:
-    the substance's KEY and its LABEL, its name in the active
+    the substance's ID and its LABEL, its name in the active
     language."""
 
-    key: str
+    id: str
     label: str
 
 
 class BatchChoices(forms.models.ModelChoiceIterator):
     """The choices of a ``BatchField``: the empty choice, then the
     batches grouped by their substance, each group headed by a
-    ``SubstanceGroup``, in the order of the substances' keys."""
+    ``SubstanceGroup``, by substance name and ID."""
 
     def __iter__(self) -> Iterator[Any]:
         if self.field.empty_label is not None:
             yield "", self.field.empty_label
-        groups: dict[str, tuple[SubstanceGroup, list[Any]]] = {}
+        groups: dict[int, tuple[SubstanceGroup, list[Any]]] = {}
         for batch in self.queryset.select_related("substance").order_by(
-                "substance__key", "pk"):
+                "substance__name", "substance_id", "pk"):
             substance = batch.substance
-            group = groups.setdefault(substance.key, (SubstanceGroup(
-                substance.key, substance.shown_name), []))
+            group = groups.setdefault(substance.pk, (SubstanceGroup(
+                str(substance.pk), substance.shown_name), []))
             group[1].append(self.choice(batch))
         for group, options in groups.values():
             yield group, options
@@ -139,7 +140,7 @@ class BatchChoices(forms.models.ModelChoiceIterator):
 
 class BatchSelect(forms.Select):
     """A drop-down list whose options are grouped by substance: each
-    ``optgroup`` carries its substance's key as ``data-substance``,
+    ``optgroup`` carries its substance's ID as ``data-substance``,
     which the page's script reads (``lab.js``)."""
 
     template_name = "inventory/batch_select.html"
@@ -169,7 +170,7 @@ class BatchField(forms.ModelChoiceField):
 
 class ItemSelect(forms.Select):
     """A drop-down list of items whose options carry their substance's
-    key as ``data-substance``."""
+    ID as ``data-substance``."""
 
     def create_option(self, name: str, value: Any, label: Any,
                       selected: bool, index: int, subindex: int | None = None,
@@ -181,14 +182,14 @@ class ItemSelect(forms.Select):
                                        subindex, attrs)
         instance = getattr(value, "instance", None)
         if instance is not None:
-            option["attrs"]["data-substance"] = instance.substance.key
+            option["attrs"]["data-substance"] = str(instance.article_id)
         return option
 
 
 class ArticleForm(forms.Form):
     """Substance, optional number and optional category of a new article."""
 
-    substance = SubstanceKeyField(exclude_articles=True)
+    substance = SubstanceField(exclude_articles=True)
     article_number = forms.CharField(
         label=_("Article no."), max_length=30, required=False,
         widget=ARTICLE_NUMBER, help_text=ARTICLE_NUMBER_HELP)
@@ -222,8 +223,8 @@ class ArticleEditForm(forms.Form):
             self.initial.setdefault("category", article.category.key)
 
 
-class ArticleKeyField(forms.CharField):
-    """A searchable choice of an article by its substance's key."""
+class ArticleField(forms.CharField):
+    """A searchable choice of an article by its substance's ID."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -239,19 +240,19 @@ class ArticleKeyField(forms.CharField):
             Article.objects.select_related("substance"),
             key=lambda article: (article.article_number is None,
                                  natural(article.article_number or ""),
-                                 article.name.casefold(), article.key))
-        return [("", ""), *((article.key, article.heading)
+                                 article.name.casefold(), article.pk))
+        return [("", ""), *((str(article.pk), article.heading)
                             for article in articles)]
 
     def clean(self, value: Any) -> Article:
-        """Return the article whose substance key is VALUE, or refuse it."""
-        key = super().clean(value)
+        """Return the article with substance ID VALUE, or refuse it."""
+        value = super().clean(value)
         article = Article.objects.select_related("substance").filter(
-            substance__key=key).first()
+            pk=substance_id(value)).first()
         if article is None:
             raise ValidationError(
                 forms.ChoiceField.default_error_messages["invalid_choice"],
-                code="invalid_choice", params={"value": key})
+                code="invalid_choice", params={"value": value})
         return article
 
 
@@ -263,7 +264,7 @@ class ItemForm(forms.ModelForm):
     unknown batch when no batch is chosen.
     """
 
-    article = ArticleKeyField()
+    article = ArticleField()
     size = decimal_field(_("Size"), max_digits=10, decimal_places=3)
     quantity = forms.IntegerField(label=_("Opening count"), min_value=0,
                                   widget=NUMERIC)
@@ -887,7 +888,7 @@ class BatchNumberConfirmation(BaseForm):
 
 
 class BatchForm(BatchNumberConfirmation, forms.Form):
-    """A new batch of a substance named by its key, made in the lab
+    """A new batch of a substance named by its ID, made in the lab
     unless the source chosen says bought. GOODS_RECEIPT fixes the source
     to bought and omits the source choice and the made-only fields.
 
@@ -921,7 +922,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
         ("date", "amount", "unit"),
     )
 
-    substance = SubstanceKeyField()
+    substance = SubstanceField()
     source = forms.ChoiceField(label=_("Source"), choices=Source.choices,
                                required=False, initial=Source.MADE,
                                widget=forms.RadioSelect)
@@ -956,7 +957,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                  supplier_subdialog_url: str = "", **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         if articles_only:
-            self.fields["substance"] = SubstanceKeyField(articles_only=True)
+            self.fields["substance"] = SubstanceField(articles_only=True)
         self.goods_receipt = goods_receipt
         if goods_receipt:
             for name in ("source", "number", "journal_entry"):
@@ -1037,7 +1038,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                 _("Step %(position)s of task %(number)s does not make "
                   "%(substance)s."), params={
                     "position": step.position, "number": step.task.number,
-                    "substance": substance.key}))
+                    "substance": substance}))
         if step.task.state not in OPEN_STATES:
             self.add_error("step", ValidationError(
                 _("Task %(number)s is neither planned nor running."),

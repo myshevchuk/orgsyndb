@@ -144,17 +144,12 @@ class Article(LockedWrites, models.Model):
 
     class Meta:
         ordering = [models.F("article_number").asc(nulls_last=True),
-                    "substance__key"]
+                    "substance__name", "substance_id"]
         verbose_name = _("article")
         verbose_name_plural = _("articles")
 
     def __str__(self) -> str:
         return self.article_number or self.substance.shown_name
-
-    @property
-    def key(self) -> str:
-        """Return the key of the article's substance."""
-        return self.substance.key
 
     @property
     def name(self) -> str:
@@ -219,7 +214,7 @@ class Item(models.Model):
 
     class Meta:
         ordering = [models.F("article__article_number").asc(nulls_last=True),
-                    "article__substance__key", "unit", "size"]
+                    "article__substance__name", "article_id", "unit", "size"]
         verbose_name = _("item")
         verbose_name_plural = _("items")
         constraints = [
@@ -547,7 +542,7 @@ class Vessel(models.Model):
     history = RecordedHistory(excluded_fields=["amount"])
 
     class Meta:
-        ordering = ["batch__substance__key", "id"]
+        ordering = ["batch__substance__name", "batch__substance_id", "id"]
         verbose_name = _("vessel")
         verbose_name_plural = _("vessels")
         constraints = [

@@ -1,17 +1,15 @@
 """Write the registry, notebooks, procedures and sequences of the demo."""
 
-import json
 from decimal import Decimal
-from pathlib import Path
-from typing import Any
 
-from django.core.exceptions import ValidationError
 from django.db import models
 
 from accounts.models import User
 from collection.models import (EntrySubstance, Procedure, ProcedureRevision,
                                Reagent, RevisionAuthor, Role, ScopeEntry,
                                Sequence, Step)
+from demo import procedures, registry
+from demo.registry import DemoSubstance
 from inventory.models import Article
 from journal.entries import entry_for
 from journal.models import Notebook
@@ -19,8 +17,7 @@ from registry.models import Substance, SubstanceClass
 from vocabulary.models import (ChemicalClass, Group, Project, ReactionType,
                                is_tree)
 
-DIRECTORY = Path(__file__).resolve().parent
-VOCABULARIES = {
+TERM_MODELS = {
     "chemical-classes": ChemicalClass,
     "inventory-groups": Group,
     "projects": Project,
@@ -30,15 +27,6 @@ SUBSTANCE_TEXTS = ("name", "name_de", "short_name", "formula", "smiles",
                    "molfile", "cas", "note")
 
 
-def _read(name: str) -> dict[str, Any]:
-    """Read the demo file NAME or raise ValidationError."""
-    try:
-        return json.loads((DIRECTORY / name).read_text(encoding="utf-8"),
-                          parse_float=Decimal)
-    except (OSError, ValueError) as error:
-        raise ValidationError(f"Cannot read {name}: {error}") from error
-
-
 def _save[Record: models.Model](record: Record) -> Record:
     """Validate and save RECORD, raising ValidationError for bad data."""
     record.full_clean()
@@ -46,17 +34,18 @@ def _save[Record: models.Model](record: Record) -> Record:
     return record
 
 
-def write_registry(users: dict[str, User], author: User) -> None:
+def write_registry(users: dict[str, User], author: User
+                   ) -> dict[DemoSubstance, Substance]:
     """Write the demo registry and notebooks with history by AUTHOR.
 
-    USERS maps owners' user names to their accounts. The caller
-    provides the transaction and an empty registry.
+    USERS maps owners' user names to their accounts. Return the saved
+    substances by their demo records. The caller provides the transaction
+    and an empty registry. Raise ValidationError for invalid demo records.
     """
-    data = _read("registry.json")
     terms: dict[str, dict[str, models.Model]] = {}
-    for slug, model in VOCABULARIES.items():
+    for slug, model in TERM_MODELS.items():
         by_key = terms[slug] = {}
-        for row in data["vocabularies"][slug]:
+        for row in registry.VOCABULARIES[slug]:
             term = model(key=row["key"], label=row["label"],
                          label_de=row["label_de"] or "")
             if is_tree(model) and row["parent"] is not None:
@@ -64,39 +53,43 @@ def write_registry(users: dict[str, User], author: User) -> None:
             term._history_user = author
             by_key[term.key] = _save(term)
 
-    for row in data["substances"]:
+    substances: dict[DemoSubstance, Substance] = {}
+    for row in registry.SUBSTANCES:
         substance = Substance(
-            key=row["key"], group=terms["inventory-groups"][row["group"]],
-            mw=row["mw"], mw_override=row["mw_override"],
-            **{field: row[field] or "" for field in SUBSTANCE_TEXTS})
+            group=terms["inventory-groups"][row.group],
+            mw=Decimal(str(row.mw)) if row.mw is not None else None,
+            mw_override=row.mw_override,
+            **{field: getattr(row, field) or "" for field in SUBSTANCE_TEXTS})
         substance._history_user = author
-        _save(substance)
-        for key in sorted(set(row["chemical_classes"])):
+        substances[row] = _save(substance)
+        for key in sorted(set(row.chemical_classes)):
             membership = SubstanceClass(
                 substance=substance,
                 chemical_class=terms["chemical-classes"][key])
             membership._history_user = author
             _save(membership)
-        if row["article_number"]:
+        if row.article_number:
             article = Article(substance=substance,
-                              article_number=row["article_number"])
+                              article_number=row.article_number)
             article._history_user = author
             _save(article)
 
-    for row in data["notebooks"]:
+    for row in registry.NOTEBOOKS:
         notebook = Notebook(code=row["code"], user=users[row["user"]])
         notebook._history_user = author
         _save(notebook)
+    return substances
 
 
-def write_procedures(users: dict[str, User], author: User) -> None:
+def write_procedures(users: dict[str, User], author: User,
+                     substances: dict[DemoSubstance, Substance]) -> None:
     """Write the demo procedures and sequences with their related rows.
 
     USERS maps author names to their accounts. AUTHOR records the changes.
-    The caller provides the transaction, registry and notebooks.
+    SUBSTANCES maps demo substances to their saved records. The caller
+    provides the transaction, registry and notebooks. Raise
+    ValidationError for invalid demo records.
     """
-    data = _read("procedures.json")
-    substances = Substance.objects.in_bulk(field_name="key")
     reaction_types = ReactionType.objects.in_bulk(field_name="key")
     projects = Project.objects.in_bulk(field_name="key")
     entries: dict[tuple[str, int], ScopeEntry] = {}
@@ -105,7 +98,7 @@ def write_procedures(users: dict[str, User], author: User) -> None:
         row._history_user = author
         return _save(row)
 
-    for row in data["procedures"]:
+    for row in procedures.PROCEDURES:
         procedure = record(Procedure(
             key=row["id"], general=row["general"],
             reaction_type=reaction_types[row["reaction_type"]],
@@ -122,26 +115,28 @@ def write_procedures(users: dict[str, User], author: User) -> None:
             record(RevisionAuthor(revision=revision, user=users[name],
                                   position=position))
         for position, reagent in enumerate(row["reagents"], start=1):
+            amount = reagent["amount"]
             record(Reagent(
                 revision=revision, position=position,
                 substance=substances[reagent["substance"]],
-                amount=reagent["amount"], unit=reagent["unit"],
+                amount=Decimal(str(amount)) if amount is not None else None,
+                unit=reagent["unit"],
                 note=reagent["note"]))
         for position, entry in enumerate(row["entries"], start=1):
             scope = entries[procedure.key, position] = record(ScopeEntry(
                 procedure=procedure, signature=entry["signature"],
                 position=position))
-            for place, key in enumerate(entry["substrates"], start=1):
+            for place, substrate in enumerate(entry["substrates"], start=1):
                 record(EntrySubstance(
-                    entry=scope, substance=substances[key],
+                    entry=scope, substance=substances[substrate],
                     position=place, role=Role.SUBSTRATE))
             for place, product in enumerate(entry["products"], start=1):
                 record(EntrySubstance(
-                    entry=scope, substance=substances[product["compound"]],
+                    entry=scope, substance=substances[product["substance"]],
                     position=place, role=Role.PRODUCT,
                     yield_percent=product["yield_percent"]))
 
-    for row in data["sequences"]:
+    for row in procedures.SEQUENCES:
         sequence = record(Sequence(
             key=row["id"], title=row["title"],
             target=substances[row["target"]]))

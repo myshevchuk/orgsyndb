@@ -15,7 +15,7 @@ from collection.models import (EntrySubstance, Role, Sequence,
                                usable_sequences)
 from inventory.bookings import close_flasks
 from inventory.models import Source
-from registry.forms import SubstanceKeyField
+from registry.forms import SubstanceField
 from registry.models import Substance
 from tasks.models import CLOSED_STATES, Task
 from tasks.steps import StepChange
@@ -26,8 +26,8 @@ DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 NUMERIC = forms.NumberInput(attrs={"inputmode": "numeric"})
 
 
-def lab_made_substance_keys() -> set[str]:
-    """Return keys of in-house substances for the default task choices.
+def lab_made_substance_ids() -> set[str]:
+    """Return IDs as text for in-house substances for the default task choices.
 
     This covers the synthesised group and its descendants, articles,
     products of non-withdrawn entries and procedures, and substances
@@ -38,10 +38,10 @@ def lab_made_substance_keys() -> set[str]:
     products = EntrySubstance.objects.filter(
         role=Role.PRODUCT, entry__withdrawn=False,
         entry__procedure__withdrawn=False).values("substance_id")
-    return set(Substance.objects.filter(
+    return {str(pk) for pk in Substance.objects.filter(
         Q(group__in=groups) | Q(article__isnull=False)
         | Q(pk__in=products) | Q(batches__source=Source.MADE)
-    ).order_by().values_list("key", flat=True).distinct())
+    ).order_by().values_list("pk", flat=True).distinct()}
 
 
 class SequenceField(forms.ModelChoiceField):
@@ -59,7 +59,7 @@ class SequenceField(forms.ModelChoiceField):
 class TaskForm(forms.ModelForm):
     """The fields of a new task, and the steps it has.
 
-    The substance is named by its key. When lab-made substances exist,
+    The substance is named by its ID. When lab-made substances exist,
     the picker starts with them and offers a toggle to show all choices.
     The sequence is one of the collection's usable sequences or the one
     the task already has. ``start_step`` is the
@@ -74,7 +74,7 @@ class TaskForm(forms.ModelForm):
     USER is the account that makes the save and books any flask rests.
     """
 
-    substance = SubstanceKeyField()
+    substance = SubstanceField()
     assignee = AssigneeField(
         queryset=get_user_model().objects.order_by("initials"),
         required=False, label=_("Assignee"), empty_label="–")
@@ -116,7 +116,7 @@ class TaskForm(forms.ModelForm):
         task = self.instance
         self._was_open = (task.pk is not None
                           and task.state not in CLOSED_STATES)
-        lab_made = lab_made_substance_keys()
+        lab_made = lab_made_substance_ids()
         if lab_made:
             self._set_up_substance_filter(lab_made)
         usable = [sequence.pk for sequence in usable_sequences()]
@@ -140,7 +140,7 @@ class TaskForm(forms.ModelForm):
     def _set_up_substance_filter(self, lab_made: set[str]) -> None:
         """Mark LAB_MADE choices and show all for a commercial selection."""
         self.has_substance_filter = True
-        self.fields["substance"] = SubstanceKeyField(lab_made_keys=lab_made)
+        self.fields["substance"] = SubstanceField(lab_made_ids=lab_made)
         self.fields["show_all"] = forms.BooleanField(
             label=_("Show all substances"), required=False,
             widget=forms.CheckboxInput(

@@ -1,7 +1,7 @@
 """The registry: the substances the lab's records refer to.
 
 A substance is a compound, or a mixture or solution taken as one. Its
-KEY is fixed once it exists; every other field may change. Its chemical
+ID is fixed once it exists; every other field may change. Its chemical
 classes are rows of ``SubstanceClass``. A substance that a record refers
 to cannot be deleted.
 """
@@ -12,21 +12,25 @@ from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.core.validators import RegexValidator
 from django.db import models, transaction
-from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites, hold
 from registry import structures
-from vocabulary.models import KEY_PATTERN, ChemicalClass, Group, german
+from vocabulary.models import ChemicalClass, Group, german
 
 CAS_PATTERN = re.compile(r"^\d{2,7}-\d{2}-\d$")
 
-key_rule = RegexValidator(
-    KEY_PATTERN, _("Enter lower-case letters and digits, joined by single "
-                   "hyphens, such as cinnamic-acid."))
+
+def substance_id(value: str) -> int | None:
+    """Parse VALUE as a positive database ID, or return None."""
+    value = value.strip()
+    if not value.isascii() or not value.isdecimal() or len(value) > 19:
+        return None
+    number = int(value)
+    return number if 0 < number <= 2**63 - 1 else None
+
 
 def cas_rule(value: str) -> None:
     """Refuse VALUE unless it is a CAS number of the form ``140-10-3``
@@ -65,8 +69,6 @@ class Substance(LockedWrites, models.Model):
 
     objects = LockedQuerySet.as_manager()
 
-    key = models.CharField(_("Key"), max_length=100, unique=True,
-                           validators=[key_rule])
     name = models.CharField(_("Name"), max_length=200)
     name_de = models.CharField(_("German name"), max_length=200,
                                blank=True)
@@ -97,20 +99,12 @@ class Substance(LockedWrites, models.Model):
     history = RecordedHistory(excluded_fields=["structure_svg"])
 
     class Meta:
-        ordering = ["key"]
+        ordering = ["name", "id"]
         verbose_name = _("substance")
         verbose_name_plural = _("substances")
-        constraints = [
-            models.UniqueConstraint(
-                fields=["cas"], condition=~Q(cas=""),
-                name="registry_substance_cas_once",
-                violation_error_code="unique",
-                violation_error_message=_(
-                    "Another substance has this CAS number.")),
-        ]
 
     def __str__(self) -> str:
-        return self.key
+        return self.shown_name
 
     def clean(self) -> None:
         """Refuse a structure with no positive mass unless overridden."""
@@ -211,7 +205,7 @@ class SubstanceClass(LockedWrites, models.Model):
     history = RecordedHistory()
 
     class Meta:
-        ordering = ["substance__key", "chemical_class__key"]
+        ordering = ["substance__name", "substance_id", "chemical_class__key"]
         verbose_name = _("chemical class of a substance")
         verbose_name_plural = _("chemical classes of substances")
         constraints = [
@@ -220,4 +214,4 @@ class SubstanceClass(LockedWrites, models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.substance.key}: {self.chemical_class.key}"
+        return f"{self.substance}: {self.chemical_class.key}"

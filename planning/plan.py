@@ -206,7 +206,7 @@ class Start(NamedTuple):
         """The path of the new-task form filled in with the sequence's
         target, the sequence's ID and the step."""
         return "/tasks/new/?" + urlencode({
-            "substance": self.sequence.target.key,
+            "substance": self.sequence.target_id,
             "sequence": self.sequence.key, "start_step": self.step})
 
 

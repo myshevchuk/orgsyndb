@@ -34,13 +34,13 @@ class ArticleRow:
     def searched(self) -> str:
         """The text the list's search looks in, folded for a comparison
         regardless of case: the article number, the category's labels,
-        and the substance's key, name and German name."""
+        and the substance's name and German name."""
         substance = self.article.substance
         cat = self.article.category
         return "\n".join([self.article.article_number or "",
                           cat.label if cat else "",
                           cat.label_de if cat else "",
-                          substance.key, substance.name,
+                          substance.name,
                           substance.name_de]).casefold()
 
 
@@ -84,7 +84,7 @@ def article_rows() -> list[ArticleRow]:
         Article.objects.select_related("substance", "category"),
         key=lambda article: (
             article.article_number is None, article.article_number or "",
-            article.substance.shown_name.casefold()))
+            article.substance.shown_name.casefold(), article.pk))
     rows = []
     for article in articles:
         days = [day for day in (stocked.get(article.pk),
@@ -120,7 +120,7 @@ def article_list(request: HttpRequest) -> HttpResponse:
         and (not unnumbered or row.article.article_number is None)])
     chosen, selected = pick_selected(
         rows, request.GET.get("selected", ""),
-        lambda row: row.article.substance.key)
+        lambda row: row.article.pk)
     filter_pairs: list[tuple[str, str]] = []
     if q:
         filter_pairs.append(("q", q))
@@ -153,15 +153,16 @@ def article_list(request: HttpRequest) -> HttpResponse:
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
-def article_detail(request: HttpRequest, key: str) -> HttpResponse:
-    """Answer an htmx request (``HX-Request: true``) with the details of
-    the article of the substance KEY alone, and any other request with a
-    redirect to the list with ``selected`` naming the key. Answer 404
-    for a key that names no article."""
+def article_detail(request: HttpRequest, substance_id: int) -> HttpResponse:
+    """Show the details of the article for SUBSTANCE_ID in an HTMX pane.
+
+    Redirect other requests to the article list with that ID selected.
+    Answer 404 when the substance has no article.
+    """
     article = get_object_or_404(
         Article.objects.select_related("substance", "category"),
-        substance__key=key)
+        pk=substance_id)
     return htmx_detail_or_redirect(
-        request, ARTICLES, article.substance.key,
+        request, ARTICLES, article.pk,
         "inventory/article_list.html#detail", lambda: {
             **article_parts(article, timezone.localdate())})

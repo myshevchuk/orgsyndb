@@ -175,7 +175,7 @@ def vessel_searched(vessel: Vessel, include_task: bool) -> str:
     batch = vessel.batch
     substance = batch.substance
     parts = [
-        substance.key, substance.name, substance.name_de,
+        substance.name, substance.name_de,
         substance.short_name, substance.cas,
         batch.number, batch.supplier_batch,
     ]
@@ -305,7 +305,7 @@ def category_rows(vessels: list[Vessel], category: str, today: date,
         for substance, group in grouped.values()
     ]
     rows.sort(key=lambda row: (row.substance.shown_name.casefold(),
-                               row.substance.key))
+                               row.substance.pk))
     return rows
 
 
@@ -434,7 +434,7 @@ def category_list_response(request: HttpRequest, category: str
     offered_locations, offered_suppliers = _offered_options(
         all_vessels, without_location, filters, config.is_intermediate)
     chosen, selected = pick_selected(
-        rows, request.GET.get("selected", ""), lambda row: row.substance.key)
+        rows, request.GET.get("selected", ""), lambda row: row.substance.pk)
     detail_vessels = chosen.vessels if chosen else []
     chosen_lot, lot = pick_selected(
         detail_vessels, request.GET.get("lot", ""), lambda vessel: vessel.pk)
@@ -483,15 +483,18 @@ def category_list_response(request: HttpRequest, category: str
             category, selected, extra=order.pairs(), lot=lot))
 
 
-def category_detail_response(request: HttpRequest, category: str, key: str
+def category_detail_response(request: HttpRequest, category: str,
+                             substance_id: int
                              ) -> HttpResponse:
-    """Answer an htmx request with the details pane of substance KEY in
-    CATEGORY under the active filters, naming its first admitted lot, or
-    redirect non-htmx requests to the list. Answer 404 when KEY has no
-    open vessel of CATEGORY."""
+    """Show the details of SUBSTANCE_ID in CATEGORY under active filters.
+
+    An HTMX response includes the first admitted lot. Other requests
+    redirect to the list. Answer 404 when the substance has no open
+    vessel in CATEGORY.
+    """
     config = CONFIGS[category]
     all_for_sub = list(category_vessels(category).filter(
-        batch__substance__key=key))
+        batch__substance_id=substance_id))
     if not all_for_sub:
         raise Http404
 
@@ -506,7 +509,8 @@ def category_detail_response(request: HttpRequest, category: str, key: str
     chosen_lot = admitted[0] if admitted else None
 
     return htmx_detail_or_redirect(
-        request, config.base_url, key, "inventory/category_list.html#detail",
+        request, config.base_url, substance_id,
+        "inventory/category_list.html#detail",
         lambda: {
             "is_intermediate": config.is_intermediate,
             "base_url": config.base_url,
@@ -520,14 +524,15 @@ def category_detail_response(request: HttpRequest, category: str, key: str
 
 
 def category_lot_detail_response(request: HttpRequest, category: str,
-                                 key: str, pk: int) -> HttpResponse:
-    """Answer an htmx request with the lot details pane of vessel PK of
-    substance KEY in CATEGORY, or redirect non-htmx requests to the list.
-    Answer 404 when KEY or PK names no open vessel of CATEGORY admitted
-    by the active filters."""
+                                 substance_id: int, pk: int) -> HttpResponse:
+    """Show lot PK of SUBSTANCE_ID in CATEGORY, or redirect to the list.
+
+    Answer 404 when no such open lot passes the active filters. An HTMX
+    response contains the lot details pane.
+    """
     config = CONFIGS[category]
     candidates = list(category_vessels(category).filter(
-        pk=pk, batch__substance__key=key))
+        pk=pk, batch__substance_id=substance_id))
     filters = CategoryFilters.from_query(
         detail_query(request, keep_query=True), category)
     admitted = filter_category_vessels(
@@ -537,7 +542,8 @@ def category_lot_detail_response(request: HttpRequest, category: str,
     vessel = admitted[0]
 
     return htmx_detail_or_redirect(
-        request, config.base_url, key, "inventory/category_list.html#lot",
+        request, config.base_url, substance_id,
+        "inventory/category_list.html#lot",
         lambda: {
             "chosen_lot": vessel,
             "lot_ledger": vessel_ledger(vessel, 5),
@@ -554,19 +560,23 @@ def intermediate_list(request: HttpRequest) -> HttpResponse:
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
-def intermediate_detail(request: HttpRequest, key: str) -> HttpResponse:
-    """Answer an htmx request with the details pane of the intermediate
-    substance KEY under the active filters, or redirect to the list."""
-    return category_detail_response(request, StockCategory.INTERMEDIATES, key)
+def intermediate_detail(request: HttpRequest, substance_id: int
+                        ) -> HttpResponse:
+    """Show details of intermediate SUBSTANCE_ID under active filters.
+
+    Redirect requests without HTMX headers to the intermediate list.
+    """
+    return category_detail_response(
+        request, StockCategory.INTERMEDIATES, substance_id)
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
-def intermediate_lot_detail(request: HttpRequest, key: str, pk: int
+def intermediate_lot_detail(request: HttpRequest, substance_id: int, pk: int
                             ) -> HttpResponse:
     """Answer an htmx request with the lot details pane of intermediate
-    vessel PK of substance KEY, or redirect to the list."""
+    vessel PK of substance SUBSTANCE_ID, or redirect to the list."""
     return category_lot_detail_response(
-        request, StockCategory.INTERMEDIATES, key, pk)
+        request, StockCategory.INTERMEDIATES, substance_id, pk)
 
 
 @vary_on_cookie
@@ -578,16 +588,17 @@ def chemical_list(request: HttpRequest) -> HttpResponse:
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
-def chemical_detail(request: HttpRequest, key: str) -> HttpResponse:
+def chemical_detail(request: HttpRequest, substance_id: int) -> HttpResponse:
     """Answer an htmx request with the details pane of the commercial
-    chemical KEY under the active filters, or redirect to the list."""
-    return category_detail_response(request, StockCategory.COMMERCIAL, key)
+    chemical SUBSTANCE_ID under the active filters, or redirect to the list."""
+    return category_detail_response(
+        request, StockCategory.COMMERCIAL, substance_id)
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
-def chemical_lot_detail(request: HttpRequest, key: str, pk: int
+def chemical_lot_detail(request: HttpRequest, substance_id: int, pk: int
                         ) -> HttpResponse:
     """Answer an htmx request with the lot details pane of commercial
-    chemical vessel PK of substance KEY, or redirect to the list."""
+    chemical vessel PK of substance SUBSTANCE_ID, or redirect to the list."""
     return category_lot_detail_response(
-        request, StockCategory.COMMERCIAL, key, pk)
+        request, StockCategory.COMMERCIAL, substance_id, pk)

@@ -1,4 +1,4 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n planning inventory lab %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n planning inventory lab %}
 {% block title %}{% translate "Planning" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
@@ -41,7 +41,7 @@
 {% for item in row.fill %}<li><a href="/inventory/items/{{ item.pk }}/fill/" data-dialog>{% blocktranslate with container=item.container %}Fill {{ container }}{% endblocktranslate %}</a></li>
 {% endfor %}{% if row.check_bulk %}<li><a href="/inventory/vessels/">{% translate "Check bulk" %}</a></li>
 {% endif %}{% if row.plan_synthesis %}{% for start in row.starts %}<li>{% if user.is_authenticated %}<a href="{{ start.link }}" data-dialog>{{ start.label }}</a>{% else %}{{ start.label }}{% endif %}</li>
-{% empty %}<li>{% if user.is_authenticated %}<a href="/tasks/new/?substance={{ found.substance.key|urlencode }}" data-dialog>{% translate "Plan synthesis" %}</a>{% else %}{% translate "Plan synthesis" %}{% endif %}</li>
+{% empty %}<li>{% if user.is_authenticated %}<a href="/tasks/new/?substance={{ found.substance.pk|unlocalize }}" data-dialog>{% translate "Plan synthesis" %}</a>{% else %}{% translate "Plan synthesis" %}{% endif %}</li>
 {% endfor %}{% endif %}</ul>{% else %}–{% endif %}</td>
 </tr>
 {% endwith %}{% empty %}<tr><td colspan="7" class="lab-empty">{% if show and has_unfiltered %}{% translate "No row matches the filter." %}{% elif all %}{% translate "No article has a forecast." %}{% else %}{% translate "No article needs a synthesis or another action." %}{% endif %}</td></tr>
@@ -49,7 +49,7 @@
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_row %}{% with row=detail_row found=detail_row.forecast %}{% translate "Open article page" as open_page %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ found.article_number }}" aria-labelledby="item-detail-title">
-<c-pane-head :title="found.substance.shown_name" href="/inventory/articles/{{ found.substance.key }}/" :page_label="open_page">
+<c-pane-head :title="found.substance.shown_name" href="/inventory/articles/{{ found.substance.pk|unlocalize }}/" :page_label="open_page">
 <c-slot name="title_extra"> <span class="kv-sub compound-key">{{ found.article_number }}</span></c-slot>
 </c-pane-head>
 <c-widget-grid columns="2">

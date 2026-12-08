@@ -1,14 +1,14 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory planning %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory planning %}
 {% block title %}{{ article.heading }}{% endblock %}
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="article-refresh" class="record-refresh" data-refresh>
-{% translate "End products" as back %}<c-record-band back_url="/inventory/end-products/articles/" :back_text="back" :back_key="article.substance.key" :heading="article.heading">
+{% translate "End products" as back %}<c-record-band back_url="/inventory/end-products/articles/" :back_text="back" :back_key="article.pk" :heading="article.heading">
 {% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category.shown_label }}</span></c-slot>{% endif %}
 {% if user.is_authenticated %}<div class="lab-actions">
-{% if not article.article_number %}<a class="lab-button lab-button--primary" href="/inventory/articles/{{ article.key|urlencode }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}
-<a class="lab-button{% if article.article_number %} lab-button--primary{% endif %}" href="/inventory/end-products/new/?article={{ article.key|urlencode }}" data-dialog>{% translate "New item" %}</a>
-<a class="lab-button" href="/inventory/articles/{{ article.key|urlencode }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% if not article.article_number %}<a class="lab-button lab-button--primary" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}
+<a class="lab-button{% if article.article_number %} lab-button--primary{% endif %}" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}" data-dialog>{% translate "New item" %}</a>
+<a class="lab-button" href="/inventory/articles/{{ article.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>{% endif %}
 </c-record-band>
 <div class="record-body">

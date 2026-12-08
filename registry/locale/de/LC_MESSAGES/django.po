@@ -11,9 +11,6 @@ msgstr ""
 msgid "Registry"
 msgstr "Register"
 
-msgid "Enter lower-case letters and digits, joined by single hyphens, such as cinnamic-acid."
-msgstr "Kleinbuchstaben und Ziffern eingeben, verbunden durch einzelne Bindestriche, etwa cinnamic-acid."
-
 msgid "Enter a CAS number such as 140-10-3."
 msgstr "Eine CAS-Nummer wie 140-10-3 eingeben."
 
@@ -90,9 +87,6 @@ msgstr "Das Molekül dieses Molfiles hat kein Atom."
 msgid "CAS number"
 msgstr "CAS-Nummer"
 
-msgid "Another substance has this CAS number."
-msgstr "Eine andere Substanz hat diese CAS-Nummer."
-
 msgid "substance"
 msgstr "Substanz"
 
@@ -114,8 +108,8 @@ msgstr "Artikelseite"
 msgid "Substances"
 msgstr "Substanzen"
 
-msgid "No substance has the key %(key)s."
-msgstr "Keine Substanz hat den Schlüssel %(key)s."
+msgid "No substance has the ID %(id)s."
+msgstr "Keine Substanz hat die ID %(id)s."
 
 msgid "Choose at least one class."
 msgstr "Mindestens eine Stoffklasse auswählen."
@@ -209,8 +203,8 @@ msgctxt "substance"
 msgid "Task"
 msgstr "Auftrag"
 
-msgid "Name, short name, key or CAS"
-msgstr "Name, Kurzname, Schlüssel oder CAS"
+msgid "Name, short name or CAS"
+msgstr "Name, Kurzname oder CAS"
 
 msgctxt "count"
 msgid "shown"
@@ -227,3 +221,9 @@ msgstr "Lieferanten"
 
 msgid "Storage places"
 msgstr "Lagerorte"
+
+msgid "Possible duplicate"
+msgstr "Mögliche Dublette"
+
+msgid "Save anyway"
+msgstr "Trotzdem speichern"

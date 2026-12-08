@@ -23,7 +23,7 @@ def article(found: Any) -> SafeString:
     substance's name in the active language, linking to the article's
     page."""
     return format_html('<a href="/inventory/articles/{}/">{}</a>',
-                       found.key, found.shown_name)
+                       found.pk, found.shown_name)
 
 
 @register.filter

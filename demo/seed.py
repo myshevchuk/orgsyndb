@@ -19,6 +19,7 @@ from collection.models import (EntrySubstance, Procedure, ScopeEntry,
                                Sequence, Step)
 from demo import data, fixtures
 from demo.models import DemoMark
+from demo.registry import DemoSubstance
 from inventory import bookings
 from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
                               DeliveryLine, DeliveryNote, EnteredConsumption,
@@ -163,6 +164,7 @@ class _Writer:
 
     def __init__(self) -> None:
         self.users: dict[str, User] = {}
+        self.substances: dict[DemoSubstance, Substance] = {}
         self.categories: dict[str, ArticleCategory] = {}
         self.recipients: dict[str, Recipient] = {}
         self.suppliers: dict[str, Supplier] = {}
@@ -182,7 +184,8 @@ class _Writer:
             case data.CreateAccount(account=account):
                 self.users[account.username] = self.account(change)
             case data.LoadRegistry():
-                fixtures.write_registry(self.users, self.users[change.user])
+                self.substances = fixtures.write_registry(
+                    self.users, self.users[change.user])
             case data.CreateCategory():
                 category = ArticleCategory(
                     key=change.key, label=change.label,
@@ -223,11 +226,11 @@ class _Writer:
                 step._history_user = user
                 step.save(update_fields=["journal_entry"])
             case data.WriteProcedures():
-                fixtures.write_procedures(self.users, user)
+                fixtures.write_procedures(self.users, user, self.substances)
             case data.SaveParameters(fields=fields):
                 self.save_parameters(user, fields)
             case data.OpenItem():
-                substance = Substance.objects.get(key=change.substance)
+                substance = self.substances[change.substance]
                 category = (self.categories[change.category]
                             if change.category else None)
                 article = Article.objects.filter(substance=substance).first()
@@ -283,8 +286,7 @@ class _Writer:
                 bookings.reverse(user, movement, note=change.note)
             case data.RecordBatch():
                 batch = bookings.record_batch(
-                    user, substance=Substance.objects.get(
-                        key=change.substance),
+                    user, substance=self.substances[change.substance],
                     source=change.source, number=change.number,
                     task_step=self.step(*change.step) if change.step
                     else None, date=change.date,
@@ -392,7 +394,7 @@ class _Writer:
             if name == "assignee":
                 setattr(task, name, self.users[value] if value else None)
             elif name == "substance":
-                task.substance = Substance.objects.get(key=value)
+                task.substance = self.substances[value]
             elif name == "sequence":
                 sequence = Sequence.objects.get(key=value) if value \
                     else None

@@ -16,6 +16,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from demo import registry
+from demo.registry import DemoSubstance
+
 BERLIN = ZoneInfo("Europe/Berlin")
 PASSWORD = "demo"
 # The inventory opens this many days before the seeding day.
@@ -144,12 +147,12 @@ class SaveParameters(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class OpenItem(Change):
-    """Create the item KEY of the substance SUBSTANCE, by its key, with
+    """Create the item KEY of the substance SUBSTANCE, with
     its opening count, dated the change's day; ARTICLE_NUMBER and
     CATEGORY are its article's, PLACE its storage place's key."""
 
     key: str
-    substance: str
+    substance: DemoSubstance
     article_number: str | None
     category: str
     size: Decimal
@@ -221,7 +224,7 @@ class ReverseDelivery(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class RecordBatch(Change):
-    """Record the batch KEY of the substance SUBSTANCE, by its key, made
+    """Record the batch KEY of the substance SUBSTANCE, made
     in the lab with the number NUMBER or bought as SOURCE says, with its
     supplier's fields, dated DATE, the day it was made or received, or
     None for a batch known by its number alone.
@@ -233,7 +236,7 @@ class RecordBatch(Change):
     empty."""
 
     key: str
-    substance: str
+    substance: DemoSubstance
     source: str
     number: str
     supplier: str
@@ -341,8 +344,9 @@ class NameJournalEntry(Change):
 @dataclass(frozen=True, kw_only=True)
 class SaveTask(Change):
     """Create the task KEY with FIELDS, or change it; an assignee is
-    given by user name, a substance and a sequence by their keys, and
-    the steps as the task form's ``steps_total`` and ``steps_done``."""
+    given by user name, a substance by its demo record, a sequence by its
+    key, and the steps as the task form's ``steps_total`` and
+    ``steps_done``."""
 
     key: str
     fields: dict[str, Any]
@@ -392,13 +396,13 @@ class _Size:
 
 @dataclass(frozen=True)
 class _StepBatch:
-    """A batch of the substance SUBSTANCE, by its key, that the step at
+    """A batch of the substance SUBSTANCE, that the step at
     POSITION of a synthesis makes on the day MADE, yielding AMOUNT in
     UNIT, and the WITHDRAWALS from its flask into the synthesis's steps,
     each a day, a step's position and an amount in UNIT. The yield waits
     in the flask unless STORED, and the batch's number ends in SUFFIX."""
 
-    substance: str
+    substance: DemoSubstance
     unit: str
     amount: str
     position: int
@@ -457,10 +461,9 @@ class _Synthesis:
 @dataclass(frozen=True)
 class _Article:
     # The article number, or for an article never delivered, which has
-    # none, the key of its substance; NUMBERED tells which. SUBSTANCE is
-    # the key of its substance in the demo registry.
+    # none, the name of its substance. NUMBERED tells which.
     number: str
-    substance: str
+    substance: DemoSubstance
     category: str
     vessel_unit: str
     sizes: tuple[_Size, ...]
@@ -520,7 +523,7 @@ CATEGORIES: tuple[tuple[str, str, str], ...] = (
 
 ARTICLES = (
     _Article(
-        "CH-0012", "cinnamic-acid",
+        "CH-0012", registry.CINNAMIC_ACID,
         "carboxylic-acids", "mg",
         (_Size("100", "mg", final=4, gap=21, sizes=(2, 3, 2, 4), phase=3),
          _Size("500", "mg", final=3, gap=30, sizes=(1, 2, 1), phase=11),
@@ -540,7 +543,7 @@ ARTICLES = (
          _Synthesis("klehmann", 330, "tbauer", started=338,
                     priority="high"))),
     _Article(
-        "CH-0010", "acetylsalicylic-acid",
+        "CH-0010", registry.ACETYLSALICYLIC_ACID,
         "carboxylic-acids", "g",
         (_Size("1", "g", final=18, gap=14, sizes=(1, 1, 2), phase=5),
          _Size("5", "g", final=8, gap=33, sizes=(1, 2, 1, 1), phase=17),
@@ -553,15 +556,16 @@ ARTICLES = (
          _Synthesis("klehmann", 225, "jkoch", started=230,
                     ended=261, report=266, qc=270, sequence="SEQ-0001",
                     step_count=2, steps_done=((245, 1),),
-                    step_batches=(_StepBatch("salicylic-acid", "g", "5", 1,
-                                        245, stored=True),),
+                    step_batches=(_StepBatch(
+                        registry.SALICYLIC_ACID, "g", "5", 1, 245,
+                        stored=True),),
                     fills=(262, 310, 350), location=DESICCATOR),
          _Synthesis("aschmidt", 380, "aschmidt",
                     sequence="SEQ-0001", start_step=2, step_count=1,
                     note=("Ölbad vorher prüfen.",
                           "Check the oil bath first.")))),
     _Article(
-        "CH-0013", "dibenzylideneacetone",
+        "CH-0013", registry.DIBENZYLIDENEACETONE,
         "ketones", "mg",
         (_Size("250", "mg", final=0, gap=25, sizes=(1, 2, 1, 1),
                phase=8),
@@ -576,7 +580,7 @@ ARTICLES = (
                           "The product decomposed during the work-up."))
          )),
     _Article(
-        "CH-0016", "isopentyl-acetate",
+        "CH-0016", registry.ISOPENTYL_ACETATE,
         "esters", "g",
         (_Size("1", "g", final=3, gap=10, sizes=(1, 2, 1), phase=2),
          _Size("5", "g", final=5, gap=30, sizes=(1, 1, 2), phase=9),
@@ -591,7 +595,7 @@ ARTICLES = (
                     ended=360, report=365, fills=(361,), rest="200",
                     location=FRIDGE))),
     _Article(
-        "CH-0001", "1-4-bromophenyl-ethanol",
+        "CH-0001", registry.SUBSTANCE_1_4_BROMOPHENYL_ETHANOL,
         "alcohols", "mg",
         (_Size("50", "mg", final=6, gap=200, sizes=(3,), phase=60),
          _Size("250", "mg", final=3, rate=2, entered=(8, 7, 6, 5),
@@ -599,7 +603,7 @@ ARTICLES = (
         (_Synthesis("klehmann", 385, "jkoch",
                     priority="low"),)),
     _Article(
-        "CH-0002", "1-biphenyl-4-yl-ethanol",
+        "CH-0002", registry.SUBSTANCE_1_BIPHENYL_4_YL_ETHANOL,
         "alcohols", "mg",
         (_Size("10", "umol", final=10, gap=30, sizes=(2, 3), phase=4),
          _Size("50", "umol", final=5, gap=35, sizes=(1, 1, 2), phase=15)),
@@ -610,15 +614,17 @@ ARTICLES = (
          _Synthesis("klehmann", 380, "jkoch", started=388,
                     sequence="SEQ-0002", step_count=2,
                     steps_done=((396, 1),), journal=((396, 1, "CE-3/2"),),
-                    step_batches=(_StepBatch("4-acetylbiphenyl", "g", "3", 1,
-                                        396, ((398, 2, "2"),),
-                                        suffix="FA"),
-                               _StepBatch("4-acetylbiphenyl", "g", "1.5", 1,
-                                        396, stored=True,
-                                        suffix="FB")))),
+                    step_batches=(
+                        _StepBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                                   "g", "3", 1, 396, ((398, 2, "2"),),
+                                   suffix="FA"),
+                        _StepBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                                   "g", "1.5", 1, 396, stored=True,
+                                   suffix="FB")))),
         mass="198.26"),
     _Article(
-        "1-phenylethanol", "1-phenylethanol",
+        registry.SUBSTANCE_1_PHENYLETHANOL.name,
+        registry.SUBSTANCE_1_PHENYLETHANOL,
         "alcohols", "mg",
         (_Size("100", "mg", final=8, opened=310),),
         (_Synthesis("aschmidt", 280, "aschmidt",
@@ -627,7 +633,7 @@ ARTICLES = (
                     moved=(311, "200")),),
         numbered=False),
     _Article(
-        "NV-0007", "new-compound-7",
+        "NV-0007", registry.NEW_COMPOUND_7,
         "new-compounds", "umol",
         (_Size("10", "mg", final=4, gap=20, sizes=(1, 2), phase=6),),
         (_Synthesis("tbauer", 95, "aschmidt", started=100,
@@ -641,7 +647,7 @@ ARTICLES = (
 
 ARTICLES += (
     _Article(
-        "CH-0021", "benzilic-acid",
+        "CH-0021", registry.BENZILIC_ACID,
         "carboxylic-acids", "g",
         (_Size("250", "mg", final=3, rate=1, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
@@ -650,7 +656,7 @@ ARTICLES += (
                     rest="8", location=DESICCATOR),),
     ),
     _Article(
-        "CH-0022", "hexaphenylbenzene",
+        "CH-0022", registry.HEXAPHENYLBENZENE,
         "hydrocarbons", "g",
         (_Size("250", "mg", final=4, rate=2, filled=False),
          _Size("1", "g", final=2, rate=1, filled=False)),
@@ -661,13 +667,13 @@ ARTICLES += (
                     journal=((384, 1, "CE-3/40"),
                              (392, 2, "CE-3/41")),
                     step_batches=(
-                        _StepBatch("benzoin", "g", "8", 1, 384,
+                        _StepBatch(registry.BENZOIN, "g", "8", 1, 384,
                                    stored=True),
-                        _StepBatch("benzil", "g", "6", 2, 392,
+                        _StepBatch(registry.BENZIL, "g", "6", 2, 392,
                                    stored=True)), location=DESICCATOR),),
     ),
     _Article(
-        "CH-0023", "biphenyl-4-ylmethanol",
+        "CH-0023", registry.BIPHENYL_4_YLMETHANOL,
         "alcohols", "g",
         (_Size("250", "mg", final=5, rate=3, filled=False),
          _Size("1", "g", final=3, rate=1, filled=False)),
@@ -676,13 +682,13 @@ ARTICLES += (
                     rest="10", location=DESICCATOR),),
     ),
     _Article(
-        "CH-0024", "n-benzylbiphenyl-4-carboxamide",
+        "CH-0024", registry.N_BENZYLBIPHENYL_4_CARBOXAMIDE,
         "amides", "g",
         (_Size("250", "mg", final=6, rate=1, filled=False),
          _Size("1", "g", final=4, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0025", "4-methoxycinnamic-acid",
+        "CH-0025", registry.SUBSTANCE_4_METHOXYCINNAMIC_ACID,
         "carboxylic-acids", "g",
         (_Size("250", "mg", final=7, rate=2, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
@@ -691,25 +697,25 @@ ARTICLES += (
                     rest="12", location=DESICCATOR),),
     ),
     _Article(
-        "CH-0026", "ethanoanthracene-dicarboxylic-anhydride",
+        "CH-0026", registry.ETHANOANTHRACENE_DICARBOXYLIC_ANHYDRIDE,
         "anhydrides", "g",
         (_Size("250", "mg", final=3, rate=3, filled=False),
          _Size("1", "g", final=2, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0027", "2-butoxynaphthalene",
+        "CH-0027", registry.SUBSTANCE_2_BUTOXYNAPHTHALENE,
         "ethers", "g",
         (_Size("250", "mg", final=4, rate=1, filled=False),
          _Size("1", "g", final=3, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0028", "isoborneol",
+        "CH-0028", registry.ISOBORNEOL,
         "alcohols", "g",
         (_Size("250", "mg", final=5, rate=2, filled=False),
          _Size("1", "g", final=4, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0029", "triphenylmethanol",
+        "CH-0029", registry.TRIPHENYLMETHANOL,
         "alcohols", "g",
         (_Size("250", "mg", final=6, rate=3, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
@@ -718,25 +724,25 @@ ARTICLES += (
                     rest="16", location=DESICCATOR),),
     ),
     _Article(
-        "CH-0030", "4-bromoacetanilide",
+        "CH-0030", registry.SUBSTANCE_4_BROMOACETANILIDE,
         "amides", "g",
         (_Size("250", "mg", final=7, rate=1, filled=False),
          _Size("1", "g", final=2, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0031", "chalcone",
+        "CH-0031", registry.CHALCONE,
         "ketones", "g",
         (_Size("250", "mg", final=3, rate=2, filled=False),
          _Size("1", "g", final=3, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0032", "2-5-dimethyl-1-phenylpyrrole",
+        "CH-0032", registry.SUBSTANCE_2_5_DIMETHYL_1_PHENYLPYRROLE,
         "heterocycles", "g",
         (_Size("250", "mg", final=4, rate=3, filled=False),
          _Size("1", "g", final=4, rate=1, filled=False)),
     ),
     _Article(
-        "CH-0033", "ethyl-tetrahydropyrimidinone-carboxylate",
+        "CH-0033", registry.ETHYL_TETRAHYDROPYRIMIDINONE_CARBOXYLATE,
         "heterocycles", "g",
         (_Size("250", "mg", final=5, rate=1, filled=False),
          _Size("1", "g", final=1, rate=1, filled=False)),
@@ -746,14 +752,14 @@ ARTICLES += (
 
 @dataclass(frozen=True)
 class _Intermediate:
-    """A substance without an article, by its KEY, that a synthesis
+    """A substance without an article that a synthesis
     yields a batch of, recorded from its step the day it ends, yielding
     AMOUNT in UNIT. With a SUPPLIER, a batch bought from it, with its
     ARTICLE and BATCH numbers, is received that day beside the batch
     made in the lab, which then yields MADE in UNIT, and the bought one
     AMOUNT."""
 
-    key: str
+    substance: DemoSubstance
     unit: str
     amount: str
     synthesis: _Synthesis
@@ -765,13 +771,13 @@ class _Intermediate:
 
 INTERMEDIATES = (
     _Intermediate(
-        "4-acetylbiphenyl", "g", "12",
+        registry.SUBSTANCE_4_ACETYLBIPHENYL, "g", "12",
         _Synthesis("klehmann", 145, "jkoch", started=150, ended=168,
                    report=171, qc=173,
                    note=("Vorstufe für CH-0002.",
                          "Precursor of CH-0002."))),
     _Intermediate(
-        "ethyl-cinnamate", "g", "25",
+        registry.ETHYL_CINNAMATE, "g", "25",
         _Synthesis("klehmann", 205, "klehmann", started=210, ended=236,
                    report=238, qc=239,
                    note=("Auftragssynthese; die Charge ist die des "
@@ -785,13 +791,13 @@ INTERMEDIATES = (
 
 @dataclass(frozen=True)
 class _Loose:
-    """A batch of the substance SUBSTANCE, by its key, made in the lab
+    """A batch of the substance SUBSTANCE, made in the lab
     before the application and recorded without a step on the day
     ENTERED, in days after the opening, by BY: it was MADE that many
     days after the opening, a negative number of days before it, and its
     stored vessel holds AMOUNT in UNIT at LOCATION."""
 
-    substance: str
+    substance: DemoSubstance
     unit: str
     amount: str
     made: int
@@ -801,171 +807,186 @@ class _Loose:
 
 
 LOOSE = (
-    _Loose("ethyl-cinnamate", "g", "8", -150, 3, "mwolf",
+    _Loose(registry.ETHYL_CINNAMATE, "g", "8", -150, 3, "mwolf",
            "fridge-2-shelf-2"),
-    _Loose("methyl-salicylate", "g", "12", -220, 5, "tbauer",
+    _Loose(registry.METHYL_SALICYLATE, "g", "12", -220, 5, "tbauer",
            DESICCATOR),
-    _Loose("tetraphenylcyclopentadienone", "g", "8", -100, 7, "jkoch",
+    _Loose(registry.TETRAPHENYLCYCLOPENTADIENONE, "g", "8", -100, 7, "jkoch",
            DESICCATOR),
-    _Loose("biphenyl-4-carboxylic-acid", "g", "10", -109, 8, "jkoch",
+    _Loose(registry.BIPHENYL_4_CARBOXYLIC_ACID, "g", "10", -109, 8, "jkoch",
            DESICCATOR),
-    _Loose("methyl-biphenyl-4-carboxylate", "g", "12", -118, 9, "jkoch",
+    _Loose(registry.METHYL_BIPHENYL_4_CARBOXYLATE, "g", "12", -118, 9, "jkoch",
            DESICCATOR),
-    _Loose("camphor", "g", "14", -127, 10, "jkoch",
+    _Loose(registry.CAMPHOR, "g", "14", -127, 10, "jkoch",
            DESICCATOR),
-    _Loose("acetanilide", "g", "16", -136, 11, "jkoch",
+    _Loose(registry.ACETANILIDE, "g", "16", -136, 11, "jkoch",
            DESICCATOR),
-    _Loose("methyl-benzoate", "g", "18", -145, 12, "jkoch",
+    _Loose(registry.METHYL_BENZOATE, "g", "18", -145, 12, "jkoch",
            DESICCATOR),
 )
 
 # Bought stock: substance, supplier, catalogue number, supplier batch,
 # opening mass and storage place key.
 COMMERCIAL = (
-    ("ethanol", "Carl Roth", "9065", "L260301", "1970", "solvent-cabinet"),
-    ("ethyl-acetate", "Merck", "100868", "L260302", "2250",
+    (registry.ETHANOL, "Carl Roth", "9065", "L260301", "1970",
      "solvent-cabinet"),
-    ("sodium-hydroxide", "Sigma-Aldrich", "71690", "L260303", "500",
+    (registry.ETHYL_ACETATE, "Merck", "100868", "L260302", "2250",
+     "solvent-cabinet"),
+    (registry.SODIUM_HYDROXIDE, "Sigma-Aldrich", "71690", "L260303", "500",
      "base-cabinet"),
-    ("1-3-diphenylacetone", "Sigma-Aldrich", "D204609", "L260100", "100",
-     "chemicals-cabinet-1"),
-    ("1-bromobutane", "TCI", "B0597", "L260101", "250", "solvent-cabinet"),
-    ("2-naphthol", "abcr", "AB117486", "L260102", "500",
-     "chemicals-cabinet-3"),
-    ("2-propanol", "Merck", "101207", "L260103", "1965", "solvent-cabinet"),
-    ("4-bromoacetophenone", "Carl Roth", "9141.5", "L260104", "100",
-     "chemicals-cabinet-2"),
-    ("4-methylbenzaldehyde", "Fluorochem", "F003003", "L260105", "250",
-     "chemicals-cabinet-3"),
-    ("4-methylbenzoic-acid", "VWR", "20923.336", "L260106", "500",
-     "acid-cabinet"),
-    ("acetic-acid", "Alfa Aesar", "A10854", "L260107", "500", "acid-cabinet"),
-    ("acetic-anhydride", "Sigma-Aldrich", "D207145", "L260108", "100",
+    (registry.SUBSTANCE_1_3_DIPHENYLACETONE, "Sigma-Aldrich", "D204609",
+     "L260100", "100", "chemicals-cabinet-1"),
+    (registry.SUBSTANCE_1_BROMOBUTANE, "TCI", "B0597", "L260101", "250",
      "solvent-cabinet"),
-    ("acetone", "TCI", "B0893", "L260109", "1975", "solvent-cabinet"),
-    ("acetophenone", "abcr", "AB118870", "L260110", "500",
-     "chemicals-cabinet-2"),
-    ("activated-carbon", "Merck", "102111", "L260111", "1000",
+    (registry.SUBSTANCE_2_NAPHTHOL, "abcr", "AB117486", "L260102", "500",
      "chemicals-cabinet-3"),
-    ("adipic-acid", "Carl Roth", "9293.5", "L260112", "100", "acid-cabinet"),
-    ("ammonium-nitrate", "Fluorochem", "F004099", "L260113", "250",
+    (registry.SUBSTANCE_2_PROPANOL, "Merck", "101207", "L260103", "1965",
+     "solvent-cabinet"),
+    (registry.SUBSTANCE_4_BROMOACETOPHENONE, "Carl Roth", "9141.5",
+     "L260104", "100", "chemicals-cabinet-2"),
+    (registry.SUBSTANCE_4_METHYLBENZALDEHYDE, "Fluorochem", "F003003",
+     "L260105", "250", "chemicals-cabinet-3"),
+    (registry.SUBSTANCE_4_METHYLBENZOIC_ACID, "VWR", "20923.336", "L260106",
+     "500", "acid-cabinet"),
+    (registry.ACETIC_ACID, "Alfa Aesar", "A10854", "L260107", "500",
+     "acid-cabinet"),
+    (registry.ACETIC_ANHYDRIDE, "Sigma-Aldrich", "D207145", "L260108", "100",
+     "solvent-cabinet"),
+    (registry.ACETONE, "TCI", "B0893", "L260109", "1975", "solvent-cabinet"),
+    (registry.ACETOPHENONE, "abcr", "AB118870", "L260110", "500",
+     "chemicals-cabinet-2"),
+    (registry.ACTIVATED_CARBON, "Merck", "102111", "L260111", "1000",
+     "chemicals-cabinet-3"),
+    (registry.ADIPIC_ACID, "Carl Roth", "9293.5", "L260112", "100",
+     "acid-cabinet"),
+    (registry.AMMONIUM_NITRATE, "Fluorochem", "F004099", "L260113", "250",
      "oxidiser-cabinet"),
-    ("aniline", "VWR", "21059.344", "L260114", "250", "safety-cabinet-toxic"),
-    ("anisaldehyde", "Alfa Aesar", "A11278", "L260115", "1000",
-     "chemicals-cabinet-1"),
-    ("anthracene", "Sigma-Aldrich", "D209681", "L260116", "100",
-     "chemicals-cabinet-2"),
-    ("benzaldehyde", "TCI", "B1189", "L260117", "100", "fridge-1"),
-    ("benzoic-acid", "abcr", "AB120254", "L260118", "500", "acid-cabinet"),
-    ("benzophenone", "Merck", "103015", "L260119", "1000",
+    (registry.ANILINE, "VWR", "21059.344", "L260114", "250",
      "safety-cabinet-toxic"),
-    ("benzylamine", "Carl Roth", "9445.5", "L260120", "100",
-     "chemicals-cabinet-3"),
-    ("boric-acid", "Fluorochem", "F005195", "L260121", "250", "acid-cabinet"),
-    ("borneol", "VWR", "21195.352", "L260122", "500", "chemicals-cabinet-2"),
-    ("bromobenzene", "Alfa Aesar", "A11702", "L260123", "250",
-     "safety-cabinet-toxic"),
-    ("celite", "Sigma-Aldrich", "D212217", "L260124", "100",
+    (registry.ANISALDEHYDE, "Alfa Aesar", "A11278", "L260115", "1000",
      "chemicals-cabinet-1"),
-    ("copper-ii-acetate", "TCI", "B1485", "L260125", "250",
+    (registry.ANTHRACENE, "Sigma-Aldrich", "D209681", "L260116", "100",
      "chemicals-cabinet-2"),
-    ("cyclohexanone", "abcr", "AB121638", "L260126", "500",
-     "solvent-cabinet"),
-    ("diethyl-ether", "Merck", "103919", "L260127", "1780",
-     "solvent-cabinet"),
-    ("dimethyl-sulfoxide", "Carl Roth", "9597.5", "L260128", "100",
-     "chemicals-cabinet-2"),
-    ("diphenyl-ether", "Fluorochem", "F006291", "L260129", "250",
-     "chemicals-cabinet-3"),
-    ("diphenylacetylene", "VWR", "21331.360", "L260130", "500",
-     "chemicals-cabinet-1"),
-    ("ethyl-acetoacetate", "Alfa Aesar", "A12126", "L260131", "1000",
-     "chemicals-cabinet-2"),
-    ("ethyl-lactate", "Sigma-Aldrich", "D214753", "L260132", "100",
-     "chemicals-cabinet-3"),
-    ("ethyl-triphenylphosphoranylidene-acetate", "TCI", "B1781", "L260133",
-     "250", "chemicals-cabinet-1"),
-    ("ethylbenzene", "abcr", "AB123022", "L260134", "2165",
-     "solvent-cabinet"),
-    ("heptane", "Merck", "104823", "L260135", "1710", "solvent-cabinet"),
-    ("hexane", "Carl Roth", "9749.5", "L260136", "1650", "solvent-cabinet"),
-    ("hexane-2-5-dione", "Fluorochem", "F007387", "L260137", "250",
-     "chemicals-cabinet-2"),
-    ("hydrogen-chloride", "VWR", "21467.368", "L260138", "500",
+    (registry.BENZALDEHYDE, "TCI", "B1189", "L260117", "100", "fridge-1"),
+    (registry.BENZOIC_ACID, "abcr", "AB120254", "L260118", "500",
      "acid-cabinet"),
-    ("iodine", "Alfa Aesar", "A12550", "L260139", "1000",
-     "chemicals-cabinet-1"),
-    ("iron-iii-chloride", "Sigma-Aldrich", "D217289", "L260140", "100",
+    (registry.BENZOPHENONE, "Merck", "103015", "L260119", "1000",
+     "safety-cabinet-toxic"),
+    (registry.BENZYLAMINE, "Carl Roth", "9445.5", "L260120", "100",
+     "chemicals-cabinet-3"),
+    (registry.BORIC_ACID, "Fluorochem", "F005195", "L260121", "250",
+     "acid-cabinet"),
+    (registry.BORNEOL, "VWR", "21195.352", "L260122", "500",
      "chemicals-cabinet-2"),
-    ("isopentyl-alcohol", "TCI", "B2077", "L260141", "250",
+    (registry.BROMOBENZENE, "Alfa Aesar", "A11702", "L260123", "250",
+     "safety-cabinet-toxic"),
+    (registry.CELITE, "Sigma-Aldrich", "D212217", "L260124", "100",
+     "chemicals-cabinet-1"),
+    (registry.COPPER_II_ACETATE, "TCI", "B1485", "L260125", "250",
+     "chemicals-cabinet-2"),
+    (registry.CYCLOHEXANONE, "abcr", "AB121638", "L260126", "500",
      "solvent-cabinet"),
-    ("lithium-chloride", "abcr", "AB124406", "L260142", "250",
+    (registry.DIETHYL_ETHER, "Merck", "103919", "L260127", "1780",
+     "solvent-cabinet"),
+    (registry.DIMETHYL_SULFOXIDE, "Carl Roth", "9597.5", "L260128", "100",
+     "chemicals-cabinet-2"),
+    (registry.DIPHENYL_ETHER, "Fluorochem", "F006291", "L260129", "250",
+     "chemicals-cabinet-3"),
+    (registry.DIPHENYLACETYLENE, "VWR", "21331.360", "L260130", "500",
+     "chemicals-cabinet-1"),
+    (registry.ETHYL_ACETOACETATE, "Alfa Aesar", "A12126", "L260131", "1000",
+     "chemicals-cabinet-2"),
+    (registry.ETHYL_LACTATE, "Sigma-Aldrich", "D214753", "L260132", "100",
+     "chemicals-cabinet-3"),
+    (registry.ETHYL_TRIPHENYLPHOSPHORANYLIDENE_ACETATE, "TCI", "B1781",
+     "L260133", "250", "chemicals-cabinet-1"),
+    (registry.ETHYLBENZENE, "abcr", "AB123022", "L260134", "2165",
+     "solvent-cabinet"),
+    (registry.HEPTANE, "Merck", "104823", "L260135", "1710",
+     "solvent-cabinet"),
+    (registry.HEXANE, "Carl Roth", "9749.5", "L260136", "1650",
+     "solvent-cabinet"),
+    (registry.HEXANE_2_5_DIONE, "Fluorochem", "F007387", "L260137", "250",
+     "chemicals-cabinet-2"),
+    (registry.HYDROGEN_CHLORIDE, "VWR", "21467.368", "L260138", "500",
+     "acid-cabinet"),
+    (registry.IODINE, "Alfa Aesar", "A12550", "L260139", "1000",
+     "chemicals-cabinet-1"),
+    (registry.IRON_III_CHLORIDE, "Sigma-Aldrich", "D217289", "L260140", "100",
+     "chemicals-cabinet-2"),
+    (registry.ISOPENTYL_ALCOHOL, "TCI", "B2077", "L260141", "250",
+     "solvent-cabinet"),
+    (registry.LITHIUM_CHLORIDE, "abcr", "AB124406", "L260142", "250",
      "desiccator-1"),
-    ("magnesium", "Merck", "105727", "L260143", "250", "desiccator-2"),
-    ("maleic-anhydride", "Carl Roth", "9901.5", "L260144", "250",
+    (registry.MAGNESIUM, "Merck", "105727", "L260143", "250", "desiccator-2"),
+    (registry.MALEIC_ANHYDRIDE, "Carl Roth", "9901.5", "L260144", "250",
      "desiccator-2"),
-    ("malonic-acid", "Fluorochem", "F008483", "L260145", "250",
+    (registry.MALONIC_ACID, "Fluorochem", "F008483", "L260145", "250",
      "acid-cabinet"),
-    ("methanol", "VWR", "21603.376", "L260146", "1980", "solvent-cabinet"),
-    ("methyl-salicylate", "Alfa Aesar", "A12974", "L260147", "1000",
-     "chemicals-cabinet-3"),
-    ("palladium-acetate", "Sigma-Aldrich", "D219825", "L260148", "100",
-     "fridge-1"),
-    ("petroleum-ether", "TCI", "B2373", "L260149", "1600", "solvent-cabinet"),
-    ("phenethyl-alcohol", "abcr", "AB125790", "L260150", "500",
-     "chemicals-cabinet-3"),
-    ("phenylboronic-acid", "Merck", "106631", "L260151", "1000",
-     "chemicals-cabinet-1"),
-    ("phosphoric-acid", "Carl Roth", "10053.5", "L260152", "500",
-     "acid-cabinet"),
-    ("piperidine", "Fluorochem", "F009579", "L260153", "250",
-     "safety-cabinet-toxic"),
-    ("potassium-carbonate", "VWR", "21739.334", "L260154", "500",
-     "chemicals-cabinet-1"),
-    ("potassium-hydroxide", "Alfa Aesar", "A13398", "L260155", "500",
-     "base-cabinet"),
-    ("pyridine", "Sigma-Aldrich", "D222361", "L260156", "250",
-     "safety-cabinet-toxic"),
-    ("sodium-acetate", "TCI", "B2669", "L260157", "250",
-     "chemicals-cabinet-1"),
-    ("sodium-borohydride", "abcr", "AB127174", "L260158", "100",
-     "desiccator-1"),
-    ("sodium-bromide", "Merck", "107535", "L260159", "1000",
-     "chemicals-cabinet-3"),
-    ("sodium-chloride", "Carl Roth", "10205.5", "L260160", "100",
-     "chemicals-cabinet-1"),
-    ("sodium-hydrogen-carbonate", "Fluorochem", "F010675", "L260161", "250",
-     "chemicals-cabinet-2"),
-    ("sodium-hydrogen-sulfite", "VWR", "21875.342", "L260162", "500",
-     "chemicals-cabinet-3"),
-    ("sodium-hypochlorite", "Alfa Aesar", "A13822", "L260163", "500",
-     "base-cabinet"),
-    ("sodium-sulfate", "Sigma-Aldrich", "D224897", "L260164", "100",
-     "chemicals-cabinet-2"),
-    ("succinic-acid", "TCI", "B2965", "L260165", "250", "acid-cabinet"),
-    ("sulfuric-acid", "abcr", "AB128558", "L260166", "500", "acid-cabinet"),
-    ("tetrabutylammonium-bromide", "Merck", "108439", "L260167", "1000",
-     "chemicals-cabinet-2"),
-    ("tetrahydrofuran", "Carl Roth", "10357.5", "L260168", "2220",
+    (registry.METHANOL, "VWR", "21603.376", "L260146", "1980",
      "solvent-cabinet"),
-    ("thiamine-hydrochloride", "Fluorochem", "F011771", "L260169", "250",
-     "chemicals-cabinet-1"),
-    ("toluene", "VWR", "22011.350", "L260170", "2170", "solvent-cabinet"),
-    ("urea", "Alfa Aesar", "A14246", "L260171", "1000",
+    (registry.METHYL_SALICYLATE, "Alfa Aesar", "A12974", "L260147", "1000",
      "chemicals-cabinet-3"),
-    ("vanillin", "Sigma-Aldrich", "D227433", "L260172", "100",
+    (registry.PALLADIUM_ACETATE, "Sigma-Aldrich", "D219825", "L260148", "100",
+     "fridge-1"),
+    (registry.PETROLEUM_ETHER, "TCI", "B2373", "L260149", "1600",
+     "solvent-cabinet"),
+    (registry.PHENETHYL_ALCOHOL, "abcr", "AB125790", "L260150", "500",
+     "chemicals-cabinet-3"),
+    (registry.PHENYLBORONIC_ACID, "Merck", "106631", "L260151", "1000",
      "chemicals-cabinet-1"),
-    ("xylene", "TCI", "B3261", "L260173", "2150", "solvent-cabinet"),
-    ("silica", "Merck", "107734", "TA2214034", "1000",
+    (registry.PHOSPHORIC_ACID, "Carl Roth", "10053.5", "L260152", "500",
+     "acid-cabinet"),
+    (registry.PIPERIDINE, "Fluorochem", "F009579", "L260153", "250",
+     "safety-cabinet-toxic"),
+    (registry.POTASSIUM_CARBONATE, "VWR", "21739.334", "L260154", "500",
+     "chemicals-cabinet-1"),
+    (registry.POTASSIUM_HYDROXIDE, "Alfa Aesar", "A13398", "L260155", "500",
+     "base-cabinet"),
+    (registry.PYRIDINE, "Sigma-Aldrich", "D222361", "L260156", "250",
+     "safety-cabinet-toxic"),
+    (registry.SODIUM_ACETATE, "TCI", "B2669", "L260157", "250",
+     "chemicals-cabinet-1"),
+    (registry.SODIUM_BOROHYDRIDE, "abcr", "AB127174", "L260158", "100",
+     "desiccator-1"),
+    (registry.SODIUM_BROMIDE, "Merck", "107535", "L260159", "1000",
+     "chemicals-cabinet-3"),
+    (registry.SODIUM_CHLORIDE, "Carl Roth", "10205.5", "L260160", "100",
+     "chemicals-cabinet-1"),
+    (registry.SODIUM_HYDROGEN_CARBONATE, "Fluorochem", "F010675", "L260161",
+     "250", "chemicals-cabinet-2"),
+    (registry.SODIUM_HYDROGEN_SULFITE, "VWR", "21875.342", "L260162", "500",
+     "chemicals-cabinet-3"),
+    (registry.SODIUM_HYPOCHLORITE, "Alfa Aesar", "A13822", "L260163", "500",
+     "base-cabinet"),
+    (registry.SODIUM_SULFATE, "Sigma-Aldrich", "D224897", "L260164", "100",
+     "chemicals-cabinet-2"),
+    (registry.SUCCINIC_ACID, "TCI", "B2965", "L260165", "250", "acid-cabinet"),
+    (registry.SULFURIC_ACID, "abcr", "AB128558", "L260166", "500",
+     "acid-cabinet"),
+    (registry.TETRABUTYLAMMONIUM_BROMIDE, "Merck", "108439", "L260167", "1000",
+     "chemicals-cabinet-2"),
+    (registry.TETRAHYDROFURAN, "Carl Roth", "10357.5", "L260168", "2220",
+     "solvent-cabinet"),
+    (registry.THIAMINE_HYDROCHLORIDE, "Fluorochem", "F011771", "L260169",
+     "250", "chemicals-cabinet-1"),
+    (registry.TOLUENE, "VWR", "22011.350", "L260170", "2170",
+     "solvent-cabinet"),
+    (registry.UREA, "Alfa Aesar", "A14246", "L260171", "1000",
+     "chemicals-cabinet-3"),
+    (registry.VANILLIN, "Sigma-Aldrich", "D227433", "L260172", "100",
+     "chemicals-cabinet-1"),
+    (registry.XYLENE, "TCI", "B3261", "L260173", "2150", "solvent-cabinet"),
+    (registry.SILICA, "Merck", "107734", "TA2214034", "1000",
      "chemicals-cabinet-3"),
 )
 
 # Where the second bottle of a chemical stands, apart from the first.
-SECOND_PLACES: dict[str, str] = {
-    "benzaldehyde": "fridge-2",
-    "methanol": "solvent-cabinet-lab-2",
-    "acetone": "solvent-cabinet-lab-2",
-    "vanillin": "chemicals-cabinet-3",
+SECOND_PLACES: dict[DemoSubstance, str] = {
+    registry.BENZALDEHYDE: "fridge-2",
+    registry.METHANOL: "solvent-cabinet-lab-2",
+    registry.ACETONE: "solvent-cabinet-lab-2",
+    registry.VANILLIN: "chemicals-cabinet-3",
 }
 
 RECIPIENTS: tuple[tuple[str, str, str], ...] = (
@@ -1162,42 +1183,43 @@ def changes(today: date, language: str) -> list[Change]:
     for intermediate in INTERMEDIATES:
         _intermediate(line, intermediate, numbers)
     _loose(line, numbers)
-    for key, article, batch in (
-            ("ethanol", "2509.2500", "CP260101"),
-            ("ethyl-acetate", "3317.2500", "CP260102"),
-            ("sodium-hydroxide", "6078.0500", "CP260103")):
+    for substance, article, batch in (
+            (registry.ETHANOL, "2509.2500", "CP260101"),
+            (registry.ETHYL_ACETATE, "3317.2500", "CP260102"),
+            (registry.SODIUM_HYDROXIDE, "6078.0500", "CP260103")):
         line.add(line.day(1), BATCH, RecordBatch, user="mwolf",
-                 key=f"purchased/{key}", substance=key, source="bought",
+                 key=f"purchased/{substance.name}", substance=substance,
+                 source="bought",
                  number="", supplier=SUPPLIER_KEYS["ChemPur GmbH"],
                  supplier_article_number=article, supplier_batch=batch,
                  unit="g", amount=Decimal("500"),
-                 location="base-cabinet" if key == "sodium-hydroxide"
-                 else "solvent-cabinet",
+                 location=("base-cabinet"
+                           if substance is registry.SODIUM_HYDROXIDE
+                           else "solvent-cabinet"),
                  date=line.day(1))
-    for index, (key, supplier, article, batch, amount, location) in enumerate(
-            COMMERCIAL):
-        vessel = f"commercial/{key}"
+    for index, row in enumerate(COMMERCIAL):
+        substance, supplier, article, batch, amount, location = row
+        vessel = f"commercial/{substance.name}"
         line.add(line.day(2), BATCH, RecordBatch, user="mwolf",
-                 key=vessel, substance=key, source="bought", number="",
+                 key=vessel, substance=substance, source="bought", number="",
                  supplier=SUPPLIER_KEYS[supplier],
                  supplier_article_number=article,
                  supplier_batch=batch, unit="g", amount=Decimal(amount) * (
                      Decimal("0.7") if index % 5 == 0 else Decimal("1")),
                  location=location, date=line.day(2))
-        if index % 5 == 0 or key in SECOND_PLACES:
+        if index % 5 == 0 or substance in SECOND_PLACES:
             line.add(line.day(12 + index), BATCH, OpenVessel,
                      user="tbauer", vessel=vessel)
-    for index, key in enumerate(("benzaldehyde", "methanol", "acetone",
-                                 "vanillin")):
+    for index, substance in enumerate(SECOND_PLACES):
         line.add(line.day(10), BATCH, RecordBatch, user="tbauer",
-                 key=f"commercial/{key}/second", substance=key,
-                 source="bought", number="",
+                 key=f"commercial/{substance.name}/second",
+                 substance=substance, source="bought", number="",
                  supplier=SUPPLIER_KEYS["Carl Roth"],
                  supplier_article_number=("4184.1", "4627.1", "9372.1",
                                           "3823.1")[index],
                  supplier_batch=f"R{260200 + index}", unit="g",
                  amount=Decimal("250"),
-                 location=SECOND_PLACES[key],
+                 location=SECOND_PLACES[substance],
                  date=line.day(10))
     _notes(line, deliveries)
     return line.changes()
@@ -1217,7 +1239,7 @@ def _last(synthesis: _Synthesis) -> int:
 
 def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
     """The number of each made batch: of each synthesis that ends, by its
-    article, or its intermediate's key, and its position; of each batch
+    article, or its intermediate's name, and its position; of each batch
     a step makes, by its synthesis's key and its position among the
     step batches; and of each loose batch, by ``loose`` and its
     position.
@@ -1229,7 +1251,7 @@ def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
     syntheses = [(article.number, position, synthesis)
                  for article in ARTICLES
                  for position, synthesis in enumerate(article.syntheses)]
-    syntheses += [(intermediate.key, 0, intermediate.synthesis)
+    syntheses += [(intermediate.substance.name, 0, intermediate.synthesis)
                   for intermediate in INTERMEDIATES]
     made: list[tuple[date, tuple[str, Any], str, str]] = []
     for number, position, synthesis in syntheses:
@@ -1318,10 +1340,10 @@ def _article(line: _Timeline, article: _Article,
     return found
 
 
-def _product(line: _Timeline, key: str, substance: str, unit: str,
+def _product(line: _Timeline, key: str, substance: DemoSubstance, unit: str,
              amount: Decimal, synthesis: _Synthesis, number: str) -> None:
     """Record the product batch KEY of SYNTHESIS, of the substance
-    SUBSTANCE by its key and with the number NUMBER, from the last step
+    SUBSTANCE with the number NUMBER, from the last step
     of its task, yielding AMOUNT in UNIT, on the day the synthesis
     records it: in its flask, or stored at its location."""
     recorded = line.day(synthesis.recorded if synthesis.recorded
@@ -1627,15 +1649,15 @@ def _intermediate(line: _Timeline, intermediate: _Intermediate,
     ends, recorded from its step and stored; beside it, when the
     intermediate has a supplier, the batch bought from it that day."""
     synthesis = intermediate.synthesis
-    key = f"{intermediate.key}#0"
-    _task(line, key, intermediate.key, synthesis)
-    _product(line, key, intermediate.key, intermediate.unit,
+    key = f"{intermediate.substance.name}#0"
+    _task(line, key, intermediate.substance, synthesis)
+    _product(line, key, intermediate.substance, intermediate.unit,
              Decimal(intermediate.made or intermediate.amount), synthesis,
-             numbers[(intermediate.key, 0)])
+             numbers[(intermediate.substance.name, 0)])
     if intermediate.supplier:
         made = line.day(synthesis.ended)
         line.add(made, BATCH, RecordBatch, user=synthesis.by,
-                 key=f"{key}/bought", substance=intermediate.key,
+                 key=f"{key}/bought", substance=intermediate.substance,
                  source="bought", number="",
                  supplier=SUPPLIER_KEYS[intermediate.supplier],
                  supplier_article_number=intermediate.article,
@@ -1678,10 +1700,10 @@ def _step_batches(line: _Timeline, key: str, synthesis: _Synthesis,
                      amount=Decimal(amount))
 
 
-def _task(line: _Timeline, key: str, substance: str,
+def _task(line: _Timeline, key: str, substance: DemoSubstance,
           synthesis: _Synthesis) -> None:
     """Add the changes of the task KEY of SYNTHESIS, of the substance
-    SUBSTANCE by its key: its creation, then its start, steps, end or
+    SUBSTANCE: its creation, then its start, steps, end or
     failure, report, QC list and cancellation, each on its day, and the
     journal entries its steps name, each after the day's other changes
     of the task; an end comes after the day's batches. A task that ends

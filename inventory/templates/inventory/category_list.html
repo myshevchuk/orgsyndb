@@ -1,4 +1,4 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory %}
 {% block title %}{{ heading }}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
@@ -47,7 +47,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}<tr data-item="{{ row.substance.key }}" hx-get="{{ base_url }}{{ row.substance.key }}/{{ filter_query }}" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}>
+{% for row in rows %}<tr data-item="{{ row.substance.pk|unlocalize }}" hx-get="{{ base_url }}{{ row.substance.pk|unlocalize }}/{{ filter_query }}" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{{ row.substance.shown_name }}">{% substance row.substance %}{% if is_intermediate %}{% if row.classes %} <span class="cat-meta">{{ row.classes|join:", " }}</span>{% endif %}{% if row.in_other_category %} <span class="badge badge--cross">+{% translate "bought" context "batch source" %}</span>{% endif %}{% else %}{% if row.substance.short_name %} <span class="cat-meta">{{ row.substance.short_name }}</span>{% endif %}{% if row.substance.cas %} <span class="cat-meta cat-cas">{{ row.substance.cas }}</span>{% endif %}{% if row.in_other_category %} <span class="badge badge--cross">+{% translate "made" context "batch source" %}</span>{% endif %}{% endif %}</td>
 {% if not is_intermediate %}<td>{{ row.substance.group.shown_label }}</td>
 {% endif %}<td class="number col-strong">{% for amount, unit in row.amounts %}{% if not forloop.first %}, {% endif %}{{ amount|decimal }} {{ unit }}{% endfor %}</td>
@@ -61,10 +61,10 @@
 {% endfor %}</tbody>
 </table>
 </div></c-slot>
-<c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% translate "Open substance page" as open_substance_page %}<aside id="item-detail" class="item-detail" data-item="{{ detail_substance.key }}" data-refresh aria-labelledby="item-detail-title">
-<c-pane-head :title="detail_substance.shown_name" href="/registry/substances/{{ detail_substance.key }}/" :page_label="open_substance_page">
+<c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% translate "Open substance page" as open_substance_page %}<aside id="item-detail" class="item-detail" data-item="{{ detail_substance.pk|unlocalize }}" data-refresh aria-labelledby="item-detail-title">
+<c-pane-head :title="detail_substance.shown_name" href="/registry/substances/{{ detail_substance.pk|unlocalize }}/" :page_label="open_substance_page">
 {% if detail_substance.short_name or detail_substance.cas or detail_vessels %}<c-slot name="meta">{% if detail_substance.short_name %}{{ detail_substance.short_name }}{% endif %}{% if detail_substance.cas %}{% if detail_substance.short_name %} · {% endif %}<span class="cat-cas">{{ detail_substance.cas }}</span>{% endif %}{% if detail_vessels %}{% if detail_substance.short_name or detail_substance.cas %} · {% endif %}{% blocktranslate count count=detail_vessels|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}{% endif %}</c-slot>{% endif %}
-{% if user.is_authenticated %}<c-slot name="primary">{% if is_intermediate %}<a class="pane-head__btn" href="/inventory/batches/new/?substance={{ detail_substance.key }}" data-dialog>{% translate "New batch" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/batches/new/?substance={{ detail_substance.key }}&amp;source=bought" data-dialog>{% translate "Goods receipt" %}</a>{% endif %}</c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="primary">{% if is_intermediate %}<a class="pane-head__btn" href="/inventory/batches/new/?substance={{ detail_substance.pk|unlocalize }}" data-dialog>{% translate "New batch" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/batches/new/?substance={{ detail_substance.pk|unlocalize }}&amp;source=bought" data-dialog>{% translate "Goods receipt" %}</a>{% endif %}</c-slot>{% endif %}
 </c-pane-head>
 {% if detail_vessels %}<c-split dir="columns" major="first" level="inner" rows="lot-rows" pane="lot-detail" param="lot">
 <c-slot name="first"><div id="detail-vessels-scroll" class="table-scroll table-sticky">
@@ -82,7 +82,7 @@
 <tr><th scope="col">{% translate "Vessel" %}</th><th scope="col">{% translate "Batch" %}</th><th scope="col" class="number">{% translate "Amount" %}</th><th scope="col">{% translate "Location" %}</th><th scope="col">{% translate "Source" %}</th><th scope="col">{% translate "Date" %}</th>{% if not is_intermediate %}<th scope="col">{% translate "Opened on" %}</th>{% endif %}</tr>
 </thead>
 <tbody id="lot-rows" hx-target:inherited="#lot-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#lot-detail">
-{% for vessel in detail_vessels %}{% with batch=vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="{{ base_url }}{{ detail_substance.key }}/lots/{{ vessel.pk }}/" hx-trigger="item-select"{% if vessel == chosen_lot %} aria-current="true"{% endif %}>
+{% for vessel in detail_vessels %}{% with batch=vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="{{ base_url }}{{ detail_substance.pk|unlocalize }}/lots/{{ vessel.pk }}/" hx-trigger="item-select"{% if vessel == chosen_lot %} aria-current="true"{% endif %}>
 <td><a href="/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td class="number cat-amount" data-sort="{{ vessel.amount|base_sort }}">{{ vessel.amount|in_vessel_unit:vessel }}</td>

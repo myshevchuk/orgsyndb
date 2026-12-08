@@ -1,8 +1,7 @@
 """The substances in the admin, for corrections by staff.
 
-A substance's key is read-only once it exists; its chemical classes are
-edited as rows beside it; its molfile is edited as text, and its drawing
-is not shown. A substance that a record refers to is not deleted.
+Staff edit chemical classes as inline rows and the molfile as text.
+A substance that a record refers to cannot be deleted.
 """
 
 from typing import Any
@@ -23,10 +22,9 @@ class SubstanceClassInline(admin.TabularInline):
 
 @admin.register(Substance)
 class SubstanceAdmin(SimpleHistoryAdmin):
-    list_display = ("key", "name", "name_de", "short_name", "group")
+    list_display = ("id", "name", "name_de", "short_name", "group")
     list_filter = ("group",)
-    search_fields = ("key", "name", "name_de", "short_name", "cas")
-    ordering = ("key",)
+    search_fields = ("name", "name_de", "short_name", "cas")
     inlines = [SubstanceClassInline]
 
     def formfield_for_dbfield(self, db_field: models.Field,
@@ -39,9 +37,3 @@ class SubstanceAdmin(SimpleHistoryAdmin):
         if db_field.name == "molfile" and field is not None:
             field.strip = False
         return field
-
-    def get_readonly_fields(self, request: HttpRequest,
-                            obj: Any = None) -> tuple[str, ...]:
-        """Show the key read-only on the change page of OBJ."""
-        fixed = tuple(super().get_readonly_fields(request, obj))
-        return fixed if obj is None else ("key", *fixed)

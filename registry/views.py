@@ -71,14 +71,14 @@ VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
 
 def substance_url(substance: Substance) -> str:
     """Return the path of SUBSTANCE's page."""
-    return f"{REGISTRY}substances/{substance.key}/"
+    return f"{REGISTRY}substances/{substance.pk}/"
 
 
 def searched(substance: Substance) -> str:
     """The text the list's search looks in, folded for a comparison
-    regardless of case: the key, the names, the short name and the CAS
+    regardless of case: the names, the short name and the CAS
     number."""
-    return "\n".join([substance.key, substance.name, substance.name_de,
+    return "\n".join([substance.name, substance.name_de,
                       substance.short_name, substance.cas]).casefold()
 
 
@@ -104,7 +104,7 @@ def _substance_detail_context(substance: Substance) -> dict[str, Any]:
 @vary_on_headers("HX-Request")
 def substance_list(request: HttpRequest) -> HttpResponse:
     """List the substances, by name regardless of case by default: those
-    whose key, names, short name or CAS number hold the query's ``q``
+    whose names, short name or CAS number hold the query's ``q``
     regardless of case, filed under the inventory group ``group`` or a
     group below it, and of the chemical class ``class`` or a class below
     it, each condition left out when its parameter is empty."""
@@ -123,10 +123,10 @@ def substance_list(request: HttpRequest) -> HttpResponse:
     shown = sorted((substance for substance in every
                     if not words or words in searched(substance)),
                    key=lambda substance: (substance.shown_name.casefold(),
-                                          substance.key))
+                                          substance.pk))
     shown = order.ordered(shown)
     chosen, selected_key = pick_selected(
-        shown, request.GET.get("selected", ""), lambda s: s.key)
+        shown, request.GET.get("selected", ""), lambda s: s.pk)
     groups = tree_order(Group.objects.all())
     classes = tree_order(ChemicalClass.objects.all())
     filter_pairs: list[tuple[str, str]] = []
@@ -169,16 +169,16 @@ def substance_list(request: HttpRequest) -> HttpResponse:
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
-def substance_detail(request: HttpRequest, key: str) -> HttpResponse:
-    """Answer an htmx request with the details pane of substance KEY,
+def substance_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    """Answer an htmx request with the details pane of substance with ID PK,
     or redirect non-htmx requests to the substance list with ``selected``
-    naming the substance. Answer 404 for an unknown key."""
+    naming the substance. Answer 404 for an unknown ID."""
     substance = get_object_or_404(
         Substance.objects.select_related("group", "article")
         .prefetch_related("chemical_classes").defer("structure_svg"),
-        key=key)
+        pk=pk)
     return htmx_detail_or_redirect(
-        request, REGISTRY, substance.key, "registry/list.html#detail",
+        request, REGISTRY, substance.pk, "registry/list.html#detail",
         lambda: _substance_detail_context(substance))
 
 
@@ -223,28 +223,28 @@ def route(substance: Substance) -> list[dict[str, Any]]:
     holding the procedure's row under ``procedure`` and the yield as a
     decimal, and their substrates the substance's row under
     ``substance``; an empty list when it has none."""
-    tree = routes.route_tree(substance.key, routes.steps())
+    tree = routes.route_tree(substance.pk, routes.steps())
     procedures: set[str] = set()
-    compounds: set[str] = set()
+    substance_ids: set[int] = set()
 
     def collect(steps: list[dict[str, Any]]) -> None:
         for step in steps:
             procedures.add(step["procedure"])
             for item in step["substrates"]:
-                compounds.add(item["compound"])
+                substance_ids.add(item["substance"])
                 collect(item["steps"])
 
     collect(tree)
     rows = {row.key: row for row in
             Procedure.objects.filter(key__in=procedures)}
-    found = {row.key: row for row in
-             Substance.objects.filter(key__in=compounds)}
+    found = {row.pk: row for row in
+             Substance.objects.filter(id__in=substance_ids)}
 
     def resolve(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [{"procedure": rows[step["procedure"]],
                  "entry": step.get("entry"),
                  "yield_percent": shown_yield(step["yield_percent"]),
-                 "substrates": [{"substance": found[item["compound"]],
+                 "substrates": [{"substance": found[item["substance"]],
                                  "steps": resolve(item["steps"]),
                                  "more": item["more"]}
                                 for item in step["substrates"]]}
@@ -253,14 +253,14 @@ def route(substance: Substance) -> list[dict[str, Any]]:
     return resolve(tree)
 
 
-def substance_page(request: HttpRequest, key: str) -> HttpResponse:
-    """Show the substance KEY with its fields, the procedures that make
+def substance_page(request: HttpRequest, pk: int) -> HttpResponse:
+    """Show the substance with ID PK with its fields, the procedures that make
     it and that start from it, the sequences whose target it is, its
     route tree, its article's items with a link to the article's page,
-    its batches and its tasks; answer 404 for an unknown key."""
+    its batches and its tasks; answer 404 for an unknown ID."""
     substance = get_object_or_404(
         Substance.objects.select_related("group").defer("structure_svg"),
-        key=key)
+        pk=pk)
     items = sorted(Item.objects.filter(article_id=substance.pk)
                    .select_related("article__substance"),
                    key=Item.sort_key)
@@ -317,11 +317,12 @@ IMAGE_HEADERS = {
 }
 
 
-def structure_image(request: HttpRequest, key: str) -> HttpResponse:
-    """Answer the kept drawing of the substance KEY's structure as
-    ``image/svg+xml`` with ``IMAGE_HEADERS``, without drawing it; answer
-    404 for an unknown key or a substance without a molfile."""
-    found = Substance.objects.filter(key=key).exclude(molfile="") \
+def structure_image(request: HttpRequest, pk: int) -> HttpResponse:
+    """Return the stored SVG of substance PK with IMAGE_HEADERS.
+
+    Answer 404 if the substance is unknown or has no molfile.
+    """
+    found = Substance.objects.filter(pk=pk).exclude(molfile="") \
         .values_list("structure_svg", flat=True).first()
     if found is None:
         raise Http404
@@ -346,9 +347,8 @@ def substance_new(request: HttpRequest) -> HttpResponse:
         return saved(
             request, _("%(record)s saved.") % {"record": record},
             return_to or substance_url(record), record, created=True,
-            extra={"key": record.key,
-                   "label": f"{record.shown_name} · {record.key}",
-                   "substance": record.key})
+            extra={"key": str(record.pk),
+                   "label": f"{record.shown_name} · ID {record.pk}"})
 
     return form_page(request, form, book, {
         "title": _("New substance"), "cancel": return_to or REGISTRY,
@@ -357,13 +357,13 @@ def substance_new(request: HttpRequest) -> HttpResponse:
 
 
 @form_view
-def substance_edit(request: HttpRequest, key: str) -> HttpResponse:
-    """Change the substance KEY, its key excepted; answer 404 for an
-    unknown key."""
-    substance = get_object_or_404(Substance, key=key)
+def substance_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    """Change the substance with ID PK, or answer 404 if it is unknown."""
+    substance = get_object_or_404(Substance, pk=pk)
     return record_form(
         request, SubstanceForm(request.POST or None, request.FILES or None,
-                               instance=substance),
+                               instance=substance,
+                               auto_id=dialog_auto_id(request)),
         _("Edit"), substance_url(substance), substance_url,
         context_line=substance.shown_name, width="wide")
 
