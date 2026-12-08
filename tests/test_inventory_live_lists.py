@@ -602,10 +602,10 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                     self.assertEqual(location.get("id"), "filter-location")
                     self.assertEqual([opt.get("value") for opt in
                                       location.find_all("option")],
-                                     ["", "c1", "c2"])
+                                     ["", str(c1.pk), str(c2.pk)])
                     self.assertEqual(places, [
-                        ("", "Alle"), ("c1-1", "Schrank 1 › Fach 1"),
-                        ("c2-2", "Schrank 2 › Fach 2"),
+                        ("", "Alle"), (str(first.pk), "Schrank 1 › Fach 1"),
+                        (str(second.pk), "Schrank 2 › Fach 2"),
                     ])
                     self.assertEqual((order.get("sort"), order.get("dir")),
                                      ("location", "desc"))
@@ -616,7 +616,7 @@ class ItemListLiveTests(LiveListAssertions, InventoryCase):
                     self.assertEqual(row_keys(root), [str(a.pk), str(b.pk)])
                     self.assertEqual(list(slot.walk()), [])
                     self.assertEqual(places,
-                                     [("", "Alle"), ("c1-1", "Fach 1")])
+                                     [("", "Alle"), (str(first.pk), "Fach 1")])
                     self.assertNotIn("sort", order)
                     self.assertNotIn("dir", order)
                     self.assertEqual(locations, [None, None])

@@ -5,7 +5,8 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, override_settings
+from django.test import TestCase
+from django.utils import translation
 
 from vocabulary.models import (ChemicalClass, Group, Project, ReactionType,
                                tree_order)
@@ -68,7 +69,7 @@ class TermFieldTests(TestCase):
                     label="Alcohols", label_de="   ")
                 self.assertEqual(str(german), "Aldehyde")
                 self.assertEqual(str(english_only), "Alcohols")
-                with override_settings(ORGSYNDB_LANGUAGE="en"):
+                with translation.override("en"):
                     self.assertEqual(str(german), "Aldehydes")
                     self.assertEqual(str(english_only), "Alcohols")
 
@@ -188,16 +189,17 @@ class DuplicateSiblingTests(TestCase):
     def test_siblings_order_by_shown_label_then_id(self) -> None:
         for model in ALL:
             with self.subTest(model=model.__name__):
-                b = model.objects.create(label="Zeta", label_de="Beta 2")
+                b = model.objects.create(label="Eta", label_de="Beta 2")
                 a10 = model.objects.create(label="Theta", label_de="Alpha 10")
-                a2 = model.objects.create(label="Eta", label_de="Alpha 2")
-                self.assertEqual(
-                    [row.term for row in tree_order(model.objects.all())],
-                    [a2, a10, b])
-                with override_settings(ORGSYNDB_LANGUAGE="en"):
+                a2 = model.objects.create(label="Zeta", label_de="Alpha 2")
+                with translation.override("de"):
                     self.assertEqual(
-                        [row.term for row in tree_order(model.objects.all())],
-                        [b, a2, a10])
+                        [term for term, _ in tree_order(model.objects.all())],
+                        [a2, a10, b])
+                with translation.override("en"):
+                    self.assertEqual(
+                        [term for term, _ in tree_order(model.objects.all())],
+                        [b, a10, a2])
 
 
 class TermProtectionTests(TestCase):

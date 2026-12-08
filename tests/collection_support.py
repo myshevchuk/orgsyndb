@@ -350,7 +350,7 @@ def add_longer_sequences() -> None:
         add_collection_procedure({
             "key": "OSDB-0990",
             "title": "Zimtsäureethylester",
-            "reaction_type": "olefination",
+            "reaction_type": "Olefination",
             "general": False,
             "entries": [(["Acetone"], [("Benzaldehyde", 90.0)])],
         })

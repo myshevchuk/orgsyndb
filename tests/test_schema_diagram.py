@@ -198,10 +198,10 @@ class CollectionTests(unittest.TestCase):
                                  ("FK", name, True))
                 self.assertEqual(
                     [c.name for c in self.table(name).columns],
-                    ["id", "key", "label", "label_de", "parent_id"])
+                    ["id", "label", "label_de", "parent_id"])
         self.assertEqual(
             [c.name for c in self.table("vocabulary_reactiontype").columns],
-            ["id", "key", "label", "label_de"])
+            ["id", "label", "label_de"])
 
     def test_the_columns_of_a_task_and_its_steps(self) -> None:
         """Scenario: Only the application's tables (`tasks_taskstep`),

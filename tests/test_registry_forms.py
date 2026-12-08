@@ -51,11 +51,8 @@ class FormCase(RegistryCase):
     def labels_of(self, root: Any, field: str) -> list[str]:
         """The English labels of the terms a control offers by ID, in
         its order."""
-        every = {
-            str(term.pk): term.label
-            for model in (Group, ChemicalClass)
-            for term in model.objects.all()
-        }
+        model = ChemicalClass if field == "chemical_classes" else Group
+        every = {str(term.pk): term.label for term in model.objects.all()}
         return [every[e.get("value")] for e in offered(root, field)]
 
 
@@ -776,9 +773,10 @@ class TermFormTests(FormCase):
         self.assertEqual(tree_done.status_code, 204)
         self.assertEqual(sent_messages(tree_done), [])
         shelf = StoragePlace.objects.get(label="Shelf 1", parent=parent)
+        saved = json.loads(tree_done["HX-Trigger"])["lab-saved"]
         self.assertEqual(
-            json.loads(tree_done["HX-Trigger"])["lab-saved"],
-            {"key": str(shelf.pk), "label": "Schrank \u203a Fach 1"})
+            (saved["key"], saved["label"]),
+            (str(shelf.pk), "Schrank \u203a Fach 1"))
 
         flat_done = self.client.post(
             self.new("suppliers"),
@@ -787,9 +785,9 @@ class TermFormTests(FormCase):
         self.assertEqual(flat_done.status_code, 204)
         self.assertEqual(sent_messages(flat_done), [])
         supplier = Supplier.objects.get(label="Sigma-Aldrich")
-        self.assertEqual(
-            json.loads(flat_done["HX-Trigger"])["lab-saved"],
-            {"key": str(supplier.pk), "label": "Sigma-Aldrich DE"})
+        saved = json.loads(flat_done["HX-Trigger"])["lab-saved"]
+        self.assertEqual((saved["key"], saved["label"]),
+                         (str(supplier.pk), "Sigma-Aldrich DE"))
 
     def test_duplicate_among_siblings_is_refused_on_new_form(self) -> None:
         """Scenario: Duplicate among siblings."""
