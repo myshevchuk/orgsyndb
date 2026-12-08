@@ -45,9 +45,10 @@ class NewProcedureFormTests(ProcedureFormsCase):
         """Scenario: A new procedure."""
         from collection.models import Procedure
         make_procedure("OSDB-0030")
-        reaction = ReactionType.objects.get(key="acylation")
+        reaction = ReactionType.objects.get(label="Acylation")
         root = self.get_form("/procedures/new/")
-        rt_val = option_value(root, "reaction_type", reaction.key, reaction.pk)
+        rt_val = option_value(root, "reaction_type", reaction.pk)
+        self.assertEqual(rt_val, str(reaction.pk))
         with mock.patch("orgsyndb_web.lock.hold") as hold:
             done = self.client.post("/procedures/new/", {
                 "title": "Benzoesäure",
@@ -327,10 +328,11 @@ class DraftFormsTests(ProcedureFormsCase):
         self.proc.withdrawn = True
         self.proc.save()
         salicylic = str(Substance.objects.get(name="Salicylic acid").pk)
+        acylation = str(ReactionType.objects.get(label="Acylation").pk)
         for url, payload in (
                 (details, {"title": "Geändert", "seen": seen}),
                 ("/procedures/OSDB-0001/classification/",
-                 {"reaction_type": "acylation"}),
+                 {"reaction_type": acylation}),
                 ("/procedures/OSDB-0001/entries/new/",
                  {"signature": "a >> b", "substrates": [salicylic]}),
         ):
@@ -355,16 +357,18 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         rev.checked_at = timezone.now()
         rev.save()
 
-        ester = ReactionType.objects.get(key="esterification")
-        project = Project.objects.get(key="first-year-practical")
+        ester = ReactionType.objects.get(label="Esterification")
+        project = Project.objects.get(label="First-year practical")
         j_entry = entry_of("AE-1/2")
 
         url = "/procedures/OSDB-0002/classification/"
         root = self.get_form(url)
+        rt_val = option_value(root, "reaction_type", ester.pk)
+        proj_val = option_value(root, "project", project.pk)
+        self.assertEqual((rt_val, proj_val), (str(ester.pk), str(project.pk)))
         done = self.client.post(url, {
-            "reaction_type": option_value(
-                root, "reaction_type", ester.key, ester.pk),
-            "project": option_value(root, "project", project.key, project.pk),
+            "reaction_type": rt_val,
+            "project": proj_val,
             "journal_entry": option_value(
                 root, "journal_entry", j_entry.pk, str(j_entry)),
         })

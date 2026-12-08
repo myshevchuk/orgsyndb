@@ -391,13 +391,13 @@ class IdAllocationTests(CollectionCase):
         super().setUp()
         self.kl = get_user_model().objects.get(username="klehmann")
         self.client.force_login(self.kl)
-        self.reaction = ReactionType.objects.get(key="acylation")
+        self.reaction = ReactionType.objects.get(label="Acylation")
 
     def _new_proc_post(self, title: str) -> Any:
         resp = self.client.get("/procedures/new/")
         root = page(resp) if resp.status_code == 200 else None
-        rt_val = option_value(
-            root, "reaction_type", self.reaction.key, self.reaction.pk)
+        rt_val = option_value(root, "reaction_type", self.reaction.pk)
+        self.assertEqual(rt_val, str(self.reaction.pk))
         return self.client.post("/procedures/new/", {
             "title": title,
             "reaction_type": rt_val,

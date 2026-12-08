@@ -95,13 +95,13 @@ class SearchTests(AdminCase):
         self.assertIn("(E)-Cinnamic acid", text)
         self.assertNotIn("Acetophenone", text)
 
-    def test_search_a_term_by_key_and_labels(self) -> None:
+    def test_search_a_term_by_labels(self) -> None:
         base = terms("groups")
-        for query, found, other in (("starting", "starting-materials",
-                                     "synthesised"),
-                                    ("Reagents", "reagents", "synthesised"),
-                                    ("zwischen", "intermediates",
-                                     "reagents")):
+        for query, found, other in (("starting", "Starting materials",
+                                     "Synthesised"),
+                                    ("Reagents", "Reagents", "Synthesised"),
+                                    ("zwischen", "Intermediates",
+                                     "Reagents")):
             with self.subTest(query=query):
                 text = self.client.get(f"{base}?q={query}").content.decode()
                 self.assertIn(found, text)
@@ -110,9 +110,9 @@ class SearchTests(AdminCase):
     def test_the_terms_of_each_vocabulary_are_listed(self) -> None:
         for vocabulary in MODELS:
             vocabulary_model(vocabulary).objects.get_or_create(
-                key="listed", defaults={"label": "Listed"})
+                label="Listed")
             with self.subTest(vocabulary=vocabulary):
-                self.assertIn("listed", self.client.get(
+                self.assertIn("Listed", self.client.get(
                     terms(vocabulary)).content.decode())
 
 
@@ -131,14 +131,14 @@ class HistoryTests(AdminCase):
     def test_the_change_history_of_each_vocabulary(self) -> None:
         for vocabulary in MODELS:
             model = vocabulary_model(vocabulary)
-            term = model.objects.create(key="history", label="History")
+            term = model.objects.create(label="History")
             with self.subTest(vocabulary=vocabulary):
                 done = self.client.get(
                     f"{terms(vocabulary)}{term.pk}/history/")
                 self.assertEqual(done.status_code, 200)
 
 
-class ReadOnlyKeyTests(AdminCase):
+class TermAdminFormTests(AdminCase):
 
     def test_substance_has_no_key_field(self) -> None:
         found = self.records["cinnamic"]
@@ -150,33 +150,32 @@ class ReadOnlyKeyTests(AdminCase):
         self.assertNotIn("key", editable(self.client.get(
             SUBSTANCES + "add/")))
 
-    def test_the_key_of_a_term_is_read_only(self) -> None:
-        """Scenario: Key read-only."""
+    def test_a_term_has_no_key_field(self) -> None:
         for vocabulary in MODELS:
             model = vocabulary_model(vocabulary)
-            term = model.objects.create(key="fixed", label="Fixed")
+            term = model.objects.create(label="Fixed")
             with self.subTest(vocabulary=vocabulary):
                 done = self.client.get(self.change(terms(vocabulary), term))
                 names = editable(done)
                 self.assertIn("label", names)
                 self.assertNotIn("key", names)
-                self.assertIn("fixed", done.content.decode())
-                self.assertIn("key", editable(self.client.get(
+                self.assertNotIn("key", editable(self.client.get(
                     terms(vocabulary) + "add/")))
+                self.assertNotIn("Key:", done.content.decode())
 
     def test_admin_saves_duplicate_substance_without_warning(self) -> None:
         """Requirement: Registry in the admin (saves a substance without
         the warning of possible duplicates)."""
         data = {
             "name": "Acetophenone", "name_de": "", "short_name": "",
-            "group": str(Group.objects.get(key="reagents").pk),
+            "group": str(Group.objects.get(label="Reagents").pk),
             "formula": "", "mw": "", "smiles": "", "molfile": "",
             "cas": "", "note": "",
             "classes-TOTAL_FORMS": "1", "classes-INITIAL_FORMS": "0",
             "classes-MIN_NUM_FORMS": "0", "classes-MAX_NUM_FORMS": "1000",
             "classes-0-id": "", "classes-0-substance": "",
             "classes-0-chemical_class": str(ChemicalClass.objects.get(
-                key="ketones").pk)}
+                label="Ketones").pk)}
         done = self.client.post(SUBSTANCES + "add/", data)
         self.assertEqual(done.status_code, 302)
         self.assertEqual(
@@ -184,14 +183,28 @@ class ReadOnlyKeyTests(AdminCase):
 
     def test_a_term_is_added(self) -> None:
         for vocabulary in MODELS:
-            data = {"key": "added", "label": "Added", "label_de": ""}
+            data = {"label": "Added", "label_de": ""}
             if vocabulary in TREES:
                 data["parent"] = ""
             with self.subTest(vocabulary=vocabulary):
                 done = self.client.post(terms(vocabulary) + "add/", data)
                 self.assertEqual(done.status_code, 302)
                 self.assertTrue(vocabulary_model(vocabulary).objects.filter(
-                    key="added").exists())
+                    label="Added").exists())
+
+    def test_duplicate_siblings_are_refused_in_the_admin(self) -> None:
+        ChemicalClass.objects.create(label="Esters", label_de="Ester")
+        english_clash = self.client.post(terms("chemical-classes") + "add/", {
+            "label": "ESTERS", "label_de": "Anderer", "parent": ""})
+        self.assertEqual(english_clash.status_code, 200)
+        self.assertIn("errors",
+                      page(english_clash).find(cls="field-label").classes)
+        german_clash = self.client.post(terms("chemical-classes") + "add/", {
+            "label": "Carboxylic esters", "label_de": " ester ",
+            "parent": ""})
+        self.assertEqual(german_clash.status_code, 200)
+        self.assertIn("errors",
+                      page(german_clash).find(cls="field-label_de").classes)
 
 
 class ParentTests(AdminCase):
@@ -203,35 +216,34 @@ class ParentTests(AdminCase):
         return self.client.post(self.change(terms(vocabulary), term), data)
 
     def test_a_loop_is_refused(self) -> None:
-        top = Group.objects.get(key="purchased")
-        child = Group.objects.get(key="starting-materials")
+        top = Group.objects.get(label="Purchased")
+        child = Group.objects.get(label="Starting materials")
         done = self.post("groups", top, parent=str(child.pk))
         self.assertEqual(done.status_code, 200)
         self.assertIn("errors", page(done).find(cls="field-parent").classes)
-        self.assertIsNone(Group.objects.get(key="purchased").parent)
+        self.assertIsNone(Group.objects.get(label="Purchased").parent)
 
     def test_a_term_is_not_its_own_parent(self) -> None:
-        own = ChemicalClass.objects.get(key="ketones")
+        own = ChemicalClass.objects.get(label="Ketones")
         done = self.post("chemical-classes", own, parent=str(own.pk))
         self.assertEqual(done.status_code, 200)
-        self.assertEqual(ChemicalClass.objects.get(key="ketones")
-                         .parent.key, "carbonyl-compounds")
+        self.assertEqual(ChemicalClass.objects.get(label="Ketones")
+                         .parent.label, "Carbonyl compounds")
 
     def test_a_loop_through_a_grandchild_is_refused(self) -> None:
-        top = ChemicalClass.objects.get(key="carbonyl-compounds")
-        deep = ChemicalClass.objects.get(key="aryl-ketones")
+        top = ChemicalClass.objects.get(label="Carbonyl compounds")
+        deep = ChemicalClass.objects.get(label="Aryl ketones")
         done = self.post("chemical-classes", top, parent=str(deep.pk))
         self.assertEqual(done.status_code, 200)
         self.assertIsNone(ChemicalClass.objects.get(
-            key="carbonyl-compounds").parent)
+            label="Carbonyl compounds").parent)
 
     def test_a_valid_parent_is_saved(self) -> None:
-        top = Group.objects.get(key="synthesised")
-        child = Group.objects.get(key="reagents")
+        top = Group.objects.get(label="Synthesised")
+        child = Group.objects.get(label="Reagents")
         done = self.post("groups", child, parent=str(top.pk))
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(Group.objects.get(key="reagents").parent, top)
-
+        self.assertEqual(Group.objects.get(label="Reagents").parent, top)
 
 
 class DeletionTests(AdminCase):
@@ -242,37 +254,35 @@ class DeletionTests(AdminCase):
 
     def test_term_in_use(self) -> None:
         """Scenario: Term in use."""
-        term = ChemicalClass.objects.get(key="carboxylic-acids")
+        term = ChemicalClass.objects.get(label="Carboxylic acids")
         done = self.delete(terms("chemical-classes"), term)
         self.assertEqual(done.status_code, 200)
         text = done.content.decode()
         self.assertIn("(E)-Zimtsäure", text)
-        self.assertTrue(ChemicalClass.objects.filter(
-            key="carboxylic-acids").exists())
+        self.assertTrue(ChemicalClass.objects.filter(pk=term.pk).exists())
 
     def test_a_group_in_use_is_refused(self) -> None:
-        term = Group.objects.get(key="final-products")
+        term = Group.objects.get(label="Final products")
         done = self.delete(terms("groups"), term)
         self.assertEqual(done.status_code, 200)
-        self.assertTrue(Group.objects.filter(key="final-products").exists())
+        self.assertTrue(Group.objects.filter(pk=term.pk).exists())
         text = done.content.decode()
         self.assertIn("(E)-Zimtsäure", text)
 
     def test_a_term_with_children_is_refused(self) -> None:
-        term = Group.objects.get(key="purchased")
+        term = Group.objects.get(label="Purchased")
         done = self.delete(terms("groups"), term)
         self.assertEqual(done.status_code, 200)
-        self.assertTrue(Group.objects.filter(key="purchased").exists())
+        self.assertTrue(Group.objects.filter(pk=term.pk).exists())
 
     def test_a_term_in_no_use_is_deleted(self) -> None:
         for vocabulary in MODELS:
-            term = vocabulary_model(vocabulary).objects.create(
-                key="spare", label="Spare")
+            term = vocabulary_model(vocabulary).objects.create(label="Spare")
             with self.subTest(vocabulary=vocabulary):
                 self.assertEqual(
                     self.delete(terms(vocabulary), term).status_code, 302)
                 self.assertFalse(vocabulary_model(vocabulary).objects
-                                 .filter(key="spare").exists())
+                                 .filter(pk=term.pk).exists())
 
     def test_a_substance_nothing_refers_to_is_deleted(self) -> None:
         found = self.records["bare"]

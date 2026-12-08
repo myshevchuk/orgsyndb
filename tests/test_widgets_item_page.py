@@ -84,11 +84,10 @@ class WidgetTests(ItemPageCase):
 
     def test_the_item_data_widget_holds_the_data_and_the_note(
             self) -> None:
-        end = make_category("end-products", "End products",
-                            label_de="Endprodukt")
+        end = make_category("End products", label_de="Endprodukt")
         from . import make_place
-        shelf = make_place("shelf-2", "Shelf 2", label_de="Fach 2")
-        box = make_place("box-7", "Box 7", shelf)
+        shelf = make_place("Shelf 2", label_de="Fach 2")
+        box = make_place("Box 7", shelf)
         item = self.item("CH-0012", category=end,
                          note="Zeile eins", place=box)
         found = item_widget(self.show(item))

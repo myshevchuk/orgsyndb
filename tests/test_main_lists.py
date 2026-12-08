@@ -1315,7 +1315,7 @@ class SortingScenarioTests(InventoryCase):
     def test_the_canonical_address_omits_the_default_order(self) -> None:
         """Scenario: The canonical address omits the default order."""
         self.make_batches()
-        self.item("CH-0012", category=make_category("esters", "Esters",
+        self.item("CH-0012", category=make_category("Esters",
                                                     label_de="Ester"))
         found = {}
         for query in ("?sort=date&dir=desc", "?sort=yield"):

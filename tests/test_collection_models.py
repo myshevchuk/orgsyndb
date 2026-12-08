@@ -40,8 +40,9 @@ class ProcedureModelTests(CollectionCase):
         from collection.models import Procedure
         procedure = make_procedure("OSDB-0002", title="Aspirin")
         found = Procedure.objects.get(pk=procedure.pk)
-        self.assertEqual((found.key, found.language, found.reaction_type.key),
-                         ("OSDB-0002", "de", "acylation"))
+        self.assertEqual(
+            (found.key, found.language, found.reaction_type.label),
+            ("OSDB-0002", "de", "Acylation"))
         self.assertIs(found.withdrawn, False)
         for gone in ("title", "title_de", "status", "source", "last_import"):
             self.assertFalse(hasattr(found, gone), gone)
@@ -88,7 +89,7 @@ class ProcedureModelTests(CollectionCase):
         """Requirement: Procedure records (`project`, a term of the
         registry's projects)."""
         from collection.models import Procedure
-        project = Project.objects.get(key="first-year-practical")
+        project = Project.objects.get(label="First-year practical")
         made = make_procedure("OSDB-0002", project=project)
         made.full_clean()
         self.assertEqual(Procedure.objects.get(pk=made.pk).project,
@@ -141,7 +142,7 @@ class ProcedureModelTests(CollectionCase):
 def _unsaved_procedure(key: str, **fields: Any) -> Any:
     from collection.models import Procedure
     values = {"key": key,
-              "reaction_type": ReactionType.objects.get(key="acylation"),
+              "reaction_type": ReactionType.objects.get(label="Acylation"),
               "general": False}
     return Procedure(**{**values, **fields})
 
@@ -344,7 +345,7 @@ class ProtectedTests(CollectionCase):
     def test_a_reaction_type_in_use_stays(self) -> None:
         """Requirement: Procedure records (a reaction type that a row
         names cannot be deleted)."""
-        self.refused_deletion(ReactionType.objects.get(key="acylation"))
+        self.refused_deletion(ReactionType.objects.get(label="Acylation"))
 
     def test_an_entry_a_step_names_stays(self) -> None:
         """Requirement: Procedure records (a scope entry that a row names
@@ -361,7 +362,7 @@ class ProtectedTests(CollectionCase):
     def test_a_project_a_procedure_names_stays(self) -> None:
         """Requirement: Procedure records (a project that a row names
         cannot be deleted)."""
-        project = Project.objects.get(key="biaryls")
+        project = Project.objects.get(label="Biaryls")
         make_procedure("OSDB-0003", project=project)
         self.refused_deletion(project)
 
@@ -369,11 +370,11 @@ class ProtectedTests(CollectionCase):
         """Requirement: Procedure records (only what a row names is
         kept)."""
         Substance.objects.get(name="Acetic anhydride").delete()
-        ReactionType.objects.get(key="reduction").delete()
-        Project.objects.get(key="cinnamates").delete()
+        ReactionType.objects.get(label="Reduction").delete()
+        Project.objects.get(label="Cinnamates").delete()
         self.assertFalse(Substance.objects.filter(
             name="Acetic anhydride").exists())
-        self.assertFalse(Project.objects.filter(key="cinnamates").exists())
+        self.assertFalse(Project.objects.filter(label="Cinnamates").exists())
 
 
 class SubstanceInUseTests(SeededCase):

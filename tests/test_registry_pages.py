@@ -5,9 +5,9 @@ from typing import Any
 
 from django.test import override_settings
 
-from vocabulary.models import Project, ReactionType
+from vocabulary.models import Group, Project, ReactionType
 
-from . import (demo_substance, make_batch, make_group, make_item,
+from . import (demo_substance, make_batch, make_class, make_group, make_item,
                make_substance, make_task, make_vessel, table)
 from .collection_support import make_procedure
 from .demo_support import SeededCase
@@ -441,80 +441,87 @@ class VocabularyPageTests(RegistryCase):
             with self.subTest(vocabulary=vocabulary):
                 header, _ = table(self.get(term_url(vocabulary)))
                 self.assertEqual(header, [
-                    "Schlüssel", "Bezeichnung", "Bezeichnung deutsch",
+                    "Bezeichnung", "Bezeichnung deutsch",
                     "Oberbegriff", "Verwendet"])
 
     def test_the_columns_of_the_reaction_types(self) -> None:
         header, _ = table(self.get(term_url("reaction-types")))
-        self.assertEqual(header, ["Schlüssel", "Bezeichnung",
-                                  "Bezeichnung deutsch", "Verwendet"])
+        self.assertEqual(header, ["Bezeichnung", "Bezeichnung deutsch",
+                                  "Verwendet"])
 
     def test_the_english_columns(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         header, _ = table(self.get(term_url("groups")))
-        self.assertEqual(header, ["Key", "Label", "German label", "Parent",
+        self.assertEqual(header, ["Label", "German label", "Parent",
                                   "In use"])
         header, _ = table(self.get(term_url("reaction-types")))
-        self.assertEqual(header, ["Key", "Label", "German label",
-                                  "In use"])
+        self.assertEqual(header, ["Label", "German label", "In use"])
 
-    def test_terms_follow_their_parents(self) -> None:
-        make_group("buffers", "Buffers", make_group("reagents"))
-        keys = [row["Schlüssel"].text() for row in self.rows("groups")]
-        self.assertEqual(keys, [
-            "purchased", "reagents", "buffers", "starting-materials",
-            "synthesised", "final-products", "intermediates"])
+    def test_terms_follow_their_parents_by_shown_label(self) -> None:
+        make_group("Buffers", make_group("Reagents", make_group("Purchased")))
+        labels = [row["Bezeichnung"].text() for row in self.rows("groups")]
+        self.assertEqual(labels, [
+            "Synthesised", "Final products", "Intermediates",
+            "Purchased", "Starting materials", "Reagents", "Buffers"])
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_labels = [row["Label"].text() for row in self.rows("groups")]
+        self.assertEqual(en_labels, [
+            "Purchased", "Reagents", "Buffers", "Starting materials",
+            "Synthesised", "Final products", "Intermediates"])
 
     def test_the_classes_follow_their_parents(self) -> None:
-        keys = [row["Schlüssel"].text()
-                for row in self.rows("chemical-classes")]
-        self.assertEqual(keys, ["carbonyl-compounds", "carboxylic-acids",
-                                "ketones", "aryl-ketones"])
+        labels = [row["Bezeichnung"].text()
+                  for row in self.rows("chemical-classes")]
+        self.assertEqual(labels, ["Carbonyl compounds", "Carboxylic acids",
+                                  "Ketones", "Aryl ketones"])
 
     def test_a_term_shows_its_labels_and_parent(self) -> None:
         row = next(r for r in self.rows("groups")
-                   if r["Schlüssel"].text() == "reagents")
+                   if r["Bezeichnung"].text() == "Reagents")
         self.assertEqual(row["Bezeichnung"].text(), "Reagents")
         self.assertEqual(row["Bezeichnung deutsch"].text(), "Reagenzien")
-        self.assertTrue(any(shown in row["Oberbegriff"].text()
-                            for shown in ("purchased", "Zugekauft")),
-                        row["Oberbegriff"].text())
+        self.assertEqual(row["Oberbegriff"].text(), "Zugekauft")
         top = next(r for r in self.rows("groups")
-                   if r["Schlüssel"].text() == "purchased")
-        self.assertNotIn("purchased", top["Oberbegriff"].text())
+                   if r["Bezeichnung"].text() == "Purchased")
+        self.assertNotIn("Purchased", top["Oberbegriff"].text())
+        self.assertNotIn("Zugekauft", top["Oberbegriff"].text())
 
     def test_the_count_is_the_substances_naming_the_term(self) -> None:
-        counts = {row["Schlüssel"].text(): row["Verwendet"].text()
+        counts = {row["Bezeichnung"].text(): row["Verwendet"].text()
                   for row in self.rows("groups")}
         self.assertEqual(counts, {
-            "purchased": "0", "reagents": "0", "starting-materials": "0",
-            "synthesised": "0", "intermediates": "2",
-            "final-products": "1"})
+            "Purchased": "0", "Reagents": "0", "Starting materials": "0",
+            "Synthesised": "0", "Intermediates": "2",
+            "Final products": "1"})
 
     def test_the_count_of_the_classes(self) -> None:
-        make_substance("a", classes=["carboxylic-acids", "ketones"])
-        counts = {row["Schlüssel"].text(): row["Verwendet"].text()
+        carbonyl = make_class("Carbonyl compounds")
+        make_substance("a", classes=[
+            make_class("Carboxylic acids", carbonyl),
+            make_class("Ketones", carbonyl)])
+        counts = {row["Bezeichnung"].text(): row["Verwendet"].text()
                   for row in self.rows("chemical-classes")}
         self.assertEqual(counts, {
-            "carbonyl-compounds": "0", "carboxylic-acids": "2",
-            "ketones": "1", "aryl-ketones": "1"})
+            "Carbonyl compounds": "0", "Carboxylic acids": "2",
+            "Ketones": "1", "Aryl ketones": "1"})
 
     def test_a_vocabulary_without_terms_lists_none(self) -> None:
         self.assertEqual(self.rows("projects"), [])
         self.assertEqual(self.rows("reaction-types"), [])
 
-    def test_keys_link_to_the_forms_for_a_signed_in_user(self) -> None:
+    def test_labels_link_to_the_forms_for_a_signed_in_user(self) -> None:
         anonymous = self.get(term_url("groups"))
         self.assertFalse([h for h in hrefs(anonymous)
                           if h.endswith("/edit/")])
         self.assertFalse([a for a in anonymous.find_all("a")
                           if a.text() == "Neuer Begriff"])
         for row in self.rows("groups", signed_in=True):
-            key = row["Schlüssel"].text()
-            with self.subTest(key=key):
+            label = row["Bezeichnung"].text()
+            group = Group.objects.get(label=label)
+            with self.subTest(label=label):
                 self.assertEqual(
-                    [a.get("href") for a in row["Schlüssel"].find_all("a")],
-                    [term_url("groups", key, "edit")])
+                    [a.get("href") for a in row["Bezeichnung"].find_all("a")],
+                    [term_url("groups", group, "edit")])
 
     def test_the_new_term_link_needs_a_sign_in(self) -> None:
         for vocabulary in VOCABULARIES:
@@ -539,22 +546,22 @@ class VocabularyPageTests(RegistryCase):
 
     def test_projects_and_reaction_types_count_procedures(self) -> None:
         """Scenario: Uses of a reaction type."""
-        ReactionType.objects.create(key="acylation", label="Acylation")
-        esterification = ReactionType.objects.create(
-            key="esterification", label="Esterification")
-        course = Project.objects.create(key="course", label="Course")
+        ReactionType.objects.create(label="Acylation")
+        esterification = ReactionType.objects.create(label="Esterification")
+        Project.objects.create(label="Course")
+        course = Project.objects.get(label="Course")
         make_procedure("OSDB-0002", reaction_type=esterification,
                        project=course)
         make_procedure("OSDB-0003", reaction_type=esterification,
                        withdrawn=True)
         self.assertEqual(
-            {row["Schlüssel"].text(): row["Verwendet"].text()
+            {row["Bezeichnung"].text(): row["Verwendet"].text()
              for row in self.rows("reaction-types")},
-            {"acylation": "0", "esterification": "2"})
+            {"Acylation": "0", "Esterification": "2"})
         self.assertEqual(
-            {row["Schlüssel"].text(): row["Verwendet"].text()
+            {row["Bezeichnung"].text(): row["Verwendet"].text()
              for row in self.rows("projects")},
-            {"course": "1"})
+            {"Course": "1"})
 
     def test_any_other_vocabulary_answers_404(self) -> None:
         for name in ("substances", "inventory-groups", "Groups", "nope"):

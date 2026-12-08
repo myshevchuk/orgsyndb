@@ -81,9 +81,9 @@ class LockCase(TransactionTestCase):
                                is_superuser=True)
 
     def small_registry(self) -> None:
-        """Add the group ``reagents`` and the class ``ketones``."""
-        make_group("reagents", "Reagents")
-        make_class("ketones", "Ketones")
+        """Add the group ``Reagents`` and the class ``Ketones``."""
+        make_group("Reagents")
+        make_class("Ketones")
 
     def admin_data(self, **over: Any) -> dict[str, str]:
         """The admin's form for a new substance, with one class."""
@@ -91,13 +91,13 @@ class LockCase(TransactionTestCase):
         data = {
             "name": "Admin made", "name_de": "",
             "short_name": "", "group": str(Group.objects.get(
-                key="reagents").pk), "formula": "", "mw": "",
+                label="Reagents").pk), "formula": "", "mw": "",
             "smiles": "", "cas": "", "note": "",
             "classes-TOTAL_FORMS": "1", "classes-INITIAL_FORMS": "0",
             "classes-MIN_NUM_FORMS": "0", "classes-MAX_NUM_FORMS": "1000",
             "classes-0-id": "", "classes-0-substance": "",
             "classes-0-chemical_class": str(ChemicalClass.objects.get(
-                key="ketones").pk)}
+                label="Ketones").pk)}
         data.update(over)
         return data
 
@@ -147,12 +147,11 @@ class RegistryWritesTests(LockCase):
         from vocabulary.models import Project
         self.client.force_login(self.kl)
         with self.recording(lambda: Project.objects.filter(
-                key="fresh").exists()) as calls:
+                label="Fresh").exists()) as calls:
             done = self.client.post(term_url("projects", "new"), {
-                "key": "fresh", "label": "Fresh", "label_de": "",
-                "parent": ""})
+                "label": "Fresh", "label_de": "", "parent": ""})
         self.assertEqual(done.status_code, 302)
-        self.assertTrue(Project.objects.filter(key="fresh").exists())
+        self.assertTrue(Project.objects.filter(label="Fresh").exists())
         self.assertLocked(calls, before=False)
 
     def test_a_substance_through_the_admin(self) -> None:
@@ -184,15 +183,15 @@ class RegistryWritesTests(LockCase):
         """Requirement: One lock (the admin's deletion of selected rows
         takes it too)."""
         from vocabulary.models import Project
-        spare = Project.objects.create(key="spare", label="Spare")
+        spare = Project.objects.create(label="Spare")
         self.client.force_login(self.staff)
         with self.recording(lambda: Project.objects.filter(
-                key="spare").exists()) as calls:
+                pk=spare.pk).exists()) as calls:
             done = self.client.post(f"{ADMIN}vocabulary/project/", {
                 "action": "delete_selected",
                 "_selected_action": [str(spare.pk)], "post": "yes"})
         self.assertEqual(done.status_code, 302)
-        self.assertFalse(Project.objects.filter(key="spare").exists())
+        self.assertFalse(Project.objects.filter(pk=spare.pk).exists())
         self.assertLocked(calls, before=True)
 
     def test_an_article_number_through_the_booking(self) -> None:
@@ -237,7 +236,7 @@ class ModelWritesTests(LockCase):
 
     def test_a_substance(self) -> None:
         from registry.models import Substance
-        group = make_group("reagents")
+        group = make_group("Reagents")
         with self.recording() as calls:
             substance = Substance.objects.create(
                 name="Direct", group=group)
@@ -257,8 +256,7 @@ class ModelWritesTests(LockCase):
         for model in (ChemicalClass, Group, Project, ReactionType):
             with self.subTest(model=model.__name__):
                 with self.recording() as calls:
-                    term = model.objects.create(key="direct",
-                                                label="Direct")
+                    term = model.objects.create(label="Direct")
                 self.assertLocked(calls)
                 with self.recording() as calls:
                     term.label = "Changed"
@@ -267,13 +265,12 @@ class ModelWritesTests(LockCase):
                 with self.recording() as calls:
                     term.delete()
                 self.assertLocked(calls)
-                self.assertFalse(model.objects.filter(
-                    key="direct").exists())
+                self.assertFalse(model.objects.filter(pk=term.pk).exists())
 
     def test_an_article(self) -> None:
         from inventory.models import Article
         substance = make_substance("Stocked")
-        solvents = make_category("solvents", "Solvents")
+        solvents = make_category("Solvents")
         with self.recording() as calls:
             article = Article.objects.create(substance=substance,
                                              article_number="CH-0031")

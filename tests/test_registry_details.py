@@ -109,14 +109,12 @@ class SubstanceDetailsCase(InventoryCase):
     def acid(self) -> Any:
         """``(E)-Cinnamic acid`` with every field and the article
         ``CH-0012``."""
-        make_group("final-products", "Final products",
-                   label_de="Endprodukte")
-        make_class("carboxylic-acids", "Carboxylic acids",
-                   label_de="Carbonsäuren")
+        make_group("Final products", label_de="Endprodukte")
+        make_class("Carboxylic acids", label_de="Carbonsäuren")
         return make_substance(
             "(E)-Cinnamic acid", name_de="(E)-Zimtsäure",
-            short_name="ZS", group=make_group("final-products"),
-            classes=["carboxylic-acids"], formula="C9H8O2", mw="148.16",
+            short_name="ZS", group=make_group("Final products"),
+            classes=["Carboxylic acids"], formula="C9H8O2", mw="148.16",
             cas="140-10-3")
 
 

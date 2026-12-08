@@ -97,8 +97,8 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         deduplicated in entry/product order, date, state)."""
         proc = make_procedure(
             "OSDB-0009", title="Alt",
-            reaction_type=ReactionType.objects.get(key="reduction"),
-            project=Project.objects.get(key="biaryls"), general=True)
+            reaction_type=ReactionType.objects.get(label="Reduction"),
+            project=Project.objects.get(label="Biaryls"), general=True)
         rev1 = proc.revisions.get()
         self.check(rev1, self.tb, berlin(2026, 11, 3, 14))
         make_revision(proc, number=2, title="Neu")
@@ -141,8 +141,8 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         checked = make_procedure(
             "OSDB-0001", title="Alt",
-            reaction_type=ReactionType.objects.get(key="reduction"),
-            project=Project.objects.get(key="biaryls"))
+            reaction_type=ReactionType.objects.get(label="Reduction"),
+            project=Project.objects.get(label="Biaryls"))
         self.check(checked.revisions.get(), self.tb, berlin(2026, 11, 3, 14))
         make_procedure("OSDB-0002", title="Neu")
 
@@ -209,10 +209,11 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         """Requirement: Procedure list & Form dialogs (`Neue Vorschrift`
         from the list leads to the new procedure's page)."""
         self.client.force_login(self.kl)
-        rt = ReactionType.objects.get(key="acylation")
+        rt = ReactionType.objects.get(label="Acylation")
         form_root = page(self.client.get(
             "/procedures/new/", **current(PROCEDURES)))
-        rt_val = option_value(form_root, "reaction_type", rt.key, rt.pk)
+        rt_val = option_value(form_root, "reaction_type", rt.pk)
+        self.assertEqual(rt_val, str(rt.pk))
         res = self.client.post(
             "/procedures/new/",
             {"title": "Benzoesäure", "reaction_type": rt_val},
@@ -227,12 +228,12 @@ class FilterAndSearchTests(ProcedureListCase):
 
     def test_filters_together(self) -> None:
         """Scenario: Filters together."""
-        research = Project.objects.get(key="research")
-        biaryls = Project.objects.get(key="biaryls")
+        research = Project.objects.get(label="Research")
+        biaryls = Project.objects.get(label="Biaryls")
         sub_biaryls = Project.objects.create(
-            key="sub-biaryls", label="Sub-biaryls", parent=biaryls)
-        reduction = ReactionType.objects.get(key="reduction")
-        acylation = ReactionType.objects.get(key="acylation")
+            label="Sub-biaryls", parent=biaryls)
+        reduction = ReactionType.objects.get(label="Reduction")
+        acylation = ReactionType.objects.get(label="Acylation")
 
         wanted = make_procedure(
             "OSDB-0001", title="Treffer", reaction_type=reduction,
@@ -251,24 +252,24 @@ class FilterAndSearchTests(ProcedureListCase):
         self.check(other_type.revisions.get())
         other_proj = make_procedure(
             "OSDB-0005", title="Anderes Projekt", reaction_type=reduction,
-            project=Project.objects.get(key="cinnamates"), general=True)
+            project=Project.objects.get(label="Cinnamates"), general=True)
         self.check(other_proj.revisions.get())
 
         root = self.listing(
-            "?type=reduction&project=biaryls&state=checked&kind=general")
+            f"?type={reduction.pk}&project={biaryls.pk}"
+            "&state=checked&kind=general")
         self.assertEqual(row_keys(root), ["OSDB-0001"])
-        self.assertEqual(field_value(root, "type"), "reduction")
-        self.assertEqual(field_value(root, "project"), "biaryls")
+        self.assertEqual(field_value(root, "type"), str(reduction.pk))
+        self.assertEqual(field_value(root, "project"), str(biaryls.pk))
         self.assertEqual(field_value(root, "state"), "checked")
         self.assertEqual(field_value(root, "kind"), "general")
         self.assertEqual(self.shown("?kind=specific&state=all"),
                          ["OSDB-0003"])
 
-        # Parent project (`research`) matches procedures below it too.
+        # Parent project (`Research`) matches procedures below it too.
         self.assertEqual(
-            self.shown("?project=research&state=all"),
+            self.shown(f"?project={research.pk}&state=all"),
             ["OSDB-0001", "OSDB-0002", "OSDB-0003", "OSDB-0004", "OSDB-0005"])
-        self.assertEqual(research.key, "research")
 
     def test_withdrawn_and_unknown_values(self) -> None:
         """Scenario: Withdrawn and unknown values."""
@@ -282,12 +283,15 @@ class FilterAndSearchTests(ProcedureListCase):
 
         self.assertEqual(self.shown("?state=all"), ["OSDB-0001", "OSDB-0002"])
 
-        bogus = self.listing("?state=bogus&kind=bogus&type=bogus&project=bogus")
-        self.assertEqual(row_keys(bogus), ["OSDB-0001"])
-        self.assertEqual(field_value(bogus, "state"), "active")
-        self.assertEqual(field_value(bogus, "kind"), "")
-        self.assertEqual(field_value(bogus, "type"), "")
-        self.assertEqual(field_value(bogus, "project"), "")
+        for query in ("?state=bogus&kind=bogus&type=bogus&project=bogus",
+                      "?type=999999&project=999999"):
+            with self.subTest(query=query):
+                bogus = self.listing(query)
+                self.assertEqual(row_keys(bogus), ["OSDB-0001"])
+                self.assertEqual(field_value(bogus, "state"), "active")
+                self.assertEqual(field_value(bogus, "kind"), "")
+                self.assertEqual(field_value(bogus, "type"), "")
+                self.assertEqual(field_value(bogus, "project"), "")
 
     def test_search_matches_id_shown_title_and_substances(self) -> None:
         """Requirement: Procedure list (search q)."""

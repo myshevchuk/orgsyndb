@@ -83,12 +83,13 @@ class UnchangedEditHistoryTests(FormCase):
 
     def test_batch_edit_keeps_its_history(self) -> None:
         made = self.batch(number="KL0412", note="Kept")
-        bought = self.batch(source="bought", supplier="sigma", note="Kept",
+        bought = self.batch(source="bought", supplier="Sigma", note="Kept",
                             supplier_article_number="C80857")
         for batch, fields in (
             (made, {"number": made.number, "journal_entry": "",
                     "yield_amount": "", "yield_unit": "g"}),
-            (bought, {"supplier": bought.supplier.key, "supplier_batch": "",
+            (bought, {"supplier": str(bought.supplier_id),
+                      "supplier_batch": "",
                       "supplier_article_number":
                       bought.supplier_article_number}),
         ):
@@ -129,9 +130,11 @@ class UnchangedEditHistoryTests(FormCase):
         substance = build_registry()["acetophenone"]
         data = {
             "name": substance.name, "name_de": substance.name_de,
-            "short_name": substance.short_name, "group": substance.group.key,
-            "chemical_classes": list(substance.chemical_classes.values_list(
-                "key", flat=True)),
+            "short_name": substance.short_name,
+            "group": str(substance.group_id),
+            "chemical_classes": [str(pk) for pk in
+                                 substance.chemical_classes.values_list(
+                                     "pk", flat=True)],
             "formula": substance.formula, "mw": "", "smiles": substance.smiles,
             "cas": substance.cas, "note": substance.note,
         }
@@ -143,22 +146,21 @@ class UnchangedEditHistoryTests(FormCase):
         build_registry()
         terms = [
             (vocabulary, vocabulary_model(vocabulary).objects.first()
-             or vocabulary_model(vocabulary).objects.create(
-                 key="first", label="First"))
+             or vocabulary_model(vocabulary).objects.create(label="First"))
             for vocabulary in VOCABULARIES
         ]
         terms.extend((
-            ("article-categories", make_category("first")),
+            ("article-categories", make_category("First")),
             ("recipients", make_recipient()),
             ("suppliers", make_supplier()),
-            ("storage-places", make_place("first")),
+            ("storage-places", make_place("First")),
         ))
         for vocabulary, term in terms:
             data = {"label": term.label, "label_de": term.label_de}
             if hasattr(term, "parent_id"):
-                data["parent"] = term.parent.key if term.parent_id else ""
+                data["parent"] = str(term.parent_id) if term.parent_id else ""
             self.assert_unchanged_save(
-                term, term_url(vocabulary, term.key, "edit"),
+                term, term_url(vocabulary, term, "edit"),
                 f"{REGISTRY}{vocabulary}/", data)
 
     def test_article_edit_keeps_its_history_alongside_item_edit(self) -> None:

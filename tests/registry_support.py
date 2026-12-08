@@ -9,7 +9,7 @@ from typing import Any
 
 from django.test import TestCase
 
-from . import (make_article, make_class, make_group, make_substance,
+from . import (demo_term, make_article, make_class, make_group, make_substance,
                make_user, parse)
 
 REGISTRY = "/registry/"
@@ -29,14 +29,15 @@ def substance_url(substance: Any, action: str = "") -> str:
     return f"{REGISTRY}substances/{ident}/" + (f"{action}/" if action else "")
 
 
-def term_url(vocabulary: str, key: str | None = None,
+def term_url(vocabulary: str, term: Any = None,
              action: str = "") -> str:
-    """The page of a vocabulary, or of its term ``key`` with ``action``
-    (``edit``), or ``new`` for the new-term form when ``key`` is
-    ``new``."""
+    """The page of a vocabulary, or of ``term`` (a term record, its ID,
+    or a literal path segment such as ``new``) with ``action``
+    (``edit``)."""
     path = f"{REGISTRY}{vocabulary}/"
-    if key is not None:
-        path += f"{key}/"
+    if term is not None:
+        ident = getattr(term, "pk", term)
+        path += f"{ident}/"
     if action:
         path += f"{action}/"
     return path
@@ -54,15 +55,16 @@ def vocabulary_model(vocabulary: str) -> Any:
 def choice_value(root: Any, field: str, term: Any) -> str:
     """The value that the control ``field`` of a page, a select or a
     group of check boxes, submits for ``term``, which it offers by
-    primary key or by key."""
-    wanted = {str(term.pk), term.key}
+    primary key."""
+    wanted = str(term.pk)
     select = root.find("select", name=field)
     candidates = (select.find_all("option") if select is not None
                   else root.find_all("input", name=field))
     for candidate in candidates:
-        if candidate.get("value") in wanted:
-            return candidate.get("value")
-    raise AssertionError(f"the page offers {term.key} at no {field}")
+        if candidate.get("value") == wanted:
+            return wanted
+    raise AssertionError(
+        f"the page offers {term.label} ({wanted}) at no {field}")
 
 
 def offered(root: Any, field: str) -> list[Any]:
@@ -77,35 +79,29 @@ def offered(root: Any, field: str) -> list[Any]:
 def build_registry() -> dict[str, Any]:
     """A small registry: two trees of groups and classes, and three
     substances, one of them with an article."""
-    make_group("purchased", "Purchased", label_de="Zugekauft")
-    make_group("reagents", "Reagents", make_group("purchased"),
-               label_de="Reagenzien")
-    make_group("starting-materials", "Starting materials",
-               make_group("purchased"), label_de="Ausgangsstoffe")
-    make_group("synthesised", "Synthesised", label_de="Selbst hergestellt")
-    make_group("intermediates", "Intermediates", make_group("synthesised"),
-               label_de="Zwischenprodukte")
-    make_group("final-products", "Final products",
-               make_group("synthesised"), label_de="Endprodukte")
-    make_class("carbonyl-compounds", "Carbonyl compounds",
-               label_de="Carbonylverbindungen")
-    make_class("carboxylic-acids", "Carboxylic acids",
-               make_class("carbonyl-compounds"), label_de="Carbonsäuren")
-    make_class("ketones", "Ketones", make_class("carbonyl-compounds"),
-               label_de="Ketone")
-    make_class("aryl-ketones", "Aryl ketones", make_class("ketones"),
-               label_de="Arylketone")
+    purchased = make_group("Purchased", label_de="Zugekauft")
+    make_group("Reagents", purchased, label_de="Reagenzien")
+    make_group("Starting materials", purchased, label_de="Ausgangsstoffe")
+    synthesised = make_group("Synthesised", label_de="Selbst hergestellt")
+    intermediates = make_group("Intermediates", synthesised,
+                               label_de="Zwischenprodukte")
+    final_products = make_group("Final products", synthesised,
+                                label_de="Endprodukte")
+    carbonyl = make_class("Carbonyl compounds",
+                          label_de="Carbonylverbindungen")
+    carboxylic = make_class("Carboxylic acids", carbonyl,
+                            label_de="Carbonsäuren")
+    ketones = make_class("Ketones", carbonyl, label_de="Ketone")
+    aryl_ketones = make_class("Aryl ketones", ketones, label_de="Arylketone")
     cinnamic = make_substance(
         "(E)-Cinnamic acid", name_de="(E)-Zimtsäure", short_name="ZS",
-        group=make_group("final-products"), classes=["carboxylic-acids"],
+        group=final_products, classes=[carboxylic],
         formula="C9H8O2", mw="148.16", smiles="OC(=O)/C=C/c1ccccc1",
         cas="140-10-3", note="Notiz")
     make_article(cinnamic, "CH-0012")
     acetophenone = make_substance(
-        "Acetophenone", group=make_group("intermediates"),
-        classes=["aryl-ketones"])
-    bare = make_substance("New compound 7",
-                          group=make_group("intermediates"))
+        "Acetophenone", group=intermediates, classes=[aryl_ketones])
+    bare = make_substance("New compound 7", group=intermediates)
     return {"cinnamic": cinnamic, "acetophenone": acetophenone,
             "bare": bare}
 

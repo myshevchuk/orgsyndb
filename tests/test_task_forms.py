@@ -2,8 +2,9 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from collection.models import Sequence
@@ -12,10 +13,13 @@ from inventory.models import Vessel
 from tasks.models import Task
 
 from . import (berlin, context_form, done_days, edit_data, field_value,
-               frozen, make_batch, make_place, make_task, make_vessel,
+               frozen, make_article, make_batch, make_group, make_place,
+               make_substance, make_task, make_user, make_vessel,
                make_withdrawal, page, past, sent_messages, substance_for,
                task_form_data, task_steps, task_url)
-from .collection_support import change_entry, withdraw, withdraw_entry
+from .collection_support import (change_entry, make_entry,
+                                 make_entry_substance, make_procedure,
+                                 withdraw, withdraw_entry)
 from .test_inventory_dialogs import errors_at
 from .task_support import NEW, TaskCase, history_text, make_product_batch
 
@@ -1068,3 +1072,63 @@ class FailedTaskTests(FormCase):
     def test_the_new_form_has_no_failed_flag(self) -> None:
         self.client.post(NEW, task_form_data(failed="on"))
         self.assertFalse(self.only_task().failed)
+
+
+class LabMadeTests(TestCase):
+    """Requirement: Task forms (lab-made substances without the
+    synthesised group)."""
+
+    def setUp(self) -> None:
+        self.kl = make_user("kl", "KL")
+        self.client.force_login(self.kl)
+
+    def _options(self, query: str = "") -> tuple[Any, dict[str, Any]]:
+        root = page(self.client.get(f"{NEW}{query}"))
+        select = root.find("select", name="substance")
+        return root, {o.get("value"): o for o in select.find_all("option")
+                      if o.get("value")}
+
+    def test_synthesised_group_alone_is_not_lab_made(self) -> None:
+        synthesised = make_group("Synthesised")
+        intermediates = make_group("Intermediates", parent=synthesised)
+        make_substance("Group only root", group=synthesised)
+        make_substance("Group only child", group=intermediates)
+        root, options = self._options()
+        self.assertIsNone(root.find("input", name="show_all"))
+        for opt in options.values():
+            self.assertNotIn("data-lab-made", opt.attrs)
+
+    def test_lab_made_marks_article_product_and_made_batch(self) -> None:
+        from vocabulary.models import ReactionType
+        synthesised = make_group("Synthesised")
+        reagents = make_group("Reagents")
+        ReactionType.objects.get_or_create(label="Acylation")
+
+        with_article = make_substance("With article", group=reagents)
+        make_article(with_article, "CH-0901")
+
+        with_product = make_substance("With product", group=reagents)
+        active = make_procedure("OSDB-0901")
+        active_entry = make_entry(active, "a >> b", position=1)
+        make_entry_substance(active_entry, with_product, "product", 1)
+
+        with_made_batch = make_substance("With made batch", group=reagents)
+        make_batch(self.kl, substance=with_made_batch, source="made")
+
+        in_synth_only = make_substance("In synth only", group=synthesised)
+        make_batch(self.kl, substance=in_synth_only, source="bought")
+        withdrawn_proc = make_procedure("OSDB-0902", withdrawn=True)
+        e_wproc = make_entry(withdrawn_proc, "a >> b", position=1)
+        make_entry_substance(e_wproc, in_synth_only, "product", 1)
+        withdrawn_entry = make_entry(active, "c >> d", position=2,
+                                     withdrawn=True)
+        make_entry_substance(withdrawn_entry, in_synth_only, "product", 1)
+
+        root, options = self._options()
+        for sub in (with_article, with_product, with_made_batch):
+            self.assertEqual(options[str(sub.pk)].get("data-lab-made"), "1")
+        self.assertNotIn("data-lab-made", options[str(in_synth_only.pk)].attrs)
+        self.assertEqual(field_value(root, "show_all"), "")
+
+        initial_other, _ = self._options(f"?substance={in_synth_only.pk}")
+        self.assertEqual(field_value(initial_other, "show_all"), "on")
