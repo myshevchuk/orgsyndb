@@ -63,7 +63,7 @@ an amount.
 <div class="lab-mode-body">
 <div class="lab-mode-stack">
 {% for branch in block.branches %}<div class="lab-mode-branch" data-mode-branch="{{ branch.value }}"{% if not branch.active %} inert aria-hidden="true"{% endif %}>
-{% with items=branch.items %}{% partial items %}{% endwith %}</div>
+{% with items=branch.items %}{% partial items %}{% endwith %}{% if form.branch_note_template %}{% include form.branch_note_template %}{% endif %}</div>
 {% endfor %}</div>
 </div>
 </div>

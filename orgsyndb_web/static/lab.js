@@ -832,10 +832,119 @@
       };
       this.element.addEventListener("change", this._onChange);
       this._sync();
+      this._connectTaskRoute();
     }
 
     disconnect() {
       this.element.removeEventListener("change", this._onChange);
+      this._disconnectTaskRoute();
+    }
+
+    _connectTaskRoute() {
+      const sequence = this.element.querySelector('select[name="sequence"]');
+      if (!sequence || !sequence.querySelector("option[data-substance]")) {
+        return;
+      }
+      const substance = this.element.querySelector('select[name="substance"]');
+      const startStep = this.element.querySelector('input[name="start_step"]');
+      const note = this.element.querySelector("[data-task-stock-note]");
+      this._taskRoute = {
+        sequence, substance, startStep, note, startEdited: false,
+      };
+      this._onSubstanceChange = () => this._narrowSequences();
+      this._onSequenceChange = () => this._syncSequenceSelection();
+      this._onStartStepInput = () => {
+        if (this._taskRoute) this._taskRoute.startEdited = true;
+        this._syncStockNote();
+      };
+      substance?.addEventListener("change", this._onSubstanceChange);
+      sequence.addEventListener("change", this._onSequenceChange);
+      startStep?.addEventListener("input", this._onStartStepInput);
+      startStep?.addEventListener("change", this._onStartStepInput);
+      this._narrowSequences();
+      this._syncStockNote();
+    }
+
+    _disconnectTaskRoute() {
+      if (!this._taskRoute) return;
+      const { sequence, substance, startStep } = this._taskRoute;
+      substance?.removeEventListener("change", this._onSubstanceChange);
+      sequence.removeEventListener("change", this._onSequenceChange);
+      startStep?.removeEventListener("input", this._onStartStepInput);
+      startStep?.removeEventListener("change", this._onStartStepInput);
+      this._taskRoute = null;
+    }
+
+    _narrowSequences() {
+      if (!this._taskRoute) return;
+      const { sequence, substance } = this._taskRoute;
+      const sid = substance ? substance.value : "";
+      let changed = false;
+      for (const option of sequence.options) {
+        if (!option.value) continue;
+        const hide = Boolean(sid) && option.dataset.substance !== sid;
+        option.hidden = option.disabled = hide;
+      }
+      const selected = sequence.selectedOptions[0];
+      if (selected && selected.value && selected.disabled) {
+        sequence.value = "";
+        changed = true;
+      }
+      sequence.dispatchEvent(new CustomEvent("lab:options-changed"));
+      if (changed) this._syncSequenceSelection();
+    }
+
+    _syncSequenceSelection() {
+      if (!this._taskRoute) return;
+      const { sequence, substance, startStep } = this._taskRoute;
+      const option = sequence.selectedOptions[0];
+      if (substance && !substance.value && option && option.value
+          && option.dataset.substance) {
+        const target = option.dataset.substance;
+        if (substance.tomselect) {
+          substance.tomselect.setValue(target, true);
+        } else {
+          substance.value = target;
+        }
+        substance.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      if (startStep && !this._taskRoute.startEdited) {
+        startStep.value = option && option.value && option.dataset.startStep
+          ? option.dataset.startStep : "";
+      }
+      this._syncStockNote();
+    }
+
+    _syncStockNote() {
+      if (!this._taskRoute || !this._taskRoute.note) return;
+      const { sequence, startStep, note } = this._taskRoute;
+      const option = sequence.selectedOptions[0];
+      const rawStep = startStep ? startStep.value.trim() : "";
+      const stepNum = rawStep ? Number(rawStep) : 1;
+      let intermediate = "";
+      if (option && option.value && Number.isInteger(stepNum) && stepNum > 1) {
+        const key = String(stepNum);
+        if (option.dataset.stockedSteps) {
+          try {
+            const map = JSON.parse(option.dataset.stockedSteps);
+            intermediate = map[key] || "";
+          } catch {
+            intermediate = "";
+          }
+        } else if (option.dataset.startStep === key
+                   && option.dataset.intermediate) {
+          intermediate = option.dataset.intermediate;
+        }
+      }
+      if (intermediate && note.dataset.template) {
+        note.textContent = note.dataset.template
+          .replace("{step}", String(stepNum))
+          .replace("{name}", intermediate);
+        note.hidden = false;
+      } else {
+        note.textContent = "";
+        note.hidden = true;
+      }
     }
 
     _controls(container) {

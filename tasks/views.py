@@ -1,5 +1,6 @@
 """The task list, the task page, its actions and its forms."""
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -17,17 +18,18 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy, pgettext_lazy
+from django.utils.translation import gettext_lazy, ngettext, pgettext_lazy
 from django.views.decorators.http import (require_GET, require_POST,
                                           require_http_methods)
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
-from collection.models import EntrySubstance
+from collection.models import EntrySubstance, Sequence, usable_sequences
 from inventory.bookings import (FlaskRestRefused, Rest, close_flasks,
                                 confirmation, flask_rests)
 from inventory.figures import stock_of
-from inventory.models import Batch, Vessel, VesselMovement, shown
+from inventory.models import Article, Batch, Vessel, VesselMovement, shown
 from journal.entries import entry_for
 from orgsyndb_web import lock
 from orgsyndb_web.dialogs import FORM_TEMPLATE, form_view, render_form, saved
@@ -35,10 +37,14 @@ from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
                                 split_major)
-from planning.plan import Plan, TaskPriority
+from planning.plan import (Plan, Start, TaskPriority,
+                           article as planning_article, stocked_intermediates,
+                           stocked_substance_ids)
 from planning.views import synthesis
+from registry.models import Substance, substance_id
 from tasks.closing import amounts, disposal_warning
-from tasks.forms import TaskEditForm, TaskForm
+from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, TaskBaseForm,
+                         TaskEditForm, TaskForm)
 from tasks.history import history_entries
 from tasks.models import OPEN_STATES, Priority, State, Task, TaskStep
 from tasks.steps import finish
@@ -479,9 +485,102 @@ def task_page(request: HttpRequest, number: str) -> HttpResponse:
     })
 
 
-def task_form(request: HttpRequest, form_class: type[TaskForm],
-              task: Task, title: str, initial: dict[str, Any] | None = None
-              ) -> HttpResponse:
+def _article_context_line(substance: Substance) -> str:
+    """Return the context line for SUBSTANCE when it has an article,
+    including forecast runway and latest start when available."""
+    article_obj = Article.objects.filter(substance_id=substance.pk).first()
+    if article_obj is None:
+        return ""
+    if not article_obj.article_number:
+        return substance.shown_name
+    parts = [f"{article_obj.article_number} · {substance.shown_name}"]
+    found = planning_article(article_obj.article_number, timezone.localdate())
+    if found is not None:
+        if found.runway is not None:
+            count = math.floor(found.runway)
+            runway_days = ngettext(
+                "%(count)s day", "%(count)s days", count
+            ) % {"count": count}
+            parts.append(_("Runway %(days)s") % {"days": runway_days})
+        if found.latest_start is not None:
+            parts.append(_("Latest start %(date)s") % {
+                "date": date_format(found.latest_start)})
+    return " · ".join(parts)
+
+
+def _new_task_context(
+    query: Any,
+    usable: list[Sequence],
+    starts_by_key: dict[str, Start],
+) -> tuple[dict[str, Any], str]:
+    """Return initial form values and the heading context line from QUERY."""
+    raw_substance = query.get("substance", "").strip()
+    raw_sequence = query.get("sequence", "").strip()
+    raw_start = query.get("start_step", "").strip()
+
+    queried_substance = None
+    if raw_substance:
+        pk = substance_id(raw_substance)
+        if pk is not None:
+            queried_substance = Substance.objects.filter(pk=pk).first()
+
+    usable_by_key = {seq.key: seq for seq in usable}
+    candidate = usable_by_key.get(raw_sequence)
+    if candidate is not None and (
+        (queried_substance is not None
+         and candidate.target_id == queried_substance.pk)
+        or not raw_substance
+    ):
+        counted_sequence = candidate
+    else:
+        counted_sequence = None
+
+    initial: dict[str, Any] = {}
+    if queried_substance is not None:
+        initial["substance"] = str(queried_substance.pk)
+    elif raw_substance:
+        initial["substance"] = raw_substance
+    elif counted_sequence is not None:
+        initial["substance"] = str(counted_sequence.target_id)
+
+    if counted_sequence is not None:
+        chosen_sequence = counted_sequence
+        initial["route"] = ROUTE_SEQUENCE
+    elif queried_substance is not None:
+        matching = [seq for seq in usable
+                    if seq.target_id == queried_substance.pk]
+        if matching:
+            chosen_sequence = matching[0]
+            initial["route"] = ROUTE_SEQUENCE
+        else:
+            chosen_sequence = None
+            initial["route"] = ROUTE_STEPS
+    elif raw_substance:
+        chosen_sequence = None
+        initial["route"] = ROUTE_STEPS
+    else:
+        chosen_sequence = None
+        initial["route"] = ROUTE_SEQUENCE
+
+    if chosen_sequence is not None:
+        initial["sequence"] = chosen_sequence.key
+    if raw_start:
+        initial["start_step"] = raw_start
+    elif chosen_sequence is not None:
+        initial["start_step"] = starts_by_key[chosen_sequence.key].step
+
+    context_line = ""
+    if queried_substance is not None:
+        context_line = _article_context_line(queried_substance)
+    elif not raw_substance and counted_sequence is not None:
+        context_line = f"{counted_sequence.key} · {counted_sequence.title}"
+    return initial, context_line
+
+
+def task_form(request: HttpRequest, form_class: type[TaskBaseForm],
+              task: Task, title: str, initial: dict[str, Any] | None = None,
+              *, context_line: str | None = None, width: str | None = None,
+              form_kwargs: dict[str, Any] | None = None) -> HttpResponse:
     """Show FORM_CLASS for TASK headed TITLE, with the INITIAL values
     given, or save the posted form and answer the save with a message
     (see ``saved``); a form with errors shows again.
@@ -491,10 +590,16 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
     steps it checks are the steps it changes.
     """
     created = task.pk is None
-    context = {"title": title,
-               "context_line": "" if created else task.number,
-               "cancel": TASKS_URL if created
-               else reverse("task", kwargs={"number": task.number})}
+    extra = form_kwargs or {}
+    context: dict[str, Any] = {
+        "title": title,
+        "context_line": ("" if created else task.number)
+        if context_line is None else context_line,
+        "cancel": TASKS_URL if created
+        else reverse("task", kwargs={"number": task.number}),
+    }
+    if width:
+        context["width"] = width
     template = FORM_TEMPLATE
     if request.method == "POST":
         with transaction.atomic():
@@ -502,7 +607,7 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
             if not created:
                 task = Task.objects.select_for_update().get(pk=task.pk)
             form = form_class(request.POST, instance=task,
-                              user=request.user)
+                              user=request.user, **extra)
             stored = None
             if form.is_valid():
                 changed = set(form.changed_data) - {"show_all"}
@@ -521,20 +626,40 @@ def task_form(request: HttpRequest, form_class: type[TaskForm],
                          reverse("task", kwargs={"number": stored.number}),
                          stored, created=created)
     else:
-        form = form_class(instance=task, initial=initial, user=request.user)
+        form = form_class(instance=task, initial=initial, user=request.user,
+                          **extra)
     return render_form(request, form, context, template)
 
 
 @form_view
 def task_new(request: HttpRequest) -> HttpResponse:
     """Create a task, made by the signed-in user; ``substance``,
-    ``sequence`` and ``start_step`` in the query fill in the substance's
-    ID, the sequence's ID and the start step."""
+    ``sequence`` and ``start_step`` in the query prefill the form,
+    choose its default route and start from stock, and name its context."""
+    usable = usable_sequences()
+    stocked = stocked_substance_ids()
+    stocked_by_key = {
+        seq.key: stocked_intermediates(seq, stocked=stocked)
+        for seq in usable
+    }
+    starts_by_key = {
+        seq.key: (
+            Start(seq, max(by_step), by_step[max(by_step)])
+            if (by_step := stocked_by_key[seq.key])
+            else Start(seq, 1, None)
+        )
+        for seq in usable
+    }
+    initial, context_line = _new_task_context(
+        request.GET, usable, starts_by_key)
     return task_form(
-        request, TaskForm, Task(created_by=request.user), _("New task"), {
-            name: request.GET[name]
-            for name in ("substance", "sequence", "start_step")
-            if name in request.GET})
+        request, TaskForm, Task(created_by=request.user), _("New task"),
+        initial, context_line=context_line, width="wide",
+        form_kwargs={
+            "usable": usable,
+            "starts": starts_by_key,
+            "stocked_steps": stocked_by_key,
+        })
 
 
 @form_view

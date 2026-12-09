@@ -6,6 +6,7 @@
 {% translate "Substances" as back %}<c-record-band back_url="/registry/" :back_text="back" :back_key="substance.pk" :heading="substance.shown_name">
 <c-slot name="badges"><span class="badge badge--planned">{{ substance.group.shown_label }}</span>{% for term in classes %}<span class="badge badge--class">{{ term.shown_label }}</span>{% endfor %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
+<a class="lab-button" href="/tasks/new/?substance={{ substance.pk|unlocalize }}" data-dialog>{% translate "Plan synthesis" %}</a>
 <a class="lab-button" href="/registry/substances/{{ substance.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>
 {% endif %}</c-record-band>

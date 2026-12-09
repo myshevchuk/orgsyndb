@@ -8,6 +8,7 @@
 {% if user.is_authenticated %}<div class="lab-actions">
 {% if not article.article_number %}<a class="lab-button lab-button--primary" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}
 <a class="lab-button{% if article.article_number %} lab-button--primary{% endif %}" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}" data-dialog>{% translate "New item" %}</a>
+<a class="lab-button" href="/tasks/new/?substance={{ article.pk|unlocalize }}" data-dialog>{% translate "Plan synthesis" %}</a>
 <a class="lab-button" href="/inventory/articles/{{ article.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>{% endif %}
 </c-record-band>

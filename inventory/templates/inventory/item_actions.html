@@ -1,5 +1,6 @@
-{% load i18n %}{% if item.article_number %}<a class="lab-button lab-button--primary" href="{% url 'open_new' %}?item={{ item.pk }}" data-dialog>{% translate "Book delivery" %}</a>
+{% load i18n l10n %}{% if item.article_number %}<a class="lab-button lab-button--primary" href="{% url 'open_new' %}?item={{ item.pk }}" data-dialog>{% translate "Book delivery" %}</a>
 {% endif %}{% if vessels %}<a class="lab-button" href="/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>{% endif %}
 <a class="lab-button" href="/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>
 {% if item.article_number %}<a class="lab-button" href="/inventory/items/{{ item.pk }}/consumption/" data-dialog>{% translate "Enter consumption" %}</a>
-{% endif %}<a class="lab-button" href="/inventory/items/{{ item.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% endif %}<a class="lab-button" href="/tasks/new/?substance={{ item.article_id|unlocalize }}" data-dialog>{% translate "Plan synthesis" %}</a>
+<a class="lab-button" href="/inventory/items/{{ item.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
