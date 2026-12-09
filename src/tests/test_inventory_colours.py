@@ -6,9 +6,9 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from . import REPO
+from . import SRC
 
-CSS = REPO / "orgsyndb_web" / "static" / "lab.css"
+CSS = SRC / "orgsyndb_web" / "static" / "lab.css"
 LEVELS = ("out", "critical", "low", "watch", "ok", "undelivered",
           "dormant")
 MINIMUM = 4.5

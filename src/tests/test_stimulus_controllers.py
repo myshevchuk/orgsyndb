@@ -15,14 +15,14 @@ from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase
 from django.utils.translation import override
 
-from . import (REPO, make_batch, make_item, make_substance, make_task,
+from . import (SRC, make_batch, make_item, make_substance, make_task,
                make_user, make_vessel, page, parse, shell_scripts, test_shell)
 from .inventory_support import ARTICLES, NEW_ARTICLE, HISTORICAL_NOTE, NEW_ITEM
 from .main_lists_support import must_outer_split
 from .planning_support import PLAN, PlanningCase
 
 NODE = shutil.which("node")
-STATIC = REPO / "orgsyndb_web" / "static"
+STATIC = SRC / "orgsyndb_web" / "static"
 STIMULUS_DIR = STATIC / "stimulus"
 STIMULUS_JS = STIMULUS_DIR / "stimulus.umd.js"
 STIMULUS_LICENSE = STIMULUS_DIR / "LICENSE"

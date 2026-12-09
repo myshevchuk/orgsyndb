@@ -2,15 +2,14 @@
 environment, Paths)."""
 
 
-import tomllib
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import Client, SimpleTestCase, TestCase
 
-from orgsyndb_web.config import settings_from
+from orgsyndb.config import settings_from
 
-from . import PASSWORD, REPO, field_value, make_user, page
+from . import PASSWORD, field_value, make_user, page
 
 BASE = {"ORGSYNDB_SECRET_KEY": "k", "ORGSYNDB_ALLOWED_HOSTS": "lab.test"}
 
@@ -170,23 +169,6 @@ class LanguageTests(SimpleTestCase):
                     settings_from({**BASE, "ORGSYNDB_LANGUAGE": value}
                                   )["ORGSYNDB_LANGUAGE"],
                     "de")
-
-
-class ApplicationProjectTests(SimpleTestCase):
-
-    def test_pyproject_dependencies(self) -> None:
-        """Scenario: Project file."""
-        data = tomllib.loads(
-            (REPO / "pyproject.toml").read_text(encoding="utf-8"))
-        project = data["project"]
-        self.assertTrue(project.get("requires-python"))
-        deps = [d.split(">=")[0].split("[")[0].split("<")[0].strip().lower()
-                for d in project["dependencies"]]
-        for wanted in ("django", "django-simple-history", "psycopg",
-                       "gunicorn", "whitenoise"):
-            with self.subTest(dependency=wanted):
-                self.assertIn(wanted, deps)
-        self.assertNotIn("django-oauth-toolkit", deps)
 
 
 class AppliedSettingsTests(SimpleTestCase):

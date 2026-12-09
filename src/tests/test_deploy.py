@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEPLOY = REPO / "deploy"
 COMPOSE = DEPLOY / "compose.yaml"
 DOCKER = DEPLOY / "docker"
@@ -306,7 +306,7 @@ class DockerfileTests(unittest.TestCase):
         text = WEBAPP_DOCKERFILE.read_text(encoding="utf-8")
         for needle in ("FROM fedora:", "uv sync --frozen --no-dev",
                        "collectstatic", "migrate", "demo_data --if-empty",
-                       "gunicorn", "USER orgsyndb", "orgsyndb_web.wsgi",
+                       "gunicorn", "USER orgsyndb", "orgsyndb.wsgi",
                        "0.0.0.0:8000", "EXPOSE 8000"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
@@ -315,7 +315,7 @@ class DockerfileTests(unittest.TestCase):
         self.assertNotIn("index.json", text)
         self.assertRegex(text, r"(?:--uid[= ]|-u\s*)1000\b")
         self.assertRegex(text, r"(?m)^COPY pyproject\.toml uv\.lock \./$")
-        self.assertRegex(text, r"(?m)^COPY \. \./$")
+        self.assertRegex(text, r"(?m)^COPY src/ \./$")
         command = text[text.rindex("CMD"):]
         self.assertLess(command.index("migrate"), command.index("demo_data"))
         self.assertLess(
@@ -333,10 +333,8 @@ class DockerfileTests(unittest.TestCase):
         self.assertEqual(lines[0], "*")
         admitted = {line[1:].rstrip("/") for line in lines
                     if line.startswith("!")}
-        packages = {d.name for d in REPO.iterdir()
-                    if (d / "__init__.py").is_file() and d.name != "tests"}
-        self.assertEqual(admitted,
-                         packages | {"pyproject.toml", "uv.lock", "manage.py"})
+        self.assertEqual(admitted, {"pyproject.toml", "uv.lock", "src"})
+        self.assertIn("src/tests/", lines)
         last_admitted = max(i for i, line in enumerate(lines)
                             if line.startswith("!"))
         for cache in ("**/__pycache__/", "**/.pytest_cache/",

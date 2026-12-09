@@ -15,7 +15,8 @@ from typing import Any, Iterator
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
+SRC = Path(__file__).resolve().parents[1]
 BERLIN = ZoneInfo("Europe/Berlin")
 PASSWORD = "Tr4ck-Lab-Zebra-91"
 NOT_IN_COLLECTION = {"de": "nicht in der Sammlung",

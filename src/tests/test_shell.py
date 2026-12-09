@@ -11,7 +11,7 @@ from django.contrib.staticfiles import finders
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from . import (HTMX, REPO, SHELL_SCRIPT, STIMULUS, Element, make_item,
+from . import (HTMX, SHELL_SCRIPT, SRC, STIMULUS, Element, make_item,
                make_task, make_user, make_vessel, page, shell_scripts,
                substance_for, table, task_url, ticking, berlin)
 from . import navigation_support as ns
@@ -513,7 +513,7 @@ class StaticFilesTests(SimpleTestCase):
                 self.assertTrue(found, f"site/{name} is not found")
                 self.assertEqual(
                     Path(found).resolve(),
-                    (REPO / "orgsyndb_web" / "static"
+                    (SRC / "orgsyndb_web" / "static"
                      / "site" / name).resolve())
 
     def test_the_applications_stylesheet_is_collected(self) -> None:
@@ -542,7 +542,7 @@ class StaticFilesTests(SimpleTestCase):
         self.assertTrue(found, f"{SHELL_SCRIPT} is not found")
         self.assertEqual(
             Path(found).resolve(),
-            (REPO / "orgsyndb_web" / "static"
+            (SRC / "orgsyndb_web" / "static"
              / "site" / "site.js").resolve())
 
 

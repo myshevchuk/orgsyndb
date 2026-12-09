@@ -545,7 +545,7 @@ ORGSYNDB_DEMO is not true; nothing written.
 ```
 
 After creating the accounts, the command writes the registry from
-[`demo/registry.py`](demo/registry.py). It contains 110 substances and
+[`src/demo/registry.py`](src/demo/registry.py). It contains 110 substances and
 four vocabularies. The history of **Neuverbindung 7** (**New compound 7**)
 starts on the demo's opening day, recorded by `klehmann`.
 
@@ -554,7 +554,7 @@ The command registers four notebooks on the opening day, created by
 of `AE-2` is `aschmidt`, of `CE-1` is `jkoch` and of `CE-3` is `mwolf`.
 
 The command writes 30 procedures and six sequences directly to the
-database from [`demo/procedures.py`](demo/procedures.py).
+database from [`src/demo/procedures.py`](src/demo/procedures.py).
 It also records each procedure's first revision, a draft, with its
 authors, sections and reagents, its scope entries and notebook
 references, and the sequences' steps. The demo's free text uses
@@ -2423,8 +2423,8 @@ commands.
 
 ```sh
 export ORGSYNDB_DEBUG=true
-uv run python manage.py migrate
-uv run python manage.py runserver
+uv run python src/manage.py migrate
+uv run python src/manage.py runserver
 ```
 
 Open <http://127.0.0.1:8000/>. Add substances in the [substance
@@ -2442,15 +2442,15 @@ server.
 export ORGSYNDB_DEBUG=true
 export ORGSYNDB_DEMO=true
 export ORGSYNDB_DATABASE_URL=postgres://lab:lab@localhost:5432/demo
-uv run python manage.py migrate
-uv run python manage.py demo_data
-uv run python manage.py runserver
+uv run python src/manage.py migrate
+uv run python src/manage.py demo_data
+uv run python src/manage.py runserver
 ```
 
 A successful run reports the seeding date and the numbers of accounts,
 substances, items, delivery notes and tasks it wrote. Sign in with an
 account from [Demo deployment](#demo-deployment). To renew the records,
-run `uv run python manage.py demo_data --replace` against the same demo
+run `uv run python src/manage.py demo_data --replace` against the same demo
 database.
 
 ### Run the tests
@@ -2459,7 +2459,7 @@ Run tests at the repository root against a local PostgreSQL server. Django creat
 a separate test database, `test_lab` for the local `lab` database, so the
 database user needs permission to create databases. While working, run
 the tests for the area you change, for example
-`uv run pytest tests/test_inventory_table.py`. The branch's starting
+`uv run pytest src/tests/test_inventory_table.py`. The branch's starting
 commit supplies the CI baseline. If CI has no result for that commit or
 the run failed, run the full suite locally with `uv run pytest -n auto`.
 
@@ -2493,7 +2493,7 @@ for test setup and CI details.
 ### Lab application commands
 
 Run Django commands at the repository root with
-`uv run python manage.py <command>`. In a container deployment, run them
+`uv run python src/manage.py <command>`. In a container deployment, run them
 from `deploy/` with `docker compose exec app python manage.py <command>`.
 
 | Command | What it does |
@@ -2510,12 +2510,12 @@ that it matches the models. After changing a model, regenerate the
 diagram at the repository root and commit the file.
 
 ```sh
-ORGSYNDB_DEBUG=true uv run python manage.py schema_diagram
+ORGSYNDB_DEBUG=true uv run python src/manage.py schema_diagram
 ```
 
 Use `--check` to check the file without writing it. The command exits
 with status 1 if the file is missing or out of date. To move a table in
-the diagram, edit `GRID` in `orgsyndb_web/schema_diagram.py` before
+the diagram, edit `GRID` in `src/orgsyndb_web/schema_diagram.py` before
 regenerating.
 
 ## German procedure writing

@@ -11,7 +11,7 @@ on:
   push:
     paths:
       - "**/*.py"
-      - "demo/**"
+      - "src/demo/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/demo-data.yml"

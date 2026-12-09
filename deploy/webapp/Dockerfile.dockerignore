@@ -1,20 +1,10 @@
 # The build context is the repository root; the image takes the
-# application's files alone. A new package is added here.
+# project file, its lock and the application's code, without its tests.
 *
 !pyproject.toml
 !uv.lock
-!manage.py
-!accounts/
-!collection/
-!demo/
-!inventory/
-!journal/
-!orgsyndb_web/
-!overview/
-!planning/
-!registry/
-!tasks/
-!vocabulary/
+!src/
+src/tests/
 **/__pycache__/
 **/.pytest_cache/
 **/.ruff_cache/

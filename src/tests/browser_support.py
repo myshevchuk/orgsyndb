@@ -18,7 +18,7 @@ from playwright.sync_api import (
 
 from . import make_user
 
-RESULTS = Path(__file__).resolve().parents[1] / "test-results"
+RESULTS = Path(__file__).resolve().parents[2] / "test-results"
 ASYNC_UNSAFE = "DJANGO_ALLOW_ASYNC_UNSAFE"
 # Generous for parallel runs, where every worker runs a browser and a
 # server; a passing wait ends as soon as its condition holds.
