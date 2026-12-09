@@ -29,16 +29,24 @@ change, `task-subtasks`); the edit form, which keeps its fields; an
    given; `steps` otherwise. With a substance and no sequence given, the
    first usable sequence by ID that makes it is chosen, as the planning
    list orders its starts.
-3. **The start from stock is `Plan.starts`'s**, so the dialog and the
-   planning list agree. Each sequence option carries its start step and
+3. **The start from stock is `Plan.starts`'s rule**, so the dialog and
+   the planning list agree, computed for the sequence alone from the
+   vessels of every substance, since `Plan.starts` needs an article's
+   forecast and an article-scoped plan sees only that article's vessels;
+   a helper beside `Plan.starts` serves both. Each sequence option carries its start step and
    stocked intermediate as data attributes; the script updates the start
-   step and the note when the user picks another sequence, unless the
-   user has edited the start step. The server fills the initial values.
+   step when the user picks another sequence, unless the user has edited
+   the start step, and keeps the note in step with the start step shown.
+   The server fills the initial values. A queried sequence that does
+   not fit the queried substance, or is unknown or not usable, is
+   ignored, so the first render never selects a sequence the picker
+   would hide.
 4. **The substance follows the sequence.** In `sequence` mode an empty
    substance takes the sequence's target; a different substance stays an
    error at the sequence, as today.
 5. **Context line from the record, not from a `from` parameter.** A
-   substance with an article gives `<article number> · <name>`, followed
+   substance with an article gives `<article number> · <name>` (the name
+   alone for an article without a number), followed
    by `Reichweite <n> Tage · Spätester Start <date>` when its forecast
    has them; a given sequence alone gives `<ID> · <title>`. The same
    form opened from any page reads the same, which keeps the links
