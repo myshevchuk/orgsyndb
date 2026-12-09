@@ -286,6 +286,25 @@ leaves this file then.
   at once is rare, and the last save wins. The owner keeps that order
   (2026-12-05); a notice that someone else has the record open for
   editing may come later.
+- **Hilfe, the in-app documents.** A view `Hilfe` at `/help/`, in the
+  menu, for every document the lab's users read, and later for
+  tutorials. Wanted for the beta (owner, 2026-12-09); the static site
+  had such a section until the static collection went (0829dee5).
+  Owner decisions of 2026-12-09:
+  - `GLOSSARY.de.md`, `STYLE.de.md`, `PLANNING.md` and
+    `PLANNING.de.md` move from `docs/` into `src/` and are rendered
+    from Markdown in the application; `DEVELOPMENT.md` and the table
+    diagram stay in `docs/`. Only documents the application serves
+    or links live in `src/`.
+  - Each document is listed once, in the interface language where it
+    exists and otherwise in the language it has, with a link to its
+    other version; the glossary and the style guide are German only.
+  - Pages link into Hilfe where a document explains them: editing a
+    procedure links the style guide and the glossary, the planning
+    list links the planning guide.
+  - Links between the documents, with their anchors, lead to the
+    Hilfe pages. The procedures' Markdown renderer (markdown-it with
+    mdit-py-plugins) covers tables and heading anchors.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
