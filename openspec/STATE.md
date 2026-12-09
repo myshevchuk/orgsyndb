@@ -305,6 +305,16 @@ leaves this file then.
   - Links between the documents, with their anchors, lead to the
     Hilfe pages. The procedures' Markdown renderer (markdown-it with
     mdit-py-plugins) covers tables and heading anchors.
+- **Free editing of vocabularies, after the beta.** Every vocabulary
+  (chemical classes, inventory groups, projects, reaction types,
+  article categories, recipients, suppliers, storage places) can be
+  edited freely and its terms deleted in the application, not only by
+  staff in the admin (owner, 2026-12-09). Today the views offer no
+  deletion (web-app "Permissions"), and a term that a substance, a
+  procedure or another term refers to cannot be deleted (lab-registry
+  "Vocabularies"). Open: what deleting a term in use does (refuse
+  with the records that use it, replace it by another term, or clear
+  it where the field is optional), and who may delete.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
