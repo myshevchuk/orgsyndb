@@ -181,14 +181,16 @@ visible. If the selected record lies outside the visible rows, the list
 scrolls it into view without moving the page.
 
 Each task has a number such as `T-001`, the substance it makes, priority,
-assignee, start and end dates, ordered steps, calculated progress, report
-and QC-list flags, and a note. QC means quality control. The flag records
-whether the task's product is on the QC list. A task is
-**Cancelled** when its cancelled flag is set. Otherwise, a set failed
-flag makes it **Fehlgeschlagen** (**Failed**). For the remaining tasks,
-dates determine whether they are planned, running or ended. Ended tasks
-missing the report or QC-list flag show **Follow-up** and stay in the
-active list until both flags are set. Failed tasks need no follow-up.
+assignee, start and end dates, calculated progress, and a note. Its steps
+are the ordered synthesis stages. Use subtasks to track work such as
+analytics, filling and reporting for the task or a stage.
+
+A task is **Verworfen** (**Cancelled**) when its cancelled flag is set.
+Otherwise, a set failed flag makes it **Fehlgeschlagen** (**Failed**).
+For the remaining tasks, dates determine whether they are planned, running
+or ended. A task in the **Abgeschlossen** (**Ended**) state shows
+**Nacharbeit** (**Follow-up**) and stays in the active list while it has
+open subtasks.
 
 A batch records one substance from one source. A task's batches are the
 ones its steps record. A **product batch** is one of those batches of
@@ -255,6 +257,16 @@ In **Ohne Syntheseweg**, use **Steps total** (**Stufen gesamt**) to set
 how many steps to plan yourself. Leave it empty to create a task with
 zero steps.
 
+Under **Standard-Teilaufgaben** (**Default subtasks**), keep the boxes
+ticked for the work you want to add. **Analytik** (**Analytics**) and
+**Abfüllen** (**Filling**) go under the last stage when the task has one.
+**Bericht** (**Report**) and **QC-Liste** (**QC list**, for quality control)
+go directly under the task. All four boxes start ticked when the form
+opens with a substance that has an article. Otherwise, the **Abfüllen**
+and **QC-Liste** boxes start clear. The default **Analytik** comes with
+its standard checklist. You can set the item and container count for
+the default **Abfüllen** after saving the task.
+
 To link directly to the new-task form, use `/tasks/new/?substance=<id>`
 with the numeric ID shown on the substance's page. You can also use
 `/tasks/new/?sequence=SEQ-0001` to select a usable sequence and its
@@ -267,53 +279,89 @@ that substance. The dialog keeps the supplied start step. If you omit
 
 Search the task list by task number, the substance's name in either
 language, the number of a batch its steps recorded, or the task's note.
+The **Bericht** and **QC-Liste** columns read the corresponding subtasks
+directly under the task. Each shows **ja** (**yes**) for **Erledigt**,
+**nein** (**no**) for any other state, or `–` if there is no subtask of
+that kind.
 
 Each step from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
 procedure. Setting or changing the sequence or the start step plans the
 steps anew. At that save, the sequence must be usable, make the task's
 substance and have at least that many steps.
-You can set, change or clear the sequence, or change the start step,
-only while none of the task's steps is done, has made a batch, has
-received a withdrawal, or names a journal entry. The task's substance
-is fixed once any step makes a batch. A task with a sequence also
-refuses a substance change away from the sequence's target.
+To set, change or clear the sequence, or change the start step, every
+stage and every subtask under a stage must be **Offen** (**Open**).
+The app also blocks replanning if any stage has made a batch, received a
+withdrawal, names a journal entry, or has a ticked checklist item on the
+stage or one of its subtasks. A withdrawal records material taken from a
+vessel into a stage. A **vessel** holds a weighed amount of one batch.
+
+The task's substance is fixed once any stage makes a batch or while an
+**Abfüllen** subtask names an item. A task with a sequence must keep the
+sequence's target substance.
 
 Other saves, such as a note, flag or date change, keep the sequence,
 start step, steps and entries even if the sequence is later shortened,
 retargeted or withdrawn.
 
 When editing a task without a sequence, **Steps total** sets the number
-of plain steps, which have no scope entry. Increasing it adds steps at
-the end. Decreasing it removes the last ones. Leaving it empty
-removes all steps. The total cannot fall below the number already done.
-With a sequence, the edit form shows the task's step count and ignores
-changes to **Steps total**. Clearing the sequence gives the task as many
-plain steps as **Steps total** specifies.
+of plain stages, which have no scope entry. Increasing the total adds
+stages at the end. Decreasing it removes the last stages. Each stage you
+remove must meet the same conditions for state, batches, withdrawals,
+journal entries and checklists as when replanning. An empty total
+requests removal of every stage. If any stage has a subtask or checklist
+item, keep at least one stage, even if all are still open or unticked.
 
-A withdrawal records material taken from a vessel into a task step.
-A **vessel** holds a weighed amount of one batch. A step that made a
-batch, received a withdrawal or names a journal entry cannot be removed.
+When you replan or shorten a task, subtasks and checklist items stay with
+the stage at the same position. If you remove a stage, its subtasks and
+checklist items move to the new last stage. With a sequence, the edit form
+shows the task's stage count and ignores changes to **Steps total**.
+Clearing the sequence gives you as many plain stages as **Steps total**
+specifies.
 
-Only the edit form includes the end date, steps done, and the report
-and QC-list flags.
-
-**Steps done** marks the first that many steps done. Steps already done
-keep their dates; newly done steps take today. The remaining steps have
-their completion dates cleared. An empty value means none done, and the
-value cannot exceed the number of steps. Progress counts done steps over
-all steps, as a whole percentage rounded down. A task without steps has
-no progress value.
+Only the edit form includes the end date.
 
 Use **Beginnen** (**Start**) on the task page to start a planned task.
-On a running task, **Stufe erledigt** (**Step done**) marks the first open
-step done today. On an ended task, the report and QC-list buttons set
-those flags as soon as you choose them.
+Stages and subtasks start **Offen** (**Open**). Their other states are
+**In Arbeit** (**In progress**), **Wartet** (**Waiting**), **Erledigt**
+(**Done**), **Fehlgeschlagen** (**Failed**) and **Übersprungen**
+(**Skipped**). A stage or subtask is finished when it is done, failed
+or skipped.
+
+Stages finish in order. On a planned or running task, **Nächster Schritt**
+(**Next work**) links to the current stage, the first unfinished one.
+The page opens this stage by default. Select another stage's heading to
+see its details. While the task is planned or running, later stages and
+unfinished task-level **Bericht** and **QC-Liste** subtasks show
+**Wartet auf Stufe &lt;n&gt;** (**Waiting for stage &lt;n&gt;**), where `n`
+is the current stage number.
+A stage can still be **Offen** while it displays this label. For planned,
+running and ended tasks, **Nächster Schritt** links to the first open
+subtask when there is no unfinished stage.
+
+On a running task, use the current stage's **Erledigt** button or the
+task's **Stufe erledigt** (**Step done**) button to mark that stage done
+today. The stage's **⋯** menu offers **Beginnen** to start it, **Warten**
+to mark it waiting, **Fehlgeschlagen** to mark it failed and
+**Überspringen** to skip it. To undo the most recent stage finish, choose
+**Wieder öffnen** (**Reopen**) on the last finished stage while the task
+is running. This sets the stage to **Offen** and clears its completion
+date.
+
+The task page summary shows separate `[n/m]` counts for finished stages,
+finished subtasks and ticked checklist items. `m` is the total in each
+group. Stages and subtasks also show counts for the subtasks and checks
+they contain. The summary's stage percentage uses the finished stage
+count. The task list's progress counts stages marked **Erledigt** over
+all stages. In the task data panel, that ratio appears as a whole
+percentage rounded down. A task without stages has no stage progress
+value.
 
 Record at least one product batch from a step before ending the task.
 **Abschließen** (**End**) appears on a running task once it has a product
-batch. On success, it sets the end date to today and marks every open
-step done on that date.
+batch. It sets the end date to today. Whenever you end a task, whether
+with this button, the edit form or the admin, the app marks stages in
+**Offen**, **In Arbeit** or **Wartet** as **Erledigt** on the day you save.
 
 A flask holds the step's yield when you record a batch without a storage
 location. Before ending the task, the app checks each flask of its
@@ -432,6 +480,50 @@ A planned or running task also shows its own slack and is marked
 task counts only its remaining synthesis time, so its priority can differ
 from the article's priority for starting a new synthesis.
 
+#### Track subtasks and checklists
+
+On the task page, choose **Teilaufgabe** (**Subtask**) under a stage or
+in **Nacharbeit** to open the **Neue Teilaufgabe** (**New subtask**)
+dialog. Use **Nacharbeit** to add work directly under the task. To break
+down a task-level subtask, choose **Teilaufgabe** from its **⋯** menu.
+That gives you two levels. Subtasks under a stage or another subtask are
+the last level.
+
+The dialog shows where the subtask will go and offers the kinds allowed
+there. Use **QC-Liste** directly under the task and **Abfüllen** under a
+stage. Each task can have one task-level **Bericht** and one task-level
+**QC-Liste**. Enter a title for **Sonstiges** (**Other**). For other
+kinds, an empty title uses the kind's name. You can add an assignee, a
+note and checklist items. Choose **Speichern und weitere** (**Save and
+add another**) to save and open a fresh dialog for the same place.
+
+For **Analytik**, you can link a batch from this task. Both **Analytik**
+and **Bericht** can include a reference. For **Abfüllen**, choose an item
+of the task's substance and enter the planned number of containers to
+see filling progress. The count includes containers filled into that
+item from batches made by the stage, on or after the day you created the
+subtask. Reversing a filling removes its containers from the count.
+
+Use the subtask's **Erledigt** button or choose another state action
+from its **⋯** menu. Choose **Bearbeiten** (**Edit**) in the menu to
+open its fields and checklist in a dialog. Its placement and kind are
+fixed. **Löschen** (**Delete**) opens a confirmation dialog. Confirming
+deletes the subtask, its checklist and any subtasks below it.
+
+Use **Checkliste** (**Checklist**) on a stage to edit its checklist in
+a dialog. When creating an **Analytik** subtask, keep the default checks
+you need from `1H-NMR`, `13C-NMR`, `LC-MS / HPLC` and
+**Reinheit bestätigt** (**Purity confirmed**). Tick or untick a check
+directly on the task page. A tick records the date and your account. If
+you tick two of four items, the checklist shows `[2/4]`. Use a separate
+state action when the stage or subtask itself is ready to finish.
+
+Once the task ends, **Nacharbeit** shows its task-level subtasks and any
+open subtasks from the stages, with their stage names. A subtask counts
+as open while it is unfinished and, if it sits under another subtask,
+that subtask is also unfinished. You can edit subtasks and checklists
+on planned, running and ended tasks.
+
 ### Demo deployment
 
 Use a separate test deployment to explore the lab with invented records:
@@ -470,9 +562,11 @@ references, and the sequences' steps. The demo's free text uses
 German only. Substance names are available in both languages.
 Both languages use the same stock quantities and record identifiers.
 
-One `SEQ-0002` task is running with its first of two steps done. The
-first step names journal entry `CE-3/2` and records two batches of
-**4-Acetylbiphenyl** under that entry. One batch is in a stored vessel.
+One `SEQ-0002` task is running with its first of two stages marked
+**Erledigt**. Its last stage has an **Analytik** subtask with two of four
+checks ticked and an **Abfüllen** subtask. The first stage names journal
+entry `CE-3/2` and records two batches of **4-Acetylbiphenyl** under that
+entry. One batch is in a stored vessel.
 A withdrawal takes part of the other batch's flask into the second step.
 
 The planned `SEQ-0001` task for `CH-0010` starts at step 2 and has just
