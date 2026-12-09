@@ -244,6 +244,7 @@ def stocked_substance_ids() -> set[int]:
     """Return the IDs of all substances that hold an open vessel."""
     return set(
         Vessel.objects.filter(amount__gt=0)
+        .order_by()
         .values_list("batch__substance_id", flat=True)
         .distinct()
     )

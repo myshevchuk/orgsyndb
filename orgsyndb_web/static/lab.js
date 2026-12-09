@@ -848,8 +848,11 @@
       const substance = this.element.querySelector('select[name="substance"]');
       const startStep = this.element.querySelector('input[name="start_step"]');
       const note = this.element.querySelector("[data-task-stock-note]");
+      const shown = (startStep ? startStep.value.trim() : "") || "1";
+      const suggested = sequence.selectedOptions[0]?.dataset.startStep || "1";
       this._taskRoute = {
-        sequence, substance, startStep, note, startEdited: false,
+        sequence, substance, startStep, note,
+        startEdited: shown !== suggested,
       };
       this._onSubstanceChange = () => this._narrowSequences();
       this._onSequenceChange = () => this._syncSequenceSelection();
