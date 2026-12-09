@@ -133,7 +133,7 @@ class ReadPathQueryCountTests(InventoryCase):
             self) -> None:
         from tasks.models import ChecklistItem, Subtask
 
-        def add_task_with_work(number: str) -> object:
+        def add_tasks_with_work(number: str) -> None:
             item = self.item(number, quantity=4, place=f"place-{number.lower()}")
             enter_consumption(self.kl, item, year=2025, quarter=1, count=4)
             task = make_task(self.kl, substance=number, started=date(2026, 2, 1),
@@ -159,18 +159,24 @@ class ReadPathQueryCountTests(InventoryCase):
                 done_on=date(2026, 2, 2), done_by=self.kl)
             ChecklistItem.objects.create(
                 step=step2, text="Check temp", position=1)
-            return task
+            ended = make_task(
+                self.kl, substance=number, started=date(2026, 2, 1),
+                ended=date(2026, 2, 2), steps=1, done=1,
+                done_on=date(2026, 2, 2))
+            make_batch(self.kl, substance=ended.substance,
+                       task_step=ended.steps.get(), date=ended.ended)
+            Subtask.objects.create(task=ended, kind="report")
 
-        add_task_with_work(ARTICLES[0])
+        add_tasks_with_work(ARTICLES[0])
         paths = ["/tasks/", "/planning/", "/"]
         one = {path: self._query_count(path) for path in paths}
 
         for number in ARTICLES[1:]:
-            add_task_with_work(number)
+            add_tasks_with_work(number)
         four = {path: self._query_count(path) for path in paths}
         for path in paths:
             with self.subTest(path=path):
                 self.assertEqual(
                     four[path], one[path],
-                    f"{path}: {one[path]} queries for 1 task vs "
-                    f"{four[path]} for 4 tasks")
+                    f"{path}: {one[path]} queries for 2 tasks vs "
+                    f"{four[path]} for 8 tasks")

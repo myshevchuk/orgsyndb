@@ -7,11 +7,11 @@ from decimal import Decimal
 from django.test import override_settings
 
 from inventory.bookings import fill, record_batch
+from tasks.models import Task
 
 from . import (Element, add_subtask, berlin, frozen, make_item, make_place,
                make_task, page, past, substance_for, task_url)
-from .task_support import (TaskCase, history_text, make_product_batch,
-                           steps_of)
+from .task_support import TaskCase, make_product_batch, steps_of
 
 
 def stage_details(root: Element) -> list[Element]:
@@ -38,21 +38,32 @@ class TaskOutlineSummaryTests(TaskCase):
         report = add_subtask(task, "report", status="open")
         add_subtask(task, "other", parent=report, title="Appendix",
                     status="done")
+        add_subtask(task, "qc")
         ChecklistItem.objects.create(
             subtask=sub1, text="1H-NMR", position=1,
             done_on=past(2), done_by=self.kl)
         ChecklistItem.objects.create(
             subtask=sub1, text="13C-NMR", position=2)
-        ChecklistItem.objects.create(
-            step=step3, text="Check pH", position=1)
+        for position, label in enumerate(("Check pH", "Check temperature",
+                                          "Check pressure"), start=1):
+            ChecklistItem.objects.create(
+                step=step3, text=label, position=position)
 
-        text = page(self.client.get(task_url(task))).text()
-        # 2 finished of 3 stages (1 done + 1 skipped), 2 finished of 3
-        # subtasks (at both levels), 1 ticked of 3 checklist items.
-        self.assertIn("[2/3]", text)
-        self.assertIn("[1/3]", text)
-        # Subtask's own checklist count [1/2].
-        self.assertIn("[1/2]", text)
+        root = page(self.client.get(task_url(task)))
+        progress = next(span.parent for span in root.find_all("span")
+                        if span.text() == "Fortschritt")
+        stages = progress.find("progress",
+                               attrs={"aria-label": "Synthesestufen"})
+        self.assertEqual((stages.get("value"), stages.get("max")), ("2", "3"))
+        self.assertIn("[2/3]", stages.parent.text())
+        for label, count in (("Teilaufgaben", "[2/4]"),
+                             ("Checkliste", "[1/5]")):
+            with self.subTest(label=label):
+                counts = [span.text() for span in progress.find_all("span")
+                          if span.text().startswith(f"{label} ")]
+                self.assertEqual(counts, [f"{label} {count}"])
+        analytics = root.find(id=f"subtask-{sub1.pk}")
+        self.assertIn("[1/2]", analytics.text())
 
     def test_next_work_progression(self) -> None:
         task = make_task(self.kl, "Aspirin", started=past(1), steps=2)
@@ -60,30 +71,37 @@ class TaskOutlineSummaryTests(TaskCase):
         step1_sub = add_subtask(task, "other", step=step1, title="Step 1 sub")
         report = add_subtask(task, "report")
 
-        # Current step is step 1.
-        text1 = page(self.client.get(task_url(task))).text()
-        self.assertIn("Stufe 1", text1)
+        def assert_next_work(task: Task, value: str,
+                             target: str | None) -> None:
+            root = page(self.client.get(task_url(task)))
+            field = next(span.parent for span in root.find_all("span")
+                         if span.text() == "Nächster Schritt")
+            self.assertEqual(field.text(), f"Nächster Schritt {value}")
+            self.assertEqual([link.get("href") for link in field.find_all("a")],
+                             [] if target is None else [f"#{target}"])
+            if target is not None:
+                self.assertIsNotNone(root.find(id=target))
 
-        # Finish both steps -> next work is first open subtask (step sub
-        # before task-level report).
+        assert_next_work(task, "Stufe 1 Offen", f"stage-{step1.pk}")
         self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
+        assert_next_work(task, "Stufe 2 Offen", f"stage-{step2.pk}")
+        self.client.post(f"/tasks/{task.number}/steps/{step2.pk}/start/")
+        assert_next_work(task, "Stufe 2 In Arbeit", f"stage-{step2.pk}")
         self.client.post(f"/tasks/{task.number}/steps/{step2.pk}/done/")
-        text2 = page(self.client.get(task_url(task))).text()
-        self.assertIn("Step 1 sub", text2)
-        self.assertNotIn("Wartet auf Stufe", text2)
+        assert_next_work(task, "Step 1 sub Offen", f"subtask-{step1_sub.pk}")
 
-        # Finish step1_sub -> next work becomes Bericht (now Offen).
         self.client.post(
             f"/tasks/{task.number}/subtasks/{step1_sub.pk}/done/")
-        text3 = page(self.client.get(task_url(task))).text()
-        self.assertIn("Bericht", text3)
-        self.assertIn("Offen", text3)
+        assert_next_work(task, "Bericht Offen", f"subtask-{report.pk}")
 
-        # Finish report -> no open work left.
         self.client.post(
             f"/tasks/{task.number}/subtasks/{report.pk}/done/")
-        text4 = page(self.client.get(task_url(task))).text()
-        self.assertIn("–", text4)
+        assert_next_work(task, "–", None)
+
+        cancelled = make_task(self.kl, "Aspirin", started=past(1), steps=2,
+                              cancelled=True)
+        add_subtask(cancelled, "report")
+        assert_next_work(cancelled, "–", None)
 
     def test_current_stage_is_open_and_finished_stages_are_folded(
             self) -> None:
@@ -254,30 +272,43 @@ class OutlineHistoryTests(TaskCase):
 
     def test_a_half_ticked_checklist_and_subtask_changes_in_history(
             self) -> None:
-        """Scenario: A half-ticked checklist (history names both ticks) and
-        subtask/checklist edits."""
-        from tasks.models import ChecklistItem
-        task = make_task(self.kl, "Aspirin", started=past(1), steps=1)
-        step = steps_of(task)[0]
+        """Scenario: A half-ticked checklist and its history."""
         with frozen(berlin(2026, 11, 1)):
-            analytics = add_subtask(task, "analytics", step=step)
-            nmr1 = ChecklistItem.objects.create(
-                subtask=analytics, text="1H-NMR", position=1)
-            nmr13 = ChecklistItem.objects.create(
-                subtask=analytics, text="13C-NMR", position=2)
+            self.assertEqual(self.create(
+                started="2026-11-01", steps_total="1",
+                defaults="analytics").status_code, 302)
+        task = self.only_task()
+        analytics = task.subtasks.get(kind="analytics")
+        self.assertCountEqual(
+            analytics.checklist.values_list("text", flat=True),
+            ["1H-NMR", "13C-NMR", "LC-MS / HPLC", "Reinheit bestätigt"])
 
         with frozen(berlin(2026, 11, 2)):
-            self.client.post(
-                f"/tasks/{task.number}/checks/{nmr1.pk}/toggle/")
-            self.client.post(
-                f"/tasks/{task.number}/checks/{nmr13.pk}/toggle/")
+            for label in ("1H-NMR", "13C-NMR"):
+                item = analytics.checklist.get(text=label)
+                self.client.post(
+                    f"/tasks/{task.number}/checks/{item.pk}/toggle/")
+        root = page(self.client.get(task_url(task)))
+        subtask = root.find(id=f"subtask-{analytics.pk}")
+        self.assertIn("[2/4]", subtask.text())
+        self.assertIn("Offen", subtask.text())
+
         with frozen(berlin(2026, 11, 3)):
             self.client.post(
                 f"/tasks/{task.number}/subtasks/{analytics.pk}/done/")
 
-        history = history_text(page(self.client.get(task_url(task))))
-        self.assertIn("Analytik", history)
-        self.assertIn("1H-NMR", history)
-        self.assertIn("13C-NMR", history)
-        self.assertIn("02.11.2026", history)
-        self.assertIn("03.11.2026", history)
+        root = page(self.client.get(task_url(task)))
+        rows = [[cell.text() for cell in row.find_all("td")]
+                for row in root.find(id="history").find_all("tr")]
+        entries = [row for row in rows if len(row) == 4]
+        for label in ("1H-NMR", "13C-NMR"):
+            with self.subTest(item=label):
+                ticks = [when for when, _, subject, change in entries
+                         if subject == f"Analytik · {label}"
+                         and change == "Erledigt am: – → 02.11.2026"]
+                self.assertEqual(len(ticks), 1)
+                self.assertTrue(ticks[0].startswith("02.11.2026"))
+        self.assertTrue(any(
+            when.startswith("03.11.2026") and subject.endswith(" · Analytik")
+            and change == "Status: Offen → Erledigt"
+            for when, _, subject, change in entries))

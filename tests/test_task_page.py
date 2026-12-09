@@ -239,7 +239,7 @@ class SequenceTests(PageCase):
         """Requirement: Task page (`Step <n>`, `Entry <n>`, `done on
         <date>`)."""
         task = self.follow("SEQ-0002")
-        task.steps.filter(position=2).update(
+        task.steps.update(
             status="done", done_on=date(2026, 11, 3))
         plain = make_task(self.kl, steps=2, done=1)
         with override_settings(ORGSYNDB_LANGUAGE="en"):

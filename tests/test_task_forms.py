@@ -1092,6 +1092,9 @@ class ReplanningTests(FormCase):
         new_step = task.steps.get(position=1)
         analytics.refresh_from_db()
         self.assertEqual(analytics.step, new_step)
+        item.refresh_from_db()
+        self.assertEqual(item.subtask, analytics)
+        self.assertIsNone(item.step_id)
 
         item.done_on = past(2)
         item.done_by = self.kl

@@ -1267,10 +1267,9 @@ class TaskTests(SeededCase):
                 task=task, kind="filling", step=last_step).exists()
             analytics = Subtask.objects.filter(task=task, kind="analytics")
             half_ticked = any(
-                ChecklistItem.objects.filter(
-                    subtask=sub, done_on__isnull=False).exists()
+                ChecklistItem.objects.filter(subtask=sub).count() == 4
                 and ChecklistItem.objects.filter(
-                    subtask=sub, done_on__isnull=True).exists()
+                    subtask=sub, done_on__isnull=False).count() == 2
                 for sub in analytics)
             if has_filling and half_ticked:
                 found = True

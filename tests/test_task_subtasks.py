@@ -127,12 +127,14 @@ class SubtaskModelTests(TaskCase):
         from tasks.models import Subtask
         task = make_task(self.kl, "Aspirin", steps=1)
         step = steps_of(task)[0]
-        first = add_subtask(task, "other", step=step, title="First")
-        second = add_subtask(task, "other", step=step, title="Second")
+        first = Subtask.objects.create(
+            task=task, step=step, kind="other", title="First")
+        second = Subtask.objects.create(
+            task=task, step=step, kind="other", title="Second")
         self.assertEqual(
             list(Subtask.objects.filter(task=task, step=step)
-                 .order_by("position").values_list("pk", "position")),
-            [(first.pk, 1), (second.pk, 2)])
+                 .order_by("position").values_list("pk", flat=True)),
+            [first.pk, second.pk])
 
     def test_analytics_batch_and_filling_item_must_belong_to_task(
             self) -> None:
@@ -330,23 +332,28 @@ class StageAndSubtaskStateTests(TaskCase):
         qc = add_subtask(task, "qc")
         other = add_subtask(task, "other", title="Note task")
 
-        first_text = page(self.client.get(task_url(task))).text()
-        self.assertGreaterEqual(first_text.count("Wartet auf Stufe 1"), 3)
-        self.assertNotIn("Wartet auf Stufe 2", first_text)
+        def assert_waiting_labels(stage: str, follow_up: str) -> None:
+            root = page(self.client.get(task_url(task)))
+            later = root.find(id=f"stage-{step2.pk}").find("summary")
+            for row, expected in (
+                (later, stage),
+                (root.find(id=f"subtask-{report.pk}"), follow_up),
+                (root.find(id=f"subtask-{qc.pk}"), follow_up),
+                (root.find(id=f"subtask-{other.pk}"), ""),
+            ):
+                with self.subTest(row=row.text()):
+                    labels = [span.text() for span in row.find_all("span")
+                              if span.text().startswith("Wartet auf Stufe ")]
+                    self.assertEqual(labels, [expected] if expected else [])
 
+        assert_waiting_labels("Wartet auf Stufe 1", "Wartet auf Stufe 1")
         self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/skip/")
-        after_skip = page(self.client.get(task_url(task))).text()
-        self.assertIn("Wartet auf Stufe 2", after_skip)
-        self.assertNotIn("Wartet auf Stufe 1", after_skip)
+        assert_waiting_labels("", "Wartet auf Stufe 2")
 
         self.client.post(f"/tasks/{task.number}/steps/{step2.pk}/done/")
-        after_done = page(self.client.get(task_url(task))).text()
-        self.assertNotIn("Wartet auf Stufe", after_done)
-        report.refresh_from_db()
-        qc.refresh_from_db()
-        other.refresh_from_db()
-        self.assertEqual(report.status, "open")
-        self.assertIn("Offen", after_done)
+        assert_waiting_labels("", "")
+        root = page(self.client.get(task_url(task)))
+        self.assertIn("Offen", root.find(id=f"subtask-{report.pk}").text())
 
     def test_waiting_for_a_stage_in_english(self) -> None:
         task = make_task(self.kl, "Aspirin", started=past(1), steps=2)

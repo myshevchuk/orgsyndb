@@ -12,7 +12,7 @@ from . import (add_subtask, berlin, context_form, field_value, frozen,
                make_batch, make_item, make_task, make_vessel, make_withdrawal,
                page, past, sent_messages, substance_for, task_url)
 from .journal_support import entry_of
-from .task_support import TaskCase, steps_of
+from .task_support import TaskCase, make_product_batch, steps_of
 from .test_form_dialogs import HTMX
 
 
@@ -135,7 +135,7 @@ class StageActionTests(TaskCase):
         self.assertEqual(step.vessel_movements.count(), 1)
 
     def test_stage_actions_require_running_task(self) -> None:
-        for fields in ({}, {"started": past(1), "ended": past(2)},
+        for fields in ({},
                        {"started": past(1), "ended": past(2), "failed": True},
                        {"started": past(1), "cancelled": True}):
             with self.subTest(fields=fields):
@@ -145,6 +145,20 @@ class StageActionTests(TaskCase):
                 self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
                 step.refresh_from_db()
                 self.assertEqual(step.status, "open")
+
+        ended = make_task(self.kl, "Aspirin", started=past(1), steps=2,
+                          done=2)
+        make_product_batch(ended)
+        self.assertEqual(self.client.post(task_url(ended, "end")).status_code,
+                         302)
+        ended.refresh_from_db()
+        self.assertEqual(ended.state, "ended")
+        last_step = steps_of(ended)[-1]
+        refused = self.client.post(self.step_url(ended, last_step, "reopen"))
+        self.assertEqual(sent_messages(refused)[0].level, messages.ERROR)
+        last_step.refresh_from_db()
+        self.assertEqual((last_step.status, last_step.done_on),
+                         ("done", past(2)))
 
     def test_stage_action_from_htmx_returns_outline(self) -> None:
         task = make_task(self.kl, "Aspirin", started=past(1), steps=2)
@@ -226,20 +240,27 @@ class SubtaskAndCheckActionTests(TaskCase):
             for idx, label in enumerate(("1H-NMR", "13C-NMR"), start=1)
         ]
 
+        toggle = f"/tasks/{task.number}/checks/{items[0].pk}/toggle/"
         with frozen(berlin(2026, 11, 4)):
-            res = self.client.post(
-                f"/tasks/{task.number}/checks/{items[0].pk}/toggle/", **HTMX)
+            res = self.client.post(toggle, **HTMX)
         self.assertEqual(res.status_code, 200)
         root = page(res)
         self.assertIsNone(root.find("html"))
-        self.assertIn("[1/2]", root.text())
+        outline = root.find(id="task-outline")
+        self.assertIsNotNone(outline)
+        subtask = outline.find(id=f"subtask-{analytics.pk}")
+        button = subtask.find("form", action=toggle).find("button")
+        self.assertIn("1H-NMR", button.text())
+        self.assertEqual(button.get("aria-pressed"), "true")
+        self.assertIn("☑", button.text())
+        self.assertIn("[1/2]", subtask.text())
+        self.assertIn("Checkliste [1/2]", outline.text())
         items[0].refresh_from_db()
         self.assertEqual((items[0].done_on, items[0].done_by),
                          (date(2026, 11, 4), self.kl))
 
         # Toggling again unticks it.
-        res2 = self.client.post(
-            f"/tasks/{task.number}/checks/{items[0].pk}/toggle/", **HTMX)
+        res2 = self.client.post(toggle, **HTMX)
         self.assertEqual(res2.status_code, 200)
         self.assertIn("[0/2]", page(res2).text())
         items[0].refresh_from_db()
@@ -341,10 +362,17 @@ class SubtaskFormTests(TaskCase):
             "kind": "report", "reference": "REF-1", **empty_checks()})
         report = Subtask.objects.get(task=task, kind="report")
 
-        child_root = page(self.client.get(
-            self.new_url(task, f"subtask-{report.pk}"), **HTMX))
+        child_url = self.new_url(task, f"subtask-{report.pk}")
+        child_root = page(self.client.get(child_url, **HTMX))
         self.assertNotIn("qc", self.kind_values(child_root))
         self.assertNotIn("filling", self.kind_values(child_root))
+        posted = self.client.post(child_url, {
+            "kind": "other", "title": "Appendix", **empty_checks(),
+        }, **HTMX)
+        self.assertEqual(posted.status_code, 204)
+        child = Subtask.objects.get(task=task, kind="other", title="Appendix")
+        self.assertEqual(child.parent, report)
+        self.assertIsNone(child.step_id)
 
         # Parent of another task is refused.
         other = make_task(self.kl, "Aspirin", steps=1)

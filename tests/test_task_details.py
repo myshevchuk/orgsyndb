@@ -158,19 +158,26 @@ class DetailsOfATaskTests(TaskDetailsCase):
         add_subtask(done, "qc", status="done")
         self.assertNotIn("Nacharbeit", self.details(done).text())
 
-    def test_the_flags_read_yes_or_no_or_dash(self) -> None:
+    def test_report_and_qc_read_yes_or_no_or_dash(self) -> None:
+        def values(task: Task) -> dict[str, str]:
+            return {header.text(): header.closest("tr").find("td").text()
+                    for header in self.details(task).find_all(
+                        "th", scope="row")
+                    if header.text() in ("Bericht", "QC-Liste")}
+
         task = make_task(self.kl, "Aspirin")
         add_subtask(task, "report", status="done")
         add_subtask(task, "qc", status="open")
-        text = self.details(task).text()
-        self.assertRegex(text, r"(?<!\w)ja(?!\w)")
-        self.assertRegex(text, r"(?<!\w)nein(?!\w)")
+        self.assertEqual(values(task), {"Bericht": "ja", "QC-Liste": "nein"})
+
+        other = make_task(self.kl, "Aspirin")
+        add_subtask(other, "report", status="open")
+        add_subtask(other, "qc", status="done")
+        self.assertEqual(values(other), {"Bericht": "nein", "QC-Liste": "ja"})
 
         none = make_task(self.kl, "Aspirin", steps=1)
         add_subtask(none, "report", step=none.steps.get(), status="open")
-        none_text = self.details(none).text()
-        self.assertNotRegex(none_text, r"(?<!\w)ja(?!\w)")
-        self.assertNotRegex(none_text, r"(?<!\w)nein(?!\w)")
+        self.assertEqual(values(none), {"Bericht": "–", "QC-Liste": "–"})
 
     def test_subtask_counts_show_in_details_only_when_present(self) -> None:
         without = make_task(self.kl, "Aspirin", steps=2, done=1)
