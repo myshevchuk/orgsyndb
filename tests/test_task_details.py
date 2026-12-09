@@ -49,6 +49,7 @@ class TaskDetailsCase(StepCase):
         task = self.follow("SEQ-0002")
         first = steps_of(task)[0]
         first.done_on = date(2026, 11, 3)
+        first.status = "done"
         first.save()
         return task
 

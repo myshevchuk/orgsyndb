@@ -117,7 +117,7 @@ class ReadPathQueryCountTests(InventoryCase):
 
         def add_task(number: str) -> None:
             task = make_task(self.kl, substance=number)
-            TaskStep.objects.create(task=task, position=1,
+            TaskStep.objects.create(task=task, position=1, status="done",
                                     done_on=date(2026, 2, 1))
             TaskStep.objects.create(task=task, position=2)
 

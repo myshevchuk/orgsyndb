@@ -1140,7 +1140,7 @@ class ReplanningTests(FormCase):
         sub.status = "open"
         sub.save()
         chk = ChecklistItem.objects.create(
-            step=step1, text="Check", position=1,
+            step=step2, text="Check", position=1,
             done_on=past(2), done_by=self.kl)
         self.refused(self.change(task, steps_total="1"))
         self.refused(self.change(task, sequence="SEQ-0001"))

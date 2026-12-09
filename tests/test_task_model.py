@@ -325,7 +325,7 @@ class StepRecordTests(TaskCase):
         task = make_task(self.kl)
         made = TaskStep.objects.create(
             task=task, position=1, entry=self.entry("OSDB-0009", 2),
-            done_on=past(3))
+            status="done", done_on=past(3))
         found = TaskStep.objects.get(pk=made.pk)
         self.assertEqual(
             (found.task, found.position, found.entry, found.done_on),
@@ -417,6 +417,7 @@ class StepRecordTests(TaskCase):
         self.assertEqual([r.history_type for r in step.history.all()],
                          ["+"])
         step._history_user = self.kl
+        step.status = "done"
         step.done_on = past(4)
         step.save()
         newest = step.history.first()

@@ -140,9 +140,9 @@ class NacharbeitAndLinksTests(TaskCase):
         # While running, Nacharbeit shows task-level subtasks (with children)
         # and does not duplicate step-level open subtasks.
         running_root = page(self.client.get(task_url(task)))
-        running_text = running_root.text()
-        self.assertIn("Nacharbeit", running_text)
-        after_nacharbeit_running = running_text.split("Nacharbeit", 1)[1]
+        self.assertIn("Nacharbeit", running_root.text())
+        after_nacharbeit_running = running_root.find(
+            id="task-follow-up").text()
         self.assertIn("Bericht", after_nacharbeit_running)
         self.assertIn("Appendix note", after_nacharbeit_running)
         self.assertNotIn("Step 1 NMR", after_nacharbeit_running)
@@ -153,7 +153,7 @@ class NacharbeitAndLinksTests(TaskCase):
         task.ended = past(1)
         task.save()
         ended_root = page(self.client.get(task_url(task)))
-        after_nacharbeit_ended = ended_root.text().split("Nacharbeit", 1)[1]
+        after_nacharbeit_ended = ended_root.find(id="task-follow-up").text()
         self.assertIn("Step 1 NMR", after_nacharbeit_ended)
         self.assertIn("Stufe 1", after_nacharbeit_ended)
         self.assertNotIn("Step 2 Done", after_nacharbeit_ended)
@@ -233,7 +233,8 @@ class NacharbeitAndLinksTests(TaskCase):
                      or "/checklist/" in (a.get("href") or "")], [])
                 self.assertEqual(
                     [f for f in c_root.find_all("form")
-                     if "/steps/" in (f.get("action") or "")
+                     if f"/tasks/{closed.number}/steps/"
+                     in (f.get("action") or "")
                      or "/subtasks/" in (f.get("action") or "")
                      or "/checks/" in (f.get("action") or "")], [])
 

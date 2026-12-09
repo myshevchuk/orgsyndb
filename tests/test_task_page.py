@@ -165,7 +165,8 @@ class SequenceTests(PageCase):
     def test_task_with_a_sequence(self) -> None:
         """Scenario: Task with a sequence."""
         task = self.follow("SEQ-0002")
-        task.steps.filter(position=1).update(done_on=date(2026, 11, 3))
+        task.steps.filter(position=1).update(
+            status="done", done_on=date(2026, 11, 3))
         root = self.show(task)
         self.assertIsNone(root.find("a", href=task_url(task, "edit")))
         self.assertEqual(sequence_links(root), ["/sequences/SEQ-0002/"])
@@ -238,7 +239,8 @@ class SequenceTests(PageCase):
         """Requirement: Task page (`Step <n>`, `Entry <n>`, `done on
         <date>`)."""
         task = self.follow("SEQ-0002")
-        task.steps.filter(position=2).update(done_on=date(2026, 11, 3))
+        task.steps.filter(position=2).update(
+            status="done", done_on=date(2026, 11, 3))
         plain = make_task(self.kl, steps=2, done=1)
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             first, second = self.steps(task)
@@ -362,7 +364,8 @@ class SequenceTests(PageCase):
     def test_the_progress_counts_the_steps_done(self) -> None:
         """Requirement: Task page (progress)."""
         task = self.follow("SEQ-0001", started="2025-03-01")
-        task.steps.filter(position=1).update(done_on=past(2))
+        task.steps.filter(position=1).update(
+            status="done", done_on=past(2))
         root = self.show(task)
         self.assertIn("50", root.find("progress").parent.text())
 
