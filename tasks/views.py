@@ -563,8 +563,6 @@ def outline_context(request: HttpRequest, task: Task) -> dict[str, Any]:
 
         "stages": stage_work,
         "stage_counts": stage_counts,
-        "stage_progress": (100 * stage_counts[0] // stage_counts[1]
-                           if stage_counts[1] else None),
         "subtask_counts": _work_counts(subtasks),
         "check_counts": _check_counts(checks),
         "top_subtasks": [shown_subtask(row) for row in roots],

@@ -248,8 +248,10 @@ def comparison(lookup: str, value: object,
         return f"{column} IS {'' if value else 'NOT '}NULL"
     if operator == "in":
         if not isinstance(value, (list, tuple)) or not value:
-            raise ValueError("An IN lookup needs a nonempty list of literals.")
-        return f"{column} IN ({', '.join(literal(row, model) for row in value)})"
+            raise ValueError(
+                "An IN lookup needs a nonempty list of literals.")
+        listed = ", ".join(literal(row, model) for row in value)
+        return f"{column} IN ({listed})"
     if value is None:
         return f"{column} IS NULL"
     return f"{column} {OPERATORS[operator]} {literal(value, model)}"

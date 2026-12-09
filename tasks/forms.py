@@ -229,6 +229,9 @@ class TaskBaseForm(forms.ModelForm):
 
         The caller locks an existing task before validation. A closure
         books the flask rests or raises FlaskRestRefused without saving.
+        Replanning moves the work of removed stages to the new last
+        stage, and a task saved as ended has its unfinished stages
+        marked done today.
         """
         if not commit:
             return super().save(commit=False)
@@ -239,7 +242,7 @@ class TaskBaseForm(forms.ModelForm):
                     self.data.get(self.add_prefix("confirm_flasks")))
             task = super().save()
             self.steps.apply(self.user)
-            if self._was_open and task.state == State.ENDED:
+            if task.state == State.ENDED:
                 finish_stages(task, timezone.localdate(), self.user)
         return task
 
@@ -402,7 +405,7 @@ class TaskForm(TaskBaseForm):
 
 
 class TaskEditForm(TaskBaseForm):
-    """Edit a task's fields, dates and route."""
+    """Edit a task's fields, dates and closing flags."""
 
     class Meta(TaskBaseForm.Meta):
         fields = ["substance", "priority", "assignee", "started", "ended",

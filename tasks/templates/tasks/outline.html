@@ -6,7 +6,7 @@
 <div class="task-summary figures-strip">
   <div class="figure-tile">
     <span class="figure-tile__label">{% translate "Progress" %}</span>
-    {% if stage_counts.1 %}<span class="figure-tile__value">{% include "tasks/work_count.html" with counts=stage_counts %} <progress aria-label="{% translate "Synthesis stages" %}" value="{{ stage_counts.0 }}" max="{{ stage_counts.1 }}"></progress> <small>{{ stage_progress }} %</small></span>{% endif %}
+    {% if stage_counts.1 %}<span class="figure-tile__value">{% include "tasks/work_count.html" with counts=stage_counts %} <progress aria-label="{% translate "Synthesis stages" %}" value="{{ stage_counts.0 }}" max="{{ stage_counts.1 }}"></progress></span>{% endif %}
     <div class="task-summary-counts">
       {% if stage_counts.1 %}<span>{% translate "Synthesis stages" %}</span>{% endif %}
       {% if subtask_counts.1 %}<span>{% translate "Subtasks" %} {% include "tasks/work_count.html" with counts=subtask_counts %}</span>{% endif %}

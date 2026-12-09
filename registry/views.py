@@ -95,8 +95,10 @@ def _substance_detail_context(substance: Substance) -> dict[str, Any]:
             substance.chemical_classes.all())],
         "detail_items": items,
         "detail_batches": [(batch, stock[batch.pk]) for batch in batches],
-        "detail_tasks": sorted(Task.objects.filter(substance=substance),
-                               key=lambda task: task.serial),
+        "detail_tasks": sorted(
+            Task.objects.filter(substance=substance)
+            .prefetch_related("subtasks"),
+            key=lambda task: task.serial),
     }
 
 
@@ -281,8 +283,10 @@ def substance_page(request: HttpRequest, pk: int) -> HttpResponse:
         "items": items,
         "has_article": Article.objects.filter(pk=substance.pk).exists(),
         "batches": [(batch, stock[batch.pk]) for batch in batches],
-        "tasks": sorted(Task.objects.filter(substance=substance),
-                        key=lambda task: task.serial),
+        "tasks": sorted(
+            Task.objects.filter(substance=substance)
+            .prefetch_related("subtasks"),
+            key=lambda task: task.serial),
     })
 
 
