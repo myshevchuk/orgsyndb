@@ -617,15 +617,13 @@ def sequence_target(sequence: str, default: str) -> str:
 
 
 def task_form_data(**over: Any) -> dict[str, str]:
-    """The fields of the task form with nothing filled in but the
-    substance ``Aspirin``, which a test creates with
-    ``substance_for("Aspirin")``; a flag is on when given as
-    ``"on"``. ``sequence`` is a sequence's key, and a form that names
-    one without a substance names the sequence's target, since a task
-    makes its sequence's target; ``start_step`` is a number."""
+    """New-task fields, with the given overrides. Default to sequence
+    mode and its target when a sequence key is supplied, otherwise to
+    steps mode and Aspirin."""
     data = {"substance": "", "priority": "medium", "assignee": "",
-            "started": "", "ended": "", "sequence": "", "start_step": "",
-            "steps_total": "", "steps_done": "", "note": ""}
+            "started": "", "sequence": "", "start_step": "",
+            "steps_total": "", "note": "",
+            "route": "sequence" if over.get("sequence") else "steps"}
     data.update(over)
     if "substance" not in over:
         if over.get("sequence"):
@@ -653,6 +651,7 @@ def edit_data(task: Any, **over: Any) -> dict[str, str]:
         steps_total=str(task.steps.count() or ""),
         steps_done=str(task.steps.filter(done_on__isnull=False).count()),
         note=task.note or "")
+    del data["route"]
     for flag in ("report", "qc_list", "cancelled", "failed"):
         if getattr(task, flag, False):
             data[flag] = "on"

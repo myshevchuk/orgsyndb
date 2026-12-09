@@ -119,8 +119,9 @@ class RecordTests(StartCase):
     def test_the_steps_done_count_the_steps_from_the_start(self) -> None:
         """Requirement: Task forms (steps done marks the first that many
         steps done)."""
-        task = self.followed(start_step="2", started="2025-03-01",
-                             steps_done="1")
+        task = self.followed(start_step="2", started="2025-03-01")
+        self.assertEqual(self.change(task, steps_done="1").status_code, 302)
+        task.refresh_from_db()
         self.assertEqual(
             [step.done_on is not None for step in steps_of(task)],
             [True, False])
@@ -129,11 +130,10 @@ class RecordTests(StartCase):
     def test_steps_done_above_the_steps_from_the_start(self) -> None:
         """Requirement: Task forms (steps done above the number of
         steps)."""
-        done = self.create(sequence="SEQ-0001", start_step="2",
-                           substance=sid(ASA), steps_done="2",
-                           started="2025-03-01")
-        self.refused(done, "steps_done")
-        self.assertEqual(Task.objects.count(), 0)
+        task = self.followed("SEQ-0001", start_step="2",
+                             started="2025-03-01")
+        self.refused(self.change(task, steps_done="2"), "steps_done")
+        self.assertEqual(task_steps(task), [(("OSDB-0002", 1), None)])
 
 
 class StartStepRuleTests(StartCase):
@@ -309,7 +309,8 @@ class ChangingTheStartTests(StartCase):
     def test_no_change_of_the_start_step_with_a_step_done(self) -> None:
         """Requirement: Task forms (a start step changed on a task with
         a step done)."""
-        task = self.followed(started="2025-03-01", steps_done="1")
+        task = self.followed(started="2025-03-01")
+        self.assertEqual(self.change(task, steps_done="1").status_code, 302)
         before = task_steps(task)
         self.refused(self.change(task, start_step="2"), "start_step")
         task = self.only_task()
@@ -349,8 +350,8 @@ class ChangingTheStartTests(StartCase):
     def test_a_start_step_kept_is_no_change(self) -> None:
         """Requirement: Task record (a save that leaves `sequence` and
         `start_step` as they were leaves the steps)."""
-        task = self.followed(start_step="2", started="2025-03-01",
-                             steps_done="1")
+        task = self.followed(start_step="2", started="2025-03-01")
+        self.assertEqual(self.change(task, steps_done="1").status_code, 302)
         before = task_steps(task)
         done = self.change(task, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)

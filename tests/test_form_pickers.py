@@ -401,7 +401,7 @@ class SubstanceChoiceTests(FormCase):
         for url, payload in (
                 (NEW_ARTICLE, {"substance": ""}),
                 (NEW_BATCH, batch_data(substance="")),
-                (NEW_TASK, {"substance": "", "priority": "medium"})):
+                (NEW_TASK, task_form_data(substance=""))):
             with self.subTest(blank_post=url):
                 response = self.client.post(url, payload)
                 self.assertEqual(response.status_code, 200)
@@ -427,8 +427,7 @@ class SubstanceChoiceTests(FormCase):
         for url, payload in (
                 (NEW_ARTICLE, {"substance": "no-such-substance"}),
                 (NEW_BATCH, batch_data(substance="no-such-substance")),
-                (NEW_TASK, {"substance": "no-such-substance",
-                            "priority": "medium"}),
+                (NEW_TASK, task_form_data(substance="no-such-substance")),
                 (task_url(task, "edit"), {
                     "substance": "no-such-substance", "priority": "medium"})):
             with self.subTest(url=url):
