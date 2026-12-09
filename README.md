@@ -351,16 +351,16 @@ date.
 The task page summary shows separate `[n/m]` counts for finished stages,
 finished subtasks and ticked checklist items. `m` is the total in each
 group. Stages and subtasks also show counts for the subtasks and checks
-they contain. The summary's stage percentage uses the finished stage
-count. The task list's progress counts stages marked **Erledigt** over
-all stages. In the task data panel, that ratio appears as a whole
+they contain. The task list's progress counts stages marked
+**Erledigt** over all stages. In the task data panel, that ratio appears as a whole
 percentage rounded down. A task without stages has no stage progress
 value.
 
 Record at least one product batch from a step before ending the task.
 **Abschließen** (**End**) appears on a running task once it has a product
 batch. It sets the end date to today. Whenever you end a task, whether
-with this button, the edit form or the admin, the app marks stages in
+with this button, the edit form or the admin, and whenever you save an
+ended task, the app marks stages in
 **Offen**, **In Arbeit** or **Wartet** as **Erledigt** on the day you save.
 
 A flask holds the step's yield when you record a batch without a storage
