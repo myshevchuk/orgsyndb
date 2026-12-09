@@ -24,7 +24,7 @@ from django.utils.safestring import SafeString, mark_safe
 from simple_history.models import HistoricalChanges
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "docs" / "database-schema.html"
+OUTPUT = ROOT.parent / "docs" / "database-schema.html"
 
 # The table every record names a person by; its links have a kind of
 # their own.

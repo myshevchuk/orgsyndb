@@ -6,10 +6,10 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from . import REPO
+from . import SRC
 
-CSS = REPO / "orgsyndb_web" / "static" / "lab.css"
-SITE_CSS = (REPO / "orgsyndb_web" / "static" / "site"
+CSS = SRC / "orgsyndb_web" / "static" / "lab.css"
+SITE_CSS = (SRC / "orgsyndb_web" / "static" / "site"
             / "screen.css")
 
 

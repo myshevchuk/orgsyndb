@@ -17,8 +17,9 @@ WORKDIR /opt/orgsyndb/app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 
-# Dockerfile.dockerignore admits the application's files alone.
-COPY . ./
+# Dockerfile.dockerignore admits the application's code alone, which
+# lands beside the project file.
+COPY src/ ./
 # collectstatic needs settings but no database.
 RUN ORGSYNDB_SECRET_KEY=collectstatic ORGSYNDB_ALLOWED_HOSTS=localhost \
     python manage.py collectstatic --noinput
@@ -30,4 +31,4 @@ EXPOSE 8000
 CMD ["sh", "-c", "python manage.py migrate --noinput \
 && python manage.py demo_data --if-empty \
 && exec gunicorn \
-orgsyndb_web.wsgi --bind 0.0.0.0:8000 --workers 3"]
+orgsyndb.wsgi --bind 0.0.0.0:8000 --workers 3"]

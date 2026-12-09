@@ -6,7 +6,7 @@ import os
 os.environ.setdefault("ORGSYNDB_SECRET_KEY", "test-only-secret-key")
 os.environ.setdefault("ORGSYNDB_ALLOWED_HOSTS", "testserver,lab.example.org")
 
-from orgsyndb_web.settings import *  # noqa: E402,F401,F403
+from orgsyndb.settings import *  # noqa: E402,F401,F403
 
 # Tests that freeze the clock log in outside the frozen time.
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 365 * 50

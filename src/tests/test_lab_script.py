@@ -12,9 +12,9 @@ import subprocess
 from unittest import TestCase, skipUnless
 from urllib.parse import parse_qsl
 
-from . import REPO
+from . import SRC
 
-SCRIPT = REPO / "orgsyndb_web" / "static" / "lab.js"
+SCRIPT = SRC / "orgsyndb_web" / "static" / "lab.js"
 NODE = shutil.which("node")
 RUNNER = r"""
 const fs = require("fs");

@@ -2,14 +2,14 @@
 
 The environment decides the secret key, debug, the host names, the
 database, the demo flag and the interface language. See
-``orgsyndb_web.config.settings_from``.
+``orgsyndb.config.settings_from``.
 """
 
 import os
 
 from django.utils.translation import gettext_lazy as _
 
-from orgsyndb_web.config import ROOT, settings_from
+from orgsyndb.config import ROOT, settings_from
 
 globals().update(settings_from(os.environ))
 
@@ -50,8 +50,8 @@ MIDDLEWARE = [
     "simple_history.middleware.HistoryRequestMiddleware",
 ]
 
-ROOT_URLCONF = "orgsyndb_web.urls"
-WSGI_APPLICATION = "orgsyndb_web.wsgi.application"
+ROOT_URLCONF = "orgsyndb.urls"
+WSGI_APPLICATION = "orgsyndb.wsgi.application"
 
 TEMPLATES = [
     {

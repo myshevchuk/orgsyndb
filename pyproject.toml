@@ -29,8 +29,8 @@ package = false
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"
-pythonpath = ["."]
-testpaths = ["tests"]
+pythonpath = ["src"]
+testpaths = ["src/tests"]
 # The suite runs without collectstatic, so STATIC_ROOT does not exist.
 filterwarnings = ["ignore:No directory at:UserWarning"]
 # The demo data command's tests and the seeding-day checks write the

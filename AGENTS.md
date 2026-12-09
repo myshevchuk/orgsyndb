@@ -22,7 +22,7 @@ Run the lab application suite with `uv run pytest` at the repository
 root. A full run takes minutes, so it happens once per change, and on CI.
 
 - While working, run only the tests of the area the change touches:
-  the test files named for it (`tests/test_inventory_*.py` for
+  the test files named for it (`src/tests/test_inventory_*.py` for
   the inventory), and those of anything shared that it edits, such as
   the page shell, `lab.css` or `lab.js`. Run them
   serially.
