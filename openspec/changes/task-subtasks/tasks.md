@@ -5,7 +5,8 @@
       derived `Wartet auf Stufe <n>`; counts; follow-up from subtasks
 - [ ] 1.2 Forms and dialogs: default subtasks on the new-task form;
       `Neue Teilaufgabe` with its parent fixed and allowed kinds;
-      edit and delete; `Speichern und weitere`
+      edit and delete; `Speichern und weitere`; a stage's checklist
+      dialog; the edit form without steps done; replanning
 - [ ] 1.3 Page: summary, outline, current stage open, `Nacharbeit`;
       state and checklist actions with and without htmx; history
 - [ ] 1.4 Task list `Bericht` and `QC-Liste` columns; task details;
@@ -27,4 +28,4 @@
 
 - [ ] 3.1 `docs/database-schema.html` regenerated
 - [ ] 3.2 README (doc writer)
-- [ ] 3.3 Archive; `openspec/STATE.md`
+- [ ] 3.3 Archive; correct the task-tracker Purpose; `openspec/STATE.md`

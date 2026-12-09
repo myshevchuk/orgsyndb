@@ -23,59 +23,64 @@ substance-free general tasks; templates configured by users.
 ## Decisions
 
 1. **The stage stays `TaskStep`.** It gains `status` (`open`,
-   `in_progress`, `waiting`, `failed`, `skipped`) beside `done_on`,
-   which alone makes a stage `Erledigt`. Batches, withdrawals, journal
+   `in_progress`, `waiting`, `done`, `failed`, `skipped`); `done_on` is
+   set exactly while `done`, by one helper every writer goes through
+   (actions, `Abschließen`, the demo). Batches, withdrawals, journal
    entries and sequence planning keep their foreign keys and rules.
    *Rejected:* one `Subtask` table for stages too (both brainstorms):
    it rewires inventory, journal, collection and planning four days
    before the beta for no behaviour the owner asked for.
-2. **`Subtask`** has `task`, an optional `step` or `parent` subtask
-   (at most one), `kind`, `title` (required for `Sonstiges`, else the
-   kind's label), `status` with `done_on`, `assignee`, `note`,
-   `position` among its siblings, and per kind: `batch` (`Analytik`),
-   `reference` (`Analytik`, `Bericht`), `item` and `count`
-   (`Abfüllen`). Depth: a subtask under a step or under a task-level
-   subtask has no children; checked in `clean` and by a check
-   constraint that `step` and `parent` are not both set. `QC-Liste`
-   only at the task level; `Bericht` and `Sonstiges` anywhere;
-   `Analytik` and `Abfüllen` under a stage or task level.
-3. **`ChecklistItem`** belongs to a step or a subtask: `text`,
-   `position`, `done_on`, `done_by`. No history of its own; the parent's
-   history records ticks.
-4. **States.** `Erledigt` sets `done_on` today; leaving it clears it.
-   `Wartet auf Stufe <n>` is derived, never stored: a stage whose
-   previous stage is not done (and not skipped), and a task-level
-   `Bericht` or `QC-Liste` while the last stage is not done. A subtask's
-   own `Wartet` is explicit, for external work.
-5. **Follow-up.** `needs_follow_up` is: ended, not failed or
-   cancelled, and a subtask not `Erledigt`, `Übersprungen` or
-   `Fehlgeschlagen`. The task list's `Bericht` and `QC-Liste` columns
-   read the task-level subtasks: `ja` when there is one and all are
-   done, `nein` when one is open, `–` when there is none. `Abschließen`
-   still ends the synthesis, so planning's synthesis time is unchanged;
-   planning reads no flag.
-6. **Defaults at creation.** The new-task form posts `defaults`, a set
-   of `analytics`, `filling`, `report`, `qc`; ticked by default, with
-   `filling` and `qc` only for a substance with an article; `Analytik`
-   and `Abfüllen` go under the last stage (none without stages),
-   `Bericht` and `QC-Liste` at the task level. `Abfüllen` takes the
-   article's item with the most containers lacking per the forecast,
-   else none.
-7. **Default checklist of `Analytik`:** `1H-NMR`, `13C-NMR`,
-   `LC-MS / HPLC`, `Reinheit bestätigt`; the new-subtask dialog offers
-   them ticked, the user unticks.
-8. **Filling progress** is derived: the containers of `filling`
-   movements into the subtask's item from batches of its stage,
-   unreversed, booked on or after the subtask's creation day.
-9. **Page actions** are POSTs to `/tasks/<number>/subtasks/<id>/<action>/`
-   and `/tasks/<number>/steps/<id>/<action>/` (`start`, `wait`, `done`,
-   `fail`, `skip`, `reopen`) and `/tasks/<number>/checks/<id>/toggle/`,
-   answered by refreshing `#task-refresh` (web-app "Live lists"
-   conventions) or with a redirect without htmx. The outline keeps the
-   open/closed state of its folds across refreshes.
-10. **Demo.** Ended demo tasks with both flags on get a done `Bericht`
-    and `QC-Liste`; those needing follow-up an open one; running tasks
-    an `Analytik` with a half-ticked checklist and an `Abfüllen`.
+2. **Stages finish in order.** `done`, `fail`, `skip`, `start` and
+   `wait` act on the current stage only, `reopen` on the last finished
+   one, so finished stages are always a prefix and `Wartet auf Stufe
+   <n>` needs no stored dependency. `Abschließen` marks the unfinished
+   stages done and keeps skips and failures. The edit form loses
+   `steps done`: the page's actions replace it. *Rejected:* finishing
+   stages in any order, which makes `steps done`, `Stufe erledigt` and
+   waiting disagree.
+3. **`Subtask`** has `task`, an optional `step` or `parent` subtask
+   (at most one; a check constraint), `kind`, `title`, `status` with
+   `done_on`, `assignee`, `note`, `position`, and per kind: `batch`
+   (`Analytik`), `reference` (`Analytik`, `Bericht`), `item` and
+   `count` (`Abfüllen`). Depth and kind placement are checked in
+   `clean`: `QC-Liste` only at the task level, `Abfüllen` only under a
+   stage, at most one task-level `Bericht` and `QC-Liste`.
+4. **`ChecklistItem`** belongs to a step or a subtask: `text`,
+   `position`, `done_on`, `done_by`. The parent's history records
+   changes and ticks. A stage's checklist is edited in its own dialog.
+5. **Open, waiting, next work, follow-up** are derived together
+   (spec "Stage and subtask states"): a subtask is open while neither
+   it nor its parent subtask is finished; nothing waits on an ended,
+   failed or cancelled task; follow-up is an ended, not failed or
+   cancelled task with an open subtask anywhere, and the page lists all
+   of them under `Nacharbeit`, so an open `Analytik` under a folded
+   stage is never hidden.
+6. **Replanning** is refused while a stage holds a subtask not `open`
+   or a ticked item; otherwise stage work keeps its position and that
+   of removed stages moves to the new last stage, or to the task level
+   when none remains.
+7. **Defaults at creation.** The new-task form posts `defaults`;
+   `Abfüllen` is created without an item or count, so no forecast is
+   read. `Analytik`'s default items are `1H-NMR`, `13C-NMR`,
+   `LC-MS / HPLC`, `Reinheit bestätigt`.
+8. **Filling progress** is derived only while an `Abfüllen` names an
+   item and a count: `filling` movements into the item from batches of
+   its stage, unreversed, booked from its creation day.
+9. **List columns** `Bericht` and `QC-Liste` read the task-level
+   subtasks; their sort keys are the cell texts with `–` last.
+10. **Page actions** are POSTs answered with a redirect, or under htmx
+    by refreshing the outline; folds keep their open state across
+    refreshes. The page's placement follows mockup option A; the spec
+    fixes content, not positions.
+11. **Demo.** Ended demo tasks get a done `Bericht` and `QC-Liste`,
+    those needing follow-up an open one; a running task an `Analytik`
+    with a half-ticked checklist and an `Abfüllen`.
+12. **Purpose.** The task-tracker Purpose still names the flags; it is
+    corrected by hand after the archive.
+
+**Non-goals for the beta:** choosing the `Abfüllen` item from the
+forecast; prefilling item and count from the item page's launcher;
+reconciling filling against inventory beyond the count shown.
 
 ## Risks / Trade-offs
 

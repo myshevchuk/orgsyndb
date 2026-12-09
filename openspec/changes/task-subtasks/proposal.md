@@ -26,12 +26,15 @@ the beta on 2026-12-13.
 - **BREAKING** The task flags `report` and `qc_list` and the actions
   `Bericht erledigt` and `Auf QC-Liste` go; a task's follow-up
   (`Nacharbeit`) is its subtasks still open after it ended.
+- **BREAKING** Stages finish in order through the page's actions; the
+  edit form's `steps done` goes. Replanning keeps stage work, and is
+  refused once some is recorded.
 - The new-task form offers default subtasks, ticked: `Analytik` and
   `Abfüllen` under the last stage, `Bericht` and `QC-Liste` at the task
   level; `Abfüllen` and `QC-Liste` ticked only for a substance with an
   article.
-- `Abfüllen` names an item and a number of containers and counts the
-  containers filled into the item from the stage's batches.
+- `Abfüllen` may name an item and a number of containers and then
+  counts the containers filled into the item from the stage's batches.
 - The task page becomes an outline: a summary of progress, next step,
   product batches and planning; the stages in one column, the current
   one open with its actions, finished ones folded; `Nacharbeit` with the
