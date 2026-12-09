@@ -1231,12 +1231,51 @@ class TaskTests(SeededCase):
                 self.assertIn(state, text)
 
     def test_states(self) -> None:
-        from tasks.models import State, Task
+        from tasks.models import State, Subtask, Task
         tasks = list(Task.objects.all())
         states = {task.state for task in tasks}
         self.assertEqual(states, set(State.values))
-        self.assertTrue(any(task.state == State.ENDED and task.report
-                            and task.qc_list for task in tasks))
+        self.assertTrue(any(
+            task.state == State.ENDED and not task.needs_follow_up
+            and Subtask.objects.filter(
+                task=task, kind="report", step=None, parent=None,
+                status="done").exists()
+            and Subtask.objects.filter(
+                task=task, kind="qc", step=None, parent=None,
+                status="done").exists()
+            for task in tasks))
+        self.assertTrue(any(
+            task.state == State.ENDED and task.needs_follow_up
+            and Subtask.objects.filter(
+                task=task, kind__in=("report", "qc"), step=None, parent=None,
+                status="open").exists()
+            for task in tasks))
+
+    def test_running_task_with_half_ticked_analytics_and_filling(self) -> None:
+        """Requirement: Demo tasks and parameters (a running task with
+        an `Analytik` whose checklist is half ticked and an `Abfüllen`
+        under its last stage)."""
+        from tasks.models import ChecklistItem, State, Subtask, Task
+        found = False
+        for task in Task.objects.all():
+            if task.state != State.RUNNING:
+                continue
+            last_step = task.steps.order_by("position").last()
+            if last_step is None:
+                continue
+            has_filling = Subtask.objects.filter(
+                task=task, kind="filling", step=last_step).exists()
+            analytics = Subtask.objects.filter(task=task, kind="analytics")
+            half_ticked = any(
+                ChecklistItem.objects.filter(
+                    subtask=sub, done_on__isnull=False).exists()
+                and ChecklistItem.objects.filter(
+                    subtask=sub, done_on__isnull=True).exists()
+                for sub in analytics)
+            if has_filling and half_ticked:
+                found = True
+                break
+        self.assertTrue(found)
 
     def test_every_task_is_valid(self) -> None:
         from tasks.models import Task

@@ -382,8 +382,10 @@ class StepSequenceTests(StepJournalCase):
     def test_a_save_keeps_the_entries(self) -> None:
         """Requirement: Task record (a save that leaves the steps leaves
         what they name)."""
+        from . import mark_steps_done
         self.post(self.second, "AE-1/9")
-        done = self.change(self.task, note="Eine Notiz", steps_done="1")
+        mark_steps_done(self.task, 1)
+        done = self.change(self.task, note="Eine Notiz")
         self.assertEqual(done.status_code, 302)
         self.assertEqual(self.named(self.second), "AE-1/9")
         self.assertEqual(self.named(self.first), None)

@@ -5,8 +5,8 @@ from urllib.parse import quote
 
 from django.test import TestCase, override_settings
 
-from . import (field_value, make_batch, make_task, make_user, numbers, page,
-               past, substance_for, table, task_url)
+from . import (add_subtask, field_value, make_batch, make_task, make_user,
+               numbers, page, past, substance_for, table, task_url)
 from .main_lists_support import (band_controls, band_part, band_tabs,
                                  filter_name, unframed_controls)
 from .task_support import make_product_batch
@@ -44,10 +44,13 @@ class DefaultViewTests(ListCase):
         cls.running = make_task(cls.kl, substance="Beta", priority="high",
                                 started=past(1))
         cls.done = make_task(cls.kl, substance="Gamma", started=past(1),
-                             ended=past(2), report=True, qc_list=True)
+                             ended=past(2))
+        add_subtask(cls.done, "report", status="done")
+        add_subtask(cls.done, "qc", status="done")
         cls.followup = make_task(cls.kl, substance="Delta", priority="low",
-                                 started=past(1), ended=past(2),
-                                 qc_list=True)
+                                 started=past(1), ended=past(2))
+        add_subtask(cls.followup, "report", status="open")
+        add_subtask(cls.followup, "qc", status="done")
         cls.cancelled = make_task(cls.kl, substance="Epsilon",
                                   cancelled=True)
 
@@ -132,7 +135,9 @@ class ColumnTests(ListCase):
     def test_a_row(self) -> None:
         task = make_task(self.kl, substance="Probe", priority="high",
                          assignee=self.ae, started=date(2025, 11, 3),
-                         steps=5, done=2, report=True)
+                         steps=5, done=2)
+        add_subtask(task, "report", status="done")
+        add_subtask(task, "qc", status="open")
         make_product_batch(task, number="B-17")
         header, rows = table(self.listing())
         row = rows[0]
@@ -192,15 +197,69 @@ class ColumnTests(ListCase):
         self.assertEqual(row["Fortschritt"].text(), "")
         self.assertIsNone(row["Fortschritt"].find("progress"))
         self.assertEqual(row["Beginn"].text(), "")
-        self.assertEqual(row["Bericht"].text(), "nein")
-        self.assertEqual(row["QC-Liste"].text(), "nein")
+        self.assertEqual(row["Bericht"].text(), "–")
+        self.assertEqual(row["QC-Liste"].text(), "–")
         self.assertIn("Geplant", row["Status"].text())
+
+    def test_report_and_qc_columns_show_yes_no_or_dash(self) -> None:
+        """Requirement: Task list (`Bericht` and `QC-Liste` show `ja`,
+        `nein`, or `–` from task-level subtasks)."""
+        yes_task = make_task(self.kl, substance="Yes")
+        add_subtask(yes_task, "report", status="done")
+        add_subtask(yes_task, "qc", status="done")
+        no_task = make_task(self.kl, substance="No")
+        add_subtask(no_task, "report", status="open")
+        add_subtask(no_task, "qc", status="in_progress")
+        step_only = make_task(self.kl, substance="StepOnly", steps=1)
+        add_subtask(step_only, "report", step=step_only.steps.get(),
+                    status="done")
+        _, rows = table(self.listing())
+        by_num = {r["Nr."].text(): r for r in rows}
+        self.assertEqual((by_num[yes_task.number]["Bericht"].text(),
+                          by_num[yes_task.number]["QC-Liste"].text()),
+                         ("ja", "ja"))
+        self.assertEqual((by_num[no_task.number]["Bericht"].text(),
+                          by_num[no_task.number]["QC-Liste"].text()),
+                         ("nein", "nein"))
+        self.assertEqual((by_num[step_only.number]["Bericht"].text(),
+                          by_num[step_only.number]["QC-Liste"].text()),
+                         ("–", "–"))
+
+    def test_report_and_qc_sorting_keeps_dash_last_both_ways(self) -> None:
+        """Requirement: Task list (`Bericht` and `QC-Liste` sorted by
+        that text with `–` last in either direction)."""
+        dash = make_task(self.kl, substance="Dash")
+        no = make_task(self.kl, substance="No")
+        add_subtask(no, "report", status="open")
+        add_subtask(no, "qc", status="open")
+        yes = make_task(self.kl, substance="Yes")
+        add_subtask(yes, "report", status="done")
+        add_subtask(yes, "qc", status="done")
+        for col in ("report", "qc"):
+            with self.subTest(col=col, lang="de"):
+                self.assertEqual(
+                    self.shown(f"?sort={col}"),
+                    [yes.number, no.number, dash.number])
+                self.assertEqual(
+                    self.shown(f"?sort={col}&dir=desc"),
+                    [no.number, yes.number, dash.number])
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            for col in ("report", "qc"):
+                with self.subTest(col=col, lang="en"):
+                    self.assertEqual(
+                        self.shown(f"?sort={col}"),
+                        [no.number, yes.number, dash.number])
+                    self.assertEqual(
+                        self.shown(f"?sort={col}&dir=desc"),
+                        [yes.number, no.number, dash.number])
 
     def test_state_badges(self) -> None:
         make_task(self.kl, substance="P")
         make_task(self.kl, substance="R", started=past(1))
-        make_task(self.kl, substance="E", started=past(1), ended=past(2),
-                  report=True, qc_list=True)
+        ended = make_task(self.kl, substance="E", started=past(1),
+                          ended=past(2))
+        add_subtask(ended, "report", status="done")
+        add_subtask(ended, "qc", status="done")
         make_task(self.kl, substance="C", cancelled=True)
         _, rows = table(self.listing("?state=all"))
         labels = {r["Produkt"].text().split()[0]: r["Status"].text()
@@ -212,9 +271,11 @@ class ColumnTests(ListCase):
 
     def test_english_columns_and_texts(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        make_task(self.kl, substance="Probe", priority="high",
-                  assignee=self.ae, started=date(2025, 11, 3),
-                  steps=5, done=2, report=True)
+        task = make_task(self.kl, substance="Probe", priority="high",
+                         assignee=self.ae, started=date(2025, 11, 3),
+                         steps=5, done=2)
+        add_subtask(task, "report", status="done")
+        add_subtask(task, "qc", status="open")
         root = self.listing()
         header, rows = table(root)
         self.assertEqual(header, COLUMNS_EN)
@@ -230,7 +291,9 @@ class ColumnTests(ListCase):
 
     def test_english_follow_up_and_new_task_link(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        make_task(self.kl, substance="Probe", started=past(1), ended=past(2))
+        followup = make_task(self.kl, substance="Probe", started=past(1),
+                             ended=past(2))
+        add_subtask(followup, "report", status="open")
         self.client.force_login(self.kl)
         root = self.listing()
         _, rows = table(root)
@@ -268,6 +331,7 @@ class OrderTests(ListCase):
         medium = make_task(self.kl, priority="medium", started=past(1))
         high_followup = make_task(self.kl, priority="high",
                                   started=past(1), ended=past(2))
+        add_subtask(high_followup, "report", status="open")
         high_planned = make_task(self.kl, priority="high")
         self.assertEqual(
             self.shown(),
@@ -319,10 +383,12 @@ class CountTests(ListCase):
             make_task(self.kl)
         for _ in range(3):
             make_task(self.kl, started=past(1))
-        make_task(self.kl, started=past(1), ended=past(2))
-        make_task(self.kl, started=past(1), ended=past(2), report=True)
-        make_task(self.kl, started=past(1), ended=past(2), report=True,
-                  qc_list=True)
+        for _ in range(2):
+            f = make_task(self.kl, started=past(1), ended=past(2))
+            add_subtask(f, "report", status="open")
+        done = make_task(self.kl, started=past(1), ended=past(2))
+        add_subtask(done, "report", status="done")
+        add_subtask(done, "qc", status="done")
         make_task(self.kl, cancelled=True)
         self.assertIn(f"2 geplant {MIDDLE_DOT} 3 in Arbeit {MIDDLE_DOT} "
                       "2 Nacharbeit", self.listing().text())
@@ -335,9 +401,11 @@ class CountTests(ListCase):
             make_task(self.kl)
         for _ in range(3):
             make_task(self.kl, started=past(1))
-        make_task(self.kl, started=past(1), ended=past(2))
-        make_task(self.kl, started=past(1), ended=past(2), report=True,
-                  qc_list=True)
+        followup = make_task(self.kl, started=past(1), ended=past(2))
+        add_subtask(followup, "report", status="open")
+        done = make_task(self.kl, started=past(1), ended=past(2))
+        add_subtask(done, "report", status="done")
+        add_subtask(done, "qc", status="done")
         make_task(self.kl, cancelled=True)
         root = self.listing()
         self.assertEqual(len(numbers(root)), 6)

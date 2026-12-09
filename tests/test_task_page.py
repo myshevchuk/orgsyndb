@@ -7,9 +7,10 @@ from django.test import override_settings
 
 from tasks.models import Task
 
-from . import (NOT_IN_COLLECTION, Element, berlin, frozen, make_article,
-               make_batch, make_task, make_vessel, make_withdrawal, page,
-               past, substance_for, task_form_data, task_url)
+from . import (NOT_IN_COLLECTION, Element, add_subtask, berlin, frozen,
+               make_article, make_batch, make_task, make_vessel,
+               make_withdrawal, page, past, substance_for, task_form_data,
+               task_url)
 from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
@@ -45,8 +46,9 @@ class DetailTests(PageCase):
     def test_the_page_shows_the_record(self) -> None:
         task = make_task(
             self.kl, substance="Probe", priority="high", assignee=self.ae,
-            started=past(3, 11), steps=5, done=2, report=True,
+            started=past(3, 11), steps=5, done=2,
             note="Zeile eins\nZeile zwei")
+        add_subtask(task, "report", status="done")
         batch = make_product_batch(task, number="B-17")
         root = self.show(task)
         self.assertIn(batch_url(batch), [a.get("href")
@@ -61,11 +63,8 @@ class DetailTests(PageCase):
                 self.assertIn(expected, text)
         self.assertTrue("Anna Eisele" in text or "AE" in text)
         self.assertTrue("Klara Lehmann" in text or "KL" in text)
-        data = {key: cell.text() for key, cell in kv_rows(root)}
-        self.assertEqual((data["Bericht"], data["QC-Liste"]),
-                         ("ja", "nein"))
         self.assertIsNotNone(root.find("progress"))
-        self.assertNotIn("Nacharbeit", text)
+        self.assertNotIn("Verworfen", text)
 
     def test_the_substance_links_to_its_page(self) -> None:
         task = make_task(self.kl, substance="CH-0012")
@@ -98,14 +97,19 @@ class DetailTests(PageCase):
             self.assertNotIn(WITHDRAWN[language], text)
 
     def test_follow_up_is_shown(self) -> None:
-        task = make_task(self.kl, started=past(1), ended=past(2),
-                         report=True)
-        text = self.show(task).text()
-        self.assertIn("Abgeschlossen", text)
-        self.assertIn("Nacharbeit", text)
-        done = make_task(self.kl, started=past(1), ended=past(2),
-                         report=True, qc_list=True)
-        self.assertNotIn("Nacharbeit", self.show(done).text())
+        task = make_task(self.kl, started=past(1), ended=past(2))
+        add_subtask(task, "report", status="done")
+        add_subtask(task, "qc", status="open")
+        badges = self.show(task).find_all(cls="badge")
+        badge_texts = " ".join(b.text() for b in badges)
+        self.assertIn("Abgeschlossen", badge_texts)
+        self.assertIn("Nacharbeit", badge_texts)
+        done = make_task(self.kl, started=past(1), ended=past(2))
+        add_subtask(done, "report", status="done")
+        add_subtask(done, "qc", status="done")
+        done_badges = " ".join(b.text() for b in self.show(done).find_all(
+            cls="badge"))
+        self.assertNotIn("Nacharbeit", done_badges)
 
     def test_cancelled_state_is_shown(self) -> None:
         task = make_task(self.kl, started=past(1), ended=past(2),
@@ -427,8 +431,9 @@ class StepHistoryTests(PageCase):
         """Requirement: Task page (a step's change is headed `Stufe
         <n>`)."""
         task = self.make()
+        first = steps_of(task)[0]
         with frozen(berlin(2026, 11, 2)):
-            self.change(task, steps_done="1")
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
         self.client.logout()
         text = history_text(self.show(task))
         newest = text[text.index("02.11.2026"):text.index("01.11.2026")]
@@ -438,12 +443,13 @@ class StepHistoryTests(PageCase):
         """Requirement: Task page (newest first, the task's changes and
         its steps' together)."""
         task = self.make()
+        first, second = steps_of(task)
         with frozen(berlin(2026, 11, 2)):
-            self.change(task, steps_done="1")
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
         with frozen(berlin(2026, 11, 3)):
             self.change(self.only_task(), priority="high")
         with frozen(berlin(2026, 11, 4)):
-            self.change(self.only_task(), steps_done="2")
+            self.client.post(f"/tasks/{task.number}/steps/{second.pk}/done/")
         self.client.logout()
         text = history_text(self.show(task))
         positions = [text.index(day) for day in
@@ -469,8 +475,10 @@ class StepHistoryTests(PageCase):
     def test_the_headings_in_english(self) -> None:
         """Requirement: Task page (`Step <n>`, `Step <n> removed`)."""
         task = self.make("3")
+        first = steps_of(task)[0]
         with frozen(berlin(2026, 11, 2)):
-            self.change(task, steps_total="2", steps_done="1")
+            self.change(task, steps_total="2")
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
         self.client.logout()
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         text = history_text(self.show(task))
@@ -630,8 +638,9 @@ class StepBatchesPageTests(PageCase):
         running)."""
         self.client.force_login(self.kl)
         ended = make_task(self.kl, "Aspirin", started=past(2),
-                          ended=past(1), steps=1, report=True,
-                          qc_list=True)
+                          ended=past(1), steps=1)
+        add_subtask(ended, "report", status="done")
+        add_subtask(ended, "qc", status="done")
         failed = make_task(self.kl, "Aspirin", started=past(2),
                            ended=past(1), steps=1, failed=True)
         cancelled = make_task(self.kl, "Aspirin", steps=1, cancelled=True)

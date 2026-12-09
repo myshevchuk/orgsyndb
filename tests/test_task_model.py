@@ -11,8 +11,8 @@ from tasks.models import State, Task
 
 from django.test import override_settings
 
-from . import (berlin, done_days, frozen, make_task, make_user, past,
-               substance_for, task_steps, task_url)
+from . import (add_subtask, berlin, done_days, frozen, make_task, make_user,
+               mark_steps_done, past, substance_for, task_steps, task_url)
 from .collection_support import accepts, change_entry, refuses, withdraw
 from .task_support import TaskCase
 
@@ -46,22 +46,12 @@ class StateTests(SimpleTestCase):
         self.assertEqual(State.FAILED, "failed")
         self.assertIn("failed", State.values)
 
-    def test_a_failed_task_needs_no_follow_up(self) -> None:
-        """Scenario: A failed synthesis (it needs no follow-up)."""
-        for report, qc_list in ((False, False), (True, False),
-                                (True, True)):
-            with self.subTest(report=report, qc_list=qc_list):
-                task = Task(started=past(1), ended=past(2), failed=True,
-                            report=report, qc_list=qc_list)
-                self.assertFalse(task.needs_follow_up)
-
     def test_cancelled_outranks_failed(self) -> None:
         """Requirement: Task record (the state is `cancelled` when that
         flag is on, else `failed`)."""
         task = Task(started=past(1), ended=past(2), failed=True,
                     cancelled=True)
         self.assertEqual(task.state, "cancelled")
-        self.assertFalse(task.needs_follow_up)
 
     def test_failed_outranks_the_dates(self) -> None:
         for dates in ({}, {"started": past(1)},
@@ -70,30 +60,58 @@ class StateTests(SimpleTestCase):
                 self.assertEqual(Task(failed=True, **dates).state,
                                  "failed")
 
+
+class FollowUpTests(TestCase):
+    """Requirement: Task record (`needs_follow_up` from open subtasks)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.kl = make_user("kl", "KL")
+
     def test_follow_up(self) -> None:
         """Scenario: Follow-up."""
-        ended = {"started": past(1), "ended": past(2)}
-        task = Task(report=True, qc_list=False, **ended)
+        task = make_task(self.kl, started=past(1), ended=past(2), steps=2,
+                         done=2)
+        last_step = task.steps.get(position=2)
+        add_subtask(task, "report", status="done")
+        qc = add_subtask(task, "qc", status="open")
+        analytics = add_subtask(task, "analytics", step=last_step,
+                                status="open")
         self.assertEqual(task.state, "ended")
         self.assertTrue(task.needs_follow_up)
-        task.qc_list = True
+        qc.status = "done"
+        qc.done_on = past(2)
+        qc.save()
+        self.assertTrue(task.needs_follow_up)
+        analytics.status = "skipped"
+        analytics.save()
         self.assertFalse(task.needs_follow_up)
 
-    def test_follow_up_for_either_flag_or_both_off(self) -> None:
-        ended = {"started": past(1), "ended": past(2)}
-        for report, qc_list, expected in ((False, False, True),
-                                          (True, False, True),
-                                          (False, True, True),
-                                          (True, True, False)):
-            with self.subTest(report=report, qc_list=qc_list):
-                task = Task(report=report, qc_list=qc_list,
-                            **ended)
-                self.assertIs(task.needs_follow_up, expected)
+    def test_follow_up_needs_an_open_subtask_on_an_ended_task(self) -> None:
+        ended = make_task(self.kl, started=past(1), ended=past(2), steps=1,
+                          done=1)
+        self.assertFalse(ended.needs_follow_up)
+        parent = add_subtask(ended, "other", title="Parent", status="done")
+        add_subtask(ended, "other", parent=parent, title="Child",
+                    status="open")
+        self.assertFalse(ended.needs_follow_up)
+        open_sub = add_subtask(ended, "other", title="Open", status="open")
+        self.assertTrue(ended.needs_follow_up)
+        open_sub.status = "failed"
+        open_sub.save()
+        self.assertFalse(ended.needs_follow_up)
 
-    def test_only_ended_tasks_need_follow_up(self) -> None:
-        self.assertIs(Task().needs_follow_up, False)
-        self.assertIs(
-            Task(started=past(1)).needs_follow_up, False)
+    def test_non_ended_tasks_need_no_follow_up_even_with_open_subtasks(
+            self) -> None:
+        for fields in ({}, {"started": past(1)},
+                       {"started": past(1), "ended": past(2), "failed": True},
+                       {"started": past(1), "ended": past(2),
+                        "cancelled": True}):
+            with self.subTest(fields=fields):
+                task = make_task(self.kl, steps=1, **fields)
+                add_subtask(task, "report", status="open")
+                add_subtask(task, "qc", status="open")
+                self.assertFalse(task.needs_follow_up)
 
 
 class DefaultTests(TestCase):
@@ -114,8 +132,6 @@ class DefaultTests(TestCase):
         self.assertIsNone(task.ended)
         self.assertIsNone(task.sequence)
         self.assertEqual(list(task.steps.all()), [])
-        self.assertFalse(task.report)
-        self.assertFalse(task.qc_list)
         self.assertFalse(task.cancelled)
         self.assertIs(task.failed, False)
         self.assertFalse(task.note)
@@ -156,6 +172,15 @@ class DefaultTests(TestCase):
                                    Task.history.model._meta.get_fields()})
         task = make_task(self.kl, self.substance)
         self.assertFalse(hasattr(task, "batch"))
+
+    def test_a_task_has_no_report_or_qc_list_fields(self) -> None:
+        """Requirement: Task record (`report` and `qc_list` are gone)."""
+        names = {field.name for field in Task._meta.get_fields()}
+        hist_names = {f.name for f in Task.history.model._meta.get_fields()}
+        for gone in ("report", "qc_list"):
+            with self.subTest(field=gone):
+                self.assertNotIn(gone, names)
+                self.assertNotIn(gone, hist_names)
 
 
 class NumberTests(TestCase):
@@ -261,11 +286,14 @@ class ProgressTests(TestCase):
         self.assertIsNone(make_task(self.kl).progress)
 
     def test_progress_counts_the_steps_done_wherever_they_are(self) -> None:
-        """Requirement: Task record (the steps done over the steps)."""
+        """Requirement: Task record (the steps done over the steps; skipped
+        and failed steps are not counted as done)."""
         task = make_task(self.kl, steps=4)
-        task.steps.filter(position=4).update(done_on=past(2))
+        task.steps.filter(position=1).update(status="done", done_on=past(2))
+        task.steps.filter(position=2).update(status="skipped")
+        task.steps.filter(position=3).update(status="failed")
         self.assertEqual(task.progress, 25)
-        task.steps.filter(position=1).update(done_on=past(2))
+        task.steps.filter(position=2).update(status="done", done_on=past(2))
         self.assertEqual(task.progress, 50)
 
     def test_progress_follows_the_steps(self) -> None:
@@ -448,10 +476,10 @@ class StepsFromASequenceTests(TaskCase):
         withdraw("SEQ-0001")
         from collection.models import Sequence
         self.assertTrue(Sequence.objects.get(key="SEQ-0001").withdrawn)
-        done = self.change(task, report="on")
+        done = self.change(task, note="Bleibt")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
-        self.assertTrue(task.report)
+        self.assertEqual(task.note, "Bleibt")
         self.assertEqual(task.sequence.key, "SEQ-0001")
         self.assertEqual(task_steps(task), [
             (("OSDB-0001", 1), None),
@@ -513,7 +541,8 @@ class StepsFromASequenceTests(TaskCase):
         sequence only while none of the steps is done)."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
         task = self.only_task()
-        self.change(task, steps_done="1")
+        step1 = task.steps.get(position=1)
+        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
         task = self.only_task()
         before = task_steps(task)
         self.assertIsNotNone(before[0][1])
@@ -529,7 +558,8 @@ class StepsFromASequenceTests(TaskCase):
         refused)."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
         task = self.only_task()
-        self.change(task, steps_done="1")
+        step1 = task.steps.get(position=1)
+        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
         done = self.change(self.only_task(), note="Still the same")
         self.assertEqual(done.status_code, 302)
         self.assertEqual(self.only_task().note, "Still the same")
@@ -537,8 +567,10 @@ class StepsFromASequenceTests(TaskCase):
     def test_the_steps_are_recorded_with_the_save_day(self) -> None:
         """Requirement: Task record (`done_on`)."""
         self.create(steps_total="2", started="2026-11-04")
+        task = self.only_task()
+        step1 = task.steps.get(position=1)
         with frozen(berlin(2026, 11, 5)):
-            self.change(self.only_task(), steps_done="1")
+            self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
         self.assertEqual(done_days(self.only_task()),
                          [date(2026, 11, 5), None])
 

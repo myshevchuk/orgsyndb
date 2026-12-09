@@ -12,11 +12,11 @@ from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
 from tasks.models import Task
 
-from . import (berlin, context_form, done_days, edit_data, field_value,
-               frozen, make_article, make_batch, make_group, make_place,
-               make_substance, make_task, make_user, make_vessel,
-               make_withdrawal, page, past, sent_messages, substance_for,
-               task_form_data, task_steps, task_url)
+from . import (add_subtask, berlin, context_form, done_days, edit_data,
+               field_value, frozen, make_article, make_batch, make_group,
+               make_item, make_place, make_substance, make_task, make_user,
+               make_vessel, make_withdrawal, page, past, sent_messages,
+               substance_for, task_form_data, task_steps, task_url)
 from .collection_support import (change_entry, make_entry,
                                  make_entry_substance, make_procedure,
                                  withdraw, withdraw_entry)
@@ -25,8 +25,7 @@ from .task_support import NEW, TaskCase, history_text, make_product_batch
 
 FIELDS = {"substance", "show_all", "priority", "assignee", "started",
           "sequence", "start_step", "steps_total", "note"}
-EDIT_ONLY = {"ended", "steps_done", "report", "qc_list", "cancelled",
-             "failed"}
+EDIT_ONLY = {"ended", "cancelled", "failed"}
 
 
 class FormCase(TaskCase):
@@ -96,22 +95,19 @@ class CreateTests(FormCase):
         self.assertEqual(done_days(task), [None] * 5)
         self.assertIn("Zeile zwei", task.note)
         self.assertEqual(task.state, "running")
-        done = self.change(task, steps_done="3", report="on", qc_list="on")
+        done = self.change(task, note="Geändert")
         self.assertEqual(done.status_code, 302)
         task.refresh_from_db()
-        self.assertEqual(
-            [d is not None for d in done_days(task)],
-            [True, True, True, False, False])
-        self.assertTrue(task.report)
-        self.assertTrue(task.qc_list)
+        self.assertEqual(task.note, "Geändert")
         self.assertFalse(task.cancelled)
 
-    def test_steps_done_defaults_to_zero(self) -> None:
+    def test_steps_start_open_without_done_on(self) -> None:
         self.client.post(NEW, task_form_data(steps_total="4"))
         task = self.only_task()
         self.assertEqual(done_days(task), [None] * 4)
+        self.assertEqual([s.status for s in task.steps.all()], ["open"] * 4)
 
-    def test_without_a_total_steps_done_is_zero(self) -> None:
+    def test_without_a_total_steps_are_empty(self) -> None:
         self.client.post(NEW, task_form_data())
         task = self.only_task()
         self.assertEqual(task.steps.count(), 0)
@@ -119,7 +115,7 @@ class CreateTests(FormCase):
 
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         """Requirement: Task forms (the fields, among them the start
-        step)."""
+        step and default subtasks)."""
         root = page(self.client.get(NEW))
         substance = root.find("select", name="substance")
         self.assertIsNotNone(substance)
@@ -127,7 +123,7 @@ class CreateTests(FormCase):
         names = {e.get("name") for e in
                  form.find_all(("input", "select", "textarea"))}
         names.discard("csrfmiddlewaretoken")
-        self.assertEqual(names, FIELDS | {"route"})
+        self.assertEqual(names, FIELDS | {"route", "defaults"})
 
     def test_the_edit_form_keeps_its_fields(self) -> None:
         task = make_task(self.kl)
@@ -139,6 +135,8 @@ class CreateTests(FormCase):
                  form.find_all(("input", "select", "textarea"))}
         names.discard("csrfmiddlewaretoken")
         self.assertEqual(names, FIELDS | EDIT_ONLY)
+        for gone in ("steps_done", "report", "qc_list", "defaults", "route"):
+            self.assertNotIn(gone, names)
 
     def test_priority_choices_and_default(self) -> None:
         root = page(self.client.get(NEW))
@@ -203,17 +201,6 @@ class ValidationTests(FormCase):
         task.refresh_from_db()
         self.assertIsNone(task.ended)
 
-    def test_steps_done_above_the_total(self) -> None:
-        task = make_task(self.kl, steps=3)
-        self.refused(self.change(task, steps_done="4"), "steps_done")
-        self.assertEqual(done_days(task), [None] * 3)
-
-    def test_steps_done_equal_to_the_total_is_allowed(self) -> None:
-        task = make_task(self.kl, steps=3)
-        self.assertEqual(self.change(task, steps_done="3").status_code, 302)
-        task.refresh_from_db()
-        self.assertEqual(task.progress, 100)
-
     def test_steps_total_is_at_least_one(self) -> None:
         for value in ("-1", "two"):
             with self.subTest(value=value):
@@ -221,10 +208,6 @@ class ValidationTests(FormCase):
                     steps_total=value))
                 self.refused(done, "steps_total")
         self.assertEqual(Task.objects.count(), 0)
-
-    def test_steps_done_is_not_negative(self) -> None:
-        task = make_task(self.kl, steps=3)
-        self.refused(self.change(task, steps_done="-1"), "steps_done")
 
     def test_the_substance_is_required(self) -> None:
         self.refused(self.client.post(NEW, task_form_data(substance="")),
@@ -270,16 +253,16 @@ class EditTests(FormCase):
     def test_the_form_shows_the_task(self) -> None:
         task = make_task(self.kl, substance="Probe", priority="low",
                          assignee=self.ae, started=past(2),
-                         steps=5, done=2, report=True, note="Notiz")
+                         steps=5, done=2, note="Notiz")
         root = page(self.client.get(task_url(task, "edit")))
         self.assertEqual(field_value(root, "substance"),
                          str(task.substance_id))
         self.assertEqual(field_value(root, "priority"), "low")
         self.assertEqual(field_value(root, "assignee"), str(self.ae.pk))
         self.assertEqual(field_value(root, "steps_total"), "5")
-        self.assertEqual(field_value(root, "steps_done"), "2")
-        self.assertEqual(field_value(root, "report"), "on")
-        self.assertEqual(field_value(root, "qc_list"), "")
+        self.assertIsNone(field_value(root, "steps_done"))
+        self.assertIsNone(field_value(root, "report"))
+        self.assertIsNone(field_value(root, "qc_list"))
         self.assertEqual(field_value(root, "note"), "Notiz")
 
     def test_changing_a_task(self) -> None:
@@ -317,17 +300,6 @@ class EditTests(FormCase):
         self.assertIsNone(task.ended)
         self.assertEqual(task.history.count(), 1)
 
-    def test_flags_can_be_turned_off(self) -> None:
-        task = make_task(self.kl, started=past(1), ended=past(2),
-                         report=True, qc_list=True, steps=1)
-        make_product_batch(task)
-        data = edit_data(task)
-        del data["report"]
-        self.client.post(task_url(task, "edit"), data)
-        task.refresh_from_db()
-        self.assertFalse(task.report)
-        self.assertTrue(task.qc_list)
-
     def test_a_cancelled_task_can_be_taken_back(self) -> None:
         task = make_task(self.kl, cancelled=True)
         data = edit_data(task)
@@ -337,63 +309,43 @@ class EditTests(FormCase):
         self.assertEqual(task.state, "planned")
 
 
-class StepsDoneTests(FormCase):
-    """Steps by hand and the steps done (task-tracker: Task forms)."""
+class StepPlanningTests(FormCase):
+    """Steps by hand and step planning (task-tracker: Task forms)."""
+
+    def mark_done(self, task: Task, position: int, moment=None) -> None:
+        step = task.steps.get(position=position)
+        with frozen(moment or berlin(2026, 11, 5)):
+            done = self.client.post(
+                f"/tasks/{task.number}/steps/{step.pk}/done/")
+        self.assertEqual(done.status_code, 302)
 
     def test_steps_by_hand(self) -> None:
         """Scenario: Steps by hand."""
         self.assertEqual(self.create(steps_total="3").status_code, 302)
         task = self.only_task()
-        with frozen(berlin(2026, 11, 5)):
-            self.assertEqual(self.change(task, steps_done="1").status_code,
-                             302)
+        self.client.post(task_url(task, "start"))
+        self.mark_done(task, 1, berlin(2026, 11, 5))
         self.assertEqual(task.steps.count(), 3)
         self.assertEqual([e for e, _d in task_steps(task)], [None] * 3)
-        with frozen(berlin(2026, 11, 6)):
-            self.change(task, steps_done="2")
+        self.mark_done(task, 2, berlin(2026, 11, 6))
         self.assertEqual(done_days(self.only_task()),
                          [date(2026, 11, 5), date(2026, 11, 6), None])
 
     def test_steps_done_left_alone_keep_their_dates(self) -> None:
         """Requirement: Task forms (those done before keep their
         dates)."""
-        with frozen(berlin(2026, 11, 5)):
-            task = make_task(self.kl, steps=3)
-            self.assertEqual(self.change(task, steps_done="2").status_code,
-                             302)
+        task = make_task(self.kl, started=past(1), steps=3)
+        self.mark_done(task, 1, berlin(2026, 11, 5))
+        self.mark_done(task, 2, berlin(2026, 11, 5))
         with frozen(berlin(2026, 11, 9)):
             self.change(task, note="Another day")
         self.assertEqual(done_days(self.only_task()),
                          [date(2026, 11, 5), date(2026, 11, 5), None])
 
-    def test_fewer_steps_done_clear_the_last_ones(self) -> None:
-        """Requirement: Task forms (the rest not done)."""
-        with frozen(berlin(2026, 11, 5)):
-            task = make_task(self.kl, steps=3)
-            self.assertEqual(self.change(task, steps_done="3").status_code,
-                             302)
-        self.change(task, steps_done="1")
-        self.assertEqual(done_days(self.only_task()),
-                         [date(2026, 11, 5), None, None])
-        self.change(self.only_task(), steps_done="")
-        self.assertEqual(done_days(self.only_task()), [None] * 3)
-
-    def test_steps_done_mark_the_first_steps(self) -> None:
-        """Requirement: Task forms (marks the first that many steps
-        done)."""
-        task = make_task(self.kl, steps=4)
-        self.assertEqual(self.change(task, steps_done="2").status_code,
-                         302)
-        self.assertEqual(
-            [d is not None for d in done_days(self.only_task())],
-            [True, True, False, False])
-
     def test_the_steps_total_adds_steps_at_the_end(self) -> None:
         """Requirement: Task forms (steps are added, not done)."""
-        with frozen(berlin(2026, 11, 5)):
-            task = make_task(self.kl, steps=2)
-            self.assertEqual(self.change(task, steps_done="1").status_code,
-                             302)
+        task = make_task(self.kl, started=past(1), steps=2)
+        self.mark_done(task, 1, berlin(2026, 11, 5))
         first = [s.pk for s in task.steps.order_by("position")]
         self.change(task, steps_total="4")
         task = self.only_task()
@@ -405,9 +357,8 @@ class StepsDoneTests(FormCase):
 
     def test_the_steps_total_removes_the_last_steps(self) -> None:
         """Requirement: Task forms (the last ones removed)."""
-        task = make_task(self.kl, steps=4)
-        self.assertEqual(self.change(task, steps_done="1").status_code,
-                         302)
+        task = make_task(self.kl, started=past(1), steps=4)
+        self.mark_done(task, 1)
         first = [s.pk for s in task.steps.order_by("position")]
         self.change(task, steps_total="2")
         steps = list(self.only_task().steps.order_by("position"))
@@ -431,50 +382,19 @@ class StepsDoneTests(FormCase):
             TaskStep.history.filter(id=removed.pk).first().history_type,
             "-")
 
-    def test_steps_done_above_the_steps(self) -> None:
-        """Requirement: Task forms (steps done above the number of
-        steps)."""
-        task = make_task(self.kl, steps=2)
-        self.refused(self.change(task, steps_done="3"), "steps_done")
-        self.refused(self.change(task, steps_total="", steps_done="1"),
-                     "steps_done")
-        self.assertEqual(done_days(task), [None] * 2)
-
-    def test_a_total_below_the_steps_done(self) -> None:
-        """Requirement: Task forms (a steps total below the number of
-        steps done)."""
-        task = make_task(self.kl, steps=3)
-        self.assertEqual(self.change(task, steps_done="2").status_code,
-                         302)
-        before = task_steps(task)
-        self.refused(self.change(task, steps_total="1"))
-        self.assertEqual(task_steps(self.only_task()), before)
-
     def test_the_total_cannot_remove_a_step_done(self) -> None:
-        """Requirement: Task forms (the last ones removed, not done
+        """Requirement: Task forms (the last ones removed, not non-open
         ones)."""
-        task = make_task(self.kl, steps=3)
-        self.assertEqual(self.change(task, steps_done="1").status_code,
-                         302)
-        self.refused(self.change(task, steps_total="", steps_done="1"))
+        task = make_task(self.kl, started=past(1), steps=3)
+        self.mark_done(task, 1)
+        self.refused(self.change(task, steps_total=""))
         self.assertEqual(self.only_task().steps.count(), 3)
 
-    def test_the_edit_form_shows_the_steps_and_those_done(self) -> None:
+    def test_the_edit_form_shows_the_steps_total(self) -> None:
         task = make_task(self.kl, steps=5, done=2)
         root = page(self.client.get(task_url(task, "edit")))
         self.assertEqual(field_value(root, "steps_total"), "5")
-        self.assertEqual(field_value(root, "steps_done"), "2")
-
-    def test_steps_done_of_a_task_with_a_sequence(self) -> None:
-        """Requirement: Task forms (steps done with a sequence)."""
-        self.assertEqual(self.create(sequence="SEQ-0001").status_code,
-                         302)
-        task = self.only_task()
-        with frozen(berlin(2026, 11, 5)):
-            self.assertEqual(self.change(task, steps_done="1").status_code,
-                             302)
-        self.assertEqual(done_days(task), [date(2026, 11, 5), None])
-        self.refused(self.change(task, steps_done="3"), "steps_done")
+        self.assertIsNone(field_value(root, "steps_done"))
 
 
 class SequenceFieldTests(FormCase):
@@ -661,10 +581,10 @@ class SequenceFieldTests(FormCase):
         self.create(sequence="SEQ-0001", started="2025-03-01")
         task = self.only_task()
         withdraw("SEQ-0001")
-        done = self.change(task, report="on")
+        done = self.change(task, note="Bleibt")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
-        self.assertTrue(task.report)
+        self.assertEqual(task.note, "Bleibt")
         self.assertEqual(task.sequence.key, "SEQ-0001")
         self.assertEqual(task_steps(task), [
             (("OSDB-0001", 1), None),
@@ -674,7 +594,8 @@ class SequenceFieldTests(FormCase):
         """Scenario: A sequence with work done."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
         task = self.only_task()
-        self.change(task, steps_done="1")
+        step1 = task.steps.get(position=1)
+        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
         task = self.only_task()
         before = task_steps(task)
         done = self.change(task, sequence="SEQ-0001")
@@ -688,18 +609,21 @@ class SequenceFieldTests(FormCase):
         step done)."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
         task = self.only_task()
-        self.change(task, steps_done="1")
+        step1 = task.steps.get(position=1)
+        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
         task = self.only_task()
         before = task_steps(task)
         self.refused(self.change(task, sequence="", steps_total="2"),
                      "sequence")
         self.assertEqual(task_steps(self.only_task()), before)
 
-    def test_an_edit_can_set_a_sequence_and_mark_its_first_step_done(
+    def test_an_edit_can_set_a_sequence_and_then_mark_its_first_step_done(
             self) -> None:
         task = make_task(self.kl, started=past(1))
-        done = self.change(task, sequence="SEQ-0001", steps_done="1")
+        done = self.change(task, sequence="SEQ-0001")
         self.assertEqual(done.status_code, 302)
+        step1 = task.steps.get(position=1)
+        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/done/")
         self.assertEqual([d is not None for d in done_days(task)],
                          [True, False])
 
@@ -1141,3 +1065,152 @@ class LabMadeTests(TestCase):
 
         initial_other, _ = self._options(f"?substance={in_synth_only.pk}")
         self.assertEqual(field_value(initial_other, "show_all"), "on")
+
+
+class ReplanningTests(FormCase):
+    """Replanning guards and stage-work preservation (task-tracker: Task
+    record, Task forms)."""
+
+    def test_replanning_keeps_stage_work(self) -> None:
+        """Scenario: Replanning keeps stage work."""
+        from tasks.models import ChecklistItem, Subtask
+        asa = substance_for("Acetylsalicylic acid")
+        self.assertEqual(
+            self.create(substance=str(asa.pk), route="sequence",
+                        sequence="SEQ-0001", start_step="1").status_code,
+            302)
+        task = self.only_task()
+        step2 = task.steps.get(position=2)
+        analytics = add_subtask(task, "analytics", step=step2)
+        item = ChecklistItem.objects.create(
+            subtask=analytics, text="1H-NMR", position=1)
+
+        done = self.change(task, start_step="2")
+        self.assertEqual(done.status_code, 302)
+        task.refresh_from_db()
+        self.assertEqual(task.steps.count(), 1)
+        new_step = task.steps.get(position=1)
+        analytics.refresh_from_db()
+        self.assertEqual(analytics.step, new_step)
+
+        item.done_on = past(2)
+        item.done_by = self.kl
+        item.save()
+        self.refused(self.change(task, start_step="1"))
+        task.refresh_from_db()
+        self.assertEqual(task.start_step, 2)
+        self.assertEqual(task.steps.count(), 1)
+
+        item.done_on = None
+        item.done_by = None
+        item.save()
+        self.refused(self.change(task, sequence="", steps_total=""))
+        task.refresh_from_db()
+        self.assertEqual(task.steps.count(), 1)
+        self.assertEqual(Subtask.objects.get(pk=analytics.pk).step, new_step)
+
+    def test_replanning_refused_while_a_stage_is_not_open(self) -> None:
+        from tasks.models import TaskStep
+        for status in ("in_progress", "waiting", "done", "failed", "skipped"):
+            with self.subTest(status=status):
+                Task.objects.all().delete()
+                self.create(sequence="SEQ-0001")
+                task = self.only_task()
+                step = task.steps.get(position=1)
+                step.status = status
+                if status == "done":
+                    step.done_on = past(2)
+                step.save()
+                self.refused(self.change(task, start_step="2"))
+                self.refused(self.change(task, sequence="", steps_total="1"))
+                self.assertEqual(task.steps.count(), 2)
+                self.assertEqual(TaskStep.objects.get(pk=step.pk).status,
+                                 status)
+
+    def test_replanning_refused_for_non_open_subtask_or_ticked_stage_item(
+            self) -> None:
+        from tasks.models import ChecklistItem
+        task = make_task(self.kl, "Acetylsalicylic acid", steps=2)
+        step1, step2 = task.steps.order_by("position")
+        sub = add_subtask(task, "analytics", step=step2, status="in_progress")
+        self.refused(self.change(task, steps_total="1"))
+        self.refused(self.change(task, sequence="SEQ-0001"))
+        self.assertEqual(task.steps.count(), 2)
+
+        sub.status = "open"
+        sub.save()
+        chk = ChecklistItem.objects.create(
+            step=step1, text="Check", position=1,
+            done_on=past(2), done_by=self.kl)
+        self.refused(self.change(task, steps_total="1"))
+        self.refused(self.change(task, sequence="SEQ-0001"))
+        self.assertEqual(task.steps.count(), 2)
+        chk.done_on = None
+        chk.done_by = None
+        chk.save()
+        self.assertEqual(self.change(task, steps_total="1").status_code, 302)
+        sub.refresh_from_db()
+        self.assertEqual(sub.step, step1)
+
+    def test_removing_trailing_steps_moves_work_to_new_last_step(self) -> None:
+        from tasks.models import ChecklistItem
+        task = make_task(self.kl, "Probe", steps=3)
+        step1, step2, step3 = task.steps.order_by("position")
+        kept = add_subtask(task, "report", step=step2)
+        moved_sub = add_subtask(task, "analytics", step=step3)
+        moved_chk = ChecklistItem.objects.create(
+            step=step3, text="Step 3 check", position=1)
+        done = self.change(task, steps_total="2")
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(task.steps.count(), 2)
+        kept.refresh_from_db()
+        moved_sub.refresh_from_db()
+        moved_chk.refresh_from_db()
+        self.assertEqual(kept.step, step2)
+        self.assertEqual(moved_sub.step, step2)
+        self.assertEqual(moved_chk.step, step2)
+
+    def test_removing_every_step_is_refused_with_stage_checklist_item(
+            self) -> None:
+        from tasks.models import ChecklistItem
+        task = make_task(self.kl, "Probe", steps=1)
+        step1 = task.steps.get()
+        ChecklistItem.objects.create(step=step1, text="Open check", position=1)
+        self.refused(self.change(task, steps_total=""), "steps_total")
+        self.assertEqual(task.steps.count(), 1)
+
+
+class ClosureAndFillingSubstanceTests(FormCase):
+    """Closure to ended finishes unfinished stages; substance is fixed
+    while an ``Abfüllen`` names an item (task-tracker: Task record, Task
+    forms, Tasks in the admin)."""
+
+    def test_closure_to_ended_through_edit_form_finishes_unfinished_stages(
+            self) -> None:
+        task = make_task(self.kl, "CH-0012", started=past(1), steps=3)
+        step1, step2, step3 = task.steps.order_by("position")
+        step1.status = "skipped"
+        step1.save()
+        step2.status = "in_progress"
+        step2.save()
+        make_product_batch(task)
+        with frozen(berlin(2026, 11, 4)):
+            done = self.change(task, ended="2026-11-04")
+        self.assertEqual(done.status_code, 302)
+        steps = list(task.steps.order_by("position"))
+        self.assertEqual([s.status for s in steps],
+                         ["skipped", "done", "done"])
+        self.assertEqual([s.done_on for s in steps],
+                         [None, date(2026, 11, 4), date(2026, 11, 4)])
+
+    def test_substance_is_fixed_while_an_abfuellen_names_an_item(self) -> None:
+        cinnamic = substance_for("CH-0012")
+        aspirin = substance_for("Aspirin")
+        item = make_item(self.kl, "CH-0012", substance=cinnamic)
+        task = make_task(self.kl, cinnamic, started=past(1), steps=1)
+        step = task.steps.get()
+        add_subtask(task, "filling", step=step, item=item, count=5)
+
+        self.refused(self.change(task, substance=str(aspirin.pk)), "substance")
+        task.refresh_from_db()
+        self.assertEqual(task.substance, cinnamic)

@@ -64,6 +64,13 @@ class TaskDialogTests(TaskCase):
         self.assertIn("Mit Syntheseweg", root.text())
         self.assertIn("Ohne Syntheseweg", root.text())
         self.assertEqual(route_value(root), "sequence")
+        for gone in ("ended", "cancelled", "failed", "steps_done",
+                     "report", "qc_list"):
+            self.assertIsNone(root.find(("input", "select", "textarea"),
+                                        name=gone))
+        boxes = root.find_all("input", type="checkbox", name="defaults")
+        self.assertEqual({b.get("value") for b in boxes},
+                         {"analytics", "filling", "report", "qc"})
 
     def test_plain_new_task_has_no_heading_context(self) -> None:
         self.assertIsNone(heading_context(self.get_form()))
@@ -331,3 +338,79 @@ class SynthesisLauncherTests(TaskCase):
                                  f"{NEW}?sequence={SEQUENCE}")
         self.client.logout()
         self.assert_launcher(f"/sequences/{SEQUENCE}/", None)
+
+
+class DefaultSubtasksTests(TaskCase):
+    """Scenario: Default subtasks (task-tracker: Task forms)."""
+
+    def default_boxes(self, **query: str | int) -> dict[str, bool]:
+        root = page(self.client.get(NEW, query, **HTMX))
+        boxes = root.find_all("input", type="checkbox", name="defaults")
+        return {b.get("value"): ("checked" in b.attrs) for b in boxes}
+
+    def test_default_subtasks_with_and_without_article(self) -> None:
+        """Scenario: Default subtasks."""
+        from tasks.models import ChecklistItem, Subtask
+        cinnamic = demo_substance(CINNAMIC)
+        make_article(cinnamic, "CH-0012")
+        self.assertEqual(
+            self.default_boxes(substance=cinnamic.pk),
+            {"analytics": True, "filling": True, "report": True, "qc": True})
+
+        done = self.client.post(NEW, {
+            **task_form_data(substance=str(cinnamic.pk), route="steps",
+                             steps_total="2"),
+            "defaults": ["analytics", "filling", "report", "qc"],
+        })
+        self.assertEqual(done.status_code, 302)
+        first = Task.objects.latest("pk")
+        step1, step2 = first.steps.order_by("position")
+        self.assertFalse(Subtask.objects.filter(task=first, step=step1).exists())
+        analytics = Subtask.objects.get(task=first, step=step2,
+                                        kind="analytics")
+        self.assertEqual(
+            list(ChecklistItem.objects.filter(subtask=analytics)
+                 .order_by("position").values_list("text", flat=True)),
+            ["1H-NMR", "13C-NMR", "LC-MS / HPLC", "Reinheit bestätigt"])
+        filling = Subtask.objects.get(task=first, step=step2, kind="filling")
+        self.assertIsNone(filling.item_id)
+        self.assertIsNone(filling.count)
+        self.assertTrue(Subtask.objects.filter(
+            task=first, step=None, parent=None, kind="report").exists())
+        self.assertTrue(Subtask.objects.filter(
+            task=first, step=None, parent=None, kind="qc").exists())
+
+        benz = demo_substance("Benzaldehyde")
+        Article.objects.filter(substance=benz).delete()
+        boxes = self.default_boxes(substance=benz.pk)
+        self.assertEqual(
+            boxes,
+            {"analytics": True, "filling": False, "report": True, "qc": False})
+        ticked = [k for k, v in boxes.items() if v]
+        done2 = self.client.post(NEW, {
+            **task_form_data(substance=str(benz.pk), route="steps",
+                             steps_total="1"),
+            "defaults": ticked,
+        })
+        self.assertEqual(done2.status_code, 302)
+        second = Task.objects.latest("pk")
+        self.assertEqual(
+            set(Subtask.objects.filter(task=second).values_list(
+                "kind", flat=True)),
+            {"analytics", "report"})
+
+    def test_task_without_steps_gets_no_step_defaults(self) -> None:
+        from tasks.models import Subtask
+        cinnamic = demo_substance(CINNAMIC)
+        make_article(cinnamic, "CH-0012")
+        done = self.client.post(NEW, {
+            **task_form_data(substance=str(cinnamic.pk), route="steps",
+                             steps_total=""),
+            "defaults": ["analytics", "filling", "report", "qc"],
+        })
+        self.assertEqual(done.status_code, 302)
+        task = Task.objects.latest("pk")
+        self.assertEqual(
+            set(Subtask.objects.filter(task=task).values_list(
+                "kind", flat=True)),
+            {"report", "qc"})

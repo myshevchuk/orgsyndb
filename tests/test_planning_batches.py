@@ -145,8 +145,7 @@ class RecordLinkTests(BatchCase):
                                            signed_in=False), [])
 
     def test_a_task_that_is_not_planned_or_running_offers_none(self) -> None:
-        for fields in ({"ended": date(2026, 10, 30), "report": True,
-                        "qc_list": True},
+        for fields in ({"ended": date(2026, 10, 30)},
                        {"cancelled": True},
                        {"ended": date(2026, 10, 30), "failed": True}):
             with self.subTest(**fields):

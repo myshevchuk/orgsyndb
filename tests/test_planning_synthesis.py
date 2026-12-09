@@ -89,7 +89,7 @@ class ArticleSynthesisTests(PlanningCase):
         self.synthesis("NV-1", 10, date(2026, 8, 1))
         self.assertEqual(self.times(), (10, 3))
         make_task(self.kl, substance="NV-1", started=date(2026, 1, 1),
-                  ended=date(2026, 9, 1), report=True, qc_list=True)
+                  ended=date(2026, 9, 1))
         self.assertEqual(self.times(), (243, 3))
 
     def test_ties_in_the_end_date_go_by_the_start_date(self) -> None:

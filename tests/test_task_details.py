@@ -9,7 +9,7 @@ from django.test import override_settings
 
 from tasks.models import Task
 
-from . import Element, make_task, page, past
+from . import Element, add_subtask, make_task, page, past
 from .collection_support import change_entry, withdraw
 from .main_lists_support import (body_of, cells, has_ancestor_class,
                                  headers_of, heading_of, HTMX, link_in,
@@ -148,18 +148,36 @@ class DetailsOfATaskTests(TaskDetailsCase):
         self.assertEqual(badge.text(), task.state_label)
 
     def test_a_task_that_needs_follow_up_says_so(self) -> None:
-        task = make_task(self.kl, "Aspirin", started=past(1), ended=past(2),
-                         qc_list=True)
+        task = make_task(self.kl, "Aspirin", started=past(1), ended=past(2))
+        add_subtask(task, "report", status="open")
+        add_subtask(task, "qc", status="done")
         self.assertIn("Nacharbeit", self.details(task).text())
-        done = make_task(self.kl, "Aspirin", started=past(1), ended=past(2),
-                         report=True, qc_list=True)
+        done = make_task(self.kl, "Aspirin", started=past(1), ended=past(2))
+        add_subtask(done, "report", status="done")
+        add_subtask(done, "qc", status="done")
         self.assertNotIn("Nacharbeit", self.details(done).text())
 
-    def test_the_flags_read_yes_or_no(self) -> None:
-        task = make_task(self.kl, "Aspirin", report=True, qc_list=False)
+    def test_the_flags_read_yes_or_no_or_dash(self) -> None:
+        task = make_task(self.kl, "Aspirin")
+        add_subtask(task, "report", status="done")
+        add_subtask(task, "qc", status="open")
         text = self.details(task).text()
         self.assertRegex(text, r"(?<!\w)ja(?!\w)")
         self.assertRegex(text, r"(?<!\w)nein(?!\w)")
+
+        none = make_task(self.kl, "Aspirin", steps=1)
+        add_subtask(none, "report", step=none.steps.get(), status="open")
+        none_text = self.details(none).text()
+        self.assertNotRegex(none_text, r"(?<!\w)ja(?!\w)")
+        self.assertNotRegex(none_text, r"(?<!\w)nein(?!\w)")
+
+    def test_subtask_counts_show_in_details_only_when_present(self) -> None:
+        without = make_task(self.kl, "Aspirin", steps=2, done=1)
+        self.assertNotIn("[", self.details(without).text())
+        with_subs = make_task(self.kl, "Aspirin", steps=2, done=1)
+        add_subtask(with_subs, "report", status="done")
+        add_subtask(with_subs, "qc", status="open")
+        self.assertIn("[1/2]", self.details(with_subs).text())
 
     def test_the_assignee_the_dates_and_the_note(self) -> None:
         task = make_task(self.kl, "Aspirin", assignee=self.ae,
