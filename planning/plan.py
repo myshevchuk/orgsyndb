@@ -397,7 +397,8 @@ class Plan:
     @cached_property
     def tasks(self) -> list[Task]:
         """Every task in this plan's scope."""
-        queryset = Task.objects.select_related("substance")
+        queryset = Task.objects.select_related("substance").prefetch_related(
+            "subtasks")
         if self._article_number is not None:
             substances = {item.article_id for group in self.items.values()
                           for item in group}

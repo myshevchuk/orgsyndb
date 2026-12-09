@@ -1,0 +1,2 @@
+<span class="badge task-work-status{% if work.status == 'waiting' %} task-work-status--waiting{% elif work.status == 'done' %} badge--checked{% elif work.status == 'in_progress' %} badge--running{% elif work.status == 'failed' %} badge--failed{% endif %}">{{ work.get_status_display }}</span>
+{% if waiting_label %}<span class="badge task-work-status task-work-status--waiting">{{ waiting_label }}</span>{% endif %}

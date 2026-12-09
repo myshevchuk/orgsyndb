@@ -14,9 +14,6 @@ msgstr "Aufgaben"
 msgid "Assignee"
 msgstr "Bearbeitung"
 
-msgid "Steps done"
-msgstr "Stufen erledigt"
-
 msgid "A compound of the collection, by its key or item number, or a name."
 msgstr "Eine Verbindung der Sammlung, nach Schlüssel oder Artikelnummer, oder ein Name."
 
@@ -172,12 +169,6 @@ msgstr "Stufe %(done)s von %(total)s der Aufgabe %(number)s erledigt."
 msgid "Task %(number)s ended."
 msgstr "Aufgabe %(number)s abgeschlossen."
 
-msgid "The report of task %(number)s is done."
-msgstr "Der Bericht der Aufgabe %(number)s ist erledigt."
-
-msgid "Task %(number)s is on the QC list."
-msgstr "Aufgabe %(number)s steht auf der QC-Liste."
-
 msgid "Start"
 msgstr "Beginnen"
 
@@ -192,18 +183,6 @@ msgstr "Nur bei einer Aufgabe in Arbeit mit offenen Stufen kann eine Stufe erled
 
 msgid "End"
 msgstr "Abschließen"
-
-msgid "Report done"
-msgstr "Bericht erledigt"
-
-msgid "Only an ended task whose report is not done can have it marked done."
-msgstr "Nur bei einer abgeschlossenen Aufgabe ohne erledigten Bericht kann der Bericht als erledigt markiert werden."
-
-msgid "On QC list"
-msgstr "Auf QC-Liste"
-
-msgid "Only an ended task not yet on the QC list can be put on it."
-msgstr "Nur eine abgeschlossene Aufgabe, die noch nicht auf der QC-Liste steht, kann auf sie gesetzt werden."
 
 msgid "Applies while no forecast computes the priority."
 msgstr "Gilt, solange keine Prognose die Priorität berechnet."
@@ -227,15 +206,6 @@ msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, sola
 
 msgid "The sequence %(key)s is not usable."
 msgstr "Der Syntheseweg %(key)s ist nicht verwendbar."
-
-msgid "The steps total may not be below the %(done)s steps done."
-msgstr "Die Stufenzahl darf nicht unter den %(done)s erledigten Stufen liegen."
-
-msgid "Steps done may not exceed the %(count)s steps of the task."
-msgstr "Es können nicht mehr als die %(count)s Stufen der Aufgabe erledigt sein."
-
-msgid "Steps done need steps."
-msgstr "Erledigte Stufen brauchen Stufen."
 
 msgid "task step"
 msgstr "Stufe einer Aufgabe"
@@ -416,3 +386,189 @@ msgid "%(count)s day"
 msgid_plural "%(count)s days"
 msgstr[0] "%(count)s Tag"
 msgstr[1] "%(count)s Tage"
+
+msgid "Open"
+msgstr "Offen"
+
+msgid "In progress"
+msgstr "In Arbeit"
+
+msgid "Waiting"
+msgstr "Wartet"
+
+msgid "Done"
+msgstr "Erledigt"
+
+msgid "Skipped"
+msgstr "Übersprungen"
+
+msgid "Analytics"
+msgstr "Analytik"
+
+msgctxt "subtask kind"
+msgid "Filling"
+msgstr "Abfüllen"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Subtask"
+msgstr "Teilaufgabe"
+
+msgid "Subtasks"
+msgstr "Teilaufgaben"
+
+msgid "Subtask kind"
+msgstr "Art der Teilaufgabe"
+
+msgid "subtask"
+msgstr "Teilaufgabe"
+
+msgid "subtasks"
+msgstr "Teilaufgaben"
+
+msgid "Default subtasks"
+msgstr "Standard-Teilaufgaben"
+
+msgid "Checklist"
+msgstr "Checkliste"
+
+msgid "Checklist item"
+msgstr "Prüfpunkt"
+
+msgid "checklist item"
+msgstr "Prüfpunkt"
+
+msgid "checklist items"
+msgstr "Prüfpunkte"
+
+msgid "Default checklist"
+msgstr "Standard-Checkliste"
+
+msgid "Add checklist item"
+msgstr "Prüfpunkt hinzufügen"
+
+#, python-format
+msgid "Waiting for stage %(position)s"
+msgstr "Wartet auf Stufe %(position)s"
+
+msgid "Next work"
+msgstr "Nächster Schritt"
+
+msgid "Synthesis stages"
+msgstr "Synthesestufen"
+
+msgid "Product batches"
+msgstr "Produktchargen"
+
+msgid "Planning"
+msgstr "Planung"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Reference"
+msgstr "Referenz"
+
+msgid "Target item"
+msgstr "Zielgebinde"
+
+msgid "Number of containers"
+msgstr "Anzahl Gebinde"
+
+msgid "Done by"
+msgstr "Erledigt von"
+
+msgid "Purity confirmed"
+msgstr "Reinheit bestätigt"
+
+msgid "Wait"
+msgstr "Warten"
+
+msgid "Skip"
+msgstr "Überspringen"
+
+msgid "Reopen"
+msgstr "Wieder öffnen"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "New subtask"
+msgstr "Neue Teilaufgabe"
+
+msgid "Delete subtask"
+msgstr "Teilaufgabe löschen"
+
+msgid "Subtask saved."
+msgstr "Teilaufgabe gespeichert."
+
+msgid "Subtask deleted."
+msgstr "Teilaufgabe gelöscht."
+
+msgid "Checklist saved."
+msgstr "Checkliste gespeichert."
+
+msgid "Save and add another"
+msgstr "Speichern und weitere"
+
+msgid "Task level"
+msgstr "Aufgabenebene"
+
+#, python-format
+msgid "%(label)s removed"
+msgstr "%(label)s entfernt"
+
+msgid "Delete this subtask, its checklist and any child subtasks?"
+msgstr "Diese Teilaufgabe mit ihrer Checkliste und ihren untergeordneten Teilaufgaben löschen?"
+
+msgid "This action is unavailable for this work."
+msgstr "Diese Aktion ist für diese Arbeit nicht verfügbar."
+
+msgid "This kind cannot be used under this parent."
+msgstr "Diese Art von Teilaufgabe ist hier nicht zulässig."
+
+msgid "The task already has a subtask of this kind."
+msgstr "Diese Aufgabe hat bereits eine Teilaufgabe dieser Art."
+
+msgid "Choose a stage of this task."
+msgstr "Wählen Sie eine Stufe dieser Aufgabe."
+
+msgid "Choose a task-level subtask of this task."
+msgstr "Wählen Sie eine Teilaufgabe auf der Aufgabenebene."
+
+msgid "Enter a title."
+msgstr "Geben Sie einen Titel ein."
+
+msgid "Choose a batch of this task for analytics."
+msgstr "Wählen Sie eine Charge dieser Aufgabe für die Analytik."
+
+msgid "Only analytics and reports use a reference."
+msgstr "Eine Referenz ist nur für Analytik und Berichte möglich."
+
+msgid "Choose an item of the task's substance."
+msgstr "Wählen Sie ein Gebinde der Substanz dieser Aufgabe."
+
+msgid "Only filling uses a container count."
+msgstr "Eine Gebindeanzahl ist nur beim Abfüllen möglich."
+
+msgid "The substance cannot change while a filling subtask names an item."
+msgstr "Die Substanz kann nicht geändert werden, solange eine Teilaufgabe zum Abfüllen ein Gebinde nennt."
+
+msgid "Stages with work already recorded cannot be replanned."
+msgstr "Stufen mit erfasster Arbeit können nicht neu geplant werden."
+
+msgid ""
+"A stage that is not open or holds recorded work cannot be removed."
+msgstr ""
+"Eine Stufe, die nicht offen ist oder erfasste Arbeit enthält, kann nicht "
+"entfernt werden."
+
+msgid "Keep at least one stage for its subtasks and checklist."
+msgstr "Behalten Sie mindestens eine Stufe für ihre Teilaufgaben und Prüfpunkte."
+
+msgid "Progress counts the containers filled from this stage's batches."
+msgstr "Der Fortschritt zählt Gebinde, die aus Chargen dieser Stufe abgefüllt wurden."
+
+msgid "The checklist changed. Open the form again."
+msgstr "Die Checkliste wurde geändert. Öffnen Sie das Formular erneut."

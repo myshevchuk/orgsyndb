@@ -1,0 +1,1 @@
+{% for batch in product_batches %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}

@@ -379,9 +379,44 @@ def add_steps(task: Any, count: int, done: int = 0,
     from tasks.models import TaskStep
     first = task.steps.count()
     for number in range(1, count + 1):
+        is_done = number <= done
         TaskStep.objects.create(
             task=task, position=first + number,
-            done_on=(done_on or past(2)) if number <= done else None)
+            status="done" if is_done else "open",
+            done_on=(done_on or past(2)) if is_done else None)
+
+
+def add_subtask(task: Any, kind: str = "other", *, step: Any = None,
+                parent: Any = None, title: str = "", status: str = "open",
+                done_on: date | None = None, assignee: Any = None,
+                note: str = "", batch: Any = None, reference: str = "",
+                item: Any = None, count: int | None = None,
+                position: int | None = None) -> Any:
+    """Create and return a ``Subtask`` of ``task``."""
+    from tasks.models import Subtask
+    if position is None:
+        siblings = Subtask.objects.filter(task=task, step=step, parent=parent)
+        last = siblings.order_by("-position").values_list(
+            "position", flat=True).first()
+        position = (last or 0) + 1
+    if status == "done" and done_on is None:
+        done_on = past(2)
+    return Subtask.objects.create(
+        task=task, step=step, parent=parent, kind=kind, title=title,
+        status=status, done_on=done_on, assignee=assignee, note=note,
+        position=position, batch=batch, reference=reference, item=item,
+        count=count)
+
+
+def mark_steps_done(task: Any, count: int,
+                    done_on: date | None = None) -> None:
+    """Mark the first ``count`` steps of ``task`` done on ``done_on``
+    (2 March 2025 by default)."""
+    day = done_on or past(2)
+    for step in task.steps.order_by("position")[:count]:
+        step.status = "done"
+        step.done_on = day
+        step.save()
 
 
 def task_steps(task: Any) -> list[tuple[Any, Any]]:
@@ -637,10 +672,10 @@ def task_form_data(**over: Any) -> dict[str, str]:
     return data
 
 
-def edit_data(task: Any, **over: Any) -> dict[str, str]:
+def edit_data(task: Any, **over: Any) -> dict[str, Any]:
     """The edit form's fields as the task stands, with ``over`` applied;
     a sequence given without a substance brings its target."""
-    data = task_form_data(
+    data: dict[str, Any] = task_form_data(
         substance=str(task.substance_id), priority=task.priority,
         assignee=str(task.assignee_id or ""),
         started=task.started.isoformat() if task.started else "",
@@ -649,10 +684,9 @@ def edit_data(task: Any, **over: Any) -> dict[str, str]:
         # The attribute exists once the task records where it starts.
         start_step=str(getattr(task, "start_step", 1)),
         steps_total=str(task.steps.count() or ""),
-        steps_done=str(task.steps.filter(done_on__isnull=False).count()),
         note=task.note or "")
     del data["route"]
-    for flag in ("report", "qc_list", "cancelled", "failed"):
+    for flag in ("cancelled", "failed"):
         if getattr(task, flag, False):
             data[flag] = "on"
     data.update(over)

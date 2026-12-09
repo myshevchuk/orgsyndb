@@ -343,13 +343,34 @@ class NameJournalEntry(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class SaveTask(Change):
-    """Create the task KEY with FIELDS, or change it; an assignee is
-    given by user name, a substance by its demo record, a sequence by its
-    key, and the steps as the task form's ``steps_total`` and
-    ``steps_done``."""
+    """Save task KEY and its plan with the given FIELDS."""
 
     key: str
     fields: dict[str, Any]
+
+
+@dataclass(frozen=True, kw_only=True)
+class FinishTaskStages(Change):
+    """Mark the first COUNT stages of task KEY done."""
+
+    key: str
+    count: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class TaskFollowUp(Change):
+    """Create or complete a task-level subtask of SUBTASK_KIND for KEY."""
+
+    key: str
+    subtask_kind: str
+    complete: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunningTaskWork(Change):
+    """Add analytics and filling to the last stage of task KEY."""
+
+    key: str
 
 
 # ---------------------------------------------------------------------------
@@ -1702,12 +1723,12 @@ def _step_batches(line: _Timeline, key: str, synthesis: _Synthesis,
 
 def _task(line: _Timeline, key: str, substance: DemoSubstance,
           synthesis: _Synthesis) -> None:
-    """Add the changes of the task KEY of SYNTHESIS, of the substance
-    SUBSTANCE: its creation, then its start, steps, end or
-    failure, report, QC list and cancellation, each on its day, and the
-    journal entries its steps name, each after the day's other changes
-    of the task; an end comes after the day's batches. A task that ends
-    without a sequence has one plain step."""
+    """Add SYNTHESIS of SUBSTANCE to LINE as task KEY and its work.
+
+    Stage and follow-up completions use their recorded days. A task
+    without a sequence that ends has at least one stage. An end follows
+    the day's bookings and precedes any follow-up completion.
+    """
     total = synthesis.step_count or (1 if synthesis.ended is not None
                                     else None)
     fields: dict[str, Any] = {
@@ -1725,21 +1746,32 @@ def _task(line: _Timeline, key: str, substance: DemoSubstance,
             synthesis.started > synthesis.created:
         later.append((synthesis.started,
                       {"started": line.day(synthesis.started)}))
-    later += [(offset, {"steps_done": done})
-              for offset, done in synthesis.steps_done]
+    for offset, done in synthesis.steps_done:
+        line.add(line.day(offset), TASK, FinishTaskStages,
+                 user=synthesis.assignee or synthesis.by, key=key, count=done)
     if synthesis.ended is not None:
-        ended = {"ended": line.day(synthesis.ended)}
-        if total:
-            ended["steps_done"] = total
-        later.append((synthesis.ended, ended))
+        later.append((synthesis.ended, {"ended": line.day(synthesis.ended)}))
+        if synthesis.failed is None and synthesis.cancelled is None:
+            for kind, completed in (("report", synthesis.report),
+                                    ("qc", synthesis.qc)):
+                user = synthesis.assignee or synthesis.by
+                line.add(line.day(synthesis.ended), END, TaskFollowUp,
+                         user=user, key=key, subtask_kind=kind, complete=False)
+                if completed is not None:
+                    line.add(line.day(completed), STATUS, TaskFollowUp,
+                             user=user, key=key, subtask_kind=kind,
+                             complete=True)
     if synthesis.failed is not None:
         later.append((synthesis.failed, {
             "ended": line.day(synthesis.failed), "failed": True}))
-    for offset, name in ((synthesis.report, "report"),
-                         (synthesis.qc, "qc_list"),
-                         (synthesis.cancelled, "cancelled")):
-        if offset is not None:
-            later.append((offset, {name: True}))
+    if synthesis.cancelled is not None:
+        later.append((synthesis.cancelled, {"cancelled": True}))
+    if (synthesis.sequence == "SEQ-0002" and synthesis.step_batches
+            and synthesis.ended is None and synthesis.failed is None
+            and synthesis.cancelled is None):
+        line.add(line.day(synthesis.step_batches[0].made), STATUS,
+                 RunningTaskWork, user=synthesis.assignee or synthesis.by,
+                 key=key)
     for offset, change in sorted(later, key=lambda entry: entry[0]):
         line.add(line.day(offset), END if "ended" in change else TASK,
                  SaveTask, user=synthesis.assignee or synthesis.by,

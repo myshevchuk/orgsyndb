@@ -15,13 +15,11 @@ from . import (berlin, done_days, frozen, make_batch, make_place, make_task,
 from .inventory_support import has_amount
 from .task_support import TaskCase, history_text, make_product_batch
 
-ACTIONS = ("start", "step", "end", "fail", "report", "qc-list")
+ACTIONS = ("start", "step", "end", "fail")
 LABELS_DE = {"start": "Beginnen", "step": "Stufe erledigt",
-             "end": "Abschließen", "fail": "Fehlgeschlagen",
-             "report": "Bericht erledigt", "qc-list": "Auf QC-Liste"}
+             "end": "Abschließen", "fail": "Fehlgeschlagen"}
 LABELS_EN = {"start": "Start", "step": "Step done", "end": "End",
-             "fail": "Failed", "report": "Report done",
-             "qc-list": "On QC list"}
+             "fail": "Failed"}
 TODAY = date(2026, 11, 4)
 
 
@@ -39,8 +37,10 @@ class ActionCase(TaskCase):
             action = form.get("action", "")
             if action.startswith(prefix) and action != task_url(
                     task, "edit"):
-                self.assertEqual(form.get("method", "").lower(), "post")
-                found[action[len(prefix):].strip("/")] = form
+                rel = action[len(prefix):].strip("/")
+                if "/" not in rel:
+                    self.assertEqual(form.get("method", "").lower(), "post")
+                    found[rel] = form
         return found
 
 
@@ -114,12 +114,16 @@ class StepTests(ActionCase):
                          [TODAY, date(2026, 11, 5), None])
 
     def test_step_skips_the_steps_done(self) -> None:
-        """Requirement: Task actions (its first such step)."""
+        """Requirement: Task actions (`step` marks the current step,
+        after finished stages, done today)."""
         task = make_task(self.kl, started=past(1), steps=3)
-        task.steps.filter(position=1).update(done_on=past(2))
-        task.steps.filter(position=3).update(done_on=past(3))
+        step1 = task.steps.get(position=1)
+        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/skip/")
         self.act(task, "step")
-        self.assertEqual(done_days(task), [past(2), TODAY, past(3)])
+        self.assertEqual(done_days(task), [None, TODAY, None])
+        self.assertEqual(
+            [s.status for s in task.steps.order_by("position")],
+            ["skipped", "done", "open"])
 
     def test_the_change_is_recorded_in_the_steps_history(self) -> None:
         """Requirement: Task actions (records the change in its
@@ -197,6 +201,23 @@ class EndTests(ActionCase):
         self.assertEqual(done_days(task), [past(2)] + [date(2026, 11, 6)] * 3)
         self.assertEqual(task.state, "ended")
         self.assertEqual(task.progress, 100)
+
+    def test_end_keeps_skipped_and_failed_stages(self) -> None:
+        """Requirement: Task actions (`end` marks every step neither
+        done, skipped nor failed as done today)."""
+        task = make_task(self.kl, started=past(1), steps=3)
+        step1, step2, step3 = task.steps.order_by("position")
+        step1.status = "skipped"
+        step1.save()
+        step2.status = "failed"
+        step2.save()
+        make_product_batch(task)
+        self.act(task, "end", berlin(2026, 11, 6))
+        steps = list(task.steps.order_by("position"))
+        self.assertEqual([s.status for s in steps],
+                         ["skipped", "failed", "done"])
+        self.assertEqual([s.done_on for s in steps],
+                         [None, None, date(2026, 11, 6)])
 
     def test_end_needs_a_step(self) -> None:
         """Requirement: Task record (a task needs a step to end without
@@ -545,8 +566,7 @@ class FailTests(ActionCase):
     def test_no_action_applies_to_a_failed_task(self) -> None:
         task = self.running()
         self.act(task, "fail")
-        for action in ("start", "step", "end", "fail", "report",
-                       "qc-list"):
+        for action in ("start", "step", "end", "fail"):
             with self.subTest(action=action):
                 done = self.act(task, action)
                 self.assertEqual(sent_messages(done)[-1].level,
@@ -554,42 +574,13 @@ class FailTests(ActionCase):
         self.assertEqual(set(self.offered(task)), set())
 
 
-class FlagTests(ActionCase):
+class RemovedFlagActionsTests(ActionCase):
 
-    def test_report_and_qc_list_set_their_flags(self) -> None:
+    def test_report_and_qc_list_actions_are_gone(self) -> None:
         task = make_task(self.kl, started=past(1), ended=past(2))
-        done = self.act(task, "report")
-        self.assertRedirects(done, task_url(task),
-                             fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertTrue(task.report)
-        self.assertFalse(task.qc_list)
-        self.assertTrue(task.needs_follow_up)
-        self.act(task, "qc-list")
-        task.refresh_from_db()
-        self.assertTrue(task.qc_list)
-        self.assertFalse(task.needs_follow_up)
-        self.assertEqual(task.history.filter(history_type="~").count(), 2)
-
-    def test_flag_actions_need_an_ended_task_with_the_flag_off(self) -> None:
-        cases = [({}, "report"), ({"started": past(1)}, "qc-list"),
-                 ({"started": past(1), "ended": past(2), "report": True},
-                  "report"),
-                 ({"started": past(1), "ended": past(2), "qc_list": True},
-                  "qc-list"),
-                 ({"started": past(1), "ended": past(2),
-                   "cancelled": True}, "report")]
-        for fields, action in cases:
-            with self.subTest(fields=fields, action=action):
-                task = make_task(self.kl, **fields)
-                before = (task.report, task.qc_list, task.history.count())
-                done = self.act(task, action)
-                task.refresh_from_db()
-                self.assertEqual(
-                    (task.report, task.qc_list, task.history.count()),
-                    before)
-                self.assertEqual(sent_messages(done)[0].level,
-                                 messages.ERROR)
+        for action in ("report", "qc-list"):
+            with self.subTest(action=action):
+                self.assertEqual(self.act(task, action).status_code, 404)
 
 
 class ButtonTests(ActionCase):
@@ -604,14 +595,7 @@ class ButtonTests(ActionCase):
              {"step", "end"}),
             ({"started": past(1), "steps": 2, "done": 2, "batch": True},
              {"end"}),
-            ({"started": past(1), "ended": past(2)},
-             {"report", "qc-list"}),
-            ({"started": past(1), "ended": past(2), "report": True},
-             {"qc-list"}),
-            ({"started": past(1), "ended": past(2), "qc_list": True},
-             {"report"}),
-            ({"started": past(1), "ended": past(2), "report": True,
-              "qc_list": True}, set()),
+            ({"started": past(1), "ended": past(2)}, set()),
             ({"cancelled": True}, set()),
             ({"started": past(1), "cancelled": True}, set()),
             ({"started": past(1), "ended": past(2), "failed": True},
@@ -635,9 +619,8 @@ class ButtonTests(ActionCase):
     def test_buttons_are_labelled(self) -> None:
         task = make_task(self.kl, started=past(1), steps=2)
         planned = make_task(self.kl)
-        ended = make_task(self.kl, started=past(1), ended=past(2))
         for shown in (self.offered(task), self.offered(planned),
-                      self.offered(ended), self.offered(self.stocked())):
+                      self.offered(self.stocked())):
             for action, form in shown.items():
                 with self.subTest(action=action):
                     self.assertEqual(form.find("button").text(),
@@ -646,8 +629,7 @@ class ButtonTests(ActionCase):
     def test_buttons_are_labelled_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         task = make_task(self.kl, started=past(1), steps=2)
-        ended = make_task(self.kl, started=past(1), ended=past(2))
-        shown = {**self.offered(task), **self.offered(ended),
+        shown = {**self.offered(task),
                  **self.offered(make_task(self.kl)),
                  **self.offered(self.stocked())}
         self.assertEqual(set(shown), set(ACTIONS))
@@ -675,16 +657,16 @@ class ConcurrencyTests(ActionCase):
 
         from tasks import views
         from tasks.models import Task
-        task = make_task(self.kl, started=past(1), ended=past(2))
-        report = views.ACTIONS["report"]
+        task = make_task(self.kl)
+        start = views.ACTIONS["start"]
 
         def meanwhile(current):
-            Task.objects.filter(pk=current.pk).update(qc_list=True)
-            return report.change(current)
+            Task.objects.filter(pk=current.pk).update(note="concurrent")
+            return start.change(current)
 
         with mock.patch.dict(views.ACTIONS,
-                             {"report": replace(report, change=meanwhile)}):
-            self.act(task, "report")
+                             {"start": replace(start, change=meanwhile)}):
+            self.act(task, "start")
         task.refresh_from_db()
-        self.assertTrue(task.report)
-        self.assertTrue(task.qc_list)
+        self.assertEqual(task.started, TODAY)
+        self.assertEqual(task.note, "concurrent")

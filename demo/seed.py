@@ -30,8 +30,10 @@ from journal.models import Entry, Notebook
 from orgsyndb_web import lock
 from planning.models import Parameters
 from registry.models import Substance, SubstanceClass
-from tasks.models import CLOSED_STATES, Counter, Task, TaskStep
-from tasks.steps import StepChange
+from tasks.models import (CLOSED_STATES, Counter, State, Subtask, SubtaskKind,
+                          Task, TaskStep, WorkStatus)
+from tasks.steps import StepChange, finish_stages
+from tasks.subtasks import ANALYTICS_CHECKS, add_analytics_checks
 from vocabulary.models import (BaseTerm, BaseTreeTerm, ChemicalClass, Group,
                                Project, ReactionType)
 
@@ -99,6 +101,7 @@ def clear() -> None:
     VesselMovement.objects.exclude(reverses=None).delete()
     VesselMovement.objects.all().delete()
     Vessel.objects.all().delete()
+    Subtask.objects.all().delete()
     Batch.objects.all().delete()
     TaskStep.objects.all().delete()
     Task.objects.all().delete()
@@ -355,6 +358,26 @@ class _Writer:
                     amount=change.amount, note=change.note, date=day)
             case data.SaveTask():
                 self.save_task(user, change.key, change.fields)
+            case data.FinishTaskStages():
+                for step in self.tasks[change.key].steps.all()[:change.count]:
+                    if not step.finished:
+                        step.change_status(WorkStatus.DONE, day, user)
+            case data.TaskFollowUp():
+                task = self.tasks[change.key]
+                if change.complete:
+                    task.subtasks.get(kind=change.subtask_kind).change_status(
+                        WorkStatus.DONE, day, user)
+                else:
+                    self.add_subtask(user, task, change.subtask_kind)
+            case data.RunningTaskWork():
+                task = self.tasks[change.key]
+                step = task.steps.order_by("position").last()
+                analytics = self.add_subtask(
+                    user, task, SubtaskKind.ANALYTICS, step)
+                add_analytics_checks(analytics, ANALYTICS_CHECKS, user)
+                for check in analytics.checklist.all()[:2]:
+                    check.toggle(day, user)
+                self.add_subtask(user, task, SubtaskKind.FILLING, step)
             case _:
                 raise TypeError(f"unknown change: {change!r}")
 
@@ -388,6 +411,15 @@ class _Writer:
         record.save()
         self.parameters = record
 
+    def add_subtask(self, user: Any, task: Task, kind: str,
+                    step: TaskStep | None = None) -> Subtask:
+        """Create a validated subtask with a history entry by USER."""
+        subtask = Subtask(task=task, kind=kind, step=step)
+        subtask.full_clean()
+        subtask._history_user = user
+        subtask.save()
+        return subtask
+
     def save_task(self, user: Any, key: str, fields: dict[str, Any]
                   ) -> None:
         """Create the task KEY, made by USER, or change it, after the
@@ -398,7 +430,7 @@ class _Writer:
         task = (Task.objects.select_for_update().get(pk=stored.pk)
                 if stored is not None else Task(created_by=user))
         was_open = task.state not in CLOSED_STATES
-        done, total = task.step_counts
+        _, total = task.step_counts
         sequence = task.sequence
         for name, value in fields.items():
             if name == "assignee":
@@ -410,21 +442,21 @@ class _Writer:
                     else None
             elif name == "steps_total":
                 total = value
-            elif name == "steps_done":
-                done = value
             else:
                 setattr(task, name, value)
-        task.full_clean(exclude=["number", "sequence"])
-        steps = StepChange(task, sequence, total, done,
+        steps = StepChange(task, sequence, total,
                            start=task.start_step, substance=task.substance)
         errors = steps.errors()
         if errors:
             raise ValidationError(errors)
         task.sequence = sequence
         task.start_step = steps.start
+        task.full_clean(exclude=["number", "sequence"])
         task._history_user = user
         if stored is not None and was_open and task.state in CLOSED_STATES:
             bookings.close_flasks(user, task, task.state, None)
         task.save()
-        steps.apply(timezone.localdate(), user)
+        steps.apply(user)
+        if stored is not None and was_open and task.state == State.ENDED:
+            finish_stages(task, timezone.localdate(), user)
         self.tasks[key] = task

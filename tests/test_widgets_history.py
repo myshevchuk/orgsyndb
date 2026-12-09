@@ -326,8 +326,9 @@ class TaskHistoryTests(HistoryAssertions, TaskCase):
     def test_a_step_s_change_is_headed_with_its_position(self) -> None:
         task = self.make("2")
         self.client.force_login(self.kl)
+        first = task.steps.get(position=1)
         with frozen(berlin(2026, 11, 2)):
-            self.change(task, steps_done="1")
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
         rows = history_rows(self.show(task))
         newest = [r for r in rows if "02.11.2026" in r.time]
         self.assertTrue(newest, rows)
@@ -346,8 +347,9 @@ class TaskHistoryTests(HistoryAssertions, TaskCase):
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 3)):
             self.change(self.only_task(), priority="high")
+        first = task.steps.get(position=1)
         with frozen(berlin(2026, 11, 4)):
-            self.change(self.only_task(), steps_done="2")
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
         rows = history_rows(self.show(task))
         days = [next(d for d in ("04.11.2026", "03.11.2026", "01.11.2026")
                      if d in r.time) for r in rows]

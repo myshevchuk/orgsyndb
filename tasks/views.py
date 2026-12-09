@@ -1,6 +1,7 @@
 """The task list, the task page, its actions and its forms."""
 
 import math
+from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -12,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, prefetch_related_objects
 from django.forms import Form
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -46,8 +47,12 @@ from tasks.closing import amounts, disposal_warning
 from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, TaskBaseForm,
                          TaskEditForm, TaskForm)
 from tasks.history import history_entries
-from tasks.models import OPEN_STATES, Priority, State, Task, TaskStep
-from tasks.steps import finish
+from tasks.models import (FINISHED, OPEN_STATES, TASK_LEVEL_ONCE,
+                          ChecklistItem, Priority, State, Subtask, Task,
+                          TaskStep, WorkStatus)
+from tasks.steps import current_step, finish_stages
+from tasks.subtasks import (WORK_ACTIONS, editable, stage_actions,
+                            subtask_actions, waiting_for)
 
 TASKS_URL = "/tasks/"
 TASK_COOKIE = "task-list-view"
@@ -85,10 +90,10 @@ TASK_COLUMNS: tuple[SortColumn, ...] = (
                lambda row: sort_value(_first_product_number(row[0]))),
     SortColumn("report", gettext_lazy("Report"),
                lambda row: sort_value(
-                   str(_("yes")) if row[0].report else str(_("no")))),
+                   row[0].report_label)),
     SortColumn("qc", gettext_lazy("QC list"),
                lambda row: sort_value(
-                   str(_("yes")) if row[0].qc_list else str(_("no")))),
+                   row[0].qc_label)),
     SortColumn("state", gettext_lazy("State"),
                lambda row: STATE_ORDER.get(row[0].state, 4)),
 )
@@ -243,7 +248,7 @@ def task_list(request: HttpRequest) -> HttpResponse:
                                  {user.initials for user in accounts})
     order = Order.from_query(request.GET, TASK_COLUMNS, "priority")
     tasks = list(Task.objects.select_related("assignee", "substance")
-                 .prefetch_related("steps__batches"))
+                 .prefetch_related("steps__batches", "subtasks"))
     plan = Plan(timezone.localdate())
     priorities = {task.pk: plan.task_priority(task) for task in tasks}
     counted = selected(tasks, filters, priorities)
@@ -297,7 +302,8 @@ def task_detail(request: HttpRequest, number: str) -> HttpResponse:
     naming the task. Answer 404 for an unknown number and 405 for
     methods other than GET."""
     task = get_object_or_404(
-        Task.objects.select_related("assignee", "substance"), number=number)
+        Task.objects.select_related("assignee", "substance")
+        .prefetch_related("subtasks"), number=number)
     return htmx_detail_or_redirect(
         request, TASKS_URL, task.number, "tasks/list.html#detail",
         lambda: _task_detail_context(task))
@@ -431,22 +437,12 @@ def _offered_by_step(steps: list[TaskStep]) -> dict[int, list[Vessel]]:
     return offered
 
 
-def task_page(request: HttpRequest, number: str) -> HttpResponse:
-    """Show the task NUMBER with its priority, sequence, steps, actions,
-    the forecast of each article it matches, its product batches and its
-    history; answer 404 for an unknown number.
-
-    Each step lists the batches it made and the withdrawals into it, and
-    the journal entry it names. For a signed-in user each step offers
-    the form that sets its journal entry, and, while the task is planned
-    or running, to record a batch it made and a withdrawal from the open
-    vessels ``offered_vessels`` gives.
-    """
-    task = get_object_or_404(Task.objects.select_related(
-        "assignee", "created_by", "substance", "sequence"), number=number)
+def outline_context(request: HttpRequest, task: Task) -> dict[str, Any]:
+    """Return the outline's stages, subtasks, actions and summary."""
     plan = Plan(timezone.localdate())
-    steps = list(task.steps.select_related(
+    stage_query = TaskStep.objects.select_related(
         "entry__procedure", "journal_entry__notebook").prefetch_related(
+        "entry__procedure__revisions",
         Prefetch(
             "batches",
             queryset=Batch.objects.select_related(
@@ -462,27 +458,144 @@ def task_page(request: HttpRequest, number: str) -> HttpResponse:
                 "vessel__batch", "reversal").order_by("id"),
             to_attr="prefetched_withdrawals",
         ),
-    ).order_by("position"))
+    ).order_by("position")
+    subtask_query = Subtask.objects.select_related(
+        "assignee", "batch", "item__article__substance").prefetch_related(
+            Prefetch("checklist", queryset=(
+                ChecklistItem.objects.select_related("done_by"))))
+    prefetch_related_objects(
+        [task], Prefetch("steps", queryset=stage_query),
+        Prefetch("subtasks", queryset=subtask_query))
+    steps = list(task.steps.all())
+    subtasks = list(task.subtasks.all())
     recording = request.user.is_authenticated and task.state in OPEN_STATES
+    can_edit = request.user.is_authenticated and editable(task)
     offered = _offered_by_step(steps) if recording else {}
-    shown_steps = [shown_step(step, recording, offered.get(step.pk))
-                   for step in steps]
+    current = current_step(steps) if task.state in OPEN_STATES else None
+    by_stage = defaultdict(list)
+    by_parent = defaultdict(list)
+    roots = []
+    for subtask in subtasks:
+        if subtask.step_id:
+            by_stage[subtask.step_id].append(subtask)
+        elif subtask.parent_id:
+            by_parent[subtask.parent_id].append(subtask)
+        else:
+            roots.append(subtask)
+
+    def shown_subtask(subtask: Subtask) -> dict[str, Any]:
+        checks = list(subtask.checklist.all())
+        waiting = (current is not None and subtask.at_task_level
+                   and subtask.kind in TASK_LEVEL_ONCE
+                   and not subtask.finished)
+        children = by_parent[subtask.pk]
+        return {
+            "work": subtask, "anchor": f"subtask-{subtask.pk}",
+            "waiting_label": waiting_for(current) if waiting else "",
+            "checks": checks,
+            "child_counts": _work_counts(children),
+            "check_counts": _check_counts(checks),
+            "filled": subtask.filled,
+            "actions": _work_buttons(subtask_actions(task, subtask))
+            if can_edit else [],
+            "children": [shown_subtask(child) for child in children],
+        }
+
+    stage_items = ChecklistItem.objects.filter(step__task=task).select_related(
+        "done_by")
+    by_checklist = defaultdict(list)
+    for check in stage_items:
+        by_checklist[check.step_id].append(check)
+    stage_work = []
+    allowed = stage_actions(task, steps) if can_edit else {}
+    next_work = None
+    for step in steps:
+        waiting = current is not None and step.position > current.position
+        children = by_stage[step.pk]
+        stage_work.append({
+            "step": shown_step(step, recording, offered.get(step.pk)),
+            "record": step, "current": step == current,
+            "procedure_title": (step.entry.procedure.shown_title
+                                if step.entry_id and not step.entry.withdrawn
+                                else ""),
+            "waiting_label": waiting_for(current) if waiting else "",
+            "actions": _work_buttons(allowed.get(step.pk, [])),
+            "subtasks": [shown_subtask(child) for child in children],
+            "subtask_counts": _work_counts(children),
+            "checks": by_checklist[step.pk],
+            "check_counts": _check_counts(by_checklist[step.pk]),
+        })
+    if current is not None:
+        next_work = (current.label, current.get_status_display(),
+                     f"stage-{current.pk}")
+    open_ids = {row.pk for row in task.open_subtasks}
+    if next_work is None and editable(task):
+        ordered = [row for step in steps for row in by_stage[step.pk]]
+        for root in roots:
+            ordered.append(root)
+            ordered.extend(by_parent[root.pk])
+        first = next((row for row in ordered if row.pk in open_ids), None)
+        if first is not None:
+            prefix = ("followup-"
+                      if task.state == State.ENDED and first.step_id else "")
+            next_work = (first.label, first.get_status_display(),
+                         f"{prefix}subtask-{first.pk}")
+    stage_follow_up = [
+        (stage["record"].label, row)
+        for stage in stage_work for row in stage["subtasks"]
+        if row["work"].pk in open_ids
+    ] if task.state == State.ENDED else []
+    checks = [*stage_items, *(check for row in subtasks
+                              for check in row.checklist.all())]
+    stage_counts = _work_counts(steps)
     actions = ([(name, action.label) for name, action in ACTIONS.items()
                 if action.applies(task)] if request.user.is_authenticated
                else [])
-    return render(request, "tasks/page.html", {
+    return {
         "task": task,
-        "steps": shown_steps,
         "recording": recording,
+        "work_editable": can_edit,
         "actions": actions,
-        "confirm_failure": any(name == "fail" for name, _ in actions)
-        and any(batch.flask is not None for step in shown_steps
-                for batch in step.batches),
-        "history": history_entries(task),
+        "confirm_failure": (
+            any(name == "fail" for name, _ in actions)
+            and any(batch.flask is not None for stage in stage_work
+                    for batch in stage["step"].batches)),
+
+        "stages": stage_work,
+        "stage_counts": stage_counts,
+        "subtask_counts": _work_counts(subtasks),
+        "check_counts": _check_counts(checks),
+        "top_subtasks": [shown_subtask(row) for row in roots],
+        "follow_up_counts": _work_counts(roots),
+        "stage_follow_up": stage_follow_up,
+        "next_work": next_work,
         "shown": plan.task_priority(task),
         "articles": plan.articles_of(task),
-        "product_batches": task.product_batches().order_by("id"),
-    })
+        "product_batches": list(task.product_batches().order_by("id")),
+        "history": history_entries(task),
+    }
+
+
+def _work_counts(rows: list[TaskStep] | list[Subtask]) -> tuple[int, int]:
+    """Return finished and total work counts."""
+    return sum(row.finished for row in rows), len(rows)
+
+
+def _check_counts(rows: list[ChecklistItem]) -> tuple[int, int]:
+    """Return ticked and total checklist counts."""
+    return sum(row.done_on is not None for row in rows), len(rows)
+
+
+def _work_buttons(actions: list[str]) -> list[tuple[str, Any]]:
+    """Return the names and labels of ACTIONS."""
+    return [(name, WORK_ACTIONS[name][1]) for name in actions]
+
+
+def task_page(request: HttpRequest, number: str) -> HttpResponse:
+    """Show task NUMBER with its outline, task data and change history."""
+    task = get_object_or_404(Task.objects.select_related(
+        "assignee", "created_by", "substance", "sequence"), number=number)
+    return render(request, "tasks/page.html", outline_context(request, task))
 
 
 def _article_context_line(substance: Substance) -> str:
@@ -675,13 +788,14 @@ def _start(task: Task) -> str:
 
 
 def _step(task: Task) -> str:
-    finish(task, timezone.localdate(), first_only=True)
+    step = current_step(list(task.steps.all()))
+    step.change_status(WorkStatus.DONE, timezone.localdate(), None)
     return _("Step %(done)s of %(total)s of task %(number)s done.")
 
 
 def _end(task: Task) -> str:
     task.ended = timezone.localdate()
-    finish(task, task.ended, first_only=False)
+    finish_stages(task, task.ended, None)
     return _("Task %(number)s ended.")
 
 
@@ -689,16 +803,6 @@ def _fail(task: Task) -> str:
     task.failed = True
     task.ended = timezone.localdate()
     return _("Task %(number)s failed.")
-
-
-def _report(task: Task) -> str:
-    task.report = True
-    return _("The report of task %(number)s is done.")
-
-
-def _qc_list(task: Task) -> str:
-    task.qc_list = True
-    return _("Task %(number)s is on the QC list.")
 
 
 @dataclass(frozen=True)
@@ -725,7 +829,7 @@ ACTIONS = {
     "step": Action(
         gettext_lazy("Step done"),
         lambda t: (t.state == State.RUNNING
-                   and t.steps.filter(done_on=None).exists()), _step,
+                   and t.steps.exclude(status__in=FINISHED).exists()), _step,
         gettext_lazy("Only a running task with steps left can finish a "
                      "step."), ()),
     "end": Action(
@@ -740,16 +844,7 @@ ACTIONS = {
         _fail,
         gettext_lazy("Only a running task without a product batch can "
                      "fail."), ("failed", "ended"), closure=State.FAILED),
-    "report": Action(
-        gettext_lazy("Report done"),
-        lambda t: t.state == State.ENDED and not t.report, _report,
-        gettext_lazy("Only an ended task whose report is not done can "
-                     "have it marked done."), ("report",)),
-    "qc-list": Action(
-        gettext_lazy("On QC list"),
-        lambda t: t.state == State.ENDED and not t.qc_list, _qc_list,
-        gettext_lazy("Only an ended task not yet on the QC list can be "
-                     "put on it."), ("qc_list",)),
+
 }
 
 

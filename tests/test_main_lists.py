@@ -1433,8 +1433,10 @@ class ColumnOrderTests(InventoryCase):
 
     def test_a_task_state_by_the_order_of_states(self) -> None:
         from tasks.models import Task
-        ended = make_task(self.kl, "Aspirin", started=past(1), ended=past(2),
-                          report=True, qc_list=True)
+        from . import add_subtask
+        ended = make_task(self.kl, "Aspirin", started=past(1), ended=past(2))
+        add_subtask(ended, "report", status="done")
+        add_subtask(ended, "qc", status="done")
         planned = make_task(self.kl, "Aspirin")
         cancelled = make_task(self.kl, "Aspirin", cancelled=True)
         running = make_task(self.kl, "Aspirin", started=past(1))

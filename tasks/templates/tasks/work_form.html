@@ -1,0 +1,90 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% partialdef form inline %}
+<div class="lab-form-root lab-dialog--{% if delete_subtask %}narrow{% else %}wide{% endif %}">
+{% include "orgsyndb_web/form_parts.html#head" %}
+<form class="lab-form task-work-form" method="post" action="{{ request.get_full_path }}"{% if dialog %} hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}{% if form.kind %} data-controller="conditional-fields"{% endif %}>
+  {% csrf_token %}
+  {% include "orgsyndb_web/form_parts.html#summary" %}
+  {% if delete_subtask %}
+    <p>{% translate "Delete this subtask, its checklist and any child subtasks?" %}</p>
+  {% else %}
+    {% if subtask %}
+      {% if form.kind %}
+      <div class="lab-section lab-section--mode lab-section--first">
+        <fieldset class="lab-mode-switch">
+          <legend class="lab-section__title">{{ form.kind.label }}</legend>
+          <div class="lab-mode-tabs">
+          {% for choice in form.kind %}
+            <label class="lab-mode-tab"><input type="radio" class="visually-hidden" name="{{ choice.data.name }}" value="{{ choice.data.value }}" id="{{ choice.id_for_label }}"{% if choice.data.value == form.shown_kind %} checked{% endif %}><span>{{ choice.choice_label }}</span></label>
+          {% endfor %}
+          </div>
+          {{ form.kind.errors }}
+        </fieldset>
+        <div class="task-kind-fields" data-show-when-field="kind" data-show-when-value="analytics"{% if form.shown_kind != "analytics" %} hidden{% endif %}>
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.batch %}
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.analytics_checks %}
+        </div>
+        <div class="task-kind-fields" data-show-when-field="kind" data-show-when-value="filling"{% if form.shown_kind != "filling" %} hidden{% endif %}>
+          <div class="lab-row">
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.item %}
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.count %}
+          </div>
+        </div>
+        <div class="task-kind-fields" data-show-when-field="kind" data-show-when-any="analytics report"{% if form.shown_kind != "analytics" and form.shown_kind != "report" %} hidden{% endif %}>
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.reference %}
+        </div>
+      </div>
+      {% else %}
+      <div class="lab-section lab-section--first">
+        <p><span class="badge task-subtask__kind">{{ subtask.get_kind_display }}</span></p>
+        {% if form.batch %}{% include "orgsyndb_web/form_parts.html#field" with field=form.batch %}{% endif %}
+        {% if form.reference %}{% include "orgsyndb_web/form_parts.html#field" with field=form.reference %}{% endif %}
+        {% if form.item %}<div class="lab-row">
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.item %}
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.count %}
+        </div>{% endif %}
+      </div>
+      {% endif %}
+      <div class="lab-section">
+        <div class="lab-row">
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.title %}
+          {% include "orgsyndb_web/form_parts.html#field" with field=form.assignee %}
+        </div>
+        {% include "orgsyndb_web/form_parts.html#field" with field=form.note %}
+      </div>
+    {% endif %}
+    <fieldset class="lab-section task-edit-checks">
+      <legend class="lab-section__title">{% translate "Checklist" %}</legend>
+      {{ checks.management_form }}
+      {{ checks.non_form_errors }}
+      <div data-task-check-rows>
+        {% for check in checks %}{% partial check_row %}{% endfor %}
+      </div>
+      <template data-task-check-template>{% with check=checks.empty_form %}{% partial check_row %}{% endwith %}</template>
+      <button type="button" class="lab-button lab-button--sm lab-button--new" data-add-task-check>{% translate "Add checklist item" %}</button>
+    </fieldset>
+  {% endif %}
+  <div class="lab-dialog-foot">
+    <p class="lab-buttons">
+      {% if delete_subtask %}<button type="submit" class="lab-button lab-button--danger">{% translate "Delete" %}</button>
+      {% else %}<button type="submit" class="lab-button lab-button--primary">{% translate "Save" %}</button>
+      {% if add_another %}<button type="submit" name="again" value="1" class="lab-button">{% translate "Save and add another" %}</button>{% endif %}{% endif %}
+      <a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a>
+    </p>
+  </div>
+</form>
+</div>
+{% endpartialdef %}
+{% endblock %}
+
+{% partialdef check_row %}
+<div class="task-edit-checks__row">
+  {% for hidden in check.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+  {{ check.non_field_errors }}
+  <div class="lab-field">{{ check.text.label_tag }} {{ check.text }}{{ check.text.errors }}</div>
+  {% if check.instance.pk %}<label>{{ check.DELETE }} {% translate "Delete" %}</label>{% endif %}
+</div>
+{% endpartialdef %}

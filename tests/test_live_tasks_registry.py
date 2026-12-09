@@ -6,7 +6,7 @@ lab-registry: Live substance list).
 import json
 from typing import Any
 
-from . import field_value, make_task, page, past, test_shell
+from . import add_subtask, field_value, make_task, page, past, test_shell
 from .main_lists_support import unframed_controls
 from .test_inventory_dialogs import HTMX, vary_of
 from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
@@ -148,12 +148,16 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
         )
         cls.followup = make_task(
             cls.kl, substance="Delta", assignee=None, priority="low",
-            started=past(1), ended=past(2), qc_list=True,
+            started=past(1), ended=past(2),
         )
+        add_subtask(cls.followup, "report")
+        add_subtask(cls.followup, "qc", status="done")
         cls.done = make_task(
             cls.kl, substance="Gamma", assignee=None, started=past(1),
-            ended=past(2), report=True, qc_list=True,
+            ended=past(2),
         )
+        add_subtask(cls.done, "report", status="done")
+        add_subtask(cls.done, "qc", status="done")
         cls.cancelled = make_task(
             cls.kl, substance="Epsilon", assignee=cls.kl, cancelled=True,
         )

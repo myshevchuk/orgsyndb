@@ -379,7 +379,7 @@ class PlanningCase(InventoryCase):
         """An ended task that took ``days`` days and ended on ``end``."""
         return make_task(self.kl, substance=substance,
                          started=end - timedelta(days=days), ended=end,
-                         report=True, qc_list=True, **over)
+                         **over)
 
     def running(self, substance: Any, ago: int, **over: Any) -> Any:
         return make_task(self.kl, substance=substance,

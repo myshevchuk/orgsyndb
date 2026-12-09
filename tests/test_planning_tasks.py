@@ -77,8 +77,7 @@ class ListPriorityTests(TasksCase):
     def test_an_ended_task_keeps_its_entered_priority(self) -> None:
         """Scenario: Ended task keeps its entered priority."""
         ended = make_task(self.kl, substance="NV-1", priority="low",
-                          started=date(2026, 9, 1), ended=date(2026, 9, 20),
-                          report=True, qc_list=True)
+                          started=date(2026, 9, 1), ended=date(2026, 9, 20))
         cell = self.rows("?state=all")[ended.number]["Priorität"]
         self.assertIn("niedrig", cell.text())
         self.assertIn("manuell", cell.text())
@@ -292,7 +291,7 @@ class PageForecastTests(TasksCase):
             self) -> None:
         self.planned_item("NV-5", quantity=5)
         task = make_task(self.kl, substance="NV-5", started=date(2026, 9, 1),
-                         ended=date(2026, 9, 20), report=True, qc_list=True)
+                         ended=date(2026, 9, 20))
         text = self.get(task_url(task)).text()
         self.assertTrue(has_days(text, 24), text)
         self.assertNotIn("verspätet", text)

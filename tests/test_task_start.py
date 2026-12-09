@@ -117,23 +117,17 @@ class RecordTests(StartCase):
         self.assertEqual(task_steps(task), [(None, None)] * 2)
 
     def test_the_steps_done_count_the_steps_from_the_start(self) -> None:
-        """Requirement: Task forms (steps done marks the first that many
-        steps done)."""
+        """Requirement: Task record (progress counts the steps from the
+        start)."""
         task = self.followed(start_step="2", started="2025-03-01")
-        self.assertEqual(self.change(task, steps_done="1").status_code, 302)
+        first = steps_of(task)[0]
+        done = self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
+        self.assertEqual(done.status_code, 302)
         task.refresh_from_db()
         self.assertEqual(
             [step.done_on is not None for step in steps_of(task)],
             [True, False])
         self.assertEqual(task.progress, 50)
-
-    def test_steps_done_above_the_steps_from_the_start(self) -> None:
-        """Requirement: Task forms (steps done above the number of
-        steps)."""
-        task = self.followed("SEQ-0001", start_step="2",
-                             started="2025-03-01")
-        self.refused(self.change(task, steps_done="2"), "steps_done")
-        self.assertEqual(task_steps(task), [(("OSDB-0002", 1), None)])
 
 
 class StartStepRuleTests(StartCase):
@@ -310,7 +304,10 @@ class ChangingTheStartTests(StartCase):
         """Requirement: Task forms (a start step changed on a task with
         a step done)."""
         task = self.followed(started="2025-03-01")
-        self.assertEqual(self.change(task, steps_done="1").status_code, 302)
+        first = steps_of(task)[0]
+        self.assertEqual(
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/"
+                             ).status_code, 302)
         before = task_steps(task)
         self.refused(self.change(task, start_step="2"), "start_step")
         task = self.only_task()
@@ -351,7 +348,10 @@ class ChangingTheStartTests(StartCase):
         """Requirement: Task record (a save that leaves `sequence` and
         `start_step` as they were leaves the steps)."""
         task = self.followed(start_step="2", started="2025-03-01")
-        self.assertEqual(self.change(task, steps_done="1").status_code, 302)
+        first = steps_of(task)[0]
+        self.assertEqual(
+            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/"
+                             ).status_code, 302)
         before = task_steps(task)
         done = self.change(task, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)
@@ -390,7 +390,7 @@ class ChangingTheStartTests(StartCase):
         sequence is withdrawn)."""
         task = self.followed("SEQ-0001", "2", substance=sid(ASA))
         withdraw("SEQ-0001")
-        done = self.change(task, report="on")
+        done = self.change(task, note="Bleibt")
         self.assertEqual(done.status_code, 302)
         task = self.only_task()
         self.assertEqual((task.start_step, task.sequence.key),
@@ -746,3 +746,41 @@ class AdminClosingTests(AdminBase):
         self.assertIn("substance", done.context["adminform"].form.errors)
         task.refresh_from_db()
         self.assertEqual(task.substance.name, "Aspirin")
+
+    def test_ending_through_the_admin_finishes_unfinished_stages(
+            self) -> None:
+        from . import berlin, frozen
+        from .task_support import make_product_batch
+        task = make_task(self.kl, "CH-0012", started=date(2025, 3, 1),
+                         steps=3)
+        step1, step2, _step3 = steps_of(task)
+        step1.status = "skipped"
+        step1.save()
+        step2.status = "failed"
+        step2.save()
+        make_product_batch(task)
+        with frozen(berlin(2026, 11, 4)):
+            done = self.post(task, ended="2025-03-04")
+        self.assertEqual(done.status_code, 302)
+        steps = steps_of(task)
+        self.assertEqual([s.status for s in steps],
+                         ["skipped", "failed", "done"])
+        self.assertEqual([s.done_on for s in steps],
+                         [None, None, date(2026, 11, 4)])
+
+    def test_the_admin_refuses_another_substance_with_filling_item(
+            self) -> None:
+        from registry.models import Substance
+
+        from . import add_subtask, make_item
+        cinnamic = demo_substance(CINNAMIC)
+        item = make_item(self.kl, "CH-0012", substance=cinnamic)
+        task = make_task(self.kl, cinnamic, started=date(2025, 3, 1), steps=1)
+        add_subtask(task, "filling", step=steps_of(task)[0], item=item,
+                    count=5)
+        done = self.post(task, substance=Substance.objects.get(
+            name="Aspirin").pk)
+        self.assertEqual(done.status_code, 200)
+        self.assertIn("substance", done.context["adminform"].form.errors)
+        task.refresh_from_db()
+        self.assertEqual(task.substance, cinnamic)

@@ -117,7 +117,7 @@ class ReadPathQueryCountTests(InventoryCase):
 
         def add_task(number: str) -> None:
             task = make_task(self.kl, substance=number)
-            TaskStep.objects.create(task=task, position=1,
+            TaskStep.objects.create(task=task, position=1, status="done",
                                     done_on=date(2026, 2, 1))
             TaskStep.objects.create(task=task, position=2)
 
@@ -128,3 +128,55 @@ class ReadPathQueryCountTests(InventoryCase):
             add_task(number)
         four = self._query_count("/admin/tasks/task/")
         self.assertEqual(four, one)
+
+    def test_constant_query_counts_with_subtasks_on_lists_and_overview(
+            self) -> None:
+        from tasks.models import ChecklistItem, Subtask
+
+        def add_tasks_with_work(number: str) -> None:
+            item = self.item(number, quantity=4, place=f"place-{number.lower()}")
+            enter_consumption(self.kl, item, year=2025, quarter=1, count=4)
+            task = make_task(self.kl, substance=number, started=date(2026, 2, 1),
+                             steps=2, done=1)
+            step1, step2 = task.steps.order_by("position")
+            batch = make_batch(self.kl, article=number, task_step=step1)
+            report = Subtask.objects.create(
+                task=task, kind="report", status="done",
+                done_on=date(2026, 2, 2), position=1)
+            Subtask.objects.create(
+                task=task, kind="qc", status="open", position=2)
+            Subtask.objects.create(
+                task=task, parent=report, kind="other", title="Follow-up note",
+                position=1)
+            analytics = Subtask.objects.create(
+                task=task, step=step2, kind="analytics", batch=batch,
+                position=1)
+            Subtask.objects.create(
+                task=task, step=step2, kind="filling", item=item, count=2,
+                position=2)
+            ChecklistItem.objects.create(
+                subtask=analytics, text="1H-NMR", position=1,
+                done_on=date(2026, 2, 2), done_by=self.kl)
+            ChecklistItem.objects.create(
+                step=step2, text="Check temp", position=1)
+            ended = make_task(
+                self.kl, substance=number, started=date(2026, 2, 1),
+                ended=date(2026, 2, 2), steps=1, done=1,
+                done_on=date(2026, 2, 2))
+            make_batch(self.kl, substance=ended.substance,
+                       task_step=ended.steps.get(), date=ended.ended)
+            Subtask.objects.create(task=ended, kind="report")
+
+        add_tasks_with_work(ARTICLES[0])
+        paths = ["/tasks/", "/planning/", "/"]
+        one = {path: self._query_count(path) for path in paths}
+
+        for number in ARTICLES[1:]:
+            add_tasks_with_work(number)
+        four = {path: self._query_count(path) for path in paths}
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(
+                    four[path], one[path],
+                    f"{path}: {one[path]} queries for 2 tasks vs "
+                    f"{four[path]} for 8 tasks")
