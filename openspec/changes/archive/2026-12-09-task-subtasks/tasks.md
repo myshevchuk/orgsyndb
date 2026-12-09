@@ -32,4 +32,4 @@
 
 - [x] 3.1 `docs/database-schema.html` regenerated
 - [x] 3.2 README (doc writer)
-- [ ] 3.3 Archive; correct the task-tracker Purpose; `openspec/STATE.md`
+- [x] 3.3 Archive; correct the task-tracker Purpose; `openspec/STATE.md`

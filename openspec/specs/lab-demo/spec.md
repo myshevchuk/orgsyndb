@@ -143,10 +143,11 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 ### Requirement: Demo tasks and parameters
 The data set SHALL hold tasks for the articles of the demo inventory and for its item without an article number, each checked by the task's own validation before every save, as a form's would be, and numbered in the order they were created:
 
-- tasks in each state: planned, running, ended with `report` and `qc_list` on, ended needing follow-up, failed, and cancelled; on `D` the task list's default filter counts at least two planned, three running and two follow-up tasks;
+- tasks in each state: planned, running, ended with a done `Bericht` and `QC-Liste`, ended needing follow-up with an open one, failed, and cancelled; on `D` the task list's default filter counts at least two planned, three running and two follow-up tasks;
 - at least three ended tasks matching `CH-0012`, so that its synthesis time is `längste der letzten 3 Synthesen`;
 - tasks of the sequences `SEQ-0001`, of the substance of `CH-0010`, and `SEQ-0002`, of the substance of `CH-0002`, each with one step per step of its sequence from the one it starts at (task-tracker "Task record"); the first step of an ended task of `SEQ-0001` made a batch of salicylic acid, stored in a vessel, from which the planned task of `SEQ-0001` starts at its second step; one of them running with the first of its two steps done, which made a batch of its intermediate whose flask was withdrawn in part into its second step;
 - one task without an assignee;
+- a running task with an `Analytik` whose checklist is half ticked and an `Abfüllen` under its last stage;
 - a running task following a sequence of at least three steps, with its first two steps done, each naming a journal entry and having made a batch of its intermediate stored in a vessel;
 - an ended task of `1-Phenylethanol`, whose article has no article number, with its product batch;
 - every other ended task that has not failed with a product batch recorded from its last step, so that each such task lists its batches and each batch its task;
