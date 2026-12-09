@@ -312,9 +312,16 @@ leaves this file then.
   staff in the admin (owner, 2026-12-09). Today the views offer no
   deletion (web-app "Permissions"), and a term that a substance, a
   procedure or another term refers to cannot be deleted (lab-registry
-  "Vocabularies"). Open: what deleting a term in use does (refuse
-  with the records that use it, replace it by another term, or clear
-  it where the field is optional), and who may delete.
+  "Vocabularies"). Owner, 2026-12-09: deleting a term in use warns,
+  asks for confirmation and clears the term where it is used; only a
+  restricted group may delete (see user and group permissions).
+  Details later, among them what clearing does where a term is
+  required, such as a substance's inventory group.
+- **User and group permissions, after the beta** (owner, 2026-12-09).
+  Today every signed-in user may change all lab data through the
+  views, and staff use the admin (web-app "Permissions"). Wanted:
+  permissions by user and group, such as the group that may delete
+  vocabulary terms. Details later.
 
 - **Faster tests.** `docs/DEVELOPMENT.md` records what was done.
   Still slow:
