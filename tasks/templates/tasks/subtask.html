@@ -1,0 +1,39 @@
+{% load i18n lab %}
+{% with work=row.work %}
+<li class="task-subtask" id="{{ anchor_prefix|default:'' }}{{ row.anchor }}">
+  <div class="task-subtask__head">
+    {% if stage_name %}<span class="muted">{{ stage_name }}</span>{% endif %}
+    <span class="badge task-subtask__kind">{{ work.get_kind_display }}</span>
+    {% if work.title %}<strong>{{ work.title }}</strong>{% endif %}
+    {% include "tasks/work_status.html" with waiting_label=row.waiting_label %}
+    {% include "tasks/work_count.html" with counts=row.child_counts %}
+    {% include "tasks/work_count.html" with counts=row.check_counts %}
+    {% if work.assignee %}{% person work.assignee %}{% endif %}
+  </div>
+  {% if work.reference or work.item_id or work.batch_id or work.note %}
+  <div class="task-subtask__facts">
+    {% if work.batch_id %}<a href="/inventory/batches/{{ work.batch_id }}/">{{ work.batch.number }}</a>{% endif %}
+    {% if work.reference %}<span>{% translate "Reference" %} {{ work.reference }}</span>{% endif %}
+    {% if work.item_id %}<a href="/inventory/items/{{ work.item_id }}/">{{ work.item }}</a>{% endif %}
+    {% if row.filled is not None %}<span class="task-work-count">{{ row.filled }}/{{ work.count }}</span> <progress value="{{ row.filled }}" max="{{ work.count }}"></progress>{% endif %}
+    {% if work.note %}<div class="lab-note">{{ work.note|linebreaks }}</div>{% endif %}
+  </div>
+  {% endif %}
+  {% include "tasks/checklist.html" with checks=row.checks %}
+  {% if work_editable %}
+  <div class="task-work-actions">
+    {% include "tasks/work_actions.html" with route="subtask_action" pk=work.pk actions=row.actions primary=True %}
+    {% with menu_id=anchor_prefix|default:''|add:row.anchor|add:'-actions' %}
+    <button type="button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-label="{% translate 'Actions' %}">⋯</button>
+    <div id="{{ menu_id }}" class="lab-popup pane-actions task-action-menu" popover data-controller="popover-anchor">
+      {% include "tasks/work_actions.html" with route="subtask_action" pk=work.pk actions=row.actions %}
+      <a href="{% url 'subtask_edit' task.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
+      <a href="{% url 'subtask_delete' task.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
+      {% if work.at_task_level %}<a href="{% url 'subtask_new' task.number %}?parent=subtask-{{ work.pk }}" data-dialog>{% translate "Subtask" %}</a>{% endif %}
+    </div>
+    {% endwith %}
+  </div>
+  {% endif %}
+  {% if row.children %}<ul class="task-subtasks">{% for row in row.children %}{% include "tasks/subtask.html" %}{% endfor %}</ul>{% endif %}
+</li>
+{% endwith %}

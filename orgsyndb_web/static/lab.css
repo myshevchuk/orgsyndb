@@ -2833,3 +2833,139 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   font-size: 0.75rem;
   color: var(--muted);
 }
+
+.task-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.task-summary__next { border-inline-start: 3px solid var(--link); }
+.task-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: normal;
+}
+.task-summary small { color: var(--muted); font-weight: normal; }
+.task-summary progress, .task-subtask progress {
+  width: 4.5rem;
+  height: 0.45rem;
+  vertical-align: middle;
+  accent-color: var(--link);
+}
+.task-stages, .task-subtasks, .task-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-stage, .task-subtask { scroll-margin-block: 0.75rem; }
+.task-stages > li + li { border-top: 1px solid var(--border); }
+.task-stage--current { box-shadow: inset 3px 0 var(--link); }
+.task-stage__head {
+  padding: 0.48rem 0.65rem;
+  cursor: pointer;
+}
+.task-stage__head:hover { background: var(--surface); }
+.task-stage__identity { margin-inline-end: 0.45rem; }
+.task-stage__head > .badge { margin-inline-end: 0.4rem; }
+.task-stage__counts { float: inline-end; }
+.task-stage__body { padding: 0.4rem 0.7rem 0.65rem 1.65rem; }
+.task-work-count {
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.task-work-status { border-color: var(--border); }
+.task-work-status--waiting {
+  border-style: dashed;
+  color: var(--muted);
+}
+.task-subtask__kind { color: var(--link); border-color: var(--border); }
+.task-subtasks:not(.task-subtasks--root) {
+  margin-block-start: 0.45rem;
+  padding-inline-start: 0.65rem;
+  border-inline-start: 1px solid var(--border);
+}
+.task-subtask { padding: 0.4rem 0.65rem; }
+.task-subtask + .task-subtask { border-top: 1px solid var(--border); }
+.task-stage .task-subtask {
+  padding: 0.45rem 0.55rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}
+.task-stage .task-subtask + .task-subtask { margin-block-start: 0.35rem; }
+.task-subtask__head, .task-subtask__facts, .task-work-actions,
+.task-checklist__item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.task-subtask__facts { margin-block-start: 0.25rem; }
+.task-subtask__facts .lab-note { flex-basis: 100%; }
+.task-work-actions { margin-block: 0.35rem; }
+.task-work-actions .lab-button { min-height: 1.6rem; padding: 0.2rem 0.45rem; }
+.task-work-actions form, .task-checklist form { margin: 0; }
+.task-checklist { margin-block: 0.35rem; }
+.task-checklist__item { justify-content: space-between; }
+.task-checklist__toggle {
+  border: 0;
+  padding: 0.15rem 0;
+  color: var(--fg);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+.task-checklist__toggle > [aria-hidden] { color: var(--link); }
+.task-checklist__toggle:hover .task-checklist__text { text-decoration: underline; }
+.task-checklist__item--done .task-checklist__text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.task-work-form .lab-mode-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+}
+.task-kind-fields {
+  padding: 0.7rem 0 0 0.75rem;
+  border-inline-start: 2px solid var(--link);
+}
+.task-kind-fields fieldset {
+  margin-block: 0.5rem 0;
+  padding: 0.4rem 0.55rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}
+.task-kind-fields fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.2rem 0.5rem;
+}
+.task-edit-checks { border: 0; border-top: 1px solid var(--border); }
+.task-edit-checks__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.4rem 0.75rem;
+  margin-block-end: 0.4rem;
+}
+.task-edit-checks__row > div { flex: 1 1 11rem; }
+.task-edit-checks__row > label { white-space: nowrap; padding-block-end: 0.3rem; }
+
+@media (max-width: 38rem) {
+  .task-stage__body { padding-inline-start: 0.65rem; }
+}
+
+.task-action-menu .lab-button {
+  display: block;
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  text-align: start;
+}
+.task-action-menu .lab-button:is(:hover, :focus-visible) {
+  background: var(--surface);
+}

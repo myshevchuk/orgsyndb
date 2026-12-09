@@ -1,41 +1,31 @@
-"""The steps a save gives a task: from its sequence, from the step it
-starts at, or plain steps as many as a total, the first of them done
-(task-tracker "Task record", "Task forms")."""
+"""Changes to the ordered stages of a task."""
 
 from datetime import date
 from typing import Any
 
+from django.db.models import Q
 from django.utils.translation import gettext as _
 
 from collection.models import Sequence
-from tasks.models import Task, TaskStep
+from tasks.models import (ChecklistItem, Subtask, Task, TaskStep, WorkStatus,
+                          next_position)
 
 
 class StepChange:
-    """A save's change of the steps of TASK: its sequence becoming
-    SEQUENCE, a sequence or None, from its step START on, its substance
-    becoming SUBSTANCE, the plain steps TOTAL, a number or None, and
-    the first DONE steps done.
+    """Plan a task's stages with the proposed sequence or plain total.
 
-    The change compares SEQUENCE and START with the sequence and the
-    start step the database holds for TASK, none and 1 for a task not
-    saved yet, so it is made before the task is saved with them. A
-    sequence set, changed or cleared, or a start step changed with a
-    sequence, plans the steps anew; a sequence and start step kept keep
-    the steps and ignore TOTAL; without a sequence before or after,
-    TOTAL adds plain steps at the end or removes the last ones, and
-    START is taken as 1.
+    The stored stages remain in place when the sequence and start stay
+    the same. Without a sequence, the total adds or removes plain stages.
     """
 
     def __init__(self, task: Task, sequence: Sequence | None,
-                 total: int | None, done: int, start: int = 1,
+                 total: int | None, start: int = 1,
                  substance: Any = None) -> None:
         self.task = task
         self.sequence = sequence
         self.start = start if sequence is not None else 1
         self.substance = substance
         self.total = total
-        self.done = done
         self.stored_sequence: Any = None
         self.stored_start = 1
         self.stored: list[TaskStep] = []
@@ -76,7 +66,7 @@ class StepChange:
         sequence's target is always at ``sequence``."""
         by_sequence = self.changes_sequence
         field = "sequence" if by_sequence else "start_step"
-        if any(step.done_on is not None for step in self.stored):
+        if any(step.status == WorkStatus.DONE for step in self.stored):
             return {field: _(
                 "The sequence cannot be set, changed or cleared while a "
                 "step is done.") if by_sequence else _(
@@ -117,77 +107,91 @@ class StepChange:
         return {}
 
     def errors(self) -> dict[str, str]:
-        """Return the errors that refuse the change, by form field.
-
-        A save that plans the steps anew may not do so while a stored
-        step is done, has made a batch or taken a withdrawal, or names a
-        journal entry; the sequence it plans from must be usable, its
-        target must be SUBSTANCE, when given, and START may not exceed
-        its steps. The steps done may not exceed the steps the
-        task has after the save; without a sequence, the total may not
-        fall below the stored steps done; and a step that made a batch,
-        took a withdrawal or names a journal entry may not be removed.
-        """
+        """Return field errors for an invalid plan or protected stage work."""
         errors = self._plan_errors() if self.replaces else {}
-        done_before = sum(step.done_on is not None for step in self.stored)
-        if not errors and self.sequence is None \
-                and (self.total or 0) < done_before:
-            errors["steps_total"] = _(
-                "The steps total may not be below the %(done)s steps "
-                "done.") % {"done": done_before}
+        if errors:
+            return errors
         count = len(self.planned())
-        if not errors and not self.replaces:
-            removed = self.stored[count:]
+        removed = self.stored[count:]
+        if self.replaces:
+            field = "sequence" if self.changes_sequence else "start_step"
+        else:
+            field = "steps_total"
             if any(step.batches.exists() or step.vessel_movements.exists()
                    for step in removed):
-                errors["steps_total"] = _(
+                return {field: _(
                     "A step that made a batch or took a withdrawal cannot "
-                    "be removed.")
-            elif any(step.journal_entry_id is not None for step in removed):
-                errors["steps_total"] = _(
+                    "be removed.")}
+            if any(step.journal_entry_id is not None for step in removed):
+                return {field: _(
                     "A step that names a lab notebook entry cannot be "
-                    "removed.")
-        if self.done > count:
-            errors["steps_done"] = (
-                _("Steps done may not exceed the %(count)s steps of the "
-                  "task.") % {"count": count} if count
-                else _("Steps done need steps."))
-        return errors
+                    "removed.")}
+        if not self.stored or not (self.replaces or removed):
+            return {}
+        subtasks = Subtask.objects.filter(step__in=self.stored)
+        checks = ChecklistItem.objects.filter(
+            Q(step__in=self.stored) | Q(subtask__in=subtasks))
+        if self.replaces and (
+                any(step.status != WorkStatus.OPEN for step in self.stored)
+                or subtasks.exclude(status=WorkStatus.OPEN).exists()
+                or checks.filter(done_on__isnull=False).exists()):
+            return {field: _(
+                "Stages with work already recorded cannot be replanned.")}
+        gone = Subtask.objects.filter(step__in=removed)
+        if (any(step.status != WorkStatus.OPEN for step in removed)
+                or gone.exclude(status=WorkStatus.OPEN).exists()
+                or ChecklistItem.objects.filter(
+                    Q(step__in=removed) | Q(subtask__in=gone),
+                    done_on__isnull=False).exists()):
+            return {field: _(
+                "A stage that is not open or holds recorded work cannot "
+                "be removed.")}
+        if not count and (subtasks.exists() or checks.exists()):
+            return {field: _(
+                "Keep at least one stage for its subtasks and checklist.")}
+        return {}
 
-    def apply(self, today: date, user: Any = None) -> None:
-        """Give the saved task its steps, marking the first DONE of them
-        done, those done before keeping their days and the others taking
-        TODAY, and the rest not done; record each step created, changed
-        or removed in its history as made by USER, or by the request's
-        user when USER is None.
+    def apply(self, user: Any = None) -> None:
+        """Save the validated plan and keep work with its stage position.
 
-        The change must be free of errors (``errors``), and the caller
-        provides the transaction.
+        Append work from removed stages to the final stage in the plan.
+        The caller holds the task lock and transaction through the save.
         """
         held = {step.position: step for step in self.stored}
+        last = None
         for position, entry in enumerate(self.planned(), start=1):
             step = held.pop(position, None) or TaskStep(
                 task=self.task, position=position)
-            done_on = (step.done_on or today) if position <= self.done \
-                else None
-            if step.pk is None or (step.entry_id, step.done_on) != (
-                    entry, done_on):
+            if step.pk is None or step.entry_id != entry:
                 step.entry_id = entry
-                step.done_on = done_on
                 if user is not None:
                     step._history_user = user
                 step.save()
+            last = step
+        if last is not None and held:
+            for relation in ("subtasks", "checklist"):
+                position = next_position(getattr(last, relation).all())
+                for step in held.values():
+                    for row in getattr(step, relation).all():
+                        row.step = last
+                        row.position = position
+                        if user is not None:
+                            row._history_user = user
+                        row.save(update_fields=["step", "position"])
+                        position += 1
         for gone in held.values():
             if user is not None:
                 gone._history_user = user
             gone.delete()
 
 
-def finish(task: Task, today: date, first_only: bool) -> None:
-    """Mark the first step of TASK not done, or every such step unless
-    FIRST_ONLY, done on TODAY. The caller provides the transaction."""
-    for step in task.steps.filter(done_on=None).order_by("position"):
-        step.done_on = today
-        step.save(update_fields=["done_on"])
-        if first_only:
-            break
+def current_step(steps: list[TaskStep]) -> TaskStep | None:
+    """Return the first unfinished stage in the ordered STEPS, if any."""
+    return next((step for step in steps if not step.finished), None)
+
+
+def finish_stages(task: Task, today: date, user: Any) -> None:
+    """Mark each unfinished stage of the locked TASK done on TODAY."""
+    for step in task.steps.all():
+        if not step.finished:
+            step.change_status(WorkStatus.DONE, today, user)

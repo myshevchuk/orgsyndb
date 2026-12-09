@@ -152,7 +152,8 @@ GRID = (
      ("journal_entry",)),
     (("inventory_article", "inventory_articlecategory"),
      ("registry_substance",),
-     ("registry_substanceclass",), ("tasks_task", "tasks_taskstep"),
+     ("registry_substanceclass",),
+     ("tasks_task", "tasks_taskstep", "tasks_subtask", "tasks_checklistitem"),
      ("collection_entrysubstance",), None),
     (("vocabulary_group", "vocabulary_project"),
      ("vocabulary_chemicalclass", "vocabulary_reactiontype"),
@@ -233,19 +234,22 @@ def literal(value: object, model: type[models.Model]) -> str:
 
 def comparison(lookup: str, value: object,
                model: type[models.Model]) -> str:
-    """Return the comparison LOOKUP=VALUE of MODEL written as SQL.
+    """Return LOOKUP and VALUE as a SQL comparison on MODEL's column.
 
-    Raises ValueError for a lookup across a relation or one other than
-    ``exact``, ``gt``, ``gte``, ``lt``, ``lte`` and ``isnull``.
+    Raise ValueError for an unsupported lookup or literal.
     """
     name, _, operator = lookup.partition("__")
     operator = operator or "exact"
-    if operator != "isnull" and operator not in OPERATORS:
+    if operator not in {"isnull", "in"} and operator not in OPERATORS:
         raise ValueError(f"cannot write the lookup {operator!r} of "
                          f"{model._meta.db_table} as SQL")
     column = model._meta.get_field(name).column
     if operator == "isnull":
         return f"{column} IS {'' if value else 'NOT '}NULL"
+    if operator == "in":
+        if not isinstance(value, (list, tuple)) or not value:
+            raise ValueError("An IN lookup needs a nonempty list of literals.")
+        return f"{column} IN ({', '.join(literal(row, model) for row in value)})"
     if value is None:
         return f"{column} IS NULL"
     return f"{column} {OPERATORS[operator]} {literal(value, model)}"

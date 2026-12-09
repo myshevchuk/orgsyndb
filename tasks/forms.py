@@ -15,13 +15,15 @@ from accounts.forms import AssigneeField
 from collection.models import (EntrySubstance, Role, Sequence,
                                usable_sequences)
 from inventory.bookings import close_flasks
-from inventory.models import Source
+from inventory.models import Article, Source
 from planning.plan import (Start, stocked_intermediates,
                            stocked_substance_ids)
 from registry.forms import SubstanceField
-from registry.models import Substance
-from tasks.models import CLOSED_STATES, Task
-from tasks.steps import StepChange
+from registry.models import Substance, substance_id
+from tasks.models import CLOSED_STATES, State, Subtask, SubtaskKind, Task
+from tasks.steps import StepChange, finish_stages
+from tasks.subtasks import (ANALYTICS_CHECKS, DEFAULT_SUBTASKS,
+                            add_analytics_checks)
 from vocabulary.forms import searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -142,8 +144,7 @@ class TaskBaseForm(forms.ModelForm):
     class Meta:
         model = Task
         fields = ["substance", "priority", "assignee", "started", "ended",
-                  "sequence", "start_step", "steps_total", "report",
-                  "qc_list", "note"]
+                  "sequence", "start_step", "steps_total", "note"]
         widgets = {
             "started": DATE,
             "ended": DATE,
@@ -180,10 +181,8 @@ class TaskBaseForm(forms.ModelForm):
         if task.sequence_id is not None:
             self.initial["sequence"] = task.sequence.key
         if task.pk:
-            done, total = task.step_counts
+            _, total = task.step_counts
             self.initial.setdefault("steps_total", total or None)
-            if "steps_done" in self.fields:
-                self.initial.setdefault("steps_done", done)
         self.steps: StepChange | None = None
 
     def _prepare_bound_data(self) -> None:
@@ -212,14 +211,13 @@ class TaskBaseForm(forms.ModelForm):
         a sequence becomes 1."""
         cleaned = super().clean()
         if any(name in self.errors for name in (
-                "sequence", "start_step", "steps_total", "steps_done")):
+                "sequence", "start_step", "steps_total")):
             return cleaned
         if cleaned.get("sequence") is None \
                 or cleaned.get("start_step") is None:
             cleaned["start_step"] = 1
         self.steps = StepChange(self.instance, cleaned.get("sequence"),
                                 cleaned.get("steps_total"),
-                                cleaned.get("steps_done") or 0,
                                 start=cleaned["start_step"],
                                 substance=cleaned.get("substance"))
         for field, error in self.steps.errors().items():
@@ -227,12 +225,11 @@ class TaskBaseForm(forms.ModelForm):
         return cleaned
 
     def save(self, commit: bool = True) -> Task:
-        """Save the task and, when COMMIT, give it its steps, both in one
-        transaction; the steps done the form marks newly take today.
+        """Save the task with its plan when COMMIT is true.
 
-        For an existing task the caller holds its row lock from validation
-        through save. A closure books the flask rests or raises
-        FlaskRestRefused without saving."""
+        The caller locks an existing task before validation. A closure
+        books the flask rests or raises FlaskRestRefused without saving.
+        """
         if not commit:
             return super().save(commit=False)
         with transaction.atomic():
@@ -241,7 +238,9 @@ class TaskBaseForm(forms.ModelForm):
                     self.user, self.instance, self.instance.state,
                     self.data.get(self.add_prefix("confirm_flasks")))
             task = super().save()
-            self.steps.apply(timezone.localdate())
+            self.steps.apply(self.user)
+            if self._was_open and task.state == State.ENDED:
+                finish_stages(task, timezone.localdate(), self.user)
         return task
 
 
@@ -263,6 +262,7 @@ class TaskForm(TaskBaseForm):
     )
     sections = (
         (_("Organisation"), ("priority", "assignee", "started", "note")),
+        (None, ("defaults",)),
     )
     rows = (
         ("sequence", "start_step"),
@@ -274,9 +274,14 @@ class TaskForm(TaskBaseForm):
         label=_("Synthesis planning"), choices=ROUTE_CHOICES,
         initial=ROUTE_SEQUENCE, widget=forms.RadioSelect)
 
+    defaults = forms.MultipleChoiceField(
+        label=_("Default subtasks"), required=False,
+        choices=DEFAULT_SUBTASKS, widget=forms.CheckboxSelectMultiple)
+
     class Meta(TaskBaseForm.Meta):
         fields = ["substance", "route", "sequence", "start_step",
-                  "steps_total", "priority", "assignee", "started", "note"]
+                  "steps_total", "priority", "assignee", "started", "note",
+                  "defaults"]
         widgets = {
             "started": DATE,
             "note": forms.Textarea(attrs={"rows": 2}),
@@ -316,6 +321,15 @@ class TaskForm(TaskBaseForm):
         }
         self.stock_note_template = str(STOCK_NOTE_TEMPLATE)
         self.stock_note = self._stock_note(stocked_steps)
+        if not self.is_bound:
+            pk = substance_id(self["substance"].value() or "")
+            has_article = pk is not None and Article.objects.filter(
+                substance_id=pk).exists()
+            self.initial.setdefault("defaults", [
+                kind for kind, _label in DEFAULT_SUBTASKS
+                if has_article or kind not in (
+                    SubtaskKind.FILLING, SubtaskKind.QC)
+            ])
 
     def _prepare_bound_data(self) -> None:
         """Drop inactive route fields and fill an empty substance from
@@ -365,15 +379,32 @@ class TaskForm(TaskBaseForm):
             self.add_error("sequence", _("Choose a sequence."))
         return cleaned
 
+    def save(self, commit: bool = True) -> Task:
+        """Save the new task and create its selected default subtasks."""
+        if not commit:
+            return super().save(commit=False)
+        with transaction.atomic():
+            task = super().save()
+            last = task.steps.order_by("position").last()
+            selected = self.cleaned_data["defaults"]
+            for kind, _label in DEFAULT_SUBTASKS:
+                stage_work = kind in (SubtaskKind.ANALYTICS,
+                                      SubtaskKind.FILLING)
+                if kind not in selected or (stage_work and last is None):
+                    continue
+                subtask = Subtask(task=task, kind=kind,
+                                  step=last if stage_work else None)
+                subtask._history_user = self.user
+                subtask.save()
+                if kind == SubtaskKind.ANALYTICS:
+                    add_analytics_checks(subtask, ANALYTICS_CHECKS, self.user)
+        return task
+
 
 class TaskEditForm(TaskBaseForm):
-    """The fields of an existing task, among them its end date, steps
-    done, report, QC list, cancelled and failed flags."""
-
-    steps_done = forms.IntegerField(label=_("Steps done"), required=False,
-                                    min_value=0, widget=NUMERIC)
+    """Edit a task's fields, dates and route."""
 
     class Meta(TaskBaseForm.Meta):
         fields = ["substance", "priority", "assignee", "started", "ended",
-                  "sequence", "start_step", "steps_total", "steps_done",
-                  "report", "qc_list", "cancelled", "failed", "note"]
+                  "sequence", "start_step", "steps_total",
+                  "cancelled", "failed", "note"]

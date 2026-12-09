@@ -51,8 +51,8 @@
 <td>{{ task.ended|default_if_none:"" }}</td>
 <td>{% include "tasks/progress.html" %}</td>
 <td>{{ batches }}</td>
-<td>{{ task.report|yes_no }}</td>
-<td>{{ task.qc_list|yes_no }}</td>
+<td>{{ task.report_label|default_if_none:"–" }}</td>
+<td>{{ task.qc_label|default_if_none:"–" }}</td>
 <td>{% include "tasks/state.html" %}</td>
 </tr>
 {% endfor %}</tbody>
@@ -93,9 +93,10 @@
 <tr><th scope="row">{% translate "Started" %}</th> <td>{{ task.started|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Ended" context "date" %}</th> <td>{{ task.ended|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Progress" %}</th> <td>{% with counts=task.step_counts %}{% if counts.1 %}{{ counts.0 }}/{{ counts.1 }}{% else %}–{% endif %}{% endwith %}</td></tr>
+{% with counts=task.subtask_counts %}{% if counts.1 %}<tr><th scope="row">{% translate "Subtasks" %}</th><td>{% include "tasks/work_count.html" %}</td></tr>{% endif %}{% endwith %}
 <tr><th scope="row">{% translate "Batch" %}</th> <td>{% for batch in detail_batches %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
-<tr><th scope="row">{% translate "Report" %}</th> <td>{{ task.report|yes_no }}</td></tr>
-<tr><th scope="row">{% translate "QC list" %}</th> <td>{{ task.qc_list|yes_no }}</td></tr>
+<tr><th scope="row">{% translate "Report" %}</th> <td>{{ task.report_label|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "QC list" %}</th> <td>{{ task.qc_label|default_if_none:"–" }}</td></tr>
 </tbody></table>
 </c-widget>
 </c-widget-grid>

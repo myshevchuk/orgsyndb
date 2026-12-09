@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest, HttpResponse
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -16,7 +17,9 @@ from inventory.bookings import (FlaskRestRefused, Rest, book_flask_closure,
                                 check_flask_closure)
 from orgsyndb_web.admin import NoAddInline, NoRevertHistoryAdmin
 from tasks.closing import amounts
-from tasks.models import CLOSED_STATES, State, Task, TaskStep
+from tasks.models import (CLOSED_STATES, State, Task, TaskStep,
+                          WorkStatus)
+from tasks.steps import finish_stages
 
 
 class TaskAdminForm(ModelForm):
@@ -56,7 +59,7 @@ class TaskStepInline(NoAddInline, admin.TabularInline):
     """A task's steps, by position, with the day each was done."""
 
     model = TaskStep
-    fields = ("position", "entry", "done_on",
+    fields = ("position", "entry", "status", "done_on",
               "journal_entry")
     readonly_fields = fields
     ordering = ("position",)
@@ -68,9 +71,9 @@ class TaskStepInline(NoAddInline, admin.TabularInline):
 class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     form = TaskAdminForm
     list_display = ("number", "substance", "priority", "assignee", "started",
-                    "ended", "progress_shown", "report", "qc_list",
+                    "ended", "progress_shown",
                     "cancelled", "failed")
-    list_filter = ("priority", "cancelled", "failed", "report", "qc_list")
+    list_filter = ("priority", "cancelled", "failed")
     list_select_related = ("substance", "assignee")
     search_fields = ("number", "substance__name",
                      "substance__name_de", "steps__batches__number")
@@ -82,7 +85,8 @@ class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     def get_queryset(self, request: HttpRequest) -> QuerySet[Task]:
         return super().get_queryset(request).annotate(
             _steps_total=Count("steps"),
-            _steps_done=Count("steps", filter=Q(steps__done_on__isnull=False)),
+            _steps_done=Count(
+                "steps", filter=Q(steps__status=WorkStatus.DONE)),
         )
 
     @admin.display(description=_("Progress"))
@@ -124,6 +128,8 @@ class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
+        if form.closing_rests is not None and obj.state == State.ENDED:
+            finish_stages(obj, timezone.localdate(), request.user)
         if form.closing_rests:
             book_flask_closure(request.user, obj, obj.state,
                                form.closing_rests)

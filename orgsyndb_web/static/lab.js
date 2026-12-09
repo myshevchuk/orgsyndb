@@ -223,7 +223,11 @@
       },
       htmx_before_morph_attr(elt, detail) {
         if (detail?.attrName === "open"
-            && elt.matches?.("details.widget")) {
+            && elt.matches?.("details.widget, details[data-task-fold-held]")) {
+          return false;
+        }
+        if (detail?.attrName === "data-task-fold-held"
+            && elt.matches?.("details[data-task-fold-held]")) {
           return false;
         }
       },
@@ -978,8 +982,10 @@
         this._toggleControls(branch, active);
       }
       for (const field of this._fields) {
-        const { showWhenField, showWhenValue } = field.dataset;
-        const visible = this._value(showWhenField) === showWhenValue;
+        const { showWhenField, showWhenValue, showWhenAny } = field.dataset;
+        const value = this._value(showWhenField);
+        const visible = showWhenAny
+          ? showWhenAny.split(" ").includes(value) : value === showWhenValue;
         field.hidden = !visible;
         this._toggleControls(field, visible);
       }
@@ -2931,6 +2937,47 @@
         || from.pathname !== new URL(link.href).pathname) return;
     event.preventDefault();
     history.back();
+  });
+
+  // Append a checklist row with the next Django formset index.
+  const appendTaskCheck = (form) => {
+    const template = form.querySelector("[data-task-check-template]");
+    const rows = form.querySelector("[data-task-check-rows]");
+    const total = form.elements["checks-TOTAL_FORMS"];
+    const index = Number(total.value);
+    if (index >= 1000) return;
+    const row = template.content.cloneNode(true);
+    for (const control of row.querySelectorAll("[for], [id], [name]")) {
+      for (const attr of ["for", "id", "name"]) {
+        if (control.hasAttribute(attr)) {
+          control.setAttribute(attr, renumberRowAttr(
+            attr, control.getAttribute(attr), "__prefix__", index));
+        }
+      }
+    }
+    const input = row.querySelector("textarea");
+    rows.append(row);
+    total.value = index + 1;
+    input?.focus();
+  };
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const add = event.target.closest("[data-add-task-check]");
+    if (add?.form) appendTaskCheck(add.form);
+    const link = event.target.closest("[data-task-jump]");
+    if (link && plain(event)) {
+      const target = document.getElementById(link.hash.slice(1));
+      const stage = target?.closest("details[data-task-stage]");
+      if (stage) {
+        stage.open = true;
+        stage.dataset.taskFoldHeld = "";
+      }
+    }
+    const summary = event.target.closest("details[data-task-stage] > summary");
+    if (summary && !event.target.closest("a, button")) {
+      summary.parentElement.dataset.taskFoldHeld = "";
+    }
   });
 
   const schema = {

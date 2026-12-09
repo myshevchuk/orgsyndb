@@ -7,7 +7,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
-from django.db.models import F
+from django.db.models import F, Max, Q, Sum
 from django.utils import timezone
 from django.utils.translation import gettext, pgettext_lazy
 from django.utils.translation import gettext_lazy as _
@@ -61,9 +61,63 @@ STATE_ORDER = {State.RUNNING: 0, State.PLANNED: 1, State.ENDED: 2,
                State.FAILED: 3, State.CANCELLED: 4}
 
 
+class WorkStatus(models.TextChoices):
+    OPEN = "open", _("Open")
+    IN_PROGRESS = "in_progress", _("In progress")
+    WAITING = "waiting", _("Waiting")
+    DONE = "done", _("Done")
+    FAILED = "failed", _("Failed")
+    SKIPPED = "skipped", _("Skipped")
+
+
+FINISHED = (WorkStatus.DONE, WorkStatus.FAILED, WorkStatus.SKIPPED)
+
+
+class SubtaskKind(models.TextChoices):
+    ANALYTICS = "analytics", _("Analytics")
+    FILLING = "filling", _("Filling")
+    REPORT = "report", _("Report")
+    QC = "qc", _("QC list")
+    OTHER = "other", _("Other")
+
+
+TASK_LEVEL_ONCE = (SubtaskKind.REPORT, SubtaskKind.QC)
+
+
+class Work(models.Model):
+    """A stage or subtask with a completion date while done."""
+
+    status = models.CharField(_("Status"), max_length=11,
+                              choices=WorkStatus.choices,
+                              default=WorkStatus.OPEN)
+    done_on = models.DateField(_("Done on"), null=True, blank=True)
+
+    class Meta:
+        abstract = True
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(status=WorkStatus.DONE, done_on__isnull=False)
+                           | (~Q(status=WorkStatus.DONE)
+                              & Q(done_on__isnull=True))),
+                name="%(app_label)s_%(class)s_done_date"),
+        ]
+
+    @property
+    def finished(self) -> bool:
+        """Return whether the work is done, failed or skipped."""
+        return self.status in FINISHED
+
+    def change_status(self, status: str, today: date, user: Any) -> None:
+        """Record STATUS, setting its completion date to TODAY if done."""
+        self.status = status
+        self.done_on = today if status == WorkStatus.DONE else None
+        if user is not None:
+            self._history_user = user
+        self.save(update_fields=["status", "done_on"])
+
+
 class Task(models.Model):
-    """The synthesis of a substance, from planning to its report and the
-    QC list.
+    """A synthesis of a substance with its stages and follow-up work.
 
     A task's number, ``T-`` and at least three digits, is assigned when
     it is first saved and never given again. Its state follows from its
@@ -98,8 +152,6 @@ class Task(models.Model):
         related_name="tasks")
     start_step = models.PositiveIntegerField(
         _("Start at step"), default=1, validators=[MinValueValidator(1)])
-    report = models.BooleanField(_("Report"), default=False)
-    qc_list = models.BooleanField(_("QC list"), default=False)
     cancelled = models.BooleanField(_("Cancelled"), default=False)
     failed = models.BooleanField(_("Failed"), default=False)
     note = models.TextField(_("Note"), blank=True)
@@ -140,17 +192,50 @@ class Task(models.Model):
 
     @property
     def needs_follow_up(self) -> bool:
-        """Whether the task is ended, neither cancelled nor failed, while
-        its report or QC-list flag is off."""
-        return self.state == State.ENDED and not (self.report
-                                                  and self.qc_list)
+        """Return whether an ended task still has an open subtask."""
+        return self.state == State.ENDED and bool(self.open_subtasks)
+
+    @property
+    def open_subtasks(self) -> list["Subtask"]:
+        """Return unfinished subtasks whose parent subtask is unfinished."""
+        subtasks = list(self.subtasks.all()) if self.pk else []
+        finished = {subtask.pk for subtask in subtasks if subtask.finished}
+        return [subtask for subtask in subtasks
+                if not subtask.finished and subtask.parent_id not in finished]
+
+    @property
+    def subtask_counts(self) -> tuple[int, int]:
+        """Return the number of finished subtasks and the total."""
+        subtasks = list(self.subtasks.all()) if self.pk else []
+        return sum(subtask.finished for subtask in subtasks), len(subtasks)
+
+    def follow_up_cell(self, kind: SubtaskKind) -> str | None:
+        """Return the task-level KIND's completion label, or None."""
+        matches = [subtask for subtask in self.subtasks.all()
+                   if not subtask.step_id and not subtask.parent_id
+                   and subtask.kind == kind]
+        if not matches:
+            return None
+        return (gettext("yes") if all(subtask.status == WorkStatus.DONE
+                                      for subtask in matches)
+                else gettext("no"))
+
+    @property
+    def report_label(self) -> str | None:
+        """Return the report column's value, or None without a report."""
+        return self.follow_up_cell(SubtaskKind.REPORT)
+
+    @property
+    def qc_label(self) -> str | None:
+        """Return the QC column's value, or None without a QC subtask."""
+        return self.follow_up_cell(SubtaskKind.QC)
 
     @property
     def step_counts(self) -> tuple[int, int]:
         """The number of the task's steps done and the number of its
         steps, read from its step rows."""
         steps = list(self.steps.all()) if self.pk else []
-        return (sum(step.done_on is not None for step in steps),
+        return (sum(step.status == WorkStatus.DONE for step in steps),
                 len(steps))
 
     @property
@@ -193,7 +278,8 @@ class Task(models.Model):
         as its substance, and a saved task one of whose steps made a
         batch keeps its substance. Raise ValidationError with the errors
         by field. The rules of the steps, among them the target of a
-        sequence set or changed, are ``tasks.steps.StepChange``'s.
+        sequence set or changed, are ``tasks.steps.StepChange``'s. An
+        item named by a filling subtask also fixes the substance.
         """
         errors: dict[str, str] = {}
         today = timezone.localdate()
@@ -230,6 +316,11 @@ class Task(models.Model):
                     errors["substance"] = _(
                         "The substance cannot change once a step has made a "
                         "batch.")
+                elif self.subtasks.filter(
+                        kind=SubtaskKind.FILLING, item__isnull=False).exists():
+                    errors["substance"] = _(
+                        "The substance cannot change while a filling subtask "
+                        "names an item.")
         if errors:
             raise ValidationError(errors)
 
@@ -264,7 +355,7 @@ class Task(models.Model):
         return int(digits) if digits.isdigit() else 0
 
 
-class TaskStep(models.Model):
+class TaskStep(Work):
     """A step of a task, at its ``position`` from 1.
 
     ``entry`` is the scope entry the step carries out, or None for a
@@ -281,7 +372,6 @@ class TaskStep(models.Model):
     entry = models.ForeignKey(
         "collection.ScopeEntry", verbose_name=_("scope entry"),
         on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    done_on = models.DateField(_("Done on"), null=True, blank=True)
     journal_entry = models.ForeignKey(
         "journal.Entry", verbose_name=_("Lab notebook"), null=True,
         blank=True, on_delete=models.PROTECT, related_name="task_steps")
@@ -292,7 +382,7 @@ class TaskStep(models.Model):
         ordering = ["task", "position"]
         verbose_name = _("task step")
         verbose_name_plural = _("task steps")
-        constraints = [
+        constraints = Work.Meta.constraints + [
             models.UniqueConstraint(fields=["task", "position"],
                                     name="tasks_taskstep_once"),
             models.CheckConstraint(condition=models.Q(position__gte=1),
@@ -330,3 +420,193 @@ class TaskStep(models.Model):
         return [row.substance for row in self.entry.substances.filter(
             role="substrate").select_related("substance").order_by(
                 "position")]
+
+
+def next_position(siblings: models.QuerySet[Any]) -> int:
+    """Return the position after the last of SIBLINGS."""
+    return (siblings.aggregate(last=Max("position"))["last"] or 0) + 1
+
+
+class Subtask(Work):
+    """Work belonging to a task, one of its stages or a root subtask."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE,
+                             related_name="subtasks")
+    step = models.ForeignKey(TaskStep, on_delete=models.CASCADE,
+                             related_name="subtasks", null=True, blank=True)
+    parent = models.ForeignKey("self", on_delete=models.CASCADE,
+                               related_name="children", null=True, blank=True)
+    kind = models.CharField(_("Subtask kind"), max_length=9,
+                            choices=SubtaskKind.choices)
+    title = models.CharField(_("Title"), max_length=200, blank=True)
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        verbose_name=_("Assignee"), null=True, blank=True,
+        related_name="assigned_subtasks")
+    note = models.TextField(_("Note"), blank=True)
+    position = models.PositiveIntegerField(_("Position"), default=0,
+                                           editable=False)
+    created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
+    batch = models.ForeignKey(
+        "inventory.Batch", on_delete=models.PROTECT, verbose_name=_("Batch"),
+        related_name="+", null=True, blank=True)
+    reference = models.CharField(_("Reference"), max_length=255, blank=True)
+    item = models.ForeignKey(
+        "inventory.Item", on_delete=models.PROTECT,
+        verbose_name=_("Target item"), related_name="+", null=True,
+        blank=True)
+    count = models.PositiveIntegerField(
+        _("Number of containers"), validators=[MinValueValidator(1)],
+        null=True, blank=True)
+
+    history = RecordedHistory()
+
+    class Meta:
+        ordering = ["position", "id"]
+        verbose_name = _("subtask")
+        verbose_name_plural = _("subtasks")
+        constraints = Work.Meta.constraints + [
+            models.CheckConstraint(
+                condition=Q(step__isnull=True) | Q(parent__isnull=True),
+                name="tasks_subtask_one_parent"),
+            models.UniqueConstraint(
+                fields=["task", "kind"],
+                condition=Q(step__isnull=True, parent__isnull=True,
+                            kind__in=TASK_LEVEL_ONCE),
+                name="tasks_subtask_one_task_kind"),
+        ]
+
+    def __str__(self) -> str:
+        return self.label
+
+    @property
+    def label(self) -> str:
+        """Return the title or the kind's label in the active language."""
+        return self.title or self.get_kind_display()
+
+    @property
+    def at_task_level(self) -> bool:
+        """Return whether the subtask belongs directly to the task."""
+        return self.step_id is None and self.parent_id is None
+
+    @property
+    def allowed_kinds(self) -> list[tuple[str, str]]:
+        """Return the kind choices for this subtask's parent."""
+        return [(kind, label) for kind, label in SubtaskKind.choices
+                if (kind != SubtaskKind.QC or self.at_task_level)
+                and (kind != SubtaskKind.FILLING or self.step_id is not None)]
+
+    def clean(self) -> None:
+        """Validate placement and the fields allowed for the subtask's kind."""
+        from inventory.models import Batch, Item
+
+        errors = {}
+        if self.step_id and not TaskStep.objects.filter(
+                pk=self.step_id, task_id=self.task_id).exists():
+            errors["step"] = _("Choose a stage of this task.")
+        if self.parent_id and not Subtask.objects.filter(
+                pk=self.parent_id, task_id=self.task_id, step=None,
+                parent=None).exclude(pk=self.pk).exists():
+            errors["parent"] = _("Choose a task-level subtask of this task.")
+        if self.kind not in dict(self.allowed_kinds):
+            errors["kind"] = _("This kind cannot be used under this parent.")
+        if self.kind == SubtaskKind.OTHER and not self.title.strip():
+            errors["title"] = _("Enter a title.")
+        if self.at_task_level and self.kind in TASK_LEVEL_ONCE:
+            if self.task_id and Subtask.objects.filter(
+                    task_id=self.task_id, kind=self.kind, step=None,
+                    parent=None).exclude(pk=self.pk).exists():
+                errors["kind"] = _(
+                    "The task already has a subtask of this kind.")
+        if self.batch_id and (
+                self.kind != SubtaskKind.ANALYTICS
+                or not Batch.objects.filter(
+                    pk=self.batch_id, task_step__task_id=self.task_id,
+                    task_step__isnull=False).exists()):
+            errors["batch"] = _("Choose a batch of this task for analytics.")
+        if self.reference and self.kind not in (
+                SubtaskKind.ANALYTICS, SubtaskKind.REPORT):
+            errors["reference"] = _(
+                "Only analytics and reports use a reference.")
+        if self.item_id and (self.kind != SubtaskKind.FILLING
+                             or not Item.objects.filter(
+                                 pk=self.item_id,
+                                 article__substance__tasks__pk=self.task_id,
+                             ).exists()):
+            errors["item"] = _("Choose an item of the task's substance.")
+        if self.count is not None and self.kind != SubtaskKind.FILLING:
+            errors["count"] = _("Only filling uses a container count.")
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Save the subtask, appending it if no position was assigned."""
+        with transaction.atomic():
+            if self._state.adding and not self.position:
+                Task.objects.select_for_update().get(pk=self.task_id)
+                self.position = next_position(Subtask.objects.filter(
+                    task_id=self.task_id, step_id=self.step_id,
+                    parent_id=self.parent_id))
+            super().save(*args, **kwargs)
+
+    @property
+    def filled(self) -> int | None:
+        """Return the filled containers, or None without a filling target."""
+        if (self.kind != SubtaskKind.FILLING or self.item_id is None
+                or self.count is None or self.created_at is None):
+            return None
+        from inventory.models import Movement
+        return Movement.objects.filter(
+            kind=Movement.Kind.FILLING, item_id=self.item_id,
+            batch__task_step_id=self.step_id, reversal__isnull=True,
+            booked_at__date__gte=timezone.localdate(self.created_at),
+        ).aggregate(total=Sum("count"))["total"] or 0
+
+
+class ChecklistItem(models.Model):
+    """An ordered check on a stage or subtask, with its tick and account."""
+
+    step = models.ForeignKey(TaskStep, on_delete=models.CASCADE, null=True,
+                             blank=True, related_name="checklist")
+    subtask = models.ForeignKey(Subtask, on_delete=models.CASCADE, null=True,
+                                blank=True, related_name="checklist")
+    text = models.CharField(_("Checklist item"), max_length=255)
+    position = models.PositiveIntegerField(
+        _("Position"), validators=[MinValueValidator(1)])
+    done_on = models.DateField(_("Done on"), null=True, blank=True)
+    done_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, verbose_name=_("Done by"), related_name="+")
+
+    history = RecordedHistory()
+
+    class Meta:
+        ordering = ["position", "id"]
+        verbose_name = _("checklist item")
+        verbose_name_plural = _("checklist items")
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(step__isnull=False, subtask__isnull=True)
+                           | Q(step__isnull=True, subtask__isnull=False)),
+                name="tasks_checklistitem_one_parent"),
+            models.CheckConstraint(
+                condition=Q(done_on__isnull=True, done_by__isnull=True)
+                | Q(done_on__isnull=False, done_by__isnull=False),
+                name="tasks_checklistitem_tick_account"),
+        ]
+
+    def __str__(self) -> str:
+        return self.text
+
+    @transaction.atomic
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Save the check and its historical record atomically."""
+        super().save(*args, **kwargs)
+
+    def toggle(self, today: date, user: Any) -> None:
+        """Tick on TODAY as USER, or clear the existing tick."""
+        ticked = self.done_on is not None
+        self.done_on = None if ticked else today
+        self.done_by = None if ticked else user
+        self._history_user = user
+        self.save(update_fields=["done_on", "done_by"])
