@@ -1,7 +1,7 @@
 ## Context
 
 `tasks.models.TaskStep` is a task's step: position, scope entry,
-`done_on`, `journal_entry`. Batches (`inventory.Batch.step`),
+`done_on`, `journal_entry`. Batches (`inventory.Batch.task_step`),
 withdrawals and journal entries refer to it, and `tasks.steps` plans
 steps from a sequence. `Task.report` and `Task.qc_list` are flags whose
 state makes `needs_follow_up`. The owner's decisions of 2026-12-09:
@@ -40,14 +40,17 @@ substance-free general tasks; templates configured by users.
    waiting disagree.
 3. **`Subtask`** has `task`, an optional `step` or `parent` subtask
    (at most one; a check constraint), `kind`, `title`, `status` with
-   `done_on`, `assignee`, `note`, `position`, and per kind: `batch`
+   `done_on`, `assignee`, `note`, `position`, `created_at`, and per kind: `batch`
    (`Analytik`), `reference` (`Analytik`, `Bericht`), `item` and
    `count` (`Abfüllen`). Depth and kind placement are checked in
    `clean`: `QC-Liste` only at the task level, `Abfüllen` only under a
    stage, at most one task-level `Bericht` and `QC-Liste`.
 4. **`ChecklistItem`** belongs to a step or a subtask: `text`,
-   `position`, `done_on`, `done_by`. The parent's history records
-   changes and ticks. A stage's checklist is edited in its own dialog.
+   `position`, `done_on`, `done_by`. `Subtask` and `ChecklistItem`
+   carry `RecordedHistory()` like every lab record; `tasks/history.py`
+   merges their records under their parent's heading. A stage's
+   checklist is edited in its own dialog. The views delete subtasks and
+   checklist items, an exception to web-app "Permissions".
 5. **Open, waiting, next work, follow-up** are derived together
    (spec "Stage and subtask states"): a subtask is open while neither
    it nor its parent subtask is finished; nothing waits on an ended,
@@ -55,10 +58,14 @@ substance-free general tasks; templates configured by users.
    cancelled task with an open subtask anywhere, and the page lists all
    of them under `Nacharbeit`, so an open `Analytik` under a folded
    stage is never hidden.
-6. **Replanning** is refused while a stage holds a subtask not `open`
-   or a ticked item; otherwise stage work keeps its position and that
-   of removed stages moves to the new last stage, or to the task level
-   when none remains.
+6. **Replanning** is refused while a stage is not `open`, or a stage or
+   its subtasks hold a subtask not `open` or a ticked item, and so is
+   removing every stage while one holds any work; otherwise stage work
+   keeps its position and that of removed stages moves to the new last
+   stage. A closure to `ended` from any path marks the unfinished
+   stages done, as `Abschließen` does, so no stage is left stuck on an
+   ended task. The substance is fixed while an `Abfüllen` names an
+   item.
 7. **Defaults at creation.** The new-task form posts `defaults`;
    `Abfüllen` is created without an item or count, so no forecast is
    read. `Analytik`'s default items are `1H-NMR`, `13C-NMR`,
@@ -68,6 +75,9 @@ substance-free general tasks; templates configured by users.
    its stage, unreversed, booked from its creation day.
 9. **List columns** `Bericht` and `QC-Liste` read the task-level
    subtasks; their sort keys are the cell texts with `–` last.
+   `needs_follow_up` reads subtasks, so the task list, the planning
+   list (`Plan.tasks`) and the overview prefetch them to keep their
+   query counts constant (`tests/test_query_counts.py`).
 10. **Page actions** are POSTs answered with a redirect, or under htmx
     by refreshing the outline; folds keep their open state across
     refreshes. The page's placement follows mockup option A; the spec

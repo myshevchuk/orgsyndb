@@ -9,7 +9,9 @@
       dialog; the edit form without steps done; replanning
 - [ ] 1.3 Page: summary, outline, current stage open, `Nacharbeit`;
       state and checklist actions with and without htmx; history
-- [ ] 1.4 Task list `Bericht` and `QC-Liste` columns; task details;
+- [ ] 1.4 Task list `Bericht` and `QC-Liste` columns and sorting; task
+      details; closure to ended from the form and the admin; guards on
+      failed and cancelled tasks; substance fixed by an `Abfüllen`;
       demo tasks; removed flags and actions
 
 ## 2. Implementation
@@ -23,6 +25,8 @@
 - [ ] 2.4 Task page outline, dialogs, `lab.css`, `lab.js`; German
       translations
 - [ ] 2.5 Demo data
+- [ ] 2.6 Schema diagram grid and its tests (`tests/test_schema_diagram.py`);
+      prefetching for query counts
 
 ## 3. Documents and close
 

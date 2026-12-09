@@ -55,6 +55,8 @@ None.
   task page, task details, forms, list columns.
 - `lab-demo`: demo tasks with subtasks and checklists in place of the
   flags.
+- `web-app`: the views delete subtasks and checklist items.
+- `database-diagram`: the two new tables and their links to accounts.
 
 ## Impact
 
@@ -66,4 +68,5 @@ None.
   Batches, withdrawals and journal entries keep pointing at
   `TaskStep`.
 - Tests: task tests, demo.
-- Documents: `README.md`, `docs/database-schema.html`.
+- Documents: `README.md`, `docs/database-schema.html`, whose grid in
+  `orgsyndb_web/schema_diagram.py` places the two new tables.
