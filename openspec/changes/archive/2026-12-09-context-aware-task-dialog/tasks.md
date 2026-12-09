@@ -17,4 +17,4 @@
 ## 3. Documents and archive
 
 - [x] 3.1 README (doc writer)
-- [ ] 3.2 Archive; `openspec/STATE.md`
+- [x] 3.2 Archive; `openspec/STATE.md`
