@@ -1071,6 +1071,20 @@ class ReplanningTests(FormCase):
     """Replanning guards and stage-work preservation (task-tracker: Task
     record, Task forms)."""
 
+    def test_stages_added_to_an_ended_task_are_finished(self) -> None:
+        """Requirement: Task record (a save that leaves a task ended
+        finishes its stages)."""
+        task = make_task(self.kl, started=past(2), steps=2, done=2)
+        make_product_batch(task)
+        self.assertEqual(self.change(task, ended=str(past(3))).status_code,
+                         302)
+        done = self.change(self.only_task(), steps_total="3")
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(
+            [step.status for step in
+             self.only_task().steps.order_by("position")],
+            ["done", "done", "done"])
+
     def test_replanning_keeps_stage_work(self) -> None:
         """Scenario: Replanning keeps stage work."""
         from tasks.models import ChecklistItem, Subtask

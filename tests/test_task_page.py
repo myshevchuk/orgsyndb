@@ -367,7 +367,7 @@ class SequenceTests(PageCase):
         task.steps.filter(position=1).update(
             status="done", done_on=past(2))
         root = self.show(task)
-        self.assertIn("50", root.find("progress").parent.text())
+        self.assertIn("50 %", root.find("aside").text())
 
 
 class HistoryTests(PageCase):
