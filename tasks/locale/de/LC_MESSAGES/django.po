@@ -381,3 +381,38 @@ msgid ""
 msgstr ""
 "Vor dem Abschluss der Aufgabe den Inhalt dieser Kolben mit Entsorgen "
 "ausbuchen: %(amounts)s."
+
+msgid "Synthesis planning"
+msgstr "Syntheseplanung"
+
+msgid "With a route"
+msgstr "Mit Syntheseweg"
+
+msgid "Without a route"
+msgstr "Ohne Syntheseweg"
+
+msgid "Start at step {step}: {name} in stock"
+msgstr "Beginn ab Stufe {step}: {name} vorrätig"
+
+msgid "New substance"
+msgstr "Neue Substanz"
+
+msgid "Organisation"
+msgstr "Organisation"
+
+msgid "Choose a sequence."
+msgstr "Bitte einen Syntheseweg wählen."
+
+#, python-format
+msgid "Runway %(days)s"
+msgstr "Reichweite %(days)s"
+
+#, python-format
+msgid "Latest start %(date)s"
+msgstr "Spätester Start %(date)s"
+
+#, python-format
+msgid "%(count)s day"
+msgid_plural "%(count)s days"
+msgstr[0] "%(count)s Tag"
+msgstr[1] "%(count)s Tage"

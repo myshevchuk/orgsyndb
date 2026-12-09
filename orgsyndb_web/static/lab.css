@@ -226,14 +226,18 @@
 .lab-row > .lab-field--unit,
 .lab-row > .lab-field--date,
 .lab-row > .lab-field--code,
+.lab-row > .lab-field--priority,
 .lab-row > .lab-field-group {
   flex: 0 0 auto;
 }
-.lab-row > .lab-field--number:has(> .lab-help) { width: 8.5rem; }
-.lab-row > .lab-field--number > .lab-help {
+.lab-row > .lab-field--number:has(> .lab-help),
+.lab-row > .lab-field--priority:has(> .lab-help) { width: 8.5rem; }
+.lab-row > .lab-field--number > .lab-help,
+.lab-row > .lab-field--priority > .lab-help {
   width: max-content;
-  max-width: min(22rem, calc(100vw - 4rem));
+  max-width: min(26rem, calc(100vw - 4rem));
 }
+.lab-field.lab-field--priority > select { width: 8.5rem; max-width: 100%; }
 .lab-field.lab-field--number > input,
 .lab-field.lab-field--number > .lab-input-unit > input {
   width: 8.5rem;
@@ -404,6 +408,18 @@
   visibility: hidden;
   pointer-events: none;
 }
+.lab-stock-note {
+  margin: 0.25rem 0 0;
+  padding: 0.42rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-left: 3px solid var(--checked-fg);
+  border-radius: 0.2rem;
+  font-size: 0.78125rem;
+  line-height: 1.4;
+  color: var(--fg);
+}
+.lab-stock-note[hidden] { display: none; }
 .lab-field .lab-suggested-number__input[readonly] {
   background: var(--surface);
   color: var(--muted);
@@ -749,11 +765,13 @@ fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-we
   }
   .lab-row > .lab-field,
   .lab-row > .lab-field-group,
-  .lab-row > .lab-field--number:has(> .lab-help) {
+  .lab-row > .lab-field--number:has(> .lab-help),
+  .lab-row > .lab-field--priority:has(> .lab-help) {
     flex: none;
     width: 100%;
   }
-  .lab-row > .lab-field--number > .lab-help {
+  .lab-row > .lab-field--number > .lab-help,
+  .lab-row > .lab-field--priority > .lab-help {
     width: auto;
     max-width: none;
   }

@@ -240,6 +240,60 @@ class ArticleLine:
     forecast: ArticleForecast | None
 
 
+def stocked_substance_ids() -> set[int]:
+    """Return the IDs of all substances that hold an open vessel."""
+    return set(
+        Vessel.objects.filter(amount__gt=0)
+        .order_by()
+        .values_list("batch__substance_id", flat=True)
+        .distinct()
+    )
+
+
+def stocked_intermediates(
+    sequence: Sequence,
+    step_intermediates: list[Any] | None = None,
+    stocked: set[int] | None = None,
+) -> dict[int, Any]:
+    """Return stocked preceding intermediates of SEQUENCE by step number.
+
+    Map each step number after 1 whose preceding step's intermediate has
+    an open vessel to that intermediate substance. STEP_INTERMEDIATES,
+    when given, are the intermediates between consecutive steps of
+    SEQUENCE; STOCKED, when given, is the set of substance IDs holding
+    an open vessel, defaulting to every open vessel in the database.
+    """
+    if step_intermediates is None:
+        step_intermediates = intermediates(
+            [step.entry for step in sequence.steps.all()])
+    if stocked is None:
+        stocked = stocked_substance_ids()
+    return {
+        step: intermediate
+        for step, intermediate in enumerate(step_intermediates, start=2)
+        if intermediate is not None and intermediate.pk in stocked
+    }
+
+
+def sequence_start(
+    sequence: Sequence,
+    step_intermediates: list[Any] | None = None,
+    stocked: set[int] | None = None,
+) -> Start:
+    """Return where a synthesis by SEQUENCE can start from stock.
+
+    Return the last step after 1 whose preceding step's intermediate has
+    an open vessel, of any kind or source, or step 1 when none has.
+    STEP_INTERMEDIATES and STOCKED avoid re-querying when the caller
+    already holds them.
+    """
+    by_step = stocked_intermediates(sequence, step_intermediates, stocked)
+    if not by_step:
+        return Start(sequence, 1, None)
+    step = max(by_step)
+    return Start(sequence, step, by_step[step])
+
+
 class Plan:
     """The forecasts as of TODAY under PARAMETERS, the current ones by
     default.
@@ -334,16 +388,11 @@ class Plan:
         has an open vessel, of any kind or source, or step 1 when none
         has."""
         stocked = self.stocked_substances
-        starts = []
-        for sequence, intermediates in self.sequences.get(
-                found.substance.pk, []):
-            start = Start(sequence, 1, None)
-            for step, intermediate in enumerate(intermediates, start=2):
-                if intermediate is not None \
-                        and intermediate.pk in stocked:
-                    start = Start(sequence, step, intermediate)
-            starts.append(start)
-        return starts
+        return [
+            sequence_start(sequence, step_intermediates, stocked)
+            for sequence, step_intermediates in self.sequences.get(
+                found.substance.pk, [])
+        ]
 
     @cached_property
     def tasks(self) -> list[Task]:

@@ -732,7 +732,7 @@ class LinksTests(DialogCase):
             {a.text() for a in root.find("main").find_all("a")
              if "data-dialog" in a.attrs
              and "year=" not in a.get("href", "")},
-            {*DIALOG_LINKS, "Stornieren", "Neue Charge"})
+            {*DIALOG_LINKS, "Stornieren", "Neue Charge", "Synthese planen"})
 
     def test_links_on_the_page_of_an_item_without_a_number(self) -> None:
         bare = self.item(None, "Neuverbindung 9")

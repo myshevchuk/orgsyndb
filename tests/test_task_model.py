@@ -536,9 +536,9 @@ class StepsFromASequenceTests(TaskCase):
 
     def test_the_steps_are_recorded_with_the_save_day(self) -> None:
         """Requirement: Task record (`done_on`)."""
+        self.create(steps_total="2", started="2026-11-04")
         with frozen(berlin(2026, 11, 5)):
-            self.create(steps_total="2", started="2026-11-04",
-                        steps_done="1")
+            self.change(self.only_task(), steps_done="1")
         self.assertEqual(done_days(self.only_task()),
                          [date(2026, 11, 5), None])
 

@@ -196,36 +196,77 @@ the task's own substance. The task list's **Charge** (**Batch**) column
 shows the product batch numbers, and the task page links to their
 records.
 
-To enter a task, sign in and choose **Neue Aufgabe** (**New task**) on the
-task list to open the dialog. In **Substance**, choose a substance from
-the [substance registry](#substance-registry). Type any part of the label
-to filter the list, then choose a match. The search ignores case and
-orders matches by displayed name, then by ID when names match.
+To plan a synthesis, sign in and choose **Neue Aufgabe** (**New task**)
+on the task list. To start with the substance already selected, choose
+**Synthese planen** (**Plan synthesis**) on an article, item or substance
+page. On the page of a usable synthesis sequence, **Synthese planen**
+selects the sequence and the substance it makes.
+
+When you open the dialog with a substance that has an article, the line
+under the heading shows the substance name and the article number, if
+it has one. When the forecast provides them, the line also shows
+**Reichweite** (**Runway**), how many days the stock is expected to last,
+and **Spätester Start** (**Latest start**), the latest date to begin the
+synthesis. When you open the dialog from a sequence page, the line shows
+the sequence ID and title.
+
+In **Substance**, choose a substance from the
+[substance registry](#substance-registry). Type any part of the label to
+filter the list, then choose a match. The search ignores case and orders
+matches by displayed name, then by ID when names match.
 When the registry contains lab-made substances, the picker shows them
 by default when you create or edit a task. Tick
 **Show all substances** to see every registered substance. The box starts
 checked if the form opens with another substance selected. Clearing it
 keeps your current selection available.
 
-Add a missing substance in the registry first. To open a new task with
-the substance selected, use `/tasks/new/?substance=<id>` with the numeric
-ID shown on the substance's page. Search the task list by task number,
-the substance's name in either language, the number of a batch its
-steps recorded, or the task's note.
+If the substance is missing, choose **oder + Neue Substanz** (**or + New
+substance**). Save it in the sub-dialog to select it in the task form.
 
-In **Sequence**, choose a synthesis sequence by ID and title,
-or leave it empty to plan steps yourself. The sequence must make the
-task's substance and must be usable (see
-[Procedures and synthesis sequences](#procedures-and-synthesis-sequences)).
-**Start at step** (**Beginn ab Stufe**) sets where you begin in that
-sequence: enter a whole number from 1, or leave it empty for step 1.
-Earlier steps are skipped and their product taken from stock. The task
-gets one step per sequence step from that point on, in the same order.
-Without a sequence, the field is ignored and stored as 1.
-The new-task form also accepts a sequence ID and start step in its query.
-`/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2`
-fills in all three fields. Use the ID of the sequence's target substance
-for `<id>`.
+Choose **Mit Syntheseweg** (**With a route**) to use a synthesis sequence
+or **Ohne Syntheseweg** (**Without a route**) to plan the steps yourself.
+The dialog starts in **Mit Syntheseweg** by default. When it opens with
+only a substance, it selects the usable sequence with the lowest ID
+that makes the substance. If there is no match, it starts in **Ohne
+Syntheseweg**.
+
+In **Mit Syntheseweg**, choose a usable sequence by ID and title in
+**Sequence** (**Syntheseweg**). With a substance selected, the list only
+offers sequences that make it. If you choose a sequence with
+**Substance** empty, the dialog fills in the substance the sequence makes.
+See [Procedures and synthesis sequences](#procedures-and-synthesis-sequences)
+for what makes a sequence usable.
+
+The dialog suggests the latest step you can start from stock, the one
+whose preceding step makes an intermediate held in an open vessel. If
+none of the sequence's intermediates is in stock, it suggests step 1.
+For a start step after step 1 with its intermediate in stock, the dialog
+shows `Beginn ab Stufe <n>: <intermediate> vorrätig`
+(`Start at step <n>: <intermediate> in stock`). Choosing another
+sequence updates the suggested step unless you have edited it.
+
+Use **Start at step** (**Beginn ab Stufe**) to change where you begin.
+Enter a whole number from 1, or leave it empty for step 1. The task
+skips the earlier steps so you can use their product from stock. It gets
+one step per sequence step from your starting point, in the same order.
+For a task without a sequence, the app stores the start step as 1.
+
+In **Ohne Syntheseweg**, use **Steps total** (**Stufen gesamt**) to set
+how many steps to plan yourself. Leave it empty to create a task with
+zero steps.
+
+To link directly to the new-task form, use `/tasks/new/?substance=<id>`
+with the numeric ID shown on the substance's page. You can also use
+`/tasks/new/?sequence=SEQ-0001` to select a usable sequence and its
+target substance. To specify all three fields, use
+`/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2` with the
+sequence's target substance ID for `<id>`. If you supply both IDs, the
+dialog uses the sequence from the link only if it is usable and makes
+that substance. The dialog keeps the supplied start step. If you omit
+`start_step`, it suggests a start from stock when it selects a sequence.
+
+Search the task list by task number, the substance's name in either
+language, the number of a batch its steps recorded, or the task's note.
 
 Each step from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
@@ -242,17 +283,20 @@ Other saves, such as a note, flag or date change, keep the sequence,
 start step, steps and entries even if the sequence is later shortened,
 retargeted or withdrawn.
 
-Without a sequence, **Steps total** sets the number of plain steps,
-which have no scope entry. Increasing it adds steps at the end.
-Decreasing it removes the last ones. Leaving it empty
+When editing a task without a sequence, **Steps total** sets the number
+of plain steps, which have no scope entry. Increasing it adds steps at
+the end. Decreasing it removes the last ones. Leaving it empty
 removes all steps. The total cannot fall below the number already done.
-With a sequence, the form shows the task's step count and ignores changes
-to **Steps total**. Clearing the sequence gives the task as many plain
-steps as **Steps total** specifies.
+With a sequence, the edit form shows the task's step count and ignores
+changes to **Steps total**. Clearing the sequence gives the task as many
+plain steps as **Steps total** specifies.
 
 A withdrawal records material taken from a vessel into a task step.
 A **vessel** holds a weighed amount of one batch. A step that made a
 batch, received a withdrawal or names a journal entry cannot be removed.
+
+Only the edit form includes the end date, steps done, and the report
+and QC-list flags.
 
 **Steps done** marks the first that many steps done. Steps already done
 keep their dates; newly done steps take today. The remaining steps have

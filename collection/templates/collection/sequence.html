@@ -13,6 +13,7 @@
 {% if sequence.withdrawn %}
 <form method="post" action="{% url 'collection:sequence_restore' sequence.key %}">{% csrf_token %}<button class="lab-button" type="submit">{% translate "Restore" %}</button></form>
 {% else %}
+{% if not reason %}<a class="lab-button lab-button--primary" href="/tasks/new/?sequence={{ sequence.key }}" data-dialog>{% translate "Plan synthesis" %}</a>{% endif %}
 <a class="lab-button" href="{% url 'collection:sequence_edit' sequence.key %}" data-dialog>{% translate "Edit details" %}</a>
 <a class="lab-button" href="{% url 'collection:sequence_steps' sequence.key %}" data-dialog>{% translate "Edit steps" %}</a>
 <a class="lab-button" href="{% url 'collection:sequence_withdraw' sequence.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
