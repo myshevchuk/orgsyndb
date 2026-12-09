@@ -9,7 +9,7 @@
 <p>{% translate "Target" %} · {% substance sequence.target %}</p>
 {% if reason and not sequence.withdrawn %}<p><strong>{% translate "Not usable" %}</strong> · {{ reason }}</p>{% endif %}
 {% if user.is_authenticated %}
-<div class="actions">
+<div class="lab-actions">
 {% if sequence.withdrawn %}
 <form method="post" action="{% url 'collection:sequence_restore' sequence.key %}">{% csrf_token %}<button class="lab-button" type="submit">{% translate "Restore" %}</button></form>
 {% else %}

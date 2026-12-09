@@ -8,7 +8,7 @@
 <c-slot name="badges">{% include "collection/state.html" %}</c-slot>
 <p>{% include "collection/revision_line.html" %}</p>
 {% if mode == "shown" and revision.checked and draft %}<p class="procedure-screen-only"><a href="{% url 'collection:draft' procedure.key %}">{% blocktranslate with number=draft.number %}Draft (revision {{ number }}){% endblocktranslate %}</a></p>{% endif %}
-<div class="actions procedure-screen-only">
+<div class="lab-actions procedure-screen-only">
 {% if can_restore %}
 <form method="post" action="{% url 'collection:procedure_restore' procedure.key %}">{% csrf_token %}
 <button class="lab-button" type="submit">{% translate "Restore" %}</button></form>
