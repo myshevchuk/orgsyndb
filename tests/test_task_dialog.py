@@ -37,6 +37,10 @@ def synthesis_links(root: Element) -> list[Element]:
             or link.get("href", "").startswith(NEW)]
 
 
+def heading_context(root: Element) -> Element | None:
+    return root.find(cls="lab-dialog-context")
+
+
 class TaskDialogTests(TaskCase):
 
     def get_form(self, **query: str | int) -> Element:
@@ -44,11 +48,25 @@ class TaskDialogTests(TaskCase):
         self.assertEqual(response.status_code, 200)
         return page(response)
 
+    def assert_stock_note(self, root: Element,
+                          expected: str | None = None) -> None:
+        note = root.find(attrs={"data-task-stock-note": True})
+        if expected is None:
+            if note is not None:
+                self.assertIn("hidden", note.attrs)
+        else:
+            self.assertIsNotNone(note)
+            self.assertNotIn("hidden", note.attrs)
+            self.assertEqual(note.text(), expected)
+
     def test_only_what_a_new_task_needs(self) -> None:
         root = self.get_form()
         self.assertIn("Mit Syntheseweg", root.text())
         self.assertIn("Ohne Syntheseweg", root.text())
         self.assertEqual(route_value(root), "sequence")
+
+    def test_plain_new_task_has_no_heading_context(self) -> None:
+        self.assertIsNone(heading_context(self.get_form()))
 
     def test_new_substance_opens_a_subdialog_for_the_substance_picker(
             self) -> None:
@@ -144,7 +162,7 @@ class TaskDialogTests(TaskCase):
         self.assertEqual(field_value(root, "substance"), str(asa.pk))
         self.assertEqual(field_value(root, "sequence"), SEQUENCE)
         self.assertEqual(field_value(root, "start_step"), "2")
-        self.assertNotIn("vorrätig", root.text())
+        self.assert_stock_note(root)
 
     def test_a_valid_queried_sequence_takes_precedence_over_the_default(
             self) -> None:
@@ -175,6 +193,7 @@ class TaskDialogTests(TaskCase):
     def test_start_from_stock_without_a_target_article(self) -> None:
         asa = demo_substance(ASA)
         Article.objects.filter(substance=asa).delete()
+        title = Sequence.objects.get(key=SEQUENCE).title
         make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
                     source="bought", supplier="Sigma", amount="1")
         for query in ({"sequence": SEQUENCE}, {"substance": asa.pk}):
@@ -183,11 +202,17 @@ class TaskDialogTests(TaskCase):
                 self.assertEqual(field_value(root, "substance"), str(asa.pk))
                 self.assertEqual(field_value(root, "sequence"), SEQUENCE)
                 self.assertEqual(field_value(root, "start_step"), "2")
-                self.assertIn(STOCK_NOTE, root.text())
+                self.assert_stock_note(root, STOCK_NOTE)
+                context = heading_context(root)
+                if "sequence" in query:
+                    self.assertIsNotNone(context)
+                    self.assertEqual(context.text(), f"{SEQUENCE} · {title}")
+                else:
+                    self.assertIsNone(context)
 
         explicit = self.get_form(sequence=SEQUENCE, start_step="1")
         self.assertEqual(field_value(explicit, "start_step"), "1")
-        self.assertNotIn("vorrätig", explicit.text())
+        self.assert_stock_note(explicit)
 
     def test_a_stock_note_uses_the_preceding_product_of_the_shown_step(
             self) -> None:
@@ -199,17 +224,17 @@ class TaskDialogTests(TaskCase):
 
         root = self.get_form(sequence="SEQ-0993", start_step="2")
         self.assertEqual(field_value(root, "start_step"), "2")
-        self.assertNotIn("vorrätig", root.text())
+        self.assert_stock_note(root)
         make_vessel(self.kl, substance=benzaldehyde, amount="1")
 
         root = self.get_form(sequence="SEQ-0993", start_step="2")
         self.assertEqual(field_value(root, "start_step"), "2")
-        self.assertIn("Beginn ab Stufe 2: Benzaldehyd vorrätig", root.text())
+        self.assert_stock_note(root, "Beginn ab Stufe 2: Benzaldehyd vorrätig")
 
         root = self.get_form(sequence="SEQ-0993")
         self.assertEqual(field_value(root, "start_step"), "3")
-        self.assertIn("Beginn ab Stufe 3: (E)-Zimtsäureethylester vorrätig",
-                      root.text())
+        self.assert_stock_note(
+            root, "Beginn ab Stufe 3: (E)-Zimtsäureethylester vorrätig")
 
     def test_sequence_options_expose_target_and_stock_suggestion(self) -> None:
         make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
@@ -231,21 +256,19 @@ class TaskDialogTests(TaskCase):
     def test_sequence_named_alone_is_the_context_even_with_an_article(
             self) -> None:
         root = self.get_form(sequence=SEQUENCE)
-        text = root.text(skip=lambda node: node.tag == "select")
+        context = heading_context(root)
+        self.assertIsNotNone(context)
         title = Sequence.objects.get(key=SEQUENCE).title
-        self.assertIn(f"{SEQUENCE} · {title}", text)
-        self.assertNotIn("CH-0010", text)
+        self.assertEqual(context.text(), f"{SEQUENCE} · {title}")
 
     def test_unnumbered_article_context_uses_its_substance_name(self) -> None:
         substance = demo_substance(CINNAMIC)
         Article.objects.filter(substance=substance).delete()
         make_article(substance)
         root = self.get_form(substance=substance.pk)
-        text = root.text(skip=lambda node: node.tag == "select")
-        self.assertIn("(E)-Zimtsäure", text)
-        self.assertNotIn("CH-0012", text)
-        self.assertNotIn("Reichweite", text)
-        self.assertNotIn("Spätester Start", text)
+        context = heading_context(root)
+        self.assertIsNotNone(context)
+        self.assertEqual(context.text(), "(E)-Zimtsäure")
 
 
 class ForecastContextTests(PlanningCase):
@@ -259,7 +282,9 @@ class ForecastContextTests(PlanningCase):
         self.client.force_login(self.kl)
         response = self.client.get(NEW, {"substance": item.article_id}, **HTMX)
         self.assertEqual(response.status_code, 200)
-        text = page(response).text(skip=lambda node: node.tag == "select")
+        context = heading_context(page(response))
+        self.assertIsNotNone(context)
+        text = context.text()
         self.assertIn("CH-0012 · (E)-Zimtsäure", text)
         self.assertIn(f"Reichweite {floor(forecast.runway)} Tage", text)
         self.assertIn("Spätester Start", text)

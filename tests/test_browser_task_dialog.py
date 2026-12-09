@@ -1,0 +1,169 @@
+"""Choosing a synthesis route and start step in the new-task dialog."""
+
+import re
+from datetime import timedelta
+
+import pytest
+from collection.models import ScopeEntry
+from django.utils import timezone
+from playwright.sync_api import Locator, expect
+from tasks.models import Task
+
+from . import (
+    demo_substance,
+    load_demo_registry,
+    make_demo_accounts,
+    make_demo_notebooks,
+    make_vessel,
+)
+from .browser_support import BrowserCase, choice, choose, picker_options, save
+from .collection_support import (
+    add_longer_sequences,
+    make_sequence,
+    make_step,
+    seed_base_collection,
+)
+from .task_support import NEW
+
+CINNAMIC_SEQUENCES = ("SEQ-0993", "SEQ-0994", "SEQ-0995")
+STOCKED_INTERMEDIATE = "(E)-Zimtsäureethylester"
+
+
+@pytest.mark.browser
+class TaskDialogBrowserTests(BrowserCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        load_demo_registry()
+        make_demo_accounts()
+        make_demo_notebooks()
+        seed_base_collection()
+        add_longer_sequences()
+        self.cinnamic = demo_substance("(E)-Cinnamic acid")
+        # A one-step route to the same target has no intermediate.
+        direct = make_sequence("SEQ-0995", target=self.cinnamic,
+                               title="Zimtsäure in einer Stufe")
+        make_step(direct, ScopeEntry.objects.get(procedure__key="OSDB-0008"))
+        make_sequence("SEQ-0996", target=self.cinnamic)
+        # Stock gives SEQ-0993 a start at 3 and SEQ-0994 a start at 2.
+        make_vessel(self.user, substance=demo_substance("Ethyl (E)-cinnamate"),
+                    amount="1")
+
+    def open_task(self) -> Locator:
+        self.page.goto("/tasks/")
+        return self.open_form("Neue Aufgabe")
+
+    def open_task_from_sequence(self, key: str) -> Locator:
+        self.page.goto(f"/sequences/{key}/")
+        self.page.get_by_role(
+            "link", name="Synthese planen", exact=True).click()
+        expect(self.page.get_by_role("dialog", name="Neue Aufgabe")
+               ).to_be_visible()
+        return self.page.locator("#lab-dialog")
+
+    def choose_sequence(self, form: Locator, key: str) -> None:
+        choose(choice(form, "id_sequence"), re.compile(rf"^{key}\b"))
+        expect(form.locator("#id_sequence")).to_have_value(key)
+
+    def assert_sequence_choices(self, form: Locator,
+                                keys: tuple[str, ...]) -> None:
+        picker = choice(form, "id_sequence")
+        picker.press("ArrowDown")
+        options = picker_options(picker).get_by_role(
+            "option", name=re.compile(r"^SEQ-"))
+        labels = [re.compile(rf"^{key}\b") for key in keys]
+        expect(options).to_have_text(labels)
+
+    def assert_start(self, form: Locator, step: str,
+                     intermediate: str | None = None) -> None:
+        expect(form.locator("#id_start_step")).to_have_value(step)
+        note = form.locator("[data-task-stock-note]")
+        if intermediate is None:
+            expect(note).to_be_hidden()
+        else:
+            expect(note).to_be_visible()
+            expect(note).to_have_text(
+                f"Beginn ab Stufe {step}: {intermediate} vorrätig")
+
+    def test_substance_filters_sequences_until_cleared(self) -> None:
+        form = self.open_task()
+        substance = choice(form, "id_substance")
+        choose(substance, re.compile(r"^\(E\)-Zimtsäure ·"))
+        expect(form.locator("#id_substance")).to_have_value(
+            str(self.cinnamic.pk))
+        self.assert_sequence_choices(form, CINNAMIC_SEQUENCES)
+
+        substance.press("Backspace")
+        expect(form.locator("#id_substance")).to_have_value("")
+        self.assert_sequence_choices(
+            form, ("SEQ-0001", "SEQ-0002", *CINNAMIC_SEQUENCES))
+
+    def test_sequence_fills_an_empty_substance(self) -> None:
+        form = self.open_task()
+        substance = form.locator("#id_substance")
+        expect(substance).to_have_value("")
+        self.choose_sequence(form, "SEQ-0993")
+        expect(substance).to_have_value(str(self.cinnamic.pk))
+
+    def test_sequence_changes_update_the_suggested_start(self) -> None:
+        form = self.open_task_from_sequence("SEQ-0993")
+        self.assert_start(form, "3", STOCKED_INTERMEDIATE)
+        self.choose_sequence(form, "SEQ-0995")
+        self.assert_start(form, "1")
+        self.choose_sequence(form, "SEQ-0994")
+        self.assert_start(form, "2", STOCKED_INTERMEDIATE)
+
+    def test_unprefilled_task_uses_the_chosen_sequences_start(self) -> None:
+        form = self.open_task()
+        self.choose_sequence(form, "SEQ-0995")
+        self.assert_start(form, "1")
+        self.choose_sequence(form, "SEQ-0994")
+        self.assert_start(form, "2", STOCKED_INTERMEDIATE)
+
+    def test_sequence_changes_keep_the_typed_step_and_update_its_note(
+            self) -> None:
+        make_vessel(self.user, substance=demo_substance("Benzaldehyde"),
+                    amount="1")
+        form = self.open_task_from_sequence("SEQ-0993")
+        self.assert_start(form, "3", STOCKED_INTERMEDIATE)
+        form.locator("#id_start_step").fill("2")
+        self.assert_start(form, "2", "Benzaldehyd")
+        self.choose_sequence(form, "SEQ-0994")
+        self.assert_start(form, "2", STOCKED_INTERMEDIATE)
+        self.choose_sequence(form, "SEQ-0995")
+        self.assert_start(form, "2")
+        self.choose_sequence(form, "SEQ-0993")
+        self.assert_start(form, "2", "Benzaldehyd")
+
+    def test_sequence_changes_keep_the_start_after_a_validation_error(
+            self) -> None:
+        form = self.open_task_from_sequence("SEQ-0994")
+        self.assert_start(form, "2", STOCKED_INTERMEDIATE)
+        form.locator("#id_start_step").fill("1")
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        form.locator("#id_started").fill(tomorrow.isoformat())
+        save(form).click()
+        summary = form.get_by_role("alert")
+        expect(summary).to_contain_text(
+            "Der Beginn darf nicht in der Zukunft liegen.")
+        expect(summary.locator('a[href="#id_started"]')).to_be_visible()
+        self.assertFalse(Task.objects.exists())
+        expect(form.locator("#id_sequence")).to_have_value("SEQ-0994")
+        self.assert_start(form, "1")
+        picker = choice(form, "id_sequence")
+        picker.press("ArrowDown")
+        picker.fill("SEQ-0993")
+        options = picker_options(picker).get_by_role("option")
+        expect(options).to_have_text([re.compile(r"^SEQ-0993\b")])
+        picker.press("Enter")
+        expect(form.locator("#id_sequence")).to_have_value("SEQ-0993")
+        self.assert_start(form, "1")
+
+    def test_sequence_changes_keep_the_start_from_the_query(self) -> None:
+        self.page.goto(f"{NEW}?sequence=SEQ-0994&start_step=1")
+        form = self.page.locator("form").filter(
+            has=self.page.locator("#id_start_step"))
+        expect(form.locator("#id_sequence")).to_have_value("SEQ-0994")
+        self.assert_start(form, "1")
+        self.choose_sequence(form, "SEQ-0993")
+        self.assert_start(form, "1")
