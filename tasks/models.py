@@ -75,7 +75,7 @@ FINISHED = (WorkStatus.DONE, WorkStatus.FAILED, WorkStatus.SKIPPED)
 
 class SubtaskKind(models.TextChoices):
     ANALYTICS = "analytics", _("Analytics")
-    FILLING = "filling", _("Filling")
+    FILLING = "filling", pgettext_lazy("subtask kind", "Filling")
     REPORT = "report", _("Report")
     QC = "qc", _("QC list")
     OTHER = "other", _("Other")
