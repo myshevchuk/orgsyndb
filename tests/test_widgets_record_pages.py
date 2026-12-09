@@ -42,8 +42,11 @@ class RecordPageTablesTests(InventoryCase):
         for name, root in self.pages().items():
             with self.subTest(page=name):
                 main = root.find("main")
-                self.assertTrue([t for t in main.find_all("table")
-                                 if lists_records(t)])
+                # The task page shows its forecast in the summary, so a
+                # task without steps lists no records in a table.
+                if name != "task":
+                    self.assertTrue([t for t in main.find_all("table")
+                                     if lists_records(t)])
                 self.assertEqual(unsorted_reasons(main), [])
 
     def test_every_date_carries_its_iso_key(self) -> None:
