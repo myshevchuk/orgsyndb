@@ -151,7 +151,7 @@ The planning parameters are stored, created with `target_days` 180 more than a y
 ### Requirement: Demo planning
 On `D`, under the data set's parameters, the planning list SHALL show without `all=1`, among others, the articles `CH-0012`, `CH-0013`, `CH-0010`, `CH-0016` and `NV-0007`:
 
-- `CH-0012` with priority high and a running order marked `verspätet`, its figures from the order model;
+- `CH-0012` with priority high and a running order marked `verspätet`, its figures from the demand-event model;
 - `CH-0013` with priority high, no order, and `Synthese planen`;
 - `CH-0010` with priority medium, a planned order of `SEQ-0001`, and no `Synthese planen`;
 - `CH-0016` with priority low and `Abfüllen` for one of its sizes;

@@ -29,6 +29,12 @@ application.
   (`order-list-view`), model, field and table names (`tasks.Order`,
   `tasks.Stage`, `tasks.Task`; `Batch.stage`, `VesselMovement.stage`),
   the admin and the demo data.
+- **BREAKING** Planning's demand side no longer speaks of orders: a
+  recipient's delivery demand is a demand event (`Bedarfsfall`), the
+  order model the demand-event model (`Bedarfsfallmodell`), the
+  parameter `min_orders` becomes `min_events`. What the forecast counts
+  does not change.
+- Sign-in, sign-out and the password change lead to `/orders/`.
 - The sort order of the main lists, `orgsyndb_web.lists.Order`, is
   renamed `SortOrder`, so that `Order` names one thing in the code.
 - No behaviour changes beyond the names, the number prefix and the
@@ -45,7 +51,10 @@ None.
 
 - `task-tracker`: every requirement renamed and restated with orders,
   stages and tasks; order numbers `P-`; paths under `/orders/`.
-- `production-planning`, `end-product-inventory`, `lab-overview`,
+- `production-planning`: demand events in "Demand models", "Item
+  forecast", "Planning parameters" and the forecasts; orders where it
+  matched tasks.
+- `end-product-inventory`, `lab-overview`,
   `lab-journal`, `lab-registry`, `procedures`, `lab-demo`,
   `database-diagram`, `web-app`: the requirements that name tasks,
   subtasks or task steps, or the paths and identifiers of tasks,

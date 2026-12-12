@@ -461,7 +461,7 @@ The link whose URL is the page's own path carries `aria-current="page"`. Otherwi
 The application SHALL serve everything from the site's root: its views, `/accounts/login/`, `/accounts/logout/` and `/accounts/password/`, the admin at `/admin/`, and its static files at `/static/`. `/` shows the lab's overview (lab-overview "Overview page"). Any other path answers 404, `/lab`, `/lab/` and every path below it included; Django's own redirects stay, such as a missing trailing slash and the admin's sign-in.
 
 #### Scenario: Entry and outside paths
-- **WHEN** a test client requests `/`, `/summary/`, `/lab`, `/lab/` and ` LABORDERS `
+- **WHEN** a test client requests `/`, `/summary/`, `/lab`, `/lab/`, `/lab/tasks/` and `/tasks/`
 - **THEN** the first answers 200 with a `section.lab-overview` and the others answer 404
 
 ### Requirement: Choices set by the opener
