@@ -14,9 +14,9 @@ Die englische Fassung ist [PLANNING.md](PLANNING.md).
 
 ## Die Zahlen hinter einer Priorität finden
 
-Wählen Sie **Synthese** unter **Labor**, um den Reiter **Planung** zu
-öffnen. Der Reiter **Aufgaben** in derselben Menüleiste öffnet die
-Aufgabenliste.
+Wählen Sie unter **Labor** den Menüpunkt **Aufgaben**. Die Aufgabenliste
+öffnet sich auf dem Reiter **Aufträge**. Für die Planungsliste wechseln
+Sie zum Reiter **Bedarf**.
 
 Die Planungsliste zeigt Artikel mit hoher oder mittlerer Priorität und
 Artikel, bei denen eine Maßnahme ansteht. Der kleinste **Spielraum** steht
@@ -79,8 +79,8 @@ Die Seite nennt außerdem die Zahl der Aufträge und den größten Auftrag.
 
 Sie können dem Modell mehr Historie geben, indem Sie alte
 Papierlieferscheine mit **Historischer Lieferschein** auf der Seite
-**Wartung** unter **Labor** erfassen. Diese historischen Lieferscheine
-gehen in den Bedarf ein, ohne den heutigen Bestand zu ändern.
+**Wartung** unter **Einstellungen** erfassen. Diese historischen
+Lieferscheine gehen in den Bedarf ein, ohne den heutigen Bestand zu ändern.
 
 ### Wenn zu wenige einzelne Aufträge vorliegen
 
