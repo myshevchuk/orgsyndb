@@ -158,13 +158,19 @@ there, you can save your input in the original dialog.
 
 Every drop-down choice among records is searchable, including substances,
 items, batches, vessels, task steps, accounts, synthesis sequences and
-vocabulary terms. Type any part of an entry to filter the list.
+vocabulary terms. When you open a form, each searchable list starts
+closed with an empty search, even if its field has focus or a selection.
+Click the field, type into it or press ↓ to open the list. Type any part
+of an entry to filter it.
 A substance choice shows `<name> · <article number> · ID <id>` and
-omits the article number when there is none. Fixed choices such as a
-unit or a priority stay plain drop-downs. You can choose an optional
+omits the article number when there is none. Choices such as a unit or
+a priority stay plain drop-downs. You can choose an optional
 field's empty entry again, such as `–` or `unbekannt`.
 Beside a field, an inline button such as **+ Neue Substanz** (**+ New
 substance**) follows **oder** (**or**) and opens a sub-dialog.
+When an action fixes a record, the form hides its field and any button
+beside it for creating a record. The form always saves with the fixed
+record.
 To close without saving, choose **Abbrechen**
 (**Cancel**) or the close button, or press Escape. If focus is in an
 open searchable list, the first Escape closes the list and keeps the
@@ -199,31 +205,44 @@ shows the product batch numbers, and the task page links to their
 records.
 
 To plan a synthesis, sign in and choose **Neue Aufgabe** (**New task**)
-on the task list. To start with the substance already selected, choose
-**Synthese planen** (**Plan synthesis**) on an article, item or substance
-page. On the page of a usable synthesis sequence, **Synthese planen**
-selects the sequence and the substance it makes.
+on the task list to start with an empty substance field. To plan for a
+specific substance, choose **Synthese planen** (**Plan synthesis**) on
+the substance page or on a related article or item page. The dialog
+fixes the substance and hides its field and **+ Neue Substanz**
+(**+ New substance**) button.
+You can still choose **Mit Syntheseweg** (**With a route**) or
+**Ohne Syntheseweg** (**Without a route**). The sequence list offers only
+usable sequences that make the fixed substance.
 
-When you open the dialog with a substance that has an article, the line
-under the heading shows the substance name and the article number, if
-it has one. When the forecast provides them, the line also shows
+On the page of a usable synthesis sequence, **Synthese planen** fixes the
+sequence, the substance it makes and the route. The dialog hides the
+sequence field, the route switch and **Stufen gesamt** (**Steps total**).
+You can still edit **Beginn ab Stufe** (**Start at step**). The stock
+note follows the start step you choose.
+
+When the link names a substance that has an article, the line under the
+heading shows the substance name and the article number, if it has one.
+When the forecast provides them, the line also shows
 **Reichweite** (**Runway**), how many days the stock is expected to last,
 and **Spätester Start** (**Latest start**), the latest date to begin the
 synthesis. When you open the dialog from a sequence page, the line shows
-the sequence ID and title.
+the sequence ID and title. A fixed substance without an article shows
+just its name there.
 
-In **Substance**, choose a substance from the
+When **Substanz** (**Substance**) is available, choose a substance from the
 [substance registry](#substance-registry). Type any part of the label to
 filter the list, then choose a match. The search ignores case and orders
 matches by displayed name, then by ID when names match.
 When the registry contains lab-made substances, the picker shows them
 by default when you create or edit a task. Tick
-**Show all substances** to see every registered substance. The box starts
-checked if the form opens with another substance selected. Clearing it
-keeps your current selection available.
+**Alle Substanzen anzeigen** (**Show all substances**) to see every
+registered substance. The box starts checked if the form opens with
+another substance selected. Clearing it keeps your current selection
+available. The dialog hides the box when the substance is fixed.
 
-If the substance is missing, choose **oder + Neue Substanz** (**or + New
-substance**). Save it in the sub-dialog to select it in the task form.
+If you can choose a substance and the one you need is missing, choose
+**oder + Neue Substanz** (**or + New substance**). Save it in the
+sub-dialog to select it in the task form.
 
 Choose **Mit Syntheseweg** (**With a route**) to use a synthesis sequence
 or **Ohne Syntheseweg** (**Without a route**) to plan the steps yourself.
@@ -1303,7 +1322,10 @@ To [record a batch](#record-a-batch), use the button at the top right.
 Choose **Neue Charge** (**New batch**) on **Zwischenprodukte** or
 **Wareneingang** (**Goods receipt**) on **Handelschemikalien**.
 The goods receipt fixes the source to **gekauft** (**bought**).
-The buttons in **Details** also fill in the selected substance.
+The top-right buttons fill in the selected substance, which you can
+change. With no row selected, the substance field starts empty.
+The buttons in the **Details** pane fix the selected substance and
+show its name under the dialog heading.
 
 #### Enter items and find stock
 
@@ -1329,14 +1351,21 @@ until the first delivery. Saving from the **Artikel** list selects the
 new article if it matches the current filters.
 
 On **Gebinde**, choose **Neues Gebinde** (**New item**) at the top right.
-In **Article**, search by name or article number and choose an existing
-article. You can also start from the article's page or details pane to
-open the form with that article selected. If the article is missing,
-choose **New article** beside the **Article** field. Saving the article
-closes the subdialog, selects the new article and narrows the batch
-choices to its substance. To register a missing substance and create its
-article, start with **New article** on the **Artikel** list and use
-**New substance** before saving the article.
+The dialog fills in the selected item's article. With no row selected,
+the article field starts empty. In **Artikel** (**Article**), search by
+name or article number to choose an existing article or change the
+selection. If the article is missing, choose **+ Neuer Artikel**
+(**+ New article**) beside the field. Saving the article closes the
+subdialog, selects the new article and narrows the batch choices to its
+substance. To register a missing substance and create its article, start
+with **Neuer Artikel** (**New article**) on the **Artikel** list. This
+opens with an empty substance field. Choose **Neue Substanz**
+(**New substance**) before saving the article.
+
+To add a size for a specific article, choose **Neues Gebinde** on the
+article's page or in its details pane. The dialog fixes the article,
+names it under the heading and offers only batches of its substance.
+It hides the article field and the button to add another article.
 
 Enter the container size and choose a unit (`mg`, `µmol`, `g` or `mmol`)
 from the plain drop-down beside it. For decimal amounts, use a point in
@@ -1447,8 +1476,9 @@ action opens a dialog.
   saved, the number is fixed, including in the admin. It appears on
   every size of the article and on delivery notes.
 - **Neues Gebinde** (**New item**) opens
-  `/inventory/end-products/new/?article=<id>` with the article
-  selected. Use the substance's ID for `<id>`. In the details pane for an
+  `/inventory/end-products/new/?article=<id>&fixed=1` with the article
+  fixed. Use the substance's ID for `<id>`. Omit `&fixed=1` to fill in
+  the article and keep it editable. In the details pane for an
   unnumbered article, find it under **Aktionen** (**Actions**).
 - **Bearbeiten** (**Edit**) opens `/inventory/articles/<id>/edit/`.
   In the details pane, find it under **Actions**. Choose or clear the
@@ -1958,14 +1988,23 @@ to put the yield in a flask. The yield stays on the batch record as
 material moves out of its vessels.
 
 For a purchase or material made without a recorded step, choose
-**Neue Charge** (**New batch**) at the top right of the batch list.
+**Neue Charge** (**New batch**) at the top right of **Chargen**
+(**Batches**). It fills in the selected batch's substance, which you can
+change. With no row selected, the substance field starts empty.
 For a purchase, you can also choose **Wareneingang** (**Goods receipt**)
 on **Handelschemikalien**. The goods receipt always records a bought batch
 and shows the supplier fields.
-In **Substance**, search by name, article number or ID and choose a
-match. A substance can have made and bought batches. The form at
-`/inventory/batches/new/?substance=<id>` opens with that substance
-selected, as the **New batch** link on a numbered item's page does.
+A substance can have made and bought batches.
+
+When **Substanz** (**Substance**) is available, search by name, article
+number or ID and choose a match. The form at
+`/inventory/batches/new/?substance=<id>` fills in the substance and keeps
+it editable. **Neue Charge** on a numbered item's page adds `&fixed=1`
+to fix the substance. The **Neue Charge** and **Wareneingang** buttons in
+the **Details** panes on **Zwischenprodukte** and **Handelschemikalien**
+also fix the substance. In these dialogs, the substance name appears
+under the heading. The substance field and its **+ Neue Substanz**
+(**+ New substance**) button are hidden.
 
 Only **Neue Charge** offers **Herkunft** (**Source**), a two-part switch
 between **hergestellt** (**made**) and **gekauft** (**bought**). It shows
@@ -2260,11 +2299,12 @@ Use the actions offered for each article:
   [Procedures and synthesis sequences](#procedures-and-synthesis-sequences)),
   it offers **Synthese planen über &lt;ID&gt;**
   (**Plan synthesis via &lt;ID&gt;**), in sequence-ID order.
-  The link opens the task dialog with the substance ID, sequence ID and
-  proposed start step filled in.
+  The link uses the substance and sequence IDs to fix both choices
+  and the route. The dialog fills in the proposed start step, which
+  you can change.
   When no usable sequence makes the substance, **Synthese planen**
-  (**Plan synthesis**) opens the dialog with only the substance selected
-  by its ID.
+  (**Plan synthesis**) uses the substance ID to fix the substance alone.
+  You can still choose **Mit Syntheseweg** or **Ohne Syntheseweg**.
 
 To skip work whose product is already in stock, planning proposes the
 latest sequence step whose preceding step's intermediate has an open
