@@ -393,7 +393,7 @@ class ArticleDetailTests(ArticleListCase):
         unnumbered = key_of(self.numberless())
         cinnamic = key_of(self.item("CH-0012"))
         for ident, numbered in ((unnumbered, False), (cinnamic, True)):
-            item_path = f"{NEW_ITEM}?article={ident}"
+            item_path = f"{NEW_ITEM}?article={ident}&fixed=1"
             number_path = number_url(ident)
             edit_path = page_url(ident) + "edit/"
             paths = {number_path: "Artikelnr. eintragen",

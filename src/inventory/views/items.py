@@ -39,8 +39,9 @@ from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
                                     article_url, consumption_url, end_products,
                                     item_url, offered_places, open_vessels,
                                     place_subtree_ids)
-from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 is_subdialog, render_form, saved)
+from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
+                                 form_page, form_view, is_subdialog,
+                                 render_form, saved)
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -692,7 +693,8 @@ def item_page(request: HttpRequest, pk: int) -> HttpResponse:
 def item_new(request: HttpRequest) -> HttpResponse:
     """Create an item of an existing article with its opening count.
 
-    The article query parameter selects a choice when it matches one.
+    The article query parameter selects a choice when it matches one;
+    with ``fixed=1`` it fixes the article and its batches.
     """
     subdialog_url = None
     if not is_subdialog(request):
@@ -702,15 +704,20 @@ def item_new(request: HttpRequest) -> HttpResponse:
         request.POST if request.method == "POST" else None,
         initial={"article": request.GET.get("article", "")},
         auto_id=dialog_auto_id(request), subdialog_url=subdialog_url)
+    context = {"title": _("New item"), "cancel": LIST, "width": "wide"}
+    article = fixes_choices(request) and fix_choice(
+        form, "article", request.GET.get("article", ""))
+    if article:
+        batches = form.fields["batch"]
+        batches.queryset = batches.queryset.filter(substance_id=article.pk)
+        context["context_line"] = article.heading
 
     def book(data: dict[str, Any]) -> HttpResponse:
         item = bookings.create_item(request.user, **data)
         return saved(request, _("Item %(item)s created.") % {"item": item},
                      item_url(item), item, created=True)
 
-    return form_page(
-        request, form, book,
-        {"title": _("New item"), "cancel": LIST, "width": "wide"})
+    return form_page(request, form, book, context)
 
 
 @form_view

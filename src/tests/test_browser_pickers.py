@@ -7,7 +7,7 @@ import pytest
 from inventory.models import Article
 from playwright.sync_api import expect
 
-from . import make_article, make_substance
+from . import make_article, make_item, make_substance
 from .browser_support import (
     BrowserCase,
     choice,
@@ -15,7 +15,7 @@ from .browser_support import (
     picker_options,
     save,
 )
-from .inventory_support import ARTICLES
+from .inventory_support import ARTICLES, LIST
 
 
 @pytest.mark.browser
@@ -109,3 +109,43 @@ class PickerBrowserTests(BrowserCase):
             "button", name=re.compile("Weiter bearbeiten"))).to_be_hidden()
         self.page.keyboard.press("Escape")
         expect(self.dialog).to_be_hidden()
+
+
+@pytest.mark.browser
+class SelectionPickerBrowserTests(BrowserCase):
+    """A list's create button fills in the selection, and the filled-in
+    choice starts closed (web-app: Searchable choices, Choices set by
+    the opener)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.zimt = make_substance("Zimtsäure")
+        self.aceton = make_substance("Aceton")
+        make_item(self.user, "CH-0001", substance=self.zimt)
+        make_item(self.user, "CH-0002", substance=self.aceton)
+        self.page.goto(LIST)
+
+    def test_the_selected_items_article_fills_in_new_item(self) -> None:
+        """Scenarios: A chosen picker starts closed; The selection fills
+        in a list's button."""
+        rows = self.page.locator("#item-rows").get_by_role("row")
+        row = rows.filter(has_text="CH-0002")
+        # The name links to the item's page; the size selects the row.
+        row.get_by_text("10 µmol").click()
+        expect(row).to_have_attribute("aria-current", "true")
+        dialog = self.open_form("Neues Gebinde")
+        native = dialog.locator("#id_article")
+        expect(native).to_have_value(str(self.aceton.pk))
+        picker = choice(dialog, "id_article")
+        expect(picker).to_have_attribute("aria-expanded", "false")
+        picker.click()
+        expect(picker).to_have_attribute("aria-expanded", "true")
+        choose(picker, re.compile(r"^CH-0001 · "))
+        expect(native).to_have_value(str(self.zimt.pk))
+
+    def test_no_row_shown_opens_new_item_empty(self) -> None:
+        self.page.locator("#filter-q").fill("nichts dergleichen")
+        expect(self.page.locator("#item-rows").get_by_role("row")
+               ).to_have_count(0)
+        dialog = self.open_form("Neues Gebinde")
+        expect(dialog.locator("#id_article")).to_have_value("")

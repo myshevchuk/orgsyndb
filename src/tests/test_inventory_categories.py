@@ -1083,7 +1083,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
             self.assertIn("data-dialog", link.attrs)
 
         new_batch = pane.find(
-            "a", href=f"{NEW_BATCH}?substance={sid}")
+            "a", href=f"{NEW_BATCH}?substance={sid}&fixed=1")
         self.assertIsNotNone(new_batch)
         self.assertEqual(new_batch.text(), "Neue Charge")
 
@@ -1218,7 +1218,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         anon_root = page(self.client.get(INTERMEDIATES))
         anon_int = pane_of(anon_root)
         self.assertIsNone(
-            anon_int.find("a", href=f"{NEW_BATCH}?substance={sid}"))
+            anon_int.find("a", href=f"{NEW_BATCH}?substance={sid}&fixed=1"))
         for action in VESSEL_ACTIONS:
             self.assertNotIn(action, anon_int.text())
         self.assertEqual(
@@ -1266,7 +1266,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         chem_root = page(self.client.get(CHEMICALS))
         chem_pane = pane_of(chem_root)
         self.assertIsNotNone(chem_pane.find(
-            "a", href=f"{NEW_BATCH}?substance={sid}&source=bought"))
+            "a", href=f"{NEW_BATCH}?substance={sid}&source=bought&fixed=1"))
         chem_head, chem_rows = detail_table(chem_pane)
         self.assertEqual(chem_head, DETAIL_COLS_CHEM_DE)
         self.assertEqual(len(chem_rows), 1)

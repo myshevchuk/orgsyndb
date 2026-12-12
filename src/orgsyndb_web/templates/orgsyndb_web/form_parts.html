@@ -53,14 +53,14 @@ an amount.
 {% endfor %}</div>
 {% else %}{% with field=item.cell.field partner=item.cell.partner %}{% partial field_cell %}{% endwith %}
 {% endif %}{% endfor %}{% endpartialdef %}{% partialdef layout %}{% form_layout form as layout %}{% for field in layout.hidden %}{{ field }}{{ field.errors }}{% endfor %}{% for block in layout.blocks %}{% if block.kind == "mode" %}<div class="lab-section lab-section--mode{% if block.first %} lab-section--first{% endif %}" data-mode-field="{{ block.driver }}">
-<fieldset class="lab-mode-switch">
+{% if block.field %}<fieldset class="lab-mode-switch">
 <legend class="lab-section__title">{{ block.field.label }}</legend>
 <div class="lab-mode-tabs">
 {% for choice in block.field %}<label class="lab-mode-tab"><input type="radio" class="visually-hidden" name="{{ choice.data.name }}" value="{{ choice.data.value }}" id="{{ choice.id_for_label }}"{% if choice.data.selected %} checked{% endif %}><span>{{ choice.choice_label }}</span></label>
 {% endfor %}</div>
 {{ block.field.errors }}
 </fieldset>
-<div class="lab-mode-body">
+{% endif %}<div class="lab-mode-body">
 <div class="lab-mode-stack">
 {% for branch in block.branches %}<div class="lab-mode-branch" data-mode-branch="{{ branch.value }}"{% if not branch.active %} inert aria-hidden="true"{% endif %}>
 {% with items=branch.items %}{% partial items %}{% endwith %}{% if form.branch_note_template %}{% include form.branch_note_template %}{% endif %}</div>

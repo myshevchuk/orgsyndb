@@ -187,7 +187,7 @@ The form keeps their values and the order in force. It implements live list upda
 - `Maßnahmen` gives each action that applies, or reads `–`:
   - `Abfüllen <size>` (`Fill <size>`), for each item whose runway on hand is below `buffer_days` and of whose containers the open vessels of its substance would fill at least one, linking to its filling form;
   - `Bulk prüfen` (`Check bulk`), linking to the vessel list, when an open vessel of the article's substance does not convert;
-  - a synthesis, when the priority is high or medium, no matching task is planned or running, and every open vessel of the article's substance converts, since a vessel that does not may hold enough. For each sequence that Starting from stock proposes, it offers `Synthese planen über <ID>` (`Plan synthesis via <ID>`), followed, when the sequence starts at a later step `k`, by ` ab Stufe <k>, <name> vorrätig` (` from step <k>, <name> in stock`), the name of the substance in stock. For a signed-in user it links to `/tasks/new/?substance=<id>&sequence=<ID>&start_step=<k>`, `<id>` the ID of the article's substance. When Starting from stock proposes no sequence, it offers `Synthese planen` (`Plan synthesis`), linking for a signed-in user to `/tasks/new/?substance=<id>`.
+  - a synthesis, when the priority is high or medium, no matching task is planned or running, and every open vessel of the article's substance converts, since a vessel that does not may hold enough. For each sequence that Starting from stock proposes, it offers `Synthese planen über <ID>` (`Plan synthesis via <ID>`), followed, when the sequence starts at a later step `k`, by ` ab Stufe <k>, <name> vorrätig` (` from step <k>, <name> in stock`), the name of the substance in stock. For a signed-in user it links to `/tasks/new/?substance=<id>&sequence=<ID>&start_step=<k>&fixed=1`, `<id>` the ID of the article's substance. When Starting from stock proposes no sequence, it offers `Synthese planen` (`Plan synthesis`), linking for a signed-in user to `/tasks/new/?substance=<id>&fixed=1`. Both open the new-task form with their substance and sequence fixed (web-app "Choices set by the opener").
 
 When the list has no article, `#item-rows` holds a single row whose one cell, spanning the columns, says:
 
@@ -256,11 +256,11 @@ Planning SHALL propose, for an article whose row offers a synthesis (Planning li
 
 #### Scenario: A stocked intermediate skips a step
 - **WHEN** the demo data set is written, its planned task of `SEQ-0001` is cancelled, and a signed-in client requests `/planning/`
-- **THEN** the row of `CH-0010` offers `Synthese planen über SEQ-0001 ab Stufe 2, Salicylsäure vorrätig`, linking to `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2`, `<id>` the ID of `Acetylsalicylic acid`
+- **THEN** the row of `CH-0010` offers `Synthese planen über SEQ-0001 ab Stufe 2, Salicylsäure vorrätig`, linking to `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2&fixed=1`, `<id>` the ID of `Acetylsalicylic acid`
 
 #### Scenario: Nothing in stock
 - **WHEN** the same test then sets the amount of every vessel of `Salicylic acid` to zero and requests the list again
-- **THEN** the row offers `Synthese planen über SEQ-0001`, linking to `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=1`
+- **THEN** the row offers `Synthese planen über SEQ-0001`, linking to `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=1&fixed=1`
 
 ### Requirement: Batches of tasks
 A batch made by a step of a task (end-product-inventory "Batches") SHALL belong to that task, and to no other. The task page lists, under each step, the batches it made, and the batch page links the step and its task; each step of a planned or running task offers to record a batch it made, as `task-tracker` and `end-product-inventory` state.

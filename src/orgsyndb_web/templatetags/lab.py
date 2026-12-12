@@ -93,13 +93,25 @@ def _has_mode_switch(form: BaseForm) -> bool:
                 and not form[driver].is_hidden)
 
 
+def _fixed_mode(form: BaseForm) -> str | None:
+    """Return the mode FORM's driver is fixed to, a hidden and disabled
+    driver, or None when FORM has no fixed driver."""
+    driver = getattr(form, "mode_field", "")
+    if not (driver and driver in form.fields):
+        return None
+    field = form.fields[driver]
+    if not (field.disabled and form[driver].is_hidden):
+        return None
+    return _active_mode(form, driver)
+
+
 @register.simple_tag
 def form_controllers(form: BaseForm, preview_template: str = "") -> str:
     """Return the Stimulus controllers needed by FORM and its preview."""
     controllers = []
     if preview_template and not getattr(form, "preview_on_button", False):
         controllers.append("booking-preview")
-    if _has_mode_switch(form) or any(
+    if _has_mode_switch(form) or _fixed_mode(form) is not None or any(
             getattr(field.field, "show_when", None)
             for field in form.visible_fields()):
         controllers.append("conditional-fields")
@@ -245,15 +257,16 @@ def form_layout(form: BaseForm) -> FormLayout:
     hidden = tuple(field for field in form if field.is_hidden)
     visible = [field.name for field in form if not field.is_hidden]
     has_mode = _has_mode_switch(form)
+    fixed = None if has_mode else _fixed_mode(form)
     sections = getattr(form, "sections", ())
-    if not has_mode and not sections:
+    if not has_mode and fixed is None and not sections:
         items = _pack_items(form, visible)
         blocks = (LayoutBlock("plain", first=True, items=items),) if items \
             else ()
         return FormLayout(hidden=hidden, blocks=blocks)
 
     placed: set[str] = set()
-    if has_mode:
+    if has_mode or fixed is not None:
         placed.add(form.mode_field)
         for _value, branch_names in getattr(form, "mode_branches", ()):
             placed.update(branch_names)
@@ -274,6 +287,11 @@ def form_layout(form: BaseForm) -> FormLayout:
             for value, branch_names in getattr(form, "mode_branches", ()))
         blocks_list.append(LayoutBlock(
             "mode", driver=driver, field=form[driver], branches=branches))
+    elif fixed is not None:
+        names = dict(getattr(form, "mode_branches", ())).get(fixed, ())
+        blocks_list.append(LayoutBlock(
+            "mode", driver=form.mode_field, branches=(ModeBranch(
+                value=fixed, active=True, items=_pack_items(form, names)),)))
     for label, section_names in sections:
         items = _pack_items(form, section_names)
         if items:

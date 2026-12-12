@@ -1,10 +1,10 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
+{% extends "orgsyndb_web/base.html" %}{% load i18n l10n lab inventory %}
 {% block title %}{% translate "Batches" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
 {% translate "Batches" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="batch-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} batch{% plural %}{{ count }} batches{% endblocktranslate %}</span></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/batches/new/" data-dialog>{% translate "New batch" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/batches/new/" data-dialog data-selection="substance" data-selection-rows="item-rows">{% translate "New batch" %}</a></c-slot>{% endif %}
 {% translate "Search" as search_label %}{% translate "Batch, substance or supplier" as search_placeholder %}<c-filter-bar id="filters" action="/inventory/batches/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/batches/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#batch-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" autocomplete="off" />
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
@@ -27,7 +27,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for batch, stock in rows %}<tr data-item="{{ batch.pk }}" hx-get="/inventory/batches/{{ batch.pk }}/detail/" hx-trigger="item-select"{% if batch == detail_batch %} aria-current="true"{% endif %}>
+{% for batch, stock in rows %}<tr data-item="{{ batch.pk }}" data-substance="{{ batch.substance_id|unlocalize }}" hx-get="/inventory/batches/{{ batch.pk }}/detail/" hx-trigger="item-select"{% if batch == detail_batch %} aria-current="true"{% endif %}>
 <td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td class="col-strong col-name" title="{{ batch.substance.shown_name }}">{% substance batch.substance %}</td>
 <td>{{ batch.article_number|default_if_none:"" }}</td>

@@ -321,7 +321,8 @@ class SynthesisLauncherTests(TaskCase):
                  substance_url(cinnamic))
         for path in paths:
             with self.subTest(path=path):
-                self.assert_launcher(path, f"{NEW}?substance={cinnamic.pk}")
+                self.assert_launcher(
+                    path, f"{NEW}?substance={cinnamic.pk}&fixed=1")
         self.client.logout()
         for path in paths:
             with self.subTest(visitor_path=path):
@@ -335,7 +336,7 @@ class SynthesisLauncherTests(TaskCase):
                 self.assert_launcher(f"/sequences/{key}/", None)
         with self.subTest(sequence=SEQUENCE):
             self.assert_launcher(f"/sequences/{SEQUENCE}/",
-                                 f"{NEW}?sequence={SEQUENCE}")
+                                 f"{NEW}?sequence={SEQUENCE}&fixed=1")
         self.client.logout()
         self.assert_launcher(f"/sequences/{SEQUENCE}/", None)
 

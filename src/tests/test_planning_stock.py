@@ -182,7 +182,7 @@ class StartStepTests(StockCase):
         self.stock("Salicylic acid")
         self.assertEqual(self.starts(), [])
         self.assertEqual(self.new_task_links(),
-                         [NEW_TASK + f"?substance={sid(ASA)}"])
+                         [NEW_TASK + f"?substance={sid(ASA)}&fixed=1"])
 
     def test_an_article_no_sequence_makes_has_no_start(self) -> None:
         """Requirement: Planning list (no sequence targets the
@@ -256,7 +256,7 @@ class ActionTests(StockCase):
             "vorrätig", cell.text())
         self.assertEqual(self.new_task_links(), [
             NEW_TASK + f"?substance={sid(ASA)}&sequence=SEQ-0001"
-            "&start_step=2"])
+            "&start_step=2&fixed=1"])
 
     def test_nothing_in_stock_names_the_sequence_alone(self) -> None:
         """Scenario: Nothing in stock."""
@@ -268,7 +268,7 @@ class ActionTests(StockCase):
         self.assertNotIn("vorrätig", text)
         self.assertEqual(self.new_task_links(), [
             NEW_TASK + f"?substance={sid(ASA)}&sequence=SEQ-0001"
-            "&start_step=1"])
+            "&start_step=1&fixed=1"])
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_english_text(self) -> None:
@@ -304,9 +304,9 @@ class ActionTests(StockCase):
         cinnamic_id = sid(CINNAMIC)
         self.assertEqual(self.new_task_links("CH-0012"), [
             NEW_TASK + f"?substance={cinnamic_id}&sequence=SEQ-0993"
-            "&start_step=3",
+            "&start_step=3&fixed=1",
             NEW_TASK + f"?substance={cinnamic_id}&sequence=SEQ-0994"
-            "&start_step=2"])
+            "&start_step=2&fixed=1"])
 
     def test_the_action_is_not_a_link_for_a_visitor(self) -> None:
         """Requirement: Planning list (linking for a signed-in user)."""

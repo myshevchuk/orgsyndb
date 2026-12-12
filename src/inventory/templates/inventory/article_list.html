@@ -43,9 +43,9 @@
 <c-pane-head :title="article.heading" href="/inventory/articles/{{ article.substance.pk|unlocalize }}/" :page_label="open_page">
 {% if article.category %}<c-slot name="meta">{{ article.category.shown_label }}</c-slot>{% endif %}
 {% if user.is_authenticated %}
-<c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
+<c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
 <c-slot name="menu">
-{% if not article.article_number %}<a href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}" data-dialog>{% translate "New item" %}</a>{% endif %}
+{% if not article.article_number %}<a href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "New item" %}</a>{% endif %}
 <a href="/inventory/articles/{{ article.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </c-slot>
 {% endif %}

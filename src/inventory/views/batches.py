@@ -23,8 +23,9 @@ from inventory.numbering import next_batch_number
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_source_text, batch_url, lab_stock)
 from journal.entries import entry_for
-from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 is_subdialog, safe_next, saved)
+from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
+                                 form_page, form_view, is_subdialog,
+                                 safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -219,7 +220,8 @@ def batch_new(request: HttpRequest) -> HttpResponse:
 
     Scope bulk requires an article for the substance. The query
     ``no_vessel=1`` omits the opening vessel outside task steps. A safe
-    local ``next`` path sets the page return URL.
+    local ``next`` path sets the page return URL. Outside task steps,
+    ``fixed=1`` fixes the substance the query names.
     """
     goods_receipt = (request.GET.get("source") == Source.BOUGHT
                      and not request.GET.get("step"))
@@ -277,15 +279,21 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     suggestion = (next_batch_number(request.user)
                   if not posted and not goods_receipt
                   else None)
-    return form_page(
-        request, BatchForm(request.POST if posted else None, initial=initial,
-                           step=step, auto_id=dialog_auto_id(request),
-                           suggestion=suggestion, user=request.user,
-                           articles_only=articles_only,
-                           goods_receipt=goods_receipt,
-                           no_vessel=request.GET.get("no_vessel") == "1",
-                           **subdialogs), book,
-        {"title": title, "cancel": return_to or BATCHES, "width": "wide"})
+    form = BatchForm(request.POST if posted else None, initial=initial,
+                     step=step, auto_id=dialog_auto_id(request),
+                     suggestion=suggestion, user=request.user,
+                     articles_only=articles_only,
+                     goods_receipt=goods_receipt,
+                     no_vessel=request.GET.get("no_vessel") == "1",
+                     **subdialogs)
+    context = {"title": title, "cancel": return_to or BATCHES,
+               "width": "wide"}
+    substance = (not request.GET.get("step") and fixes_choices(request)
+                 and fix_choice(
+                     form, "substance", request.GET.get("substance", "")))
+    if substance:
+        context["context_line"] = substance.shown_name
+    return form_page(request, form, book, context)
 
 
 @form_view
