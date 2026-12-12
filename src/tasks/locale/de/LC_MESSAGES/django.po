@@ -572,3 +572,7 @@ msgstr "Der Fortschritt zählt Gebinde, die aus Chargen dieser Stufe abgefüllt 
 
 msgid "The checklist changed. Open the form again."
 msgstr "Die Checkliste wurde geändert. Öffnen Sie das Formular erneut."
+
+msgctxt "tasks"
+msgid "Orders"
+msgstr "Aufträge"

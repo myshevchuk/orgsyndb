@@ -129,10 +129,10 @@ You cannot delete accounts in the admin, so their names stay on the task
 history they wrote. To remove someone's access, deactivate their account
 by clearing its **Active** flag in the admin.
 
-Open `/` for the [lab overview](#lab-overview). Follow its
-**Aufgaben** (**Tasks**) link or open `/tasks/` for the task list.
-Signing in also leads there. The interface uses the language set by
-`ORGSYNDB_LANGUAGE`.
+Open `/` for the [lab overview](#lab-overview). Its **Aufgaben**
+(**Tasks**) link opens the task list on the **Aufträge** (**Orders**) tab.
+You can also open `/tasks/` directly. Signing in leads to the same list.
+The interface uses the language set by `ORGSYNDB_LANGUAGE`.
 
 Links and buttons that open forms for entering, editing, booking or
 reversing lab data show them in a dialog over the current page. This
@@ -710,8 +710,10 @@ written at seeding.
 ### Lab overview
 
 To check stock, decide what to synthesize next and see how much the lab
-has delivered, open `/`. **Labor auf einen Blick** (**Lab at a glance**)
-is readable without signing in.
+has delivered, choose **Übersicht** (**Overview**) under **Labor**
+(**Lab**) or open `/`. **Labor auf einen Blick** (**Lab at a glance**)
+is readable without signing in. The **Analytik** (**Analytics**) page
+under **Labor** is a placeholder for QC reports and raw data.
 
 The stock bar under **Bestand** (**Inventory**) counts items at each
 [stock level](#enter-past-consumption-and-read-stock-levels). Its segments
@@ -738,8 +740,8 @@ Four figures head the page, above the stock bar:
 - **Aufgaben** (**Tasks**) shows the running and planned task counts and
   links to the task list.
 - **Offene Gefäße** (**Open vessels**) counts vessels of any substance with
-  material remaining, including flasks. It links to **Alle Gefäße**
-  (**All vessels**).
+  material remaining, including flasks. It links to the **Gefäße**
+  (**Vessels**) tab under **Chargen** (**Batches**).
 
 **Nächste Synthesen** (**Next syntheses**) lists up to five articles with
 a forecast, smallest slack first, in the same order as planning's
@@ -785,7 +787,7 @@ last year becomes meaningful once you have a year of dated deliveries.
 Before entering stock or planning a synthesis, find or add the substance
 in the lab registry. A **substance** is a compound, mixture or solution
 that you track as one material. Choose **Substanzen** (**Substances**)
-under **Bestand** (**Stock**) or open `/registry/`. You can
+under **Bibliothek** (**Library**) or open `/registry/`. You can
 read the registry without signing in; creating or editing a record
 requires a signed-in account.
 
@@ -851,7 +853,7 @@ its link to continue.
 
 Register a paper notebook before recording a reference to it on a task
 step or batch. Choose **Laborjournale** (**Lab notebooks**) in the sidebar's
-**Stammdaten** (**Master data**) group, or open `/journal/`.
+**Labor** (**Lab**) group, or open `/journal/`.
 You need no sign-in to read it. The table lists notebooks by code, with
 the owner's initials and name, entry count and note. An empty list shows
 **Keine Laborjournale.** (**No lab notebooks.**).
@@ -949,15 +951,17 @@ lists the matching fields. Review the matches.
 To keep a separate record, check **Trotzdem speichern** (**Save anyway**)
 and save again.
 
-The **Master data** (**Stammdaten**) group of the menu opens eight
-**vocabularies**, or lists of terms you can reuse. They are **Chemical
-classes**, **Inventory groups**, **Projects**, **Reaction types**,
-**Article categories**, **Recipients**, **Suppliers** and **Storage
-places** (**Stoffklassen**, **Bestandsgruppen**, **Projekte**,
-**Reaktionstypen**, **Artikelkategorien**, **Empfänger**,
-**Lieferanten** and **Lagerorte**).
-The first three vocabularies and storage places form trees, where a term
-can sit under a parent. The storage tree has at most three levels.
+Choose **Stammdaten** (**Master data**) under **Einstellungen**
+(**Settings**) to find the eight **vocabularies**, or lists of terms you
+can reuse. Each has a tab that shows its term count. The tabs are
+**Stoffklassen** (**Chemical classes**), **Reaktionstypen** (**Reaction
+types**), **Bestandsgruppen** (**Inventory groups**), **Projekte**
+(**Projects**), **Empfänger** (**Recipients**), **Lieferanten**
+(**Suppliers**), **Lagerorte** (**Storage places**) and
+**Artikelkategorien** (**Article categories**).
+Chemical classes, inventory groups, projects and storage places form
+trees, where a term can sit under a parent. The storage tree has at most
+three levels.
 Each page shows labels in both languages, parents where
 applicable and how many records use each term. It counts substances
 for chemical classes and inventory groups, procedures including
@@ -995,8 +999,8 @@ and no term is filed under them; the registry pages offer no deletion.
 ### Procedures and synthesis sequences
 
 Use procedures to record lab methods for review and synthesis sequences
-to put those methods in order for a task. Choose **Labor > Vorschriften**
-(**Lab > Procedures**) in the sidebar. The **Vorschriften**
+to put those methods in order for a task. Choose **Bibliothek > Vorschriften**
+(**Library > Procedures**) in the sidebar. The **Vorschriften**
 (**Procedures**) tab opens `/procedures/` and the **Synthesewege**
 (**Sequences**) tab opens `/sequences/`. You can read both lists
 and their records without signing in. Sign in to create or edit records.
@@ -1204,17 +1208,21 @@ Use the tabs at the top of **Endprodukte** to switch between four lists.
   delivery notes. Use it to find a past delivery or collect open
   deliveries on a new note.
 
-Choose **Laborlager** (**Lab stock**) under **Bestand** to find other
-stock or trace its source. Its menu band has four tabs.
+Choose **Laborlager** (**Lab stock**) under **Bestand** (**Stock**) to find
+stock for substances without an article. It has two tabs.
 
 - **Zwischenprodukte** (**Intermediates**), `/inventory/intermediates/`,
   groups made stock by substance for substances without an article.
 - **Handelschemikalien** (**Commercial chemicals**),
   `/inventory/chemicals/`, groups bought stock by substance for
   substances without an article.
+
+Choose **Chargen** (**Batches**) under **Bestand** to trace stock to its
+source or find a specific vessel. It has two tabs.
+
 - **Chargen** (**Batches**), `/inventory/batches/`, shows where each
   batch came from and how much material remains.
-- **Alle Gefäße** (**All vessels**), `/inventory/vessels/`, lists
+- **Gefäße** (**Vessels**), `/inventory/vessels/`, lists
   individual vessels across all categories, with their amounts and
   locations.
 
@@ -1382,7 +1390,8 @@ article number. The article, size and unit cannot change after creation.
 
 To record where to find the containers, search by any part of the path
 in **Lagerort** (**Storage place**) on **New item** and choose a place.
-Add a missing place under **Lagerorte** in **Stammdaten** first.
+Add a missing place on the **Lagerorte** (**Storage places**) tab in
+**Stammdaten** (**Master data**) first.
 You can leave the field empty. When you move the containers, change
 their place on **Edit** or in the admin. The item page shows the path
 or `–` if the item has no place. The list shows the path in its
@@ -1715,9 +1724,10 @@ needed. These fields apply to every row in the booking.
 
 Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
 (**Own use**). This choice applies to every row. You pick the recipient
-from the recipients kept under **Stammdaten**. If the recipient is
-missing, choose **Neuer Empfänger** (**New recipient**) beside the
-field. A small dialog opens over the form. Saving there adds the
+from the list maintained on the **Empfänger** (**Recipients**) tab in
+**Stammdaten** (**Master data**). If the recipient is missing, choose
+**Neuer Empfänger** (**New recipient**) beside the field. A small dialog
+opens over the form. Saving there adds the
 recipient to the choice and selects it, and your input in the form
 stays. If you choose both a recipient and **Eigener Bedarf**, or
 neither, the form shows an error at the recipient field.
@@ -1882,11 +1892,14 @@ delivery note, has no such link. Every entry, change and removal of a
 quarter's value appears in the item's history under **Verbrauch Q3
 2026** and the like, with the old and new count.
 
-To record old paper delivery notes, open **Wartung** (**Maintenance**)
-in the sidebar's **Labor** (**Lab**) group and choose **Historischer
-Lieferschein** (**Historical delivery note**). The dialog takes a
-number, filled in with a suggestion you can change, a date, an optional
-recipient and note, and rows as on the delivery form. These notes add
+Open **Wartung** (**Maintenance**) under **Einstellungen** (**Settings**)
+to find **Historische Lieferscheine** (**Historical delivery notes**),
+newest first. Each row shows the date, recipient, line count and any
+reversal mark. Choose the note's number to open it. To record an old
+paper delivery note, sign in and choose **Historischer Lieferschein**
+(**Historical delivery note**). The dialog takes a number, filled in
+with a suggestion you can change, a date, an optional recipient and
+note, and rows as on the delivery form. These notes add
 consumption on the note's date without changing stock, and the delivery
 list marks them **nachgetragen** (**entered later**). For each item and
 quarter, use either an entered consumption value or these old notes;
@@ -2017,9 +2030,10 @@ A step's batch form always records made stock and has no source choice.
   most 30 characters. Made batch numbers are unique across substances
   and regardless of case. You can also enter a journal reference as
   `<code>/<number>`.
-- For **gekauft** (**bought**), you can pick the supplier from the
-  suppliers kept under **Stammdaten** and enter the supplier's article
-  number and the supplier's batch number.
+- For **gekauft** (**bought**), you can pick a supplier from the list
+  maintained on the **Lieferanten** (**Suppliers**) tab in **Stammdaten**
+  (**Master data**) and enter the supplier's article number and batch
+  number.
 
 In the main batch dialog, choose **New substance** beside **Substance**
 or **New supplier** beside **Supplier** to add a missing record.
@@ -2044,9 +2058,10 @@ and search by path in **Ort** to choose a storage place.
 #### Find and move material in vessels
 
 Choose **Neues Gefäß** (**New vessel**) at the top right of **Bulk** or
-**Alle Gefäße** (**All vessels**) to create a stored vessel. **Bulk** offers
-source vessels and batches only for substances with an article. Use the
-**Modus** (**Mode**) switch to choose between transfer and new stock.
+the **Gefäße** (**Vessels**) tab under **Chargen** (**Batches**) to create
+a stored vessel. **Bulk** offers source vessels and batches only for
+substances with an article. Use the **Modus** (**Mode**) switch to
+choose between transfer and new stock.
 The form starts in transfer mode when it has an open source vessel to
 offer, and in new stock mode otherwise.
 
@@ -2059,7 +2074,7 @@ offer, and in new stock mode otherwise.
   choose **Neue Charge** (**New batch**) beside **Charge** (**Batch**).
   Saving there selects the batch in the vessel form.
 
-**Alle Gefäße** (**All vessels**) shows open vessels of every substance,
+**Gefäße** (**Vessels**) shows open vessels of every substance,
 including substances without an article. From left to right, the columns
 are **Gefäß** (**Vessel**), **Name**, **Art** (**Kind**), **Charge**
 (**Batch**), **Herkunft** (**Source**), **Menge** (**Amount**), **Ort**
@@ -2112,7 +2127,7 @@ use **Korrigieren** (**Correct**) while the task is still planned or
 running. Once a task ends, fails or is cancelled, its flasks stay empty
 and locked for bookings.
 
-For a vessel of a bought batch, choose **Details** in **Alle Gefäße**
+For a vessel of a bought batch, choose **Details** in **Gefäße** (**Vessels**)
 and select its row. Read the opening date or **versiegelt** (**sealed**)
 under **Angebrochen** (**Opened**) in the **Gefäßdaten** (**Vessel
 details**) widget. The vessel page shows the same information under
@@ -2230,7 +2245,9 @@ is read-only once set.
 Use production planning to decide when to fill containers or start a
 synthesis. It computes a priority from consumption, available stock and
 synthesis durations, with the same figures visible to everyone. Choose
-**Synthese** (**Synthesis**) in the sidebar or open `/planning/`.
+**Aufgaben** (**Tasks**) under **Labor** (**Lab**) in the sidebar. It opens
+the **Aufträge** (**Orders**) tab with the task list. Switch to **Bedarf**
+(**Demand**) for the planning list, or open `/planning/` directly.
 
 Planning groups the container sizes of an article because one synthesis
 replenishes the bulk used to fill them. Tasks and vessels match the

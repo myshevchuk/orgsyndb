@@ -10,6 +10,7 @@ from django.test import override_settings
 
 from . import (field_value, frozen, make_category, make_place, make_recipient,
                make_substance, make_supplier, page, table)
+from . import navigation_support as ns
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
                                 OPEN_DELIVERIES, VESSELS, InventoryCase,
@@ -18,7 +19,7 @@ from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 historical_note, item_url, note_blocks,
                                 note_url, num, still_open, vessel_url)
 from .journal_support import entry_of, make_notebook
-from .main_lists_support import (band_nav, band_tabs, has_ancestor_class,
+from .main_lists_support import (band_state, has_ancestor_class,
                                  must_pane, pane_head, pane_widgets,
                                  projected_marks, record_tables, row_for,
                                  strong_columns, texts_of_links)
@@ -390,6 +391,7 @@ class ItemListFurnishingTests(ListCase):
 
 
 BULK = "/inventory/end-products/bulk/"
+ARTICLES = "/inventory/end-products/articles/"
 INTERMEDIATES = "/inventory/intermediates/"
 CHEMICALS = "/inventory/chemicals/"
 HTMX = {"HTTP_HX_REQUEST": "true"}
@@ -398,38 +400,30 @@ VIEWS = (None, "table", "details")
 
 
 class SectionTabTests(ListCase):
-    """The tabs of the lab stock in the menu band, and the old section
-    tabs that are gone (Batch list)."""
 
-    TABS = [("Zwischenprodukte", INTERMEDIATES),
-            ("Handelschemikalien", CHEMICALS), ("Chargen", BATCHES),
-            ("Alle Gefäße", VESSELS)]
-    LISTS = [INTERMEDIATES, CHEMICALS, BATCHES, VESSELS]
-    OTHERS = [LIST, BULK, DELIVERIES]
-
-    def tabs(self, path: str):
+    def tabs(self, path: str) -> dict[str, tuple[int, str | None]]:
         response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
-        return band_tabs(page(response))
+        return band_state(page(response))
 
-    def test_the_four_lists_of_the_lab_stock_carry_its_tabs(self) -> None:
-        """Requirement: Batch list (the lab stock's lists, the batch list
-        among them, carry the tabs `Zwischenprodukte`, `Handelschemikalien`,
-        `Chargen` and `Alle Gefäße` in the menu band, each with its
-        count, and mark their own as current)."""
+    def test_batch_and_vessel_lists_share_their_own_section(self) -> None:
+        self.assertEqual([link.url for link in ns.sections(BATCHES)],
+                         [BATCHES])
+        self.assertEqual([link.url for link in ns.sections(VESSELS)],
+                         [BATCHES])
+
+    def test_each_stock_section_links_its_lists_with_counts(self) -> None:
         self.vessel("CH-0012", flask=True)
         self.vessel("Acetophenone", source="bought")
         self.vessel("Benzaldehyde", source="bought", unit="g")
-        for path in self.LISTS:
-            with self.subTest(path=path):
-                found = self.tabs(path)
-                self.assertEqual([(a, b) for a, b, _, _ in found], self.TABS)
-                self.assertEqual(
-                    [current for _, _, _, current in found],
-                    ["page" if href == path else None
-                     for _, href in self.TABS])
-                self.assertEqual([count for _, _, count, _ in found],
-                                 [1, 2, 3, 3])
+        for counts in ({INTERMEDIATES: 1, CHEMICALS: 2},
+                       {BATCHES: 3, VESSELS: 3}):
+            for path in counts:
+                with self.subTest(path=path):
+                    self.assertEqual(self.tabs(path), {
+                        href: (count, "page" if href == path else None)
+                        for href, count in counts.items()
+                    })
 
     def test_the_badges_do_not_follow_the_filters(self) -> None:
         self.vessel("CH-0012", flask=True)
@@ -441,22 +435,11 @@ class SectionTabTests(ListCase):
             with self.subTest(path=path):
                 self.assertEqual(self.tabs(path + query), self.tabs(path))
 
-    def test_the_end_product_lists_carry_the_layers_instead(self) -> None:
-        for path in self.OTHERS:
+    def test_the_end_product_lists_link_the_four_layers(self) -> None:
+        destinations = {LIST, BULK, ARTICLES, DELIVERIES}
+        for path in sorted(destinations):
             with self.subTest(path=path):
-                found = self.tabs(path)
-                self.assertEqual([label for label, _, _, _ in found],
-                                 ["Gebinde", "Bulk", "Artikel", "Lieferungen"])
-
-    def test_english_tabs(self) -> None:
-        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        found = self.tabs(BATCHES)
-        self.assertEqual([label for label, _, _, _ in found],
-                         ["Intermediates", "Commercial chemicals",
-                          "Batches", "All vessels"])
-        self.assertEqual(
-            band_nav(page(self.client.get(BATCHES))).get("aria-label"),
-            "Lab stock")
+                self.assertEqual(set(self.tabs(path)), destinations)
 
 
 class OldAddressTests(InventoryCase):

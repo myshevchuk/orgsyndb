@@ -21,35 +21,35 @@ class Link:
     sections: tuple[str, ...] | None = None
 
 
+# The eight vocabulary pages, which together form the master data.
+VOCABULARIES = tuple(f"/registry/{name}/" for name in (
+    "chemical-classes", "reaction-types", "groups", "projects",
+    "recipients", "suppliers", "storage-places", "article-categories"))
+
 GROUPS = (
     (_("Lab"), (
         Link(_("Overview"), "/", ()),
-        Link(_("Synthesis"), "/planning/",
-             ("/planning/", "/tasks/")),
+        Link(_("Tasks"), "/tasks/", ("/tasks/", "/planning/")),
+        Link(_("Lab notebooks"), "/journal/"),
+        Link(_("Analytics"), "/analytics/", ()),
+    )),
+    (_("Library"), (
+        Link(_("Substances"), "/registry/", ("/registry/substances/",)),
         Link(_("Procedures"), "/procedures/",
              ("/procedures/", "/sequences/")),
-        Link(_("Maintenance"), "/maintenance/", ()),
     )),
     (_("Stock"), (
         Link(_("End products"), "/inventory/end-products/",
-             ("/inventory/end-products/", "/inventory/deliveries/",
-              "/inventory/items/")),
+             ("/inventory/end-products/", "/inventory/articles/",
+              "/inventory/items/", "/inventory/deliveries/")),
         Link(_("Lab stock"), "/inventory/intermediates/",
-             ("/inventory/intermediates/", "/inventory/chemicals/",
-              "/inventory/batches/", "/inventory/vessels/")),
-        Link(_("Substances"), "/registry/",
-             ("/registry/substances/",)),
+             ("/inventory/intermediates/", "/inventory/chemicals/")),
+        Link(_("Batches"), "/inventory/batches/",
+             ("/inventory/batches/", "/inventory/vessels/")),
     )),
-    (_("Master data"), (
-        Link(_("Chemical classes"), "/registry/chemical-classes/"),
-        Link(_("Inventory groups"), "/registry/groups/"),
-        Link(_("Projects"), "/registry/projects/"),
-        Link(_("Reaction types"), "/registry/reaction-types/"),
-        Link(_("Article categories"), "/registry/article-categories/"),
-        Link(_("Recipients"), "/registry/recipients/"),
-        Link(_("Suppliers"), "/registry/suppliers/"),
-        Link(_("Storage places"), "/registry/storage-places/"),
-        Link(_("Lab notebooks"), "/journal/"),
+    (_("Settings"), (
+        Link(_("Master data"), VOCABULARIES[0], VOCABULARIES),
+        Link(_("Maintenance"), "/maintenance/", ()),
     )),
 )
 

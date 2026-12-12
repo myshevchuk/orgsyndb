@@ -81,11 +81,11 @@ Every text the application shows SHALL come from its translations, German and En
 
 #### Scenario: English site
 - **WHEN** `ORGSYNDB_LANGUAGE` is `en` and a test client requests `/tasks/`
-- **THEN** the page has `<html lang="en">`, answers with `Content-Language: en`, the navigation's group labels read `Lab`, `Stock` and `Master data`, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
+- **THEN** the page has `<html lang="en">`, answers with `Content-Language: en`, the navigation's group labels are the English translations of the navigation's groups, the sign-in link reads `Sign in` and a start date of 3 November 2026 shows as `2026-11-03`
 
 #### Scenario: German by default
 - **WHEN** `ORGSYNDB_LANGUAGE` is unset and a test client requests `/tasks/`
-- **THEN** the page has `<html lang="de">`, answers with `Content-Language: de`, and the navigation's group labels read `Labor`, `Bestand` and `Stammdaten`
+- **THEN** the page has `<html lang="de">`, answers with `Content-Language: de`, and the navigation's group labels are the German translations of the navigation's groups
 
 ### Requirement: Page shell
 Every page but the admin's SHALL link, from `/static/site/`, `tokens.css`, `base.css`, `screen.css` with `media="screen"` and `print.css` with `media="print"`, then `/static/tom-select/tom-select.css`, and then `/static/lab.css`, and load `/static/site/site.js`, then htmx, Stimulus, Tom Select, and then `/static/lab.js`, all but `site.js` with `defer` (Scripts). Every such page holds a skip link to `#main`, a `header.site-header`, exactly one `main` with `id="main"`, a `<meta name="viewport" content="width=device-width, initial-scale=1">` and a `<meta name="color-scheme" content="light dark">`. The header holds the sidebar's toggle, a button `Menü` (`Menu`) whose state `site.js` keeps in the browser's local storage for the host and reports in `aria-expanded`; the site title `OrgSynDB`, linking to `/`; the navigation (Navigation), the header's only `nav`; and the signed-in user's initials and a sign-out button, or a link `Anmelden` (`Sign in`). No page of the application holds a search form in its header. A message confirming a saved change shows above the content. The admin keeps Django's own pages and scripts. Nothing the application serves or renders reads a file outside the application's packages.
@@ -492,24 +492,31 @@ The registry SHALL define the numbering format settings `article_number_format` 
 - **THEN** the first read returns `5`, the second `2.5`, and each of the three raises `ValidationError`
 
 ### Requirement: Maintenance page
-`/maintenance/` SHALL show the page `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists `Historischer Lieferschein` (`Historical delivery note`), saying that it enters a delivery note from before the lab booked its deliveries, which records consumption and changes no stock, and, for a signed-in user, links it to the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs). The navigation links the page (Navigation).
+The application SHALL have a maintenance page, `Wartung` (`Maintenance`), which collects the lab's actions for catching up records after the fact. It lists the historical delivery notes, newest first, each with its number linking to the note's page, its date and its recipient, and marks a reversed one. For a signed-in user it offers the historical delivery note form (end-product-inventory "Inventory forms"), which opens in a dialog over the page (Form dialogs); a saved note appears in the list. A reader who is not signed in sees the list without the form. The navigation links the page (Navigation).
 
 #### Scenario: The maintenance page
-- **WHEN** a test client requests `/maintenance/` signed in as `KL`, and once not signed in
-- **THEN** both pages are headed `Wartung`, name `Historischer Lieferschein`, and carry the navigation link to `/maintenance/` with `aria-current="page"`; the first links `Historischer Lieferschein` to `/inventory/deliveries/historical/`, opening in a dialog, and the second does not link it
+- **WHEN** the demo data set is written and a test client requests the maintenance page signed in as `KL`, and once not signed in
+- **THEN** both pages list every historical delivery note of the data set, newest first, each linking to its page, the reversed copy marked as reversed, and no delivery note that is not historical
+- **AND** the first offers the historical delivery note form, opening in a dialog, and the second does not
 
 ### Requirement: Navigation
-The application SHALL show one navigation on every page with the shell, defined once in the package `orgsyndb_web`, which alone decides its entries, their order, their grouping and the section each link stands for. An entry is a link, with a URL, or a group, a label over a list of links. A link may list the paths of its section: every path that begins with one of them lies in that section. The navigation is a `nav` labelled `Website` (`Site`), listing the groups in order, each as its label followed by a list of its links:
+The application SHALL show one navigation on every page with the shell, defined once in the package `orgsyndb_web`, which alone decides its entries, their labels, their order, their grouping and the section each link stands for. The navigation is a `nav` labelled `Website` (`Site`), listing groups in order, each as its label followed by a list of its links. A link has a URL and may list the path prefixes of its section; without them its URL is its sole prefix, and an empty list confines its section to its own page. Every page whose path begins with one of a link's prefixes lies in that link's section.
 
-- `Labor` (`Lab`): `Übersicht` (`Overview`), `/`; `Synthese` (`Synthesis`), `/planning/`, its section `/planning/` and `/tasks/`; `Vorschriften` (`Procedures`), `/procedures/`, its section `/procedures/` and `/sequences/`; `Wartung` (`Maintenance`), `/maintenance/`;
-- `Bestand` (`Stock`): `Endprodukte` (`End products`), `/inventory/end-products/`, its section `/inventory/end-products/`, `/inventory/deliveries/` and `/inventory/items/`; `Laborlager` (`Lab stock`), `/inventory/intermediates/`, its section `/inventory/intermediates/`, `/inventory/chemicals/`, `/inventory/batches/` and `/inventory/vessels/`; `Substanzen` (`Substances`), `/registry/`, its section `/registry/substances/`;
-- `Stammdaten` (`Master data`): the vocabularies' pages, each its own section: `Stoffklassen` (`Chemical classes`), `Bestandsgruppen` (`Inventory groups`), `Projekte` (`Projects`), `Reaktionstypen` (`Reaction types`), `Artikelkategorien` (`Article categories`), `Empfänger` (`Recipients`), `Lieferanten` (`Suppliers`) and `Lagerorte` (`Storage places`), under `/registry/`, then `Laborjournale` (`Lab notebooks`), `/journal/`.
+The navigation reaches the overview, every main list (Main lists), the lab notebooks, the substances, the procedures, the sequences, every vocabulary and the maintenance page (Maintenance page): each is a link's page, or a tab of the tab band on a link's page. Every page of the lab with the shell, the account pages excepted, lies in exactly one link's section: exactly one link has the page's path as its URL or as the continuation of one of its prefixes.
 
 The link whose URL is the page's own path carries `aria-current="page"`. Otherwise the link whose section the page lies in carries `aria-current="true"`. No other link carries `aria-current`.
 
 #### Scenario: One navigation
 - **WHEN** a test client requests every page of the application that the navigation links
-- **THEN** each page's header holds one `nav` listing the three groups with their links in the stated order, and no link to `/help/`, `/collection/` or a path under `/lab/`
+- **THEN** each answers 200, and each page's header holds one `nav` labelled `Website` listing groups, each a label followed by a list of links, and no link to `/help/`, `/collection/` or a path under `/lab/`
+
+#### Scenario: Everything is reachable
+- **WHEN** the demo data set is written and a test client requests every page the navigation links, and every page a tab of the tab band on those pages links
+- **THEN** the pages requested include the overview, every main list, the notebook list, the substance list, the procedure list, the sequence list, every vocabulary's page and the maintenance page
+
+#### Scenario: Every lab page lies in a section
+- **WHEN** the demo data set is written and a test client requests every main list, the overview, the notebook list and a notebook's page, every vocabulary page, the maintenance page, and one record page of each kind: a substance, a procedure, a sequence, a task, an article, an item, a delivery note, a batch and a vessel
+- **THEN** for each page exactly one link of the navigation's definition has the page's path as its URL or begins it with one of its prefixes, counted independently of the marking, and on the page that link, and no other, carries `aria-current`: `page` when the path is its URL, `true` otherwise
 
 #### Scenario: Current link
 - **WHEN** a test client requests every page the navigation links, and a page inside the section of each link that has one

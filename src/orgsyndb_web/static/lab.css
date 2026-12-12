@@ -1159,7 +1159,14 @@ body.lab-frame { max-width: none; }
   min-height: 2.75rem;
   border-bottom: 1px solid var(--border);
 }
-.menu-tabs { display: flex; min-width: 0; }
+.menu-tabs {
+  display: flex;
+  min-width: 0;
+  /* Tabs wider than the window, such as the eight vocabularies', scroll
+     inside the strip rather than widening the page. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
 .menu-tabs ul {
   display: flex;
   align-items: stretch;
@@ -1282,6 +1289,8 @@ body.lab-frame { max-width: none; }
    a control outside the form, such as the item list's stock status menu,
    follows them, so the row reads in the order the keyboard visits it. */
 .menu-band__tools .lab-filters { display: contents; }
+/* A band without filters, such as the vocabularies', has no tools row. */
+.menu-band__tools:not(:has(*)) { display: none; }
 .menu-band__end {
   display: inline-flex;
   align-items: center;
@@ -2033,10 +2042,6 @@ details.widget[open] > summary.widget__head h3::before {
          rather than clipping it. */
       overflow-x: auto;
       scrollbar-width: thin;
-    }
-    body.lab-frame .menu-tabs {
-      overflow-x: auto;
-      scrollbar-width: none;
     }
     body.lab-frame .menu-band__summary {
       overflow: hidden;

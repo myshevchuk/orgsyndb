@@ -8,7 +8,7 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy, pgettext_lazy
+from django.utils.translation import gettext_lazy, pgettext, pgettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from orgsyndb_web.lists import (Order, Section, SortColumn, clean_choice,
@@ -61,15 +61,15 @@ PLANNING_CLASSES = {
 }
 
 
-def synthesis(current: str, plan: Plan, tasks: int) -> Section:
-    """Return the section of the synthesis for the menu band, marking
-    CURRENT, the path of the list shown: the planning list with the
-    number of articles of PLAN it lists without filters, and the task
-    list with TASKS, the number of tasks it lists without filters."""
-    return section(_("Synthesis"), current, (
-        (PLAN, _("Planning"), sum(found.listed
-                                  for found in plan.forecasts())),
-        (TASKS, _("Tasks"), tasks)))
+def task_section(current: str, plan: Plan, tasks: int) -> Section:
+    """Return the section of the tasks for the menu band, marking
+    CURRENT, the path of the list shown: the task list with TASKS, the
+    number of tasks it lists without filters, and the planning list with
+    the number of articles of PLAN it lists without filters."""
+    return section(_("Tasks"), current, (
+        (TASKS, pgettext("tasks", "Orders"), tasks),
+        (PLAN, pgettext("planning", "Demand"),
+         sum(found.listed for found in plan.forecasts()))))
 
 
 def _matches_show(row: Row, show: str) -> bool:
@@ -123,8 +123,8 @@ def planning_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, PLANNING_COOKIE, default="details"),
         "major": split_major(request, PLANNING_SPLIT_COOKIE, "first"),
         "parameters": plan.parameters,
-        "section": synthesis(PLAN, plan,
-                             sum(task.active for task in plan.tasks)),
+        "section": task_section(PLAN, plan,
+                                sum(task.active for task in plan.tasks)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

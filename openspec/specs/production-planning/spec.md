@@ -165,7 +165,7 @@ An item's forecast, shown on the item page, SHALL hold for an item with demand: 
 - **THEN** its forecast counts five orders, one of them the delivery for own use and the two batches of 2026-07-01 to `AK Weber` one order, and its last delivery is 2026-10-01
 
 ### Requirement: Planning list
-`/planning/` SHALL list the articles with a forecast whose priority is high or medium or for which an action is due, and, with `all=1`, every article with a forecast. Its default order is by slack, smallest first, then by article number. It is a main list (web-app "Main lists") under the heading `Planung` (`Planning`). The page also holds the planning parameters.
+`/planning/` SHALL list the articles with a forecast whose priority is high or medium or for which an action is due, and, with `all=1`, every article with a forecast. Its default order is by slack, smallest first, then by article number. It is a main list (web-app "Main lists"). The page also holds the planning parameters.
 
 **The filters.** A filter form above the list holds:
 

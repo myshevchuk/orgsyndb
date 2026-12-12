@@ -13,9 +13,9 @@ Diese Anleitung gibt es auch auf Deutsch: [PLANNING.de.md](PLANNING.de.md).
 
 ## Find the figures behind a priority
 
-Choose **Synthesis (Synthese)** under **Lab (Labor)** to open the
-**Planning (Planung)** tab. The **Tasks (Aufgaben)** tab in the same menu
-band opens the task list.
+Choose **Tasks (Aufgaben)** under **Lab (Labor)**. This opens the task
+list on the **Orders (Aufträge)** tab. Switch to **Demand (Bedarf)** to
+open the planning list.
 
 The planning list shows articles with high or medium priority and
 articles with an action due. It puts the smallest **Slack (Spielraum)**
@@ -73,8 +73,8 @@ sizes. The page also shows the number of orders and the largest order.
 
 You can give this model more history by entering old paper delivery notes
 with **Historical delivery note (Historischer Lieferschein)** on the
-**Maintenance (Wartung)** page under **Lab (Labor)**. These historical
-notes contribute to demand without changing today's stock.
+**Maintenance (Wartung)** page under **Settings (Einstellungen)**. These
+historical notes contribute to demand without changing today's stock.
 
 ### When there are too few individual orders
 

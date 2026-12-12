@@ -9,9 +9,10 @@ from vocabulary.models import Group, Project, ReactionType
 
 from . import (demo_substance, make_batch, make_class, make_group, make_item,
                make_substance, make_task, make_vessel, table)
+from . import navigation_support as ns
 from .collection_support import make_procedure
 from .demo_support import SeededCase
-from .main_lists_support import (band_nav, band_part, band_tabs,
+from .main_lists_support import (band_part, band_state,
                                  filter_name, unframed_controls)
 from .registry_support import (REGISTRY, VOCABULARIES, RegistryCase,
                                substance_url, term_url)
@@ -52,9 +53,7 @@ class ListTests(RegistryCase):
         self.assertEqual(heading.text(), "Substanzen")
         self.assertIn("visually-hidden", heading.classes)
         self.assertEqual(root.find_all(cls="lab-heading"), [])
-        self.assertEqual(band_tabs(root),
-                         [("Substanzen", REGISTRY, 3, "page")])
-        self.assertEqual(band_nav(root).get("aria-label"), "Substanzen")
+        self.assertEqual(band_state(root)[REGISTRY], (3, "page"))
         self.assertRegex(
             band_part(root, "summary").find(id="substance-count").text(),
             r"(?<!\d)3(?!\d)")
@@ -64,8 +63,6 @@ class ListTests(RegistryCase):
         root = self.get(REGISTRY)
         heading = root.find("h1")
         self.assertEqual(heading.text(), "Substances")
-        self.assertEqual(band_tabs(root),
-                         [("Substances", REGISTRY, 3, "page")])
 
     def test_the_columns(self) -> None:
         header, _rows = table(self.get(REGISTRY))
@@ -225,8 +222,7 @@ class SearchTests(RegistryCase):
         self.assertRegex(
             band_part(root, "summary").find(id="substance-count").text(),
             r"(?<!\d)1(?!\d)")
-        self.assertEqual(band_tabs(root),
-                         [("Substanzen", REGISTRY, 3, "page")])
+        self.assertEqual(band_state(root)[REGISTRY], (3, "page"))
 
 
 class SubstancePageTests(RegistryCase):
@@ -409,6 +405,45 @@ class SectionTests(RegistryCase):
         held = self.sections(cinnamic)["Aufträge"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
                          [f"/tasks/{task.number}/"])
+
+
+class VocabularyBandTests(SeededCase):
+
+    VOCABULARY_NAMES = (*VOCABULARIES, "article-categories", "recipients",
+                        "suppliers", "storage-places")
+
+    def test_the_vocabularies_share_one_navigation_section(self) -> None:
+        landing = term_url("chemical-classes")
+        for vocabulary in self.VOCABULARY_NAMES:
+            path = term_url(vocabulary)
+            with self.subTest(path=path):
+                self.assertEqual([link.url for link in ns.sections(path)],
+                                 [landing])
+                ns.assert_current(self, self.client.get(path), path)
+
+    def test_each_vocabulary_band_links_and_counts_every_vocabulary(
+            self) -> None:
+        pages = {term_url(vocab): self.get(term_url(vocab))
+                 for vocab in self.VOCABULARY_NAMES}
+        counts = {path: len(table(root)[1]) if root.find("table") else 0
+                  for path, root in pages.items()}
+        for path, root in pages.items():
+            with self.subTest(path=path):
+                self.assertEqual(band_state(root), {
+                    href: (count, "page" if href == path else None)
+                    for href, count in counts.items()
+                })
+
+    def test_the_band_offers_the_form_to_a_signed_in_user(self) -> None:
+        self.client.force_login(self.account("klehmann"))
+        for vocabulary in self.VOCABULARY_NAMES:
+            with self.subTest(vocabulary=vocabulary):
+                root = self.get(term_url(vocabulary))
+                actions = band_part(root, "actions")
+                link = actions.find("a", href=term_url(vocabulary, "new"))
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), "Neuer Begriff")
+                self.assertIn("data-dialog", link.attrs)
 
 
 class VocabularyPageTests(RegistryCase):

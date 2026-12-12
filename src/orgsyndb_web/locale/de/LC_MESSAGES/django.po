@@ -128,9 +128,6 @@ msgstr "Website"
 msgid "Menu"
 msgstr "Menü"
 
-msgid "Synthesis"
-msgstr "Synthese"
-
 msgid "Stock"
 msgstr "Bestand"
 
@@ -190,3 +187,24 @@ msgstr "Kopiert"
 
 msgid "Selected: press Ctrl+C"
 msgstr "Markiert: Strg+C drücken"
+
+msgid "Tasks"
+msgstr "Aufgaben"
+
+msgid "Analytics"
+msgstr "Analytik"
+
+msgid "Library"
+msgstr "Bibliothek"
+
+msgid "Procedures"
+msgstr "Vorschriften"
+
+msgid "Batches"
+msgstr "Chargen"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "This section is in preparation: QC reports and raw data will be kept here."
+msgstr "Dieser Bereich ist in Vorbereitung: Hier werden QC-Berichte und Rohdaten abgelegt."

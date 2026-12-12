@@ -1,8 +1,8 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
-{% block title %}{% translate "Tasks" %}{% endblock %}
+{% block title %}{% translate "Orders" context "tasks" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-{% translate "Tasks" as heading %}<c-menu-band :heading="heading" :section="section">
+{% translate "Orders" context "tasks" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><p id="task-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/tasks/new/" data-dialog>{% translate "New task" %}</a></c-slot>{% endif %}
 {% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">

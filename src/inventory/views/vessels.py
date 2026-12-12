@@ -27,8 +27,8 @@ from inventory.history import history_entries
 from inventory.models import (FACTOR, Batch, Item, Vessel, VesselKind,
                               VesselMovement, plain)
 from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
-                                    VESSEL_SPLIT_COOKIE, VESSELS, batch_url,
-                                    lab_stock, vessel_url)
+                                    VESSEL_SPLIT_COOKIE, VESSELS,
+                                    batch_section, batch_url, vessel_url)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                  is_subdialog, render_form, safe_next, saved)
 from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
@@ -130,7 +130,7 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
         "flask": flask,
         "kind": kind,
         "kinds": VesselKind.choices,
-        "section": lab_stock(VESSELS),
+        "section": batch_section(VESSELS),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

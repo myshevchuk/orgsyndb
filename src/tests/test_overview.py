@@ -454,10 +454,8 @@ class PathTests(OverviewCase):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
 
-    def test_the_navigation_marks_the_overview_as_the_menu_says(
-            self) -> None:
-        self.assertEqual(ns.marks(self.client.get(OVERVIEW)),
-                         ns.expected_marks(OVERVIEW))
+    def test_the_navigation_marks_the_overview(self) -> None:
+        ns.assert_current(self, self.client.get(OVERVIEW), OVERVIEW)
 
 
 class SpanTests(SimpleTestCase):
