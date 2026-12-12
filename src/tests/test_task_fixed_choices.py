@@ -100,6 +100,22 @@ class FixedTaskChoiceTests(TaskCase):
             (task.sequence.key, task.start_step, task.substance_id),
             (SEQUENCE, 2, demo_substance(ASA).pk))
 
+    def test_fixed_sequence_ignores_a_posted_route(self) -> None:
+        response = self.client.post(
+            f"{NEW}?sequence={SEQUENCE}&fixed=1",
+            posted(route="steps", steps_total="9", start_step="2"))
+        self.assertEqual(response.status_code, 302,
+                         response.status_code == 200
+                         and context_form(response).errors)
+        task = Task.objects.get()
+        self.assertEqual((task.sequence.key, task.start_step),
+                         (SEQUENCE, 2))
+
+    def test_a_padded_sequence_key_is_fixed(self) -> None:
+        root = self.get_form(f"sequence=%20{SEQUENCE}%20&fixed=1")
+        self.assertIsNone(control(root, "select", "sequence"))
+        self.assertEqual(field_value(root, "sequence"), SEQUENCE)
+
     def test_planning_link_fixes_substance_and_sequence(self) -> None:
         """Scenario: Planned from the planning list."""
         asa = demo_substance(ASA)

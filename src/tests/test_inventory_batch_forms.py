@@ -370,6 +370,17 @@ class FromStepFormTests(BatchFormCase):
             "substance": str(step.products()[0].pk), "step": str(step.pk),
             "amount": "2", "unit": "g", **data}))
 
+    def test_a_posted_step_keeps_a_fixed_substance(self) -> None:
+        other = make_substance("Benzol")
+        product = self.first.products()[0]
+        before = Batch.objects.count()
+        response = self.client.post(
+            f"{NEW_BATCH}?substance={other.pk}&fixed=1", batch_data(
+                substance=str(product.pk), step=str(self.first.pk),
+                amount="2", unit="g"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Batch.objects.count(), before)
+
     def test_the_form_is_filled_in_from_the_step(self) -> None:
         """Scenario: A batch from a step."""
         entry = entry_of("AE-1/9")

@@ -159,6 +159,7 @@ class TaskBaseForm(forms.ModelForm):
     def __init__(self, *args: Any, user: Any = None,
                  usable: list[Sequence] | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self._posted = self.data
         self._prepare_bound_data()
         self.user = user
         task = self.instance
@@ -351,6 +352,8 @@ class TaskForm(TaskBaseForm):
             sequence = fix_choice(self, "sequence", fixed["sequence"])
         if sequence is not None:
             fix_choice(self, "route", ROUTE_SEQUENCE)
+            self.data = self._posted
+            self._prepare_bound_data(ROUTE_SEQUENCE)
             attrs = self.fields["sequence"].widget.attrs
             if sequence.key in choices.starts:
                 attrs["data-start-step"] = str(
@@ -372,12 +375,13 @@ class TaskForm(TaskBaseForm):
             ).select_related("target").order_by("key")
             choices.choices = shown.choices
 
-    def _prepare_bound_data(self) -> None:
-        """Drop inactive route fields and fill an empty substance from
-        the chosen sequence's target in sequence mode."""
+    def _prepare_bound_data(self, route: str | None = None) -> None:
+        """Drop the fields of routes other than ROUTE, or the posted
+        route without one, and fill an empty substance from the chosen
+        sequence's target in sequence mode."""
         if not self.is_bound:
             return
-        active = self.data.get(self.add_prefix("route"))
+        active = route or self.data.get(self.add_prefix("route"))
         if active not in ROUTE_FIELDS:
             return
         self.data = self.data.copy()

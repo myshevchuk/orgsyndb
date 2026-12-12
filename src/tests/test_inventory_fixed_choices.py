@@ -54,6 +54,11 @@ class FixedArticleTests(FormCase):
             if option.get("value")]
         self.assertEqual(batches, [str(self.own_batch.pk)])
 
+    def test_a_padded_article_id_is_rendered_plainly(self) -> None:
+        root = self.get_form(f"article=00{self.cinnamic.pk}&fixed=1")
+        self.assertEqual(control(root, "input", "article").get("value"),
+                         str(self.cinnamic.pk))
+
     def test_fixed_article_saves_whatever_is_posted(self) -> None:
         response = self.client.post(
             f"{NEW_ITEM}?article={self.cinnamic.pk}&fixed=1",

@@ -776,7 +776,7 @@ def task_new(request: HttpRequest) -> HttpResponse:
                 pk=substance_id(initial["substance"])).first()
             if not context_line and named is not None:
                 context_line = named.shown_name
-        queried = request.GET.get("sequence", "")
+        queried = request.GET.get("sequence", "").strip()
         if queried and initial.get("sequence") == queried:
             fixed["sequence"] = queried
     return task_form(

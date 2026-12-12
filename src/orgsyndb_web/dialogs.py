@@ -16,7 +16,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.db.models import Model
-from django.forms import BaseForm, HiddenInput
+from django.forms import BaseForm, HiddenInput, ModelChoiceField
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -64,10 +64,10 @@ def fixes_choices(request: HttpRequest) -> bool:
 def fix_choice(form: BaseForm, name: str, value: str) -> Any:
     """Fix FORM's choice NAME to the record VALUE names, and return it.
 
-    The fixed choice renders as a disabled hidden field holding VALUE,
-    with no sub-dialog link, and the form cleans VALUE whatever is
-    posted for NAME. Return None, changing nothing, when VALUE names no
-    record the choice offers.
+    The fixed choice renders as a disabled hidden field holding the
+    record's canonical value, with no sub-dialog link, and the form
+    cleans that value whatever is posted for NAME. Return None, changing
+    nothing, when VALUE names no record the choice offers.
     """
     field = form.fields[name]
     try:
@@ -78,7 +78,9 @@ def fix_choice(form: BaseForm, name: str, value: str) -> Any:
         return None
     field.widget = HiddenInput()
     field.disabled = True
-    form.initial[name] = value
+    form.initial[name] = (field.prepare_value(record)
+                          if isinstance(field, ModelChoiceField)
+                          else getattr(record, "pk", record))
     # A bound field read before keeps the initial value it read.
     form._bound_fields_cache.pop(name, None)
     return record

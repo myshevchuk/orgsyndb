@@ -3142,7 +3142,6 @@ const state = () => ({
 
 
 @skipUnless(NODE, "Node is required for the Stimulus controller harness")
-@skipUnless(NODE, "Node is required for the Stimulus controller harness")
 class SelectionOpenerTests(SimpleTestCase):
     """A list's create button carries the selected row's value (web-app:
     Choices set by the opener)."""
@@ -3206,6 +3205,7 @@ process.stdout.write(JSON.stringify({
         })
 
 
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
 class DialogFormControllerTests(SimpleTestCase):
 
     def dialog_flow(self, script: str) -> dict:

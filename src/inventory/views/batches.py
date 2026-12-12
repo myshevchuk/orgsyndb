@@ -288,8 +288,9 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                      **subdialogs)
     context = {"title": title, "cancel": return_to or BATCHES,
                "width": "wide"}
-    substance = step is None and fixes_choices(request) and fix_choice(
-        form, "substance", request.GET.get("substance", ""))
+    substance = (not request.GET.get("step") and fixes_choices(request)
+                 and fix_choice(
+                     form, "substance", request.GET.get("substance", "")))
     if substance:
         context["context_line"] = substance.shown_name
     return form_page(request, form, book, context)
