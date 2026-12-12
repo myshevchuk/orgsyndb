@@ -6,7 +6,7 @@ from datetime import date
 
 from django.test import SimpleTestCase, override_settings
 
-from . import make_recipient, make_task, page, shell_scripts
+from . import make_order, make_recipient, page, shell_scripts
 from . import navigation_support as ns
 from .inventory_support import historical_line, historical_note
 from .overview_support import (FIGURES, OVERVIEW, SEVENTH, WIDGET_TITLES,
@@ -94,9 +94,9 @@ class StockBarTests(OverviewCase):
         section = root.find("section", "lab-overview")
         self.assertEqual([title_of(w) for w in widgets(section)],
                          list(WIDGET_TITLES))
-        order = [e for e in section.walk()
+        walked = [e for e in section.walk()
                  if "figures-strip" in e.classes or "widget" in e.classes]
-        self.assertIn("figures-strip", order[0].classes)
+        self.assertIn("figures-strip", walked[0].classes)
         walked = list(root.walk())
         self.assertLess(walked.index(root.find("h1")),
                         walked.index(section))
@@ -126,13 +126,13 @@ class FigureTests(OverviewCase):
         delivered = shown["Abgegeben 2026"]
         self.assertRegex(delivered, r"^5(?!\d)")
         self.assertIn("Vorjahr bis 07.11.2025: 4", delivered)
-        self.assertIn("1 laufend · 2 geplant", shown["Aufgaben"])
+        self.assertIn("1 laufend · 2 geplant", shown["Aufträge"])
         self.assertEqual(shown["Offene Gefäße"], "1")
         links = {label: hrefs(each)[0]
                  for label, each in figures(root).items() if hrefs(each)}
         self.assertEqual(links, {
             "Fällige Synthesen": "/planning/",
-            "Aufgaben": "/tasks/",
+            "Aufträge": "/orders/",
             "Offene Gefäße": "/inventory/vessels/"})
         requested = rows(root, "Meistgefragt 2026")
         self.assertEqual([r["Artikelnr."].text() for r in requested],
@@ -352,11 +352,11 @@ class NextSynthesesTests(OverviewCase):
         from tasks.models import Priority
         for number, quantity in enumerate((0, 30, 2, 50, 8, 4, 16), 1):
             self.planned_item(f"NV-{number}", quantity=quantity)
-        task = self.running("NV-1", 1)
+        order = self.running("NV-1", 1)
         root = self.get()
         header, found = widget_grid(widget(root, "Nächste Synthesen"))
         self.assertEqual(header, ["Artikelnr.", "Name", "Priorität",
-                                  "Spätester Start", "Aufgabe"])
+                                  "Spätester Start", "Auftrag"])
         plan = Plan(date(2026, 11, 4))
         wanted = [found.article_number for found in sorted(
             plan.forecasts(),
@@ -364,11 +364,11 @@ class NextSynthesesTests(OverviewCase):
         self.assertEqual([row["Artikelnr."].text() for row in found],
                          wanted)
         self.assertEqual(wanted[0], "NV-1")
-        first = found[0]["Aufgabe"]
+        first = found[0]["Auftrag"]
         self.assertEqual(first.find("a").get("href"),
-                         f"/tasks/{task.number}/")
+                         f"/orders/{order.number}/")
         self.assertIn("verspätet", first.text())
-        self.assertEqual(found[1]["Aufgabe"].text(), "–")
+        self.assertEqual(found[1]["Auftrag"].text(), "–")
         due = sum(each.priority in (Priority.HIGH, Priority.MEDIUM)
                   for each in plan.forecasts())
         value = figure_values(root)["Fällige Synthesen"]
@@ -450,7 +450,7 @@ class PathTests(OverviewCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             len(page(response).find_all("section", "lab-overview")), 1)
-        for path in ("/summary/", "/lab", "/lab/", "/lab/tasks/"):
+        for path in ("/summary/", "/lab", "/lab/", "/lab/orders/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
 

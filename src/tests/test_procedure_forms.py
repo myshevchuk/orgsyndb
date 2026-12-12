@@ -13,7 +13,7 @@ from django.utils import timezone
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
-from . import (berlin, context_form, field_value, make_task, page,
+from . import (berlin, context_form, field_value, make_order, page,
                ticking)
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
@@ -397,24 +397,24 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         self.assertTrue(context_form(done).errors)
         self.assertEqual(proc.entries.count(), 0)
 
-    def test_an_entry_used_by_a_task_step(self) -> None:
-        self.assert_entry_cannot_be_edited("task")
+    def test_an_entry_used_by_an_stage(self) -> None:
+        self.assert_entry_cannot_be_edited("order")
 
     def test_an_entry_used_by_a_sequence_step(self) -> None:
         self.assert_entry_cannot_be_edited("sequence")
 
     def assert_entry_cannot_be_edited(self, reference: str) -> None:
         """Scenario: An entry in use."""
-        from tasks.models import TaskStep
+        from tasks.models import Stage
 
         proc = make_procedure("OSDB-0009", general=True)
         entry = make_entry(proc, "ketone >> alcohol", position=1)
         make_entry_substance(entry, "Acetophenone", "substrate", 1)
         make_entry_substance(entry, "1-Phenylethanol", "product", 1,
                              yield_percent=85)
-        if reference == "task":
-            task = make_task(self.kl, substance="1-Phenylethanol")
-            TaskStep.objects.create(task=task, position=1, entry=entry)
+        if reference == "order":
+            order = make_order(self.kl, substance="1-Phenylethanol")
+            Stage.objects.create(order=order, position=1, entry=entry)
         else:
             sequence = make_sequence("SEQ-0001", target="1-Phenylethanol")
             make_step(sequence, entry, position=1)
@@ -446,14 +446,14 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
 
     def test_a_specific_procedures_entry_replaced(self) -> None:
         """Scenario: A specific procedure's entry replaced."""
-        from tasks.models import TaskStep
+        from tasks.models import Stage
 
         proc = make_procedure("OSDB-0009", general=False)
         old = make_entry(proc, "ketone >> alcohol", position=1)
         make_entry_substance(old, "Acetophenone", "substrate", 1)
         make_entry_substance(old, "1-Phenylethanol", "product", 1)
-        task = make_task(self.kl, substance="1-Phenylethanol")
-        step = TaskStep.objects.create(task=task, position=1, entry=old)
+        order = make_order(self.kl, substance="1-Phenylethanol")
+        step = Stage.objects.create(order=order, position=1, entry=old)
 
         base = "/procedures/OSDB-0009/"
         withdrawn = self.client.post(f"{base}entries/{old.pk}/withdraw/")

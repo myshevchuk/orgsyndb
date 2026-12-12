@@ -1,24 +1,24 @@
 """Tests of HTMX live filtering and canonical HX-Push-Url
-on /tasks/ and /registry/ (task-tracker: Live task list;
+on /orders/ and /registry/ (task-tracker: Live order list;
 lab-registry: Live substance list).
 """
 
 import json
 from typing import Any
 
-from . import add_subtask, field_value, make_task, page, past, test_shell
+from . import add_task, field_value, make_order, page, past, test_shell
 from .main_lists_support import unframed_controls
 from .test_inventory_dialogs import HTMX, vary_of
 from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
                                         LiveListAssertions)
 from .test_registry_pages import RegistryCase
-from .test_task_list import ListCase
+from .test_order_list import ListCase
 
-TASKS_URL = "/tasks/"
+ORDERS_URL = "/orders/"
 REGISTRY_URL = "/registry/"
 MIDDLE_DOT = "·"
-TASK_OOB = ["#task-counts:outerMorph", "#item-head:outerMorph",
-            "#item-detail:outerMorph", "#filter-selected:outerMorph"]
+ORDER_OOB = ["#order-counts:outerMorph", "#item-head:outerMorph",
+             "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 SUBSTANCE_OOB = ["#substance-count:outerMorph", "#item-head:outerMorph",
                  "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 
@@ -131,34 +131,34 @@ class LivePageContractMixin(LiveListAssertions):
                 self.assertEqual(cfg.get("history"), "reload")
 
 
-class TaskListLiveTests(LivePageContractMixin, ListCase):
+class OrderListLiveTests(LivePageContractMixin, ListCase):
     """Live filtering and canonical HX-Push-Url on
-    ``/tasks/`` (task-tracker: Live task list).
+    ``/orders/`` (task-tracker: Live order list).
     """
 
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.planned = make_task(
+        cls.planned = make_order(
             cls.kl, substance="Alpha", assignee=cls.kl, priority="low",
         )
-        cls.running = make_task(
+        cls.running = make_order(
             cls.kl, substance="Beta", assignee=cls.ae, priority="high",
             started=past(1),
         )
-        cls.followup = make_task(
+        cls.followup = make_order(
             cls.kl, substance="Delta", assignee=None, priority="low",
             started=past(1), ended=past(2),
         )
-        add_subtask(cls.followup, "report")
-        add_subtask(cls.followup, "qc", status="done")
-        cls.done = make_task(
+        add_task(cls.followup, "report")
+        add_task(cls.followup, "qc", status="done")
+        cls.done = make_order(
             cls.kl, substance="Gamma", assignee=None, started=past(1),
             ended=past(2),
         )
-        add_subtask(cls.done, "report", status="done")
-        add_subtask(cls.done, "qc", status="done")
-        cls.cancelled = make_task(
+        add_task(cls.done, "report", status="done")
+        add_task(cls.done, "qc", status="done")
+        cls.cancelled = make_order(
             cls.kl, substance="Epsilon", assignee=cls.kl, cancelled=True,
         )
 
@@ -174,67 +174,69 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
     def test_the_filter_controls_are_inline(self) -> None:
         for kind, extra in (("plain", {}), ("htmx", HTMX)):
             with self.subTest(kind=kind):
-                root = page(self.client.get(TASKS_URL, **extra))
+                root = page(self.client.get(ORDERS_URL, **extra))
                 form = root.find("form", id="filters")
                 self.assertTrue(form.find("select"))
                 self.assertEqual(unframed_controls(form), [])
 
     def test_live_filtering_and_canonical_push_url(self) -> None:
-        """Scenario: Live filtering and canonical URL on the task list."""
+        """Scenario: Live filtering and canonical URL on the order list."""
         cases = [
             (
-                f"{TASKS_URL}?state=active&person=kl&priority=bogus&q=+Alpha+",
+                f"{ORDERS_URL}?state=active&person=kl&priority=bogus"
+                "&q=+Alpha+",
                 {"person": "KL", "q": "Alpha"},
-                f"{TASKS_URL}?person=KL&q=Alpha",
+                f"{ORDERS_URL}?person=KL&q=Alpha",
                 [self.planned],
                 f"1 geplant {MIDDLE_DOT} 0 in Arbeit "
                 f"{MIDDLE_DOT} 0 Nacharbeit",
             ),
             (
-                f"{TASKS_URL}?state=all&person=none",
+                f"{ORDERS_URL}?state=all&person=none",
                 {"state": "all", "person": "none"},
-                f"{TASKS_URL}?state=all&person=none",
+                f"{ORDERS_URL}?state=all&person=none",
                 [self.done, self.followup],
                 f"0 geplant {MIDDLE_DOT} 0 in Arbeit "
                 f"{MIDDLE_DOT} 1 Nacharbeit",
             ),
             (
-                f"{TASKS_URL}?state=running&sort=number",
+                f"{ORDERS_URL}?state=running&sort=number",
                 {"state": "running", "sort": "number"},
-                f"{TASKS_URL}?state=running&sort=number",
+                f"{ORDERS_URL}?state=running&sort=number",
                 [self.running],
                 f"1 geplant {MIDDLE_DOT} 1 in Arbeit "
                 f"{MIDDLE_DOT} 1 Nacharbeit",
             ),
             (
-                f"{TASKS_URL}?priority=high",
+                f"{ORDERS_URL}?priority=high",
                 {"priority": "high"},
-                f"{TASKS_URL}?priority=high",
+                f"{ORDERS_URL}?priority=high",
                 [self.running],
                 f"0 geplant {MIDDLE_DOT} 1 in Arbeit "
                 f"{MIDDLE_DOT} 0 Nacharbeit",
             ),
             (
-                f"{TASKS_URL}?state=bogus",
+                f"{ORDERS_URL}?state=bogus",
                 {},
-                TASKS_URL,
+                ORDERS_URL,
                 [self.running, self.planned, self.followup],
                 f"1 geplant {MIDDLE_DOT} 1 in Arbeit "
                 f"{MIDDLE_DOT} 1 Nacharbeit",
             ),
             (
-                f"{TASKS_URL}?q=no-match",
+                f"{ORDERS_URL}?q=no-match",
                 {"q": "no-match"},
-                f"{TASKS_URL}?q=no-match",
+                f"{ORDERS_URL}?q=no-match",
                 [],
                 f"0 geplant {MIDDLE_DOT} 0 in Arbeit "
                 f"{MIDDLE_DOT} 0 Nacharbeit",
             ),
         ]
-        for query, expected_q, exact_url, expected_tasks, counts_text in cases:
+        for (query, expected_q, exact_url, expected_orders,
+             counts_text) in cases:
             with self.subTest(query=query):
-                if expected_tasks:
-                    chosen = expected_tasks[0].number
+                if expected_orders:
+                    chosen = expected_orders[0].number
                     expected_q = {**expected_q, "selected": chosen}
                     exact_url += ("&" if "?" in exact_url else "?") \
                         + f"selected={chosen}"
@@ -243,34 +245,34 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
                 self.assertIn("hx-request", vary_of(res))
                 self.assertNotIn("hx-history-restore-request", vary_of(res))
                 self.assert_push_url(
-                    res, TASKS_URL, expected_q, exact_url=exact_url,
+                    res, ORDERS_URL, expected_q, exact_url=exact_url,
                 )
                 root = page(res)
                 self.assert_live_filter_form(
                     root,
-                    url=TASKS_URL,
+                    url=ORDERS_URL,
                     target="#item-rows",
-                    oob_entries=TASK_OOB,
+                    oob_entries=ORDER_OOB,
                 )
                 self.assertEqual(
                     self.row_ids(root),
-                    [f"task-row-{t.pk}" for t in expected_tasks],
+                    [f"order-row-{t.pk}" for t in expected_orders],
                 )
                 self.assertEqual(self.row_keys(root),
-                                 [t.number for t in expected_tasks])
-                counts = root.find(id="task-counts")
+                                 [t.number for t in expected_orders])
+                counts = root.find(id="order-counts")
                 self.assertIsNotNone(counts)
                 self.assertEqual(counts.text(), counts_text)
 
     def test_the_header_links_update_the_list_in_place(self) -> None:
-        self.assert_live_header_links(TASKS_URL, "task-counts", 11)
+        self.assert_live_header_links(ORDERS_URL, "order-counts", 11)
 
     def test_the_filter_form_hides_nothing_in_the_default_order(self) -> None:
-        root = page(self.client.get(TASKS_URL, **HTMX))
+        root = page(self.client.get(ORDERS_URL, **HTMX))
         form = root.find("form", id="filters")
         names = {i.get("name") for i in form.find_all("input", type="hidden")}
         self.assertNotIn("sort", names)
-        root = page(self.client.get(f"{TASKS_URL}?sort=number&dir=desc"))
+        root = page(self.client.get(f"{ORDERS_URL}?sort=number&dir=desc"))
         found = {i.get("name"): i.get("value") for i in
                  root.find("form", id="filters").find_all(
                      "input", type="hidden")}
@@ -280,12 +282,12 @@ class TaskListLiveTests(LivePageContractMixin, ListCase):
     def test_htmx_get_and_plain_get(self) -> None:
         """Scenario: Live filtering and canonical URL."""
         self.assert_complete_page_variants(
-            base_url=TASKS_URL,
-            full_url=f"{TASKS_URL}?state=running",
-            expected_push_url=(f"{TASKS_URL}?state=running"
+            base_url=ORDERS_URL,
+            full_url=f"{ORDERS_URL}?state=running",
+            expected_push_url=(f"{ORDERS_URL}?state=running"
                                f"&selected={self.running.number}"),
             target="#item-rows",
-            oob_entries=TASK_OOB,
+            oob_entries=ORDER_OOB,
         )
 
 

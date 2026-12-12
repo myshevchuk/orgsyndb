@@ -388,8 +388,8 @@ class SubstanceChoiceTests(FormCase):
                          f"No article · ID {bare.pk}")
         self.assertNotIn("CH-0012", options)
 
-    def test_the_task_form_offers_the_substances_too(self) -> None:
-        options = self.options("/tasks/new/")
+    def test_the_order_form_offers_the_substances_too(self) -> None:
+        options = self.options("/orders/new/")
         self.assertEqual(
             options.get(str(self.cinnamic.pk)),
             f"(E)-Zimtsäure · CH-0012 · ID {self.cinnamic.pk}")

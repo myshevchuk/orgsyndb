@@ -55,7 +55,7 @@ class RangeTests(TestCase):
             ("buffer_days", (0, 365), (-1, 366)),
             ("default_synthesis_days", (1, 730), (0, 731)),
             ("history_quarters", (4, 40), (3, 41)),
-            ("min_orders", (3, 100), (2, 101)),
+            ("min_events", (3, 100), (2, 101)),
             ("target_days", (30, 1095), (29, 1096)),
         ]
         for field, inside, outside in cases:
@@ -165,7 +165,7 @@ class AdminTests(TestCase):
     def test_a_value_out_of_range_is_refused(self) -> None:
         record = Parameters.objects.create(**DEFAULTS)
         for field, value in (("certainty", 0.4), ("buffer_days", 400),
-                             ("history_quarters", 3), ("min_orders", 2)):
+                             ("history_quarters", 3), ("min_events", 2)):
             with self.subTest(field=field):
                 done = self.client.post(f"{ADMIN}{record.pk}/change/",
                                         self.data(**{field: value}))

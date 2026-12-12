@@ -9,7 +9,7 @@ from typing import Any
 from django.test import override_settings
 
 from . import (Element, demo_substance, make_batch, make_class, make_group,
-               make_item, make_substance, make_task, make_vessel, page)
+               make_item, make_order, make_substance, make_vessel, page)
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase, batch_url, item_url
 from .main_lists_support import (body_of, cells, has_ancestor_class,
@@ -27,7 +27,7 @@ OPEN_PAGE = "Substanzseite öffnen"
 ISO = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
 COLUMNS = {"items": ["Gebinde", "Bestand"],
            "batches": ["Charge", "Datum", "Bestand"],
-           "tasks": ["Nr.", "Status"]}
+           "orders": ["Nr.", "Status"]}
 
 
 def detail_url(substance: Any) -> str:
@@ -55,7 +55,7 @@ class DemoDetailsTests(SeededCase):
     def test_details_of_a_substance(self) -> None:
         """Scenario: Details of a substance."""
         from inventory.models import Batch, Item
-        from tasks.models import Task
+        from tasks.models import Order
         cinnamic = demo_substance("(E)-Cinnamic acid")
         cid = str(cinnamic.pk)
         response = self.client.get(f"{REGISTRY}?selected={cid}")
@@ -72,8 +72,8 @@ class DemoDetailsTests(SeededCase):
         self.assertTrue(batches.exists())
         for batch in batches:
             self.assertIn(batch_url(batch), links)
-        for task in Task.objects.filter(substance=cinnamic):
-            self.assertIn(f"/tasks/{task.number}/", links)
+        for order in Order.objects.filter(substance=cinnamic):
+            self.assertIn(f"/orders/{order.number}/", links)
         self.assertEqual(texts_of_links(found)[OPEN_PAGE],
                          substance_url(cinnamic))
 
@@ -211,14 +211,14 @@ class TablesTests(SubstanceDetailsCase):
         self.assertEqual(row[1].text(), "")
         self.assertFalse(ISO.match(row[1].get("data-sort") or ""))
 
-    def test_the_tasks_with_their_state(self) -> None:
+    def test_the_orders_with_their_state(self) -> None:
         acid = self.acid()
-        planned = make_task(self.kl, acid)
-        rows = rows_of(self.details(acid), "tasks")
+        planned = make_order(self.kl, acid)
+        rows = rows_of(self.details(acid), "orders")
         self.assertEqual(
             [(row[0].find("a").get("href"), row[1].text())
              for row in rows],
-            [(f"/tasks/{planned.number}/", "Geplant")])
+            [(f"/orders/{planned.number}/", "Geplant")])
 
     def test_each_table_without_a_row_reads_none(self) -> None:
         """Scenario: Details of a bare substance."""
@@ -233,7 +233,7 @@ class TablesTests(SubstanceDetailsCase):
         found = self.details(acid)
         self.assertIsNotNone(table_of(found, "items"))
         self.assertIsNone(table_of(found, "batches"))
-        self.assertIsNone(table_of(found, "tasks"))
+        self.assertIsNone(table_of(found, "orders"))
         self.assertEqual(found.text().count("Keine"), 2)
 
     def test_the_tables_sort_in_the_browser(self) -> None:
@@ -242,7 +242,7 @@ class TablesTests(SubstanceDetailsCase):
         make_vessel(self.kl, make_batch(self.kl, "CH-0012", number="KL-1",
                                         date=date(2026, 1, 2)),
                     unit="mg", amount="5")
-        make_task(self.kl, acid)
+        make_order(self.kl, acid)
         found = self.details(acid)
         self.assertEqual(len(record_tables(found)), 3)
         self.assertEqual(unsorted_reasons(found), [])
@@ -268,7 +268,7 @@ class HeadAndWidgetsTests(SubstanceDetailsCase):
     def test_the_compound_comes_first_and_the_records_follow_beside_it(
             self) -> None:
         """The widget grid of the pane holds the compound widget first,
-        then one column of the containers, batches and tasks."""
+        then one column of the containers, batches and orders."""
         acid = self.acid()
         found = self.details(acid)
         grid = found.find(cls="widget-grid")
@@ -282,10 +282,10 @@ class HeadAndWidgetsTests(SubstanceDetailsCase):
         self.assertIn("widget-grid__col", column.classes)
         self.assertEqual(
             [title_of(each) for each in column.find_all(cls="widget")],
-            ["Gebinde", "Chargen", "Aufgaben"])
+            ["Gebinde", "Chargen", "Aufträge"])
         self.assertEqual(
             [title_of(each) for each in pane_widgets(found)],
-            ["Verbindung", "Gebinde", "Chargen", "Aufgaben"])
+            ["Verbindung", "Gebinde", "Chargen", "Aufträge"])
 
     def test_the_compound_is_not_in_the_records_column(self) -> None:
         acid = self.acid()

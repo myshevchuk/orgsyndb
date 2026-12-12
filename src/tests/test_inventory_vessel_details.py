@@ -6,7 +6,7 @@ from typing import Any
 
 from inventory.models import Vessel
 
-from . import (Element, make_place, make_supplier, make_task, make_vessel,
+from . import (Element, make_order, make_place, make_supplier, make_vessel,
                make_withdrawal, page)
 from .inventory_support import (VESSELS, InventoryCase, batch_url,
                                 vessel_url)
@@ -50,7 +50,7 @@ class VesselDetailsCase(InventoryCase):
             supplier=make_supplier("Sigma-Aldrich"),
             location=make_place("Fridge 1", label_de="Kühlschrank 1"),
             date=date(2026, 2, 1))
-        step = make_task(self.kl, "Benzaldehyde", steps=1).steps.get()
+        step = make_order(self.kl, "Benzaldehyde", stages=1).stages.get()
         self.first = make_withdrawal(self.kl, vessel, step, "4",
                                      date(2026, 3, 5))
         self.second = make_withdrawal(self.kl, vessel, step, "5",
@@ -225,7 +225,7 @@ class DetailsOfAVesselTests(VesselDetailsCase):
     def test_the_five_newest_movements(self) -> None:
         vessel = make_vessel(self.kl, unit="g", amount="100",
                              article="Benzaldehyde", source="bought")
-        step = make_task(self.kl, "Benzaldehyde", steps=1).steps.get()
+        step = make_order(self.kl, "Benzaldehyde", stages=1).stages.get()
         for amount in range(1, 7):
             make_withdrawal(self.kl, vessel, step, str(amount),
                             date(2026, 3, amount))
@@ -255,10 +255,10 @@ class DetailsOfAVesselTests(VesselDetailsCase):
 
     def test_entsorgen_in_the_details(self) -> None:
         """Scenario: Entsorgen in the details."""
-        task = make_task(self.kl, "CH-0012", steps=1,
-                         started=date(2026, 3, 1))
+        order = make_order(self.kl, "CH-0012", stages=1,
+                           started=date(2026, 3, 1))
         flask = make_vessel(self.kl, article="CH-0012", unit="g", amount="2",
-                            flask=True, task_step=task.steps.get())
+                            flask=True, stage=order.stages.get())
         stored = self.bought()
         flask_links = {a.text(): a for a in self.details(
             flask, signed_in=True).find_all("a")}

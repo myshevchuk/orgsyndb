@@ -7,11 +7,11 @@ from unittest import mock
 from django.core.exceptions import ValidationError
 from django.db import connection
 
-from tasks.models import Task
+from tasks.models import Order
 
 from .demo_support import SeededCase
 from .journal_support import (JournalCase, entries_named, entry_of,
-                              step_journal_url)
+                              stage_journal_url)
 
 HOLD = "orgsyndb_web.lock.hold"
 
@@ -20,7 +20,7 @@ class EntryForTests(JournalCase):
 
     def test_a_new_entry_is_created(self) -> None:
         """Requirement: Notebooks and entries (an entry is created when
-        a task step or an import first names it)."""
+        an order step or an import first names it)."""
         from journal.models import Entry
         found = entry_of("AE-1/9")
         self.assertIsInstance(found, Entry)
@@ -107,13 +107,13 @@ class NamedTwiceTests(SeededCase):
     """Scenario: An entry named twice is one entry."""
 
     def test_an_entry_named_twice_is_one_entry(self) -> None:
-        tasks = Task.objects.filter(steps__isnull=False).distinct(
+        orders = Order.objects.filter(steps__isnull=False).distinct(
             ).order_by("number")[:2]
-        steps = [task.steps.order_by("position").first() for task in tasks]
-        self.assertEqual(len({step.task_id for step in steps}), 2)
+        steps = [order.stages.order_by("position").first() for order in orders]
+        self.assertEqual(len({step.order_id for step in steps}), 2)
         self.client.force_login(self.account("klehmann"))
         for step in steps:
-            done = self.client.post(step_journal_url(step),
+            done = self.client.post(stage_journal_url(step),
                                     {"journal_entry": "AE-1/9"})
             self.assertEqual(done.status_code, 302)
         self.assertEqual(entries_named("AE-1/9"), 1)
@@ -122,7 +122,7 @@ class NamedTwiceTests(SeededCase):
             self.assertEqual(str(step.journal_entry), "AE-1/9")
         self.assertEqual(steps[0].journal_entry_id,
                          steps[1].journal_entry_id)
-        self.assertEqual(Task.objects.filter(
+        self.assertEqual(Order.objects.filter(
             steps__journal_entry__number=9).distinct().count(), 2)
 
 
@@ -158,9 +158,9 @@ class BatchEntryTests(JournalCase):
             Batch.objects.filter(journal_entry__number=9).count(), 2)
 
     def test_a_batch_and_a_step_name_one_entry(self) -> None:
-        from . import make_task
-        step = make_task(self.kl, "Aspirin", steps=1).steps.get()
-        done = self.client.post(step_journal_url(step),
+        from . import make_order
+        step = make_order(self.kl, "Aspirin", stages=1).stages.get()
+        done = self.client.post(stage_journal_url(step),
                                 {"journal_entry": "AE-1/9"})
         self.assertEqual(done.status_code, 302)
         self.record("AE1009FA", "AE-1/9")

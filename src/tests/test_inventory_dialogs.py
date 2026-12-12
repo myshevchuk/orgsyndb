@@ -521,11 +521,11 @@ class SavedInTheDialogTests(DialogCase):
         fills the item up, shows its row after the other's."""
         other = self.item("CH-0013", size="10", unit="umol", quantity=9)
         self.deliver_movement(other, 2)
-        order = f"{LIST}?sort=stock"
+        sort_url = f"{LIST}?sort=stock"
 
         def rows() -> list[str]:
             return [row.get("data-item") for row in
-                    page(self.client.get(order)).find_all("tr")
+                    page(self.client.get(sort_url)).find_all("tr")
                     if row.get("data-item")]
 
         self.assertEqual(rows(), [str(self.target.pk), str(other.pk)])
@@ -767,7 +767,7 @@ class MarkupTests(DialogCase):
 
     def test_every_page_has_the_dialog(self) -> None:
         """Scenario: Refreshed parts come from the page (the dialog)."""
-        paths = [LIST, item_url(self.target), "/tasks/",
+        paths = [LIST, item_url(self.target), "/orders/",
                  self.urls()["fill"], LOGIN]
         for signed_in in (True, False):
             if not signed_in:
@@ -888,7 +888,7 @@ class ScriptsTests(DialogCase):
 
     def test_the_pages_carry_no_inline_script_or_handler(self) -> None:
         paths = [f"{LIST}?selected={self.target.pk}",
-                 item_url(self.target), "/tasks/", *self.urls().values()]
+                 item_url(self.target), "/orders/", *self.urls().values()]
         for path in paths:
             with self.subTest(path=path):
                 root = page(self.client.get(path))

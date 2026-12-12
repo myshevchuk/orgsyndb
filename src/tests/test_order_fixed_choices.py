@@ -1,14 +1,14 @@
-"""Tests of the new-task form with its substance or sequence fixed
-(task-tracker: Fixed choices on the new-task form; web-app: Choices set
+"""Tests of the new-order form with its substance or sequence fixed
+(task-tracker: Fixed choices on the new-order form; web-app: Choices set
 by the opener)."""
 
-from tasks.models import Task
+from tasks.models import Order
 
 from . import (Element, context_form, demo_substance, field_value,
                make_substance, page)
 from .planning_support import HTMX
 from .registry_support import NEW_SUBSTANCE
-from .task_support import NEW, TaskCase
+from .order_support import NEW, OrderCase
 
 ASA = "Acetylsalicylic acid"
 CINNAMIC = "(E)-Cinnamic acid"
@@ -28,7 +28,7 @@ def posted(**over: str) -> dict[str, str]:
     return data
 
 
-class FixedTaskChoiceTests(TaskCase):
+class FixedOrderChoiceTests(OrderCase):
 
     def get_form(self, query: str) -> Element:
         response = self.client.get(f"{NEW}?{query}", **HTMX)
@@ -78,7 +78,7 @@ class FixedTaskChoiceTests(TaskCase):
         self.assertEqual(response.status_code, 302,
                          response.status_code == 200
                          and context_form(response).errors)
-        self.assertEqual(Task.objects.get().substance_id, cinnamic.pk)
+        self.assertEqual(Order.objects.get().substance_id, cinnamic.pk)
 
     def test_fixed_sequence_fixes_target_and_route(self) -> None:
         """Scenario: Planned from a sequence."""
@@ -95,9 +95,9 @@ class FixedTaskChoiceTests(TaskCase):
         self.assertEqual(response.status_code, 302,
                          response.status_code == 200
                          and context_form(response).errors)
-        task = Task.objects.get()
+        order = Order.objects.get()
         self.assertEqual(
-            (task.sequence.key, task.start_step, task.substance_id),
+            (order.sequence.key, order.start_step, order.substance_id),
             (SEQUENCE, 2, demo_substance(ASA).pk))
 
     def test_fixed_sequence_ignores_a_posted_route(self) -> None:
@@ -107,8 +107,8 @@ class FixedTaskChoiceTests(TaskCase):
         self.assertEqual(response.status_code, 302,
                          response.status_code == 200
                          and context_form(response).errors)
-        task = Task.objects.get()
-        self.assertEqual((task.sequence.key, task.start_step),
+        order = Order.objects.get()
+        self.assertEqual((order.sequence.key, order.start_step),
                          (SEQUENCE, 2))
 
     def test_a_padded_sequence_key_is_fixed(self) -> None:

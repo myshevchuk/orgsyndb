@@ -8,14 +8,14 @@ from django.test import override_settings
 
 from registry.models import Substance
 
-from . import (berlin, context_form, make_item, page, task_form_data,
-               task_steps, ticking)
+from . import (berlin, context_form, make_item, order_form_data, order_stages,
+               page, ticking)
 from .collection_support import (CollectionCase, make_entry,
                                  make_entry_substance, make_procedure,
                                  make_sequence, make_step, option_value,
                                  seed_base_collection)
 from .registry_support import substance_url
-from .task_support import history_text
+from .order_support import history_text
 from .test_inventory_dialogs import HTMX, errors_at
 
 
@@ -137,11 +137,11 @@ class SequenceFormsTests(SequencePageCase):
         })
         plan_text = page(self.client.get(PLAN + "?all=1")).text()
         self.assertNotIn("SEQ-0003", plan_text)
-        task_select = page(self.client.get("/tasks/new/")).find(
+        order_select = page(self.client.get("/orders/new/")).find(
             "select", name="sequence")
         self.assertNotIn(
             "SEQ-0003",
-            {o.get("value") for o in task_select.find_all("option")})
+            {o.get("value") for o in order_select.find_all("option")})
 
         # Save its steps -> now proposed and offered
         e1 = ScopeEntry.objects.get(procedure__key="OSDB-0001", position=1)
@@ -155,11 +155,11 @@ class SequenceFormsTests(SequencePageCase):
         })
         plan_text_after = page(self.client.get(PLAN + "?all=1")).text()
         self.assertIn("SEQ-0003", plan_text_after)
-        task_select_after = page(self.client.get("/tasks/new/")).find(
+        order_select_after = page(self.client.get("/orders/new/")).find(
             "select", name="sequence")
         self.assertIn(
             "SEQ-0003",
-            {o.get("value") for o in task_select_after.find_all("option")})
+            {o.get("value") for o in order_select_after.find_all("option")})
 
     def test_a_broken_chain_and_wrong_target(self) -> None:
         """Scenario: A broken chain (and last step not making target)."""
@@ -231,16 +231,16 @@ class SequenceFormsTests(SequencePageCase):
         self.assertEqual(
             Sequence.objects.get(key="SEQ-0001").title, "Neuer Titel")
 
-    def test_tasks_keep_their_steps(self) -> None:
-        """Scenario: Tasks keep their steps."""
+    def test_orders_keep_their_steps(self) -> None:
+        """Scenario: Orders keep their steps."""
         from collection.models import ScopeEntry, Sequence
-        from tasks.models import Task
-        self.client.post("/tasks/new/", task_form_data(
+        from tasks.models import Order
+        self.client.post("/orders/new/", order_form_data(
             substance=str(Substance.objects.get(
                 name="Acetylsalicylic acid").pk),
             sequence="SEQ-0001"))
-        task = Task.objects.get()
-        before = task_steps(task)
+        order = Order.objects.get()
+        before = order_stages(order)
 
         extra_proc = make_procedure("OSDB-0050", title="Vorschritt")
         extra_entry = make_entry(
@@ -265,7 +265,7 @@ class SequenceFormsTests(SequencePageCase):
             list(sequence.steps.order_by("position")
                  .values_list("position", "entry_id")),
             [(1, extra_entry.pk), (2, e1.pk), (3, e2.pk)])
-        self.assertEqual(task_steps(Task.objects.get(pk=task.pk)), before)
+        self.assertEqual(order_stages(Order.objects.get(pk=order.pk)), before)
 
     def test_withdraw_and_restore_sequence(self) -> None:
         """Requirement: Sequence pages and forms (`Zurückziehen` and

@@ -162,16 +162,16 @@ class StripTests(OverviewCase):
         self.assertEqual([b.text() for b in badges], ["1 verspätet"])
         self.assertTrue(all(b.closest("a") is None for b in badges))
 
-    def test_no_late_task_no_badge(self) -> None:
+    def test_no_late_order_no_badge(self) -> None:
         self.planned_item("NV-1", quantity=0)
         found = tile(self.get(), "Fällige Synthesen")
         self.assertFalse(carries(found, "class", "badge--late"))
         self.assertNotIn("verspätet", found.text())
 
-    def test_tasks_are_one_link_reading_running_and_planned(self) -> None:
+    def test_orders_are_one_link_reading_running_and_planned(self) -> None:
         self.scenario()
-        found = tile(self.get(), "Aufgaben")
-        self.assertEqual(hrefs(found), ["/tasks/"])
+        found = tile(self.get(), "Aufträge")
+        self.assertEqual(hrefs(found), ["/orders/"])
         self.assertEqual(found.find("a").text(), "1 laufend · 2 geplant")
 
     def test_open_vessels_are_a_number_linking_the_vessels(self) -> None:
@@ -183,7 +183,7 @@ class StripTests(OverviewCase):
     def test_an_empty_lab_reads_zeros(self) -> None:
         shown = figure_values(self.get())
         self.assertEqual(shown["Offene Gefäße"], "0")
-        self.assertIn("0 laufend · 0 geplant", shown["Aufgaben"])
+        self.assertIn("0 laufend · 0 geplant", shown["Aufträge"])
         self.assertRegex(shown["Abgegeben 2026"], r"^0(?!\d)")
         self.assertRegex(shown["Fällige Synthesen"], r"^0(?!\d)")
 
@@ -198,7 +198,7 @@ class StripTests(OverviewCase):
         self.assertIn("Last year to", delivered)
         self.assertTrue(has_date(delivered, date(2025, 11, 7)), delivered)
         self.assertTrue(delivered.endswith(": 4"), delivered)
-        self.assertEqual(tile(root, "Tasks").find("a").text(),
+        self.assertEqual(tile(root, "Orders").find("a").text(),
                          "1 running · 2 planned")
 
     def test_the_late_badge_in_english(self) -> None:

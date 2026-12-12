@@ -1,5 +1,5 @@
-"""Tests of the batches of tasks (production-planning: Batches of
-tasks; task-tracker: Task page; end-product-inventory: Batch page,
+"""Tests of the batches of orders (production-planning: Batches of
+orders; task-tracker: Order page; end-product-inventory: Batch page,
 Inventory forms)."""
 
 from datetime import date
@@ -10,8 +10,8 @@ from inventory.models import Batch
 
 from django.test import override_settings
 
-from . import (field_value, make_batch, make_task, make_vessel, past,
-               substance_for, task_url)
+from . import (field_value, make_batch, make_order, make_vessel, order_url,
+               past, substance_for)
 from .inventory_support import NEW_BATCH, batch_data, batch_url
 from .planning_support import PlanningCase
 
@@ -29,111 +29,111 @@ class BatchCase(PlanningCase):
         self.item("CH-0012", size="10", unit="umol", quantity=3)
 
     def running(self, substance: str = "CH-0012", steps: int = 2, **over):
-        return make_task(self.kl, substance=substance,
-                         started=date(2026, 10, 1), steps=steps, **over)
+        return make_order(self.kl, substance=substance,
+                          started=date(2026, 10, 1), stages=steps, **over)
 
-    def task_page(self, task, signed_in: bool = False):
-        return self.get(task_url(task), signed_in)
+    def order_page(self, order, signed_in: bool = False):
+        return self.get(order_url(order), signed_in)
 
     def batch_page(self, batch):
         return self.get(batch_url(batch))
 
-    def record_links(self, task, signed_in: bool = True):
-        root = self.task_page(task, signed_in)
+    def record_links(self, order, signed_in: bool = True):
+        root = self.order_page(order, signed_in)
         return [a for a in root.find_all("a")
                 if a.text() in (RECORD_DE, RECORD_EN)]
 
 
 class LinkTests(BatchCase):
-    """Requirement: Batches of tasks (a batch made by a step belongs to
-    that task, and to no other)."""
+    """Requirement: Batches of orders (a batch made by a step belongs to
+    that order, and to no other)."""
 
-    def test_a_task_and_its_batch_link_each_other(self) -> None:
-        task = self.running()
+    def test_an_order_and_its_batch_link_each_other(self) -> None:
+        order = self.running()
         batch = make_batch(self.kl, "CH-0012", number="KL0412",
-                           task_step=task.steps.get(position=2))
-        self.assertIn(batch_url(batch), hrefs(self.task_page(task)))
-        self.assertIn(task_url(task), hrefs(self.batch_page(batch)))
+                           stage=order.stages.get(position=2))
+        self.assertIn(batch_url(batch), hrefs(self.order_page(order)))
+        self.assertIn(order_url(order), hrefs(self.batch_page(batch)))
 
-    def test_a_batch_without_a_step_links_no_task(self) -> None:
+    def test_a_batch_without_a_step_links_no_order(self) -> None:
         """Scenario: A batch without a step."""
-        task = self.running()
+        order = self.running()
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
-        self.assertNotIn(batch_url(batch), hrefs(self.task_page(task)))
-        self.assertNotIn(task_url(task), hrefs(self.batch_page(batch)))
+        self.assertNotIn(batch_url(batch), hrefs(self.order_page(order)))
+        self.assertNotIn(order_url(order), hrefs(self.batch_page(batch)))
 
     def test_a_batch_without_a_step_stays_unlinked_beside_one_with(
             self) -> None:
         """The link is the step: a batch of the same substance recorded
-        without one stays unlinked while the task has a batch of its
+        without one stays unlinked while the order has a batch of its
         own."""
-        task = self.running()
+        order = self.running()
         make_batch(self.kl, "CH-0012", number="KL1",
-                   task_step=task.steps.get(position=2))
+                   stage=order.stages.get(position=2))
         loose = make_batch(self.kl, "CH-0012", number="KL2")
-        self.assertNotIn(batch_url(loose), hrefs(self.task_page(task)))
-        self.assertNotIn(task_url(task), hrefs(self.batch_page(loose)))
+        self.assertNotIn(batch_url(loose), hrefs(self.order_page(order)))
+        self.assertNotIn(order_url(order), hrefs(self.batch_page(loose)))
 
-    def test_a_batch_belongs_to_the_task_of_its_step_alone(self) -> None:
-        task = self.running()
+    def test_a_batch_belongs_to_the_order_of_its_step_alone(self) -> None:
+        order = self.running()
         other = self.running()
         batch = make_batch(self.kl, "CH-0012", number="KL1",
-                           task_step=other.steps.get(position=1))
-        self.assertNotIn(batch_url(batch), hrefs(self.task_page(task)))
-        self.assertNotIn(task_url(task), hrefs(self.batch_page(batch)))
-        self.assertIn(task_url(other), hrefs(self.batch_page(batch)))
-        self.assertIn(batch_url(batch), hrefs(self.task_page(other)))
+                           stage=other.stages.get(position=1))
+        self.assertNotIn(batch_url(batch), hrefs(self.order_page(order)))
+        self.assertNotIn(order_url(order), hrefs(self.batch_page(batch)))
+        self.assertIn(order_url(other), hrefs(self.batch_page(batch)))
+        self.assertIn(batch_url(batch), hrefs(self.order_page(other)))
 
-    def test_an_intermediate_batch_belongs_to_the_task_too(self) -> None:
-        task = self.running()
+    def test_an_intermediate_batch_belongs_to_the_order_too(self) -> None:
+        order = self.running()
         batch = make_batch(self.kl, substance=substance_for("Acetophenone"),
-                           number="KL1", task_step=task.steps.get(position=1))
-        self.assertIn(batch_url(batch), hrefs(self.task_page(task)))
-        self.assertIn(task_url(task), hrefs(self.batch_page(batch)))
+                           number="KL1", stage=order.stages.get(position=1))
+        self.assertIn(batch_url(batch), hrefs(self.order_page(order)))
+        self.assertIn(order_url(order), hrefs(self.batch_page(batch)))
 
     def test_several_batches_of_one_step_are_all_linked(self) -> None:
-        task = self.running()
-        step = task.steps.get(position=2)
+        order = self.running()
+        step = order.stages.get(position=2)
         batches = [make_batch(self.kl, "CH-0012", number=f"KL{n}",
-                              task_step=step) for n in range(3)]
-        found = hrefs(self.task_page(task))
+                              stage=step) for n in range(3)]
+        found = hrefs(self.order_page(order))
         for batch in batches:
             with self.subTest(batch=batch.number):
                 self.assertIn(batch_url(batch), found)
 
-    def test_a_cancelled_tasks_batch_stays_linked(self) -> None:
-        task = self.running(cancelled=True)
+    def test_a_cancelled_orders_batch_stays_linked(self) -> None:
+        order = self.running(cancelled=True)
         batch = make_batch(self.kl, "CH-0012", number="KL1",
-                           task_step=task.steps.get(position=1))
-        self.assertIn(batch_url(batch), hrefs(self.task_page(task)))
-        self.assertIn(task_url(task), hrefs(self.batch_page(batch)))
+                           stage=order.stages.get(position=1))
+        self.assertIn(batch_url(batch), hrefs(self.order_page(order)))
+        self.assertIn(order_url(order), hrefs(self.batch_page(batch)))
 
     def test_the_batch_is_listed_under_the_step_that_made_it(self) -> None:
-        task = self.running()
+        order = self.running()
         batch = make_batch(self.kl, "CH-0012", number="KL1",
-                           task_step=task.steps.get(position=2))
+                           stage=order.stages.get(position=2))
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
-        items = self.task_page(task).find("ol").find_all("li")
+        items = self.order_page(order).find("ol").find_all("li")
         self.assertNotIn(batch_url(batch), hrefs(items[0]))
         self.assertIn(batch_url(batch), hrefs(items[1]))
 
 
 class RecordLinkTests(BatchCase):
-    """Requirement: Task page (`Charge erfassen` while the task is
+    """Requirement: Order page (`Charge erfassen` while the order is
     planned or running)."""
 
-    def test_the_link_of_each_step_of_a_running_task(self) -> None:
-        task = self.running()
-        links = self.record_links(task)
+    def test_the_link_of_each_step_of_a_running_order(self) -> None:
+        order = self.running()
+        links = self.record_links(order)
         self.assertEqual(
             sorted(a.get("href") for a in links),
-            sorted(f"{NEW_BATCH}?step={step.pk}"
-                   for step in task.steps.all()))
+            sorted(f"{NEW_BATCH}?stage={step.pk}"
+                   for step in order.stages.all()))
         self.assertEqual({a.text() for a in links}, {RECORD_DE})
 
-    def test_a_planned_task_offers_it_too(self) -> None:
-        task = make_task(self.kl, substance="CH-0012", steps=1)
-        self.assertEqual(len(self.record_links(task)), 1)
+    def test_a_planned_order_offers_it_too(self) -> None:
+        order = make_order(self.kl, substance="CH-0012", stages=1)
+        self.assertEqual(len(self.record_links(order)), 1)
 
     def test_the_english_label(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -144,73 +144,73 @@ class RecordLinkTests(BatchCase):
         self.assertEqual(self.record_links(self.running(),
                                            signed_in=False), [])
 
-    def test_a_task_that_is_not_planned_or_running_offers_none(self) -> None:
+    def test_an_order_that_is_not_planned_or_running_offers_none(self) -> None:
         for fields in ({"ended": date(2026, 10, 30)},
                        {"cancelled": True},
                        {"ended": date(2026, 10, 30), "failed": True}):
             with self.subTest(**fields):
-                task = self.running(**fields)
-                self.assertEqual(self.record_links(task), [])
+                order = self.running(**fields)
+                self.assertEqual(self.record_links(order), [])
 
-    def test_a_task_without_steps_offers_none(self) -> None:
-        task = make_task(self.kl, substance="CH-0012",
-                         started=date(2026, 10, 1))
-        self.assertEqual(self.record_links(task), [])
+    def test_an_order_without_steps_offers_none(self) -> None:
+        order = make_order(self.kl, substance="CH-0012",
+                           started=date(2026, 10, 1))
+        self.assertEqual(self.record_links(order), [])
 
 class BatchFromAStepTests(BatchCase):
 
-    def test_a_batch_from_a_tasks_step(self) -> None:
-        """Scenario: A batch from a task's step."""
-        task = self.running("CH-0012", steps=2)
-        last = task.steps.get(position=2)
-        root = self.task_page(task, signed_in=True)
+    def test_a_batch_from_an_orders_step(self) -> None:
+        """Scenario: A batch from an order's step."""
+        order = self.running("CH-0012", stages=2)
+        last = order.stages.get(position=2)
+        root = self.order_page(order, signed_in=True)
         items = root.find("ol").find_all("li")
         links = [a for a in items[-1].find_all("a")
                  if a.text() == RECORD_DE]
         self.assertEqual([a.get("href") for a in links],
-                         [f"{NEW_BATCH}?step={last.pk}"])
+                         [f"{NEW_BATCH}?stage={last.pk}"])
         href = links[0].get("href")
         form = self.get(href)
         self.assertEqual(field_value(form, "substance"),
-                         str(task.substance_id))
+                         str(order.substance_id))
         done = self.client.post(href, batch_data(
             substance=field_value(form, "substance"), number="KL0412",
-            step=field_value(form, "step"), amount="2", unit="g"))
+            stage=field_value(form, "stage"), amount="2", unit="g"))
         self.assertEqual(done.status_code, 302)
         batch = Batch.objects.get()
         self.assertEqual(
-            (batch.number, batch.substance, batch.source, batch.task_step),
-            ("KL0412", task.substance, "made", last))
+            (batch.number, batch.substance, batch.source, batch.stage),
+            ("KL0412", order.substance, "made", last))
         flask = batch.vessels.get()
         self.assertEqual((flask.flask, flask.amount),
                          (True, Decimal("2000")))
-        self.assertIn(batch_url(batch), hrefs(self.task_page(task)))
-        self.assertIn(task_url(task), hrefs(self.batch_page(batch)))
+        self.assertIn(batch_url(batch), hrefs(self.order_page(order)))
+        self.assertIn(order_url(order), hrefs(self.batch_page(batch)))
 
     def test_the_query_of_the_link_fills_the_form(self) -> None:
-        task = self.running("CH-0012", steps=1)
-        step = task.steps.get()
-        parts = urlsplit(self.record_links(task)[0].get("href"))
+        order = self.running("CH-0012", stages=1)
+        step = order.stages.get()
+        parts = urlsplit(self.record_links(order)[0].get("href"))
         self.assertEqual(parts.path, NEW_BATCH)
-        self.assertEqual(parse_qs(parts.query), {"step": [str(step.pk)]})
+        self.assertEqual(parse_qs(parts.query), {"stage": [str(step.pk)]})
 
-    def test_a_batch_from_a_step_of_a_planned_task(self) -> None:
-        task = make_task(self.kl, substance="CH-0012", steps=1)
-        step = task.steps.get()
+    def test_a_batch_from_a_step_of_a_planned_order(self) -> None:
+        order = make_order(self.kl, substance="CH-0012", stages=1)
+        step = order.stages.get()
         self.client.force_login(self.kl)
         done = self.client.post(
-            f"{NEW_BATCH}?step={step.pk}", batch_data(
-                step=str(step.pk), amount="1", unit="g", number="KL1"))
+            f"{NEW_BATCH}?stage={step.pk}", batch_data(
+                stage=str(step.pk), amount="1", unit="g", number="KL1"))
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(Batch.objects.get().task_step, step)
+        self.assertEqual(Batch.objects.get().stage, step)
 
-    def test_the_form_of_an_ended_tasks_step_is_refused(self) -> None:
-        task = make_task(self.kl, substance="CH-0012", steps=1,
-                         started=past(2), ended=past(1))
-        step = task.steps.get()
+    def test_the_form_of_an_ended_orders_step_is_refused(self) -> None:
+        order = make_order(self.kl, substance="CH-0012", stages=1,
+                           started=past(2), ended=past(1))
+        step = order.stages.get()
         self.client.force_login(self.kl)
         done = self.client.post(
-            f"{NEW_BATCH}?step={step.pk}", batch_data(
-                step=str(step.pk), amount="1", unit="g", number="KL1"))
+            f"{NEW_BATCH}?stage={step.pk}", batch_data(
+                stage=str(step.pk), amount="1", unit="g", number="KL1"))
         self.assertEqual(done.status_code, 200)
         self.assertEqual(Batch.objects.count(), 0)

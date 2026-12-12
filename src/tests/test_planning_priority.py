@@ -1,5 +1,5 @@
 """Tests of the slack, the latest start and the priority
-(production-planning: Slack and priority, Computed priority on tasks)."""
+(production-planning: Slack and priority, Computed priority on orders)."""
 
 import math
 from datetime import date, timedelta
@@ -8,7 +8,7 @@ from django.test import SimpleTestCase
 
 from planning import forecast, plan
 
-from . import make_task, substance_for
+from . import make_order, substance_for
 from .inventory_support import TODAY
 from .planning_support import WINDOW, PlanningCase
 
@@ -114,87 +114,88 @@ class ArticleSlackTests(PlanningCase):
         self.planned_item("NV-1", quantity=10)
         before = self.forecast("NV-1")
         self.running("NV-1", 14)
-        make_task(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1")
         after = self.forecast("NV-1")
         self.assertEqual(after.slack, before.slack)
         self.assertEqual(after.priority, "high")
         self.assertEqual(after.latest_start, before.latest_start)
 
 
-class TaskPriorityTests(PlanningCase):
+class OrderPriorityTests(PlanningCase):
 
     def setUp(self) -> None:
         super().setUp()
         self.planned_item("NV-1", quantity=10)
 
-    def priority(self, task):
-        return plan.task_priority(task, TODAY)
+    def priority(self, order):
+        return plan.order_priority(order, TODAY)
 
     def test_computed_priority(self) -> None:
         """Scenario: Computed priority."""
-        task = make_task(self.kl, substance="NV-1", priority="low")
-        shown, computed, slack = self.priority(task)
+        order = make_order(self.kl, substance="NV-1", priority="low")
+        shown, computed, slack = self.priority(order)
         self.assertEqual(shown, "high")
         self.assertTrue(computed)
         self.assertEqual(math.floor(slack), 11)
 
-    def test_ended_task_keeps_its_entered_priority(self) -> None:
-        """Scenario: Ended task keeps its entered priority."""
-        task = make_task(self.kl, substance="NV-1", priority="low",
-                         started=date(2026, 9, 1), ended=date(2026, 9, 20))
-        self.assertEqual(self.priority(task), ("low", False, None))
+    def test_ended_order_keeps_its_entered_priority(self) -> None:
+        """Scenario: Ended order keeps its entered priority."""
+        order = make_order(self.kl, substance="NV-1", priority="low",
+                           started=date(2026, 9, 1), ended=date(2026, 9, 20))
+        self.assertEqual(self.priority(order), ("low", False, None))
 
-    def test_a_cancelled_task_keeps_its_entered_priority(self) -> None:
+    def test_a_cancelled_order_keeps_its_entered_priority(self) -> None:
         for fields in ({}, {"started": date(2026, 9, 1)},
                        {"started": date(2026, 9, 1),
                         "ended": date(2026, 9, 5)}):
             with self.subTest(**fields):
-                task = make_task(self.kl, substance="NV-1", priority="medium",
-                                 cancelled=True, **fields)
-                self.assertEqual(self.priority(task),
+                order = make_order(self.kl, substance="NV-1",
+                                   priority="medium",
+                                   cancelled=True, **fields)
+                self.assertEqual(self.priority(order),
                                  ("medium", False, None))
 
     def test_a_substance_without_an_article_keeps_the_priority(self) -> None:
-        task = make_task(self.kl, substance="Aspirin", priority="low")
-        self.assertEqual(self.priority(task), ("low", False, None))
+        order = make_order(self.kl, substance="Aspirin", priority="low")
+        self.assertEqual(self.priority(order), ("low", False, None))
 
-    def test_a_task_of_an_article_without_demand_keeps_its_priority(
+    def test_an_order_of_an_article_without_demand_keeps_its_priority(
             self) -> None:
         self.item("NV-0", size="1", unit="mg", quantity=10)
-        task = make_task(self.kl, substance="NV-0", priority="high")
-        self.assertEqual(self.priority(task), ("high", False, None))
+        order = make_order(self.kl, substance="NV-0", priority="high")
+        self.assertEqual(self.priority(order), ("high", False, None))
 
     def test_a_running_synthesis(self) -> None:
         """Scenario: A running synthesis."""
-        task = self.running("NV-1", 14, priority="low")
-        shown, computed, slack = self.priority(task)
+        order = self.running("NV-1", 14, priority="low")
+        shown, computed, slack = self.priority(order)
         self.assertEqual(math.floor(slack), 25)
         self.assertEqual(shown, "medium")
         self.assertTrue(computed)
         self.assertEqual(self.forecast("NV-1").priority, "high")
 
-    def test_a_task_is_late_below_zero(self) -> None:
+    def test_an_order_is_late_below_zero(self) -> None:
         self.planned_item("NV-5", quantity=5)
-        task = make_task(self.kl, substance="NV-5")
-        shown, computed, slack = self.priority(task)
+        order = make_order(self.kl, substance="NV-5")
+        shown, computed, slack = self.priority(order)
         self.assertLess(slack, 0)
         self.assertAlmostEqual(slack, 24.694 - 49, places=3)
         self.assertEqual(shown, "high")
 
-    def test_a_longer_synthesis_time_makes_a_task_late(self) -> None:
+    def test_a_longer_synthesis_time_makes_an_order_late(self) -> None:
         self.planned_item("NV-25", quantity=25)
-        task = self.running("NV-25", 0)
-        self.assertGreater(self.priority(task)[2], 100)
+        order = self.running("NV-25", 0)
+        self.assertGreater(self.priority(order)[2], 100)
         self.parameters(default_synthesis_days=200)
-        self.assertLess(self.priority(task)[2], 0)
+        self.assertLess(self.priority(order)[2], 0)
 
-    def test_a_task_of_the_substance_of_the_article_is_computed(
+    def test_an_order_of_the_substance_of_the_article_is_computed(
             self) -> None:
-        task = make_task(self.kl, substance=substance_for("NV-1"),
-                         priority="low")
-        self.assertEqual(self.priority(task)[0], "high")
+        order = make_order(self.kl, substance=substance_for("NV-1"),
+                           priority="low")
+        self.assertEqual(self.priority(order)[0], "high")
 
     def test_the_bands_are_parameters(self) -> None:
         self.parameters(high_days=5, medium_days=20)
-        task = make_task(self.kl, substance="NV-1", priority="low")
-        self.assertEqual(self.priority(task)[0], "medium")
+        order = make_order(self.kl, substance="NV-1", priority="low")
+        self.assertEqual(self.priority(order)[0], "medium")

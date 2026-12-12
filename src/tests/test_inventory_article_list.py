@@ -9,7 +9,7 @@ from inventory.models import Item
 
 from django.test import override_settings
 
-from . import (Element, field_value, make_category, make_substance, make_task,
+from . import (Element, field_value, make_category, make_order, make_substance,
                page, past, table)
 from .inventory_support import (ARTICLES, NEW_ARTICLE, NEW_ITEM,
                                 InventoryCase, historical_line,
@@ -27,7 +27,7 @@ COLUMNS_DE = ["Artikelnr.", "Name", "Kategorie", "Eingeführt",
 COLUMNS_EN = ["Article no.", "Name", "Category", "Introduced",
               "First delivery"]
 NO_FORECAST = "Kein Verbrauch, keine Prognose."
-PANE_TITLES = ["Artikeldaten", "Aufgaben", "Bulk", "Gebinde", "Prognose"]
+PANE_TITLES = ["Artikeldaten", "Aufträge", "Bulk", "Gebinde", "Prognose"]
 
 
 def detail_url(ident: Any) -> str:
@@ -427,13 +427,13 @@ class ArticleDetailTests(ArticleListCase):
 
     def test_the_details_show_the_parts_of_the_article_page(self) -> None:
         """Requirement: Article list (the parts `Artikeldaten`, `Gebinde`,
-        `Prognose`, `Bulk` and `Aufgaben` as the article's page shows
+        `Prognose`, `Bulk` and `Aufträge` as the article's page shows
         them, its change history left to the page)."""
         esters = make_category("Esters", label_de="Ester")
         item = self.item("CH-0012", category=esters)
         ident = key_of(item)
         vessel = self.vessel("CH-0012", "mg", "50", number="B-1")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         pane = self.pane(ident)
         self.assertEqual(sorted(title_of(w) for w in pane_widgets(pane)),
                          PANE_TITLES)
@@ -443,8 +443,8 @@ class ArticleDetailTests(ArticleListCase):
             widget(pane, "Gebinde").find("a", href=item_url(item)))
         self.assertIsNotNone(
             widget(pane, "Bulk").find("a", href=vessel_url(vessel)))
-        self.assertIsNotNone(widget(pane, "Aufgaben").find(
-            "a", href=f"/tasks/{task.number}/"))
+        self.assertIsNotNone(widget(pane, "Aufträge").find(
+            "a", href=f"/orders/{order.number}/"))
         self.assertIn("Ester", widget(pane, "Artikeldaten").text())
         self.assertIn(NO_FORECAST, widget(pane, "Prognose").text())
 
@@ -454,7 +454,7 @@ class ArticleDetailTests(ArticleListCase):
         pane = self.pane(ident)
         self.assertEqual(
             sorted(title_of(w) for w in pane_widgets(pane)),
-            ["Article data", "Bulk", "Containers", "Forecast", "Tasks"])
+            ["Article data", "Bulk", "Containers", "Forecast", "Orders"])
 
     def test_the_details_endpoint(self) -> None:
         """Requirement: Article list (its details endpoint)."""

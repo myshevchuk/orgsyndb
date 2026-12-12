@@ -12,7 +12,7 @@ from django.utils import translation
 from registry.models import Substance, SubstanceClass
 
 from . import (make_article, make_class, make_group, make_item,
-               make_batch, make_substance, make_task, make_user, page, table)
+               make_batch, make_substance, make_order, make_user, page, table)
 
 # Check digits that verify and ones that do not.
 GOOD_CAS = ["140-10-3", "64-17-5", "50-00-0", "7732-18-5", "98-85-1"]
@@ -193,9 +193,9 @@ class DeletionTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL")
 
-    def test_a_substance_in_use_by_a_task_cannot_be_deleted(self) -> None:
+    def test_a_substance_in_use_by_an_order_cannot_be_deleted(self) -> None:
         made = make_substance("a")
-        make_task(self.kl, made)
+        make_order(self.kl, made)
         with self.assertRaises(ProtectedError):
             made.delete()
         self.assertTrue(Substance.objects.filter(pk=made.pk).exists())

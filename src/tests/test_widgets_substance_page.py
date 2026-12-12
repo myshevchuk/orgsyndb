@@ -1,5 +1,5 @@
 """Tests of the substance page as widgets: the compound widget, the
-tables of containers, batches and tasks, of the procedures and sequences
+tables of containers, batches and orders, of the procedures and sequences
 beside the substance, and the collapsible route tree (lab-registry:
 Registry pages; web-app: Widgets)."""
 
@@ -10,8 +10,8 @@ from typing import Any
 
 from django.test import override_settings
 
-from . import (Element, demo_substance, make_batch, make_item, make_substance,
-               make_task, make_vessel)
+from . import (Element, demo_substance, make_batch, make_item, make_order,
+               make_substance, make_vessel)
 from .demo_support import SeededCase
 from .inventory_support import has_amount, has_number
 from .main_lists_support import (lists_records, key_number, unsorted_reasons)
@@ -71,8 +71,8 @@ class CompoundWidgetTests(SubstanceCase):
         (figure,) = found.find_all("figure", cls="structure")
         table = found.find("table", cls="kv-table")
         self.assertIsNotNone(table)
-        order = list(found.walk())
-        self.assertLess(order.index(figure), order.index(table))
+        walked = list(found.walk())
+        self.assertLess(walked.index(figure), walked.index(table))
 
     def test_the_values_of_a_full_substance(self) -> None:
         cinnamic = self.records["cinnamic"]
@@ -159,7 +159,7 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertRegex(shown["Molar mass"].text(), r"^148\.16 g/mol$")
 
 
-class ContainersBatchesTasksTests(SubstanceCase):
+class ContainersBatchesOrdersTests(SubstanceCase):
 
     def widget_of(self, title: str, substance: Any = None) -> Element:
         target = self.records["cinnamic"] if substance is None else substance
@@ -183,7 +183,7 @@ class ContainersBatchesTasksTests(SubstanceCase):
     def test_empty_widgets_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.show(self.records["acetophenone"])
-        for title in ("Containers", "Batches", "Tasks"):
+        for title in ("Containers", "Batches", "Orders"):
             with self.subTest(title=title):
                 found = widget(root, title)
                 self.assertIn("None", found.text())
@@ -311,27 +311,27 @@ class ContainersBatchesTasksTests(SubstanceCase):
         self.assertEqual(header, ["Batch", "Stock"])
         self.assertEqual(len(rows), 1)
 
-    def test_the_tasks_with_their_state(self) -> None:
-        task = make_task(self.kl, self.records["cinnamic"])
-        make_task(self.kl, self.records["acetophenone"])
+    def test_the_orders_with_their_state(self) -> None:
+        order = make_order(self.kl, self.records["cinnamic"])
+        make_order(self.kl, self.records["acetophenone"])
         found = self.widget_of("Aufträge")
         header, rows = widget_grid(found)
         self.assertEqual(header, ["Auftrag", "Status"])
         (row,) = rows
         link = link_of(row["Auftrag"])
-        self.assertEqual(link.get("href"), f"/tasks/{task.number}/")
-        self.assertEqual(link.text(), str(task.number))
+        self.assertEqual(link.get("href"), f"/orders/{order.number}/")
+        self.assertEqual(link.text(), str(order.number))
         badge = row["Status"].find("span", cls="badge")
-        self.assertIn(f"badge--{task.state}", badge.classes)
+        self.assertIn(f"badge--{order.state}", badge.classes)
         self.assertTrue(badge.text())
         self.assertEqual(count_of(found), 1)
         self.assertNotIn("Keine", found.text())
 
-    def test_the_tasks_in_english(self) -> None:
+    def test_the_orders_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        make_task(self.kl, self.records["cinnamic"])
-        header, rows = widget_grid(self.widget_of("Tasks"))
-        self.assertEqual(header, ["Task", "Status"])
+        make_order(self.kl, self.records["cinnamic"])
+        header, rows = widget_grid(self.widget_of("Orders"))
+        self.assertEqual(header, ["Order", "Status"])
         self.assertEqual(len(rows), 1)
 
 
@@ -346,7 +346,7 @@ class SortableTablesTests(SubstanceCase):
         batch = make_batch(self.kl, substance=cinnamic, number="B-1",
                            date=date(2026, 1, 1))
         make_vessel(self.kl, batch, unit="mg", amount="30")
-        make_task(self.kl, cinnamic)
+        make_order(self.kl, cinnamic)
         root = self.show(cinnamic)
         self.assertEqual(unsorted_reasons(root), [])
         self.assertEqual(

@@ -15,27 +15,10 @@ from inventory.models import Vessel
 
 from django.test import override_settings
 
-from . import (
-    PASSWORD,
-    Element,
-    berlin,
-    field_value,
-    frozen,
-    make_batch,
-    make_class,
-    make_group,
-    make_item,
-    make_place,
-    make_substance,
-    make_supplier,
-    make_task,
-    make_vessel,
-    page,
-    past,
-    substance_for,
-    table,
-    ticking,
-)
+from . import (PASSWORD, Element, berlin, field_value, frozen, make_batch,
+               make_class, make_group, make_item, make_order, make_place,
+               make_substance, make_supplier, make_vessel, page, past,
+               substance_for, table, ticking)
 from .inventory_support import (
     LIST,
     NEW_BATCH,
@@ -223,14 +206,14 @@ class IntermediateListTests(InventoryCase):
     def test_intermediates_by_substance(self) -> None:
         """Scenario: Intermediates by substance."""
         sub = make_substance("Acetophenone")
-        t21 = make_task(self.kl, sub, steps=1, started=past(1),
-                        number="T-021")
-        t8 = make_task(self.kl, sub, steps=1, started=past(1),
-                       number="T-008")
+        t21 = make_order(self.kl, sub, stages=1, started=past(1),
+                         number="P-021")
+        t8 = make_order(self.kl, sub, stages=1, started=past(1),
+                        number="P-008")
         b21 = make_batch(self.kl, substance=sub, number="B-21",
-                         task_step=t21.steps.get())
+                         stage=t21.stages.get())
         b8 = make_batch(self.kl, substance=sub, number="B-8",
-                        task_step=t8.steps.get())
+                        stage=t8.stages.get())
         make_vessel(self.kl, b21, unit="g", amount="1", flask=True)
         chem3 = make_place("Chemical cupboard 3",
                            label_de="Chemikalienschrank 3")
@@ -254,10 +237,10 @@ class IntermediateListTests(InventoryCase):
         self.assertIn("Chemikalienschrank 3", loc_text)
         self.assertIn("im Kolben", loc_text)
         source_text = row["Herkunft"].text()
-        self.assertIn("T-008", source_text)
-        self.assertIn("T-021", source_text)
-        self.assertLess(source_text.index("T-008"),
-                        source_text.index("T-021"))
+        self.assertIn("P-008", source_text)
+        self.assertIn("P-021", source_text)
+        self.assertLess(source_text.index("P-008"),
+                        source_text.index("P-021"))
 
     def test_the_substance_and_the_amount_are_strong(self) -> None:
         sub = make_substance("Acetophenone")
@@ -292,8 +275,8 @@ class IntermediateListTests(InventoryCase):
         self.assertRegex(counts.text(), r"\b4\s+Gefäße\b")
         self.assertEqual(band_tabs(root)[0][:3],
                          ("Zwischenprodukte", INTERMEDIATES, 3))
-        order = [str(alpha.pk), str(beta.pk), str(gamma.pk)]
-        self.assertEqual(list(row_map(root)), order)
+        keys = [str(alpha.pk), str(beta.pk), str(gamma.pk)]
+        self.assertEqual(list(row_map(root)), keys)
 
         filtered = self.listing("?q=beta")
         fcounts = band_part(filtered, "summary").find(id="category-count")
@@ -309,7 +292,7 @@ class IntermediateListTests(InventoryCase):
         en_counts = band_part(en_root, "summary").find(id="category-count")
         self.assertRegex(en_counts.text(), r"\b3\s+substances\b")
         self.assertRegex(en_counts.text(), r"\b4\s+vessels\b")
-        self.assertEqual(list(row_map(en_root)), order)
+        self.assertEqual(list(row_map(en_root)), keys)
 
     def test_heading_new_batch_link_for_signed_in_user_only(self) -> None:
         """Requirement: Lists by substance ("A signed-in user sees a link
@@ -436,22 +419,22 @@ class IntermediateListTests(InventoryCase):
         self.assertEqual(en_rows[str(flask_loc.pk)]["Location"].text(),
                          "in flask")
 
-    def test_source_cell_task_value_order_and_no_task(self) -> None:
+    def test_source_cell_order_value_order_and_no_order(self) -> None:
         """Requirement: Lists by substance ("`Herkunft` (`Source`): the
-        numbers of the tasks whose steps made the batches, linking to the
-        tasks' pages, in the order of the tasks' numbers by value, at most two
-        followed by `+<n>`, then `ohne Auftrag` (`no task`) when a batch was
-        made by no step, alone when none was")."""
+        numbers of the orders whose steps made the batches, linking to the
+        orders' pages, in the order of the orders' numbers by value, at
+        most two followed by `+<n>`, then `ohne Auftrag` (`no order`) when
+        a batch was made by no step, alone when none was")."""
         sub_many = make_substance("A Many")
-        t1000 = make_task(self.kl, sub_many, steps=1, started=past(1),
-                          number="T-1000")
-        t21 = make_task(self.kl, sub_many, steps=1, started=past(1),
-                        number="T-021")
-        t8 = make_task(self.kl, sub_many, steps=1, started=past(1),
-                       number="T-008")
-        for task in (t1000, t21, t8):
+        t1000 = make_order(self.kl, sub_many, stages=1, started=past(1),
+                           number="P-1000")
+        t21 = make_order(self.kl, sub_many, stages=1, started=past(1),
+                         number="P-021")
+        t8 = make_order(self.kl, sub_many, stages=1, started=past(1),
+                        number="P-008")
+        for order in (t1000, t21, t8):
             make_vessel(self.kl, substance=sub_many,
-                        task_step=task.steps.get())
+                        stage=order.stages.get())
         make_vessel(self.kl, substance=sub_many)
 
         sub_none = make_substance("B None")
@@ -461,10 +444,10 @@ class IntermediateListTests(InventoryCase):
         cell = rows[str(sub_many.pk)]["Herkunft"]
         links = cell.find_all("a")
         self.assertEqual([(a.text(), a.get("href")) for a in links], [
-            ("T-008", "/tasks/T-008/"),
-            ("T-021", "/tasks/T-021/"),
+            ("P-008", "/orders/P-008/"),
+            ("P-021", "/orders/P-021/"),
         ])
-        self.assertNotIn("T-1000", cell.text())
+        self.assertNotIn("P-1000", cell.text())
         self.assertIn("+1", cell.text())
         self.assertIn("ohne Auftrag", cell.text())
         self.assertEqual(rows[str(sub_none.pk)]["Herkunft"].text(),
@@ -472,9 +455,9 @@ class IntermediateListTests(InventoryCase):
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_rows = row_map(self.listing())
-        self.assertIn("no task", en_rows[str(sub_many.pk)]["Source"].text())
+        self.assertIn("no order", en_rows[str(sub_many.pk)]["Source"].text())
         self.assertEqual(en_rows[str(sub_none.pk)]["Source"].text(),
-                         "no task")
+                         "no order")
 
     def test_ages(self) -> None:
         """Scenario: Ages."""
@@ -531,22 +514,24 @@ class IntermediateListTests(InventoryCase):
             self.assertEqual(rows[str(undated.pk)]["Alter"].text(), "–")
 
     def test_filters_and_kept_values_on_intermediate_list(self) -> None:
-        """Requirement: Lists by substance (`q` incl. task number, `location`
+        """Requirement: Lists by substance (`q` incl. order number, `location`
         never admitting flasks, `flask=1`, `old=1`, values kept)."""
         sub = make_substance(
             "Acetophenone", name_de="Acetophenon",
             short_name="AP", cas="98-86-2")
         sid = str(sub.pk)
-        t8 = make_task(self.kl, sub, steps=1, started=past(1), number="T-008")
-        t21 = make_task(self.kl, sub, steps=1, started=past(1), number="T-021")
+        t8 = make_order(self.kl, sub, stages=1, started=past(1),
+                        number="P-008")
+        t21 = make_order(self.kl, sub, stages=1, started=past(1),
+                         number="P-021")
         shelf1 = make_place("Shelf 1", label_de="Regal 1")
         make_vessel(
             self.kl, substance=sub, number="KL0412", unit="g", amount="2",
-            task_step=t8.steps.get(), location=shelf1,
+            stage=t8.stages.get(), location=shelf1,
             date=date(2025, 1, 1))
         make_vessel(
             self.kl, substance=sub, number="KL0413", unit="g", amount="3",
-            task_step=t21.steps.get(), flask=True, location=shelf1,
+            stage=t21.stages.get(), flask=True, location=shelf1,
             date=date(2026, 10, 1))
 
         for q, want in (
@@ -1039,14 +1024,14 @@ class CategoryViewAndDetailsTests(InventoryCase):
         """Scenario: Containers of the selected substance."""
         sub = make_substance("Acetophenone")
         sid = str(sub.pk)
-        t21 = make_task(self.kl, sub, steps=1, started=past(1),
-                        number="T-021")
-        t8 = make_task(self.kl, sub, steps=1, started=past(1),
-                       number="T-008")
+        t21 = make_order(self.kl, sub, stages=1, started=past(1),
+                         number="P-021")
+        t8 = make_order(self.kl, sub, stages=1, started=past(1),
+                        number="P-008")
         b21 = make_batch(self.kl, substance=sub, number="B-21",
-                         task_step=t21.steps.get())
+                         stage=t21.stages.get())
         b8 = make_batch(self.kl, substance=sub, number="B-8",
-                        task_step=t8.steps.get())
+                        stage=t8.stages.get())
         flask = make_vessel(self.kl, b21, unit="g", amount="1", flask=True)
         chem3 = make_place("Chemical cupboard 3",
                            label_de="Chemikalienschrank 3")
@@ -1066,7 +1051,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         by_id = {r["Gefäß"].text(): r for r in rows}
         flask_row = by_id[f"#{flask.pk}"]
         self.assertEqual(flask_row["Ort"].text(), "Kolben")
-        self.assertIn("T-021", flask_row["Herkunft"].text())
+        self.assertIn("P-021", flask_row["Herkunft"].text())
 
         # The first vessel of the table is the selected lot, and its
         # details, not its row, offer the actions.
@@ -1093,11 +1078,11 @@ class CategoryViewAndDetailsTests(InventoryCase):
         vessel = make_vessel(self.kl, substance=sub, source="bought",
                              unit="g", amount="100", supplier="Sigma",
                              supplier_batch="B-1")
-        task = make_task(self.kl, sub, steps=1, started=past(1))
-        step = task.steps.get()
-        withdraw(self.kl, vessel, task_step=step, amount=Decimal("10"),
+        order = make_order(self.kl, sub, stages=1, started=past(1))
+        step = order.stages.get()
+        withdraw(self.kl, vessel, stage=step, amount=Decimal("10"),
                  date=date(2026, 10, 1))
-        withdraw(self.kl, vessel, task_step=step, amount=Decimal("15"),
+        withdraw(self.kl, vessel, stage=step, amount=Decimal("15"),
                  date=date(2026, 10, 2))
 
         self.client.cookies[CHEMICAL_COOKIE] = "details"
@@ -1184,18 +1169,18 @@ class CategoryViewAndDetailsTests(InventoryCase):
 
     def test_details_table_columns_cells_and_actions(self) -> None:
         """Requirement: Lists by substance (details heading, columns, vessel
-        order, origin with task/step/journal, no task with journal, supplier
+        order, origin with order/step/journal, no order with journal, supplier
         and article no., opened on commercial only, signed-in actions)."""
         make_notebook("AE-1", self.kl)
         entry = entry_of("AE-1/9")
         sub = make_substance("Acetophenone")
         sid = str(sub.pk)
-        task = make_task(self.kl, sub, steps=2, started=past(1),
-                         number="T-007")
-        step = task.steps.get(position=2)
+        order = make_order(self.kl, sub, stages=2, started=past(1),
+                           number="P-007")
+        step = order.stages.get(position=2)
         b_old = make_batch(
             self.kl, substance=sub, number="B-OLD", date=date(2026, 1, 5),
-            task_step=step, journal_entry=entry)
+            stage=step, journal_entry=entry)
         b_none = make_batch(
             self.kl, substance=sub, number="B-NODATE", date=None,
             journal_entry=entry)
@@ -1241,12 +1226,12 @@ class CategoryViewAndDetailsTests(InventoryCase):
             r_old["Gefäß"].find("a").get("href"), vessel_url(v_old))
         self.assertEqual(
             r_old["Charge"].find("a").get("href"), batch_url(b_old))
-        self.assertIn("T-007", r_old["Herkunft"].text())
+        self.assertIn("P-007", r_old["Herkunft"].text())
         self.assertIn("Stufe 2", r_old["Herkunft"].text())
         self.assertIn("AE-1/9", r_old["Herkunft"].text())
         self.assertEqual(
             [a.get("href") for a in r_old["Herkunft"].find_all("a")],
-            ["/tasks/T-007/", "/journal/AE-1/"])
+            ["/orders/P-007/", "/journal/AE-1/"])
         self.assertEqual(r_old["Datum"].text(), "05.01.2026")
         self.assertNotIn("Bemerkung", int_head)
         self.assertNotIn("alt", [cell.text() for cell in r_old.values()])
@@ -1322,8 +1307,8 @@ class VesselDialogTests(FormCase):
     def setUp(self) -> None:
         super().setUp()
         self.sub = make_substance("Acetophenone")
-        self.task = make_task(self.kl, self.sub, steps=1, started=past(1))
-        self.step = self.task.steps.get()
+        self.order = make_order(self.kl, self.sub, stages=1, started=past(1))
+        self.step = self.order.stages.get()
         self.shelf1 = make_place("Shelf 1", label_de="Regal 1")
         self.shelf2 = make_place("Shelf 2", label_de="Regal 2")
         self.shelf3 = make_place("Shelf 3", label_de="Regal 3")
@@ -1341,7 +1326,7 @@ class VesselDialogTests(FormCase):
 
     def valid_posts(self) -> dict[str, dict[str, str]]:
         return {
-            "withdraw": {"step": str(self.step.pk), "amount": "2",
+            "withdraw": {"stage": str(self.step.pk), "amount": "2",
                          "date": TODAY.isoformat()},
             "transfer": {"amount": "1", "target": "",
                          "location": str(self.shelf2.pk),
@@ -1388,7 +1373,7 @@ class VesselDialogTests(FormCase):
 
     def test_vessel_dialog_errors_and_saves(self) -> None:
         bad = {
-            "withdraw": ("amount", {"step": str(self.step.pk), "amount": "x",
+            "withdraw": ("amount", {"stage": str(self.step.pk), "amount": "x",
                                     "date": TODAY.isoformat()}),
             "transfer": ("amount", {"amount": "x", "target": "",
                                     "location": str(self.shelf2.pk),
@@ -1468,7 +1453,7 @@ class VesselDialogTests(FormCase):
         self.assertEqual(
             self.client.get(withdraw_url, **HTMX).status_code, 200)
         done = self.client.post(withdraw_url, {
-            "step": str(self.step.pk), "amount": "2",
+            "stage": str(self.step.pk), "amount": "2",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done.status_code, 204)
         self.assertIn("lab-saved", json.loads(done["HX-Trigger"]))
@@ -1508,7 +1493,7 @@ class VesselDialogTests(FormCase):
             pane_of(first_root).get("data-item"), benz_id)
 
         done1 = self.client.post(vessel_url(v_benz, "withdraw"), {
-            "step": str(self.step.pk), "amount": "1",
+            "stage": str(self.step.pk), "amount": "1",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done1.status_code, 204)
 
@@ -1520,7 +1505,7 @@ class VesselDialogTests(FormCase):
         self.assertEqual(field_value(second_root, "selected"), tol_id)
 
         done2 = self.client.post(vessel_url(v_tol, "withdraw"), {
-            "step": str(self.step.pk), "amount": "1",
+            "stage": str(self.step.pk), "amount": "1",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done2.status_code, 204)
 
@@ -2006,8 +1991,8 @@ class LotDialogTests(FormCase):
     def setUp(self) -> None:
         super().setUp()
         self.sub = make_substance("Benzaldehyde")
-        self.task = make_task(self.kl, self.sub, steps=1, started=past(1))
-        self.step = self.task.steps.get()
+        self.order = make_order(self.kl, self.sub, stages=1, started=past(1))
+        self.step = self.order.stages.get()
         self.first, self.second = [
             make_vessel(self.kl, substance=self.sub, source="bought",
                         unit="g", amount="50", supplier="Sigma")
@@ -2024,7 +2009,7 @@ class LotDialogTests(FormCase):
         self.assertEqual(lot_marked(before), [str(self.second.pk)])
 
         done = self.client.post(vessel_url(self.second, "withdraw"), {
-            "step": str(self.step.pk), "amount": "1",
+            "stage": str(self.step.pk), "amount": "1",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done.status_code, 204)
 

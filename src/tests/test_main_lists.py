@@ -16,8 +16,8 @@ from urllib.parse import quote, urlsplit
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
-from . import (Element, demo_substance, make_batch, make_category,
-               make_substance, make_task, make_vessel, page, past)
+from . import (Element, demo_substance, make_batch, make_category, make_order,
+               make_substance, make_vessel, page, past)
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase
 from .main_lists_support import (ACTIONS, HTMX, LOT_TABLE,
@@ -194,7 +194,7 @@ SPLIT_COOKIES = {
     "intermediate": "intermediate-list-split",
     "chemical": "chemical-list-split", "batch": "batch-list-split",
     "vessel": "vessel-list-split", "planning": "planning-list-split",
-    "task": "task-list-split", "substance": "substance-list-split",
+    "order": "task-list-split", "substance": "substance-list-split",
     "procedure": "procedure-list-split", "sequence": "sequence-list-split",
 }
 # The values of the controller `master-detail` on the outer split.
@@ -362,7 +362,7 @@ ACTION_LINKS = {
                  "?source=bought"},
     "batch": {"Neue Charge": "/inventory/batches/new/"},
     "vessel": {"Neues Gefäß": "/inventory/vessels/new/"},
-    "task": {"Neue Aufgabe": "/tasks/new/"},
+    "order": {"Neuer Auftrag": "/orders/new/"},
     "substance": {"Neue Substanz": "/registry/substances/new/"},
     "procedure": {"Neue Vorschrift": "/procedures/new/"},
     "sequence": {"Neuer Syntheseweg": "/sequences/new/"},
@@ -384,11 +384,11 @@ class MenuBandTests(MainListCase):
     def test_one_band_comes_before_the_split(self, spec: MainList) -> None:
         root = self.fetch(spec.path)
         found = band(root)
-        order = list(root.walk())
+        walked = list(root.walk())
         self.assertIsNotNone(found.closest("main"))
         self.assertIsNone(has_ancestor_class(found, "split"))
-        self.assertLess(order.index(found),
-                        order.index(must_outer_split(root)))
+        self.assertLess(walked.index(found),
+                        walked.index(must_outer_split(root)))
 
     @per_list
     def test_the_band_holds_the_heading_the_top_and_the_tools(
@@ -402,8 +402,8 @@ class MenuBandTests(MainListCase):
              for child in found.children if isinstance(child, Element)],
             [("h1", None), ("div", parts[0]), ("div", parts[1])])
         top = band_part(root, "top")
-        order = list(found.walk())
-        positions = [order.index(part) for part in (
+        walked = list(found.walk())
+        positions = [walked.index(part) for part in (
             band_nav(root), band_part(root, "summary"),
             band_part(root, "actions"), band_part(root, "tools"))]
         self.assertEqual(positions, sorted(positions))
@@ -585,7 +585,7 @@ PAGES_OF = {
     # The planning list is keyed by article number: its pane links to the
     # article's page, which the substance's ID addresses.
     "planning": r"^/inventory/articles/\d+/$",
-    "task": r"^/tasks/{key}/$",
+    "order": r"^/orders/{key}/$",
     "substance": r"^/registry/substances/{key}/$",
     "procedure": r"^/procedures/{key}/$",
     "sequence": r"^/sequences/{key}/$",
@@ -774,14 +774,14 @@ class HeaderTests(MainListCase):
 
     def test_header_links_keep_filters_and_selection(self) -> None:
         """Scenario: Header links keep filters and selection."""
-        from tasks.models import Task
-        own = Task.objects.filter(assignee__initials="KL").first()
+        from tasks.models import Order
+        own = Order.objects.filter(assignee__initials="KL").first()
         self.assertIsNotNone(own)
         root = self.fetch(
-            f"/tasks/?state=all&person=KL&selected={own.number}")
+            f"/orders/?state=all&person=KL&selected={own.number}")
         links = [cell.find("a") for cell in head_cells(root)
                  if cell.find("a") is not None]
-        self.assertTrue(links, "the task list has no header links")
+        self.assertTrue(links, "the order list has no header links")
         for link in links:
             found = query_of(link.get("href"))
             self.assertEqual(found.get("state"), ["all"])
@@ -789,7 +789,7 @@ class HeaderTests(MainListCase):
             self.assertEqual(found.get("selected"), [own.number])
         self.assertEqual(must_pane(root).get("data-item"), own.number)
         other = self.fetch(
-            f"/tasks/?state=all&person=KL&sort=number&dir=desc"
+            f"/orders/?state=all&person=KL&sort=number&dir=desc"
             f"&selected={own.number}")
         form = hidden_fields(other)
         self.assertEqual((form.get("sort"), form.get("dir")),
@@ -856,7 +856,7 @@ class SelectionTests(MainListCase):
 
     def test_selecting_a_record_of_a_new_split_list(self) -> None:
         """Scenario: Selecting a record of a new split list."""
-        for name in ("task", "substance", "batch", "vessel"):
+        for name in ("order", "substance", "batch", "vessel"):
             with self.subTest(list=name):
                 spec = MAIN_LISTS[name]
                 second = self.keys_of(spec)[1]
@@ -906,8 +906,8 @@ class ViewTests(MainListCase):
 
     def test_views_from_the_cookie(self) -> None:
         """Scenario: Views from the cookie."""
-        self.assertEqual(self.view_of(MAIN_LISTS["task"], None), "table")
-        self.assertEqual(self.view_of(MAIN_LISTS["task"], "details"),
+        self.assertEqual(self.view_of(MAIN_LISTS["order"], None), "table")
+        self.assertEqual(self.view_of(MAIN_LISTS["order"], "details"),
                          "details")
         self.assertEqual(self.view_of(MAIN_LISTS["planning"], None),
                          "details")
@@ -933,7 +933,7 @@ class ViewTests(MainListCase):
 class DetailsEndpointTests(MainListCase):
     """The details endpoints of the six lists that gain one."""
 
-    NEW = ("task", "substance", "batch", "vessel", "planning", "article",
+    NEW = ("order", "substance", "batch", "vessel", "planning", "article",
            "procedure", "sequence")
 
     def test_details_requested_without_htmx_redirect_to_the_list(
@@ -1204,13 +1204,13 @@ class TableClassesTests(MainListCase):
         from inventory.models import (Batch, DeliveryLine, DeliveryNote,
                                       Item, Vessel)
         from journal.models import Notebook
-        from tasks.models import Task
+        from tasks.models import Order
         batch = next(b for b in Batch.objects.order_by("pk")
                      if b.vessels.exists()
                      and DeliveryLine.objects.filter(batch=b).exists())
-        task = max(Task.objects.order_by("pk"),
-                   key=lambda found: found.steps.count())
-        self.assertGreater(task.steps.count(), 1)
+        order = max(Order.objects.order_by("pk"),
+                    key=lambda found: found.stages.count())
+        self.assertGreater(order.stages.count(), 1)
         item = Item.objects.order_by("pk").first()
         aspirin_id = demo_substance("Acetylsalicylic acid").pk
         cinnamic_id = demo_substance("(E)-Cinnamic acid").pk
@@ -1220,7 +1220,7 @@ class TableClassesTests(MainListCase):
             f"/inventory/batches/{batch.pk}/",
             f"/inventory/vessels/{batch.vessels.first().pk}/",
             f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
-            f"/tasks/{task.number}/",
+            f"/orders/{order.number}/",
             f"/registry/substances/{aspirin_id}/",
             f"/registry/substances/{cinnamic_id}/",
             f"/inventory/items/{item.pk}/consumption/",
@@ -1409,7 +1409,7 @@ class ColumnOrderTests(InventoryCase):
     text (web-app: Main lists, "A column orders its rows by the value
     its cells show")."""
 
-    TASKS = "/tasks/"
+    ORDERS = "/orders/"
     BATCHES = "/inventory/batches/"
 
     def numbers(self, path: str) -> list[str]:
@@ -1417,49 +1417,49 @@ class ColumnOrderTests(InventoryCase):
         self.assertEqual(response.status_code, 200, path)
         return row_keys(page(response))
 
-    def test_a_task_state_by_the_order_of_states(self) -> None:
-        from tasks.models import Task
-        from . import add_subtask
-        ended = make_task(self.kl, "Aspirin", started=past(1), ended=past(2))
-        add_subtask(ended, "report", status="done")
-        add_subtask(ended, "qc", status="done")
-        planned = make_task(self.kl, "Aspirin")
-        cancelled = make_task(self.kl, "Aspirin", cancelled=True)
-        running = make_task(self.kl, "Aspirin", started=past(1))
+    def test_an_order_state_by_the_order_of_states(self) -> None:
+        from tasks.models import Order
+        from . import add_task
+        ended = make_order(self.kl, "Aspirin", started=past(1), ended=past(2))
+        add_task(ended, "report", status="done")
+        add_task(ended, "qc", status="done")
+        planned = make_order(self.kl, "Aspirin")
+        cancelled = make_order(self.kl, "Aspirin", cancelled=True)
+        running = make_order(self.kl, "Aspirin", started=past(1))
         wanted = [running, planned, ended, cancelled]
-        self.assertEqual(Task.objects.count(), 4)
+        self.assertEqual(Order.objects.count(), 4)
         self.assertEqual(
-            self.numbers(f"{self.TASKS}?state=all&sort=state"),
+            self.numbers(f"{self.ORDERS}?state=all&sort=state"),
             [t.number for t in wanted])
         self.assertEqual(
-            self.numbers(f"{self.TASKS}?state=all&sort=state&dir=desc"),
+            self.numbers(f"{self.ORDERS}?state=all&sort=state&dir=desc"),
             [t.number for t in wanted[::-1]])
 
     def test_a_priority_by_its_rank(self) -> None:
-        low = make_task(self.kl, "Aspirin", priority="low")
-        high = make_task(self.kl, "Aspirin", priority="high")
-        medium = make_task(self.kl, "Aspirin", priority="medium")
-        self.assertEqual(self.numbers(self.TASKS),
+        low = make_order(self.kl, "Aspirin", priority="low")
+        high = make_order(self.kl, "Aspirin", priority="high")
+        medium = make_order(self.kl, "Aspirin", priority="medium")
+        self.assertEqual(self.numbers(self.ORDERS),
                          [t.number for t in (high, medium, low)])
-        self.assertEqual(self.numbers(f"{self.TASKS}?sort=priority"),
+        self.assertEqual(self.numbers(f"{self.ORDERS}?sort=priority"),
                          [t.number for t in (high, medium, low)])
         self.assertEqual(
-            self.numbers(f"{self.TASKS}?sort=priority&dir=desc"),
+            self.numbers(f"{self.ORDERS}?sort=priority&dir=desc"),
             [t.number for t in (low, medium, high)])
 
-    def test_a_progress_by_the_share_of_steps_done(self) -> None:
-        quarter = make_task(self.kl, "Aspirin", steps=4, done=1,
-                            started=past(1))
-        whole = make_task(self.kl, "Aspirin", steps=2, done=2,
+    def test_a_progress_by_the_share_of_stages_done(self) -> None:
+        quarter = make_order(self.kl, "Aspirin", stages=4, done=1,
+                             started=past(1))
+        whole = make_order(self.kl, "Aspirin", stages=2, done=2,
+                           started=past(1))
+        half = make_order(self.kl, "Aspirin", stages=2, done=1,
                           started=past(1))
-        half = make_task(self.kl, "Aspirin", steps=2, done=1,
-                         started=past(1))
-        none = make_task(self.kl, "Aspirin", started=past(1))
+        none = make_order(self.kl, "Aspirin", started=past(1))
         self.assertEqual(
-            self.numbers(f"{self.TASKS}?sort=progress"),
+            self.numbers(f"{self.ORDERS}?sort=progress"),
             [t.number for t in (quarter, half, whole, none)])
         self.assertEqual(
-            self.numbers(f"{self.TASKS}?sort=progress&dir=desc"),
+            self.numbers(f"{self.ORDERS}?sort=progress&dir=desc"),
             [t.number for t in (whole, half, quarter, none)])
 
     def test_a_yield_by_its_value_in_the_smallest_unit(self) -> None:

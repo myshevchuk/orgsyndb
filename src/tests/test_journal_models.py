@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from . import make_task, make_user
+from . import make_order, make_user
 from .collection_support import (CollectionCase, accepts, make_procedure,
                                  refuses)
 from .journal_support import (JournalCase, entries_named, entry_of,
@@ -192,7 +192,7 @@ class EntryModelTests(JournalCase):
 
 class EntryInUseTests(CollectionCase):
     """Requirement: Notebooks and entries (an entry that a procedure or
-    task step names cannot be deleted)."""
+    order step names cannot be deleted)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -205,12 +205,12 @@ class EntryInUseTests(CollectionCase):
             self.entry.delete()
         self.assertTrue(Entry.objects.filter(pk=self.entry.pk).exists())
 
-    def test_an_entry_a_task_step_names_stays(self) -> None:
+    def test_an_entry_an_stage_names_stays(self) -> None:
         from journal.models import Entry
-        from tasks.models import TaskStep
+        from tasks.models import Stage
 
-        task = make_task(make_user("kl", "KL"), steps=1)
-        TaskStep.objects.filter(task=task).update(
+        order = make_order(make_user("kl", "KL"), stages=1)
+        Stage.objects.filter(order=order).update(
             journal_entry=self.entry)
         with self.assertRaises(ProtectedError):
             self.entry.delete()

@@ -9,21 +9,13 @@ from django.utils import timezone
 from inventory.models import Article, DeliveryNote, Vessel
 from journal.models import Notebook
 from registry.models import Substance
-from tasks.models import Task
+from tasks.models import Order
 
-from . import (
-    make_batch,
-    make_class,
-    make_group,
-    make_item,
-    make_substance,
-    make_user,
-    page,
-    task_form_data,
-)
+from . import (make_batch, make_class, make_group, make_item, make_substance,
+               make_user, order_form_data, page)
 from .inventory_support import HISTORICAL_NOTE, NEW_ARTICLE, note_data
 from .journal_support import NEW_NOTEBOOK
-from .planning_support import NEW_TASK
+from .planning_support import NEW_ORDER
 from .registry_support import NEW_SUBSTANCE, term_url, vocabulary_model
 
 
@@ -60,11 +52,11 @@ class DialogCsrfTests(TestCase):
         self.assertEqual(approved.status_code, 204, approved.content[:500])
         self.assertEqual(records.count(), 1)
 
-    def test_create_task(self) -> None:
-        """Form dialogs: the task POST enforces CSRF."""
+    def test_create_order(self) -> None:
+        """Form dialogs: the order POST enforces CSRF."""
         substance = make_substance("Aspirin")
-        self.assert_dialog_csrf(NEW_TASK, task_form_data(),
-                                Task.objects.filter(substance=substance))
+        self.assert_dialog_csrf(NEW_ORDER, order_form_data(),
+                                Order.objects.filter(substance=substance))
 
     def test_create_substance(self) -> None:
         """Form dialogs: the registry substance POST enforces CSRF."""

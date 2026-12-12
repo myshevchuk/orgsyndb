@@ -1,5 +1,5 @@
 """Tests of the records the demo data set holds (lab-demo: Demo accounts,
-Demo inventory, Demo tasks and parameters, Recorded past, Language of
+Demo inventory, Demo orders and parameters, Recorded past, Language of
 the demo texts)."""
 
 import re
@@ -16,7 +16,7 @@ from . import (BERLIN, DEMO_NOTEBOOKS, demo_substance, frozen, make_category,
                page, table)
 from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
-                           NUMBERLESS, TASKS, SeededCase, demo_procedures,
+                           NUMBERLESS, ORDERS, SeededCase, demo_procedures,
                            noon, opening, run, sample_chemicals, seed_once)
 from .inventory_support import (OPEN_DELIVERIES, collect_links, has_number,
                                 recipient_of)
@@ -28,7 +28,7 @@ from .widget_support import widget
 O = opening(DAY)
 DEFAULT_PARAMETERS = {"certainty": 0.95, "buffer_days": 28,
                       "default_synthesis_days": 21, "history_quarters": 12,
-                      "min_orders": 6, "high_days": 14, "medium_days": 56,
+                      "min_events": 6, "high_days": 14, "medium_days": 56,
                       "target_days": 365}
 
 
@@ -139,7 +139,7 @@ class AccountTests(SeededCase):
     def test_mwolf_only_on_records_older_than_a_year(self) -> None:
         from inventory.models import (DeliveryNote, EnteredConsumption,
                                       Movement, VesselMovement)
-        from tasks.models import Task
+        from tasks.models import Order
         mwolf = self.account("mwolf")
         year_ago = noon(DAY) - timedelta(days=365)
         times = [
@@ -151,7 +151,7 @@ class AccountTests(SeededCase):
                 "created_at", flat=True),
             *EnteredConsumption.objects.filter(entered_by=mwolf)
             .values_list("entered_at", flat=True),
-            *Task.objects.filter(created_by=mwolf).values_list(
+            *Order.objects.filter(created_by=mwolf).values_list(
                 "created_at", flat=True),
         ]
         for model in history_models():
@@ -160,10 +160,10 @@ class AccountTests(SeededCase):
                     .values_list("history_date", flat=True)
         self.assertTrue(times, "no record names mwolf")
         self.assertLess(max(times), year_ago)
-        for task in Task.objects.filter(assignee=mwolf):
-            with self.subTest(task=task.number):
-                self.assertIsNotNone(task.ended)
-                self.assertLess(task.ended, year_ago.date())
+        for order in Order.objects.filter(assignee=mwolf):
+            with self.subTest(order=order.number):
+                self.assertIsNotNone(order.ended)
+                self.assertLess(order.ended, year_ago.date())
 
 
 class RegistryTests(SeededCase):
@@ -358,16 +358,16 @@ class NotebookTests(SeededCase):
         self.assertEqual([p.key for p in entry.procedures.all()],
                          ["OSDB-0009"])
         self.assertEqual(
-            [(s.task.number, s.position) for s in
+            [(s.order.number, s.position) for s in
              Entry.objects.get(notebook__code="CE-3", number=2)
-             .task_steps.select_related("task")],
+             .stages.select_related("order")],
             [(self.running().number, 1)])
 
     def running(self):
-        from tasks.models import Task
-        return Task.objects.get(sequence__key="SEQ-0002",
-                                started__isnull=False,
-                                ended__isnull=True)
+        from tasks.models import Order
+        return Order.objects.get(sequence__key="SEQ-0002",
+                                 started__isnull=False,
+                                 ended__isnull=True)
 
     def test_the_notebooks_have_no_note(self) -> None:
         """Requirement: Demo notebooks (with no note)."""
@@ -412,28 +412,28 @@ class NotebookTests(SeededCase):
 
     def test_only_the_named_entries_exist(self) -> None:
         """Requirement: Notebooks and entries: those the procedures name
-        and those the task steps name."""
+        and those the order steps name."""
         from journal.models import Entry
-        from tasks.models import TaskStep
+        from tasks.models import Stage
         named = {procedure["notebook"]
                  for procedure in demo_procedures()["procedures"]
                  if procedure["notebook"]}
         named |= {str(step.journal_entry) for step in
-                  TaskStep.objects.exclude(journal_entry=None)}
+                  Stage.objects.exclude(journal_entry=None)}
         self.assertEqual({str(entry) for entry in Entry.objects.all()},
                          named)
 
     def test_the_done_step_names_the_entry(self) -> None:
         """Requirement: Demo notebooks (the done first step of the
-        running task of `SEQ-0002` names the entry `CE-3/2`)."""
-        from tasks.models import TaskStep
-        step = TaskStep.objects.get(task=self.running(), position=1)
+        running order of `SEQ-0002` names the entry `CE-3/2`)."""
+        from tasks.models import Stage
+        step = Stage.objects.get(order=self.running(), position=1)
         self.assertIsNotNone(step.done_on)
         self.assertEqual(str(step.journal_entry), "CE-3/2")
-        others = TaskStep.objects.exclude(pk=step.pk).filter(
+        others = Stage.objects.exclude(pk=step.pk).filter(
             journal_entry__isnull=False)
         for other in others:
-            with self.subTest(step=str(other)):
+            with self.subTest(stage=str(other)):
                 self.assertIsNotNone(other.done_on)
 
 
@@ -744,7 +744,7 @@ class InventoryTests(SeededCase):
         step, some each with its number, the date it was made and a
         stored vessel with a location)."""
         from inventory.models import Batch
-        loose = Batch.objects.filter(source="made", task_step=None,
+        loose = Batch.objects.filter(source="made", stage=None,
                                      vessels__isnull=False).distinct()
         self.assertTrue(loose.exists())
         for batch in loose:
@@ -758,11 +758,11 @@ class InventoryTests(SeededCase):
     def test_batches_recorded_by_number_alone(self) -> None:
         """Requirement: Demo inventory (made batches recorded without a
         step, others with their number alone and no vessel, among them
-        one of every substance with delivered items that no task
+        one of every substance with delivered items that no order
         makes)."""
         from inventory.models import Batch, DeliveryLine
-        from tasks.models import Task
-        bare = Batch.objects.filter(source="made", task_step=None,
+        from tasks.models import Order
+        bare = Batch.objects.filter(source="made", stage=None,
                                     vessels=None)
         self.assertTrue(bare.exists())
         for batch in bare:
@@ -774,9 +774,9 @@ class InventoryTests(SeededCase):
                      DeliveryLine.objects.select_related(
                          "item__article__substance")}
         unmade = [substance for substance in delivered
-                  if not Task.objects.filter(substance=substance).exists()
+                  if not Order.objects.filter(substance=substance).exists()
                   and not Batch.objects.filter(
-                      substance=substance, task_step__isnull=False
+                      substance=substance, stage__isnull=False
                   ).exists()]
         for substance in unmade:
             with self.subTest(substance=substance.name):
@@ -898,20 +898,20 @@ class InventoryTests(SeededCase):
         self.assertTrue(any("Zuordnung" in row.text() for row in rows))
 
     def test_batches_made_by_a_step_name_its_entry(self) -> None:
-        """Requirement: Demo inventory (made batches recorded from task
+        """Requirement: Demo inventory (made batches recorded from order
         steps, each naming its step's journal entry where the step names
         one, two of them naming one entry)."""
         from django.db.models import Count
 
         from inventory.models import Batch
-        made = Batch.objects.exclude(task_step=None)
+        made = Batch.objects.exclude(stage=None)
         self.assertTrue(made.exists())
-        for batch in made.select_related("task_step"):
+        for batch in made.select_related("stage"):
             with self.subTest(batch=str(batch)):
                 self.assertEqual(batch.source, "made")
-                if batch.task_step.journal_entry_id is not None:
+                if batch.stage.journal_entry_id is not None:
                     self.assertEqual(batch.journal_entry_id,
-                                     batch.task_step.journal_entry_id)
+                                     batch.stage.journal_entry_id)
         shared = Batch.objects.exclude(journal_entry=None).values(
             "journal_entry").annotate(n=Count("pk")).filter(n__gte=2)
         self.assertTrue(shared)
@@ -926,7 +926,7 @@ class InventoryTests(SeededCase):
             with self.subTest(batch=str(batch)):
                 self.assertIsNotNone(batch.supplier)
                 self.assertEqual(batch.number, "")
-                self.assertIsNone(batch.task_step)
+                self.assertIsNone(batch.stage)
         self.assertTrue(bought.exclude(supplier_article_number="")
                         .exclude(supplier_batch="").exists())
 
@@ -1210,94 +1210,96 @@ class SampleVesselTests(SeededCase):
                 self.assertIsNone(vessel.opened_on)
 
 
-class TaskTests(SeededCase):
+class OrderTests(SeededCase):
 
     def counts(self) -> tuple[int, int, int]:
-        line = self.get(TASKS).find("p", cls="count").text()
+        line = self.get(ORDERS).find("p", cls="count").text()
         found = re.fullmatch(
             r"(\d+) geplant · (\d+) in Arbeit · (\d+) Nacharbeit", line)
         self.assertIsNotNone(found, line)
         return tuple(int(group) for group in found.groups())
 
-    def test_task_list(self) -> None:
-        """Scenario: Task list."""
+    def test_order_list(self) -> None:
+        """Scenario: Order list."""
         planned, running, followup = self.counts()
         self.assertGreaterEqual(planned, 2)
         self.assertGreaterEqual(running, 3)
         self.assertGreaterEqual(followup, 2)
-        text = self.get(TASKS + "?state=all").text()
+        text = self.get(ORDERS + "?state=all").text()
         for state in ("Geplant", "In Arbeit", "Abgeschlossen", "Verworfen"):
             with self.subTest(state=state):
                 self.assertIn(state, text)
 
     def test_states(self) -> None:
-        from tasks.models import State, Subtask, Task
-        tasks = list(Task.objects.all())
-        states = {task.state for task in tasks}
+        from tasks.models import Order, State, Task
+        orders = list(Order.objects.all())
+        states = {order.state for order in orders}
         self.assertEqual(states, set(State.values))
         self.assertTrue(any(
-            task.state == State.ENDED and not task.needs_follow_up
-            and Subtask.objects.filter(
-                task=task, kind="report", step=None, parent=None,
+            order.state == State.ENDED and not order.needs_follow_up
+            and Task.objects.filter(
+                order=order, kind="report", stage=None, parent=None,
                 status="done").exists()
-            and Subtask.objects.filter(
-                task=task, kind="qc", step=None, parent=None,
+            and Task.objects.filter(
+                order=order, kind="qc", stage=None, parent=None,
                 status="done").exists()
-            for task in tasks))
+            for order in orders))
         self.assertTrue(any(
-            task.state == State.ENDED and task.needs_follow_up
-            and Subtask.objects.filter(
-                task=task, kind__in=("report", "qc"), step=None, parent=None,
+            order.state == State.ENDED and order.needs_follow_up
+            and Task.objects.filter(
+                order=order, kind__in=("report",
+                                       "qc"), stage=None, parent=None,
                 status="open").exists()
-            for task in tasks))
+            for order in orders))
 
-    def test_running_task_with_half_ticked_analytics_and_filling(self) -> None:
-        """Requirement: Demo tasks and parameters (a running task with
+    def test_running_order_with_half_ticked_analytics_and_filling(
+            self) -> None:
+        """Requirement: Demo orders and parameters (a running order with
         an `Analytik` whose checklist is half ticked and an `Abfüllen`
         under its last stage)."""
-        from tasks.models import ChecklistItem, State, Subtask, Task
+        from tasks.models import ChecklistItem, Order, State, Task
         found = False
-        for task in Task.objects.all():
-            if task.state != State.RUNNING:
+        for order in Order.objects.all():
+            if order.state != State.RUNNING:
                 continue
-            last_step = task.steps.order_by("position").last()
+            last_step = order.stages.order_by("position").last()
             if last_step is None:
                 continue
-            has_filling = Subtask.objects.filter(
-                task=task, kind="filling", step=last_step).exists()
-            analytics = Subtask.objects.filter(task=task, kind="analytics")
+            has_filling = Task.objects.filter(
+                order=order, kind="filling", stage=last_step).exists()
+            analytics = Task.objects.filter(order=order, kind="analytics")
             half_ticked = any(
-                ChecklistItem.objects.filter(subtask=sub).count() == 4
+                ChecklistItem.objects.filter(task=sub).count() == 4
                 and ChecklistItem.objects.filter(
-                    subtask=sub, done_on__isnull=False).count() == 2
+                    task=sub, done_on__isnull=False).count() == 2
                 for sub in analytics)
             if has_filling and half_ticked:
                 found = True
                 break
         self.assertTrue(found)
 
-    def test_every_task_is_valid(self) -> None:
-        from tasks.models import Task
-        for task in Task.objects.all():
-            with self.subTest(task=task.number):
-                task.full_clean()
+    def test_every_order_is_valid(self) -> None:
+        from tasks.models import Order
+        for order in Order.objects.all():
+            with self.subTest(order=order.number):
+                order.full_clean()
 
     def test_synthesis_time_of_ch_0012(self) -> None:
-        from tasks.models import State, Task
+        from tasks.models import Order, State
         cinnamic = demo_substance("(E)-Cinnamic acid")
-        ended = [task for task in Task.objects.all()
-                 if task.state == State.ENDED and task.substance == cinnamic]
+        ended = [order for order in Order.objects.all()
+                 if order.state == State.ENDED and order.substance == cinnamic]
         self.assertGreaterEqual(len(ended), 3)
         found = detail_pane(self.client, "CH-0012", "")
         self.assertIn("längste der letzten 3 Synthesen",
                       details(found)["Synthesedauer"].text())
 
     def test_sequences(self) -> None:
-        """Requirement: Demo tasks and parameters (tasks of `SEQ-0001`
+        """Requirement: Demo orders and parameters (orders of `SEQ-0001`
         and `SEQ-0002`, each with one step per step of its sequence from
         the one it starts at)."""
         from collection.models import Sequence
-        from tasks.models import State, Task
+        from tasks.models import Order, State
         products = {"SEQ-0001": "Acetylsalicylic acid",
                     "SEQ-0002": "1-(Biphenyl-4-yl)ethanol"}
         for key, product in products.items():
@@ -1305,43 +1307,43 @@ class TaskTests(SeededCase):
             wanted = [step.entry for step in sequence.steps.order_by(
                 "position")]
             self.assertEqual(len(wanted), 2)
-            tasks = Task.objects.filter(sequence=sequence)
+            orders = Order.objects.filter(sequence=sequence)
             with self.subTest(sequence=key):
-                self.assertTrue(tasks.exists())
-                for task in tasks:
-                    self.assertEqual(task.substance.name, product)
-                    entries = wanted[task.start_step - 1:]
-                    steps = list(task.steps.order_by("position"))
+                self.assertTrue(orders.exists())
+                for order in orders:
+                    self.assertEqual(order.substance.name, product)
+                    entries = wanted[order.start_step - 1:]
+                    steps = list(order.stages.order_by("position"))
                     self.assertEqual([s.position for s in steps],
                                      list(range(1, len(entries) + 1)))
                     self.assertEqual([s.entry for s in steps], entries)
         self.assertTrue(any(
-            task.state == State.RUNNING and [
+            order.state == State.RUNNING and [
                 step.done_on is not None
-                for step in task.steps.order_by("position")]
+                for step in order.stages.order_by("position")]
             == [True, False]
-            for task in Task.objects.exclude(sequence=None)))
+            for order in Order.objects.exclude(sequence=None)))
 
-    def test_a_running_task_follows_a_sequence_of_three_steps(self) -> None:
-        """Requirement: Demo tasks and parameters (a running task
+    def test_a_running_order_follows_a_sequence_of_three_steps(self) -> None:
+        """Requirement: Demo orders and parameters (a running order
         following a sequence of at least three steps, with its first two
         steps done, each naming a journal entry and having made a batch
         of its intermediate stored in a vessel)."""
         from inventory.models import Batch
-        from tasks.models import State, Task
-        found = [task for task in Task.objects.exclude(sequence=None)
-                 if task.state == State.RUNNING
-                 and task.sequence.steps.count() >= 3]
+        from tasks.models import Order, State
+        found = [order for order in Order.objects.exclude(sequence=None)
+                 if order.state == State.RUNNING
+                 and order.sequence.steps.count() >= 3]
         self.assertTrue(found)
-        for task in found:
-            steps = list(task.steps.order_by("position"))
-            with self.subTest(task=task.number):
-                self.assertEqual(task.start_step, 1)
-                self.assertEqual(len(steps), task.sequence.steps.count())
+        for order in found:
+            steps = list(order.stages.order_by("position"))
+            with self.subTest(order=order.number):
+                self.assertEqual(order.start_step, 1)
+                self.assertEqual(len(steps), order.sequence.steps.count())
                 for step in steps[:2]:
                     self.assertIsNotNone(step.done_on)
                     self.assertIsNotNone(step.journal_entry)
-                    batches = Batch.objects.filter(task_step=step,
+                    batches = Batch.objects.filter(stage=step,
                                                    source="made")
                     self.assertTrue(batches.exists())
                     for batch in batches:
@@ -1350,52 +1352,53 @@ class TaskTests(SeededCase):
                             substance=batch.substance).exists())
                         self.assertTrue(batch.vessels.exists())
 
-    def test_the_steps_of_a_sequence_task_name_the_demo_entries(
+    def test_the_steps_of_a_sequence_order_name_the_demo_entries(
             self) -> None:
-        """Requirement: Demo tasks and parameters (entry 1 of
+        """Requirement: Demo orders and parameters (entry 1 of
         `OSDB-0009` for the second step of `SEQ-0002`)."""
-        from tasks.models import Task
-        task = Task.objects.filter(sequence__key="SEQ-0002").first()
+        from tasks.models import Order
+        order = Order.objects.filter(sequence__key="SEQ-0002").first()
         self.assertEqual(
             [(step.entry.procedure.key, step.entry.position)
-             for step in task.steps.order_by("position")],
+             for step in order.stages.order_by("position")],
             [("OSDB-0004", 1), ("OSDB-0009", 1)])
 
-    def test_every_task_names_a_substance_of_the_registry(self) -> None:
+    def test_every_order_names_a_substance_of_the_registry(self) -> None:
         from registry.models import Substance
-        from tasks.models import Task
-        for task in Task.objects.all():
-            with self.subTest(task=task.number):
+        from tasks.models import Order
+        for order in Order.objects.all():
+            with self.subTest(order=order.number):
                 self.assertTrue(Substance.objects.filter(
-                    pk=task.substance_id).exists())
+                    pk=order.substance_id).exists())
 
-    def test_a_substance_task_and_no_assignee(self) -> None:
-        from tasks.models import Task
-        self.assertTrue(Task.objects.filter(
+    def test_a_substance_order_and_no_assignee(self) -> None:
+        from tasks.models import Order
+        self.assertTrue(Order.objects.filter(
             substance=demo_substance("(E)-Cinnamic acid")).exists())
-        self.assertTrue(Task.objects.filter(assignee=None).exists())
+        self.assertTrue(Order.objects.filter(assignee=None).exists())
 
-    def test_the_position_without_a_number_has_its_task(self) -> None:
-        """Requirement: Demo tasks and parameters (an ended task of
+    def test_the_position_without_a_number_has_its_order(self) -> None:
+        """Requirement: Demo orders and parameters (an ended order of
         `1-phenylethanol`, whose article has no article number, with its
         product batch)."""
         from inventory.models import Batch
-        from tasks.models import State, Task
-        tasks = list(Task.objects.filter(substance=demo_substance(NUMBERLESS)))
-        self.assertTrue(tasks)
-        ended = [task for task in tasks if task.state == State.ENDED]
+        from tasks.models import Order, State
+        orders = list(Order.objects.filter(
+            substance=demo_substance(NUMBERLESS)))
+        self.assertTrue(orders)
+        ended = [order for order in orders if order.state == State.ENDED]
         self.assertTrue(ended)
-        for task in ended:
-            with self.subTest(task=task.number):
+        for order in ended:
+            with self.subTest(order=order.number):
                 self.assertTrue(Batch.objects.filter(
-                    task_step__task=task, substance=task.substance,
+                    stage__order=order, substance=order.substance,
                     source="made").exists())
 
     def test_the_position_without_a_number_is_filled_from_the_flask(
             self) -> None:
         """Requirement: Demo inventory (one item of `1-phenylethanol`
         filled 89 days before `D` from the flask of the product batch of
-        its task, which ends after that filling, and never delivered)."""
+        its order, which ends after that filling, and never delivered)."""
         from inventory.models import Movement
         (item,) = self.items(None)
         self.assertEqual(item.article.substance.name, NUMBERLESS)
@@ -1406,124 +1409,124 @@ class TaskTests(SeededCase):
         self.assertGreater(filling.date, O)
         vessel = filling.vessel_movement.vessel
         self.assertTrue(vessel.flask)
-        task = vessel.batch.task_step.task
-        self.assertEqual(task.substance.name, NUMBERLESS)
-        self.assertEqual(vessel.batch.substance, task.substance)
-        self.assertGreater(task.ended, filling.date)
+        order = vessel.batch.stage.order
+        self.assertEqual(order.substance.name, NUMBERLESS)
+        self.assertEqual(vessel.batch.substance, order.substance)
+        self.assertGreater(order.ended, filling.date)
         self.assertEqual(vessel.amount, 0)
 
-    def test_batches_link_their_tasks(self) -> None:
-        """Requirement: Demo tasks and parameters (each such task lists
-        its batches and each batch its task)."""
+    def test_batches_link_their_orders(self) -> None:
+        """Requirement: Demo orders and parameters (each such order lists
+        its batches and each batch its order)."""
         from inventory.models import Batch
-        for batch in Batch.objects.exclude(task_step=None).select_related(
-                "task_step__task"):
-            task = batch.task_step.task
+        for batch in Batch.objects.exclude(stage=None).select_related(
+                "stage__order"):
+            order = batch.stage.order
             with self.subTest(batch=str(batch)):
                 self.assertIn(f"/inventory/batches/{batch.pk}/", [
                     a.get("href") for a in
-                    self.get(f"/tasks/{task.number}/").find_all("a")])
-                self.assertIn(f"/tasks/{task.number}/", [
+                    self.get(f"/orders/{order.number}/").find_all("a")])
+                self.assertIn(f"/orders/{order.number}/", [
                     a.get("href") for a in self.get(
                         f"/inventory/batches/{batch.pk}/").find_all("a")])
 
-    def test_ended_tasks_have_their_batches(self) -> None:
-        """Scenario: Ended tasks have their batches (every ended task
+    def test_ended_orders_have_their_batches(self) -> None:
+        """Scenario: Ended orders have their batches (every ended order
         that has not failed has a product batch)."""
         from inventory.models import Batch
-        from tasks.models import State, Task
-        ended = [task for task in Task.objects.all()
-                 if task.state == State.ENDED]
+        from tasks.models import Order, State
+        ended = [order for order in Order.objects.all()
+                 if order.state == State.ENDED]
         self.assertTrue(ended)
-        for task in ended:
-            with self.subTest(task=task.number):
-                self.assertFalse(task.failed)
+        for order in ended:
+            with self.subTest(order=order.number):
+                self.assertFalse(order.failed)
                 self.assertTrue(Batch.objects.filter(
-                    task_step__task=task, substance=task.substance,
+                    stage__order=order, substance=order.substance,
                     source="made").exists())
 
-    def test_every_other_ended_task_recorded_from_its_last_step(
+    def test_every_other_ended_order_recorded_from_its_last_step(
             self) -> None:
-        """Requirement: Demo tasks and parameters (every other ended
-        task that has not failed with a product batch recorded from its
+        """Requirement: Demo orders and parameters (every other ended
+        order that has not failed with a product batch recorded from its
         last step)."""
         from inventory.models import Batch
-        from tasks.models import State, Task
-        for task in Task.objects.exclude(
+        from tasks.models import Order, State
+        for order in Order.objects.exclude(
                 substance=demo_substance(NUMBERLESS)):
-            if task.state != State.ENDED:
+            if order.state != State.ENDED:
                 continue
-            last = task.steps.order_by("position").last()
-            with self.subTest(task=task.number):
+            last = order.stages.order_by("position").last()
+            with self.subTest(order=order.number):
                 self.assertTrue(Batch.objects.filter(
-                    task_step=last, substance=task.substance,
+                    stage=last, substance=order.substance,
                     source="made").exists())
 
-    def test_one_task_failed(self) -> None:
-        """Scenario: Ended tasks have their batches (one task is failed
+    def test_one_order_failed(self) -> None:
+        """Scenario: Ended orders have their batches (one order is failed
         and has no product batch)."""
         from inventory.models import Batch
-        from tasks.models import State, Task
-        failed = Task.objects.filter(failed=True)
+        from tasks.models import Order, State
+        failed = Order.objects.filter(failed=True)
         self.assertEqual(failed.count(), 1)
-        task = failed.get()
-        self.assertEqual(task.state, State.FAILED)
+        order = failed.get()
+        self.assertEqual(order.state, State.FAILED)
         self.assertFalse(Batch.objects.filter(
-            task_step__task=task, substance=task.substance).exists())
-        self.assertIsNotNone(task.ended)
-        self.assertFalse(task.needs_follow_up)
+            stage__order=order, substance=order.substance).exists())
+        self.assertIsNotNone(order.ended)
+        self.assertFalse(order.needs_follow_up)
         self.assertIn("Fehlgeschlagen",
-                      self.get(f"/tasks/{task.number}/").text())
+                      self.get(f"/orders/{order.number}/").text())
 
-    def test_no_flask_of_a_closed_task_holds_an_amount(self) -> None:
-        """Scenario: Ended tasks have their batches (no flask of a task
+    def test_no_flask_of_a_closed_order_holds_an_amount(self) -> None:
+        """Scenario: Ended orders have their batches (no flask of an order
         that is ended, failed or cancelled holds an amount)."""
         from inventory.models import Vessel
         from tasks.models import State
         flasks = Vessel.objects.filter(flask=True)
         self.assertTrue(flasks.exists())
-        for flask in flasks.select_related("batch__task_step__task"):
-            task = flask.batch.task_step.task
-            if task.state in (State.ENDED, State.FAILED, State.CANCELLED):
-                with self.subTest(vessel=flask.pk, task=task.number):
+        for flask in flasks.select_related("batch__stage__order"):
+            order = flask.batch.stage.order
+            if order.state in (State.ENDED, State.FAILED, State.CANCELLED):
+                with self.subTest(vessel=flask.pk, order=order.number):
                     self.assertEqual(flask.amount, 0)
 
     def test_a_step_made_a_batch_withdrawn_in_part_into_the_next(
             self) -> None:
-        """Scenario: Ended tasks have their batches (one batch was made by
-        a task step and its flask has a withdrawal into another step of
-        the same task); Requirement: Demo tasks and parameters (a running
-        task of a sequence with the first step done, which made a batch
+        """Scenario: Ended orders have their batches (one batch was made by
+        an order step and its flask has a withdrawal into another step of
+        the same order); Requirement: Demo orders and parameters (a running
+        order of a sequence with the first step done, which made a batch
         of its intermediate whose flask was withdrawn in part into the
         second)."""
         from inventory.models import Batch, VesselMovement
         from tasks.models import State
         found = []
-        for batch in Batch.objects.exclude(task_step=None):
+        for batch in Batch.objects.exclude(stage=None):
             flask = batch.vessels.filter(flask=True).first()
             if flask is None:
                 continue
             taken = flask.movements.filter(
                 kind=VesselMovement.Kind.WITHDRAWAL,
-                task_step__task=batch.task_step.task).exclude(
-                    task_step=batch.task_step)
+                stage__order=batch.stage.order).exclude(
+                    stage=batch.stage)
             if not taken.exists():
                 continue
-            task = batch.task_step.task
-            first, second = list(task.steps.order_by("position"))[:2]
-            if (task.state == State.RUNNING and task.sequence is not None
-                    and batch.task_step == first and first.done_on
+            order = batch.stage.order
+            first, second = list(order.stages.order_by("position"))[:2]
+            if (order.state == State.RUNNING and order.sequence is not None
+                    and batch.stage == first and first.done_on
                     and second.done_on is None):
-                found.append((batch, flask, task, first, second))
+                found.append((batch, flask, order, first, second))
         self.assertTrue(found)
-        for batch, flask, task, first, second in found:
+        for batch, flask, order, first, second in found:
             with self.subTest(batch=str(batch)):
                 self.assertEqual(batch.source, "made")
                 self.assertTrue(first.entry.substances.filter(
                     role="product", substance=batch.substance).exists())
                 taken = flask.movements.get(
                     kind=VesselMovement.Kind.WITHDRAWAL)
-                self.assertEqual(taken.task_step, second)
+                self.assertEqual(taken.stage, second)
                 self.assertGreater(flask.amount, 0)
                 self.assertLess(
                     flask.amount,
@@ -1531,15 +1534,15 @@ class TaskTests(SeededCase):
                         kind=VesselMovement.Kind.OPENING).amount)
                 self.assertEqual(flask.amount, taken.amount_after)
                 text = self.get(f"/inventory/batches/{batch.pk}/").text()
-                self.assertIn(task.number, text)
+                self.assertIn(order.number, text)
 
     def test_numbers_follow_creation(self) -> None:
-        from tasks.models import Task
-        tasks = sorted(Task.objects.all(), key=lambda task: task.serial)
-        self.assertEqual(tasks[0].number, "T-001")
-        self.assertEqual([task.serial for task in tasks],
-                         list(range(1, len(tasks) + 1)))
-        created = [task.created_at for task in tasks]
+        from tasks.models import Order
+        orders = sorted(Order.objects.all(), key=lambda order: order.serial)
+        self.assertEqual(orders[0].number, "P-001")
+        self.assertEqual([order.serial for order in orders],
+                         list(range(1, len(orders) + 1)))
+        created = [order.created_at for order in orders]
         self.assertEqual(created, sorted(created))
 
     def test_parameters_with_a_history(self) -> None:
@@ -1558,45 +1561,45 @@ class TaskTests(SeededCase):
 
 
 class StockedStepTests(SeededCase):
-    """The demo's task from stock (lab-demo: Demo tasks and
+    """The demo's order from stock (lab-demo: Demo orders and
     parameters)."""
 
     def planned(self):
-        from tasks.models import State, Task
-        (task,) = [task for task in Task.objects.filter(
-            sequence__key="SEQ-0001") if task.state == State.PLANNED]
-        return task
+        from tasks.models import Order, State
+        (order,) = [order for order in Order.objects.filter(
+            sequence__key="SEQ-0001") if order.state == State.PLANNED]
+        return order
 
-    def test_the_planned_task_starts_at_the_second_step(self) -> None:
-        """Scenario: A demo task from stock (one step, of
+    def test_the_planned_order_starts_at_the_second_step(self) -> None:
+        """Scenario: A demo order from stock (one step, of
         `OSDB-0002`)."""
-        task = self.planned()
-        self.assertEqual(task.start_step, 2)
-        self.assertEqual(task.substance.name, "Acetylsalicylic acid")
-        (step,) = task.steps.all()
+        order = self.planned()
+        self.assertEqual(order.start_step, 2)
+        self.assertEqual(order.substance.name, "Acetylsalicylic acid")
+        (step,) = order.stages.all()
         self.assertEqual(
             (step.position, step.entry.procedure.key, step.done_on),
             (1, "OSDB-0002", None))
 
-    def test_every_other_task_of_a_sequence_starts_at_the_first_step(
+    def test_every_other_order_of_a_sequence_starts_at_the_first_step(
             self) -> None:
-        """Requirement: Demo tasks and parameters (each with one step per
+        """Requirement: Demo orders and parameters (each with one step per
         step of its sequence from the one it starts at)."""
-        from tasks.models import Task
+        from tasks.models import Order
         planned = self.planned()
-        others = Task.objects.exclude(sequence=None).exclude(
+        others = Order.objects.exclude(sequence=None).exclude(
             pk=planned.pk)
         self.assertTrue(others.exists())
-        for task in others:
-            with self.subTest(task=task.number):
-                self.assertEqual(task.start_step, 1)
-                self.assertEqual(task.steps.count(),
-                                 task.sequence.steps.count())
+        for order in others:
+            with self.subTest(order=order.number):
+                self.assertEqual(order.start_step, 1)
+                self.assertEqual(order.stages.count(),
+                                 order.sequence.steps.count())
 
-    def test_the_task_page_names_the_step(self) -> None:
-        """Scenario: A demo task from stock (it shows `SEQ-0001 ab Stufe
+    def test_the_order_page_names_the_step(self) -> None:
+        """Scenario: A demo order from stock (it shows `SEQ-0001 ab Stufe
         2` and one step, of `OSDB-0002`)."""
-        root = self.get(f"/tasks/{self.planned().number}/")
+        root = self.get(f"/orders/{self.planned().number}/")
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
         items = root.find("ol").find_all("li")
         self.assertEqual(
@@ -1604,10 +1607,10 @@ class StockedStepTests(SeededCase):
             [["/procedures/OSDB-0002/"]])
         self.assertIn("OSDB-0002", items[0].text())
 
-    def test_an_earlier_task_made_the_batch_it_starts_from(self) -> None:
-        """Scenario: A demo task from stock (an open vessel of
+    def test_an_earlier_order_made_the_batch_it_starts_from(self) -> None:
+        """Scenario: A demo order from stock (an open vessel of
         `salicylic-acid` belongs to a batch whose page names the first
-        step of an ended task of `SEQ-0001` as the step that made
+        step of an ended order of `SEQ-0001` as the step that made
         it)."""
         from inventory.models import Vessel
         from tasks.models import State
@@ -1615,11 +1618,11 @@ class StockedStepTests(SeededCase):
         for vessel in Vessel.objects.filter(
                 batch__substance=demo_substance("Salicylic acid"),
                 amount__gt=0, batch__source="made"):
-            step = vessel.batch.task_step
+            step = vessel.batch.stage
             if (step is not None and step.position == 1
-                    and step.task.sequence is not None
-                    and step.task.sequence.key == "SEQ-0001"
-                    and step.task.state == State.ENDED):
+                    and step.order.sequence is not None
+                    and step.order.sequence.key == "SEQ-0001"
+                    and step.order.state == State.ENDED):
                 found.append((vessel, step))
         self.assertTrue(found)
         for vessel, step in found:
@@ -1631,7 +1634,7 @@ class StockedStepTests(SeededCase):
                                 self.planned().created_at.date())
                 text = self.get(
                     f"/inventory/batches/{vessel.batch_id}/").text()
-                self.assertIn(step.task.number, text)
+                self.assertIn(step.order.number, text)
 
 
 class RecordedPastTests(SeededCase):
@@ -1657,32 +1660,32 @@ class RecordedPastTests(SeededCase):
         text = self.get(f"/inventory/items/{item.pk}/").text()
         self.assertIn(O.strftime("%d.%m.%Y"), text)
 
-    def test_task_history(self) -> None:
-        """Scenario: Task history."""
-        from tasks.models import State, Task
+    def test_order_history(self) -> None:
+        """Scenario: Order history."""
+        from tasks.models import Order, State
         cinnamic = demo_substance("(E)-Cinnamic acid")
-        task = next(task for task in Task.objects.all()
-                    if task.state == State.RUNNING
-                    and task.substance == cinnamic)
-        records = list(task.history.order_by("history_id"))
+        order = next(order for order in Order.objects.all()
+                     if order.state == State.RUNNING
+                     and order.substance == cinnamic)
+        records = list(order.history.order_by("history_id"))
         self.assertEqual(records[0].history_type, "+")
         self.assertIsNone(records[0].started)
         start = next(record for record in records if record.started)
         self.assertLess(records[0].history_date, start.history_date)
-        self.assertEqual(local(start.history_date).date(), task.started)
+        self.assertEqual(local(start.history_date).date(), order.started)
 
     def test_times_within_the_inventory_life(self) -> None:
         """Scenario: Times within the inventory's life."""
         from inventory.models import (DeliveryNote, EnteredConsumption,
                                       Movement, VesselMovement)
-        from tasks.models import Task
+        from tasks.models import Order
         first = datetime.combine(O, time(8), BERLIN)
         last = datetime.combine(DAY, time(18), BERLIN)
         stamps = [
             *Movement.objects.values_list("booked_at", flat=True),
             *VesselMovement.objects.values_list("booked_at", flat=True),
             *DeliveryNote.objects.values_list("created_at", flat=True),
-            *Task.objects.values_list("created_at", flat=True),
+            *Order.objects.values_list("created_at", flat=True),
             *EnteredConsumption.objects.values_list("entered_at",
                                                     flat=True),
         ]
@@ -1699,8 +1702,8 @@ class RecordedPastTests(SeededCase):
         for movement in Movement.objects.all():
             self.assertLessEqual(movement.date, DAY)
             self.assertEqual(movement.date, local(movement.booked_at).date())
-        for task in Task.objects.all():
-            for day in (task.started, task.ended):
+        for order in Order.objects.all():
+            for day in (order.started, order.ended):
                 if day is not None:
                     self.assertLessEqual(day, DAY)
 
@@ -1793,8 +1796,8 @@ class LanguageTests(TestCase):
         self.assertTrue(
             any(n.startswith("Entered twice")
                 for n in english_notes["note_reversal"]))
-        self.assertTrue(default_notes["tasks"])
-        self.assertNotEqual(english_notes["tasks"], default_notes["tasks"])
+        self.assertTrue(default_notes["orders"])
+        self.assertNotEqual(english_notes["orders"], default_notes["orders"])
 
     def test_the_substances_have_names_in_both_languages(self) -> None:
         seed_once(DAY)
@@ -1832,7 +1835,7 @@ class LanguageTests(TestCase):
 def persisted_notes() -> dict[str, list]:
     """The persisted free-text notes written by the demo seed."""
     from inventory.models import DeliveryNote, Movement, VesselMovement
-    from tasks.models import Task
+    from tasks.models import Order
     return {
         "correction": list(Movement.objects.filter(
             kind=Movement.Kind.CORRECTION).values_list("note", flat=True)),
@@ -1843,8 +1846,8 @@ def persisted_notes() -> dict[str, list]:
                 "note", flat=True)),
         "note_reversal": list(DeliveryNote.objects.exclude(
             reversal_note="").values_list("reversal_note", flat=True)),
-        "tasks": list(Task.objects.exclude(note="").order_by("number")
-                      .values_list("number", "note")),
+        "orders": list(Order.objects.exclude(note="").order_by("number")
+                       .values_list("number", "note")),
     }
 
 
@@ -1854,7 +1857,7 @@ def snapshot() -> dict:
     from inventory.models import (ArticleCategory, Batch, Item, Movement,
                                   Recipient, Supplier, Vessel)
     from registry.models import Substance
-    from tasks.models import Task
+    from tasks.models import Order
     return {
         "categories": sorted(ArticleCategory.objects.values_list(
             "label", "label_de")),
@@ -1874,7 +1877,7 @@ def snapshot() -> dict:
         "vessels": sorted(Vessel.objects.values_list(
             "batch__number", "batch__supplier_batch", "unit", "amount",
             "flask"), key=repr),
-        "tasks": sorted(Task.objects.values_list(
+        "orders": sorted(Order.objects.values_list(
             "number", "substance__name", "started", "ended")),
     }
 

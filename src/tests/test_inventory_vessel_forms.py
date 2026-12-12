@@ -7,15 +7,15 @@ from decimal import Decimal
 
 from inventory.bookings import fill, transfer
 from inventory.models import Vessel, VesselMovement
-from tasks.models import Task, TaskStep
+from tasks.models import Order, Stage
 
 from . import (berlin, context_form, field_value, make_batch, make_item,
-               make_place, make_task, make_vessel, make_withdrawal, page, past,
-               sent_messages, substance_for, table, ticking)
+               make_order, make_place, make_vessel, make_withdrawal, page,
+               past, sent_messages, substance_for, table, ticking)
 from .inventory_support import (TODAY, VESSELS, FormCase, fresh, snapshot,
                                 vessel_movement_url, vessel_url)
-from .task_support import (TODAY_ISO, StepCase, make_product_batch,
-                           steps_of)
+from .order_support import (TODAY_ISO, StageCase, make_product_batch,
+                            stages_of)
 
 WITHDRAWAL = "withdrawal"
 
@@ -34,28 +34,28 @@ def newest(vessel: Vessel) -> VesselMovement:
     return vessel.movements.order_by("-pk").first()
 
 
-class WithdrawalCase(StepCase):
-    """A running task following ``SEQ-0002`` with the steps
+class WithdrawalCase(StageCase):
+    """A running order following ``SEQ-0002`` with the steps
     ``self.first`` and ``self.second``, and a vessel of ``2`` g of
     ``4-acetylbiphenyl``, the intermediate the first step makes."""
 
     def setUp(self) -> None:
         super().setUp()
         self.intermediate = substance_for("4-Acetylbiphenyl")
-        self.task = self.follow()
-        self.first, self.second = steps_of(self.task)
+        self.order = self.follow()
+        self.first, self.second = stages_of(self.order)
         self.vessel = make_vessel(self.kl, substance=self.intermediate,
                                   unit="g", amount="2")
 
-    def withdraw(self, step: TaskStep | None = None, amount: str = "0.5",
+    def withdraw(self, step: Stage | None = None, amount: str = "0.5",
                  vessel: Vessel | None = None, **data: str):
         """Post the withdrawal form of ``vessel`` into ``step``, given as
         the query and as the field ``step``."""
         vessel = vessel or self.vessel
         step = step or self.second
         return self.client.post(
-            f"{vessel_url(vessel, 'withdraw')}?step={step.pk}",
-            {"step": str(step.pk), "amount": amount, "date": TODAY_ISO,
+            f"{vessel_url(vessel, 'withdraw')}?stage={step.pk}",
+            {"stage": str(step.pk), "amount": amount, "date": TODAY_ISO,
              **data})
 
 
@@ -69,7 +69,7 @@ class WithdrawalFormTests(WithdrawalCase):
         self.assertEqual(fresh(self.vessel).amount, Decimal("1500"))
         taken = newest(self.vessel)
         self.assertEqual(
-            (taken.kind, taken.amount, taken.amount_after, taken.task_step,
+            (taken.kind, taken.amount, taken.amount_after, taken.stage,
              taken.user), (WITHDRAWAL, Decimal("500"), Decimal("1500"),
                            self.second, self.kl))
         self.assertIsNone(taken.reverses)
@@ -141,51 +141,51 @@ class WithdrawalFormTests(WithdrawalCase):
 
     def test_the_step_may_be_chosen_in_the_form(self) -> None:
         done = self.client.post(vessel_url(self.vessel, "withdraw"), {
-            "step": str(self.first.pk), "amount": "1", "date": TODAY_ISO})
+            "stage": str(self.first.pk), "amount": "1", "date": TODAY_ISO})
         self.assertRedirects(done, vessel_url(self.vessel),
                              fetch_redirect_response=False)
-        self.assertEqual(newest(self.vessel).task_step, self.first)
+        self.assertEqual(newest(self.vessel).stage, self.first)
 
-    def test_a_step_of_a_planned_task_is_taken(self) -> None:
-        planned = make_task(self.kl, "Aspirin", steps=1)
-        step = planned.steps.get()
-        self.withdraw(step=step)
-        self.assertEqual(newest(self.vessel).task_step, step)
+    def test_a_step_of_a_planned_order_is_taken(self) -> None:
+        planned = make_order(self.kl, "Aspirin", stages=1)
+        step = planned.stages.get()
+        self.withdraw(stage=step)
+        self.assertEqual(newest(self.vessel).stage, step)
 
-    def test_a_step_of_a_task_that_is_not_planned_or_running_is_refused(
+    def test_a_step_of_an_order_that_is_not_planned_or_running_is_refused(
             self) -> None:
-        ended = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                          ended=past(1))
-        cancelled = make_task(self.kl, "Aspirin", steps=1, cancelled=True)
-        failed = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                           ended=past(1), failed=True)
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                           ended=past(1))
+        cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
+        failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                            ended=past(1), failed=True)
         before = snapshot()
-        for task in (ended, cancelled, failed):
-            with self.subTest(task=task.number):
-                self.refused(self.withdraw(step=task.steps.get()), "step")
+        for order in (ended, cancelled, failed):
+            with self.subTest(order=order.number):
+                self.refused(self.withdraw(stage=order.stages.get()), "stage")
         self.assertEqual(snapshot(), before)
 
-    def test_the_form_offers_the_steps_of_open_tasks(self) -> None:
-        planned = make_task(self.kl, "Aspirin", steps=1)
-        ended = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                          ended=past(1))
+    def test_the_form_offers_the_steps_of_open_orders(self) -> None:
+        planned = make_order(self.kl, "Aspirin", stages=1)
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                           ended=past(1))
         root = page(self.client.get(vessel_url(self.vessel, "withdraw")))
         offered = {option.get("value") for option in root.find(
-            "select", name="step").find_all("option")}
+            "select", name="stage").find_all("option")}
         self.assertLessEqual(
             {str(self.first.pk), str(self.second.pk),
-             str(planned.steps.get().pk)}, offered)
-        self.assertNotIn(str(ended.steps.get().pk), offered)
+             str(planned.stages.get().pk)}, offered)
+        self.assertNotIn(str(ended.stages.get().pk), offered)
 
     def test_the_step_in_the_query_is_filled_in(self) -> None:
         root = page(self.client.get(
-            f"{vessel_url(self.vessel, 'withdraw')}?step={self.second.pk}"))
-        self.assertEqual(field_value(root, "step"), str(self.second.pk))
+            f"{vessel_url(self.vessel, 'withdraw')}?stage={self.second.pk}"))
+        self.assertEqual(field_value(root, "stage"), str(self.second.pk))
 
     def test_the_form_needs_a_signed_in_user(self) -> None:
         self.client.logout()
         before = snapshot()
-        path = f"{vessel_url(self.vessel, 'withdraw')}?step={self.second.pk}"
+        path = f"{vessel_url(self.vessel, 'withdraw')}?stage={self.second.pk}"
         for response in (self.client.get(path), self.withdraw()):
             self.assertEqual(response.status_code, 302)
             self.assertIn("/accounts/login/", response["Location"])
@@ -253,18 +253,18 @@ class ReversalViewTests(WithdrawalCase):
             "/inventory/vessels/movements/999999/reverse/").status_code,
             404)
 
-    def test_a_flask_of_a_closed_task_takes_no_reversal(self) -> None:
+    def test_a_flask_of_a_closed_order_takes_no_reversal(self) -> None:
         """Requirement: Vessels (the reversal of a withdrawal from a
-        closed task's flask is refused)."""
+        closed order's flask is refused)."""
         from inventory.bookings import close_flasks
-        task = make_task(self.kl, "CH-0012", steps=2, started=past(1))
-        batch = make_product_batch(task, "2", "g", flask=True)
+        order = make_order(self.kl, "CH-0012", stages=2, started=past(1))
+        batch = make_product_batch(order, "2", "g", flask=True)
         flask = batch.vessels.get()
         withdrawal = make_withdrawal(self.kl, flask, self.second, "0.5")
         transfer(self.kl, flask, amount=Decimal("1.45"),
                  location=make_place("Shelf"))
-        Task.objects.filter(pk=task.pk).update(ended=past(1))
-        close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
+        Order.objects.filter(pk=order.pk).update(ended=past(1))
+        close_flasks(self.kl, Order.objects.get(pk=order.pk), "ended", None)
         before = snapshot()
         self.client.post(vessel_movement_url(withdrawal))
         self.assertEqual(snapshot(), before)
@@ -565,16 +565,16 @@ class VesselCorrectionFormTests(VesselFormCase):
                     self.url(), self.data(**{field: value})), field)
         self.assertEqual(snapshot(), before)
 
-    def test_a_closed_tasks_flask_takes_no_correction(self) -> None:
-        """Scenario: A closed task's flask stays empty (the form)."""
+    def test_a_closed_orders_flask_takes_no_correction(self) -> None:
+        """Scenario: A closed order's flask stays empty (the form)."""
         from inventory.bookings import close_flasks
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        flask = make_product_batch(task, "2", "g", flask=True
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
+        flask = make_product_batch(order, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
                  location=make_place("Shelf"))
-        Task.objects.filter(pk=task.pk).update(ended=past(1))
-        close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
+        Order.objects.filter(pk=order.pk).update(ended=past(1))
+        close_flasks(self.kl, Order.objects.get(pk=order.pk), "ended", None)
         before = snapshot()
         response = self.client.post(self.url(flask), self.data(
             amount="1000"))

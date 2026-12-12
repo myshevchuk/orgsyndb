@@ -4,7 +4,7 @@ from typing import Any
 
 from django.test import override_settings
 
-from . import NOT_IN_COLLECTION, make_user, table, task_url
+from . import NOT_IN_COLLECTION, make_user, order_url, table
 from .collection_support import withdraw
 from .demo_support import SeededCase
 from .journal_support import (JOURNAL, NEW_NOTEBOOK, JournalCase,
@@ -12,8 +12,8 @@ from .journal_support import (JOURNAL, NEW_NOTEBOOK, JournalCase,
 
 LIST_DE = ["Journal", "Inhaber", "Einträge", "Notiz"]
 LIST_EN = ["Notebook", "Owner", "Entries", "Note"]
-ENTRIES_DE = ["Eintrag", "Vorschrift", "Aufgabenschritte", "Chargen"]
-ENTRIES_EN = ["Entry", "Procedure", "Task steps", "Batches"]
+ENTRIES_DE = ["Eintrag", "Vorschrift", "Auftragsstufen", "Chargen"]
+ENTRIES_EN = ["Entry", "Procedure", "Stages", "Batches"]
 
 
 def hrefs(element: Any) -> list[str]:
@@ -193,13 +193,13 @@ class NotebookPageTests(DemoJournalCase):
 
     def test_the_columns(self) -> None:
         """Requirement: Journal pages (`Eintrag`, `Vorschrift`,
-        `Aufgabenschritte` and `Chargen`)."""
+        `Auftragsstufen` and `Chargen`)."""
         self.assertEqual(table(self.anonymous(notebook_url("AE-1")))[0],
                          ENTRIES_DE)
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_columns_in_english(self) -> None:
-        """Requirement: Journal pages (`Entry`, `Procedure` and `Task
+        """Requirement: Journal pages (`Entry`, `Procedure` and `Order
         steps`)."""
         self.assertEqual(table(self.anonymous(notebook_url("AE-1")))[0],
                          ENTRIES_EN)
@@ -214,35 +214,35 @@ class NotebookPageTests(DemoJournalCase):
                          ["OSDB-0004", "OSDB-0005", "OSDB-0007",
                           "OSDB-0008"])
 
-    def test_a_task_step_names_its_entry(self) -> None:
-        """Requirement: Journal pages (`Aufgabenschritte`, each task
-        step that names it as its task's number and `Stufe <n>`, linking
-        to the task's page)."""
-        from tasks.models import TaskStep
-        step = TaskStep.objects.get(journal_entry__notebook__code="CE-3",
-                                    journal_entry__number=2)
+    def test_an_stage_names_its_entry(self) -> None:
+        """Requirement: Journal pages (`Auftragsstufen`, each order
+        step that names it as its order's number and `Stufe <n>`, linking
+        to the order's page)."""
+        from tasks.models import Stage
+        step = Stage.objects.get(journal_entry__notebook__code="CE-3",
+                                 journal_entry__number=2)
         rows = rows_of(self.anonymous(notebook_url("CE-3")))
         self.assertLessEqual({"CE-3/1", "CE-3/2"}, set(rows))
-        cell = rows["CE-3/2"]["Aufgabenschritte"]
-        self.assertIn(step.task.number, cell.text())
+        cell = rows["CE-3/2"]["Auftragsstufen"]
+        self.assertIn(step.order.number, cell.text())
         self.assertIn("Stufe 1", cell.text())
-        self.assertEqual(hrefs(cell), [task_url(step.task)])
+        self.assertEqual(hrefs(cell), [order_url(step.order)])
         self.assertEqual(rows["CE-3/2"]["Vorschrift"].text(), "")
         self.assertEqual(rows["CE-3/1"]["Vorschrift"].text(), "OSDB-0009")
-        self.assertEqual(rows["CE-3/1"]["Aufgabenschritte"].text(), "")
+        self.assertEqual(rows["CE-3/1"]["Auftragsstufen"].text(), "")
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_steps_in_english(self) -> None:
-        """Requirement: Journal pages (`Step <n>`)."""
+        """Requirement: Journal pages (`Stage <n>`)."""
         rows = rows_of(self.anonymous(notebook_url("CE-3")))
-        self.assertRegex(rows["CE-3/2"]["Task steps"].text(),
-                         r"T-\d+\W+Step 1")
+        self.assertRegex(rows["CE-3/2"]["Stages"].text(),
+                         r"P-\d+\W+Stage 1")
 
     def test_a_procedure_and_a_step_name_one_entry(self) -> None:
-        """Requirement: Journal pages (the procedures and the task steps
+        """Requirement: Journal pages (the procedures and the order steps
         that name it)."""
-        from tasks.models import TaskStep
-        step = TaskStep.objects.filter(
+        from tasks.models import Stage
+        step = Stage.objects.filter(
             journal_entry__isnull=True).order_by("pk").first()
         step.journal_entry = entry_of("AE-1/1")
         step.save()
@@ -250,20 +250,20 @@ class NotebookPageTests(DemoJournalCase):
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001")
         self.assertEqual(hrefs(row["Vorschrift"]),
                          ["/procedures/OSDB-0001/"])
-        self.assertEqual(hrefs(row["Aufgabenschritte"]),
-                         [task_url(step.task)])
+        self.assertEqual(hrefs(row["Auftragsstufen"]),
+                         [order_url(step.order)])
 
     def test_two_steps_name_one_entry(self) -> None:
-        """Requirement: Journal pages (each task step that names it)."""
-        from tasks.models import TaskStep
-        steps = list(TaskStep.objects.filter(
+        """Requirement: Journal pages (each order step that names it)."""
+        from tasks.models import Stage
+        steps = list(Stage.objects.filter(
             journal_entry__isnull=True).order_by("pk")[:2])
         for step in steps:
             step.journal_entry = entry_of("CE-1/990")
             step.save()
         row = rows_of(self.anonymous(notebook_url("CE-1")))["CE-1/990"]
-        self.assertEqual(sorted(hrefs(row["Aufgabenschritte"])),
-                         sorted(task_url(step.task) for step in steps))
+        self.assertEqual(sorted(hrefs(row["Auftragsstufen"])),
+                         sorted(order_url(step.order) for step in steps))
         self.assertEqual(row["Vorschrift"].text(), "")
 
     def test_a_withdrawn_procedure_is_marked(self) -> None:
@@ -296,7 +296,7 @@ class NotebookPageTests(DemoJournalCase):
         entry_of("CE-1/990")
         row = rows_of(self.anonymous(notebook_url("CE-1")))["CE-1/990"]
         self.assertEqual(row["Vorschrift"].text(), "")
-        self.assertEqual(row["Aufgabenschritte"].text(), "")
+        self.assertEqual(row["Auftragsstufen"].text(), "")
         self.assertEqual(row["Chargen"].text(), "")
 
     def test_every_batch_of_the_demo_is_listed_at_its_entry(self) -> None:
@@ -398,18 +398,18 @@ class BatchesOfAnEntryTests(JournalCase):
         rows = rows_of(self.get(notebook_url("AE-1")))
         self.assertIn("AE1009FA", rows["AE-1/9"]["Chargen"].text())
 
-    def test_a_task_step_and_a_batch_name_one_entry(self) -> None:
-        from . import make_task
-        from tasks.models import TaskStep
-        task = make_task(self.kl, "Aspirin", steps=1)
+    def test_an_stage_and_a_batch_name_one_entry(self) -> None:
+        from . import make_order
+        from tasks.models import Stage
+        order = make_order(self.kl, "Aspirin", stages=1)
         entry = entry_of("AE-1/9")
-        TaskStep.objects.filter(pk=task.steps.get().pk).update(
+        Stage.objects.filter(pk=order.stages.get().pk).update(
             journal_entry=entry)
         batch = self.make("AE1009FA", journal_entry=entry,
-                          task_step=task.steps.get())
+                          stage=order.stages.get())
         row = rows_of(self.get(notebook_url("AE-1")))["AE-1/9"]
-        self.assertEqual(hrefs(row["Aufgabenschritte"]),
-                         [task_url(task)])
+        self.assertEqual(hrefs(row["Auftragsstufen"]),
+                         [order_url(order)])
         self.assertEqual(hrefs(row["Chargen"]),
                          [f"/inventory/batches/{batch.pk}/"])
 

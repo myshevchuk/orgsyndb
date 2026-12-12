@@ -7,8 +7,8 @@ from typing import Any
 from django.utils import translation
 from django.test import override_settings
 
-from . import (Element, make_article, make_category, make_place, make_substance,
-               make_task, parse)
+from . import (Element, make_article, make_category, make_order, make_place,
+               make_substance, parse)
 from .inventory_support import (LEVELS, has_amount, has_number, item_url,
                                 vessel_url)
 from .planning_support import PlanningCase, has_date, has_days, metadata
@@ -17,8 +17,8 @@ from .widget_support import (body_rows, cells_of, history_entries, kv_rows,
 
 ARTICLES = "/inventory/articles/"
 LIST = "/inventory/end-products/articles/"
-TITLES_DE = ["Gebinde", "Prognose", "Bulk", "Aufgaben", "Änderungen"]
-TITLES_EN = ["Containers", "Forecast", "Bulk", "Tasks", "History"]
+TITLES_DE = ["Gebinde", "Prognose", "Bulk", "Aufträge", "Änderungen"]
+TITLES_EN = ["Containers", "Forecast", "Bulk", "Orders", "History"]
 NO_FORECAST = "Kein Verbrauch, keine Prognose."
 
 
@@ -376,22 +376,22 @@ class BulkTests(ArticleCase):
                                       "Bulk").text())
 
 
-class TaskTests(ArticleCase):
+class OrderTests(ArticleCase):
 
     def numbers(self, root: Element) -> list[str]:
-        found = widget(root, "Aufgaben", "Tasks")
+        found = widget(root, "Aufträge", "Orders")
         return [a.get("href").split("/")[2] for a in found.find_all("a")
-                if a.get("href", "").startswith("/tasks/")]
+                if a.get("href", "").startswith("/orders/")]
 
-    def test_the_tasks_of_the_article_in_order(self) -> None:
+    def test_the_orders_of_the_article_in_order(self) -> None:
         self.planned_item("NV-1", quantity=10)
-        planned_b = make_task(self.kl, substance="NV-1")
+        planned_b = make_order(self.kl, substance="NV-1")
         old = self.synthesis("NV-1", 10, date(2026, 8, 1))
-        cancelled = make_task(self.kl, substance="NV-1", cancelled=True)
+        cancelled = make_order(self.kl, substance="NV-1", cancelled=True)
         running = self.running("NV-1", 2)
-        planned_a = make_task(self.kl, substance="NV-1")
+        planned_a = make_order(self.kl, substance="NV-1")
         new = self.synthesis("NV-1", 10, date(2026, 10, 1))
-        other = make_task(self.kl, substance="Aspirin")
+        other = make_order(self.kl, substance="Aspirin")
         root = self.show("NV-1")
         wanted = [running.number,
                   *sorted([planned_a.number, planned_b.number]),
@@ -400,48 +400,48 @@ class TaskTests(ArticleCase):
         self.assertNotIn(other.number, self.numbers(root))
 
     def rows(self, root: Element) -> dict[str, Element]:
-        """The element of each task of the widget ``Aufgaben`` that holds
+        """The element of each order of the widget ``Aufträge`` that holds
         its number, its state and its mark, by number."""
         found = {}
-        for link in widget(root, "Aufgaben", "Tasks").find_all("a"):
-            if link.get("href", "").startswith("/tasks/"):
+        for link in widget(root, "Aufträge", "Orders").find_all("a"):
+            if link.get("href", "").startswith("/orders/"):
                 found[link.text()] = (link.closest("li")
                                       or link.closest("tr")
                                       or link.parent)
         return found
 
-    def test_each_task_shows_its_state(self) -> None:
+    def test_each_order_shows_its_state(self) -> None:
         self.planned_item("NV-1", quantity=10)
-        planned = make_task(self.kl, substance="NV-1")
+        planned = make_order(self.kl, substance="NV-1")
         running = self.running("NV-1", 2)
         rows = self.rows(self.show("NV-1"))
         with translation.override("de"):
-            for task in (planned, running):
-                with self.subTest(task=task.number):
-                    self.assertIn(str(task.state_label),
-                                  rows[task.number].text())
+            for order in (planned, running):
+                with self.subTest(order=order.number):
+                    self.assertIn(str(order.state_label),
+                                  rows[order.number].text())
 
-    def test_a_late_task_is_marked(self) -> None:
+    def test_a_late_order_is_marked(self) -> None:
         self.planned_item("NV-5", quantity=5)
-        planned = make_task(self.kl, substance="NV-5")
+        planned = make_order(self.kl, substance="NV-5")
         running = self.running("NV-5", 3)
         ended = self.synthesis("NV-5", 5, date(2026, 10, 1))
         rows = self.rows(self.show("NV-5"))
-        for task in (planned, running):
-            with self.subTest(task=task.number):
-                self.assertIn("verspätet", rows[task.number].text())
+        for order in (planned, running):
+            with self.subTest(order=order.number):
+                self.assertIn("verspätet", rows[order.number].text())
         self.assertNotIn("verspätet", rows[ended.number].text())
 
-    def test_a_task_in_time_is_not_marked(self) -> None:
+    def test_an_order_in_time_is_not_marked(self) -> None:
         self.planned_item("NV-1", quantity=10)
-        make_task(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1")
         self.assertNotIn("verspätet",
-                         widget(self.show("NV-1"), "Aufgaben").text())
+                         widget(self.show("NV-1"), "Aufträge").text())
 
-    def test_no_task_reads_none(self) -> None:
+    def test_no_order_reads_none(self) -> None:
         self.item("CH-0012")
         self.assertIn("Keine", widget(self.show("CH-0012"),
-                                      "Aufgaben").text())
+                                      "Aufträge").text())
 
 
 class HistoryTests(ArticleCase):

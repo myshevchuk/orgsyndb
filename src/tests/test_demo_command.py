@@ -7,13 +7,13 @@ import pytest
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
-from . import (BERLIN, frozen, make_category, make_group, make_substance,
-               make_task, make_user, page, table)
+from . import (BERLIN, frozen, make_category, make_group, make_order,
+               make_substance, make_user, page, table)
 from .collection_support import (PROCEDURES, SCOPE_ENTRIES, SEQUENCES, STEPS,
                                  author_rows, dump, make_author, make_entry,
                                  make_procedure, make_sequence, make_step)
 from .demo_support import (ACCOUNTS, DAY, demo_procedures, lab_records, noon,
-                           opening, run, seed_once, task_counter)
+                           opening, order_counter, run, seed_once)
 from .registry_support import demo_registry
 from .widget_support import widget
 
@@ -25,7 +25,7 @@ STRAY = "OSDB-0099"
 STRAY_SEQUENCE = "SEQ-0099"
 
 EMPTY = {"accounts": 0, "substances": 0, "terms": 0, "articles": 0,
-         "tasks": 0, "items": 0, "stocks": 0, "movements": 0, "notes": 0,
+         "orders": 0, "items": 0, "stocks": 0, "movements": 0, "notes": 0,
          "batches": 0, "vessels": 0, "consumption": 0, "parameters": 0}
 
 
@@ -61,9 +61,9 @@ class RecordsPresentTests(TestCase):
     def test_real_records_are_not_replaced(self) -> None:
         """Scenario: Real records are not replaced."""
         kl = make_user("kl", "KL")
-        make_task(kl, substance="CH-0012")
+        make_order(kl, substance="CH-0012")
         before = lab_records()
-        self.assertEqual((before["accounts"], before["tasks"],
+        self.assertEqual((before["accounts"], before["orders"],
                           before["substances"]), (1, 1, 1))
         with frozen(noon(DAY)), self.assertRaises(CommandError):
             run("--replace")
@@ -111,15 +111,15 @@ class RecordsPresentTests(TestCase):
 
     def test_surviving_history_counts_as_records(self) -> None:
         from registry.models import Substance
-        from tasks.models import Task
+        from tasks.models import Order
         from vocabulary.models import Group
         kl = make_user("kl", "KL")
-        make_task(kl, substance="CH-0012").delete()
+        make_order(kl, substance="CH-0012").delete()
         kl.delete()
         Substance.objects.all().delete()
         Group.objects.all().delete()
         self.assertEqual(lab_records(), EMPTY)
-        histories = Task.history.count()
+        histories = Order.history.count()
         self.assertGreater(histories, 0)
         for args in ((), ("--replace",)):
             with self.subTest(args=args), frozen(noon(DAY)), \
@@ -127,20 +127,20 @@ class RecordsPresentTests(TestCase):
                 run(*args)
         with frozen(noon(DAY)):
             run("--if-empty")
-        self.assertEqual(Task.history.count(), histories)
+        self.assertEqual(Order.history.count(), histories)
         self.assertEqual(demo_marks(), 0)
 
     def test_replace_writes_an_empty_database(self) -> None:
         """Requirement: Demo data command (`--replace` on an empty
-        database writes the data set, its task counter from zero)."""
-        from tasks.models import Counter, Task
-        Counter.objects.create(name="task", value=42)
+        database writes the data set, its order counter from zero)."""
+        from tasks.models import Counter, Order
+        Counter.objects.create(name="order", value=42)
         with frozen(noon(DAY)):
             run("--replace")
         self.assertEqual(lab_records()["accounts"], len(ACCOUNTS))
         self.assertEqual(demo_marks(), 1)
-        first = Task.objects.order_by("created_at", "id").first()
-        self.assertEqual(first.number, "T-001")
+        first = Order.objects.order_by("created_at", "id").first()
+        self.assertEqual(first.number, "P-001")
 
 class ReplaceTests(TestCase):
 
@@ -157,14 +157,14 @@ class ReplaceTests(TestCase):
         from inventory.models import (Article, Batch, BatchStock, Item, Vessel,
                                       VesselMovement)
         from journal.models import Entry, Notebook
-        from tasks.models import Task
+        from tasks.models import Order
 
         from . import make_batch, make_vessel, past
         from .journal_support import entry_of
-        from .task_support import make_product_batch
+        from .order_support import make_product_batch
         seed_once(DAY)
         before = lab_records()
-        histories = Task.history.count()
+        histories = Order.history.count()
         entries = Entry.objects.count()
         self.assertGreater(before["stocks"], 0)
         kl = make_user("kl", "KL9")
@@ -186,11 +186,11 @@ class ReplaceTests(TestCase):
             size=Decimal("7"), unit="mg", quantity=2, batch=shared)
         self.assertTrue(BatchStock.objects.filter(batch=shared).exists())
         # A flask with a transfer and a remainder written off.
-        task = make_task(kl, "CH-0012", steps=1, started=past(1))
-        product = make_product_batch(task, "2", "g", flask=True)
+        order = make_order(kl, "CH-0012", stages=1, started=past(1))
+        product = make_product_batch(order, "2", "g", flask=True)
         flask = product.vessels.get()
         transfer(kl, flask, amount=Decimal("1.95"), location=shelf)
-        close_flasks(kl, task, "ended", None)
+        close_flasks(kl, order, "ended", None)
         self.assertEqual(VesselMovement.objects.filter(
             vessel__batch=product).count(), 4)
         # A stray procedure.
@@ -202,7 +202,7 @@ class ReplaceTests(TestCase):
 
         self.assertTrue(out.strip())
         self.assertEqual(lab_records(), before)
-        self.assertEqual(Task.history.count(), histories)
+        self.assertEqual(Order.history.count(), histories)
         self.assertEqual(demo_marks(), 1)
         self.assertFalse(Notebook.objects.filter(pk=stray_book.pk).exists())
         self.assertEqual(
@@ -220,7 +220,7 @@ class ReplaceTests(TestCase):
         self.assertFalse(
             BatchStock.objects.filter(batch_id=shared.pk).exists())
         self.assertFalse(Item.objects.filter(pk=item.pk).exists())
-        self.assertFalse(Task.objects.filter(pk=task.pk).exists())
+        self.assertFalse(Order.objects.filter(pk=order.pk).exists())
         self.assertFalse(Procedure.objects.filter(key=STRAY).exists())
         data = demo_procedures()
         self.assertEqual(
@@ -235,11 +235,11 @@ class ReplaceTests(TestCase):
         from django.contrib.auth import get_user_model
         from inventory.models import ArticleCategory
         from registry.models import Substance
-        from tasks.models import Task
+        from tasks.models import Order
         from vocabulary.models import Group
         seed_once(DAY)
         kl = make_user("kl", "KL9")
-        make_task(kl, substance="CH-0012", note="added after seeding")
+        make_order(kl, substance="CH-0012", note="added after seeding")
         make_substance("stray-substance")
         make_group("Stray group")
         make_category("Obsolete")
@@ -256,10 +256,10 @@ class ReplaceTests(TestCase):
         self.assertFalse(users.filter(username="kl").exists())
         self.assertEqual(sorted(users.values_list("username", flat=True)),
                          sorted(ACCOUNTS))
-        self.assertFalse(Task.objects.filter(
+        self.assertFalse(Order.objects.filter(
             note="added after seeding").exists())
-        first = Task.objects.order_by("created_at", "id").first()
-        self.assertEqual(first.number, "T-001")
+        first = Order.objects.order_by("created_at", "id").first()
+        self.assertEqual(first.number, "P-001")
         self.assertEqual(demo_marks(), 1)
 
     def test_replace_twice_runs_on_a_seeded_database(self) -> None:
@@ -354,12 +354,12 @@ class FailureTests(TestCase):
             run()
         self.assertEqual(lab_records(), EMPTY)
         self.assertEqual(demo_marks(), 0)
-        self.assertEqual(task_counter(), 0)
+        self.assertEqual(order_counter(), 0)
 
     def test_failure_under_replace(self) -> None:
         """Scenario: Failure changes nothing (replace)."""
         from collection.models import Procedure, Sequence
-        from tasks.models import Task
+        from tasks.models import Order
         seed_once(DAY)
         stray_proc = make_procedure(STRAY)
         stray_entry = make_entry(stray_proc, "methyl-salicylate >> aspirin")
@@ -371,8 +371,8 @@ class FailureTests(TestCase):
         before = lab_records()
         collection_before = dump()
         authors_before = author_rows()
-        histories = Task.history.count()
-        counter = task_counter()
+        histories = Order.history.count()
+        counter = order_counter()
         with frozen(noon(DAY)), self.failing_notes(), \
                 self.assertRaises(CommandError):
             run("--replace")
@@ -381,8 +381,8 @@ class FailureTests(TestCase):
         self.assertEqual(dump(), collection_before)
         self.assertEqual(author_rows(), authors_before)
         self.assertEqual(lab_records(), before)
-        self.assertEqual(Task.history.count(), histories)
-        self.assertEqual(task_counter(), counter)
+        self.assertEqual(Order.history.count(), histories)
+        self.assertEqual(order_counter(), counter)
         self.assertEqual(demo_marks(), 1)
 
 
@@ -605,10 +605,10 @@ class SummaryTests(TestCase):
     def test_success_prints_what_was_written(self) -> None:
         from inventory.models import DeliveryNote, Item
         from registry.models import Substance
-        from tasks.models import Task
+        from tasks.models import Order
         out, _err = seed_once(DAY)
         for count in (len(ACCOUNTS), Substance.objects.count(),
                       Item.objects.count(), DeliveryNote.objects.count(),
-                      Task.objects.count()):
+                      Order.objects.count()):
             with self.subTest(count=count):
                 self.assertRegex(out, rf"(?<!\d){count}(?!\d)")

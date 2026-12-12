@@ -1,9 +1,9 @@
-"""A test case shared by the tests of the task record, its forms, its
+"""A test case shared by the tests of the order record, its forms, its
 page and its actions (task-tracker): accounts, the demo registry, and
 the base collection procedures and sequences, so that ``SEQ-0001`` and
 ``SEQ-0002`` exist.
 
-Nothing here imports the ``tasks`` or ``collection`` package at module
+Nothing here imports the ``orders`` or ``collection`` package at module
 level.
 """
 
@@ -11,20 +11,19 @@ from typing import Any
 
 from django.test import TestCase
 
-from . import (add_steps, berlin, edit_data, load_demo_registry,
-               make_batch, make_demo_accounts, make_demo_notebooks,
-               make_user, make_vessel, substance_for, task_form_data,
-               task_url, ticking)
+from . import (add_stages, berlin, edit_data, load_demo_registry, make_batch,
+               make_demo_accounts, make_demo_notebooks, make_user, make_vessel,
+               order_form_data, order_url, substance_for, ticking)
 from .collection_support import seed_base_collection
 from .inventory_support import Refusals
 
-NEW = "/tasks/new/"
+NEW = "/orders/new/"
 NEW_BATCH = "/inventory/batches/new/"
 NOW = berlin(2026, 11, 4, 8)
 TODAY_ISO = "2026-11-04"
 
 
-class TaskCase(TestCase):
+class OrderCase(TestCase):
     """A database with the accounts ``kl`` and ``ae``, the demo
     registry, the demo accounts, the substance ``aspirin`` and the base
     collection procedures and sequences. ``kl`` is signed in."""
@@ -43,19 +42,19 @@ class TaskCase(TestCase):
         self.client.force_login(self.kl)
 
     def create(self, **fields: str) -> Any:
-        """Post the new-task form with ``fields`` over the defaults of
-        ``task_form_data``; return the response."""
-        return self.client.post(NEW, task_form_data(**fields))
+        """Post the new-order form with ``fields`` over the defaults of
+        ``order_form_data``; return the response."""
+        return self.client.post(NEW, order_form_data(**fields))
 
-    def change(self, task: Any, **fields: str) -> Any:
-        """Post the edit form of ``task`` as it stands with ``fields``
+    def change(self, order: Any, **fields: str) -> Any:
+        """Post the edit form of ``order`` as it stands with ``fields``
         replacing values; return the response."""
-        return self.client.post(task_url(task, "edit"),
-                                edit_data(task, **fields))
+        return self.client.post(order_url(order, "edit"),
+                                edit_data(order, **fields))
 
-    def only_task(self) -> Any:
-        from tasks.models import Task
-        return Task.objects.get()
+    def only_order(self) -> Any:
+        from tasks.models import Order
+        return Order.objects.get()
 
 
 def history_text(root) -> str:
@@ -67,36 +66,36 @@ def history_text(root) -> str:
     raise AssertionError("the page shows no history")
 
 
-def make_product_batch(task: Any, amount: str = "5", unit: str = "g",
+def make_product_batch(order: Any, amount: str = "5", unit: str = "g",
                        flask: bool = False, **extra: Any) -> Any:
-    """A made batch of ``task``'s substance recorded from the task's
-    last step, which is added when it has none, so that it is a product
-    batch of the task (task-tracker "Task record"), with one vessel
+    """A made batch of ``order``'s substance recorded from the order's
+    last stage, which is added when it has none, so that it is a product
+    batch of the order (task-tracker "Order record"), with one vessel
     holding ``amount`` of ``unit``, a flask when ``flask`` is true and a
     stored vessel otherwise; return the batch. The rows are written as
-    they stand, so the task may be in any state. ``extra`` replaces
+    they stand, so the order may be in any state. ``extra`` replaces
     what ``make_batch`` takes."""
-    if not task.steps.exists():
-        add_steps(task, 1)
-    step = task.steps.order_by("position").last()
-    batch = make_batch(task.created_by, **{
-        "substance": task.substance, "task_step": step,
-        "journal_entry": step.journal_entry, "source": "made",
+    if not order.stages.exists():
+        add_stages(order, 1)
+    stage = order.stages.order_by("position").last()
+    batch = make_batch(order.created_by, **{
+        "substance": order.substance, "stage": stage,
+        "journal_entry": stage.journal_entry, "source": "made",
         "yield_amount": amount, "yield_unit": unit, **extra})
-    make_vessel(task.created_by, batch, unit=unit, amount=amount,
+    make_vessel(order.created_by, batch, unit=unit, amount=amount,
                 flask=flask)
     return batch
 
 
-def steps_of(task: Any) -> list[Any]:
-    """The steps of ``task``, in order."""
-    return list(task.steps.order_by("position"))
+def stages_of(order: Any) -> list[Any]:
+    """The stages of ``order``, in order."""
+    return list(order.stages.order_by("position"))
 
 
-class StepCase(Refusals, TaskCase):
-    """The task case with a clock that stands at 2026-11-04 and ticks,
-    for the tests of batches made by a step and of withdrawals into one;
-    sequence ``SEQ-0002`` has the steps ``OSDB-0004``, making
+class StageCase(Refusals, OrderCase):
+    """The order case with a clock that stands at 2026-11-04 and ticks,
+    for the tests of batches made by a stage and of withdrawals into one;
+    sequence ``SEQ-0002`` has the stages ``OSDB-0004``, making
     ``4-acetylbiphenyl``, and entry 1 of ``OSDB-0009``, which takes it
     and makes ``1-biphenyl-4-yl-ethanol``."""
 
@@ -105,12 +104,12 @@ class StepCase(Refusals, TaskCase):
         self.enterContext(ticking(NOW))
 
     def follow(self, sequence: str = "SEQ-0002", **fields: str) -> Any:
-        """The only task, made through the form for a task of
+        """The only order, made through the form for an order of
         ``sequence`` that started on 2025-03-01 (``fields`` replace the
         form's values), with the sequence's product as its substance."""
         from collection.models import Sequence
-        from tasks.models import Task
+        from tasks.models import Order
         target = str(Sequence.objects.get(key=sequence).target_id)
         self.create(**{"substance": target, "sequence": sequence,
                        "started": "2025-03-01", **fields})
-        return Task.objects.get()
+        return Order.objects.get()

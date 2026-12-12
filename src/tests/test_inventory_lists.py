@@ -481,13 +481,13 @@ class BatchListTests(InventoryCase):
 
     def test_batches_of_either_source(self) -> None:
         """Scenario: Batches of either source."""
-        from . import make_batch, make_task, make_vessel, past
+        from . import make_batch, make_order, make_vessel, past
         make_notebook("AE-1", self.kl)
         self.item("CH-0012", name="Zimtsäure")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
-            task_step=task.steps.get(), journal_entry=entry_of("AE-1/9"),
+            stage=order.stages.get(), journal_entry=entry_of("AE-1/9"),
             yield_amount="2", yield_unit="g")
         make_vessel(self.kl, made, unit="g", amount="2")
         bought = make_batch(
@@ -504,9 +504,9 @@ class BatchListTests(InventoryCase):
             "a")], [batch_url(bought)])
         self.assertEqual(second["Artikelnr."].text(), "CH-0012")
         self.assertEqual(second["Herkunft"].text(),
-                         f"hergestellt · {task.number}")
+                         f"hergestellt · {order.number}")
         self.assertEqual([a.get("href") for a in second["Herkunft"].find_all(
-            "a")], [f"/tasks/{task.number}/"])
+            "a")], [f"/orders/{order.number}/"])
         self.assertEqual(second["Laborjournal"].text(), "AE-1/9")
         self.assertEqual([a.get("href") for a in second[
             "Laborjournal"].find_all("a")], ["/journal/AE-1/"])
@@ -538,7 +538,7 @@ class BatchListTests(InventoryCase):
         self.assertEqual(rows["B-M"]["Source"].text(), "made")
         self.assertEqual(rows["B-S"]["Source"].text(), "bought · Sigma")
 
-    def test_a_made_batch_without_a_step_names_no_task(self) -> None:
+    def test_a_made_batch_without_a_step_names_no_order(self) -> None:
         self.batch("X-1", number="B-M")
         row = self.rows()["B-M"]
         self.assertEqual(row["Herkunft"].text(), "hergestellt")
@@ -714,24 +714,24 @@ class VesselListTests(InventoryCase):
         self.assertNotIn("col-name",
                          root.find(id="item-head").find_all("th")[1].classes)
 
-    def test_the_source_is_the_task_or_the_supplier(self) -> None:
+    def test_the_source_is_the_order_or_the_supplier(self) -> None:
         """Requirement: Vessel list (for a made batch the number of the
-        task that made it, linking to the task's page, and for a bought
+        order that made it, linking to the order's page, and for a bought
         one its supplier, empty when the batch names neither)."""
-        from . import make_batch, make_task, make_vessel, past
+        from . import make_batch, make_order, make_vessel, past
         self.item("CH-0012", name="Zimtsäure")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="B-T",
-                          task_step=task.steps.get())
+                          stage=order.stages.get())
         make_vessel(self.kl, made, unit="g", amount="2")
         self.vessel("X-1", number="B-M", source="made")
         self.vessel("X-1", source="bought", supplier_batch="B-B")
         self.vessel("X-1", source="bought", supplier="Sigma",
                     supplier_batch="B-S")
         rows = self.rows()
-        self.assertEqual(rows["B-T"]["Herkunft"].text(), task.number)
+        self.assertEqual(rows["B-T"]["Herkunft"].text(), order.number)
         self.assertEqual([a.get("href") for a in rows["B-T"][
-            "Herkunft"].find_all("a")], [f"/tasks/{task.number}/"])
+            "Herkunft"].find_all("a")], [f"/orders/{order.number}/"])
         self.assertEqual(rows["B-M"]["Herkunft"].text(), "")
         self.assertEqual(rows["B-B"]["Herkunft"].text(), "")
         self.assertEqual(rows["B-S"]["Herkunft"].text(), "Sigma")
@@ -747,14 +747,14 @@ class VesselListTests(InventoryCase):
         self.assertEqual(rows["B-S"]["Source"].text(), "Sigma")
 
     def test_the_source_sorts_as_it_shows(self) -> None:
-        """The order by `source` is that of the task numbers and
+        """The order by `source` is that of the order numbers and
         suppliers, empty cells last in either direction, not that of the
         words `gekauft` and `hergestellt`."""
-        from . import make_batch, make_task, make_vessel, past
+        from . import make_batch, make_order, make_vessel, past
         self.item("CH-0012", name="Zimtsäure")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="B-T",
-                          task_step=task.steps.get())
+                          stage=order.stages.get())
         make_vessel(self.kl, made, unit="g", amount="2")
         self.vessel("X-1", source="bought", supplier="Zeta",
                     supplier_batch="B-S")

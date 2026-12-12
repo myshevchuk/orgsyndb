@@ -185,13 +185,15 @@ class CottonPartialCompatibilityTests(SimpleTestCase):
 # The tests name the API of ``orgsyndb_web.lists`` this way:
 #   SortColumn(key, label, value=None, sortable=True): a column; VALUE
 #     gives the ordering key of a row, None for a row without one.
-#   Order.from_query(query, columns, default_key, default_descending=False):
+#   SortOrder.from_query(query, columns, default_key,
+#                        default_descending=False):
 #     the order a query's ``sort`` and ``dir`` put a list in.
-#   Order.key, .descending, .is_default
-#   Order.link(key, filters=(), selected=""): the query a header links to.
-#   Order.aria_sort(key): ``ascending``, ``descending`` or empty.
-#   Order.pairs(): the ``sort`` and ``dir`` pairs of the canonical address.
-#   Order.ordered(rows): ROWS, given in the default order, in this order.
+#   SortOrder.key, .descending, .is_default
+#   SortOrder.link(key, filters=(), selected=""): the query a header links to.
+#   SortOrder.aria_sort(key): ``ascending``, ``descending`` or empty.
+#   SortOrder.pairs(): the ``sort`` and ``dir`` pairs of the canonical
+#     address.
+#   SortOrder.ordered(rows): ROWS, given in the default order, in this order.
 #   sort_value(shown): the ordering key of a shown value, None for none.
 
 
@@ -212,7 +214,7 @@ def columns() -> list:
 
 def order_of(query: dict[str, str], default: str = "name",
              descending: bool = False):
-    return lists.Order.from_query(query, columns(), default, descending)
+    return lists.SortOrder.from_query(query, columns(), default, descending)
 
 
 class OrderParsingTests(SimpleTestCase):

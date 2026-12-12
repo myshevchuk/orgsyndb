@@ -17,7 +17,7 @@ from .collection_support import (CollectionCase, entry_row_fields,
                                  seen_value)
 from .journal_support import entry_of
 from .registry_support import substance_url
-from .task_support import history_text
+from .order_support import history_text
 from .widget_support import history_entries, kv, widget
 
 SECTIONS_DE = [

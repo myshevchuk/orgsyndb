@@ -11,8 +11,8 @@ from django.urls import reverse
 
 from inventory.bookings import withdraw
 
-from . import (edit_data, make_category, make_place, make_recipient,
-               make_supplier, make_task, sent_messages, task_url)
+from . import (edit_data, make_category, make_order, make_place,
+               make_recipient, make_supplier, order_url, sent_messages)
 from .inventory_support import (FormCase, batch_url, delivery_line,
                                 historical_note, item_url, note_url,
                                 vessel_url)
@@ -29,12 +29,12 @@ class VesselOpeningHistoryTests(FormCase):
     def test_first_withdrawal_records_who_opened_the_bought_vessel(
             self) -> None:
         vessel = self.vessel(source="bought", supplier="sigma")
-        step = make_task(self.kl, self.cinnamic, steps=1).steps.get()
+        step = make_order(self.kl, self.cinnamic, stages=1).stages.get()
         day = date(2026, 11, 2)
         self.assertIsNone(vessel.opened_on)
         before = vessel.history.count()
 
-        withdraw(self.ae, vessel, task_step=step, amount=Decimal("5"),
+        withdraw(self.ae, vessel, stage=step, amount=Decimal("5"),
                  date=day)
 
         vessel.refresh_from_db()
@@ -44,7 +44,7 @@ class VesselOpeningHistoryTests(FormCase):
         self.assertEqual((opening.history_type, opening.history_user,
                           opening.opened_on), ("~", self.ae, day))
 
-        withdraw(self.kl, vessel, task_step=step, amount=Decimal("5"),
+        withdraw(self.kl, vessel, stage=step, amount=Decimal("5"),
                  date=date(2026, 11, 3))
         self.assertEqual(vessel.history.count(), before + 1)
 
@@ -121,10 +121,11 @@ class UnchangedEditHistoryTests(FormCase):
             notebook_url(notebook.code),
             {"user": str(self.kl.pk), "note": notebook.note})
 
-    def test_task_edit_keeps_its_history(self) -> None:
-        task = make_task(self.kl, self.cinnamic, steps=1, note="Kept")
+    def test_order_edit_keeps_its_history(self) -> None:
+        order = make_order(self.kl, self.cinnamic, stages=1, note="Kept")
         self.assert_unchanged_save(
-            task, task_url(task, "edit"), task_url(task), edit_data(task))
+            order, order_url(order,
+                             "edit"), order_url(order), edit_data(order))
 
     def test_substance_edit_keeps_its_history(self) -> None:
         substance = build_registry()["acetophenone"]

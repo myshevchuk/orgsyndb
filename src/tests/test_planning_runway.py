@@ -12,7 +12,7 @@ from inventory.models import Unit
 
 from .inventory_support import TODAY
 from .planning_support import (WINDOW, PlanningCase, closed_form,
-                               eight_orders, lumpy, params, quarterly,
+                               eight_events, lumpy, params, quarterly,
                                quarters_back)
 
 D = Decimal
@@ -94,7 +94,7 @@ class QuarterlyRunwayTests(SimpleTestCase):
                         even.runway(10, 0.95))
 
 
-class OrderRunwayTests(SimpleTestCase):
+class DemandEventRunwayTests(SimpleTestCase):
 
     def assertRunway(self, model, stock: int, certainty: float) -> float:
         """The runway holds to 0.01 days: the need at it fits the stock,
@@ -105,9 +105,9 @@ class OrderRunwayTests(SimpleTestCase):
         self.assertGreater(model.need(found + 0.02, certainty), stock)
         return found
 
-    def test_lumpy_orders(self) -> None:
-        """Scenario: Lumpy orders."""
-        model = eight_orders()
+    def test_lumpy_demand_events(self) -> None:
+        """Scenario: Lumpy demand events."""
+        model = eight_events()
         for stock, days in ((9, 4), (10, 32), (20, 74)):
             with self.subTest(stock=stock):
                 found = model.runway(stock, 0.95)
@@ -124,25 +124,25 @@ class OrderRunwayTests(SimpleTestCase):
         self.assertTrue(model.rough)
         self.assertEqual(math.floor(model.runway(9, 0.95)), 47)
 
-    def test_zero_stock_lasts_until_the_first_order(self) -> None:
-        """The time within which no order arrives with probability q."""
+    def test_zero_stock_lasts_until_the_first_demand_event(self) -> None:
+        """The time within which no demand event arrives with probability q."""
         rate = 8 / 730
         for certainty in (0.5, 0.95, 0.99):
             with self.subTest(q=certainty):
                 self.assertAlmostEqual(
-                    eight_orders().runway(0, certainty),
+                    eight_events().runway(0, certainty),
                     -math.log(certainty) / rate, delta=0.011)
-        self.assertEqual(math.floor(eight_orders().runway(0, 0.95)), 4)
+        self.assertEqual(math.floor(eight_events().runway(0, 0.95)), 4)
 
-    def test_a_stock_below_every_order_lasts_to_the_first(self) -> None:
-        model = eight_orders()
+    def test_a_stock_below_every_demand_event_lasts_to_the_first(self) -> None:
+        model = eight_events()
         self.assertAlmostEqual(model.runway(9, 0.95),
                                model.runway(0, 0.95), delta=0.011)
         self.assertAlmostEqual(model.runway(1, 0.95),
                                model.runway(9, 0.95), delta=0.011)
 
-    def test_the_need_counts_whole_orders(self) -> None:
-        model = eight_orders()
+    def test_the_need_counts_whole_demand_events(self) -> None:
+        model = eight_events()
         self.assertEqual(model.need(0, 0.95), 0)
         self.assertEqual(model.need(4, 0.95), 0)
         self.assertEqual(model.need(5, 0.95), 10)
@@ -153,8 +153,8 @@ class OrderRunwayTests(SimpleTestCase):
 
     def test_the_need_of_mixed_sizes(self) -> None:
         """The smallest n with P(demand <= n) >= q, the demand a Poisson
-        number of orders of the sizes 2, 3, 4, 6, 7, 11 and 13 (273
-        days, 7 orders)."""
+        number of demand events of the sizes 2, 3, 4, 6, 7, 11 and 13 (273
+        days, 7 demand events)."""
         model = lumpy()
         expected = {
             0: (0, 0, 0), 10: (0, 11, 26), 30: (2, 18, 38),
@@ -178,8 +178,9 @@ class OrderRunwayTests(SimpleTestCase):
                     model.runway(stock, certainty), days, delta=0.011)
                 self.assertRunway(model, stock, certainty)
 
-    def test_a_larger_order_than_the_stock_always_breaks_it(self) -> None:
-        """Every order is 13: a stock of 12 lasts until the first."""
+    def test_a_larger_demand_event_than_the_stock_always_breaks_it(
+            self) -> None:
+        """Every demand event is 13: a stock of 12 lasts until the first."""
         model = lumpy([13, 13, 13, 13, 13, 13])
         self.assertAlmostEqual(model.runway(12, 0.95),
                                model.runway(0, 0.95), delta=0.011)
@@ -317,18 +318,18 @@ class ArticleRunwayTests(SimpleTestCase):
         found = self.runway([(None, 5, D(10)), (model, 10, None)], 0)
         self.assertAlmostEqual(found, 60.654, places=3)
 
-    def test_orders_in_an_article(self) -> None:
-        model = eight_orders()
+    def test_demand_events_in_an_article(self) -> None:
+        model = eight_events()
         self.assertAlmostEqual(self.runway([(model, 9, None)], 0), 4.6805,
                                delta=0.011)
         self.assertAlmostEqual(
             self.runway([(model, 9, None), (model, 9, None)], 0),
             -math.log(0.975) / (8 / 730), delta=0.011)
 
-    def test_orders_and_bulk(self) -> None:
-        """Whole orders of 10 containers need whole containers of
+    def test_demand_events_and_bulk(self) -> None:
+        """Whole demand events of 10 containers need whole containers of
         bulk."""
-        model = eight_orders()
+        model = eight_events()
         small = self.runway([(model, 0, D(1))], 9)
         large = self.runway([(model, 0, D(1))], 10)
         self.assertLess(small, large)

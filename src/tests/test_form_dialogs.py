@@ -8,12 +8,10 @@ from django.urls import Resolver404, resolve
 
 from inventory.models import Article, Batch, DeliveryNote, Item
 from registry.models import Substance
-from tasks.models import Task
+from tasks.models import Order
 
-from . import (
-    Element, edit_data, field_value, make_group, make_place, make_substance,
-    make_task, page, task_form_data, task_url,
-)
+from . import (Element, edit_data, field_value, make_group, make_order,
+               make_place, make_substance, order_form_data, order_url, page)
 from .inventory_support import (
     ARTICLES, BATCHES, DELIVERIES, HISTORICAL_NOTE, LIST, MAINTENANCE,
     NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN, OPEN_DELIVERIES,
@@ -23,10 +21,10 @@ from .inventory_support import (
     item_url, note_data, note_url, open_data, still_open, vessel_url,
 )
 from .journal_support import (
-    JOURNAL, NEW_NOTEBOOK, make_notebook, notebook_url, step_journal_url,
+    JOURNAL, NEW_NOTEBOOK, make_notebook, notebook_url, stage_journal_url,
 )
-from .main_lists_support import CHEMICALS, INTERMEDIATES, MAIN_LISTS, TASKS
-from .planning_support import NEW_TASK
+from .main_lists_support import CHEMICALS, INTERMEDIATES, MAIN_LISTS, ORDERS
+from .planning_support import NEW_ORDER
 from .registry_support import (
     NEW_SUBSTANCE, REGISTRY, VOCABULARIES, build_registry, substance_url,
     term_url, vocabulary_model,
@@ -47,8 +45,9 @@ class FormDialogTests(FormCase):
         self.second = self.item("CH-0013")
         self.batch_record = self.batch("CH-0012", number="KL0420")
         self.source = self.vessel("CH-0012", "mg", "50")
-        self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
-        self.step = self.task.steps.get()
+        self.order = make_order(self.kl, self.cinnamic, stages=1,
+                                started=TODAY)
+        self.step = self.order.stages.get()
         self.notebook = make_notebook(user=self.kl)
         self.note = DeliveryNote.objects.create(
             number="LS-1", date=TODAY, historical=True, created_by=self.kl)
@@ -98,12 +97,12 @@ class FormDialogTests(FormCase):
 
     def test_every_form_answers_for_a_dialog(self) -> None:
         urls = [
-            NEW_TASK, task_url(self.task, "edit"), NEW_SUBSTANCE,
+            NEW_ORDER, order_url(self.order, "edit"), NEW_SUBSTANCE,
             substance_url(self.cinnamic.pk, "edit"),
             NEW_NOTEBOOK, notebook_url(self.notebook.code, "edit"),
             NEW_ARTICLE,
             f"/inventory/articles/{self.first.article.substance_id}/edit/",
-            NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?step={self.step.pk}",
+            NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?stage={self.step.pk}",
             batch_url(self.batch_record, "edit"),
             batch_url(self.batch_record, "vessels/new"),
             HISTORICAL_NOTE, self.selected_items_url(), collect_url(),
@@ -168,12 +167,12 @@ class FormDialogTests(FormCase):
         self.assert_dialog_form(response, url)
         self.assert_error_summary(page(response), "count")
 
-    def test_task_errors_link_to_the_substance(self) -> None:
-        before = Task.objects.count()
+    def test_order_errors_link_to_the_substance(self) -> None:
+        before = Order.objects.count()
         response = self.client.post(
-            NEW_TASK, task_form_data(substance="no-such-substance"), **HTMX)
-        self.assertEqual(Task.objects.count(), before)
-        self.assert_dialog_form(response, NEW_TASK)
+            NEW_ORDER, order_form_data(substance="no-such-substance"), **HTMX)
+        self.assertEqual(Order.objects.count(), before)
+        self.assert_dialog_form(response, NEW_ORDER)
         self.assert_error_summary(page(response), "substance")
 
     def assert_field_mark(self, root: Element, name: str,
@@ -238,14 +237,14 @@ class FormDialogTests(FormCase):
         self.assertIn("lab-saved", events)
         return events["lab-saved"]
 
-    def test_a_task_edit_saves_and_shows_its_message(self) -> None:
+    def test_an_order_edit_saves_and_shows_its_message(self) -> None:
         response = self.client.post(
-            task_url(self.task, "edit"),
-            edit_data(self.task, note="Neue Notiz"), **HTMX)
-        self.assertEqual(fresh(self.task).note, "Neue Notiz")
+            order_url(self.order, "edit"),
+            edit_data(self.order, note="Neue Notiz"), **HTMX)
+        self.assertEqual(fresh(self.order).note, "Neue Notiz")
         self.saved_event(response)
-        self.assertEqual(self.messages_on(TASKS),
-                         [f"Aufgabe {self.task.number} gespeichert."])
+        self.assertEqual(self.messages_on(ORDERS),
+                         [f"Auftrag {self.order.number} gespeichert."])
 
     def test_open_deliveries_save_without_a_record_in_the_event(self) -> None:
         count = fresh(self.second).quantity
@@ -276,8 +275,9 @@ class FormDialogTests(FormCase):
         cases = (
             ("article", NEW_ARTICLE, {"substance": str(substance.pk)},
              Article.objects.filter(substance=substance), "substance_id"),
-            ("task", NEW_TASK, task_form_data(substance=str(self.cinnamic.pk)),
-             Task.objects.filter(substance=self.cinnamic), "number"),
+            ("order", NEW_ORDER,
+             order_form_data(substance=str(self.cinnamic.pk)),
+             Order.objects.filter(substance=self.cinnamic), "number"),
             ("substance", NEW_SUBSTANCE,
              substance_data(self.get_page(NEW_SUBSTANCE)),
              Substance.objects.filter(name="Ethyl acetate"), "pk"),
@@ -311,18 +311,18 @@ class FormDialogTests(FormCase):
 
     def test_form_pages_post_without_htmx_to_their_record_pages(self) -> None:
         filling = item_url(self.first, "fill")
-        for url in (filling, NEW_TASK, NEW_NOTEBOOK):
+        for url in (filling, NEW_ORDER, NEW_NOTEBOOK):
             with self.subTest(url=url):
                 self.assert_page_form(self.get_page(url), url)
         filled = self.client.post(filling, fill_data(
             count="1", amount="1", vessel=str(self.source.pk)))
         self.assertRedirects(filled, item_url(self.first),
                              fetch_redirect_response=False)
-        task = self.client.post(NEW_TASK, task_form_data(
+        order = self.client.post(NEW_ORDER, order_form_data(
             substance=str(self.cinnamic.pk), note="Als Seite"))
-        created = Task.objects.filter(note="Als Seite").first()
+        created = Order.objects.filter(note="Als Seite").first()
         self.assertIsNotNone(created)
-        self.assertRedirects(task, task_url(created),
+        self.assertRedirects(order, order_url(created),
                              fetch_redirect_response=False)
         notebook = self.client.post(NEW_NOTEBOOK, {
             "code": "KL-2", "user": self.kl.pk, "note": ""})
@@ -332,7 +332,7 @@ class FormDialogTests(FormCase):
     def test_main_lists_name_only_their_own_created_record_kind(self) -> None:
         kinds = {"item": "item", "article": "article", "batch": "batch",
                  "delivery": "note", "bulk": "vessel", "vessel": "vessel",
-                 "task": "task", "substance": "substance"}
+                 "order": "order", "substance": "substance"}
         attribute = "data-master-detail-kind-value"
         for name, spec in MAIN_LISTS.items():
             with self.subTest(list=name):
@@ -381,14 +381,15 @@ class FormDialogTests(FormCase):
         purchased = make_substance("Benzaldehyde",
                                    group=make_group("Reagents"))
         chemical = self.vessel(substance=purchased, source="bought")
-        task_edit = task_url(self.task, "edit")
+        order_edit = order_url(self.order, "edit")
         substance_edit = substance_url(self.cinnamic.pk, "edit")
         book = f"{NEW_OPEN}?item={self.first.pk}"
         batch_edit = batch_url(self.batch_record, "edit")
         new_vessel = batch_url(self.batch_record, "vessels/new")
         vessel_create = f"{VESSELS}new/"
-        record = f"{NEW_BATCH}?step={self.step.pk}"
-        withdraw = f"{vessel_url(self.source, 'withdraw')}?step={self.step.pk}"
+        record = f"{NEW_BATCH}?stage={self.step.pk}"
+        withdraw = (f"{vessel_url(self.source, 'withdraw')}"
+                    f"?stage={self.step.pk}")
         note_edit = note_url(self.note, "edit")
         note_reverse = note_url(self.note, "reverse")
         notebook_edit = notebook_url(self.notebook.code, "edit")
@@ -398,8 +399,8 @@ class FormDialogTests(FormCase):
                            f"{NEW_ITEM}?article={sid}&fixed=1",
                            article_page + "edit/")
         pages = {
-            f"{TASKS}?selected={self.task.number}": (NEW_TASK, task_edit),
-            task_url(self.task): (task_edit, record, withdraw),
+            f"{ORDERS}?selected={self.order.number}": (NEW_ORDER, order_edit),
+            order_url(self.order): (order_edit, record, withdraw),
             f"{REGISTRY}?selected={self.cinnamic.pk}":
                 (NEW_SUBSTANCE, substance_edit),
             substance_url(self.cinnamic.pk): (substance_edit,),
@@ -439,7 +440,7 @@ class FormDialogTests(FormCase):
                   HISTORICAL_NOTE: "Historischer Lieferschein",
                   collect_url(): "Lieferschein erstellen"}
         form_routes = {
-            "task_new", "task_edit", "substance_new", "substance_edit",
+            "order_new", "order_edit", "substance_new", "substance_edit",
             "term_new", "term_edit", "notebook_new", "notebook_edit",
             "item_new", "item_edit", "item_fill", "item_correct",
             "item_consumption", "movement_reverse", "article_number",
@@ -477,17 +478,17 @@ class FormDialogTests(FormCase):
                 self.assertEqual(account_dialogs, [])
                 self.assertEqual(missing, [], "form links missing data-dialog")
 
-    def test_a_task_action_and_step_journal_stay_on_the_page(self) -> None:
-        planned = make_task(self.kl, self.cinnamic)
-        root = self.get_page(task_url(planned))
-        start = root.find("form", action=task_url(planned, "start"))
+    def test_an_order_action_and_step_journal_stay_on_the_page(self) -> None:
+        planned = make_order(self.kl, self.cinnamic)
+        root = self.get_page(order_url(planned))
+        start = root.find("form", action=order_url(planned, "start"))
         self.assertIsNotNone(start)
         self.assertEqual(start.get("method"), "post")
         self.assertNotIn("data-dialog", start.attrs)
         self.assertIsNotNone(start.find("button", type="submit"))
 
-        root = self.get_page(task_url(self.task))
-        journal = root.find("form", action=step_journal_url(self.step))
+        root = self.get_page(order_url(self.order))
+        journal = root.find("form", action=stage_journal_url(self.step))
         self.assertIsNotNone(journal)
         self.assertEqual(journal.get("method"), "post")
         self.assertNotIn("data-dialog", journal.attrs)
@@ -514,7 +515,7 @@ class FormDialogTests(FormCase):
     def test_record_and_plain_list_refresh_regions_include_band_and_body(
             self) -> None:
         paths = [
-            task_url(self.task), substance_url(self.cinnamic.pk),
+            order_url(self.order), substance_url(self.cinnamic.pk),
             batch_url(self.batch_record), vessel_url(self.source),
             note_url(self.note), notebook_url(self.notebook.code),
             JOURNAL, *(term_url(vocabulary) for vocabulary in VOCABULARIES),
@@ -564,7 +565,7 @@ class FormDialogTests(FormCase):
             self) -> None:
         shelf = make_place("Shelf 3", label_de="Regal 3")
         posts = (
-            (f"{NEW_BATCH}?step={self.step.pk}", batch_data(amount="5")),
+            (f"{NEW_BATCH}?stage={self.step.pk}", batch_data(amount="5")),
             (batch_url(self.batch_record, "edit"),
              {"number": self.batch_record.number, "note": "Geändert"}),
             (batch_url(self.batch_record, "vessels/new"),
@@ -575,7 +576,7 @@ class FormDialogTests(FormCase):
             with self.subTest(url=url):
                 self.saved_event(self.client.post(url, data, **HTMX))
         self.assertTrue(Batch.objects.filter(
-            task_step=self.step, number="KL0412").exists())
+            stage=self.step, number="KL0412").exists())
         self.assertEqual(fresh(self.batch_record).note, "Geändert")
         self.assertTrue(self.batch_record.vessels.filter(
             location=shelf).exists())
@@ -652,10 +653,10 @@ class PlanningFormLinkTests(StockCase):
         cases = (
             ("NV-1", "Abfüllen 1 mg", item_url(fill, "fill")),
             ("NV-2", "Synthese planen",
-             f"{NEW_TASK}?substance={planned.article.substance_id}&fixed=1"),
+             f"{NEW_ORDER}?substance={planned.article.substance_id}&fixed=1"),
             ("CH-0010", "Synthese planen über SEQ-0001 ab Stufe 2, "
              "Salicylsäure vorrätig",
-             f"{NEW_TASK}?substance={asa.article.substance_id}"
+             f"{NEW_ORDER}?substance={asa.article.substance_id}"
              "&sequence=SEQ-0001&start_step=2&fixed=1"),
         )
         for article, label, url in cases:

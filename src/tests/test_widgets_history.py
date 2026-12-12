@@ -1,5 +1,5 @@
 """Tests of the change history as a collapsible widget on the item,
-batch, vessel, delivery note and task pages (web-app: Widgets, Change
+batch, vessel, delivery note and order pages (web-app: Widgets, Change
 history)."""
 
 import re
@@ -7,10 +7,10 @@ from typing import Any
 
 from django.test import override_settings
 
-from . import Element, berlin, frozen, make_place, make_task, page
+from . import Element, berlin, frozen, make_order, make_place, page
 from .inventory_support import (FormCase, batch_url, item_url, note_url,
                                 vessel_url)
-from .task_support import TaskCase
+from .order_support import OrderCase
 from .widget_support import (count_of, history_entries, history_rows,
                              history_widget, title_of, widgets)
 
@@ -267,28 +267,28 @@ class RecordHistoryTests(HistoryAssertions, FormCase):
         self.assertTrue(has_token(rows[0].change, "A1"), rows[0])
 
 
-class TaskHistoryTests(HistoryAssertions, TaskCase):
-    """The task page includes the same widget in place of its own
+class OrderHistoryTests(HistoryAssertions, OrderCase):
+    """The order page includes the same widget in place of its own
     list."""
 
     def make(self, steps: str = "3") -> Any:
         with frozen(berlin(2026, 11, 1)):
             self.create(steps_total=steps, started="2026-11-01")
-        return self.only_task()
+        return self.only_order()
 
-    def show(self, task: Any) -> Element:
+    def show(self, order: Any) -> Element:
         self.client.logout()
-        response = self.client.get(f"/tasks/{task.number}/")
+        response = self.client.get(f"/orders/{order.number}/")
         self.assertEqual(response.status_code, 200)
         return page(response)
 
-    def test_the_task_page_holds_the_widget(self) -> None:
-        root = self.show(make_task(self.kl))
+    def test_the_order_page_holds_the_widget(self) -> None:
+        root = self.show(make_order(self.kl))
         self.assertClosedWidget(root)
         self.assertCountIsEntries(root)
         self.assertCreationOnly(root)
 
-    def test_the_task_page_has_one_history(self) -> None:
+    def test_the_order_page_has_one_history(self) -> None:
         root = self.show(self.make())
         self.assertEqual(
             len([h for h in root.find_all("h2") if h.text() in (
@@ -296,12 +296,12 @@ class TaskHistoryTests(HistoryAssertions, TaskCase):
         self.assertEqual(len(history_widget(root).find_all("table")), 1)
 
     def test_a_removed_step(self) -> None:
-        """Scenario: Removed step in a task's history."""
-        task = self.make("3")
+        """Scenario: Removed step in an order's history."""
+        order = self.make("3")
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 2)):
-            self.change(task, steps_total="2")
-        root = self.show(task)
+            self.change(order, steps_total="2")
+        root = self.show(order)
         rows = history_rows(root)
         removed = [r for r in rows if r.subject == "Stufe 3 entfernt"]
         self.assertEqual(len(removed), 1, [r.subject for r in rows])
@@ -313,44 +313,45 @@ class TaskHistoryTests(HistoryAssertions, TaskCase):
             "Stufe 2 entfernt"), 0)
 
     def test_a_removed_step_in_english(self) -> None:
-        task = self.make("3")
+        order = self.make("3")
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 2)):
-            self.change(task, steps_total="2")
+            self.change(order, steps_total="2")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        rows = history_rows(self.show(task))
-        removed = [r for r in rows if r.subject == "Step 3 removed"]
+        rows = history_rows(self.show(order))
+        removed = [r for r in rows
+                   if r.subject in ("Step 3 removed", "Stage 3 removed")]
         self.assertEqual(len(removed), 1, [r.subject for r in rows])
         self.assertEqual(removed[0].change, "")
 
     def test_a_step_s_change_is_headed_with_its_position(self) -> None:
-        task = self.make("2")
+        order = self.make("2")
         self.client.force_login(self.kl)
-        first = task.steps.get(position=1)
+        first = order.stages.get(position=1)
         with frozen(berlin(2026, 11, 2)):
-            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
-        rows = history_rows(self.show(task))
+            self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
+        rows = history_rows(self.show(order))
         newest = [r for r in rows if "02.11.2026" in r.time]
         self.assertTrue(newest, rows)
         self.assertEqual(newest[0].subject, "Stufe 1")
         self.assertNotIn(newest[0].change, ("", CREATED))
 
-    def test_the_creation_of_the_task_and_its_steps(self) -> None:
+    def test_the_creation_of_the_order_and_its_steps(self) -> None:
         entries = history_entries(self.show(self.make("2")))
         created = {e.subject for e in entries if e.changes == [CREATED]}
         self.assertLessEqual({"", "Stufe 1", "Stufe 2"}, created)
         self.assertEqual(count_of(history_widget(self.show(
-            self.only_task()))), len(entries))
+            self.only_order()))), len(entries))
 
     def test_the_entries_run_from_the_newest(self) -> None:
-        task = self.make("2")
+        order = self.make("2")
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 3)):
-            self.change(self.only_task(), priority="high")
-        first = task.steps.get(position=1)
+            self.change(self.only_order(), priority="high")
+        first = order.stages.get(position=1)
         with frozen(berlin(2026, 11, 4)):
-            self.client.post(f"/tasks/{task.number}/steps/{first.pk}/done/")
-        rows = history_rows(self.show(task))
+            self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
+        rows = history_rows(self.show(order))
         days = [next(d for d in ("04.11.2026", "03.11.2026", "01.11.2026")
                      if d in r.time) for r in rows]
         self.assertEqual(days, sorted(days, key=(

@@ -11,7 +11,7 @@ from inventory.bookings import reverse
 
 from django.test import override_settings
 
-from . import Element, make_task, page
+from . import Element, make_order, page
 from .inventory_support import (LEVELS, TODAY, has_amount, has_number,
                                 item_url, newest_movement, num)
 from .main_lists_support import (has_ancestor_class, heading_of, key_number,
@@ -20,9 +20,9 @@ from .main_lists_support import (has_ancestor_class, heading_of, key_number,
 from .planning_support import (CONTAINER_COLUMNS_DE, CONTAINER_COLUMNS_EN,
                                DETAIL_KEYS_DE, DETAIL_KEYS_EN, HTMX, PLAN,
                                WINDOW, PlanningCase, container_rows,
-                               containers_of, detail_url, details,
-                               details_of, has_date, has_word, pane_of,
-                               quarters_back, rows_by_article, task_texts)
+                               containers_of, detail_url, details, details_of,
+                               has_date, has_word, order_texts, pane_of,
+                               quarters_back, rows_by_article)
 from .test_inventory_dialogs import current, vary_of
 from .widget_support import kv_rows
 
@@ -467,7 +467,7 @@ class DetailsTests(InspectorCase):
     def test_the_runway_is_marked_when_rough(self) -> None:
         self.planned_item("NV-1", quantity=10)
         item = self.item("NV-2", "NV-2", "1", "mg", 10)
-        self.orders(item, *[(date(2026, month, 10), size) for month, size
+        self.events(item, *[(date(2026, month, 10), size) for month, size
                             in enumerate([2, 3, 5, 8, 17, 23, 31, 40, 59],
                                          1)])
         rough = self.details("NV-1")["Reichweite"].text()
@@ -526,41 +526,41 @@ class DetailsTests(InspectorCase):
         self.assertEqual(len(set(shown.values())), 3)
 
 
-class InspectorTasksTests(InspectorCase):
-    """The ``Aufgaben`` row of ``Planungsdetails``."""
+class InspectorOrdersTests(InspectorCase):
+    """The ``Aufträge`` row of ``Planungsdetails``."""
 
     def setUp(self) -> None:
         super().setUp()
         self.planned_item("NV-1", quantity=10)
 
     def cell(self, article: str = "NV-1") -> Element:
-        return details(self.block(article))["Aufgaben"]
+        return details(self.block(article))["Aufträge"]
 
-    def test_no_task_is_a_dash(self) -> None:
+    def test_no_order_is_a_dash(self) -> None:
         self.assertEqual(self.cell().text(), "–")
 
-    def test_the_tasks_in_the_order_of_the_list(self) -> None:
-        planned = make_task(self.kl, substance="NV-1")
+    def test_the_orders_in_the_order_of_the_list(self) -> None:
+        planned = make_order(self.kl, substance="NV-1")
         running = self.running("NV-1", 14)
-        other = make_task(self.kl, substance="NV-1")
-        make_task(self.kl, substance="NV-1", cancelled=True)
+        other = make_order(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1", cancelled=True)
         root = self.get(PLAN + "?all=1")
-        cell = details(self.pane("NV-1"))["Aufgaben"]
+        cell = details(self.pane("NV-1"))["Aufträge"]
         links = [a for a in cell.find_all("a")
-                 if a.get("href", "").startswith("/tasks/")]
+                 if a.get("href", "").startswith("/orders/")]
         self.assertEqual([a.text() for a in links],
                          [running.number, planned.number, other.number])
         self.assertEqual([a.get("href") for a in links],
-                         [f"/tasks/{t.number}/"
+                         [f"/orders/{t.number}/"
                           for t in (running, planned, other)])
-        listed = rows_by_article(root)["NV-1"]["Aufgaben"]
-        self.assertEqual(list(task_texts(listed)),
+        listed = rows_by_article(root)["NV-1"]["Aufträge"]
+        self.assertEqual(list(order_texts(listed)),
                          [running.number, planned.number, other.number])
 
-    def test_each_task_shows_its_state_and_expected_end(self) -> None:
-        planned = make_task(self.kl, substance="NV-1")
+    def test_each_order_shows_its_state_and_expected_end(self) -> None:
+        planned = make_order(self.kl, substance="NV-1")
         running = self.running("NV-1", 14)
-        parts = task_texts(self.cell())
+        parts = order_texts(self.cell())
         self.assertIn("In Arbeit", parts[running.number])
         self.assertTrue(has_date(parts[running.number],
                                  TODAY + timedelta(days=7)),
@@ -573,40 +573,40 @@ class InspectorTasksTests(InspectorCase):
     def test_the_expected_end_follows_the_synthesis_time(self) -> None:
         for days in (30, 35, 40):
             self.synthesis("NV-1", days, TODAY - timedelta(days=days * 3))
-        planned = make_task(self.kl, substance="NV-1")
-        parts = task_texts(self.cell())
+        planned = make_order(self.kl, substance="NV-1")
+        parts = order_texts(self.cell())
         self.assertTrue(has_date(parts[planned.number],
                                  TODAY + timedelta(days=40)),
                         parts[planned.number])
 
-    def test_a_running_task_past_its_time_ends_today(self) -> None:
-        task = self.running("NV-1", 60)
-        self.assertTrue(has_date(task_texts(self.cell())[task.number],
+    def test_a_running_order_past_its_time_ends_today(self) -> None:
+        order = self.running("NV-1", 60)
+        self.assertTrue(has_date(order_texts(self.cell())[order.number],
                                  TODAY))
 
-    def test_a_task_in_time_is_not_marked(self) -> None:
-        make_task(self.kl, substance="NV-1")
+    def test_an_order_in_time_is_not_marked(self) -> None:
+        make_order(self.kl, substance="NV-1")
         self.running("NV-1", 14)
         self.assertNotIn("verspätet", self.cell().text())
 
-    def test_the_late_task_is_marked(self) -> None:
+    def test_the_late_order_is_marked(self) -> None:
         self.planned_item("NV-7", quantity=7)
-        planned = make_task(self.kl, substance="NV-7")
+        planned = make_order(self.kl, substance="NV-7")
         running = self.running("NV-7", 20)
-        parts = task_texts(self.cell("NV-7"))
+        parts = order_texts(self.cell("NV-7"))
         self.assertIn("verspätet", parts[planned.number])
         self.assertNotIn("verspätet", parts[running.number])
 
     def test_the_mark_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.planned_item("NV-5", quantity=5)
-        task = self.running("NV-5", 3)
-        cell = details(self.block("NV-5"))["Tasks"]
-        self.assertIn("late", task_texts(cell)[task.number])
+        order = self.running("NV-5", 3)
+        cell = details(self.block("NV-5"))["Orders"]
+        self.assertIn("late", order_texts(cell)[order.number])
 
-    def test_the_tasks_of_other_articles_are_not_listed(self) -> None:
+    def test_the_orders_of_other_articles_are_not_listed(self) -> None:
         self.planned_item("NV-2", quantity=10)
-        task = make_task(self.kl, substance="NV-2")
-        self.assertIn(task.number, details(self.pane("NV-2"))
-                      ["Aufgaben"].text())
-        self.assertNotIn(task.number, self.pane("NV-1").text())
+        order = make_order(self.kl, substance="NV-2")
+        self.assertIn(order.number, details(self.pane("NV-2"))
+                      ["Aufträge"].text())
+        self.assertNotIn(order.number, self.pane("NV-1").text())

@@ -1,5 +1,5 @@
 """Fixtures and helpers shared by the tests of the lab journal
-(lab-journal) and of the journal entries of procedures and task steps.
+(lab-journal) and of the journal entries of procedures and order steps.
 
 Nothing here imports the ``journal`` package at module level, so a test
 that uses these helpers fails on its own assertions while the package is
@@ -25,9 +25,9 @@ def notebook_url(code: str, action: str = "") -> str:
     return f"{JOURNAL}{code}/" + (f"{action}/" if action else "")
 
 
-def step_journal_url(step: Any) -> str:
-    """The path that sets the journal entry of the task step ``step``."""
-    return f"/tasks/steps/{step.pk}/journal/"
+def stage_journal_url(step: Any) -> str:
+    """The path that sets the journal entry of the order step ``step``."""
+    return f"/orders/stages/{step.pk}/journal/"
 
 
 def make_notebook(code: str = "AE-1", user: Any = None, note: str = "",

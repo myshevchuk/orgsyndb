@@ -1,21 +1,21 @@
-"""Tests of context and route selection in the new-task dialog."""
+"""Tests of context and route selection in the new-order dialog."""
 
 from math import floor
 
 from collection.models import Sequence
 from inventory.models import Article
-from tasks.models import Task
+from tasks.models import Order
 
 from . import (Element, context_form, demo_substance, field_value,
-               make_article, make_item, make_vessel, page, task_form_data,
-               task_steps)
+               make_article, make_item, make_vessel, order_form_data,
+               order_stages, page)
 from .collection_support import (
     add_longer_sequences, make_sequence, make_step, withdraw,
 )
 from .inventory_support import item_url
 from .planning_support import HTMX, PlanningCase, has_date
 from .registry_support import NEW_SUBSTANCE, substance_url
-from .task_support import NEW, TaskCase
+from .order_support import NEW, OrderCase
 
 SEQUENCE = "SEQ-0001"
 STOCK_NOTE = "Beginn ab Stufe 2: Salicylsäure vorrätig"
@@ -41,7 +41,7 @@ def heading_context(root: Element) -> Element | None:
     return root.find(cls="lab-dialog-context")
 
 
-class TaskDialogTests(TaskCase):
+class OrderDialogTests(OrderCase):
 
     def get_form(self, **query: str | int) -> Element:
         response = self.client.get(NEW, query, **HTMX)
@@ -59,7 +59,7 @@ class TaskDialogTests(TaskCase):
             self.assertNotIn("hidden", note.attrs)
             self.assertEqual(note.text(), expected)
 
-    def test_only_what_a_new_task_needs(self) -> None:
+    def test_only_what_a_new_order_needs(self) -> None:
         root = self.get_form()
         self.assertIn("Mit Syntheseweg", root.text())
         self.assertIn("Ohne Syntheseweg", root.text())
@@ -72,7 +72,7 @@ class TaskDialogTests(TaskCase):
         self.assertEqual({b.get("value") for b in boxes},
                          {"analytics", "filling", "report", "qc"})
 
-    def test_plain_new_task_has_no_heading_context(self) -> None:
+    def test_plain_new_order_has_no_heading_context(self) -> None:
         self.assertIsNone(heading_context(self.get_form()))
 
     def test_new_substance_opens_a_subdialog_for_the_substance_picker(
@@ -92,7 +92,7 @@ class TaskDialogTests(TaskCase):
     def test_route_is_required_and_must_be_known(self) -> None:
         for route in (None, "", "both"):
             with self.subTest(route=route):
-                data = task_form_data()
+                data = order_form_data()
                 if route is None:
                     del data["route"]
                 else:
@@ -100,25 +100,25 @@ class TaskDialogTests(TaskCase):
                 response = self.client.post(NEW, data)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("route", context_form(response).errors)
-                self.assertFalse(Task.objects.exists())
+                self.assertFalse(Order.objects.exists())
 
     def test_sequence_mode_requires_a_sequence(self) -> None:
         response = self.create(route="sequence", steps_total="2")
         self.assertEqual(response.status_code, 200)
         self.assertIn("sequence", context_form(response).errors)
-        self.assertFalse(Task.objects.exists())
+        self.assertFalse(Order.objects.exists())
 
-    def test_steps_mode_ignores_sequence_and_start_step(self) -> None:
-        for key, start in ((SEQUENCE, "2"), ("SEQ-9999", "not a step")):
+    def test_stages_mode_ignores_sequence_and_start_step(self) -> None:
+        for key, start in ((SEQUENCE, "2"), ("SEQ-9999", "not a stage")):
             with self.subTest(sequence=key, start_step=start):
                 response = self.create(
                     substance=str(demo_substance(ASA).pk), route="steps",
                     steps_total="2", sequence=key, start_step=start)
                 self.assertEqual(response.status_code, 302)
-                task = Task.objects.latest("pk")
-                self.assertIsNone(task.sequence_id)
-                self.assertEqual(task.start_step, 1)
-                self.assertEqual(task_steps(task), [(None, None)] * 2)
+                order = Order.objects.latest("pk")
+                self.assertIsNone(order.sequence_id)
+                self.assertEqual(order.start_step, 1)
+                self.assertEqual(order_stages(order), [(None, None)] * 2)
 
     def test_sequence_mode_ignores_steps_total(self) -> None:
         for total in ("5", "not a total"):
@@ -126,19 +126,19 @@ class TaskDialogTests(TaskCase):
                 response = self.create(
                     route="sequence", sequence=SEQUENCE, steps_total=total)
                 self.assertEqual(response.status_code, 302)
-                task = Task.objects.latest("pk")
-                self.assertEqual((task.sequence.key, task.start_step),
+                order = Order.objects.latest("pk")
+                self.assertEqual((order.sequence.key, order.start_step),
                                  (SEQUENCE, 1))
-                self.assertEqual(task_steps(task), [
+                self.assertEqual(order_stages(order), [
                     (("OSDB-0001", 1), None), (("OSDB-0002", 1), None)])
 
     def test_sequence_target_fills_an_empty_substance_on_save(self) -> None:
         response = self.create(substance="", route="sequence",
                                sequence=SEQUENCE)
         self.assertEqual(response.status_code, 302)
-        task = self.only_task()
-        self.assertEqual(task.substance, demo_substance(ASA))
-        self.assertEqual(task.sequence.key, SEQUENCE)
+        order = self.only_order()
+        self.assertEqual(order.substance, demo_substance(ASA))
+        self.assertEqual(order.sequence.key, SEQUENCE)
 
     def test_mode_and_sequence_follow_the_queried_substance(self) -> None:
         for name, route, key in ((ASA, "sequence", SEQUENCE),
@@ -156,8 +156,8 @@ class TaskDialogTests(TaskCase):
         higher.key = "SEQ-0910"
         higher.save()
         lower = make_sequence(SEQUENCE, target=higher.target)
-        for step in higher.steps.all():
-            make_step(lower, step.entry, position=step.position)
+        for stage in higher.stages.all():
+            make_step(lower, stage.entry, position=stage.position)
         root = self.get_form(substance=higher.target_id)
         self.assertEqual(field_value(root, "sequence"), lower.key)
 
@@ -175,8 +175,8 @@ class TaskDialogTests(TaskCase):
             self) -> None:
         first = Sequence.objects.get(key=SEQUENCE)
         selected = make_sequence("SEQ-0910", target=first.target)
-        for step in first.steps.all():
-            make_step(selected, step.entry, position=step.position)
+        for stage in first.stages.all():
+            make_step(selected, stage.entry, position=stage.position)
         root = self.get_form(substance=first.target_id, sequence=selected.key)
         self.assertEqual(field_value(root, "sequence"), selected.key)
 
@@ -221,7 +221,7 @@ class TaskDialogTests(TaskCase):
         self.assertEqual(field_value(explicit, "start_step"), "1")
         self.assert_stock_note(explicit)
 
-    def test_a_stock_note_uses_the_preceding_product_of_the_shown_step(
+    def test_a_stock_note_uses_the_preceding_product_of_the_shown_stage(
             self) -> None:
         add_longer_sequences()
         make_vessel(self.kl, substance=demo_substance("Ethyl (E)-cinnamate"),
@@ -251,13 +251,13 @@ class TaskDialogTests(TaskCase):
         options = {opt.get("value"): opt for opt in select.find_all("option")
                    if opt.get("value")}
         self.assertEqual(set(options), {"SEQ-0001", "SEQ-0002"})
-        for key, step, name in ((SEQUENCE, "2", "Salicylsäure"),
-                                ("SEQ-0002", "1", "")):
+        for key, stage, name in ((SEQUENCE, "2", "Salicylsäure"),
+                                 ("SEQ-0002", "1", "")):
             with self.subTest(sequence=key):
                 option = options[key]
                 target = Sequence.objects.get(key=key).target_id
                 self.assertEqual(option.get("data-substance"), str(target))
-                self.assertEqual(option.get("data-start-step"), step)
+                self.assertEqual(option.get("data-start-step"), stage)
                 self.assertEqual(option.get("data-intermediate", ""), name)
 
     def test_sequence_named_alone_is_the_context_even_with_an_article(
@@ -299,7 +299,7 @@ class ForecastContextTests(PlanningCase):
                                  forecast.latest_start), text)
 
 
-class SynthesisLauncherTests(TaskCase):
+class SynthesisLauncherTests(OrderCase):
 
     def assert_launcher(self, path: str, expected: str | None) -> None:
         response = self.client.get(path)
@@ -341,17 +341,17 @@ class SynthesisLauncherTests(TaskCase):
         self.assert_launcher(f"/sequences/{SEQUENCE}/", None)
 
 
-class DefaultSubtasksTests(TaskCase):
-    """Scenario: Default subtasks (task-tracker: Task forms)."""
+class DefaultTasksTests(OrderCase):
+    """Scenario: Default tasks (task-tracker: Order forms)."""
 
     def default_boxes(self, **query: str | int) -> dict[str, bool]:
         root = page(self.client.get(NEW, query, **HTMX))
         boxes = root.find_all("input", type="checkbox", name="defaults")
         return {b.get("value"): ("checked" in b.attrs) for b in boxes}
 
-    def test_default_subtasks_with_and_without_article(self) -> None:
-        """Scenario: Default subtasks."""
-        from tasks.models import ChecklistItem, Subtask
+    def test_default_tasks_with_and_without_article(self) -> None:
+        """Scenario: Default tasks."""
+        from tasks.models import ChecklistItem, Task
         cinnamic = demo_substance(CINNAMIC)
         make_article(cinnamic, "CH-0012")
         self.assertEqual(
@@ -359,27 +359,27 @@ class DefaultSubtasksTests(TaskCase):
             {"analytics": True, "filling": True, "report": True, "qc": True})
 
         done = self.client.post(NEW, {
-            **task_form_data(substance=str(cinnamic.pk), route="steps",
-                             steps_total="2"),
+            **order_form_data(substance=str(cinnamic.pk), route="steps",
+                              steps_total="2"),
             "defaults": ["analytics", "filling", "report", "qc"],
         })
         self.assertEqual(done.status_code, 302)
-        first = Task.objects.latest("pk")
-        step1, step2 = first.steps.order_by("position")
-        self.assertFalse(Subtask.objects.filter(task=first, step=step1).exists())
-        analytics = Subtask.objects.get(task=first, step=step2,
-                                        kind="analytics")
+        first = Order.objects.latest("pk")
+        stage1, stage2 = first.stages.order_by("position")
+        self.assertFalse(Task.objects.filter(order=first, stage=stage1).exists())
+        analytics = Task.objects.get(order=first, stage=stage2,
+                                     kind="analytics")
         self.assertEqual(
-            list(ChecklistItem.objects.filter(subtask=analytics)
+            list(ChecklistItem.objects.filter(task=analytics)
                  .order_by("position").values_list("text", flat=True)),
             ["1H-NMR", "13C-NMR", "LC-MS / HPLC", "Reinheit bestätigt"])
-        filling = Subtask.objects.get(task=first, step=step2, kind="filling")
+        filling = Task.objects.get(order=first, stage=stage2, kind="filling")
         self.assertIsNone(filling.item_id)
         self.assertIsNone(filling.count)
-        self.assertTrue(Subtask.objects.filter(
-            task=first, step=None, parent=None, kind="report").exists())
-        self.assertTrue(Subtask.objects.filter(
-            task=first, step=None, parent=None, kind="qc").exists())
+        self.assertTrue(Task.objects.filter(
+            order=first, stage=None, parent=None, kind="report").exists())
+        self.assertTrue(Task.objects.filter(
+            order=first, stage=None, parent=None, kind="qc").exists())
 
         benz = demo_substance("Benzaldehyde")
         Article.objects.filter(substance=benz).delete()
@@ -389,29 +389,29 @@ class DefaultSubtasksTests(TaskCase):
             {"analytics": True, "filling": False, "report": True, "qc": False})
         ticked = [k for k, v in boxes.items() if v]
         done2 = self.client.post(NEW, {
-            **task_form_data(substance=str(benz.pk), route="steps",
-                             steps_total="1"),
+            **order_form_data(substance=str(benz.pk), route="steps",
+                              steps_total="1"),
             "defaults": ticked,
         })
         self.assertEqual(done2.status_code, 302)
-        second = Task.objects.latest("pk")
+        second = Order.objects.latest("pk")
         self.assertEqual(
-            set(Subtask.objects.filter(task=second).values_list(
+            set(Task.objects.filter(order=second).values_list(
                 "kind", flat=True)),
             {"analytics", "report"})
 
-    def test_task_without_steps_gets_no_step_defaults(self) -> None:
-        from tasks.models import Subtask
+    def test_order_without_stages_gets_no_stage_defaults(self) -> None:
+        from tasks.models import Task
         cinnamic = demo_substance(CINNAMIC)
         make_article(cinnamic, "CH-0012")
         done = self.client.post(NEW, {
-            **task_form_data(substance=str(cinnamic.pk), route="steps",
-                             steps_total=""),
+            **order_form_data(substance=str(cinnamic.pk), route="steps",
+                              steps_total=""),
             "defaults": ["analytics", "filling", "report", "qc"],
         })
         self.assertEqual(done.status_code, 302)
-        task = Task.objects.latest("pk")
+        order = Order.objects.latest("pk")
         self.assertEqual(
-            set(Subtask.objects.filter(task=task).values_list(
+            set(Task.objects.filter(order=order).values_list(
                 "kind", flat=True)),
             {"report", "qc"})
