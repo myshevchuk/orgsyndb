@@ -452,33 +452,14 @@ class RegistryPageAndFormTests(FormCase):
                 self.assertEqual(saved["label"], "T1 DE")
                 self.assertEqual(saved[saved_key], created.pk)
 
-    def test_stammdaten_menu_entries(self) -> None:
+    def test_registry_pages_mark_their_section(self) -> None:
         weber = make_recipient("AK Weber")
         tci = make_supplier("TCI")
-        for vocab in (RECIPIENTS, SUPPLIERS):
-            for language, group_name in (("de", "Stammdaten"),
-                                         ("en", "Master data")):
-                self.enterContext(
-                    override_settings(ORGSYNDB_LANGUAGE=language))
-                root = page(self.client.get(term_url(vocab)))
-                groups = dict(ns.shown(root))
-                entries = [href for href, _ in groups[group_name]]
-                self.assertIn(term_url(vocab), entries)
-                self.assertGreater(
-                    entries.index(term_url(vocab)),
-                    entries.index("/registry/reaction-types/"))
-
-        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
         for vocab, term in ((RECIPIENTS, weber), (SUPPLIERS, tci)):
-            self.assertEqual(
-                ns.marks(self.client.get(term_url(vocab))),
-                {term_url(vocab): "page"})
-            for sub in (term_url(vocab, "new"),
-                        term_url(vocab, term, "edit")):
-                with self.subTest(path=sub):
-                    self.assertEqual(
-                        ns.marks(self.client.get(sub)),
-                        {term_url(vocab): "true"})
+            for path in (term_url(vocab), term_url(vocab, "new"),
+                         term_url(vocab, term, "edit")):
+                with self.subTest(path=path):
+                    ns.assert_current(self, self.client.get(path), path)
 
 
 class AdminTests(InventoryCase):

@@ -7,7 +7,8 @@ from django.test import TestCase, override_settings
 
 from . import (add_subtask, field_value, make_batch, make_task, make_user,
                numbers, page, past, substance_for, table, task_url)
-from .main_lists_support import (band_controls, band_part, band_tabs,
+from . import navigation_support as ns
+from .main_lists_support import (band_controls, band_part, band_state,
                                  filter_name, unframed_controls)
 from .task_support import make_product_batch
 
@@ -393,10 +394,19 @@ class CountTests(ListCase):
         self.assertIn(f"2 geplant {MIDDLE_DOT} 3 in Arbeit {MIDDLE_DOT} "
                       "2 Nacharbeit", self.listing().text())
 
+    def test_the_shared_band_opens_at_tasks_from_the_sidebar(self) -> None:
+        for path in ("/tasks/", "/planning/"):
+            with self.subTest(path=path):
+                self.assertEqual([link.url for link in ns.sections(path)],
+                                 ["/tasks/"])
+                response = self.client.get(path)
+                ns.assert_current(self, response, path)
+                self.assertEqual(set(band_state(page(response))),
+                                 {"/tasks/", "/planning/"})
+
     def test_the_badge_counts_the_tasks_listed_and_the_summary_the_filter(
             self) -> None:
-        """Requirement: Task list (the tab `Aufgaben` counts the tasks the
-        list shows by default, the summary those the filters admit)."""
+        """The tab counts the default list and the summary follows filters."""
         for _ in range(2):
             make_task(self.kl)
         for _ in range(3):
@@ -409,15 +419,13 @@ class CountTests(ListCase):
         make_task(self.kl, cancelled=True)
         root = self.listing()
         self.assertEqual(len(numbers(root)), 6)
-        tabs = band_tabs(root)
-        self.assertEqual([tab[:2] for tab in tabs],
-                         [("Planung", "/planning/"),
-                          ("Aufgaben", "/tasks/")])
-        self.assertEqual([tab[3] for tab in tabs], [None, "page"])
-        self.assertEqual(tabs[1][2], 6)
+        tabs = band_state(root)
+        self.assertEqual(set(tabs), {"/tasks/", "/planning/"})
+        self.assertEqual(tabs["/tasks/"], (6, "page"))
+        self.assertIsNone(tabs["/planning/"][1])
         planned = self.listing("?state=planned")
         self.assertEqual(len(numbers(planned)), 2)
-        self.assertEqual(band_tabs(planned), tabs)
+        self.assertEqual(band_state(planned), tabs)
         # The counts span every state whatever the state filter (Live
         # task list).
         summary = band_part(planned, "summary")

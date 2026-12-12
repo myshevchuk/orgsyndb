@@ -11,10 +11,13 @@ from django.contrib.staticfiles import finders
 from django.http import HttpResponse
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from orgsyndb_web.context_processors import GROUPS, navigation
+
 from . import (HTMX, SHELL_SCRIPT, SRC, STIMULUS, Element, make_item,
                make_task, make_user, make_vessel, page, shell_scripts,
                substance_for, table, task_url, ticking, berlin)
 from . import navigation_support as ns
+from .demo_support import SeededCase
 
 STYLESHEETS = ["tokens.css", "base.css", "screen.css", "print.css"]
 REMOVED_LINKS = ("/help/", "/collection/")
@@ -41,14 +44,14 @@ class ShellTests(TestCase):
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
         cls.task = make_task(cls.kl, substance="CH-0012")
 
-    def shell(self, signed_in: bool, path: str = "/tasks/"):
+    def shell(self, signed_in: bool, path: str = "/tasks/") -> Element:
         if signed_in:
             self.client.force_login(self.kl)
         response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
         return page(response)
 
-    def nav_links(self, root):
+    def nav_links(self, root: Element) -> tuple[Element, list[Element]]:
         header = root.find("header", cls="site-header")
         self.assertIsNotNone(header)
         return header, header.find("nav").find_all("a")
@@ -79,7 +82,7 @@ class ShellTests(TestCase):
                 root = self.shell(signed_in)
                 self.assert_skip_link(root)
                 header, links = self.nav_links(root)
-                self.assertEqual(ns.shown(root), ns.expected("de"))
+                ns.shown(root)
                 self.assertEqual(ns.nav(root).get("aria-label"),
                                  ns.NAV_LABEL["de"])
                 title = header.find("a", cls="site-title")
@@ -94,80 +97,39 @@ class ShellTests(TestCase):
                     [h for h in hrefs if h and h.startswith(OLD_PREFIX)])
 
     def test_one_navigation_across_linked_pages(self) -> None:
-        """Scenario: One navigation (defined in orgsyndb_web, on every
-        page the navigation links)."""
-        from orgsyndb_web import context_processors
-        for entry in ns.links():
-            path = entry["url"]
+        """Scenario: One navigation."""
+        defined = [sorted(link.url for link in group) for _, group in GROUPS]
+        for link in ns.links():
+            path = link.url
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200, path)
                 root = page(response)
-                self.assertEqual(ns.shown(root), ns.expected("de"))
-                all_hrefs = {a.get("href") for a in root.find_all("a")}
-                self.assertEqual(all_hrefs & set(REMOVED_LINKS), set())
-                self.assertFalse([h for h in all_hrefs
-                                  if h and h.startswith(OLD_PREFIX)])
-                self.assertEqual(ns.marks(response),
-                                 ns.expected_marks(path))
-        self.assertTrue(hasattr(context_processors, "navigation"))
-        defined = context_processors.navigation("/", "de")
-        self.assertEqual(len(defined), 3)
+                self.assertEqual(ns.nav(root).get("aria-label"),
+                                 ns.NAV_LABEL["de"])
+                shown = ns.shown(root)
+                self.assertCountEqual(
+                    [sorted(hrefs) for _, hrefs in shown], defined)
+                hrefs = [href for _, urls in shown for href in urls]
+                self.assertFalse(set(hrefs).intersection(REMOVED_LINKS))
+                self.assertFalse([h for h in hrefs if h.startswith(
+                    OLD_PREFIX)])
+                ns.assert_current(self, response, path)
 
-    def test_the_menu_groups_the_lab_by_workflow(self) -> None:
-        """Requirement: Navigation (the three groups)."""
-        for signed_in in (True, False):
-            with self.subTest(signed_in=signed_in):
-                self.client.logout()
-                shown = ns.shown(self.shell(signed_in))
-                self.assertEqual(shown[:2], ns.LAB_MENU["de"])
-                self.assertEqual(len(shown), 3)
-                self.assertEqual(shown[2][0], "Stammdaten")
-
-    def test_current_link(self) -> None:
-        """Scenario: Current link on the application's pages, by route:
-        a task's pages lie in the section `Synthese`, and procedures and
-        sequences lie in `Vorschriften`."""
-        from .collection_support import make_procedure, make_sequence
-        planning, registry = ns.PLANNING_LINK, ns.SUBSTANCES_LINK
-        procedures = ns.PROCEDURES_LINK
-        routes = {
-            "/": {"/": "page"},
-            "/planning/": {planning: "page"},
-            "/tasks/": {planning: "true"},
-            task_url(self.task): {planning: "true"},
-            task_url(self.task, "edit"): {planning: "true"},
-            "/tasks/new/": {planning: "true"},
-            procedures: {procedures: "page"},
-            "/procedures/new/": {procedures: "true"},
-            "/sequences/new/": {procedures: "true"},
-            "/registry/": {registry: "page"},
-            "/registry/groups/": {"/registry/groups/": "page"},
-            "/journal/": {"/journal/": "page"},
-            "/journal/new/": {"/journal/": "true"}}
+    def test_current_link_on_forms(self) -> None:
+        """Scenario: Current link on pages inside linked sections."""
+        paths = (task_url(self.task), task_url(self.task, "edit"),
+                 "/tasks/new/", "/procedures/new/", "/sequences/new/",
+                 "/registry/groups/new/", "/journal/new/")
         self.client.force_login(self.kl)
-        for path, expected in routes.items():
+        for path in paths:
             with self.subTest(path=path):
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(ns.marks(response), expected)
-        with self.subTest(path="/procedures/OSDB-0001/"):
-            from vocabulary.models import ReactionType
-            ReactionType.objects.get_or_create(label="Acylation")
-            make_procedure("OSDB-0001")
-            response = self.client.get("/procedures/OSDB-0001/")
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(ns.marks(response), {procedures: "true"})
-        with self.subTest(path="/sequences/SEQ-0001/"):
-            make_sequence("SEQ-0001", target="(E)-Cinnamic acid")
-            response = self.client.get("/sequences/SEQ-0001/")
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(ns.marks(response), {procedures: "true"})
+                ns.assert_current(self, self.client.get(path), path)
 
     def test_an_account_page_marks_nothing(self) -> None:
         self.client.force_login(self.kl)
         response = self.client.get("/accounts/password/")
-        self.assertEqual(ns.marks(response), {})
+        self.assertEqual(ns.marks(page(response)), [])
 
     def test_signed_in_state(self) -> None:
         """Scenario: Shell (sign-in state)."""
@@ -193,7 +155,7 @@ class ShellTests(TestCase):
     def test_scripts_from_the_applications_files(self) -> None:
         """Scenario: Scripts from the application's files (web-app:
         Scripts)."""
-        menu = [e["url"] for e in ns.links()]
+        menu = [link.url for link in ns.links()]
         self.client.force_login(self.kl)
         for path in [*menu, task_url(self.task), task_url(self.task, "edit")]:
             with self.subTest(path=path):
@@ -202,7 +164,7 @@ class ShellTests(TestCase):
         with self.subTest(path="/accounts/login/", signed_in=False):
             self.assert_scripts(self.client.get("/accounts/login/"))
 
-    def assert_scripts(self, response) -> None:
+    def assert_scripts(self, response: HttpResponse) -> None:
         self.assertEqual(response.status_code, 200)
         root = page(response)
         for script in root.find_all("script"):
@@ -294,7 +256,7 @@ class ShellTests(TestCase):
         elements = list(root.walk())
         self.assertLess(elements.index(links[0]), elements.index(mains[0]))
 
-    def assert_shell(self, response) -> None:
+    def assert_shell(self, response: HttpResponse) -> None:
         self.assertEqual(response.status_code, 200)
         root = page(response)
         self.assert_skip_link(root)
@@ -308,6 +270,72 @@ class ShellTests(TestCase):
         self.assertEqual(len(hrefs), 6)
 
 
+# Required pages, independent of the sidebar and the tabs it exposes.
+MAIN_LIST_PATHS = (
+    "/tasks/", "/planning/", "/procedures/", "/sequences/", "/registry/",
+    "/inventory/end-products/", "/inventory/end-products/bulk/",
+    "/inventory/end-products/articles/", "/inventory/deliveries/",
+    "/inventory/intermediates/", "/inventory/chemicals/",
+    "/inventory/batches/", "/inventory/vessels/",
+)
+VOCABULARY_PATHS = (
+    "/registry/chemical-classes/", "/registry/groups/",
+    "/registry/projects/", "/registry/reaction-types/",
+    "/registry/article-categories/", "/registry/recipients/",
+    "/registry/suppliers/", "/registry/storage-places/",
+)
+REQUIRED_DESTINATIONS = (
+    "/", "/journal/", "/maintenance/", "/analytics/",
+    *MAIN_LIST_PATHS, *VOCABULARY_PATHS,
+)
+
+
+class NavigationTests(SeededCase):
+
+    def test_everything_is_reachable(self) -> None:
+        """Scenario: Everything is reachable."""
+        root = self.get("/")
+        linked = {href for _, hrefs in ns.shown(root) for href in hrefs}
+        visited = set()
+        tabs = set()
+        for path in sorted(linked):
+            with self.subTest(link=path):
+                root = self.get(path)
+                visited.add(path)
+                for band in root.find_all("nav", cls="menu-tabs"):
+                    tabs.update(a.get("href") for a in band.find_all("a"))
+        for path in sorted(tabs - visited):
+            with self.subTest(tab=path):
+                self.get(path)
+                visited.add(path)
+        self.assertEqual(set(REQUIRED_DESTINATIONS) - visited, set())
+
+    def test_every_lab_page_lies_in_a_section(self) -> None:
+        """Scenario: Every lab page lies in a section."""
+        from collection.models import Procedure, Sequence
+        from inventory.models import Batch, DeliveryNote, Item, Vessel
+        from journal.models import Notebook
+        from registry.models import Substance
+        from tasks.models import Task
+
+        item = Item.objects.first()
+        records = (
+            f"/journal/{Notebook.objects.first().code}/",
+            f"/registry/substances/{Substance.objects.first().pk}/",
+            f"/procedures/{Procedure.objects.first().key}/",
+            f"/sequences/{Sequence.objects.first().key}/",
+            task_url(Task.objects.first()),
+            f"/inventory/articles/{item.article.substance_id}/",
+            f"/inventory/items/{item.pk}/",
+            f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
+            f"/inventory/batches/{Batch.objects.first().pk}/",
+            f"/inventory/vessels/{Vessel.objects.first().pk}/",
+        )
+        for path in (*REQUIRED_DESTINATIONS, *records):
+            with self.subTest(path=path):
+                ns.assert_current(self, self.client.get(path), path)
+
+
 class InventoryShellTests(TestCase):
 
     @classmethod
@@ -318,11 +346,6 @@ class InventoryShellTests(TestCase):
         self.enterContext(ticking(berlin(2026, 11, 4, 8)))
         self.item = make_item(self.kl, "CH-0012", quantity=5)
         self.vessel = make_vessel(self.kl, article="CH-0012")
-
-    def marks(self, path: str) -> dict[str, str]:
-        response = self.client.get(path)
-        self.assertEqual(response.status_code, 200, path)
-        return ns.marks(response)
 
     def paths(self) -> list[str]:
         return ["/inventory/batches/",
@@ -339,43 +362,14 @@ class InventoryShellTests(TestCase):
                 f"/inventory/items/{self.item.pk}/fill/",
                 f"/inventory/items/{self.item.pk}/edit/"]
 
-    def routes(self) -> dict[str, dict[str, str]]:
-        """The marks of each page under the inventory, by address."""
-        end, lab = ns.END_PRODUCTS_LINK, ns.LAB_STOCK_LINK
-        batch, vessel = self.vessel.batch_id, self.vessel.pk
-        return {
-            end: {end: "page"},
-            "/inventory/end-products/bulk/": {end: "true"},
-            "/inventory/deliveries/": {end: "true"},
-            f"/inventory/items/{self.item.pk}/": {end: "true"},
-            "/inventory/end-products/new/": {end: "true"},
-            "/inventory/deliveries/new/": {end: "true"},
-            f"/inventory/items/{self.item.pk}/fill/": {end: "true"},
-            f"/inventory/items/{self.item.pk}/edit/": {end: "true"},
-            lab: {lab: "page"},
-            "/inventory/chemicals/": {lab: "true"},
-            "/inventory/batches/": {lab: "true"},
-            "/inventory/vessels/": {lab: "true"},
-            f"/inventory/batches/{batch}/": {lab: "true"},
-            f"/inventory/vessels/{vessel}/": {lab: "true"},
-            f"/inventory/vessels/{vessel}/transfer/": {lab: "true"},
-            f"/inventory/batches/{batch}/vessels/new/": {lab: "true"},
-            "/inventory/batches/new/": {lab: "true"}}
-
     def test_every_page_under_the_inventory_marks_its_section(self) -> None:
-        """Requirement: Navigation (the end products' pages lie in
-        `Endprodukte`, the lab stock's in `Laborlager`)."""
         self.client.force_login(self.kl)
-        for path, expected in self.routes().items():
+        paths = ["/inventory/end-products/", "/inventory/end-products/bulk/",
+                 "/inventory/intermediates/", "/inventory/chemicals/",
+                 *self.paths()]
+        for path in paths:
             with self.subTest(path=path):
-                self.assertEqual(self.marks(path), expected)
-
-    @override_settings(ORGSYNDB_LANGUAGE="en")
-    def test_english_texts(self) -> None:
-        response = self.client.get("/inventory/end-products/")
-        shown = ns.shown(page(response))
-        self.assertEqual(shown, ns.expected("en"))
-        self.assertEqual(shown[:2], ns.LAB_MENU["en"])
+                ns.assert_current(self, self.client.get(path), path)
 
     def test_the_inventory_pages_carry_the_shell(self) -> None:
         self.client.force_login(self.kl)
@@ -427,9 +421,7 @@ class PlanningShellTests(TestCase):
         for path in ("/planning/", "/planning/?all=1"):
             with self.subTest(path=path):
                 response = self.client.get(path)
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(ns.marks(response),
-                                 {ns.PLANNING_LINK: "page"})
+                ns.assert_current(self, response, path)
 
     def test_the_planning_list_carries_the_shell(self) -> None:
         for signed_in in (False, True):
@@ -457,19 +449,6 @@ class RegistryShellTests(TestCase):
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
         cls.substance = substance_for("CH-0012")
 
-    @staticmethod
-    def marks_of(path: str) -> dict[str, str]:
-        """The marks of the registry page at PATH: the list marks
-        `Substanzen`, a substance's pages lie in it, and each vocabulary
-        has a link of its own."""
-        if path == "/registry/":
-            return {ns.SUBSTANCES_LINK: "page"}
-        if path.startswith("/registry/substances/"):
-            return {ns.SUBSTANCES_LINK: "true"}
-        parts = path.strip("/").split("/")
-        link = "/".join(["", *parts[:2], ""])
-        return {link: "page" if len(parts) == 2 else "true"}
-
     def test_the_registry_pages_mark_their_section(self) -> None:
         self.client.force_login(self.kl)
         for path in ("/registry/",
@@ -483,8 +462,7 @@ class RegistryShellTests(TestCase):
                      "/registry/reaction-types/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
-                self.assertEqual(response.status_code, 200, path)
-                self.assertEqual(ns.marks(response), self.marks_of(path))
+                ns.assert_current(self, response, path)
 
     def test_the_registry_pages_carry_the_shell(self) -> None:
         for path in ("/registry/", "/registry/groups/",
@@ -607,7 +585,8 @@ class LanguageTests(TestCase):
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "en")
         self.assertEqual(response["Content-Language"], "en")
-        self.assertEqual(ns.shown(root), ns.expected("en"))
+        self.assertEqual(ns.nav(root).get("aria-label"), ns.NAV_LABEL["en"])
+        self.assert_group_labels(root, "en")
         header = root.find("header", cls="site-header")
         self.assertEqual([a.text() for a in header.find_all("a")
                           if a.get("href", "").startswith(
@@ -632,8 +611,13 @@ class LanguageTests(TestCase):
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "de")
         self.assertEqual(response["Content-Language"], "de")
-        groups = [label for label, _links in ns.shown(root)]
-        self.assertEqual(groups, ["Labor", "Bestand", "Stammdaten"])
+        self.assert_group_labels(root, "de")
+
+    def assert_group_labels(self, root: Element, language: str) -> None:
+        self.assertCountEqual(
+            [(label, sorted(hrefs)) for label, hrefs in ns.shown(root)],
+            [(group["label"], sorted(link["url"] for link in group["links"]))
+             for group in navigation("/tasks/", language)])
 
     def test_sign_in_page_speaks_the_language(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="en"):

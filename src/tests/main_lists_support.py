@@ -580,76 +580,6 @@ def strong_columns(root: Element) -> tuple[list[str], list[str]]:
 # ---------------------------------------------------------------------------
 # The menu band (lab-menu design: The menu band)
 
-ITEMS = "/inventory/end-products/"
-BULK = "/inventory/end-products/bulk/"
-ARTICLES = "/inventory/end-products/articles/"
-DELIVERIES = "/inventory/deliveries/"
-INTERMEDIATES = "/inventory/intermediates/"
-CHEMICALS = "/inventory/chemicals/"
-BATCHES = "/inventory/batches/"
-VESSELS = "/inventory/vessels/"
-PLANNING = "/planning/"
-TASKS = "/tasks/"
-PROCEDURES = "/procedures/"
-SEQUENCES = "/sequences/"
-SUBSTANCES = "/registry/"
-
-# Each section of the band: the label of its ``nav.menu-tabs`` and its
-# tabs by label and address, in order, in German and in English.
-SECTIONS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
-    "de": {
-        "synthesis": ("Synthese", [("Planung", PLANNING),
-                                   ("Aufgaben", TASKS)]),
-        "procedures": ("Vorschriften", [("Vorschriften", PROCEDURES),
-                                        ("Synthesewege", SEQUENCES)]),
-        "end": ("Endprodukte", [("Gebinde", ITEMS), ("Bulk", BULK),
-                                ("Artikel", ARTICLES),
-                                ("Lieferungen", DELIVERIES)]),
-        "lab": ("Laborlager", [("Zwischenprodukte", INTERMEDIATES),
-                               ("Handelschemikalien", CHEMICALS),
-                               ("Chargen", BATCHES),
-                               ("Alle Gefäße", VESSELS)]),
-        "substances": ("Substanzen", [("Substanzen", SUBSTANCES)]),
-    },
-    "en": {
-        "synthesis": ("Synthesis", [("Planning", PLANNING),
-                                    ("Tasks", TASKS)]),
-        "procedures": ("Procedures", [("Procedures", PROCEDURES),
-                                      ("Sequences", SEQUENCES)]),
-        "end": ("End products", [("Containers", ITEMS), ("Bulk", BULK),
-                                 ("Articles", ARTICLES),
-                                 ("Deliveries", DELIVERIES)]),
-        "lab": ("Lab stock", [("Intermediates", INTERMEDIATES),
-                              ("Commercial chemicals", CHEMICALS),
-                              ("Batches", BATCHES),
-                              ("All vessels", VESSELS)]),
-        "substances": ("Substances", [("Substances", SUBSTANCES)]),
-    },
-}
-# The section of each main list.
-SECTION_OF = {"item": "end", "bulk": "end", "article": "end",
-              "delivery": "end",
-              "intermediate": "lab", "chemical": "lab", "batch": "lab",
-              "vessel": "lab", "planning": "synthesis",
-              "task": "synthesis", "substance": "substances",
-              "procedure": "procedures", "sequence": "procedures"}
-# The text of each list's hidden ``h1``, in German and in English.
-HEADINGS = {
-    "de": {"item": "Endprodukte", "bulk": "Endprodukte",
-           "article": "Endprodukte", "delivery": "Endprodukte",
-           "intermediate": "Zwischenprodukte",
-           "chemical": "Handelschemikalien", "batch": "Chargen",
-           "vessel": "Gefäße", "planning": "Planung", "task": "Aufgaben",
-           "substance": "Substanzen", "procedure": "Vorschriften",
-           "sequence": "Synthesewege"},
-    "en": {"item": "End products", "bulk": "End products",
-           "article": "End products", "delivery": "End products",
-           "intermediate": "Intermediates",
-           "chemical": "Commercial chemicals", "batch": "Batches",
-           "vessel": "Vessels", "planning": "Planning", "task": "Tasks",
-           "substance": "Substances", "procedure": "Procedures",
-           "sequence": "Sequences"},
-}
 # The primary actions a signed-in user sees in the band, by list, in
 # German and in English; a list that has none is left out.
 ACTIONS = {
@@ -725,6 +655,14 @@ def band_tabs(root: Element) -> list[tuple[str, str, int, str | None]]:
     return [(tab_label(tab), path_of(tab.get("href") or ""), count_of(tab),
              tab.get("aria-current"))
             for tab in band_nav(root).find_all("a")]
+
+
+def band_state(root: Element) -> dict[str, tuple[int, str | None]]:
+    """Each tab's count and current mark, keyed by its destination."""
+    tabs = band_tabs(root)
+    states = {path: (count, current) for _, path, count, current in tabs}
+    assert len(states) == len(tabs), "the band repeats a destination"
+    return states
 
 
 def band_controls(root: Element) -> list[Element]:

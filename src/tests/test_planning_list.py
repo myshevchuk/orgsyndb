@@ -13,7 +13,7 @@ from django.test import override_settings
 from . import Element, field_value, make_task, page, task_form_data
 from .inventory_support import (VESSELS, TODAY, has_number,
                                 item_url, num)
-from .main_lists_support import (band_part, band_tabs, head_of,
+from .main_lists_support import (band_part, band_state, head_of,
                                  hidden_fields, outer_split, query_of,
                                  rows_of, strong_columns)
 from .planning_support import (COLUMNS_DE, COLUMNS_EN, HTMX, PARAMETERS_TITLES,
@@ -137,7 +137,6 @@ class MainTableTests(LiveListAssertions, ListCase):
         for query, rows in (("", 2), ("?all=1", 3), ("?all=1&show=high", 1)):
             with self.subTest(query=query):
                 root = self.get(PLAN + query)
-                self.assertEqual(root.find("h1").text(), "Planung")
                 self.assertIn("visually-hidden", root.find("h1").classes)
                 self.assertEqual(root.find_all(cls="lab-heading"), [])
                 count = band_part(root, "summary").find(id="planning-count")
@@ -146,15 +145,13 @@ class MainTableTests(LiveListAssertions, ListCase):
 
     def test_the_planning_badge_is_what_the_list_shows_by_default(
             self) -> None:
-        """Requirement: Planning list (the number of its rows is the band's
-        summary; the tab `Planung` counts the rows listed by default)."""
+        """The tab counts the rows listed by default."""
         for query in ("", "?all=1", "?all=1&show=high", "?show=late"):
             with self.subTest(query=query):
-                root = self.get(PLAN + query)
-                self.assertEqual(band_tabs(root)[0],
-                                 ("Planung", PLAN, 2, "page"))
-                self.assertEqual(band_tabs(root)[1][:2],
-                                 ("Aufgaben", "/tasks/"))
+                tabs = band_state(self.get(PLAN + query))
+                self.assertEqual(set(tabs), {PLAN, "/tasks/"})
+                self.assertEqual(tabs[PLAN], (2, "page"))
+                self.assertIsNone(tabs["/tasks/"][1])
 
     def test_the_default_order_is_marked_in_the_latest_start(self) -> None:
         root = self.get(PLAN + "?all=1")

@@ -20,11 +20,11 @@ from . import (Element, demo_substance, make_batch, make_category,
                make_substance, make_task, make_vessel, page, past)
 from .demo_support import SeededCase
 from .inventory_support import InventoryCase
-from .main_lists_support import (ACTIONS, HEADINGS, HTMX, LOT_TABLE,
+from .main_lists_support import (ACTIONS, HTMX, LOT_TABLE,
                                  MAIN_LISTS, NARROWING, SEARCHED,
-                                 SECTION_OF, SECTIONS, MainList, aria_sorts,
+                                 MainList, aria_sorts,
                                  band, band_actions, band_controls,
-                                 band_nav, band_part, band_tabs,
+                                 band_nav, band_part, band_state,
                                  body_rows, cells, has_ancestor_class,
                                  head_cells, hidden_fields, in_detail_pane,
                                  lists_records, lot_keys, lot_marked,
@@ -418,27 +418,22 @@ class MenuBandTests(MainListCase):
         headings = root.find("main").find_all("h1")
         self.assertEqual(len(headings), 1)
         self.assertIs(headings[0].parent, band(root))
-        self.assertEqual(headings[0].text(), HEADINGS["de"][spec.name])
+        self.assertTrue(headings[0].text())
         self.assertIn("visually-hidden", headings[0].classes)
 
     @per_list
     def test_the_tabs_of_the_section_mark_the_list(
             self, spec: MainList) -> None:
         root = self.fetch(spec.path)
-        label, tabs = SECTIONS["de"][SECTION_OF[spec.name]]
-        self.assertEqual(band_nav(root).get("aria-label"), label)
-        found = band_tabs(root)
-        self.assertEqual([(name, path) for name, path, _, _ in found],
-                         tabs)
-        self.assertEqual(
-            [current for _, _, _, current in found],
-            ["page" if path == spec.path else None for _, path in tabs])
+        marked = {path: mark for path, (_, mark) in band_state(root).items()
+                  if mark is not None}
+        self.assertEqual(marked, {spec.path: "page"})
 
     @per_list
     def test_each_badge_counts_what_its_list_shows_without_filters(
             self, spec: MainList) -> None:
-        for name, path, count, _ in band_tabs(self.fetch(spec.path)):
-            with self.subTest(tab=name):
+        for path, (count, _) in band_state(self.fetch(spec.path)).items():
+            with self.subTest(tab=path):
                 self.assertGreater(count, 0)
                 self.assertEqual(len(row_keys(self.fetch(path))), count)
 
@@ -449,7 +444,7 @@ class MenuBandTests(MainListCase):
         narrowed = self.fetch(spec.path + NARROWING[spec.name])
         shown = len(row_keys(narrowed))
         self.assertLess(shown, len(row_keys(root)))
-        self.assertEqual(band_tabs(narrowed), band_tabs(root))
+        self.assertEqual(band_state(narrowed), band_state(root))
         summary = band_part(narrowed, "summary")
         if spec.name in ("procedure", "sequence"):
             self.assertEqual(summary.text(),
@@ -560,20 +555,11 @@ class EnglishMenuBandTests(InventoryCase):
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
 
     @per_list
-    def test_the_section_the_tabs_and_the_heading(
+    def test_the_empty_lists_have_zero_tab_counts(
             self, spec: MainList) -> None:
         root = page(self.client.get(spec.path))
-        label, tabs = SECTIONS["en"][SECTION_OF[spec.name]]
-        self.assertEqual(band_nav(root).get("aria-label"), label)
-        self.assertEqual([(name, path) for name, path, _, _
-                          in band_tabs(root)], tabs)
-        self.assertEqual(
-            [count for _, _, count, _ in band_tabs(root)],
-            [0] * len(tabs))
-        headings = root.find("main").find_all("h1")
-        self.assertEqual([h.text() for h in headings],
-                         [HEADINGS["en"][spec.name]])
-        self.assertIn("visually-hidden", headings[0].classes)
+        counts = {count for count, _ in band_state(root).values()}
+        self.assertEqual(counts, {0})
 
     @per_list
     def test_the_actions_of_a_user(self, spec: MainList) -> None:

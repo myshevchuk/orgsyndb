@@ -419,7 +419,7 @@ class RegistryPageAndFormTests(FormCase):
         self.assertEqual(ok_move.status_code, 302)
         self.assertEqual(fresh(rack).parent, cupboard)
 
-    def test_term_dialog_save_and_stammdaten_menu(self) -> None:
+    def test_term_dialog_save(self) -> None:
         StoragePlace = _place_model()
         done = self.client.post(
             term_url(VOCABULARY, "new"),
@@ -432,24 +432,12 @@ class RegistryPageAndFormTests(FormCase):
         self.assertEqual(saved["label"], "Gefrierschrank")
         self.assertEqual(saved["storageplace"], freezer.pk)
 
-        for language, group_name in (("de", "Stammdaten"),
-                                     ("en", "Master data")):
-            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
-            root = page(self.client.get(term_url(VOCABULARY)))
-            groups = dict(ns.shown(root))
-            entries = [href for href, _ in groups[group_name]]
-            self.assertIn(term_url(VOCABULARY), entries)
-
-        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="de"))
-        self.assertEqual(
-            ns.marks(self.client.get(term_url(VOCABULARY))),
-            {term_url(VOCABULARY): "page"})
-        for sub in (term_url(VOCABULARY, "new"),
-                    term_url(VOCABULARY, freezer, "edit")):
-            with self.subTest(path=sub):
-                self.assertEqual(
-                    ns.marks(self.client.get(sub)),
-                    {term_url(VOCABULARY): "true"})
+    def test_registry_pages_mark_their_section(self) -> None:
+        shelf = make_place("Shelf")
+        for path in (term_url(VOCABULARY), term_url(VOCABULARY, "new"),
+                     term_url(VOCABULARY, shelf, "edit")):
+            with self.subTest(path=path):
+                ns.assert_current(self, self.client.get(path), path)
 
 
 class AdminTests(InventoryCase):
