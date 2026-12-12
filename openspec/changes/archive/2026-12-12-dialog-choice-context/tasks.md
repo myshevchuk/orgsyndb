@@ -18,4 +18,4 @@
 
 ## 4. Check
 
-- [ ] 4.1 Area tests, browser tests of dialogs, then CI
+- [x] 4.1 Area tests, browser tests of dialogs, then CI

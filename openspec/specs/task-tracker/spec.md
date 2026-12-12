@@ -324,15 +324,15 @@ For a signed-in user the details also link `Bearbeiten` (`Edit`) to the task's e
 - **THEN** the first answers 200 with the task's `#item-detail`, and the second answers 405 and leaves the task unchanged
 
 ### Requirement: Planning a task from a record
-The article page, the item page and the substance page SHALL offer a signed-in user the link `Synthese planen` (`Plan synthesis`) to `/tasks/new/?substance=<id>`, `<id>` the ID of the article's or the record's substance, and the page of a sequence that is usable (procedures "Procedure records") SHALL offer it to `/tasks/new/?sequence=<ID>`, `<ID>` the sequence's ID, each opening the new-task form as a dialog (Task forms). A visitor who is not signed in sees none of them, and the page of a sequence that is not usable offers none.
+The article page, the item page and the substance page SHALL offer a signed-in user the link `Synthese planen` (`Plan synthesis`) to `/tasks/new/?substance=<id>&fixed=1`, `<id>` the ID of the article's or the record's substance, and the page of a sequence that is usable (procedures "Procedure records") SHALL offer it to `/tasks/new/?sequence=<ID>&fixed=1`, `<ID>` the sequence's ID, each opening the new-task form as a dialog (Task forms) with that substance or sequence fixed (web-app "Choices set by the opener"). A visitor who is not signed in sees none of them, and the page of a sequence that is not usable offers none.
 
 #### Scenario: From the article page
 - **WHEN** a signed-in user requests the page of the article of `(E)-Cinnamic acid`, the page of one of its items and the substance's page
-- **THEN** each offers `Synthese planen` linking to `/tasks/new/?substance=<id>`, `<id>` the substance's ID, opening as a dialog
+- **THEN** each offers `Synthese planen` linking to `/tasks/new/?substance=<id>&fixed=1`, `<id>` the substance's ID, opening as a dialog
 
 #### Scenario: From a sequence
 - **WHEN** a signed-in user requests the page of the usable sequence `SEQ-0001`, that of a withdrawn sequence and that of a sequence that is not withdrawn but not usable, and a visitor requests the page of `SEQ-0001`
-- **THEN** the first offers `Synthese planen` linking to `/tasks/new/?sequence=SEQ-0001`, and the others offer none
+- **THEN** the first offers `Synthese planen` linking to `/tasks/new/?sequence=SEQ-0001&fixed=1`, and the others offer none
 
 ### Requirement: Stage and subtask states
 Each step and each subtask SHALL have a state: `open` (`Offen`, `Open`), `in_progress` (`In Arbeit`, `In progress`), `waiting` (`Wartet`, `Waiting`), `done` (`Erledigt`, `Done`), `failed` (`Fehlgeschlagen`, `Failed`) or `skipped` (`Übersprungen`, `Skipped`); it is finished when `done`, `failed` or `skipped`, and has a `done_on`, the day it was marked done, exactly while `done`. A task's current step is its first step that is not finished; steps finish in order, so every step before the current one is finished. A subtask is open while neither it nor the subtask it stands under is finished. While the task is planned or running, a step after the current one shows `Wartet auf Stufe <n>` (`Waiting for stage <n>`), `<n>` the current step's position, and so does every task-level `Bericht` and `QC-Liste` that is not finished while the task has a current step; nothing waits on a task without steps or on one that is ended, failed or cancelled. A task's next work is, while it is planned or running, its current step, else its first open subtask, those under steps in the steps' order before those at the task level; an ended task's next work is its first open subtask; a failed or cancelled task has none.
@@ -380,4 +380,19 @@ For a signed-in user, the task's page SHALL offer state actions as POSTs to `/ta
 #### Scenario: A filling subtask
 - **WHEN** a signed-in user requests the form for the last step of a task of `(E)-Cinnamic acid` and posts `Abfüllen` with the item `CH-0012` 250 mg and 10 containers
 - **THEN** the form offered `Analytik`, `Abfüllen`, `Bericht` and `Sonstiges` and not `QC-Liste`, and the step holds the `Abfüllen` showing `0/10`
+
+### Requirement: Fixed choices on the new-task form
+With `fixed=1` in its query (web-app "Choices set by the opener"), the new-task form SHALL fix the queried substance, and the queried sequence when it counts (Task forms) together with its target as the substance. A form with a fixed substance and no fixed sequence offers among the sequences only the usable sequences that make that substance, and still chooses between `Mit Syntheseweg` and `Ohne Syntheseweg`. A fixed sequence also fixes `route` to `sequence`: the form shows neither the choice of route nor the steps total, and its start step stays editable as the form's own requirement describes, its stock note included. A substance or sequence that does not count is not fixed, and the form fills it in as Task forms says. The form names its context under its heading as Task forms says.
+
+#### Scenario: Planned from a substance's page
+- **WHEN** a signed-in user requests `/tasks/new/?substance=<id>&fixed=1`, `<id>` the ID of `Acetylsalicylic acid`, the target of `SEQ-0001`
+- **THEN** the form shows no substance choice, offers `SEQ-0001` and no sequence of another target, starts with `Mit Syntheseweg`, and still offers `Ohne Syntheseweg`
+
+#### Scenario: Planned from a sequence
+- **WHEN** a signed-in user requests `/tasks/new/?sequence=SEQ-0001&fixed=1` and saves it with the start step 2
+- **THEN** the form shows no substance, sequence or route choice and no steps total, and the saved task follows `SEQ-0001` from step 2 for `Acetylsalicylic acid`
+
+#### Scenario: Planned from the planning list
+- **WHEN** a signed-in user requests `/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2&fixed=1`, `<id>` the ID of `Acetylsalicylic acid`
+- **THEN** the form fixes the substance and `SEQ-0001`, and holds the start step 2
 
