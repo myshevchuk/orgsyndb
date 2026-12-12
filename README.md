@@ -130,7 +130,7 @@ history they wrote. To remove someone's access, deactivate their account
 by clearing its **Active** flag in the admin.
 
 Open `/` for the [lab overview](#lab-overview). Its **Aufgaben**
-(**Tasks**) link opens the task list, headed **Aufträge** (**Orders**).
+(**Tasks**) link opens the task list on the **Aufträge** (**Orders**) tab.
 You can also open `/tasks/` directly. Signing in leads to the same list.
 The interface uses the language set by `ORGSYNDB_LANGUAGE`.
 
