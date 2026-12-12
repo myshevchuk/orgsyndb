@@ -50,6 +50,8 @@ None.
 - `web-app`: "Navigation", "Maintenance page" and "Interface language"
   are cut down to structure; the maintenance page lists the
   historical delivery notes.
+- `production-planning`: "Planning list" no longer names its heading,
+  which becomes `Bedarf`.
 
 ## Impact
 
@@ -59,8 +61,13 @@ None.
   `src/registry/`.
 - `/maintenance/` (`src/inventory/views/maintenance.py` and its
   template) and a new placeholder page for `Analytik`.
-- Tests that assert the old labels or order of the sidebar
-  (`src/tests/test_shell.py`, `src/tests/navigation_support.py`,
-  `src/tests/test_maintenance_page.py`) are rewritten to the structural
-  requirement.
+- Tests that assert the old labels, order or marks of the sidebar are
+  rewritten to the structural requirement: `src/tests/test_shell.py`,
+  `src/tests/navigation_support.py`, `src/tests/test_maintenance_page.py`,
+  `src/tests/test_overview.py` and the vocabulary suites
+  (`test_recipients_suppliers.py`, `test_storage_places.py`,
+  `test_article_categories.py`), among the others that import the
+  navigation helper.
+- Documents that walk readers through the menu: `README.md`,
+  `docs/PLANNING.md`, `docs/PLANNING.de.md`.
 - No model, migration or data change.

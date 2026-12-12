@@ -1,8 +1,8 @@
 ## 1. Tests
 
-- [ ] 1.1 Rewrite the navigation tests to the structural requirement: one `nav` per linked page answering 200; every page of the "Every lab page lies in a section" scenario marks exactly one link; the current-link rule; drop the copied menu table in `src/tests/navigation_support.py` and assertions of labels or order
+- [ ] 1.1 Rewrite the navigation tests to the structural requirement: one `nav` per linked page answering 200; reachability through the links and their pages' tab bands against an independent list of required destinations; section membership counted from the navigation's definition independently of the marking, then the mark checked; the current-link rule; drop the copied menu table in `src/tests/navigation_support.py`, assertions of labels or order, and update every test importing it
 - [ ] 1.2 Language scenarios read the group labels from the navigation's own data in each language
-- [ ] 1.3 Maintenance page tests: lists every historical note of the demo data newest first, linked, the reversed copy marked, no current note; form link for a signed-in user only
+- [ ] 1.3 Maintenance page tests: lists every historical note of the demo data newest first, linked, the reversed copy marked, no current note; form link for a signed-in user only; a note saved through the form is listed afterwards, also when the list was empty
 
 ## 2. Sidebar
 
@@ -17,10 +17,11 @@
 
 ## 4. Pages
 
-- [ ] 4.1 `/maintenance/` lists the historical delivery notes with the form action for signed-in users; a saved note refreshes the list
+- [ ] 4.1 `/maintenance/` lists the historical delivery notes with the form action for signed-in users; the list sits in a refresh region present also when empty, so a saved note refreshes it
 - [ ] 4.2 `/analytics/` placeholder page with heading and one sentence, in both languages
 
 ## 5. Check
 
 - [ ] 5.1 Area tests: `src/tests/test_shell.py`, `src/tests/test_maintenance_page.py`, the registry, planning, task and inventory list tests the bands touch, and `src/tests/test_main_lists.py`
-- [ ] 5.2 Browser check of the sidebar, the bands and the dialogs by the owner
+- [ ] 5.2 Update the menu walk-throughs in `README.md`, `docs/PLANNING.md` and `docs/PLANNING.de.md`
+- [ ] 5.3 Browser check of the sidebar, the bands and the dialogs by the owner
