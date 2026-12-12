@@ -1,0 +1,441 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: Task record`
+- TO: `### Requirement: Order record`
+
+- FROM: `### Requirement: Task numbers`
+- TO: `### Requirement: Order numbers`
+
+- FROM: `### Requirement: Task list`
+- TO: `### Requirement: Order list`
+
+- FROM: `### Requirement: Task page`
+- TO: `### Requirement: Order page`
+
+- FROM: `### Requirement: Task actions`
+- TO: `### Requirement: Order actions`
+
+- FROM: `### Requirement: Task forms`
+- TO: `### Requirement: Order forms`
+
+- FROM: `### Requirement: Tasks in the admin`
+- TO: `### Requirement: Orders in the admin`
+
+- FROM: `### Requirement: Live task list`
+- TO: `### Requirement: Live order list`
+
+- FROM: `### Requirement: Task details`
+- TO: `### Requirement: Order details`
+
+- FROM: `### Requirement: Planning a task from a record`
+- TO: `### Requirement: Planning an order from a record`
+
+- FROM: `### Requirement: Stage and subtask states`
+- TO: `### Requirement: Stage and task states`
+
+- FROM: `### Requirement: Subtasks`
+- TO: `### Requirement: Tasks of an order`
+
+- FROM: `### Requirement: Subtask actions`
+- TO: `### Requirement: Actions on tasks`
+
+- FROM: `### Requirement: Subtask forms`
+- TO: `### Requirement: Forms of tasks`
+
+- FROM: `### Requirement: Fixed choices on the new-task form`
+- TO: `### Requirement: Fixed choices on the new-order form`
+
+## MODIFIED Requirements
+
+### Requirement: Order record
+An order SHALL hold:
+
+- `number`, assigned when the order is created;
+- `substance`, the substance it makes, a required substance of the registry (lab-registry "Substances"), shown as its name linking to its page (web-app "Substance links");
+- `priority`: `high` (`hoch`, `high`), `medium` (`mittel`, `medium`) or `low` (`niedrig`, `low`); `medium` when created;
+- `assignee`, an optional account;
+- `started` and `ended`, optional dates, neither after today; `ended` needs `started` and is not before it;
+- `sequence`, an optional synthesis sequence (procedures "Procedure records");
+- `start_step`, the step of its sequence the order starts at, from 1, and 1 for an order without a sequence: the steps before it are skipped, their product taken from stock (production-planning "Starting from stock"). A save that sets or changes `sequence` or changes `start_step` plans the steps anew, and then the sequence is usable (procedures "Procedure records"), its target is the order's substance and `start_step` is at most its number of steps; a save that changes the substance of an order with a sequence gives it the sequence's target. Other saves keep a plan whose sequence has since changed, whatever its target or number of steps now;
+- its steps, its stages (`Stufe`, `Stage`), in order, each with its `position`, from 1; its `status` (Stage and task states), `open` when planned; `entry`, the scope entry it carries out, or none for a step not written down as one; `done_on`, the date it was done, or none; and `journal_entry`, the journal entry it is written down in (lab-journal "Notebooks and entries"), or none. A step that names a journal entry is never removed, and the order's `sequence` is not set, changed or cleared, nor its `start_step` changed, while one of its steps names one. A save may set, change or clear `sequence`, or change `start_step`, only while none of the order's steps is done, has made a batch (end-product-inventory "Batches") or has taken a withdrawal (end-product-inventory "Vessels"). A save that would plan the steps anew is also refused while a step is not `open`, or a step or a task under it holds a task that is not `open` or a ticked checklist item; one that would remove a step, while that step is not `open`, or it or a task under it holds a task that is not `open` or a ticked checklist item; and one that would leave no step, while a step holds a task or a checklist item. When it sets or changes either, the order's steps become one per step of the sequence from `start_step` on, in its order, each with that step's entry; when it clears it, they become plain steps, as many as the form's steps total (Order forms). A save that leaves `sequence` and `start_step` as they were leaves the steps' entries as they were, so an order keeps its steps after the sequence changes or is withdrawn. Without a sequence the steps carry no entry;
+- its tasks and checklists (Tasks of an order, Checklists). When the steps are planned anew or the last ones removed, the tasks and checklist items of each step stay with the step of the same position, and those of a step that no longer exists go to the new last step;
+- `cancelled`, a flag, off when created;
+- `failed`, a flag, off when created: the synthesis failed and makes no product; a failed order has no product batch;
+- `note`, optional text of several lines;
+- `created_by` and `created_at`, set when it is created.
+
+Its progress is the number of its steps done divided by the number of its steps, as a whole percentage rounded down, and has no value without steps. An order's batches are the batches its steps made (production-planning "Batches of orders"), and its product batches those of them whose substance is the order's. An order that is ended and has not failed SHALL have a product batch; a save or action that would end one without one is refused. Since a batch is recorded from a step, an order needs a step to end without failing. An order's substance does not change once one of its steps made a batch, nor while one of its `Abfüllen` names an item. A flask's rest is what a flask of the order's batches still holds; it is small when it is at most the share of the amount of the flask's `opening` movement, whatever the batch's yield or later corrections, that the lab setting `flask_remainder_percent` gives (web-app "Application settings"), and large otherwise. A save or action that ends an order, marks it failed or cancels it, through the actions, the forms or the admin, is checked against its flasks in the transaction that closes the order: a closure is the save or action whose resulting state (cancelled before failed before ended) is closed while the stored state is not. A save or action that leaves an order ended, through the action, the forms or the admin, marks every step neither done, skipped nor failed as done on the day it is booked, so an ended order has no unfinished step. A closure to `ended` is refused while one of its flasks holds a large rest, and writes off in the same transaction every small rest by a `remainder` movement. A closure to `failed` or `cancelled` while one of its flasks holds any rest needs a confirmation that names the order, the resulting state and each such flask with its amount, and is refused without it; the flasks and amounts are read again under the order's lock in the transaction that closes, and a confirmation that no longer matches them is refused, as if none were given, while one that finds no rest left is not needed. A confirmed closure disposes of every rest by a `disposal` movement whose note names the order and its new state, `Auftrag <number> fehlgeschlagen` (`Order <number> failed`) or `Auftrag <number> verworfen` (`Order <number> cancelled`). The admin offers no confirmation: it refuses, with an error in its form, a closure to `failed` or `cancelled` while a flask holds anything. Refusals, warnings and confirmations name a flask as the vessel, `<batch> #<id>`, with its amount in its unit. Each movement is dated the day it is booked, whatever the order's end date (end-product-inventory "Vessels"); a save that is refused writes off and disposes of nothing. Its state is `cancelled` (`Verworfen`, `Cancelled`) when that flag is on, else `failed` (`Fehlgeschlagen`, `Failed`) when that flag is on, else `ended` (`Abgeschlossen`, `Ended`) with an end date, else `running` (`In Arbeit`, `Running`) with a start date, else `planned` (`Geplant`, `Planned`). An ended order that has neither failed nor been cancelled needs follow-up (`Nacharbeit`, `Follow-up`) while it has an open task (Tasks of an order); a failed or cancelled one needs none. Orders and their steps keep a change history.
+
+#### Scenario: State and progress
+- **WHEN** an order has `started` 2026-11-02, no end, and five steps, two of them done
+- **THEN** its state is running and its progress 40
+
+#### Scenario: Follow-up
+- **WHEN** an order has an end date, a done `Bericht`, an open `QC-Liste` and an open `Analytik` under its last stage, and the `QC-Liste` is then marked done, then the `Analytik` skipped
+- **THEN** its state is ended and it needs follow-up until the `Analytik` is skipped
+
+#### Scenario: Replanning keeps stage work
+- **WHEN** a planned order of `Acetylsalicylic acid` follows `SEQ-0001` from step 1 with an open `Analytik` under its second step, and a signed-in user changes its start step to 2, then ticks an item of the `Analytik`'s checklist and changes the start step back to 1, and then, with the item unticked, posts `route` `steps` with the steps total empty
+- **THEN** the first save leaves the order one step holding the `Analytik`; the second and the third are refused with an error and the order keeps its one step
+
+#### Scenario: Cancelled outranks ended
+- **WHEN** an order has an end date, an open `Bericht` and `cancelled` on
+- **THEN** its state is cancelled and it needs no follow-up
+
+#### Scenario: Steps from a sequence
+- **WHEN** the demo data set is written and a signed-in user saves an order with the sequence `SEQ-0002` and the steps total 7
+- **THEN** the order has two steps, the first carrying the entry of `OSDB-0004` and the second entry 1 of `OSDB-0009`, neither done
+
+#### Scenario: Sequence withdrawn
+- **WHEN** an order was saved with `SEQ-0001`, that sequence is then withdrawn, and a signed-in user edits the order's note
+- **THEN** the save succeeds and the order keeps its two steps and their entries
+
+#### Scenario: Ending needs a product batch
+- **WHEN** a running order of `(E)-Cinnamic acid` has no batch, and a signed-in user posts `end`; then a batch of `(E)-Cinnamic acid` is recorded from its last step, its flask's whole amount is transferred into a stored vessel and `end` is posted again
+- **THEN** the first is refused with an error message and the order stays running, and the second ends it
+
+#### Scenario: A failed synthesis
+- **WHEN** a signed-in user posts `fail` to a running order without a product batch whose flasks hold nothing
+- **THEN** the order is ended and failed, its state is `failed`, and it needs no follow-up
+
+#### Scenario: Ending through the admin
+- **WHEN** with `flask_remainder_percent` at its default the last step of a running order of `(E)-Cinnamic acid` recorded a batch with a yield of `2` g, `1,95` g of its flask were transferred into a stored vessel, and a staff user sets the end date of yesterday in the admin
+- **THEN** the order is ended and the flask's newest movement is a `remainder` of `0,05` g dated today
+
+#### Scenario: A corrected flask keeps its opening share
+- **WHEN** with `flask_remainder_percent` at its default a flask opened with `1000` mg was corrected to `40` mg and its batch's yield later edited to `500` mg, and a signed-in user posts `end` to its order
+- **THEN** the order is ended and the flask's newest movement is a `remainder` of `40` mg
+
+#### Scenario: The admin refuses a rest on failing
+- **WHEN** the first step of a running order recorded a batch of its intermediate whose flask holds `10` mg of a yield of `300` mg, and a staff user marks the order failed in the admin
+- **THEN** the admin shows an error naming the flask and `10 mg`, the order stays running and the flask holds `10` mg
+
+#### Scenario: A refused save keeps the flask
+- **WHEN** a running order without a product batch has a step whose batch of an intermediate has a flask holding `300` mg, and a signed-in user posts the order's form with an end date
+- **THEN** the form shows an error at the end date, the order stays running and the flask holds `300` mg
+
+#### Scenario: Ending writes off a small rest
+- **WHEN** with `flask_remainder_percent` at its default the last step of a running order of `(E)-Cinnamic acid` recorded a batch with a yield of `2` g, `1,95` g of its flask were transferred into a stored vessel, and a signed-in user posts `end`
+- **THEN** the order is ended, the flask holds nothing, its newest movement is a `remainder` of `0,05` g, and the stored vessel keeps `1,95` g
+
+#### Scenario: A large rest blocks ending
+- **WHEN** the same flask holds `0,5` g after `1,5` g were transferred, and a signed-in user posts `end`; then disposes of `0,45` g of it with the note `Verlust beim Umfüllen` and posts `end` again
+- **THEN** the first is refused with an error message naming the flask's batch and `0,5 g`, the order stays running and the flask holds `0,5` g; the second ends the order and writes off `0,05` g
+
+#### Scenario: An order that starts at the second step
+- **WHEN** a signed-in user creates an order of `Acetylsalicylic acid` with the sequence `SEQ-0001` and `start_step` 2
+- **THEN** the order has one step, carrying out the entry of `OSDB-0002`, and its `start_step` is 2
+
+#### Scenario: A plan outlives a shorter sequence
+- **WHEN** an order follows a three-step sequence from its third step, the sequence's third step is then removed, and a signed-in user edits only the order's note
+- **THEN** the save succeeds and the order keeps its `start_step` 3 and its one step
+
+### Requirement: Order numbers
+An order's number SHALL be `P-` followed by a counter of at least three digits, zero-padded: `P-001`, `P-099`, `P-1000`. A counter row, incremented by one atomic update in the transaction that creates the order and read back in it, gives the next value, so orders created at the same time get different numbers and a number is never given twice, even after its order was deleted. An order's page is `/orders/<number>/`; an unknown number answers 404.
+
+#### Scenario: Numbers after a deletion
+- **WHEN** a test creates three orders, deletes `P-003` and creates another
+- **THEN** the new order is `P-004`
+
+### Requirement: Order list
+`/orders/` SHALL list orders in a table with the columns `Nr.`, `Produkt`, `Priorität`, `Bearbeitung`, `Beginn`, `Ende`, `Fortschritt`, `Charge`, `Bericht`, `QC-Liste` and `Status` (`No.`, `Product`, `Priority`, `Assignee`, `Started`, `Ended`, `Progress`, `Batch`, `Report`, `QC list`, `State`): the number linking to the order's page; the substance; the order's priority, computed or entered, with its mark, as `production-planning` states under Computed priority on orders; the assignee's initials with the display name as title; the dates; the progress as `<done>/<steps>`, the numbers of its steps done and of its steps, and a `progress` element, empty without steps; the numbers of its product batches, joined by `, `; under `Bericht` and `QC-Liste` the order's order-level tasks of that kind: `ja` (`yes`) when it has some and all are done, `nein` (`no`) when one is not, and `–` when it has none, sorted by that text with `–` last in either direction; and the state as a badge with its label, followed by `Nacharbeit` (`Follow-up`) when the order needs it. Rows are ordered by that priority, high first, then by the order's slack, smallest first and orders without one last, then by state, running before planned before ended before cancelled, then by start date, earliest first and orders without one last, then by number. Above the table a line counts the orders: `<p> geplant · <r> in Arbeit · <f> Nacharbeit` (`<p> planned · <r> running · <f> follow-up`). There is no paging. A signed-in user sees a link `Neuer Auftrag` (`New order`).
+
+The list filters with GET parameters in a form above it, and each filter keeps its value in the form:
+
+- `state`: `active` (planned, running, and ended needing follow-up; the default), `planned`, `running`, `followup`, `ended`, `cancelled` or `all`;
+- `person`: an account's initials, or `none` for orders without an assignee;
+- `priority`: `high`, `medium` or `low`, compared with the order's priority, computed or entered;
+- `q`: text found, regardless of case, in the number, the substance's name or German name, the number of one of its batches, or the note.
+
+An unknown value of a filter is ignored, with the default in its place.
+
+#### Scenario: Default view
+- **WHEN** the database holds a planned order of priority low, a running order of priority high, an ended order with a done `Bericht` and `QC-Liste`, an ended order of priority low with an open `Bericht`, and a cancelled order, and a test client requests `/orders/`
+- **THEN** the table lists the running order, the planned order and the ended order with the open `Bericht`, in that order, the last marked `Nacharbeit`, and the count reads `1 geplant · 1 in Arbeit · 1 Nacharbeit`
+
+#### Scenario: Filters
+- **WHEN** the demo data set is written and a test client requests `/orders/?state=all&person=KL&q=zimt`
+- **THEN** the table lists exactly the orders of `KL`, in any state, whose number, substance names, a batch's number or note contains `zimt` in any case, among them an order of `(E)-Cinnamic acid`, and the form shows `all`, `KL` and `zimt`
+
+#### Scenario: Computed over entered
+- **WHEN** a planned order with the entered priority low matches an article whose slack is 11 days, a running order with the entered priority high matches no article, a planned order has the entered priority medium, and a test client requests `/orders/` and `/orders/?priority=high`
+- **THEN** both list the first order with `hoch` and `berechnet`; the first lists it before the order of medium priority, and the second lists the first two orders and not the third
+
+### Requirement: Order page
+`/orders/<number>/` SHALL show the number and the substance's name as heading, the state, follow-up, priority with its mark, assignee, dates, a summary, note, the creating user and time, and the change history. The summary holds the counts `[<finished>/<stages>]` of its steps, `[<finished>/<tasks>]` of all its tasks at both levels and `[<ticked>/<items>]` of all its checklist items, each only when there are some, a step's or task's own counts likewise of what it holds; the next work (Stage and task states) with its state, or `–`; the product batches, each linking to its page; and the planning facts below. Each step shows its state and `Wartet auf Stufe <n>` (`Waiting for stage <n>`) when derived, its tasks with their states, counts and checklists, and its own checklist; the current step shows all of this at once, and every other step its state and counts, the rest on request. Under the heading `Nacharbeit` (`Follow-up`) the page shows the order-level tasks with their tasks and checklists, and for an ended order every other open task, named with the step it stands under. For a signed-in user each step and task offers the state actions that apply and `Aufgabe` (`Task`) where a task may go, the order `Aufgabe` at the order level, each task `Bearbeiten` and `Löschen`, and each step `Checkliste` (`Checklist`), none of them on a failed or cancelled order (Actions on tasks, Forms of tasks). An order with a sequence shows the sequence's ID, followed by `ab Stufe <k>` (`from step <k>`) when its `start_step` is above 1. An order with steps lists them in order: a step with an entry as its procedure's ID, followed for a general procedure by `Eintrag <n>` (`Entry <n>`), the entry's position; a step without one as `Stufe <n>` (`Step <n>`), its position; and a done step marked `erledigt am <date>` (`done on <date>`). Each sequence's and procedure's ID links to the sequence's or procedure's page (procedures "Sequence pages and forms", "Procedure pages"). A withdrawn sequence or procedure shows with the mark `zurückgezogen` (`withdrawn`), and so does a step whose entry is withdrawn, shown by its procedure's ID and the entry's signature in place of `Eintrag <n>`, since its position may since belong to another entry. `Eintrag <n>` appears only for an entry of a general procedure. The change history lists the order's changes and its steps', newest first; a step's change is headed `Stufe <n>` (`Step <n>`) and a removed step's `Stufe <n> entfernt` (`Step <n> removed`). For the article the order matches (production-planning "Matching orders and articles"), when there is one, it shows the article number linking to `/planning/` and, for an article without a forecast, `Kein Verbrauch, keine Prognose.` (`No consumption, no forecast.`), else the article's runway, synthesis time, slack and latest start, and, for a planned or running order, the order's own slack, marked `verspätet` (`late`) when below zero. Under each step it shows, when the step names a journal entry, `Laborjournal <entry>` (`Lab notebook <entry>`) linking to the notebook's page, and for a signed-in user, whatever the order's state, a form posting `journal_entry` to `/orders/stages/<id>/journal/`, with a field `Laborjournal` (`Lab notebook`) holding the step's entry and a button `Speichern` (`Save`): a value `<code>/<number>` whose code is a notebook's makes the step name that entry, an empty value makes it name none, and either leads back to the order's page with the message `Laborjournal von Stufe <n> gespeichert.` (`Lab notebook of step <n> saved.`), the change recorded in the step's history; any other value leads back with the error as a message and changes nothing. Under each step it also lists the batches the step made, each linking to its page, with its journal entry, its flask's amount while the flask holds one, and its stored vessels' amount, and the withdrawals booked into it, each linking to its vessel, and for a signed-in user, while the order is planned or running, the links `Charge erfassen` (`Record batch`) to `/inventory/batches/new/?step=<id>` and `Entnahme buchen` (`Book a withdrawal`), the latter listing the open vessels of the step's substrates, or of every substance for a step without an entry. A signed-in user sees a link `Bearbeiten` (`Edit`) and the actions that apply.
+
+#### Scenario: Order with a sequence
+- **WHEN** the demo data set is written and a test client requests the page of an order with the sequence `SEQ-0002` whose first step was done on 2026-11-03
+- **THEN** it lists `OSDB-0004`, marked `erledigt am 03.11.2026`, and `OSDB-0009` with `Eintrag 1`, `OSDB-0004` linking to `/procedures/OSDB-0004/` and `OSDB-0009` to `/procedures/OSDB-0009/`, `SEQ-0002` linking to `/sequences/SEQ-0002/`, and shows no edit link when not signed in
+
+#### Scenario: Forecast of the product
+- **WHEN** on 2026-11-04 with the default parameters a test client requests the page of a planned order that matches an article of one 1 mg item with 10 containers, `m` 9, `v` 9 and no bulk
+- **THEN** it shows the article number linking to `/planning/`, the runway 60 days, the synthesis time 21 days, the slack 11 days, the latest start 2026-11-15 and the order's slack 11 days
+
+#### Scenario: A step's journal entry
+- **WHEN** the demo data set is written and user `klehmann` posts `journal_entry` `CE-3/5` for the second step of the running order of `SEQ-0002`
+- **THEN** the order's page shows `Laborjournal CE-3/5` under that step, linking to `/journal/CE-3/`, the entry `CE-3/5` exists, and the step's history records the change
+
+#### Scenario: A step names an unknown notebook
+- **WHEN** the same user posts `journal_entry` `ZZ-1/1` for that step, and then `CE-3`
+- **THEN** each leads back to the order's page with an error message, and the step names no entry
+
+### Requirement: Order actions
+For a signed-in user, the order's page SHALL offer these buttons, each a POST to `/orders/<number>/<action>/` that changes the order, records the change in its history and returns to the page with a message:
+
+- `start`, `Beginnen` (`Start`), on a planned order: sets `started` to today;
+- `step`, `Stufe erledigt` (`Step done`), on a running order with a current step (Stage and task states): marks it done today;
+- `end`, `Abschließen` (`End`), on a running order with a product batch (Order record): sets `ended` to today, marks every step neither done, skipped nor failed as done today, and writes off the small rests of its flasks, the message naming each amount written off; refused, with an error message naming each flask that holds a large rest and its amount, while one does (Order record);
+- `fail`, `Fehlgeschlagen` (`Failed`), on a running order without a product batch: sets `failed` and sets `ended` to today, leaving its steps as they are, and, once confirmed, disposes of what its flasks hold (Order record), the message naming each amount disposed of. A POST of `fail` while a flask of the order holds anything is refused with an error message naming each such flask with its amount, and changes nothing. While one does, the page offers `Fehlgeschlagen` instead as a link to `/orders/<number>/fail/confirm/`, a form that opens in a dialog over the page (web-app "Form dialogs"): it names each flask that holds anything with its amount, carries the hidden confirmation `confirm_flasks` of the order, the outcome `failed` and those flasks and amounts, and confirms with the button `Entsorgen und als fehlgeschlagen markieren` (`Dispose and mark failed`). Posted with a confirmation that matches the flasks as they are, or while no flask holds anything, it marks the order failed as `fail` does and answers as a saved dialog form; with a missing or stale confirmation it shows the form again with the flasks as they are and a fresh confirmation; on an order to which `fail` does not apply it shows the form with the refusal of `fail` and no button;
+
+An action that does not apply to the order's current state changes nothing and returns to the page with an error message.
+
+#### Scenario: Steps through actions
+- **WHEN** a signed-in user starts a planned order with two steps on 2026-11-04, posts `step` on 2026-11-05, records a batch of the order's substance from its second step into a storage place, then posts `end` on 2026-11-06
+- **THEN** the order has `started` 2026-11-04 and `ended` 2026-11-06, its first step was done on 2026-11-05 and its second on 2026-11-06, and its history lists the start, the end and the two steps' changes
+
+#### Scenario: Action out of state
+- **WHEN** a signed-in user posts `step` to a planned order
+- **THEN** the order is unchanged and the page shows an error message
+
+#### Scenario: Failing disposes after a confirmation
+- **WHEN** the first step of a running order without a product batch recorded a batch of its intermediate whose flask holds `300` mg, and a signed-in user posts `fail` without a confirmation, then requests `/orders/<number>/fail/confirm/` and posts the confirmation it shows
+- **THEN** the first is refused with an error message naming the flask and `300 mg`, and the order stays running; the dialog names the flask and `300 mg`; the confirmed post marks the order failed, the flask holds nothing and its newest movement is a `disposal` of `300` mg with the note `Auftrag <number> fehlgeschlagen`
+
+#### Scenario: A stale confirmation
+- **WHEN** the fail confirmation of an order named its flask with `300` mg, another user then transfers `100` mg of it, and the confirmation is posted
+- **THEN** the form shows again naming the flask with `200 mg`, the order stays running and the flask holds `200` mg; once the flask is emptied by a transfer, posting `fail` without a confirmation marks the order failed
+
+### Requirement: Order forms
+`/orders/new/` SHALL create an order and `/orders/<number>/edit/` change one, for a signed-in user. Both forms hold the substance, chosen as the inventory forms choose it (end-product-inventory "Inventory forms"), priority, assignee (every account, shown as initials and display name, or none), start date, sequence, a choice of the usable sequences (procedures "Procedure records"), by ID and title, or none, keeping a sequence the order already has that is no longer usable, start step (`Beginn ab Stufe`, `Start at step`), a whole number, 1 when left empty and ignored without a sequence, steps total and note; the edit form also holds the end date, cancelled and failed. The new-order form offers default tasks as boxes, `defaults`: `Analytik` and `Abfüllen` under the last step, `Bericht` and `QC-Liste` at the order level, each ticked, but `Abfüllen` and `QC-Liste` only when the substance has an article; an order saved without steps gets no `Analytik` or `Abfüllen`. The boxes follow the substance the form opens with. Saving creates the ticked ones (Tasks of an order), `Analytik` with its default checklist and `Abfüllen` without an item. The new-order form offers a sub-dialog link `Neue Substanz` (`New substance`) to `/registry/substances/new/`, whose saved substance it selects, and chooses with `route` between `Mit Syntheseweg` (`With a route`, `sequence`), where it takes the sequence and the start step and ignores a posted steps total, and `Ohne Syntheseweg` (`Without a route`, `steps`), where it takes the steps total and ignores a posted sequence and start step; a missing or unknown `route` is an error. A `sequence` in the query counts only when it names a usable sequence whose target is the queried substance, or any usable sequence when no substance is queried; it then fills in its target as the substance when none is queried. The form starts with `sequence` when the query's sequence counts, when the queried substance is the target of a usable sequence, or when the query names no substance, and with `steps` otherwise; given a substance that usable sequences make and no sequence that counts, it chooses the one of them with the lowest ID. In `sequence` mode an empty substance takes the sequence's target. Whenever it chooses a sequence and the query gives no `start_step`, it starts at the sequence's start from stock: the last step after 1 whose preceding step's product has an open vessel holding anything, of any kind or source, else 1 (production-planning "Starting from stock"), whether or not the substance has an article or a forecast; a queried `start_step` is kept as given. While the start step is a step after 1 whose preceding step's product has such a vessel, the form shows `Beginn ab Stufe <n>: <intermediate> vorrätig` (`Start at step <n>: <intermediate> in stock`), `<intermediate>` that product's shown name, and no note otherwise; the browser's script keeps the note in step with the start step shown, and when another sequence is chosen sets the start step to that sequence's start from stock unless the user changed the start step. While a substance is chosen, the browser's script offers only the sequences that make it, and every usable sequence when none is. Under its heading the new-order form names its context: for a substance with an article, the article number and the substance's shown name, or the shown name alone for an article without a number, followed by `Reichweite <n> Tage` (`Runway <n> days`) and `Spätester Start <date>` (`Latest start <date>`) when the article's forecast gives them (production-planning "Article forecast"); for a sequence named without a substance, the sequence's ID and title; and nothing otherwise. When the database contains at least one lab-made substance (a substance having an article, or listed as a product of a non-withdrawn procedure entry of a non-withdrawn procedure, or having a `made` batch), the form marks lab-made substance options and offers a check box `Alle Substanzen anzeigen` (`Show all substances`): unchecked by default (checked by default when an initial or existing order substance is not lab-made), the browser's script narrows the substance picker to lab-made substances (and any currently selected substance), and checking it reveals all registered substances; the server accepts any registered substance regardless of the check box. Steps total sets the number of steps of an order without a sequence: steps are added, not done, or the last ones removed, and an empty total removes them all; with a sequence the field is ignored and the form shows the number of the order's steps. Invalid input, among it a sequence missing in `sequence` mode, an end date on an order that has not failed without a product batch, an unknown substance, an end without a start or before it, a steps total that would remove a step that is not `open` or holds recorded work, on a save that plans the steps anew a sequence whose target is not the order's substance or a start step above the sequence's number of steps, a substance changed on an order with a sequence to another than the sequence's target, a substance changed on an order one of whose steps made a batch, a sequence set, changed or cleared or a start step changed on an order with a step done or naming a journal entry, a steps total that would remove a step naming a journal entry, having made a batch or having taken a withdrawal, a withdrawn sequence the order did not have, and a save that closes the order to `ended` while one of its flasks holds a large rest (Order record), shows the form again with the errors beside their fields and saves nothing. A save that closes the order to `failed` or `cancelled` (Order record) while one of its flasks holds anything shows the form again with a warning naming the resulting state and each such flask with its amount, and the hidden confirmation `confirm_flasks` of the order, the resulting state and those flasks and amounts; posting the form again with it saves the order and disposes of those rests. A confirmation that no longer matches shows the warning again, with a fresh confirmation, and saves nothing; none is needed once no flask holds anything. Errors at the fields come first: a form with one shows them and no warning. A saved form leads to the order's page with the message `Auftrag <number> gespeichert.` (`Order <number> saved.`). The creating user becomes `created_by`. The priority field carries the help text `Gilt, solange keine Prognose die Priorität berechnet.` (`Applies while no forecast computes the priority.`). The new-order form fills in a substance's ID given as the GET parameter `substance`, a sequence's ID given as `sequence` and a start step given as `start_step`.
+
+#### Scenario: Creating an order
+- **WHEN** user `KL` posts the substance `(E)-Cinnamic acid`, `route` `steps`, priority `high` and assignee `AE` to `/orders/new/`
+- **THEN** a planned order `T-<n>` exists with `created_by` `KL`, and the response redirects to its page, which shows the message and `(E)-Zimtsäure`
+
+#### Scenario: End before start
+- **WHEN** a signed-in user posts the edit form of an order started 2026-11-05 and ended 2026-11-04
+- **THEN** the form shows again with an error at the end date, and nothing is saved
+
+#### Scenario: Substance from the query
+- **WHEN** a signed-in user requests `/orders/new/?substance=<id>`, `<id>` the ID of `(E)-Cinnamic acid`
+- **THEN** the form's substance field holds `(E)-Cinnamic acid`
+
+#### Scenario: Steps by hand
+- **WHEN** a signed-in user creates an order with `route` `steps` and the steps total 3, starts it, posts `done` for its first step on 2026-11-05 and for its second on 2026-11-06
+- **THEN** the order has three steps without entries, the first done on 2026-11-05 and the second on 2026-11-06
+
+#### Scenario: A sequence with work done
+- **WHEN** an order follows `SEQ-0002` with its first step done, and a signed-in user posts it with the sequence `SEQ-0001`
+- **THEN** the form shows again with an error at the sequence, and the order keeps its steps
+
+#### Scenario: A withdrawn entry
+- **WHEN** an order follows `SEQ-0002`, entry 1 of `OSDB-0009` is withdrawn and a new entry with other substances is added, and a test client requests the order's page
+- **THEN** the second step shows `OSDB-0009` with the old entry's signature and the mark `zurückgezogen`, and no `Eintrag 1`
+
+#### Scenario: A journal entry holds the steps
+- **WHEN** the second step of an order without a sequence names the journal entry `AE-1/9` and a signed-in user saves the order with the steps total 1
+- **THEN** the form shows an error at the steps total and the order keeps its two steps
+
+#### Scenario: Filled in from the planning list
+- **WHEN** a signed-in user requests `/orders/new/?substance=<id>&sequence=SEQ-0001&start_step=2`, `<id>` the ID of `Acetylsalicylic acid`
+- **THEN** the form holds the substance `Acetylsalicylic acid`, `route` `sequence`, the sequence `SEQ-0001` and the start step 2
+
+#### Scenario: A sequence of another target
+- **WHEN** a signed-in user posts the new-order form with the substance `(E)-Cinnamic acid`, `route` `sequence` and the sequence `SEQ-0001`
+- **THEN** the form shows an error at the sequence and no order is created
+
+#### Scenario: A start step beyond the sequence
+- **WHEN** a signed-in user posts the new-order form with the substance `Acetylsalicylic acid`, `route` `sequence`, the sequence `SEQ-0001` and the start step 3
+- **THEN** the form shows an error at the start step and no order is created
+
+#### Scenario: Substance chosen in the order form
+- **WHEN** the demo data set is written and a signed-in user requests the new-order form
+- **THEN** its substance choice offers `(E)-Cinnamic acid` as `(E)-Zimtsäure · CH-0012 · ID <id>`, `<id>` its ID, and a post naming `no-such-substance` shows an error at the substance
+
+#### Scenario: Lab-made substance filter and show-all toggle
+- **WHEN** the database holds a lab-made substance `(E)-Cinnamic acid` (with an article) and a commercial substance `Benzaldehyde` (in `reagents` with no article, made batch, or procedure product), and a signed-in user requests `/orders/new/` and `/orders/new/?substance=<id>`, `<id>` the ID of `Benzaldehyde`
+- **THEN** the first form marks `(E)-Cinnamic acid` as lab-made and `Benzaldehyde` not, offers `Alle Substanzen anzeigen` unchecked, and lets the script hide `Benzaldehyde` until checked; the second form offers `Alle Substanzen anzeigen` checked with `Benzaldehyde` selected; and posting `Benzaldehyde` with `route` `steps` creates the order
+
+#### Scenario: Cancelling disposes after a confirmation
+- **WHEN** a running order's intermediate flask holds `300` mg of a yield of `300` mg, and a signed-in user posts the order's edit form with `cancelled`, then posts it again with the confirmation it shows
+- **THEN** the first shows the form again with a warning naming the flask and `300 mg`, the order stays running and the flask holds `300` mg; the second cancels the order, and the flask's newest movement is a `disposal` of `300` mg with the note `Auftrag <number> verworfen`
+
+#### Scenario: An end date blocked by a large rest
+- **WHEN** a running order of `(E)-Cinnamic acid` has a product batch whose flask holds `0,5` g of a yield of `2` g, and a signed-in user posts the order's edit form with an end date
+- **THEN** the form shows an error at the end date, and the order stays running
+
+#### Scenario: Both flags at once
+- **WHEN** a running order's intermediate flask holds `300` mg, and a signed-in user posts the order's edit form with `cancelled`, `failed` and an end date, then again with the confirmation it shows
+- **THEN** the warning names the resulting state cancelled, and the second post cancels the order and disposes of `300` mg with the note `Auftrag <number> verworfen`
+
+#### Scenario: A stale confirmation on the form
+- **WHEN** the edit form warned that cancelling an order disposes of its flask with `300` mg, another user then transfers all of it into a stored vessel, and the form is posted with that confirmation
+- **THEN** the order is cancelled and no `disposal` is booked
+
+#### Scenario: Only what a new order needs
+- **WHEN** a signed-in user requests `/orders/new/` and the edit form of an order
+- **THEN** the new-order form has no end date, cancelled or failed, neither form has steps done, report or QC list, offers `Mit Syntheseweg` and `Ohne Syntheseweg` with `Mit Syntheseweg` chosen and the link `Neue Substanz`, and the edit form has end date, cancelled and failed but not the choice of `route`
+
+#### Scenario: The other mode is ignored
+- **WHEN** a signed-in user posts the new-order form with the substance `Acetylsalicylic acid`, `route` `steps`, the steps total 2, the sequence `SEQ-0001` and the start step 2, and again with `route` `sequence`, the sequence `SEQ-0001` and the steps total 5
+- **THEN** the first order has no sequence and two steps; the second follows `SEQ-0001` from step 1 with the sequence's steps
+
+#### Scenario: The sequence's target as the substance
+- **WHEN** a signed-in user posts the new-order form with no substance, `route` `sequence` and the sequence `SEQ-0001`
+- **THEN** an order of `Acetylsalicylic acid` following `SEQ-0001` exists
+
+#### Scenario: Mode and sequence from the substance
+- **WHEN** a signed-in user requests `/orders/new/?substance=<a>` and `/orders/new/?substance=<c>`, `<a>` the ID of `Acetylsalicylic acid`, which only `SEQ-0001` makes, and `<c>` that of `(E)-Cinnamic acid`, which no usable sequence makes
+- **THEN** the first form holds `route` `sequence` and the sequence `SEQ-0001`, the second `route` `steps` and no sequence
+
+#### Scenario: The lowest sequence of two
+- **WHEN** two usable sequences make `Acetylsalicylic acid`, and a signed-in user requests `/orders/new/?substance=<a>`, `<a>` its ID
+- **THEN** the form holds the one of them with the lower ID
+
+#### Scenario: A queried sequence that does not count
+- **WHEN** a signed-in user requests `/orders/new/?substance=<c>&sequence=SEQ-0001`, `<c>` the ID of `(E)-Cinnamic acid`, which no usable sequence makes, and `/orders/new/?sequence=SEQ-9999`, `/orders/new/?sequence=<w>`, `<w>` the ID of a withdrawn sequence
+- **THEN** the first form holds `(E)-Cinnamic acid`, `route` `steps` and no sequence, and the others `route` `sequence`, no substance and no sequence
+
+#### Scenario: Start from stock
+- **WHEN** the product of `SEQ-0001`'s first step has an open vessel holding something, `Acetylsalicylic acid` has no article, and a signed-in user requests `/orders/new/?sequence=SEQ-0001`, `/orders/new/?substance=<a>` and `/orders/new/?sequence=SEQ-0001&start_step=1`, `<a>` the ID of `Acetylsalicylic acid`
+- **THEN** the first two forms hold the substance `Acetylsalicylic acid`, the sequence `SEQ-0001`, the start step 2 and the note `Beginn ab Stufe 2: <intermediate> vorrätig`, `<intermediate>` that product's German name, the first naming `SEQ-0001` with its title under its heading; the third holds the start step 1 and no note
+
+#### Scenario: The article as context
+- **WHEN** the article `CH-0012` of `(E)-Cinnamic acid` has a forecast with a runway and a latest start, and a signed-in user requests `/orders/new/?substance=<id>`, `<id>` the substance's ID
+- **THEN** the form names `CH-0012 · (E)-Zimtsäure`, `Reichweite <n> Tage` and `Spätester Start <date>` under its heading, `<n>` and `<date>` the forecast's runway and latest start
+
+#### Scenario: Default tasks
+- **WHEN** a signed-in user posts the new-order form for `(E)-Cinnamic acid`, whose article is `CH-0012`, with `route` `steps`, the steps total 2 and every default ticked, and requests `/orders/new/?substance=<b>`, `<b>` the ID of `Benzaldehyde`, which has no article, and posts it with `route` `steps`, the steps total 1 and the defaults the form offered
+- **THEN** the first order has an `Analytik` with its default checklist and an `Abfüllen` under its second step and a `Bericht` and a `QC-Liste` at the order level; the second form offered `Abfüllen` and `QC-Liste` unticked, and its order has an `Analytik` and a `Bericht`
+
+### Requirement: Orders in the admin
+The admin SHALL list orders and accounts for staff, with search by number, the substance's names, and the numbers of its batches, and the change history of each order. Deleting an order in the admin does not free its number. An order's `sequence`, `start_step` and steps are read-only there, since only the order forms plan steps, and its history shows past versions without restoring one (a post answers 403), and a substance changed there on an order with a sequence to another than the sequence's target, or on an order one of whose steps made a batch, is refused, as the forms refuse it.
+
+#### Scenario: Admin list
+- **WHEN** a staff user requests `/admin/orders/order/`
+- **THEN** the page lists the orders by number
+
+#### Scenario: The plan read-only in the admin
+- **WHEN** a staff user opens the admin's change page of an order with a sequence, and posts it with the substance `(E)-Cinnamic acid`
+- **THEN** the sequence and the start step show read-only, the page shows an error, and the order keeps its substance
+
+### Requirement: Live order list
+`/orders/` SHALL implement live list updates (web-app "Live lists") as a main list (web-app "Main lists"):
+
+- Its filter form (`#filters`) updates `#item-rows` in place with `outerMorph`, each row carrying the stable `id="order-row-<pk>"`. It updates `#order-counts`, `#item-head`, `#item-detail` and `#filter-selected` out of band with `#order-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph`. It uses `hx-get="/orders/"`, `hx-push-url="true"`, `hx-sync="#main:replace"`, and scoped triggers (`submit`, `search from:#filter-q`, `input delay:200ms from:#filter-q`, `change target:select`). It keeps its `method="get"` and `action="/orders/"` with no fallback submit button.
+- Its column header links update `#item-rows` in place with `hx-sync="#main:replace"`, and out of band `#order-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph`, keeping their `href` fallbacks.
+- Its view returns the complete page for plain GET requests, and varies on `HX-Request`. On HTMX GET responses it sets `HX-Push-Url` to `/orders/` with cleaned active query parameters:
+  - `state`, omitted when `active` (the default) and included otherwise;
+  - normalized `person`, `none` or valid uppercase account initials;
+  - valid `priority`;
+  - trimmed non-empty `q`;
+  - `sort` and `dir=desc` as web-app "Main lists" states;
+  - the resolved `selected` order number, omitted when the list is empty.
+- `/orders/<number>/detail/` sets `HX-Replace-Url` on HTMX responses to the list URL with the active filters and `selected` naming the order.
+
+#### Scenario: Live filtering and canonical URL on the order list
+- **WHEN** a test client requests `/orders/?state=active&person=kl&priority=bogus&q=+Alpha+`, `/orders/?state=all&person=none`, `/orders/?state=running&sort=number`, `/orders/?state=bogus`, and `/orders/?q=no-match` with `HX-Request: true`
+- **AND** it requests `/orders/?state=running` once without HTMX headers
+- **THEN** all responses return complete page markup (`html`, `#main`, table, filter form) and vary on `HX-Request`
+- **AND** `#filters` carries `hx-get="/orders/"`, `hx-push-url="true"`, `hx-sync="#main:replace"`, scoped triggers (`submit`, `search from:#filter-q`, `input delay:200ms from:#filter-q`, `change target:select`), `hx-target="#item-rows"`, `hx-select="#item-rows"`, `hx-swap="outerMorph"`, and disjoint `hx-select-oob="#order-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph"`
+- **AND** populated `#item-rows` rows carry `id="order-row-<pk>"` and `data-item` with the order's number, the state-filtered response keeps counts across all states in `#order-counts`, and the empty search renders an addressable empty `#item-rows`
+- **AND** the five ordinary HTMX responses set `HX-Push-Url` to `/orders/?person=KL&q=Alpha&selected=<resolved>`, `/orders/?state=all&person=none&selected=<resolved>`, `/orders/?state=running&sort=number&selected=<resolved>`, `/orders/?selected=<resolved>`, and `/orders/?q=no-match`, while the plain GET response omits `HX-Push-Url`
+
+### Requirement: Order details
+The order list SHALL be a main list (web-app "Main lists") whose details of an order, `/orders/<number>/detail/`, show:
+
+- the number and the substance's name as heading, linking to the order's page;
+- its state as a badge, followed by `Nacharbeit` (`Follow-up`) when the order needs it;
+- its priority with its mark, as the order list shows it;
+- its assignee and dates;
+- its progress as `<done>/<steps>`, and its tasks as `<finished>/<tasks>` when it has any (Order page);
+- its product batches, each linking to its page;
+- `Bericht` and `QC-Liste` as the order list shows them;
+- its note;
+- each field `–` when it has no value;
+- its steps, when it has any, in a table with the columns `Stufe`, `Vorschrift` and `Erledigt` (`Step`, `Procedure`, `Done`): the step's position; its procedure as the order page shows it: the ID linking to the procedure's page, followed for an entry of a general procedure that is not withdrawn by `Eintrag <n>`, and for a withdrawn entry by the entry's signature and the mark `zurückgezogen`; or empty for a step without an entry; and the date the step was done, or empty;
+- a link `Auftragsseite öffnen` (`Open order page`) to the order's page.
+
+For a signed-in user the details also link `Bearbeiten` (`Edit`) to the order's edit form. The details endpoint answers only GET, other methods with 405, and its path is never read as an order action.
+
+#### Scenario: Details of an order
+- **WHEN** the demo data set is written and a test client requests the order list with `state=all` and `selected` naming an order with the sequence `SEQ-0002` whose first step was done on 2026-11-03
+- **THEN** `#item-detail` is headed by the order's number and product, linking to its page, and lists its steps with `OSDB-0004` done on `03.11.2026` and `OSDB-0009` with `Eintrag 1`, each linking to its procedure's page, and links `Auftragsseite öffnen`, and no `Bearbeiten` for a visitor
+
+#### Scenario: Details are not an action
+- **WHEN** a signed-in user requests `/orders/<number>/detail/` with `HX-Request: true`, and posts to it
+- **THEN** the first answers 200 with the order's `#item-detail`, and the second answers 405 and leaves the order unchanged
+
+### Requirement: Planning an order from a record
+The article page, the item page and the substance page SHALL offer a signed-in user the link `Synthese planen` (`Plan synthesis`) to `/orders/new/?substance=<id>&fixed=1`, `<id>` the ID of the article's or the record's substance, and the page of a sequence that is usable (procedures "Procedure records") SHALL offer it to `/orders/new/?sequence=<ID>&fixed=1`, `<ID>` the sequence's ID, each opening the new-order form as a dialog (Order forms) with that substance or sequence fixed (web-app "Choices set by the opener"). A visitor who is not signed in sees none of them, and the page of a sequence that is not usable offers none.
+
+#### Scenario: From the article page
+- **WHEN** a signed-in user requests the page of the article of `(E)-Cinnamic acid`, the page of one of its items and the substance's page
+- **THEN** each offers `Synthese planen` linking to `/orders/new/?substance=<id>&fixed=1`, `<id>` the substance's ID, opening as a dialog
+
+#### Scenario: From a sequence
+- **WHEN** a signed-in user requests the page of the usable sequence `SEQ-0001`, that of a withdrawn sequence and that of a sequence that is not withdrawn but not usable, and a visitor requests the page of `SEQ-0001`
+- **THEN** the first offers `Synthese planen` linking to `/orders/new/?sequence=SEQ-0001&fixed=1`, and the others offer none
+
+### Requirement: Stage and task states
+Each step and each task SHALL have a state: `open` (`Offen`, `Open`), `in_progress` (`In Arbeit`, `In progress`), `waiting` (`Wartet`, `Waiting`), `done` (`Erledigt`, `Done`), `failed` (`Fehlgeschlagen`, `Failed`) or `skipped` (`Übersprungen`, `Skipped`); it is finished when `done`, `failed` or `skipped`, and has a `done_on`, the day it was marked done, exactly while `done`. An order's current step is its first step that is not finished; steps finish in order, so every step before the current one is finished. A task is open while neither it nor the task it stands under is finished. While the order is planned or running, a step after the current one shows `Wartet auf Stufe <n>` (`Waiting for stage <n>`), `<n>` the current step's position, and so does every order-level `Bericht` and `QC-Liste` that is not finished while the order has a current step; nothing waits on an order without steps or on one that is ended, failed or cancelled. An order's next work is, while it is planned or running, its current step, else its first open task, those under steps in the steps' order before those at the order level; an ended order's next work is its first open task; a failed or cancelled order has none.
+
+#### Scenario: Waiting for a stage
+- **WHEN** a running order has two steps, neither finished, and an order-level `Bericht`, and its first step is then skipped and its second marked done
+- **THEN** the second step and the `Bericht` first show `Wartet auf Stufe 1`, then the `Bericht` `Wartet auf Stufe 2`, and finally the `Bericht` shows `Offen` and is the order's next work
+
+#### Scenario: Nothing waits on a cancelled order
+- **WHEN** an order with two unfinished steps and an order-level `Bericht` is cancelled
+- **THEN** nothing on its page shows `Wartet auf Stufe`, its next work is `–`, and it needs no follow-up
+
+### Requirement: Tasks of an order
+An order SHALL hold tasks, each under one of its steps, at the order level, or under an order-level task; a task under a step or under an order-level task holds none. Each has a `kind`, `Analytik` (`Analytics`), `Abfüllen` (`Filling`), `Bericht` (`Report`), `QC-Liste` (`QC list`) or `Sonstiges` (`Other`); a `title`, required for `Sonstiges`, else the kind's label when left empty; a state (Stage and task states), `open` when created; an optional assignee; an optional note; and its `position` among its siblings, new ones last; and when it was created. `QC-Liste` stands only at the order level and `Abfüllen` only under a step; an order has at most one order-level `QC-Liste` and one order-level `Bericht`. An `Analytik` may name one of the order's batches and a reference text; a `Bericht` a reference text; an `Abfüllen` an item of the order's substance and a number of containers, and while it names both shows `<filled>/<containers>`, `<filled>` the containers of `filling` movements into that item from batches its step made, not reversed, booked on or after the day the task was created. Tasks keep a change history, shown with the order's.
+
+#### Scenario: Two levels only
+- **WHEN** a signed-in user adds an `Analytik` under the second step of an order, a `Sonstiges` under that `Analytik`, a `Bericht` at the order level, a `Sonstiges` under that `Bericht`, a `QC-Liste` under a step and an `Abfüllen` at the order level
+- **THEN** the `Analytik`, the `Bericht` and the `Sonstiges` under the `Bericht` are saved; the others are refused with an error
+
+#### Scenario: Filling progress
+- **WHEN** an `Abfüllen` under the last step names the item `CH-0012` 250 mg with 10 containers, and 4 containers are filled into that item from the step's batch
+- **THEN** the task shows `4/10`
+
+### Requirement: Checklists
+Each step and each task SHALL hold a checklist: items in order, each with a text, its `position` and, when ticked, the date and the account that ticked it. A new `Analytik` gets the items `1H-NMR`, `13C-NMR`, `LC-MS / HPLC` and `Reinheit bestätigt` (`Purity confirmed`) unless its form unticks them. Ticking an item leaves its parent's state as it is. Adding, changing, removing, ticking and unticking items are recorded in the parent's history.
+
+#### Scenario: A half-ticked checklist
+- **WHEN** a signed-in user creates an `Analytik` with its default items and ticks `1H-NMR` and `13C-NMR`
+- **THEN** the task shows `[2/4]` and stays `Offen`, and its history names both ticks
+
+### Requirement: Actions on tasks
+For a signed-in user, the order's page SHALL offer state actions as POSTs to `/orders/<number>/steps/<id>/<action>/` and `/orders/<number>/tasks/<id>/<action>/`: `start` (`Beginnen`, `Start`) to `in_progress`, `wait` (`Warten`, `Wait`) to `waiting`, `done` (`Erledigt`, `Done`), `fail` (`Fehlgeschlagen`, `Failed`), `skip` (`Überspringen`, `Skip`) and `reopen` (`Wieder öffnen`, `Reopen`) to `open`, each where it changes the state; on a step, all but `reopen` only on the current step of a running order, and `reopen` only on the last finished step of a running order; on a task, while the order is neither failed nor cancelled. Each checklist item offers a toggle, likewise not on a failed or cancelled order, a POST to `/orders/<number>/checks/<id>/toggle/`. An action records the change in the history and returns to the page, or, from htmx, answers with the refreshed order outline. An action that does not apply changes nothing and answers with an error message. The step actions leave batches, withdrawals and journal entries as they are.
+
+#### Scenario: A stage done from the page
+- **WHEN** a signed-in user posts `done` for the first step of a running order on 2026-11-05, then `done` for its third step, then `reopen` for its first
+- **THEN** the first step is done on 2026-11-05, the second post is refused with an error, and the third leaves the first step open without a date
+
+#### Scenario: Ticking from htmx
+- **WHEN** a signed-in user posts the toggle of a checklist item with `HX-Request: true`
+- **THEN** the answer holds the order's outline with the item ticked and the counts updated
+
+### Requirement: Forms of tasks
+`/orders/<number>/tasks/new/?parent=<p>`, `<p>` `order`, `step-<id>` or `task-<id>`, SHALL be a form that opens in a dialog (web-app "Form dialogs") headed `Neue Aufgabe` (`New task`), naming its parent under its heading, the parent fixed, and offering the kinds allowed there; it holds kind, title, assignee, note, the kind's own fields and the checklist items, and saves with `Speichern` (`Save`) or `Speichern und weitere` (`Save and add another`), the latter opening the form again for the same parent. `/orders/<number>/tasks/<id>/edit/` edits a task the same way, its parent and kind fixed, and `/orders/<number>/tasks/<id>/delete/` deletes it with its tasks and checklist after a confirmation. `/orders/<number>/steps/<id>/checklist/` edits a step's checklist items in a dialog. A parent of another order, a kind not allowed there, or any of these forms on a failed or cancelled order, is refused.
+
+#### Scenario: A filling task
+- **WHEN** a signed-in user requests the form for the last step of an order of `(E)-Cinnamic acid` and posts `Abfüllen` with the item `CH-0012` 250 mg and 10 containers
+- **THEN** the form offered `Analytik`, `Abfüllen`, `Bericht` and `Sonstiges` and not `QC-Liste`, and the step holds the `Abfüllen` showing `0/10`
+
+### Requirement: Fixed choices on the new-order form
+With `fixed=1` in its query (web-app "Choices set by the opener"), the new-order form SHALL fix the queried substance, and the queried sequence when it counts (Order forms) together with its target as the substance. A form with a fixed substance and no fixed sequence offers among the sequences only the usable sequences that make that substance, and still chooses between `Mit Syntheseweg` and `Ohne Syntheseweg`. A fixed sequence also fixes `route` to `sequence`: the form shows neither the choice of route nor the steps total, and its start step stays editable as the form's own requirement describes, its stock note included. A substance or sequence that does not count is not fixed, and the form fills it in as Order forms says. The form names its context under its heading as Order forms says.
+
+#### Scenario: Planned from a substance's page
+- **WHEN** a signed-in user requests `/orders/new/?substance=<id>&fixed=1`, `<id>` the ID of `Acetylsalicylic acid`, the target of `SEQ-0001`
+- **THEN** the form shows no substance choice, offers `SEQ-0001` and no sequence of another target, starts with `Mit Syntheseweg`, and still offers `Ohne Syntheseweg`
+
+#### Scenario: Planned from a sequence
+- **WHEN** a signed-in user requests `/orders/new/?sequence=SEQ-0001&fixed=1` and saves it with the start step 2
+- **THEN** the form shows no substance, sequence or route choice and no steps total, and the saved order follows `SEQ-0001` from step 2 for `Acetylsalicylic acid`
+
+#### Scenario: Planned from the planning list
+- **WHEN** a signed-in user requests `/orders/new/?substance=<id>&sequence=SEQ-0001&start_step=2&fixed=1`, `<id>` the ID of `Acetylsalicylic acid`
+- **THEN** the form fixes the substance and `SEQ-0001`, and holds the start step 2
