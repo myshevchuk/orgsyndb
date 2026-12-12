@@ -772,6 +772,10 @@ def task_new(request: HttpRequest) -> HttpResponse:
     if fixes_choices(request):
         if "substance" in initial:
             fixed["substance"] = initial["substance"]
+            named = Substance.objects.filter(
+                pk=substance_id(initial["substance"])).first()
+            if not context_line and named is not None:
+                context_line = named.shown_name
         queried = request.GET.get("sequence", "")
         if queried and initial.get("sequence") == queried:
             fixed["sequence"] = queried

@@ -4,7 +4,8 @@ by the opener)."""
 
 from tasks.models import Task
 
-from . import Element, context_form, demo_substance, field_value, page
+from . import (Element, context_form, demo_substance, field_value,
+               make_substance, page)
 from .planning_support import HTMX
 from .registry_support import NEW_SUBSTANCE
 from .task_support import NEW, TaskCase
@@ -58,6 +59,14 @@ class FixedTaskChoiceTests(TaskCase):
         self.assertEqual(field_value(root, "sequence"), SEQUENCE)
         self.assertIn("Acetylsalicyls", root.find(
             cls="lab-dialog-context").text())
+
+    def test_fixed_substance_without_article_is_named(self) -> None:
+        """A fixed substance with no article still names itself under
+        the heading."""
+        bare = make_substance("Acetophenone")
+        root = self.get_form(f"substance={bare.pk}&fixed=1")
+        self.assertEqual(root.find(cls="lab-dialog-context").text().strip(),
+                         bare.shown_name)
 
     def test_fixed_substance_saves_whatever_is_posted(self) -> None:
         """Scenario: A substance fixed from its page."""
