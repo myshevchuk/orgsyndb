@@ -17,6 +17,9 @@ from . import Element
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 LAB = "/"
+INTERMEDIATES = "/inventory/intermediates/"
+CHEMICALS = "/inventory/chemicals/"
+TASKS = "/tasks/"
 
 
 @dataclass(frozen=True)
