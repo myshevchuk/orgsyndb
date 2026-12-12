@@ -87,16 +87,23 @@ def _substances_in_stock(source: str) -> int:
 
 def lab_stock(current: str) -> Section:
     """Return the section of the lab stock for the menu band: the
-    intermediate, commercial chemical, batch and vessel lists, each with
-    the number of rows it shows without filters, marking CURRENT, the
-    path of the list shown."""
+    intermediate and commercial chemical lists, each with the number of
+    rows it shows without filters, marking CURRENT, the path of the list
+    shown."""
     return section(_("Lab stock"), current, (
         (INTERMEDIATES, _("Intermediates"),
          _substances_in_stock(Source.MADE)),
         (CHEMICALS, _("Commercial chemicals"),
-         _substances_in_stock(Source.BOUGHT)),
+         _substances_in_stock(Source.BOUGHT))))
+
+
+def batch_section(current: str) -> Section:
+    """Return the section of the batches for the menu band: the batch
+    and vessel lists, each with the number of rows it shows without
+    filters, marking CURRENT, the path of the list shown."""
+    return section(_("Batches"), current, (
         (BATCHES, _("Batches"), Batch.objects.count()),
-        (VESSELS, _("All vessels"), Vessel.objects.open().count())))
+        (VESSELS, _("Vessels"), Vessel.objects.open().count())))
 
 
 def oldest_vessel_order(vessel: Vessel) -> tuple[Any, ...]:

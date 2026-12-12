@@ -1282,6 +1282,8 @@ body.lab-frame { max-width: none; }
    a control outside the form, such as the item list's stock status menu,
    follows them, so the row reads in the order the keyboard visits it. */
 .menu-band__tools .lab-filters { display: contents; }
+/* A band without filters, such as the vocabularies', has no tools row. */
+.menu-band__tools:not(:has(*)) { display: none; }
 .menu-band__end {
   display: inline-flex;
   align-items: center;

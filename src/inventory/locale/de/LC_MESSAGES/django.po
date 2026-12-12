@@ -1081,9 +1081,6 @@ msgstr "Charge, Substanz oder Lieferant"
 msgid "Number or recipient"
 msgstr "Nummer oder Empfänger"
 
-msgid "All vessels"
-msgstr "Alle Gefäße"
-
 msgctxt "layer"
 msgid "Containers"
 msgstr "Gebinde"
@@ -1415,3 +1412,9 @@ msgstr "Größe & Anfangsbestand"
 
 msgid "Assignment & storage"
 msgstr "Zuordnung & Lagerung"
+
+msgid "Historical delivery notes"
+msgstr "Historische Lieferscheine"
+
+msgid "No historical delivery note."
+msgstr "Kein historischer Lieferschein."

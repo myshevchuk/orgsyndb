@@ -20,7 +20,8 @@ from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
                               Supplier, Vessel)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                  safe_next, saved)
-from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
+from orgsyndb_web.lists import (Order, Section, SortColumn,
+                                htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
 from registry.forms import SubstanceForm
@@ -55,17 +56,17 @@ SUBSTANCE_CLASSES = {
     "formula": "col-strong",
 }
 # The vocabularies by the names of their pages, each with its model and
-# its heading.
+# its heading, in the order of their tabs.
 VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
     "chemical-classes": (ChemicalClass, gettext_lazy("Chemical classes")),
+    "reaction-types": (ReactionType, gettext_lazy("Reaction types")),
     "groups": (Group, gettext_lazy("Inventory groups")),
     "projects": (Project, gettext_lazy("Projects")),
-    "reaction-types": (ReactionType, gettext_lazy("Reaction types")),
-    "article-categories": (ArticleCategory,
-                           gettext_lazy("Article categories")),
     "recipients": (Recipient, gettext_lazy("Recipients")),
     "suppliers": (Supplier, gettext_lazy("Suppliers")),
     "storage-places": (StoragePlace, gettext_lazy("Storage places")),
+    "article-categories": (ArticleCategory,
+                           gettext_lazy("Article categories")),
 }
 
 
@@ -414,10 +415,19 @@ def uses(model: type[BaseTerm]) -> Counter[int]:
     return counts
 
 
+def vocabulary_section(current: str) -> Section:
+    """Return the section of the master data for the menu band: one tab
+    per vocabulary, in the order of VOCABULARIES, each with its number of
+    terms, marking CURRENT, the path of the vocabulary page shown."""
+    return section(_("Master data"), current, [
+        (f"{REGISTRY}{name}/", heading, model.objects.count())
+        for name, (model, heading) in VOCABULARIES.items()])
+
+
 def vocabulary_page(request: HttpRequest, vocabulary: str) -> HttpResponse:
     """List the terms of VOCABULARY in tree order, each with its depth
-    and the number of records that name it (``uses``); answer 404 for
-    an unknown vocabulary."""
+    and the number of records that name it (``uses``), under the menu
+    band of the master data; answer 404 for an unknown vocabulary."""
     model, heading = vocabulary_of(vocabulary)
     counts = uses(model)
     terms = model.objects.select_related("parent") if is_tree(model) \
@@ -428,6 +438,7 @@ def vocabulary_page(request: HttpRequest, vocabulary: str) -> HttpResponse:
         "tree": is_tree(model),
         "terms": [(term, depth, counts[term.pk])
                   for term, depth in tree_order(terms)],
+        "section": vocabulary_section(f"{REGISTRY}{vocabulary}/"),
     })
 
 

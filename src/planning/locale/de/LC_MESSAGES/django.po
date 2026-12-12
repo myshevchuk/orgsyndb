@@ -349,9 +349,6 @@ msgstr ""
 "%(history)s Q. · ab %(orders)s Auftr. · < %(high)s / < %(medium)s T. · Ziel "
 "%(target)s T."
 
-msgid "Synthesis"
-msgstr "Synthese"
-
 msgid "Tasks"
 msgstr "Aufgaben"
 
@@ -359,3 +356,11 @@ msgid "%(count)s article"
 msgid_plural "%(count)s articles"
 msgstr[0] "%(count)s Artikel"
 msgstr[1] "%(count)s Artikel"
+
+msgctxt "tasks"
+msgid "Orders"
+msgstr "Aufträge"
+
+msgctxt "planning"
+msgid "Demand"
+msgstr "Bedarf"

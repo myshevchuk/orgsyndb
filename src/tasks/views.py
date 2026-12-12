@@ -42,7 +42,7 @@ from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
 from planning.plan import (Plan, Start, TaskPriority,
                            article as planning_article, stocked_intermediates,
                            stocked_substance_ids)
-from planning.views import synthesis
+from planning.views import task_section
 from registry.models import Substance, substance_id
 from tasks.closing import amounts, disposal_warning
 from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, TaskBaseForm,
@@ -284,8 +284,8 @@ def task_list(request: HttpRequest) -> HttpResponse:
             "running": sum(t.state == State.RUNNING for t in counted),
             "followup": sum(t.needs_follow_up for t in counted),
         },
-        "section": synthesis(TASKS_URL, plan,
-                             sum(task.active for task in tasks)),
+        "section": task_section(TASKS_URL, plan,
+                                sum(task.active for task in tasks)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected_key:

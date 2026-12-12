@@ -1,8 +1,8 @@
 {% extends "orgsyndb_web/base.html" %}{% load l10n i18n planning inventory lab %}
-{% block title %}{% translate "Planning" %}{% endblock %}
+{% block title %}{% translate "Demand" context "planning" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-{% translate "Planning" as heading %}<c-menu-band :heading="heading" :section="section">
+{% translate "Demand" context "planning" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="planning-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} article{% plural %}{{ count }} articles{% endblocktranslate %}</span></c-slot>
 {% translate "Show" as show_label %}{% translate "All articles" as all_label %}<c-filter-bar id="filters" action="/planning/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/planning/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#planning-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
 <c-filter-select name="show" :label="show_label">

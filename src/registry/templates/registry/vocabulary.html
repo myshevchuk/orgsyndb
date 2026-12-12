@@ -1,11 +1,10 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n %}
 {% block title %}{{ heading }}{% endblock %}
 {% block main %}
+<c-menu-band :heading="heading" :section="section">
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/registry/{{ name }}/new/" data-dialog>{% translate "New term" %}</a></c-slot>{% endif %}
+</c-menu-band>
 <div id="vocabulary-refresh" data-refresh>
-<div class="lab-heading">
-<h1>{{ heading }}</h1>
-{% if user.is_authenticated %}<p class="actions"><a href="/registry/{{ name }}/new/" data-dialog>{% translate "New term" %}</a></p>
-{% endif %}</div>
 <div class="table-scroll">
 <table class="aux-table vocabulary-table">
 <thead>
@@ -21,7 +20,7 @@
 {% endfor %}</tbody>
 </table>
 </div>
-{% if not terms %}<p>{% translate "No terms." %}</p>
+{% if not terms %}<p class="lab-empty">{% translate "No terms." %}</p>
 {% endif %}
 </div>
 {% endblock %}

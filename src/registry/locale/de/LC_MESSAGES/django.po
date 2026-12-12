@@ -227,3 +227,6 @@ msgstr "Mögliche Dublette"
 
 msgid "Save anyway"
 msgstr "Trotzdem speichern"
+
+msgid "Master data"
+msgstr "Stammdaten"

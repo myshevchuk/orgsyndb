@@ -1,9 +1,30 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n %}
 {% block title %}{% translate "Maintenance" %}{% endblock %}
 {% block main %}
+<div class="lab-heading">
 <h1>{% translate "Maintenance" %}</h1>
-<section>
-<h2>{% if user.is_authenticated %}<a href="{% url 'note_historical' %}" data-dialog>{% translate "Historical delivery note" %}</a>{% else %}{% translate "Historical delivery note" %}{% endif %}</h2>
+{% if user.is_authenticated %}<p class="actions"><a class="lab-button lab-button--primary" href="{% url 'note_historical' %}" data-dialog>{% translate "Historical delivery note" %}</a></p>
+{% endif %}</div>
+<section aria-labelledby="historical-notes-title">
+<h2 id="historical-notes-title">{% translate "Historical delivery notes" %}</h2>
 <p>{% translate "Record consumption from delivery notes issued before the lab started booking deliveries. Stock stays unchanged." %}</p>
+<div id="historical-notes" data-refresh>
+{% if notes %}<div class="table-scroll">
+<table class="aux-table">
+<thead>
+<tr><th scope="col">{% translate "Number" %}</th><th scope="col">{% translate "Date" %}</th><th scope="col">{% translate "Recipient" %}</th><th scope="col" class="number">{% translate "Lines" %}</th></tr>
+</thead>
+<tbody>
+{% for note, state in notes %}<tr>
+<td class="col-strong"><a href="/inventory/deliveries/{{ note.pk }}/">{{ note }}</a>{% include "inventory/note_marks.html#reversal" %}</td>
+<td class="nowrap">{{ note.date }}</td>
+<td>{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td>
+<td class="number">{{ note.line_count }}</td>
+</tr>
+{% endfor %}</tbody>
+</table>
+</div>
+{% else %}<p class="lab-empty">{% translate "No historical delivery note." %}</p>
+{% endif %}</div>
 </section>
 {% endblock %}

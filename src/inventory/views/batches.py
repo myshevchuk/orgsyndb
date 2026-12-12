@@ -21,7 +21,8 @@ from inventory.models import (Batch, Item, Movement, Source,
                               VesselMovement)
 from inventory.numbering import next_batch_number
 from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
-                                    batch_source_text, batch_url, lab_stock)
+                                    batch_section, batch_source_text,
+                                    batch_url)
 from journal.entries import entry_for
 from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
                                  form_page, form_view, is_subdialog,
@@ -126,7 +127,7 @@ def batch_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, BATCH_COOKIE),
         "major": split_major(request, BATCH_SPLIT_COOKIE, "first"),
         "q": q,
-        "section": lab_stock(BATCHES),
+        "section": batch_section(BATCHES),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:
