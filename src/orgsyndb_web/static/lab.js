@@ -805,6 +805,11 @@
     }
   }
 
+  // The element carrying the chosen sequence's data: the chosen option
+  // of a sequence choice, or a fixed sequence's own input.
+  const chosenSequence = (control) => (
+    control.tagName === "SELECT" ? control.selectedOptions[0] : control);
+
   class ConditionalFieldsController extends Stimulus.Controller {
     connect() {
       this._branches = [...this.element.querySelectorAll(
@@ -845,15 +850,17 @@
     }
 
     _connectTaskRoute() {
-      const sequence = this.element.querySelector('select[name="sequence"]');
-      if (!sequence || !sequence.querySelector("option[data-substance]")) {
+      // A fixed sequence is a hidden input carrying its option's data.
+      const sequence = this.element.querySelector('[name="sequence"]');
+      if (!sequence || (sequence.tagName === "SELECT"
+          && !sequence.querySelector("option[data-substance]"))) {
         return;
       }
       const substance = this.element.querySelector('select[name="substance"]');
       const startStep = this.element.querySelector('input[name="start_step"]');
       const note = this.element.querySelector("[data-task-stock-note]");
       const shown = (startStep ? startStep.value.trim() : "") || "1";
-      const suggested = sequence.selectedOptions[0]?.dataset.startStep || "1";
+      const suggested = chosenSequence(sequence)?.dataset.startStep || "1";
       this._taskRoute = {
         sequence, substance, startStep, note,
         startEdited: shown !== suggested,
@@ -885,6 +892,7 @@
     _narrowSequences() {
       if (!this._taskRoute) return;
       const { sequence, substance } = this._taskRoute;
+      if (sequence.tagName !== "SELECT") return;
       const sid = substance ? substance.value : "";
       let changed = false;
       for (const option of sequence.options) {
@@ -904,7 +912,7 @@
     _syncSequenceSelection() {
       if (!this._taskRoute) return;
       const { sequence, substance, startStep } = this._taskRoute;
-      const option = sequence.selectedOptions[0];
+      const option = chosenSequence(sequence);
       if (substance && !substance.value && option && option.value
           && option.dataset.substance) {
         const target = option.dataset.substance;
@@ -925,7 +933,7 @@
     _syncStockNote() {
       if (!this._taskRoute || !this._taskRoute.note) return;
       const { sequence, startStep, note } = this._taskRoute;
-      const option = sequence.selectedOptions[0];
+      const option = chosenSequence(sequence);
       const rawStep = startStep ? startStep.value.trim() : "";
       const stepNum = rawStep ? Number(rawStep) : 1;
       let intermediate = "";
@@ -1051,7 +1059,8 @@
   // Enhances a select with Tom Select: literal case-insensitive
   // substring search in native order and groups, no free text, Escape
   // closing an open list before any enclosing dialog sees it, and
-  // resyncing enabled, visible options on lab:options-changed.
+  // resyncing enabled, visible options on lab:options-changed. The list
+  // stays closed on focus and opens on a click, typing or the down arrow.
   class SearchableChoiceController extends Stimulus.Controller {
     connect() {
       if (typeof TomSelect === "undefined" || this.element.tomselect) return;
@@ -1064,9 +1073,6 @@
         emptyOpt && emptyOpt.textContent.trim() !== "");
       this._dropdownOpen = false;
       this._onReposition = () => this._positionDropdown();
-      const hasInitialValue = this.element.multiple
-        ? [...this.element.selectedOptions].some((opt) => opt.value !== "")
-        : this.element.value !== "";
       const config = {
         create: false,
         maxOptions: null,
@@ -1083,12 +1089,10 @@
             String(item.text || "").toLowerCase().includes(needle) ? 1 : 0
           );
         },
+        openOnFocus: false,
         onDropdownOpen: () => this._openDropdown(),
         onDropdownClose: () => this._closeDropdown(),
       };
-      if (hasInitialValue) {
-        config.openOnFocus = false;
-      }
       if (this._allowEmpty) {
         config.allowEmptyOption = true;
       }
@@ -1136,7 +1140,7 @@
           this._ts.open();
         }
       };
-      if (hasInitialValue && this._ts.control) {
+      if (this._ts.control) {
         this._ts.control.addEventListener(
           "mousedown", this._onControlMousedown, true);
         this._ts.control.addEventListener("click", this._onControlClick);
@@ -2244,6 +2248,21 @@
   // link or a GET form, the prompt before input is discarded, and the
   // in-place page refresh on lab-saved, which selects the record the
   // form created in a main list of its kind.
+  // The address of the dialog LINK opens: with data-selection, the
+  // query parameter it names set to the same-named data value of the
+  // selected row in the rows data-selection-rows names, when one is.
+  const withSelection = (link) => {
+    const param = link.dataset.selection;
+    if (!param) return link.href;
+    const rows = document.getElementById(link.dataset.selectionRows || "");
+    const value = rows?.querySelector('[aria-current="true"]')
+      ?.dataset[param];
+    if (!value) return link.href;
+    const address = new URL(link.href, location.href);
+    address.searchParams.set(param, value);
+    return address.href;
+  };
+
   class DialogController extends FormDialogController {
     connect() {
       this._body = document.getElementById("lab-dialog-body");
@@ -2265,7 +2284,7 @@
         const link = event.target.closest("a[data-dialog]");
         if (link && typeof htmx !== "undefined") {
           event.preventDefault();
-          this._open(link, link.href);
+          this._open(link, withSelection(link));
           return;
         }
         const jump = event.target.closest(".lab-error-summary a");

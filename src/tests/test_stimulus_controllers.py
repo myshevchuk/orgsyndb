@@ -3142,6 +3142,70 @@ const state = () => ({
 
 
 @skipUnless(NODE, "Node is required for the Stimulus controller harness")
+@skipUnless(NODE, "Node is required for the Stimulus controller harness")
+class SelectionOpenerTests(SimpleTestCase):
+    """A list's create button carries the selected row's value (web-app:
+    Choices set by the opener)."""
+
+    def test_the_selected_row_fills_in_the_form_address(self) -> None:
+        """Scenario: The selection fills in a list's button."""
+        result = run_node_test(r"""
+const h = createHarness({
+  pathname: "/inventory/end-products/",
+  bodyHtml: `
+    <a id="plain" data-dialog href="/inventory/end-products/new-article/">
+      Neuer Artikel</a>
+    <a id="opener" data-dialog href="/inventory/batches/new/?source=bought"
+       data-selection="substance" data-selection-rows="item-rows">
+      Wareneingang</a>
+    <table><tbody id="item-rows">
+      <tr data-substance="7"><td>7</td></tr>
+      <tr data-substance="9" aria-current="true"><td>9</td></tr>
+    </tbody></table>
+    <dialog id="lab-dialog" data-controller="dialog">
+      <div id="lab-dialog-body"></div>
+    </dialog>
+  `,
+});
+await h.flush();
+const requested = [];
+h.context.htmx.ajax = (method, url) => {
+  requested.push(url);
+  return new Promise(() => {});
+};
+const dialog = h.doc.getElementById("lab-dialog");
+const open = async (id) => {
+  h.fire(h.doc.getElementById(id), "click", {button: 0});
+  await h.flush();
+  // The request never answers; let the next click open again.
+  h.startedApps[0].getControllerForElementAndIdentifier(
+    dialog, "dialog")._loading = null;
+};
+await open("opener");
+h.doc.querySelector('[aria-current="true"]').removeAttribute(
+  "aria-current");
+await open("opener");
+h.doc.querySelector("tr").setAttribute("aria-current", "true");
+await open("plain");
+const opener = h.doc.getElementById("opener");
+process.stdout.write(JSON.stringify({
+  requested: requested.map((url) => {
+    const address = new URL(url, "http://testserver");
+    return address.pathname + address.search;
+  }),
+  unchanged: opener.getAttribute("href"),
+}));
+""")
+        self.assertEqual(result, {
+            "requested": [
+                "/inventory/batches/new/?source=bought&substance=9",
+                "/inventory/batches/new/?source=bought",
+                "/inventory/end-products/new-article/",
+            ],
+            "unchanged": "/inventory/batches/new/?source=bought",
+        })
+
+
 class DialogFormControllerTests(SimpleTestCase):
 
     def dialog_flow(self, script: str) -> dict:
@@ -4393,8 +4457,9 @@ class SearchableChoiceControllerTests(SimpleTestCase):
             f"const shell = {json.dumps(shell)};\n"
             + PICKER_DIALOG_SCRIPT + script)
 
-    def test_a_chosen_article_picker_starts_closed(self) -> None:
-        """Scenario: A chosen picker starts closed."""
+    def test_every_picker_starts_closed(self) -> None:
+        """Scenarios: A chosen picker starts closed; An empty picker
+        starts closed."""
         result = self.picker_flow(r"""
 const article = `
   <form><select name="article" data-controller="searchable-choice">
@@ -4427,18 +4492,36 @@ for (const action of ["click", "type", "down"]) {
   states[action] = [ts.settings.openOnFocus ?? null, ts.getValue(),
                     initial, focused, ts.openCalls, ts.isOpen];
 }
-await openForm(article.replace(" selected", ""));
-const empty = body.querySelector("select");
-empty.focus();
-h.fire(empty, "focus", {bubbles: false});
-process.stdout.write(JSON.stringify({
-  states, emptyOpensOnFocus: empty.tomselect.isOpen,
-}));
+const empty = {};
+for (const action of ["click", "type", "down"]) {
+  await openForm(article.replace(" selected", ""));
+  const select = body.querySelector("select");
+  const ts = select.tomselect;
+  select.focus();
+  h.fire(select, "focus", {bubbles: false});
+  const focused = [ts.openCalls, ts.isOpen, ts.control_input.value];
+  if (action === "click") {
+    h.fire(ts.control, "mousedown", {button: 0});
+    h.fire(ts.control, "mouseup", {button: 0});
+    h.fire(ts.control, "click", {button: 0});
+  }
+  if (action === "type") {
+    ts.control_input.value = "aspirin";
+    h.fire(ts.control_input, "input");
+  }
+  if (action === "down") {
+    h.fire(ts.control_input, "keydown", {key: "ArrowDown", keyCode: 40});
+  }
+  empty[action] = [ts.settings.openOnFocus ?? null, ts.getValue(),
+                   ...focused, ts.isOpen];
+}
+process.stdout.write(JSON.stringify({states, empty}));
 """)
         interaction = [False, "cinnamic-acid", 0, 0, 1, True]
         self.assertEqual(result, {
             "states": dict.fromkeys(("click", "type", "down"), interaction),
-            "emptyOpensOnFocus": True,
+            "empty": dict.fromkeys(
+                ("click", "type", "down"), [False, "", 0, False, "", True]),
         })
 
     def test_lifecycle_connect_disconnect_and_multiple_removable_items(

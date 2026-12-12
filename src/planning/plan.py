@@ -203,11 +203,12 @@ class Start(NamedTuple):
 
     @property
     def link(self) -> str:
-        """The path of the new-task form filled in with the sequence's
-        target, the sequence's ID and the step."""
+        """The path of the new-task form with the sequence's target and
+        the sequence's ID fixed, and the step filled in."""
         return "/tasks/new/?" + urlencode({
             "substance": self.sequence.target_id,
-            "sequence": self.sequence.key, "start_step": self.step})
+            "sequence": self.sequence.key, "start_step": self.step,
+            "fixed": 1})
 
 
 @dataclass(frozen=True)

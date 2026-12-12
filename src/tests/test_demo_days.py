@@ -97,7 +97,7 @@ class DayChecks:
             [a.get("href") for a in cell.find_all("a")
              if a.get("href", "").startswith("/tasks/new/")],
             [f"/tasks/new/?substance={asa.pk}"
-             "&sequence=SEQ-0001&start_step=2"])
+             "&sequence=SEQ-0001&start_step=2&fixed=1"])
 
     def test_ch_0010_offers_the_first_step_without_stock(self: Any
                                                           ) -> None:
@@ -117,7 +117,7 @@ class DayChecks:
             [a.get("href") for a in cell.find_all("a")
              if a.get("href", "").startswith("/tasks/new/")],
             [f"/tasks/new/?substance={asa.pk}"
-             "&sequence=SEQ-0001&start_step=1"])
+             "&sequence=SEQ-0001&start_step=1&fixed=1"])
 
     def test_ch_0016(self: Any) -> None:
         row = self.rows()["CH-0016"]

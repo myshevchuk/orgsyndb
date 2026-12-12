@@ -16,7 +16,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.db.models import Model
-from django.forms import BaseForm
+from django.forms import BaseForm, HiddenInput
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -54,6 +54,34 @@ def is_subdialog(request: HttpRequest) -> bool:
 def dialog_auto_id(request: HttpRequest) -> str:
     """Return the field ID pattern for the form responding to REQUEST."""
     return "id_sub_%s" if is_subdialog(request) else "id_%s"
+
+
+def fixes_choices(request: HttpRequest) -> bool:
+    """Tell whether REQUEST's query asks to fix the choices it fills in."""
+    return request.GET.get("fixed") == "1"
+
+
+def fix_choice(form: BaseForm, name: str, value: str) -> Any:
+    """Fix FORM's choice NAME to the record VALUE names, and return it.
+
+    The fixed choice renders as a disabled hidden field holding VALUE,
+    with no sub-dialog link, and the form cleans VALUE whatever is
+    posted for NAME. Return None, changing nothing, when VALUE names no
+    record the choice offers.
+    """
+    field = form.fields[name]
+    try:
+        record = field.clean(value)
+    except ValidationError:
+        return None
+    if record in field.empty_values:
+        return None
+    field.widget = HiddenInput()
+    field.disabled = True
+    form.initial[name] = value
+    # A bound field read before keeps the initial value it read.
+    form._bound_fields_cache.pop(name, None)
+    return record
 
 
 def safe_next(request: HttpRequest) -> str | None:

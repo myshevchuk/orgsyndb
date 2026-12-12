@@ -16,6 +16,7 @@ from collection.models import (EntrySubstance, Role, Sequence,
                                usable_sequences)
 from inventory.bookings import close_flasks
 from inventory.models import Article, Source
+from orgsyndb_web.dialogs import fix_choice
 from planning.plan import (Start, stocked_intermediates,
                            stocked_substance_ids)
 from registry.forms import SubstanceField
@@ -293,6 +294,7 @@ class TaskForm(TaskBaseForm):
     def __init__(self, *args: Any,
                  starts: dict[str, Start] | None = None,
                  stocked_steps: dict[str, dict[int, Any]] | None = None,
+                 fixed: dict[str, str] | None = None,
                  **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["substance"].subdialog_url = "/registry/substances/new/"
@@ -322,6 +324,7 @@ class TaskForm(TaskBaseForm):
             key: {str(step): sub.shown_name for step, sub in by_step.items()}
             for key, by_step in stocked_steps.items() if by_step
         }
+        self._fix(fixed or {}, widget)
         self.stock_note_template = str(STOCK_NOTE_TEMPLATE)
         self.stock_note = self._stock_note(stocked_steps)
         if not self.is_bound:
@@ -333,6 +336,41 @@ class TaskForm(TaskBaseForm):
                 if has_article or kind not in (
                     SubtaskKind.FILLING, SubtaskKind.QC)
             ])
+
+    def _fix(self, fixed: dict[str, str], choices: SequenceSelect) -> None:
+        """Fix the substance and sequence FIXED names.
+
+        A fixed sequence fixes the route to ``sequence`` and keeps the
+        start-from-stock data of CHOICES, its former widget, for the
+        stock note; a fixed substance drops the toggle that shows all
+        substances and, without a fixed sequence, narrows the offered
+        sequences to those making it.
+        """
+        sequence = None
+        if "sequence" in fixed:
+            sequence = fix_choice(self, "sequence", fixed["sequence"])
+        if sequence is not None:
+            fix_choice(self, "route", ROUTE_SEQUENCE)
+            attrs = self.fields["sequence"].widget.attrs
+            if sequence.key in choices.starts:
+                attrs["data-start-step"] = str(
+                    choices.starts[sequence.key].step)
+            if sequence.key in choices.stocked_steps:
+                attrs["data-stocked-steps"] = json.dumps(
+                    choices.stocked_steps[sequence.key], ensure_ascii=False)
+        substance = None
+        if "substance" in fixed:
+            substance = fix_choice(self, "substance", fixed["substance"])
+        if substance is not None:
+            self.fields.pop("show_all", None)
+            self.has_substance_filter = False
+        if substance is not None and sequence is None:
+            shown = copy.copy(self.fields["sequence"])
+            shown.queryset = Sequence.objects.filter(
+                pk__in=[seq.pk for seq in self._usable
+                        if seq.target_id == substance.pk]
+            ).select_related("target").order_by("key")
+            choices.choices = shown.choices
 
     def _prepare_bound_data(self) -> None:
         """Drop inactive route fields and fill an empty substance from

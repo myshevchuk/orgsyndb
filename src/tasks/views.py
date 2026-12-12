@@ -33,7 +33,8 @@ from inventory.figures import stock_of
 from inventory.models import Article, Batch, Vessel, VesselMovement, shown
 from journal.entries import entry_for
 from orgsyndb_web import lock
-from orgsyndb_web.dialogs import FORM_TEMPLATE, form_view, render_form, saved
+from orgsyndb_web.dialogs import (FORM_TEMPLATE, fixes_choices, form_view,
+                                  render_form, saved)
 from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
@@ -748,7 +749,9 @@ def task_form(request: HttpRequest, form_class: type[TaskBaseForm],
 def task_new(request: HttpRequest) -> HttpResponse:
     """Create a task, made by the signed-in user; ``substance``,
     ``sequence`` and ``start_step`` in the query prefill the form,
-    choose its default route and start from stock, and name its context."""
+    choose its default route and start from stock, and name its context.
+    With ``fixed=1`` the substance filled in, and the sequence when the
+    query's counts, are fixed."""
     usable = usable_sequences()
     stocked = stocked_substance_ids()
     stocked_by_key = {
@@ -765,6 +768,13 @@ def task_new(request: HttpRequest) -> HttpResponse:
     }
     initial, context_line = _new_task_context(
         request.GET, usable, starts_by_key)
+    fixed = {}
+    if fixes_choices(request):
+        if "substance" in initial:
+            fixed["substance"] = initial["substance"]
+        queried = request.GET.get("sequence", "")
+        if queried and initial.get("sequence") == queried:
+            fixed["sequence"] = queried
     return task_form(
         request, TaskForm, Task(created_by=request.user), _("New task"),
         initial, context_line=context_line, width="wide",
@@ -772,6 +782,7 @@ def task_new(request: HttpRequest) -> HttpResponse:
             "usable": usable,
             "starts": starts_by_key,
             "stocked_steps": stocked_by_key,
+            "fixed": fixed,
         })
 
 

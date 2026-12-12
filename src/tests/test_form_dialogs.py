@@ -395,7 +395,8 @@ class FormDialogTests(FormCase):
         sid = str(bare.article.substance_id)
         article_page = f"/inventory/articles/{sid}/"
         article_actions = (article_page + "number/",
-                           f"{NEW_ITEM}?article={sid}", article_page + "edit/")
+                           f"{NEW_ITEM}?article={sid}&fixed=1",
+                           article_page + "edit/")
         pages = {
             f"{TASKS}?selected={self.task.number}": (NEW_TASK, task_edit),
             task_url(self.task): (task_edit, record, withdraw),
@@ -417,11 +418,11 @@ class FormDialogTests(FormCase):
             f"{VESSELS}?selected={self.source.pk}":
                 (vessel_create, vessel_url(self.source, "edit")),
             f"{INTERMEDIATES}?selected={aceto.pk}":
-                (NEW_BATCH, f"{NEW_BATCH}?substance={aceto.pk}"),
+                (NEW_BATCH, f"{NEW_BATCH}?substance={aceto.pk}&fixed=1"),
             f"{CHEMICALS}?selected={purchased.pk}":
                 (NEW_BATCH + "?source=bought",
                  f"{NEW_BATCH}?substance={purchased.pk}"
-                 "&source=bought"),
+                 "&source=bought&fixed=1"),
             f"{DELIVERIES}?selected={self.note.pk}": (NEW_NOTE,),
             note_url(self.note): (note_edit, note_reverse),
             OPEN_DELIVERIES: (NEW_OPEN, collect_url()),
@@ -650,11 +651,12 @@ class PlanningFormLinkTests(StockCase):
         self.stock("Salicylic acid")
         cases = (
             ("NV-1", "Abfüllen 1 mg", item_url(fill, "fill")),
-            ("NV-2", "Synthese planen", f"{NEW_TASK}?substance={planned.article.substance_id}"),
+            ("NV-2", "Synthese planen",
+             f"{NEW_TASK}?substance={planned.article.substance_id}&fixed=1"),
             ("CH-0010", "Synthese planen über SEQ-0001 ab Stufe 2, "
              "Salicylsäure vorrätig",
              f"{NEW_TASK}?substance={asa.article.substance_id}"
-             "&sequence=SEQ-0001&start_step=2"),
+             "&sequence=SEQ-0001&start_step=2&fixed=1"),
         )
         for article, label, url in cases:
             with self.subTest(action=label):

@@ -1008,8 +1008,9 @@ class ActionTests(ListCase):
         third = rows["NV-3"]["Maßnahmen"]
         plan_links = [a for a in third.find_all("a")
                       if a.text() == PLAN_DE]
-        self.assertEqual([a.get("href") for a in plan_links],
-                         [NEW_TASK + f"?substance={nv3.article.substance_id}"])
+        self.assertEqual(
+            [a.get("href") for a in plan_links],
+            [NEW_TASK + f"?substance={nv3.article.substance_id}&fixed=1"])
         self.assertNotIn(CHECK_DE, third.text())
         self.assertNotIn("Abfüllen", third.text())
 
@@ -1106,7 +1107,7 @@ class ActionTests(ListCase):
                 sub_id = items[article].article.substance_id
                 self.assertEqual(
                     [a.get("href") for a in links],
-                    [NEW_TASK + f"?substance={sub_id}"]
+                    [NEW_TASK + f"?substance={sub_id}&fixed=1"]
                     if offered else [])
 
     def test_plan_synthesis_is_for_signed_in_users(self) -> None:
@@ -1208,7 +1209,7 @@ class CreatedTaskTests(ListCase):
                 if a.text() == PLAN_DE][0]
         self.assertEqual(
             link.get("href"),
-            NEW_TASK + f"?substance={item.article.substance_id}")
+            NEW_TASK + f"?substance={item.article.substance_id}&fixed=1")
 
 
 class EmptyListTests(ListCase):

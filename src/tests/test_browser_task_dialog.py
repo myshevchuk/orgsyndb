@@ -53,13 +53,11 @@ class TaskDialogBrowserTests(BrowserCase):
         self.page.goto("/tasks/")
         return self.open_form("Neue Aufgabe")
 
-    def open_task_from_sequence(self, key: str) -> Locator:
-        self.page.goto(f"/sequences/{key}/")
-        self.page.get_by_role(
-            "link", name="Synthese planen", exact=True).click()
-        expect(self.page.get_by_role("dialog", name="Neue Aufgabe")
-               ).to_be_visible()
-        return self.page.locator("#lab-dialog")
+    def open_task_with_sequence(self, key: str) -> Locator:
+        """The new-task form filled in, not fixed, with the sequence KEY."""
+        self.page.goto(f"{NEW}?sequence={key}")
+        return self.page.locator("form").filter(
+            has=self.page.locator("#id_start_step"))
 
     def choose_sequence(self, form: Locator, key: str) -> None:
         choose(choice(form, "id_sequence"), re.compile(rf"^{key}\b"))
@@ -106,7 +104,7 @@ class TaskDialogBrowserTests(BrowserCase):
         expect(substance).to_have_value(str(self.cinnamic.pk))
 
     def test_sequence_changes_update_the_suggested_start(self) -> None:
-        form = self.open_task_from_sequence("SEQ-0993")
+        form = self.open_task_with_sequence("SEQ-0993")
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
         self.choose_sequence(form, "SEQ-0995")
         self.assert_start(form, "1")
@@ -124,7 +122,7 @@ class TaskDialogBrowserTests(BrowserCase):
             self) -> None:
         make_vessel(self.user, substance=demo_substance("Benzaldehyde"),
                     amount="1")
-        form = self.open_task_from_sequence("SEQ-0993")
+        form = self.open_task_with_sequence("SEQ-0993")
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
         form.locator("#id_start_step").fill("2")
         self.assert_start(form, "2", "Benzaldehyd")
@@ -137,7 +135,7 @@ class TaskDialogBrowserTests(BrowserCase):
 
     def test_sequence_changes_keep_the_start_after_a_validation_error(
             self) -> None:
-        form = self.open_task_from_sequence("SEQ-0994")
+        form = self.open_task_with_sequence("SEQ-0994")
         self.assert_start(form, "2", STOCKED_INTERMEDIATE)
         form.locator("#id_start_step").fill("1")
         tomorrow = timezone.localdate() + timedelta(days=1)
@@ -158,6 +156,40 @@ class TaskDialogBrowserTests(BrowserCase):
         picker.press("Enter")
         expect(form.locator("#id_sequence")).to_have_value("SEQ-0993")
         self.assert_start(form, "1")
+
+    def test_a_fixed_sequence_keeps_its_stock_note(self) -> None:
+        """Scenario: Planned from a sequence."""
+        make_vessel(self.user, substance=demo_substance("Benzaldehyde"),
+                    amount="1")
+        self.page.goto("/sequences/SEQ-0993/")
+        self.page.get_by_role(
+            "link", name="Synthese planen", exact=True).click()
+        form = self.page.get_by_role("dialog", name="Neue Aufgabe")
+        expect(form).to_be_visible()
+        for gone in ("#id_substance-ts-control", "#id_sequence-ts-control",
+                     "#id_steps_total"):
+            expect(form.locator(gone)).to_have_count(0)
+        expect(form.get_by_text("Ohne Syntheseweg")).to_have_count(0)
+        expect(form.locator("#id_start_step")).to_be_focused()
+        self.assert_start(form, "3", STOCKED_INTERMEDIATE)
+        form.locator("#id_start_step").fill("2")
+        self.assert_start(form, "2", "Benzaldehyd")
+        save(form).click()
+        expect(form).to_be_hidden()
+        task = Task.objects.get()
+        self.assertEqual((task.sequence.key, task.start_step,
+                          task.substance_id),
+                         ("SEQ-0993", 2, self.cinnamic.pk))
+
+    def test_an_empty_picker_starts_closed(self) -> None:
+        """Scenario: An empty picker starts closed."""
+        form = self.open_task()
+        picker = choice(form, "id_substance")
+        expect(picker).to_be_focused()
+        expect(picker).to_have_attribute("aria-expanded", "false")
+        expect(picker).to_have_value("")
+        picker.press("ArrowDown")
+        expect(picker).to_have_attribute("aria-expanded", "true")
 
     def test_sequence_changes_keep_the_start_from_the_query(self) -> None:
         self.page.goto(f"{NEW}?sequence=SEQ-0994&start_step=1")
