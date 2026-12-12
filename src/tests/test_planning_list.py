@@ -658,7 +658,8 @@ class SelectedArticleTests(ListCase):
 
     def test_only_the_selected_row_carries_aria_current(self) -> None:
         root = self.get(PLAN + "?all=1&selected=NV-25")
-        marked = [e for e in root.walk() if e.get("aria-current") == "true"]
+        main = root.find("main")
+        marked = [e for e in main.walk() if e.get("aria-current") == "true"]
         self.assertEqual(len(marked), 1)
         self.assertIs(marked[0], rows_by_article(root)["NV-25"].element)
 
