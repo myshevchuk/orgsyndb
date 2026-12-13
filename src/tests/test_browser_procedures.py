@@ -188,6 +188,9 @@ class ProcedureBrowserTests(BrowserCase):
         expect(notes).to_be_visible()
 
     def test_sections_start_open_and_fold_together(self) -> None:
+        revision = self.procedure.revisions.get()
+        revision.notes = "Den Ansatz vor Licht schützen."
+        revision.save()
         self.page.goto(f"/procedures/{self.procedure.key}/")
         sections = self.page.locator('main details.widget[id^="sec-"]')
         self.assertGreaterEqual(sections.count(), 2)
@@ -199,6 +202,11 @@ class ProcedureBrowserTests(BrowserCase):
         collapse.click()
         expect(self.page.locator(
             'main details.widget[id^="sec-"][open]')).to_have_count(0)
+        self.page.get_by_role(
+            "button", name="Alle aufklappen", exact=True).click()
+        expect(self.page.locator(
+            'main details.widget[id^="sec-"]:not([open])')).to_have_count(0)
+        self.page.locator("#sec-notes > summary").click()
         self.page.get_by_role(
             "button", name="Alle aufklappen", exact=True).click()
         expect(self.page.locator(
@@ -308,6 +316,13 @@ class ProcedurePrintBrowserTests(BrowserCase):
         _expect_all_hidden(main.locator("button"))
         _expect_all_hidden(main.locator("form"))
         _expect_all_hidden(main.locator("a[data-dialog]"))
+
+        self.page.emulate_media(media="screen")
+        self.page.goto(draft_url)
+        self.page.locator("#sec-notes > summary").click()
+        expect(notes).to_be_hidden()
+        self.page.emulate_media(media="print")
+        expect(notes).to_be_visible()
 
 
 @pytest.mark.browser

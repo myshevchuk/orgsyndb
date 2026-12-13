@@ -1150,9 +1150,9 @@ Look below **Angaben** (**Details**) in the side column for the
 **Zusammenfassung** (**Summary**). Every procedure page has **Inhalt**
 (**Contents**). Choose a link there to jump to a section and open it if
 it is closed. The text sections in the main column start open; select a
-section's heading to close it. Choose **Alle zuklappen** (**Collapse
-all**) in the band to close them together, and **Alle aufklappen**
-(**Expand all**) to open them again.
+section's heading to close it. When the band shows **Alle zuklappen**
+(**Collapse all**), choose it to close them together, and **Alle
+aufklappen** (**Expand all**) to open them again.
 
 Use **Im Labor** (**In the lab**) on the procedure or draft page to
 find work tied to its scope entries across revisions. Each tab shows
