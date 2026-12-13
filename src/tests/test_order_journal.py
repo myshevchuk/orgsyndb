@@ -299,18 +299,31 @@ class ConcurrentRunTests(TransactionTestCase):
             self.kl, "Aspirin", started=past(1), stages=1).stages.get())
         self.second = run_of(make_order(
             self.kl, "Aspirin", started=past(1), stages=1).stages.get())
-        self.entry = entry_of("AE-1/9")
 
     def test_the_second_run_is_refused_whichever_commits_first(self) -> None:
         from journal.models import Entry
+        known = entry_of("AE-1/9")
+        self.race(lambda: Entry.objects.select_for_update().get(
+            pk=known.pk))
+
+    def test_two_runs_naming_a_new_entry_at_once(self) -> None:
+        """The entry does not exist yet: the first names it while it is
+        being written, and the second, posted meanwhile, is refused."""
+        from journal.models import Entry, Notebook
+        self.race(lambda: Entry.objects.create(
+            notebook=Notebook.objects.get(code="AE-1"), number=9))
+
+    def race(self, take: Any) -> None:
+        """Let the first run name the entry ``take`` gives inside an open
+        transaction while the second run's journal form is posted naming
+        `AE-1/9`; then check the second is refused with a message."""
         held, release = threading.Event(), threading.Event()
         outcome: dict[str, Any] = {}
 
         def hold() -> None:
             try:
                 with transaction.atomic():
-                    entry = Entry.objects.select_for_update().get(
-                        pk=self.entry.pk)
+                    entry = take()
                     Task.objects.filter(pk=self.first.pk).update(
                         journal_entry=entry)
                     held.set()
@@ -345,8 +358,8 @@ class ConcurrentRunTests(TransactionTestCase):
         self.assertEqual(outcome["response"].status_code, 302)
         self.assertEqual(levels(outcome["response"]), [constants.ERROR])
         self.assertEqual(
-            Task.objects.get(pk=self.first.pk).journal_entry_id,
-            self.entry.pk)
+            str(Task.objects.get(pk=self.first.pk).journal_entry), "AE-1/9")
+        self.assertEqual(entries_named("AE-1/9"), 1)
         self.assertIsNone(Task.objects.get(pk=self.second.pk).journal_entry)
 
 

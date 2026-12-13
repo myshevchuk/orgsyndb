@@ -27,8 +27,14 @@ TODAY = date(2026, 11, 4)
 
 def intermediate_run(stage):
     """A done run of ``stage`` that made a batch of an intermediate, not
-    of the order's substance, so that the order has no product batch."""
-    return done_run(stage, substance=substance_for("Acetophenone"))
+    of the order's substance, so that the order has no product batch:
+    the stage is given the first entry of ``OSDB-0004``, which makes
+    4-acetylbiphenyl, and the batch is of that product."""
+    from collection.models import ScopeEntry
+    stage.entry = ScopeEntry.objects.filter(
+        procedure__key="OSDB-0004").order_by("position").first()
+    stage.save(update_fields=["entry"])
+    return done_run(stage)
 
 
 class ActionCase(OrderCase):

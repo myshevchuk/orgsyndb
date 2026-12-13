@@ -367,6 +367,15 @@ class NotebookTests(SeededCase):
                                  started__isnull=False,
                                  ended__isnull=True)
 
+    def three_steps(self):
+        """The running order following a sequence of at least three
+        steps."""
+        from tasks.models import Order, State
+        (order,) = [order for order in Order.objects.exclude(sequence=None)
+                    if order.state == State.RUNNING
+                    and order.sequence.steps.count() >= 3]
+        return order
+
     def test_the_notebooks_have_no_note(self) -> None:
         """Requirement: Demo notebooks (with no note)."""
         from journal.models import Notebook
@@ -440,11 +449,11 @@ class NotebookTests(SeededCase):
 
     def test_a_failed_run_precedes_the_done_run(self) -> None:
         """Requirement: Demo orders and parameters (the first stage of
-        the running order of `SEQ-0002` holds a `failed` run, with its
-        own journal entry and a small batch, before a `done` run);
-        Scenario: A failed run in the demo."""
+        the running order following a sequence of at least three steps
+        holds a `failed` run, with its own journal entry and a batch too
+        small to go on with, before a `done` run)."""
         from tasks.models import Stage
-        step = Stage.objects.get(order=self.running(), position=1)
+        step = Stage.objects.get(order=self.three_steps(), position=1)
         runs = list(step.tasks.filter(kind="run").order_by("position"))
         self.assertEqual([run.status for run in runs][:2],
                          ["failed", "done"])
@@ -462,7 +471,7 @@ class NotebookTests(SeededCase):
 
     def test_the_failed_run_is_no_product_batch(self) -> None:
         from tasks.models import Stage
-        step = Stage.objects.get(order=self.running(), position=1)
+        step = Stage.objects.get(order=self.three_steps(), position=1)
         failed = step.tasks.get(kind="run", status="failed")
         self.assertTrue(failed.batches.exists())
         self.assertIn(step.order.number, self.get(
