@@ -315,12 +315,15 @@ class RegistryPageAndFormTests(FormCase):
 
         self.client.logout()
         root = page(self.client.get(term_url(VOCABULARY)))
-        self.assertEqual(root.find("h1").text(), "Lagerorte")
+        self.assertEqual(root.find("h1").text(), "Stammdaten · Lagerorte")
         header, rows = table(root)
         self.assertEqual(header, [
-            "Bezeichnung", "Bezeichnung deutsch", "Oberbegriff", "Verwendet"])
+            "Bezeichnung (DE)", "Bezeichnung (EN)", "Oberbegriff",
+            "Verwendet"])
         self.assertNotIn("Schl\u00fcssel", header)
-        self.assertEqual([r["Bezeichnung"].text() for r in rows],
+        self.assertEqual([r["Bezeichnung (DE)"].text() for r in rows],
+                         ["Schrank", "Fach A", "Fach B", "Box 1"])
+        self.assertEqual([r["Bezeichnung (EN)"].text() for r in rows],
                          ["Cupboard", "Shelf A", "Shelf B", "Box 1"])
         self.assertEqual(
             [(r["Oberbegriff"].text(), r["Verwendet"].text()) for r in rows],
@@ -336,17 +339,21 @@ class RegistryPageAndFormTests(FormCase):
                          [term_url(VOCABULARY, "new")])
         _, signed_rows = table(signed)
         self.assertEqual(
-            [a.get("href") for r in signed_rows
-             for a in r["Bezeichnung"].find_all("a")],
-            [term_url(VOCABULARY, t, "edit")
+            [a for r in signed_rows
+             for a in r["Bezeichnung (DE)"].find_all("a")], [])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for r in signed_rows
+             for a in r["Aktion"].find_all("a")],
+            [("Bearbeiten", term_url(VOCABULARY, t, "edit"))
              for t in (cupboard, shelf_a, shelf_b, box_1)])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(VOCABULARY)))
-        self.assertEqual(en_root.find("h1").text(), "Storage places")
+        self.assertEqual(en_root.find("h1").text(),
+                         "Master data · Storage places")
         en_header, en_rows = table(en_root)
         self.assertEqual(en_header, [
-            "Label", "German label", "Parent", "In use"])
+            "Label (EN)", "Label (DE)", "Parent", "In use", "Action"])
         self.assertEqual([r["Parent"].text() for r in en_rows],
                          ["", "Cupboard", "Cupboard", "Shelf B"])
         self.assertTrue([a for a in en_root.find_all("a")
@@ -820,8 +827,8 @@ class ItemListAndDetailsTests(InventoryCase):
         _, vocab_rows = table(page(self.client.get(
             "/registry/storage-places/")))
         self.assertEqual(
-            [row["Bezeichnung"].text() for row in vocab_rows],
-            ["Cupboard 1", "Shelf 1", "Box 1", "Box 2", "Box 16"],
+            [row["Bezeichnung (DE)"].text() for row in vocab_rows],
+            ["Schrank 1", "Fach 1", "Box 1", "Box 2", "Box 16"],
         )
 
         filter_opts = _select_options(page(self.client.get(LIST)), "place")

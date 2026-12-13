@@ -230,3 +230,38 @@ msgstr "Trotzdem speichern"
 
 msgid "Master data"
 msgstr "Stammdaten"
+
+msgid "Library"
+msgstr "Bibliothek"
+
+msgid "Stock"
+msgstr "Bestand"
+
+msgid "Partners"
+msgstr "Partner"
+
+msgid "Action"
+msgstr "Aktion"
+
+msgid "Search terms"
+msgstr "Begriffe suchen"
+
+#, python-format
+msgid "Search %(vocabulary)s"
+msgstr "%(vocabulary)s durchsuchen"
+
+#, python-format
+msgid "Unused only (%(count)s)"
+msgstr "Nur ungenutzte (%(count)s)"
+
+msgid "Top-level only"
+msgstr "Nur Oberbegriffe"
+
+msgid "Vocabulary"
+msgstr "Vokabular"
+
+#, python-format
+msgid "%(total)s term · %(used)s in use · %(unused)s unused"
+msgid_plural "%(total)s terms · %(used)s in use · %(unused)s unused"
+msgstr[0] "%(total)s Begriff · %(used)s verwendet · %(unused)s ungenutzt"
+msgstr[1] "%(total)s Begriffe · %(used)s verwendet · %(unused)s ungenutzt"

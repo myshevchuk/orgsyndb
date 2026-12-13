@@ -3,19 +3,22 @@
 import re
 from typing import Any
 
-from django.test import override_settings
+from django.test import TestCase, override_settings
 
+from inventory.models import DeliveryNote
 from vocabulary.models import Group, Project, ReactionType
 
-from . import (demo_substance, make_batch, make_class, make_group, make_item,
-               make_order, make_substance, make_vessel, table)
+from . import (demo_substance, field_value, make_article, make_batch,
+               make_category, make_class, make_group, make_item, make_order,
+               make_recipient, make_substance, make_vessel, page, table)
 from . import navigation_support as ns
 from .collection_support import make_procedure
 from .demo_support import SeededCase
+from .inventory_support import TODAY, InventoryCase
 from .main_lists_support import (band_part, band_state,
                                  filter_name, unframed_controls)
-from .registry_support import (REGISTRY, VOCABULARIES, RegistryCase,
-                               substance_url, term_url)
+from .registry_support import (REGISTRY, RegistryCase, substance_url,
+                               term_url)
 from .structure_support import ETHANOL
 from .widget_support import kv, widget, widget_grid
 
@@ -116,7 +119,7 @@ class ListTests(RegistryCase):
         """Requirement: Registry pages (no links to the vocabularies
         above the table)."""
         main = self.get(REGISTRY).find("main")
-        pages = {term_url(vocabulary) for vocabulary in VOCABULARIES}
+        pages = {term_url(vocabulary) for vocabulary in NAMES}
         self.assertEqual([h for h in hrefs(main) if h in pages], [])
 
     def test_the_content_leaves_the_notebooks_and_imports_to_the_menu(
@@ -407,159 +410,317 @@ class SectionTests(RegistryCase):
                          [f"/orders/{order.number}/"])
 
 
-class VocabularyBandTests(SeededCase):
+NAMES = {
+    "chemical-classes": ("Stoffklassen", "Chemical classes"),
+    "groups": ("Bestandsgruppen", "Inventory groups"),
+    "projects": ("Projekte", "Projects"),
+    "reaction-types": ("Reaktionstypen", "Reaction types"),
+    "article-categories": ("Artikelkategorien", "Article categories"),
+    "recipients": ("Empfänger", "Recipients"),
+    "suppliers": ("Lieferanten", "Suppliers"),
+    "storage-places": ("Lagerorte", "Storage places"),
+}
+TREES = ("chemical-classes", "groups", "projects", "storage-places")
+FLAT = ("reaction-types", "article-categories", "recipients", "suppliers")
+LIVE = {"HTTP_HX_REQUEST": "true"}
 
-    VOCABULARY_NAMES = (*VOCABULARIES, "article-categories", "recipients",
-                        "suppliers", "storage-places")
+
+def compact(text: str) -> str:
+    """TEXT without any white space, for comparing text whose markup
+    the contract leaves open."""
+    return "".join(text.split())
+
+
+class Row(dict):
+    """A row of a table: its cells by header, failing an assertion for a
+    header the table lacks."""
+
+    def __missing__(self, header: str) -> Any:
+        raise AssertionError(
+            f"the table has no column {header!r}, only {list(self)}")
+
+
+def terms(root: Any) -> tuple[list[str], list[Row]]:
+    """The header texts and rows of the terms' table of a vocabulary
+    page."""
+    header, rows = table(root.find("main"))
+    return header, [Row(row) for row in rows]
+
+
+def shown_column(root: Any, header: str = "Bezeichnung (DE)") -> list[str]:
+    """The texts of the column HEADER of the terms' table, in order."""
+    return [row[header].text() for row in terms(root)[1]]
+
+
+def section_navs(root: Any) -> list[Any]:
+    """The navs inside ``main`` that link a vocabulary page."""
+    pages = {term_url(vocabulary) for vocabulary in NAMES}
+    return [nav for nav in root.find("main").find_all("nav")
+            if pages & set(hrefs(nav))]
+
+
+def accessible_name(root: Any, control: Any) -> str:
+    """The name a label, ``aria-label`` or wrapping label gives
+    CONTROL."""
+    if control.get("aria-label"):
+        return control.get("aria-label")
+    for label in root.find_all("label"):
+        if label.get("for") and label.get("for") == control.get("id"):
+            return label.text()
+    wrapper = control.closest("label")
+    return wrapper.text(lambda node: node is control) if wrapper else ""
+
+
+def chip(root: Any, name: str) -> Any:
+    """The check box NAME of the filter form of a vocabulary page; None
+    when the page offers none."""
+    return root.find("main").find("input", name=name)
+
+
+def filter_form(root: Any) -> Any:
+    """The one filter form of a vocabulary page."""
+    forms = root.find("main").find_all("form", cls="lab-filters")
+    assert len(forms) == 1, f"{len(forms)} forms of class lab-filters"
+    return forms[0]
+
+
+class SectionNavigationMixin:
+    """Assertions on the section navigation of vocabulary pages."""
+
+    def assert_section(self, root: Any, current: str,
+                       counts: dict[str, int], language: int = 0) -> None:
+        """Every nav of ROOT that links the vocabularies links each of
+        them once, naming it and its count, and marks CURRENT alone."""
+        navs = section_navs(root)
+        self.assertTrue(navs, "the page holds no section navigation")
+        for nav in navs:
+            links = {}
+            for a in nav.find_all("a"):
+                links.setdefault(a.get("href"), []).append(a)
+            for vocabulary, names in NAMES.items():
+                path = term_url(vocabulary)
+                with self.subTest(vocabulary=vocabulary, current=current):
+                    self.assertEqual(len(links.get(path, [])), 1)
+                    text = links[path][0].text()
+                    self.assertIn(names[language], text)
+                    self.assertRegex(
+                        text, rf"(?<!\d){counts[vocabulary]}(?!\d)")
+            self.assertEqual(
+                [(a.get("href"), a.get("aria-current"))
+                 for a in nav.find_all("a") if "aria-current" in a.attrs],
+                [(current, "page")])
+
+
+class VocabularyNavigationTests(SectionNavigationMixin, SeededCase):
 
     def test_the_vocabularies_share_one_navigation_section(self) -> None:
         landing = term_url("chemical-classes")
-        for vocabulary in self.VOCABULARY_NAMES:
+        for vocabulary in NAMES:
             path = term_url(vocabulary)
             with self.subTest(path=path):
                 self.assertEqual([link.url for link in ns.sections(path)],
                                  [landing])
                 ns.assert_current(self, self.client.get(path), path)
 
-    def test_each_vocabulary_band_links_and_counts_every_vocabulary(
+    def test_every_vocabulary_page_links_and_counts_every_vocabulary(
             self) -> None:
-        pages = {term_url(vocab): self.get(term_url(vocab))
-                 for vocab in self.VOCABULARY_NAMES}
-        counts = {path: len(table(root)[1]) if root.find("table") else 0
-                  for path, root in pages.items()}
-        for path, root in pages.items():
-            with self.subTest(path=path):
-                self.assertEqual(band_state(root), {
-                    href: (count, "page" if href == path else None)
-                    for href, count in counts.items()
-                })
+        """Requirement: Vocabulary pages (the section navigation)."""
+        pages = {vocabulary: self.get(term_url(vocabulary))
+                 for vocabulary in NAMES}
+        counts = {vocabulary: len(terms(root)[1])
+                  for vocabulary, root in pages.items()}
+        for vocabulary, root in pages.items():
+            with self.subTest(vocabulary=vocabulary):
+                self.assert_section(root, term_url(vocabulary), counts)
 
-    def test_the_band_offers_the_form_to_a_signed_in_user(self) -> None:
+    def test_the_links_are_named_in_english_on_an_english_site(
+            self) -> None:
+        counts = {vocabulary: len(terms(self.get(term_url(vocabulary)))[1])
+                  for vocabulary in NAMES}
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        self.assert_section(self.get(term_url("groups")),
+                            term_url("groups"), counts, language=1)
+
+    def test_the_page_offers_the_form_to_a_signed_in_user(self) -> None:
         self.client.force_login(self.account("klehmann"))
-        for vocabulary in self.VOCABULARY_NAMES:
+        for vocabulary in NAMES:
             with self.subTest(vocabulary=vocabulary):
                 root = self.get(term_url(vocabulary))
-                actions = band_part(root, "actions")
-                link = actions.find("a", href=term_url(vocabulary, "new"))
-                self.assertIsNotNone(link)
-                self.assertEqual(link.text(), "Neuer Begriff")
+                (link,) = [a for a in root.find("main").find_all("a")
+                           if a.text() == "Neuer Begriff"]
+                self.assertEqual(link.get("href"),
+                                 term_url(vocabulary, "new"))
                 self.assertIn("data-dialog", link.attrs)
 
 
 class VocabularyPageTests(RegistryCase):
 
     def rows(self, vocabulary: str, signed_in: bool = False) -> list:
-        root = self.get(term_url(vocabulary), signed_in)
-        return table(root)[1] if root.find("table") else []
+        return terms(self.get(term_url(vocabulary), signed_in))[1]
 
     def test_every_vocabulary_answers_without_a_sign_in(self) -> None:
-        for vocabulary in VOCABULARIES:
+        for vocabulary in NAMES:
             with self.subTest(vocabulary=vocabulary):
                 self.assertEqual(
                     self.client.get(term_url(vocabulary)).status_code, 200)
 
-    def test_the_heading_is_the_vocabulary(self) -> None:
-        for vocabulary, (german, english) in VOCABULARIES.items():
+    def test_the_heading_names_the_master_data_and_the_vocabulary(
+            self) -> None:
+        for vocabulary, (german, english) in NAMES.items():
             with self.subTest(vocabulary=vocabulary):
                 self.assertEqual(
                     self.get(term_url(vocabulary)).find("h1").text(),
-                    german)
+                    f"Stammdaten · {german}")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        for vocabulary, (german, english) in VOCABULARIES.items():
+        for vocabulary, (german, english) in NAMES.items():
             with self.subTest(vocabulary=vocabulary, language="en"):
                 self.assertEqual(
                     self.get(term_url(vocabulary)).find("h1").text(),
-                    english)
+                    f"Master data · {english}")
 
     def test_the_columns_of_a_tree(self) -> None:
-        for vocabulary in ("chemical-classes", "groups", "projects"):
+        for vocabulary in TREES:
             with self.subTest(vocabulary=vocabulary):
-                header, _ = table(self.get(term_url(vocabulary)))
+                self.client.logout()
+                header, _ = terms(self.get(term_url(vocabulary)))
                 self.assertEqual(header, [
-                    "Bezeichnung", "Bezeichnung deutsch",
+                    "Bezeichnung (DE)", "Bezeichnung (EN)",
                     "Oberbegriff", "Verwendet"])
+                header, _ = terms(self.get(term_url(vocabulary), True))
+                self.assertEqual(header, [
+                    "Bezeichnung (DE)", "Bezeichnung (EN)",
+                    "Oberbegriff", "Verwendet", "Aktion"])
 
-    def test_the_columns_of_the_reaction_types(self) -> None:
-        header, _ = table(self.get(term_url("reaction-types")))
-        self.assertEqual(header, ["Bezeichnung", "Bezeichnung deutsch",
-                                  "Verwendet"])
+    def test_the_columns_of_a_flat_vocabulary(self) -> None:
+        for vocabulary in FLAT:
+            with self.subTest(vocabulary=vocabulary):
+                self.client.logout()
+                header, _ = terms(self.get(term_url(vocabulary)))
+                self.assertEqual(header, [
+                    "Bezeichnung (DE)", "Bezeichnung (EN)", "Verwendet"])
+                header, _ = terms(self.get(term_url(vocabulary), True))
+                self.assertEqual(header, [
+                    "Bezeichnung (DE)", "Bezeichnung (EN)", "Verwendet",
+                    "Aktion"])
 
     def test_the_english_columns(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        header, _ = table(self.get(term_url("groups")))
-        self.assertEqual(header, ["Label", "German label", "Parent",
+        header, _ = terms(self.get(term_url("groups")))
+        self.assertEqual(header, ["Label (EN)", "Label (DE)", "Parent",
                                   "In use"])
-        header, _ = table(self.get(term_url("reaction-types")))
-        self.assertEqual(header, ["Label", "German label", "In use"])
+        header, _ = terms(self.get(term_url("groups"), True))
+        self.assertEqual(header, ["Label (EN)", "Label (DE)", "Parent",
+                                  "In use", "Action"])
+        header, _ = terms(self.get(term_url("reaction-types"), True))
+        self.assertEqual(header, ["Label (EN)", "Label (DE)", "In use",
+                                  "Action"])
+
+    def test_the_table_is_a_main_table_without_sorting(self) -> None:
+        main = self.get(term_url("groups"), True).find("main")
+        found = main.find_all("table", cls="main-table")
+        self.assertEqual(len(found), 1)
+        grid = found[0]
+        self.assertEqual(len(main.find_all("table")), 1)
+        headers = grid.find("thead").find_all("th")
+        self.assertTrue(headers)
+        for cell in headers:
+            with self.subTest(header=cell.text()):
+                self.assertEqual(cell.find_all("a"), [])
+                self.assertNotIn("aria-sort", cell.attrs)
 
     def test_terms_follow_their_parents_by_shown_label(self) -> None:
         make_group("Buffers", make_group("Reagents", make_group("Purchased")))
-        labels = [row["Bezeichnung"].text() for row in self.rows("groups")]
-        self.assertEqual(labels, [
+        root = self.get(term_url("groups"))
+        self.assertEqual(shown_column(root), [
+            "Selbst hergestellt", "Endprodukte", "Zwischenprodukte",
+            "Zugekauft", "Ausgangsstoffe", "Reagenzien", "Buffers"])
+        self.assertEqual(shown_column(root, "Bezeichnung (EN)"), [
             "Synthesised", "Final products", "Intermediates",
             "Purchased", "Starting materials", "Reagents", "Buffers"])
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            en_labels = [row["Label"].text() for row in self.rows("groups")]
-        self.assertEqual(en_labels, [
+            en_root = self.get(term_url("groups"))
+        self.assertEqual(shown_column(en_root, "Label (EN)"), [
             "Purchased", "Reagents", "Buffers", "Starting materials",
             "Synthesised", "Final products", "Intermediates"])
+        self.assertEqual(shown_column(en_root, "Label (DE)"), [
+            "Zugekauft", "Reagenzien", "", "Ausgangsstoffe",
+            "Selbst hergestellt", "Endprodukte", "Zwischenprodukte"])
 
     def test_the_classes_follow_their_parents(self) -> None:
-        labels = [row["Bezeichnung"].text()
-                  for row in self.rows("chemical-classes")]
-        self.assertEqual(labels, ["Carbonyl compounds", "Carboxylic acids",
-                                  "Ketones", "Aryl ketones"])
+        self.assertEqual(
+            shown_column(self.get(term_url("chemical-classes"))),
+            ["Carbonylverbindungen", "Carbonsäuren", "Ketone",
+             "Arylketone"])
 
     def test_a_term_shows_its_labels_and_parent(self) -> None:
-        row = next(r for r in self.rows("groups")
-                   if r["Bezeichnung"].text() == "Reagents")
-        self.assertEqual(row["Bezeichnung"].text(), "Reagents")
-        self.assertEqual(row["Bezeichnung deutsch"].text(), "Reagenzien")
+        by_label = {row["Bezeichnung (DE)"].text(): row
+                    for row in self.rows("groups")}
+        row = by_label["Reagenzien"]
+        self.assertEqual(row["Bezeichnung (EN)"].text(), "Reagents")
         self.assertEqual(row["Oberbegriff"].text(), "Zugekauft")
-        top = next(r for r in self.rows("groups")
-                   if r["Bezeichnung"].text() == "Purchased")
-        self.assertNotIn("Purchased", top["Oberbegriff"].text())
-        self.assertNotIn("Zugekauft", top["Oberbegriff"].text())
+        self.assertEqual(by_label["Zugekauft"]["Oberbegriff"].text(), "")
 
     def test_the_count_is_the_substances_naming_the_term(self) -> None:
-        counts = {row["Bezeichnung"].text(): row["Verwendet"].text()
+        counts = {row["Bezeichnung (DE)"].text(): row["Verwendet"].text()
                   for row in self.rows("groups")}
         self.assertEqual(counts, {
-            "Purchased": "0", "Reagents": "0", "Starting materials": "0",
-            "Synthesised": "0", "Intermediates": "2",
-            "Final products": "1"})
+            "Zugekauft": "0", "Reagenzien": "0", "Ausgangsstoffe": "0",
+            "Selbst hergestellt": "0", "Zwischenprodukte": "2",
+            "Endprodukte": "1"})
 
     def test_the_count_of_the_classes(self) -> None:
         carbonyl = make_class("Carbonyl compounds")
         make_substance("a", classes=[
             make_class("Carboxylic acids", carbonyl),
             make_class("Ketones", carbonyl)])
-        counts = {row["Bezeichnung"].text(): row["Verwendet"].text()
+        counts = {row["Bezeichnung (DE)"].text(): row["Verwendet"].text()
                   for row in self.rows("chemical-classes")}
         self.assertEqual(counts, {
-            "Carbonyl compounds": "0", "Carboxylic acids": "2",
-            "Ketones": "1", "Aryl ketones": "1"})
+            "Carbonylverbindungen": "0", "Carbonsäuren": "2",
+            "Ketone": "1", "Arylketone": "1"})
 
-    def test_a_vocabulary_without_terms_lists_none(self) -> None:
-        self.assertEqual(self.rows("projects"), [])
-        self.assertEqual(self.rows("reaction-types"), [])
+    def test_a_vocabulary_without_terms_says_so(self) -> None:
+        """Scenario: Nothing found (a vocabulary with no term)."""
+        for vocabulary in ("projects", "reaction-types"):
+            with self.subTest(vocabulary=vocabulary):
+                root = self.get(term_url(vocabulary))
+                self.assertEqual(terms(root)[1], [])
+                self.assertIn("Keine Begriffe.", root.find("main").text())
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        self.assertIn("No terms.",
+                      self.get(term_url("projects")).find("main").text())
 
-    def test_labels_link_to_the_forms_for_a_signed_in_user(self) -> None:
+    def test_a_signed_in_user_edits_through_the_action_column(self) -> None:
         anonymous = self.get(term_url("groups"))
         self.assertFalse([h for h in hrefs(anonymous)
                           if h.endswith("/edit/")])
         self.assertFalse([a for a in anonymous.find_all("a")
                           if a.text() == "Neuer Begriff"])
-        for row in self.rows("groups", signed_in=True):
-            label = row["Bezeichnung"].text()
-            group = Group.objects.get(label=label)
+        groups = {group.label_de or group.label: group
+                  for group in Group.objects.all()}
+        rows = self.rows("groups", signed_in=True)
+        self.assertEqual(len(rows), len(groups))
+        for row in rows:
+            label = row["Bezeichnung (DE)"].text()
             with self.subTest(label=label):
+                self.assertEqual(row["Bezeichnung (DE)"].find_all("a"), [])
+                (link,) = row["Aktion"].find_all("a")
+                self.assertEqual(link.text(), "Bearbeiten")
                 self.assertEqual(
-                    [a.get("href") for a in row["Bezeichnung"].find_all("a")],
-                    [term_url("groups", group, "edit")])
+                    link.get("href"),
+                    term_url("groups", groups[label], "edit"))
+                self.assertIn("data-dialog", link.attrs)
+
+    def test_the_edit_link_in_english(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        for row in self.rows("groups", signed_in=True):
+            with self.subTest(label=row["Label (EN)"].text()):
+                self.assertEqual(
+                    [a.text() for a in row["Action"].find_all("a")],
+                    ["Edit"])
 
     def test_the_new_term_link_needs_a_sign_in(self) -> None:
-        for vocabulary in VOCABULARIES:
+        for vocabulary in NAMES:
             with self.subTest(vocabulary=vocabulary):
                 root = self.get(term_url(vocabulary), signed_in=True)
                 links = [a for a in root.find_all("a")
@@ -574,7 +735,7 @@ class VocabularyPageTests(RegistryCase):
                          if a.text() == "New term"])
 
     def test_no_link_back_to_the_substances(self) -> None:
-        for vocabulary in VOCABULARIES:
+        for vocabulary in NAMES:
             with self.subTest(vocabulary=vocabulary):
                 main = self.get(term_url(vocabulary)).find("main")
                 self.assertNotIn(REGISTRY, hrefs(main))
@@ -590,11 +751,11 @@ class VocabularyPageTests(RegistryCase):
         make_procedure("OSDB-0003", reaction_type=esterification,
                        withdrawn=True)
         self.assertEqual(
-            {row["Bezeichnung"].text(): row["Verwendet"].text()
+            {row["Bezeichnung (DE)"].text(): row["Verwendet"].text()
              for row in self.rows("reaction-types")},
             {"Acylation": "0", "Esterification": "2"})
         self.assertEqual(
-            {row["Bezeichnung"].text(): row["Verwendet"].text()
+            {row["Bezeichnung (DE)"].text(): row["Verwendet"].text()
              for row in self.rows("projects")},
             {"Course": "1"})
 
@@ -603,6 +764,298 @@ class VocabularyPageTests(RegistryCase):
             with self.subTest(name=name):
                 self.assertEqual(
                     self.client.get(f"{REGISTRY}{name}/").status_code, 404)
+
+
+class VocabularyScenarioTests(SectionNavigationMixin, RegistryCase):
+    """The scenarios of "Vocabulary pages" that name their records."""
+
+    def test_columns_in_the_sites_language(self) -> None:
+        """Scenario: Columns in the site's language."""
+        carbonyl = make_class("Carbonyl compounds")
+        esters = make_class("Esters", carbonyl, label_de="Ester")
+        root = self.get(term_url("chemical-classes"), signed_in=True)
+        header, rows = terms(root)
+        self.assertEqual(header, ["Bezeichnung (DE)", "Bezeichnung (EN)",
+                                  "Oberbegriff", "Verwendet", "Aktion"])
+        row = next(r for r in rows
+                   if r["Bezeichnung (DE)"].text() == "Ester")
+        self.assertEqual(row["Bezeichnung (EN)"].text(), "Esters")
+        self.assertEqual(row["Oberbegriff"].text(), "Carbonylverbindungen")
+        self.assertEqual(row["Bezeichnung (DE)"].find_all("a"), [])
+        (link,) = row["Aktion"].find_all("a")
+        self.assertEqual(link.text(), "Bearbeiten")
+        self.assertEqual(
+            link.get("href"),
+            term_url("chemical-classes", esters, "edit"))
+
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        header, rows = terms(
+            self.get(term_url("chemical-classes"), signed_in=True))
+        self.assertEqual(header, ["Label (EN)", "Label (DE)", "Parent",
+                                  "In use", "Action"])
+        row = next(r for r in rows if r["Label (EN)"].text() == "Esters")
+        self.assertEqual(row["Label (DE)"].text(), "Ester")
+        self.assertEqual(row["Parent"].text(), "Carbonyl compounds")
+
+    def test_links_to_every_vocabulary(self) -> None:
+        """Scenario: Links to every vocabulary."""
+        for label in ("Oxidation", "Reduction", "Coupling"):
+            ReactionType.objects.create(label=label)
+        counts = {vocabulary: len(terms(self.get(term_url(vocabulary)))[1])
+                  for vocabulary in NAMES}
+        self.assertEqual(counts["reaction-types"], 3)
+        for vocabulary in ("reaction-types", "storage-places"):
+            with self.subTest(vocabulary=vocabulary):
+                self.assert_section(self.get(term_url(vocabulary)),
+                                    term_url(vocabulary), counts)
+
+    def test_the_count(self) -> None:
+        """Scenario: The count."""
+        oxidation = ReactionType.objects.create(label="Oxidation")
+        ReactionType.objects.create(label="Reduction")
+        ReactionType.objects.create(label="Coupling")
+        make_procedure("OSDB-0002", reaction_type=oxidation)
+        for query in ("", "?q=ox"):
+            with self.subTest(query=query):
+                root = self.get(term_url("reaction-types") + query)
+                self.assertIn(
+                    compact("3 Begriffe · 1 verwendet · 2 ungenutzt"),
+                    compact(root.find("main").text()))
+                self.assertEqual(
+                    compact(chip(root, "unused").closest("label").text()),
+                    compact("Nur ungenutzte (2)"))
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        root = self.get(term_url("reaction-types") + "?q=ox")
+        self.assertIn(compact("3 terms · 1 in use · 2 unused"),
+                      compact(root.find("main").text()))
+        self.assertEqual(
+            compact(chip(root, "unused").closest("label").text()),
+            compact("Unused only (2)"))
+
+    def test_the_count_ignores_the_filters(self) -> None:
+        ReactionType.objects.create(label="Oxidation")
+        ReactionType.objects.create(label="Reduction")
+        root = self.get(term_url("reaction-types") + "?unused=1&q=red")
+        self.assertIn(compact("2 Begriffe · 0 verwendet · 2 ungenutzt"),
+                      compact(root.find("main").text()))
+        self.assertEqual(len(terms(root)[1]), 1)
+
+    def test_search_keeps_the_ancestors(self) -> None:
+        """Scenario: Search keeps the ancestors."""
+        make_class("Aldehydes", make_class("Carbonyl compounds"))
+        root = self.get(term_url("chemical-classes") + "?q=%20ARYL%20")
+        rows = terms(root)[1]
+        self.assertEqual([r["Bezeichnung (DE)"].text() for r in rows],
+                         ["Carbonylverbindungen", "Ketone", "Arylketone"])
+        self.assertEqual(
+            [("term-context" in r["Bezeichnung (DE)"].parent.classes)
+             for r in rows], [True, True, False])
+        self.assertEqual(field_value(root, "q"), " ARYL ")
+
+    def test_search_finds_either_label_on_either_site(self) -> None:
+        for query in ("arylketone", "aryl%20ketones"):
+            with self.subTest(query=query):
+                root = self.get(
+                    term_url("chemical-classes") + f"?q={query}")
+                self.assertEqual(
+                    shown_column(root),
+                    ["Carbonylverbindungen", "Ketone", "Arylketone"])
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        root = self.get(term_url("chemical-classes") + "?q=arylketone")
+        self.assertEqual(shown_column(root, "Label (EN)"),
+                         ["Carbonyl compounds", "Ketones", "Aryl ketones"])
+
+    def test_an_empty_search_filters_nothing(self) -> None:
+        every = shown_column(self.get(term_url("chemical-classes")))
+        for query in ("?q=", "?q=%20%20"):
+            with self.subTest(query=query):
+                self.assertEqual(
+                    shown_column(
+                        self.get(term_url("chemical-classes") + query)),
+                    every)
+
+    def test_the_form_keeps_the_values_of_its_filters(self) -> None:
+        for query, values in (
+                ("", ("", "", "")),
+                ("?q=ket&unused=1&top=1", ("ket", "on", "on")),
+                ("?unused=yes&top=yes", ("", "", ""))):
+            with self.subTest(query=query):
+                root = self.get(term_url("chemical-classes") + query)
+                self.assertEqual(
+                    tuple(field_value(root, name) or ""
+                          for name in ("q", "unused", "top")), values)
+
+    def test_the_filters_are_named_for_a_reader(self) -> None:
+        root = self.get(term_url("chemical-classes"))
+        search = filter_form(root).find("input", id="filter-q")
+        self.assertEqual(search.get("name"), "q")
+        self.assertEqual(accessible_name(root, search), "Begriffe suchen")
+        top = chip(root, "top")
+        self.assertEqual(compact(top.closest("label").text()),
+                         compact("Nur Oberbegriffe"))
+        self.assertEqual(top.get("value"), "1")
+        self.assertEqual(chip(root, "unused").get("value"), "1")
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        root = self.get(term_url("chemical-classes"))
+        search = filter_form(root).find("input", id="filter-q")
+        self.assertEqual(accessible_name(root, search), "Search terms")
+        self.assertEqual(
+            compact(chip(root, "top").closest("label").text()),
+            compact("Top-level only"))
+
+    def test_only_the_trees_offer_top_level_terms(self) -> None:
+        for vocabulary in NAMES:
+            with self.subTest(vocabulary=vocabulary):
+                offered = chip(self.get(term_url(vocabulary)), "top")
+                self.assertEqual(offered is not None, vocabulary in TREES)
+
+    def test_live_filters(self) -> None:
+        """Scenario: Live filters."""
+        cases = (
+            ("chemical-classes", "?q=%20aryl%20&unused=yes&top=1",
+             "?q=aryl&top=1"),
+            ("reaction-types", "?unused=1&top=1", "?unused=1"),
+            ("groups", "?q=%20%20", ""),
+        )
+        for vocabulary, query, pushed in cases:
+            path = term_url(vocabulary)
+            with self.subTest(path=path, query=query):
+                response = self.client.get(path + query, **LIVE)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("hx-request", {
+                    name.strip().lower()
+                    for name in response["Vary"].split(",")})
+                self.assertEqual(response["HX-Push-Url"], path + pushed)
+                root = page(response)
+                form = filter_form(root)
+                self.assertEqual(form.get("method").lower(), "get")
+                self.assertEqual(form.get("action"), path)
+                self.assertIn("hx-get", form.attrs)
+                self.assertFalse([
+                    c for c in form.find_all(("button", "input"))
+                    if c.get("type", "submit" if c.tag == "button" else "")
+                    == "submit"])
+                self.assertTrue(terms(root)[0])
+
+    def test_a_plain_request_is_not_pushed(self) -> None:
+        path = term_url("chemical-classes")
+        response = self.client.get(path + "?q=aryl")
+        self.assertIn("hx-request", {
+            name.strip().lower() for name in response["Vary"].split(",")})
+        self.assertNotIn("HX-Push-Url", response)
+        form = filter_form(page(response))
+        self.assertEqual(form.get("method").lower(), "get")
+        self.assertEqual(form.get("action"), path)
+
+
+class VocabularyFilterTests(TestCase):
+    """The scenarios "Unused and top-level terms" and "Nothing found"
+    on a database that holds only the records they name."""
+
+    def setUp(self) -> None:
+        carbonyl = make_class("Carbonyl compounds")
+        make_class("Ketones", carbonyl)
+        make_class("Ethers")
+        make_substance("a", classes=[carbonyl])
+
+    def listed(self, path: str) -> list[tuple[str, bool]]:
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, path)
+        return [(row["Bezeichnung (DE)"].text(),
+                 "term-context" in row["Bezeichnung (DE)"].parent.classes)
+                for row in terms(page(response))[1]]
+
+    def test_unused_and_top_level_terms(self) -> None:
+        """Scenario: Unused and top-level terms."""
+        base = term_url("chemical-classes")
+        self.assertEqual(
+            self.listed(base + "?unused=1"),
+            [("Carbonyl compounds", True), ("Ketones", False),
+             ("Ethers", False)])
+        self.assertEqual(
+            self.listed(base + "?top=1"),
+            [("Carbonyl compounds", False), ("Ethers", False)])
+        self.assertEqual(self.listed(base + "?unused=1&top=1"),
+                         [("Ethers", False)])
+        self.assertEqual(
+            self.listed(base + "?unused=yes"),
+            [("Carbonyl compounds", False), ("Ketones", False),
+             ("Ethers", False)])
+
+    def test_top_level_terms_of_a_vocabulary_without_parents(self) -> None:
+        for label in ("Oxidation", "Reduction"):
+            ReactionType.objects.create(label=label)
+        root = page(self.client.get(term_url("reaction-types") + "?top=1"))
+        self.assertEqual(shown_column(root), ["Oxidation", "Reduction"])
+        self.assertIsNone(chip(root, "top"))
+        self.assertNotIn("Nur Oberbegriffe", root.find("main").text())
+
+    def test_nothing_found(self) -> None:
+        """Scenario: Nothing found."""
+        Project.objects.create(label="Course")
+        root = page(self.client.get(term_url("projects") + "?q=zzz"))
+        self.assertEqual(terms(root)[1], [])
+        self.assertIn("Keine Begriffe.", root.find("main").text())
+        self.assertNotIn(
+            "Keine Begriffe.",
+            page(self.client.get(term_url("projects"))).find("main").text())
+
+
+class ArticleCategoriesPageTests(RegistryCase):
+
+    def test_the_article_categories_page(self) -> None:
+        """Scenario: The article categories' page."""
+        esters = make_category("Esters")
+        acids = make_category("Acids")
+        make_article(self.records["cinnamic"], "CH-0012", esters)
+        make_article(self.records["acetophenone"], "CH-0013", esters)
+        root = self.get(term_url("article-categories"))
+        header, rows = terms(root)
+        self.assertEqual(header, ["Bezeichnung (DE)", "Bezeichnung (EN)",
+                                  "Verwendet"])
+        self.assertEqual(
+            [(r["Bezeichnung (DE)"].text(), r["Bezeichnung (EN)"].text(),
+              r["Verwendet"].text()) for r in rows],
+            [("Acids", "Acids", "0"), ("Esters", "Esters", "2")])
+        self.assertFalse([a for a in root.find_all("a")
+                          if a.text() == "Neuer Begriff"])
+
+        signed = self.get(term_url("article-categories"), signed_in=True)
+        header, rows = terms(signed)
+        self.assertEqual(header[-1], "Aktion")
+        self.assertEqual(
+            [a.get("href") for a in signed.find_all("a")
+             if a.text() == "Neuer Begriff"],
+            [term_url("article-categories", "new")])
+        by_label = {r["Bezeichnung (DE)"].text(): r for r in rows}
+        for label, category in (("Esters", esters), ("Acids", acids)):
+            with self.subTest(label=label):
+                row = by_label[label]
+                self.assertEqual(row["Bezeichnung (DE)"].find_all("a"), [])
+                self.assertEqual(
+                    [(a.text(), a.get("href"))
+                     for a in row["Aktion"].find_all("a")],
+                    [("Bearbeiten",
+                      term_url("article-categories", category, "edit"))])
+
+
+class RecipientsPageTests(InventoryCase):
+
+    def test_the_recipients_page(self) -> None:
+        """Scenario: The recipients' page."""
+        weber = make_recipient("Weber group", label_de="AK Weber")
+        item = self.item("CH-0012", quantity=10)
+        DeliveryNote.objects.create(number="LS-1", date=TODAY,
+                                    recipient=weber, created_by=self.kl)
+        self.open_delivery(item, 1, recipient=weber)
+        header, rows = terms(page(
+            self.client.get(term_url("recipients"))))
+        self.assertEqual(header, ["Bezeichnung (DE)", "Bezeichnung (EN)",
+                                  "Verwendet"])
+        self.assertEqual(
+            [(r["Bezeichnung (DE)"].text(), r["Bezeichnung (EN)"].text(),
+              r["Verwendet"].text()) for r in rows],
+            [("AK Weber", "Weber group", "2")])
 
 
 class DemoRegistryPageTests(SeededCase):

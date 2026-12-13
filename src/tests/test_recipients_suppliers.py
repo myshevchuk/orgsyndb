@@ -286,17 +286,17 @@ class RegistryPageAndFormTests(FormCase):
 
         self.client.logout()
         root = page(self.client.get(term_url(RECIPIENTS)))
-        self.assertEqual(root.find("h1").text(), "Empfänger")
+        self.assertEqual(root.find("h1").text(), "Stammdaten · Empfänger")
         header, rows = table(root)
         self.assertEqual(
-            header, ["Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+            header, ["Bezeichnung (DE)", "Bezeichnung (EN)", "Verwendet"])
         self.assertNotIn("Schlüssel", header)
         self.assertNotIn("Oberbegriff", header)
         self.assertEqual(
-            [(r["Bezeichnung"].text(), r["Bezeichnung deutsch"].text(),
+            [(r["Bezeichnung (DE)"].text(), r["Bezeichnung (EN)"].text(),
               r["Verwendet"].text()) for r in rows],
-            [("Weber group", "AK Weber", "3"),
-             ("Alpha lab", "Labor Alpha", "0")])
+            [("AK Weber", "Weber group", "3"),
+             ("Labor Alpha", "Alpha lab", "0")])
         self.assertFalse([a for a in root.find_all("a")
                           if a.text() == "Neuer Begriff"])
         self.assertNotIn(REGISTRY, [a.get("href") for a in
@@ -310,7 +310,7 @@ class RegistryPageAndFormTests(FormCase):
             "number": "LS-001", "recipient": str(other.pk), "note": ""})
         _, updated_rows = table(page(self.client.get(term_url(RECIPIENTS))))
         self.assertEqual(
-            {r["Bezeichnung"].text(): r["Verwendet"].text()
+            {r["Bezeichnung (EN)"].text(): r["Verwendet"].text()
              for r in updated_rows},
             {"Alpha lab": "1", "Weber group": "3"})
 
@@ -321,19 +321,27 @@ class RegistryPageAndFormTests(FormCase):
                          [term_url(RECIPIENTS, "new")])
         _, signed_rows = table(signed)
         self.assertEqual(
-            [a.get("href") for r in signed_rows
-             for a in r["Bezeichnung"].find_all("a")],
-            [term_url(RECIPIENTS, weber, "edit"),
-             term_url(RECIPIENTS, other, "edit")])
+            [a for r in signed_rows
+             for a in r["Bezeichnung (DE)"].find_all("a")], [])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for r in signed_rows
+             for a in r["Aktion"].find_all("a")],
+            [("Bearbeiten", term_url(RECIPIENTS, weber, "edit")),
+             ("Bearbeiten", term_url(RECIPIENTS, other, "edit"))])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(RECIPIENTS)))
-        self.assertEqual(en_root.find("h1").text(), "Recipients")
+        self.assertEqual(en_root.find("h1").text(),
+                         "Master data · Recipients")
         en_header, en_rows = table(en_root)
-        self.assertEqual(en_header, ["Label", "German label", "In use"])
         self.assertEqual(
-            [r["Label"].text() for r in en_rows],
+            en_header, ["Label (EN)", "Label (DE)", "In use", "Action"])
+        self.assertEqual(
+            [r["Label (EN)"].text() for r in en_rows],
             ["Alpha lab", "Weber group"])
+        self.assertEqual(
+            [a.text() for r in en_rows for a in r["Action"].find_all("a")],
+            ["Edit", "Edit"])
         self.assertTrue([a for a in en_root.find_all("a")
                          if a.text() == "New term"])
 
@@ -345,30 +353,38 @@ class RegistryPageAndFormTests(FormCase):
 
         self.client.logout()
         root = page(self.client.get(term_url(SUPPLIERS)))
-        self.assertEqual(root.find("h1").text(), "Lieferanten")
+        self.assertEqual(root.find("h1").text(), "Stammdaten · Lieferanten")
         header, rows = table(root)
         self.assertEqual(
-            header, ["Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+            header, ["Bezeichnung (DE)", "Bezeichnung (EN)", "Verwendet"])
         self.assertNotIn("Schlüssel", header)
         self.assertNotIn("Oberbegriff", header)
         self.assertEqual(
-            [(r["Bezeichnung"].text(), r["Bezeichnung deutsch"].text(),
+            [(r["Bezeichnung (DE)"].text(), r["Bezeichnung (EN)"].text(),
               r["Verwendet"].text()) for r in rows],
-            [("abcr", "abcr GmbH", "0"), ("TCI", "", "2")])
+            [("abcr GmbH", "abcr", "0"), ("TCI", "TCI", "2")])
 
         self.client.force_login(self.kl)
         _, signed_rows = table(page(self.client.get(term_url(SUPPLIERS))))
         self.assertEqual(
-            [a.get("href") for r in signed_rows
-             for a in r["Bezeichnung"].find_all("a")],
-            [term_url(SUPPLIERS, abcr, "edit"),
-             term_url(SUPPLIERS, tci, "edit")])
+            [a for r in signed_rows
+             for a in r["Bezeichnung (DE)"].find_all("a")], [])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for r in signed_rows
+             for a in r["Aktion"].find_all("a")],
+            [("Bearbeiten", term_url(SUPPLIERS, abcr, "edit")),
+             ("Bearbeiten", term_url(SUPPLIERS, tci, "edit"))])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(SUPPLIERS)))
-        self.assertEqual(en_root.find("h1").text(), "Suppliers")
+        self.assertEqual(en_root.find("h1").text(),
+                         "Master data · Suppliers")
+        en_header, en_rows = table(en_root)
         self.assertEqual(
-            table(en_root)[0], ["Label", "German label", "In use"])
+            en_header, ["Label (EN)", "Label (DE)", "In use", "Action"])
+        self.assertEqual(
+            [(r["Label (EN)"].text(), r["Label (DE)"].text())
+             for r in en_rows], [("abcr", "abcr GmbH"), ("TCI", "")])
 
     def test_term_forms_create_and_edit(self) -> None:
         for vocab, model, label, label_de in (

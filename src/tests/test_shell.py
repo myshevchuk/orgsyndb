@@ -298,15 +298,16 @@ class NavigationTests(SeededCase):
         root = self.get("/")
         linked = {href for _, hrefs in ns.shown(root) for href in hrefs}
         visited = set()
-        tabs = set()
+        sectional = set()
         for path in sorted(linked):
             with self.subTest(link=path):
                 root = self.get(path)
                 visited.add(path)
-                for band in root.find_all("nav", cls="menu-tabs"):
-                    tabs.update(a.get("href") for a in band.find_all("a"))
-        for path in sorted(tabs - visited):
-            with self.subTest(tab=path):
+                for section in root.find("main").find_all("nav"):
+                    sectional.update(a.get("href")
+                                     for a in section.find_all("a"))
+        for path in sorted(sectional - visited):
+            with self.subTest(section_link=path):
                 self.get(path)
                 visited.add(path)
         self.assertEqual(set(REQUIRED_DESTINATIONS) - visited, set())

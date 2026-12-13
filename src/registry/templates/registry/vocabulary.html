@@ -1,26 +1,67 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n %}
 {% block title %}{{ heading }}{% endblock %}
+{% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
 <div id="vocabulary-refresh" data-refresh>
-<c-menu-band :heading="heading" :section="section">
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/registry/{{ name }}/new/" data-dialog>{% translate "New term" %}</a></c-slot>{% endif %}
-</c-menu-band>
-<div class="table-scroll">
-<table class="aux-table vocabulary-table">
+<div class="menu-band">
+<div class="menu-band__top">
+<h1 class="stamm-head-title">{% translate "Master data" %} · {{ heading }}</h1>
+<div class="menu-band__summary"><span class="lab-count">{% blocktranslate count total=total with used=used_count|unlocalize unused=unused_count|unlocalize %}{{ total }} term · {{ used }} in use · {{ unused }} unused{% plural %}{{ total }} terms · {{ used }} in use · {{ unused }} unused{% endblocktranslate %}</span></div>
+<div class="menu-band__actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="{{ page_url }}new/" data-dialog>{% translate "New term" %}</a>{% endif %}</div>
+</div>
+<div class="menu-band__tools">
+{% translate "Search terms" as search_label %}{% blocktranslate with vocabulary=heading asvar search_placeholder %}Search {{ vocabulary }}{% endblocktranslate %}{% blocktranslate with count=unused_count|unlocalize asvar unused_label %}Unused only ({{ count }}){% endblocktranslate %}{% translate "Top-level only" as top_label %}<c-filter-bar id="filters" action="{{ page_url }}" hx-get="{{ page_url }}" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'input[type=checkbox]'" hx-target="#vocabulary-results" hx-select="#vocabulary-results" hx-swap="outerMorph">
+<c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" autocomplete="off" />
+<c-filter-check name="unused" :label="unused_label" :checked="unused" />
+{% if tree %}<c-filter-check name="top" :label="top_label" :checked="top" />{% endif %}
+</c-filter-bar>
+</div>
+</div>
+<nav class="stamm-mobile-nav" aria-label="{% translate "Master data" %}">
+<details class="stamm-disclosure">
+<summary class="stamm-disclosure__summary"><span class="stamm-disclosure__label">{% translate "Vocabulary" %}<span class="visually-hidden">: </span></span><span class="stamm-disclosure__value">{{ heading }} ({{ total|unlocalize }})</span></summary>
+<div class="stamm-disclosure__panel">
+{% include "registry/vocabulary_nav.html" %}
+</div>
+</details>
+</nav>
+<div class="stamm-shell">
+<nav class="stamm-rail" aria-label="{% translate "Master data" %}">
+{% include "registry/vocabulary_nav.html" %}
+</nav>
+<div id="vocabulary-results" class="stamm-content">
+<div class="table-scroll table-sticky">
+<table class="main-table vocabulary-table">
+<colgroup>
+<col>
+<col class="w-12">
+{% if tree %}<col class="w-10">
+{% endif %}<col class="w-6">
+{% if user.is_authenticated %}<col class="w-6">
+{% endif %}</colgroup>
 <thead>
-<tr><th scope="col">{% translate "Label" %}</th><th scope="col">{% translate "German label" %}</th>{% if tree %}<th scope="col">{% translate "Parent" %}</th>{% endif %}<th scope="col" class="number">{% translate "In use" %}</th></tr>
+<tr>
+<th scope="col">{% if is_german %}Bezeichnung (DE){% else %}Label (EN){% endif %}</th>
+<th scope="col">{% if is_german %}Bezeichnung (EN){% else %}Label (DE){% endif %}</th>
+{% if tree %}<th scope="col">{% translate "Parent" %}</th>
+{% endif %}<th scope="col" class="number">{% translate "In use" %}</th>
+{% if user.is_authenticated %}<th scope="col" class="vocab-act">{% translate "Action" %}</th>
+{% endif %}</tr>
 </thead>
 <tbody>
-{% for term, depth, count in terms %}<tr>
-<td class="term-depth-{{ depth }}" style="padding-inline-start: {{ depth }}.5em">{% if user.is_authenticated %}<a href="{% url 'term_edit' name term.pk %}" data-dialog>{{ term.label }}</a>{% else %}{{ term.label }}{% endif %}</td>
-<td>{{ term.label_de }}</td>
-{% if tree %}<td>{% if term.parent %}{{ term.parent.shown_label }}{% endif %}</td>
-{% endif %}<td class="number">{{ count }}</td>
-</tr>
+{% for row in terms %}<tr{% if row.context %} class="term-context"{% endif %}>
+<td class="col-strong{% if row.depth %} term-depth{% endif %}"{% if row.depth %} style="--depth: {{ row.depth }}"{% endif %} title="{{ row.term.shown_label }}">{{ row.term.shown_label }}</td>
+<td class="muted" title="{{ row.other_label }}">{{ row.other_label }}</td>
+{% if tree %}<td{% if row.term.parent %} title="{{ row.term.parent.shown_label }}"{% endif %}>{% if row.term.parent %}{{ row.term.parent.shown_label }}{% endif %}</td>
+{% endif %}<td class="number">{% if row.count %}<strong>{{ row.count|unlocalize }}</strong>{% else %}<span class="badge badge--retired">0</span>{% endif %}</td>
+{% if user.is_authenticated %}<td class="vocab-act"><a class="vocab-edit-link" href="{% url 'term_edit' name row.term.pk %}" data-dialog>{% translate "Edit" %}</a></td>
+{% endif %}</tr>
 {% endfor %}</tbody>
 </table>
 </div>
 {% if not terms %}<p class="lab-empty">{% translate "No terms." %}</p>
 {% endif %}
+</div>
+</div>
 </div>
 {% endblock %}

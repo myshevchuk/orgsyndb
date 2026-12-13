@@ -1,0 +1,7 @@
+{% load l10n %}{% for group in groups %}<div class="stamm-rail__group">
+<h2 class="stamm-rail__heading">{{ group.label }}</h2>
+<ul>
+{% for link in group.links %}<li><a href="{{ link.url }}"{% if link.current %} aria-current="page"{% endif %}><span>{{ link.label }}</span><span class="stamm-rail__count">{{ link.count|unlocalize }}</span></a></li>
+{% endfor %}</ul>
+</div>
+{% endfor %}

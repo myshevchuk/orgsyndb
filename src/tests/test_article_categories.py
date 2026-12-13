@@ -205,16 +205,17 @@ class RegistryPageAndFormTests(FormCase):
 
         self.client.logout()
         root = page(self.client.get(term_url(VOCABULARY)))
-        self.assertEqual(root.find("h1").text(), "Artikelkategorien")
+        self.assertEqual(root.find("h1").text(),
+                         "Stammdaten · Artikelkategorien")
         header, rows = table(root)
         self.assertEqual(
-            header, ["Bezeichnung", "Bezeichnung deutsch", "Verwendet"])
+            header, ["Bezeichnung (DE)", "Bezeichnung (EN)", "Verwendet"])
         self.assertNotIn("Schlüssel", header)
         self.assertNotIn("Oberbegriff", header)
         self.assertEqual(
-            [(r["Bezeichnung"].text(), r["Bezeichnung deutsch"].text(),
+            [(r["Bezeichnung (DE)"].text(), r["Bezeichnung (EN)"].text(),
               r["Verwendet"].text()) for r in rows],
-            [("Esters", "Ester", "2"), ("Acids", "Säuren", "0")])
+            [("Ester", "Esters", "2"), ("Säuren", "Acids", "0")])
         self.assertFalse([a for a in root.find_all("a")
                           if a.text() == "Neuer Begriff"])
         self.assertNotIn(REGISTRY, [a.get("href") for a in
@@ -226,20 +227,32 @@ class RegistryPageAndFormTests(FormCase):
                      if a.text() == "Neuer Begriff"]
         self.assertEqual([a.get("href") for a in new_links],
                          [term_url(VOCABULARY, "new")])
-        _, signed_rows = table(signed)
+        signed_header, signed_rows = table(signed)
+        self.assertEqual(signed_header, [
+            "Bezeichnung (DE)", "Bezeichnung (EN)", "Verwendet", "Aktion"])
         self.assertEqual(
-            [a.get("href") for r in signed_rows
-             for a in r["Bezeichnung"].find_all("a")],
-            [term_url(VOCABULARY, esters, "edit"),
-             term_url(VOCABULARY, acids, "edit")])
+            [a for r in signed_rows
+             for a in r["Bezeichnung (DE)"].find_all("a")], [])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for r in signed_rows
+             for a in r["Aktion"].find_all("a")],
+            [("Bearbeiten", term_url(VOCABULARY, esters, "edit")),
+             ("Bearbeiten", term_url(VOCABULARY, acids, "edit"))])
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         en_root = page(self.client.get(term_url(VOCABULARY)))
-        self.assertEqual(en_root.find("h1").text(), "Article categories")
+        self.assertEqual(en_root.find("h1").text(),
+                         "Master data · Article categories")
         en_header, en_rows = table(en_root)
-        self.assertEqual(en_header, ["Label", "German label", "In use"])
         self.assertEqual(
-            [r["Label"].text() for r in en_rows], ["Acids", "Esters"])
+            en_header, ["Label (EN)", "Label (DE)", "In use", "Action"])
+        self.assertEqual(
+            [r["Label (EN)"].text() for r in en_rows], ["Acids", "Esters"])
+        self.assertEqual(
+            [r["Label (DE)"].text() for r in en_rows], ["Säuren", "Ester"])
+        self.assertEqual(
+            [a.text() for r in en_rows for a in r["Action"].find_all("a")],
+            ["Edit", "Edit"])
         self.assertTrue([a for a in en_root.find_all("a")
                          if a.text() == "New term"])
 
