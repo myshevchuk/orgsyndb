@@ -98,6 +98,18 @@ class OrderWorkbenchBrowserTests(BrowserCase):
                 or abs(box["y"] + box["height"] - at["y"]) < 40)
         self.assertTrue(near, (at, box))
 
+    def test_a_stage_menu_closes_after_its_action(self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
+        self.page.goto(order_url(order))
+        stage = order.stages.get()
+        self.page.locator(
+            f'[popovertarget="stage-{stage.pk}-actions"]').click()
+        menu = self.page.locator(f"#stage-{stage.pk}-actions")
+        menu.get_by_role("button", name="Beginnen").click()
+        expect(self.page.locator(f"#stage-{stage.pk} summary")
+               ).to_contain_text("In Arbeit")
+        expect(self.page.locator("[popover]:popover-open")).to_have_count(0)
+
     def test_a_link_to_a_task_selects_its_runs_tab(self) -> None:
         order = make_order(self.user, "Aspirin", started=past(1), stages=1)
         stage = order.stages.get()

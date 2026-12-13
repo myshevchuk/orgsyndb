@@ -788,14 +788,26 @@
           this._detachPositionListeners();
         }
       };
+      // A chosen entry closes the menu: a morph of the page around it
+      // would otherwise keep it open with its anchor cleared.
+      this._onChoose = (event) => {
+        if (!(event.target instanceof Element)) return;
+        const entry = event.target.closest(
+          'a[href], button[type="submit"], button:not([type])');
+        if (!entry || !this.element.contains(entry)) return;
+        if (!this.element.matches(":popover-open")) return;
+        this.element.hidePopover();
+      };
       this.element.addEventListener("beforetoggle", this._onBeforeToggle);
       this.element.addEventListener("toggle", this._onToggle);
+      this.element.addEventListener("click", this._onChoose);
     }
 
     disconnect() {
       this.element.removeEventListener(
         "beforetoggle", this._onBeforeToggle);
       this.element.removeEventListener("toggle", this._onToggle);
+      this.element.removeEventListener("click", this._onChoose);
       this._detachPositionListeners();
     }
 
