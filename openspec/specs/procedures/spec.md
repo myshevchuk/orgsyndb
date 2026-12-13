@@ -123,7 +123,7 @@ The change history on `/procedures/<ID>/` lists the changes of the procedure, of
 
 #### Scenario: A procedure on paper
 - **WHEN** a procedure has a checked revision 1 and a draft revision 2 with a summary, a reagent and notes, and a signed-in user opens its page and its draft page in a browser emulating print media, and prints the draft page to PDF with the page's own page size
-- **THEN** the draft page shows the heading, `Revision 2` with `(Entwurf)`, `Angaben`, the summary's text, `Anwendungsbereich`, `Reagenzien` and the text of `Anmerkungen`, which the screen shows closed, in that order from top to bottom, and the navigation, `Inhalt`, `Im Labor`, `Revisionen`, the change history and every button, form and link to a form are not visible; the procedure's page does not show its link `Entwurf (Revision 2)`; and the PDF's pages are A4
+- **THEN** the draft page shows the heading, `Revision 2` with `(Entwurf)`, `Angaben`, the summary's text, `Anwendungsbereich`, `Reagenzien` and the text of `Anmerkungen`, in that order from top to bottom, and the navigation, `Inhalt`, `Im Labor`, `Revisionen`, the change history and every button, form and link to a form are not visible; the procedure's page does not show its link `Entwurf (Revision 2)`; and the PDF's pages are A4
 
 #### Scenario: Lab work of a procedure
 - **WHEN** the scope entry of a specific procedure with the journal entry `AE-2/7` is carried out by stage 1 of order `P-001` and stage 2 of the newer order `P-002`, stage 1's run names `KL-1/3` and made the batch `KL0412`, stage 2's two runs name `KL-1/5` and `KL-1/6` and made no batch, a stage of order `P-003` carries out another procedure's entry, and a test client requests the procedure's page and its revision 1's page
