@@ -3,7 +3,7 @@ database)."""
 
 from django.test import TestCase, override_settings
 
-from . import frozen, make_task, make_user, page
+from . import frozen, make_order, make_user, page
 from .demo_support import (ACCOUNTS, DAY, LOGIN, SIGNING_IN, SeededCase,
                            noon, seed)
 
@@ -15,7 +15,7 @@ class BannerTests(SeededCase):
 
     def test_banner(self) -> None:
         """Scenario: Banner."""
-        for path in ("/tasks/", "/planning/",
+        for path in ("/orders/", "/planning/",
                      "/inventory/end-products/"):
             with self.subTest(path=path):
                 banners = self.get(path).find_all("p", cls="lab-demo")
@@ -24,7 +24,7 @@ class BannerTests(SeededCase):
 
     def test_banner_with_messages(self) -> None:
         self.client.force_login(self.account("tbauer"))
-        response = self.client.post("/tasks/T-001/start/", follow=True)
+        response = self.client.post("/orders/P-001/start/", follow=True)
         root = page(response)
         self.assertIsNotNone(root.find(cls="lab-messages"))
         banners = root.find_all("p", cls="lab-demo")
@@ -38,13 +38,13 @@ class BannerTests(SeededCase):
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_banner_in_english(self) -> None:
-        banner = self.get("/tasks/").find("p", cls="lab-demo")
+        banner = self.get("/orders/").find("p", cls="lab-demo")
         self.assertIsNotNone(banner)
         self.assertEqual(banner.text(), BANNER_EN)
 
     def test_banner_follows_the_mark_without_the_flag(self) -> None:
         with override_settings(ORGSYNDB_DEMO=False):
-            banner = self.get("/tasks/").find("p", cls="lab-demo")
+            banner = self.get("/orders/").find("p", cls="lab-demo")
         self.assertIsNotNone(banner)
 
 
@@ -78,12 +78,12 @@ class NotADemoDatabaseTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
-        make_task(cls.kl, substance="CH-0012")
+        make_order(cls.kl, substance="CH-0012")
 
     def test_not_a_demo_database(self) -> None:
         """Scenario: Not a demo database."""
         with override_settings(ORGSYNDB_DEMO=True):
-            for path in ("/tasks/", LOGIN):
+            for path in ("/orders/", LOGIN):
                 with self.subTest(path=path):
                     response = self.client.get(path)
                     self.assertEqual(response.status_code, 200)
@@ -104,6 +104,6 @@ class MarkTests(TestCase):
         from datetime import date
         seed(date(2026, 3, 31))
         with frozen(noon(date(2026, 4, 20))):
-            banner = page(self.client.get("/tasks/")).find(
+            banner = page(self.client.get("/orders/")).find(
                 "p", cls="lab-demo")
         self.assertIn("31.03.2026", banner.text())

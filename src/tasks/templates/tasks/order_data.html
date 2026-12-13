@@ -1,0 +1,15 @@
+{% load i18n lab %}
+<aside class="record-aside">
+{% translate "Order data" as order_data_title %}<c-widget :title="order_data_title" note="{{ order.number }}" note_class="compound-key" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Substance" %}</th><td>{% substance order.substance %}</td></tr>
+<tr><th scope="row">{% translate "Priority" %}</th><td>{% include "tasks/priority.html" with badge=True %}</td></tr>
+<tr><th scope="row">{% translate "Assignee" %}</th><td{% if not order.assignee %} class="muted"{% endif %}>{% if order.assignee %}{% person order.assignee %} {{ order.assignee.display_name }}{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Started" %}</th><td{% if not order.started %} class="muted"{% endif %}>{{ order.started|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Ended" context "date" %}</th><td{% if not order.ended %} class="muted"{% endif %}>{{ order.ended|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Progress" %}</th><td{% if order.progress is None %} class="muted"{% endif %}>{% include "tasks/progress.html" %}{% if order.progress is not None %} {{ order.progress }} %{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Batch" %}</th><td{% if not product_batches %} class="muted"{% endif %}>{% include "tasks/product_batches.html" %}</td></tr>
+<tr><th scope="row">{% translate "Created" %}</th><td>{% person order.created_by %} {{ order.created_at }}</td></tr>
+</tbody></table>
+</c-widget>
+</aside>

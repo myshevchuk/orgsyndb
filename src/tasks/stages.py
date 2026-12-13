@@ -1,0 +1,197 @@
+"""Changes to the ordered stages of an order."""
+
+from datetime import date
+from typing import Any
+
+from django.db.models import Q
+from django.utils.translation import gettext as _
+
+from collection.models import Sequence
+from tasks.models import (ChecklistItem, Task, Order, Stage, WorkStatus,
+                          next_position)
+
+
+class StageChange:
+    """Plan an order's stages with the proposed sequence or plain total.
+
+    The stored stages remain in place when the sequence and start stay
+    the same. Without a sequence, the total adds or removes plain stages.
+    """
+
+    def __init__(self, order: Order, sequence: Sequence | None,
+                 total: int | None, start: int = 1,
+                 substance: Any = None) -> None:
+        self.order = order
+        self.sequence = sequence
+        self.start = start if sequence is not None else 1
+        self.substance = substance
+        self.total = total
+        self.stored_sequence: Any = None
+        self.stored_start = 1
+        self.stored: list[Stage] = []
+        if order.pk:
+            self.stored_sequence, self.stored_start = (
+                Order.objects.values_list("sequence_id", "start_step")
+                .get(pk=order.pk))
+            self.stored = list(order.stages.order_by("position"))
+
+    @property
+    def changes_sequence(self) -> bool:
+        """Whether the save sets, changes or clears the sequence."""
+        return (None if self.sequence is None
+                else self.sequence.pk) != self.stored_sequence
+
+    @property
+    def replaces(self) -> bool:
+        """Whether the save plans the stages anew: it sets, changes or
+        clears the sequence, or changes the start step of an order that
+        keeps one."""
+        return self.changes_sequence or (
+            self.sequence is not None and self.start != self.stored_start)
+
+    def planned(self) -> list[int | None]:
+        """Return the stages' scope entry IDs in order, or None per plain
+        stage."""
+        if self.sequence is not None and not self.replaces:
+            return [stage.entry_id for stage in self.stored]
+        if self.sequence is not None:
+            return list(self.sequence.steps.filter(position__gte=self.start)
+                        .order_by("position").values_list("entry", flat=True))
+        return [None] * (self.total or 0)
+
+    def _plan_errors(self) -> dict[str, str]:
+        """Return the errors that refuse planning the stages anew, at the
+        field the save changes: ``sequence`` when it sets, changes or
+        clears the sequence, else ``start_step``; an error of the
+        sequence's target is always at ``sequence``."""
+        by_sequence = self.changes_sequence
+        field = "sequence" if by_sequence else "start_step"
+        if any(stage.status == WorkStatus.DONE for stage in self.stored):
+            return {field: _(
+                "The sequence cannot be set, changed or cleared while a "
+                "stage is done.") if by_sequence else _(
+                "The start step cannot be changed while a stage is done.")}
+        if any(stage.batches.exists() or stage.vessel_movements.exists()
+               for stage in self.stored):
+            return {field: _(
+                "The sequence cannot be set, changed or cleared while a "
+                "stage has made a batch or taken a withdrawal.")
+                if by_sequence else _(
+                "The start step cannot be changed while a stage has made "
+                "a batch or taken a withdrawal.")}
+        if any(stage.journal_entry_id is not None for stage in self.stored):
+            return {field: _(
+                "The sequence cannot be set, changed or cleared while a "
+                "stage names a lab notebook entry.") if by_sequence else _(
+                "The start step cannot be changed while a stage names a "
+                "lab notebook entry.")}
+        sequence = self.sequence
+        if sequence is None:
+            return {}
+        if sequence.unusable_reason:
+            return {field: _(
+                "The sequence %(key)s is not usable.") % {
+                    "key": sequence.key}}
+        if self.substance is not None \
+                and sequence.target_id != self.substance.pk:
+            return {"sequence": _(
+                "The sequence %(key)s makes %(name)s, not the order's "
+                "substance.") % {"key": sequence.key,
+                                 "name": sequence.target.shown_name}}
+        count = sequence.steps.count()
+        if self.start > count:
+            return {"start_step": _(
+                "The start step may not exceed the %(count)s steps of the "
+                "sequence %(key)s.") % {"key": sequence.key,
+                                        "count": count}}
+        return {}
+
+    def errors(self) -> dict[str, str]:
+        """Return field errors for an invalid plan or protected stage work."""
+        errors = self._plan_errors() if self.replaces else {}
+        if errors:
+            return errors
+        count = len(self.planned())
+        removed = self.stored[count:]
+        if self.replaces:
+            field = "sequence" if self.changes_sequence else "start_step"
+        else:
+            field = "steps_total"
+            if any(stage.batches.exists() or stage.vessel_movements.exists()
+                   for stage in removed):
+                return {field: _(
+                    "A stage that made a batch or took a withdrawal cannot "
+                    "be removed.")}
+            if any(stage.journal_entry_id is not None for stage in removed):
+                return {field: _(
+                    "A stage that names a lab notebook entry cannot be "
+                    "removed.")}
+        if not self.stored or not (self.replaces or removed):
+            return {}
+        tasks = Task.objects.filter(stage__in=self.stored)
+        checks = ChecklistItem.objects.filter(
+            Q(stage__in=self.stored) | Q(task__in=tasks))
+        if self.replaces and (
+                any(stage.status != WorkStatus.OPEN for stage in self.stored)
+                or tasks.exclude(status=WorkStatus.OPEN).exists()
+                or checks.filter(done_on__isnull=False).exists()):
+            return {field: _(
+                "Stages with work already recorded cannot be replanned.")}
+        gone = Task.objects.filter(stage__in=removed)
+        if (any(stage.status != WorkStatus.OPEN for stage in removed)
+                or gone.exclude(status=WorkStatus.OPEN).exists()
+                or ChecklistItem.objects.filter(
+                    Q(stage__in=removed) | Q(task__in=gone),
+                    done_on__isnull=False).exists()):
+            return {field: _(
+                "A stage that is not open or holds recorded work cannot "
+                "be removed.")}
+        if not count and (tasks.exists() or checks.exists()):
+            return {field: _(
+                "Keep at least one stage for its tasks and checklist.")}
+        return {}
+
+    def apply(self, user: Any = None) -> None:
+        """Save the validated plan and keep work with its stage position.
+
+        Append work from removed stages to the final stage in the plan.
+        The caller holds the order lock and transaction through the save.
+        """
+        held = {stage.position: stage for stage in self.stored}
+        last = None
+        for position, entry in enumerate(self.planned(), start=1):
+            stage = held.pop(position, None) or Stage(
+                order=self.order, position=position)
+            if stage.pk is None or stage.entry_id != entry:
+                stage.entry_id = entry
+                if user is not None:
+                    stage._history_user = user
+                stage.save()
+            last = stage
+        if last is not None and held:
+            for relation in ("tasks", "checklist"):
+                position = next_position(getattr(last, relation).all())
+                for stage in held.values():
+                    for row in getattr(stage, relation).all():
+                        row.stage = last
+                        row.position = position
+                        if user is not None:
+                            row._history_user = user
+                        row.save(update_fields=["stage", "position"])
+                        position += 1
+        for gone in held.values():
+            if user is not None:
+                gone._history_user = user
+            gone.delete()
+
+
+def current_stage(stages: list[Stage]) -> Stage | None:
+    """Return the first unfinished stage in the ordered STAGES, if any."""
+    return next((stage for stage in stages if not stage.finished), None)
+
+
+def finish_stages(order: Order, today: date, user: Any) -> None:
+    """Mark each unfinished stage of the locked ORDER done on TODAY."""
+    for stage in order.stages.all():
+        if not stage.finished:
+            stage.change_status(WorkStatus.DONE, today, user)

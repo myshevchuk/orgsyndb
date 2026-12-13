@@ -1,672 +1,555 @@
-"""Tests of the buttons on the task page (task-tracker: Task actions)."""
+"""Tests of stage and task state actions, checklist toggles, and task/
+checklist forms (task-tracker: Actions on tasks, Forms of tasks)."""
 
-from datetime import date, datetime, timezone
-from decimal import Decimal
+import json
+from datetime import date
+from typing import Any
 
 from django.contrib import messages
 from django.test import override_settings
 
-from inventory.bookings import record_batch, transfer
-from inventory.models import Vessel
-
-from . import (berlin, done_days, frozen, make_batch, make_place, make_task,
-               make_vessel, page, past, sent_messages, substance_for,
-               task_steps, task_url)
-from .inventory_support import has_amount
-from .task_support import TaskCase, history_text, make_product_batch
-
-ACTIONS = ("start", "step", "end", "fail")
-LABELS_DE = {"start": "Beginnen", "step": "Stufe erledigt",
-             "end": "Abschließen", "fail": "Fehlgeschlagen"}
-LABELS_EN = {"start": "Start", "step": "Step done", "end": "End",
-             "fail": "Failed"}
-TODAY = date(2026, 11, 4)
+from . import (add_task, berlin, context_form, field_value, frozen, make_batch,
+               make_item, make_order, make_vessel, make_withdrawal, order_url,
+               page, past, sent_messages, substance_for)
+from .journal_support import entry_of
+from .order_support import OrderCase, make_product_batch, stages_of
+from .test_form_dialogs import HTMX
 
 
-class ActionCase(TaskCase):
-
-    def act(self, task, action: str, moment=None):
-        with frozen(moment or berlin(2026, 11, 4)):
-            return self.client.post(task_url(task, action))
-
-    def offered(self, task) -> dict:
-        root = page(self.client.get(task_url(task)))
-        prefix = task_url(task)
-        found = {}
-        for form in root.find_all("form"):
-            action = form.get("action", "")
-            if action.startswith(prefix) and action != task_url(
-                    task, "edit"):
-                rel = action[len(prefix):].strip("/")
-                if "/" not in rel:
-                    self.assertEqual(form.get("method", "").lower(), "post")
-                    found[rel] = form
-        return found
+def empty_checks() -> dict[str, str]:
+    """Empty management data for the ``checks`` formset."""
+    return {
+        "checks-TOTAL_FORMS": "0",
+        "checks-INITIAL_FORMS": "0",
+        "checks-MIN_NUM_FORMS": "0",
+        "checks-MAX_NUM_FORMS": "1000",
+    }
 
 
-class StartTests(ActionCase):
+def checks_payload(rows: list[tuple[str | None, str, bool]],
+                   initial_count: int = 0) -> dict[str, str]:
+    """Build management and row fields for a ``checks`` formset of
+    ``(id, text, delete)`` entries."""
+    data = {
+        "checks-TOTAL_FORMS": str(len(rows)),
+        "checks-INITIAL_FORMS": str(initial_count),
+        "checks-MIN_NUM_FORMS": "0",
+        "checks-MAX_NUM_FORMS": "1000",
+    }
+    for idx, (pk, text, delete) in enumerate(rows):
+        data[f"checks-{idx}-id"] = "" if pk is None else str(pk)
+        data[f"checks-{idx}-text"] = text
+        if delete:
+            data[f"checks-{idx}-DELETE"] = "on"
+    return data
 
-    def test_start_sets_today(self) -> None:
-        task = make_task(self.kl)
-        done = self.act(task, "start")
-        self.assertRedirects(done, task_url(task),
+
+class StageActionTests(OrderCase):
+    """Tests of ``/orders/<number>/stages/<id>/<action>/``
+    (task-tracker: Actions on tasks)."""
+
+    def stage_url(self, order: Any, stage: Any, action: str) -> str:
+        return f"/orders/{order.number}/stages/{stage.pk}/{action}/"
+
+    def test_stage_actions_finish_in_order_and_reopen_last_finished(
+            self) -> None:
+        """Scenario: A stage done from the page."""
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=3)
+        stage1, stage2, stage3 = stages_of(order)
+
+        with frozen(berlin(2026, 11, 5)):
+            done = self.client.post(self.stage_url(order, stage1, "done"))
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.started, TODAY)
-        self.assertEqual(task.state, "running")
-        self.assertEqual(len(sent_messages(done)), 1)
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        stage1.refresh_from_db()
+        self.assertEqual((stage1.status, stage1.done_on),
+                         ("done", date(2026, 11, 5)))
+        self.assertEqual(stage1.history.first().history_user, self.kl)
 
-    def test_the_message_shows_on_the_page(self) -> None:
-        task = make_task(self.kl)
-        done = self.act(task, "start")
-        text = sent_messages(done)[0].message
-        shown = self.client.get(task_url(task))
-        self.assertIn(text, page(shown).text())
-
-    def test_today_is_the_date_in_berlin(self) -> None:
-        task = make_task(self.kl)
-        late = datetime(2026, 11, 3, 23, 30, tzinfo=timezone.utc)
-        self.act(task, "start", late)
-        task.refresh_from_db()
-        self.assertEqual(task.started, TODAY)
-
-    def test_the_change_is_recorded(self) -> None:
-        task = make_task(self.kl)
-        self.act(task, "start")
-        newest = task.history.first()
-        self.assertEqual(newest.history_type, "~")
-        self.assertEqual(newest.history_user, self.kl)
-        self.assertEqual(newest.started, TODAY)
-
-    def test_start_does_not_apply_to_other_states(self) -> None:
-        for state, fields in (
-                ("running", {"started": past(1)}),
-                ("ended", {"started": past(1), "ended": past(2)}),
-                ("cancelled", {"cancelled": True})):
-            with self.subTest(state=state):
-                task = make_task(self.kl, **fields)
-                before = (task.started, task.ended, task.history.count())
-                done = self.act(task, "start")
-                self.assertRedirects(done, task_url(task),
-                                     fetch_redirect_response=False)
-                task.refresh_from_db()
-                self.assertEqual(
-                    (task.started, task.ended, task.history.count()),
-                    before)
-                self.assertEqual(sent_messages(done)[0].level,
-                                 messages.ERROR)
-
-
-class StepTests(ActionCase):
-
-    def test_step_marks_the_first_open_step_done_today(self) -> None:
-        """Requirement: Task actions (`step` marks its first step not
-        done as done today)."""
-        task = make_task(self.kl, started=past(1), steps=3)
-        done = self.act(task, "step")
-        self.assertRedirects(done, task_url(task),
+        # Out-of-order action on stage 3 is refused.
+        refused = self.client.post(self.stage_url(order, stage3, "done"))
+        self.assertRedirects(refused, order_url(order),
                              fetch_redirect_response=False)
-        self.assertEqual(done_days(task), [TODAY, None, None])
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
-        self.act(task, "step", berlin(2026, 11, 5))
-        self.assertEqual(done_days(task),
-                         [TODAY, date(2026, 11, 5), None])
+        stage3.refresh_from_db()
+        self.assertEqual((stage3.status, stage3.done_on), ("open", None))
+        self.assertEqual(sent_messages(refused)[0].level, messages.ERROR)
 
-    def test_step_skips_the_steps_done(self) -> None:
-        """Requirement: Task actions (`step` marks the current step,
-        after finished stages, done today)."""
-        task = make_task(self.kl, started=past(1), steps=3)
-        step1 = task.steps.get(position=1)
-        self.client.post(f"/tasks/{task.number}/steps/{step1.pk}/skip/")
-        self.act(task, "step")
-        self.assertEqual(done_days(task), [None, TODAY, None])
-        self.assertEqual(
-            [s.status for s in task.steps.order_by("position")],
-            ["skipped", "done", "open"])
-
-    def test_the_change_is_recorded_in_the_steps_history(self) -> None:
-        """Requirement: Task actions (records the change in its
-        history)."""
-        task = make_task(self.kl, started=past(1), steps=2)
-        self.act(task, "step")
-        first = task.steps.get(position=1)
-        newest = first.history.first()
-        self.assertEqual((newest.history_type, newest.done_on,
-                          newest.history_user), ("~", TODAY, self.kl))
-        self.assertEqual(task.steps.get(position=2).history.count(), 1)
-
-    def test_action_out_of_state(self) -> None:
-        """Scenario: Action out of state."""
-        task = make_task(self.kl, steps=2)
-        before = task.history.count()
-        step_records = sum(s.history.count() for s in task.steps.all())
-        done = self.act(task, "step")
-        self.assertRedirects(done, task_url(task),
+        # Reopen stage 1 leaves it open without a date.
+        reopened = self.client.post(self.stage_url(order, stage1, "reopen"))
+        self.assertRedirects(reopened, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(done_days(task), [None, None])
-        self.assertIsNone(task.started)
-        self.assertEqual(task.history.count(), before)
-        self.assertEqual(
-            sum(s.history.count() for s in task.steps.all()), step_records)
-        error = sent_messages(done)
-        self.assertEqual([m.level for m in error], [messages.ERROR])
-        shown = page(self.client.get(task_url(task)))
-        self.assertIn(error[0].message, shown.text())
+        stage1.refresh_from_db()
+        self.assertEqual((stage1.status, stage1.done_on), ("open", None))
 
-    def test_step_needs_a_step_left(self) -> None:
-        task = make_task(self.kl, started=past(1), steps=2, done=2)
-        done = self.act(task, "step")
-        self.assertEqual(done_days(task), [past(2), past(2)])
-        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        # Finish stage 1 and skip stage 2: reopen is allowed on stage 2 only.
+        self.client.post(self.stage_url(order, stage1, "done"))
+        self.client.post(self.stage_url(order, stage2, "skip"))
+        bad_reopen = self.client.post(self.stage_url(order, stage1, "reopen"))
+        self.assertEqual(sent_messages(bad_reopen)[0].level, messages.ERROR)
+        stage1.refresh_from_db()
+        self.assertEqual(stage1.status, "done")
 
-    def test_step_needs_steps(self) -> None:
-        task = make_task(self.kl, started=past(1))
-        done = self.act(task, "step")
-        self.assertEqual(task.steps.count(), 0)
-        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.client.post(self.stage_url(order, stage2, "reopen"))
+        stage2.refresh_from_db()
+        self.assertEqual(stage2.status, "open")
 
-    def test_step_does_not_apply_to_ended_or_cancelled_tasks(self) -> None:
-        for fields in ({"ended": past(2)}, {"cancelled": True}):
-            with self.subTest(fields=fields):
-                task = make_task(self.kl, started=past(1), steps=3,
-                                 done=1, **fields)
-                self.act(task, "step")
-                self.assertEqual(done_days(task),
-                                 [past(2), None, None])
+    def test_start_wait_fail_and_no_op_refusals(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
+        stage1, stage2 = stages_of(order)
 
-    def test_step_on_a_task_with_a_sequence(self) -> None:
-        """Requirement: Task actions (the steps of a sequence)."""
-        self.create(sequence="SEQ-0002", started="2025-03-01")
-        task = self.only_task()
-        self.act(task, "step")
-        self.assertEqual(task_steps(task), [
-            (("OSDB-0004", 1), TODAY),
-            (("OSDB-0009", 1), None)])
+        self.client.post(self.stage_url(order, stage1, "start"))
+        stage1.refresh_from_db()
+        self.assertEqual(stage1.status, "in_progress")
+        # Repeating start does not change state -> refused.
+        repeat = self.client.post(self.stage_url(order, stage1, "start"))
+        self.assertEqual(sent_messages(repeat)[0].level, messages.ERROR)
 
+        self.client.post(self.stage_url(order, stage1, "wait"))
+        stage1.refresh_from_db()
+        self.assertEqual(stage1.status, "waiting")
 
-class EndTests(ActionCase):
+        self.client.post(self.stage_url(order, stage1, "fail"))
+        stage1.refresh_from_db()
+        self.assertEqual((stage1.status, stage1.done_on), ("failed", None))
 
-    def test_end_completes_the_open_steps(self) -> None:
-        """Requirement: Task actions (`end` marks every step not done as
-        done today)."""
-        task = make_task(self.kl, started=past(1), steps=4, done=1)
-        make_product_batch(task)
-        done = self.act(task, "end", berlin(2026, 11, 6))
-        self.assertRedirects(done, task_url(task),
-                             fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.ended, date(2026, 11, 6))
-        self.assertEqual(done_days(task), [past(2)] + [date(2026, 11, 6)] * 3)
-        self.assertEqual(task.state, "ended")
-        self.assertEqual(task.progress, 100)
+        # Reopen on open stage2 is refused.
+        bad_reopen = self.client.post(self.stage_url(order, stage2, "reopen"))
+        self.assertEqual(sent_messages(bad_reopen)[0].level, messages.ERROR)
 
-    def test_end_keeps_skipped_and_failed_stages(self) -> None:
-        """Requirement: Task actions (`end` marks every step neither
-        done, skipped nor failed as done today)."""
-        task = make_task(self.kl, started=past(1), steps=3)
-        step1, step2, step3 = task.steps.order_by("position")
-        step1.status = "skipped"
-        step1.save()
-        step2.status = "failed"
-        step2.save()
-        make_product_batch(task)
-        self.act(task, "end", berlin(2026, 11, 6))
-        steps = list(task.steps.order_by("position"))
-        self.assertEqual([s.status for s in steps],
-                         ["skipped", "failed", "done"])
-        self.assertEqual([s.done_on for s in steps],
-                         [None, None, date(2026, 11, 6)])
+    def test_stage_actions_leave_batches_withdrawals_and_journal_alone(
+            self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        entry = entry_of("AE-1/9")
+        stage.journal_entry = entry
+        stage.save()
+        batch = make_batch(self.kl, substance=order.substance, stage=stage)
+        vessel = make_vessel(self.kl, substance=order.substance, amount="5")
+        make_withdrawal(self.kl, vessel, stage, "1")
 
-    def test_end_needs_a_step(self) -> None:
-        """Requirement: Task record (a task needs a step to end without
-        failing)."""
-        task = make_task(self.kl, started=past(1))
-        done = self.act(task, "end")
-        task.refresh_from_db()
-        self.assertIsNone(task.ended)
-        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.client.post(self.stage_url(order, stage, "skip"))
+        stage.refresh_from_db()
+        self.assertEqual(stage.status, "skipped")
+        self.assertEqual(stage.journal_entry, entry)
+        self.assertTrue(stage.batches.filter(pk=batch.pk).exists())
+        self.assertEqual(stage.vessel_movements.count(), 1)
 
-    def test_end_does_not_apply_to_other_states(self) -> None:
-        for fields in ({}, {"started": past(1), "ended": past(2)},
+    def test_stage_actions_require_running_order(self) -> None:
+        for fields in ({},
+                       {"started": past(1), "ended": past(2), "failed": True},
                        {"started": past(1), "cancelled": True}):
             with self.subTest(fields=fields):
-                task = make_task(self.kl, steps=3, **fields)
-                before = (task.ended, done_days(task))
-                done = self.act(task, "end")
-                task.refresh_from_db()
-                self.assertEqual((task.ended, done_days(task)), before)
-                self.assertEqual(sent_messages(done)[0].level,
-                                 messages.ERROR)
+                order = make_order(self.kl, "Aspirin", stages=1, **fields)
+                stage = stages_of(order)[0]
+                done = self.client.post(self.stage_url(order, stage, "done"))
+                self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+                stage.refresh_from_db()
+                self.assertEqual(stage.status, "open")
 
-    def test_the_steps_changes_are_recorded(self) -> None:
-        """Requirement: Task actions (records the change in its
-        history)."""
-        task = make_task(self.kl, started=past(1), steps=2)
-        make_product_batch(task)
-        self.act(task, "end")
-        for step in task.steps.all():
-            with self.subTest(position=step.position):
-                newest = step.history.first()
-                self.assertEqual((newest.history_type, newest.history_user),
-                                 ("~", self.kl))
+        ended = make_order(self.kl, "Aspirin", started=past(1), stages=2,
+                           done=2)
+        make_product_batch(ended)
+        self.assertEqual(self.client.post(order_url(ended, "end")).status_code,
+                         302)
+        ended.refresh_from_db()
+        self.assertEqual(ended.state, "ended")
+        last_stage = stages_of(ended)[-1]
+        refused = self.client.post(self.stage_url(ended, last_stage, "reopen"))
+        self.assertEqual(sent_messages(refused)[0].level, messages.ERROR)
+        last_stage.refresh_from_db()
+        self.assertEqual((last_stage.status, last_stage.done_on),
+                         ("done", past(2)))
 
-    def test_steps_through_actions(self) -> None:
-        """Scenario: Steps through actions."""
-        with frozen(berlin(2026, 11, 3)):
-            self.create(steps_total="2")
-        task = self.only_task()
-        self.act(task, "start", berlin(2026, 11, 4))
-        self.act(task, "step", berlin(2026, 11, 5, 15))
-        with frozen(berlin(2026, 11, 5, 16)):
-            record_batch(self.kl, substance=task.substance, number="KL1",
-                         task_step=task.steps.get(position=2),
-                         amount=Decimal("2"), unit="g",
-                         location=make_place("Shelf"))
-        self.act(task, "end", berlin(2026, 11, 6))
-        task.refresh_from_db()
-        self.assertEqual(task.started, date(2026, 11, 4))
-        self.assertEqual(task.ended, date(2026, 11, 6))
-        self.assertEqual(done_days(task),
-                         [date(2026, 11, 5), date(2026, 11, 6)])
-        text = history_text(page(self.client.get(task_url(task))))
-        for day in ("06.11.2026", "05.11.2026", "04.11.2026",
-                    "03.11.2026"):
-            with self.subTest(day=day):
-                self.assertIn(day, text)
-        positions = [text.index(day) for day in
-                     ("06.11.2026", "05.11.2026", "04.11.2026",
-                      "03.11.2026")]
-        self.assertEqual(positions, sorted(positions))
-        self.assertIn("Stufe 1", text[text.index("05.11.2026"):
-                                      text.index("04.11.2026")])
-        self.assertIn("Stufe 2", text[:text.index("05.11.2026")])
-        self.assertEqual(task.steps.get(position=1).history.count(), 2)
-        self.assertEqual(task.steps.get(position=2).history.count(), 2)
-        self.assertIn("Angelegt", text)
+    def test_stage_action_from_htmx_returns_outline(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
+        stage1 = stages_of(order)[0]
+        with frozen(berlin(2026, 11, 5)):
+            response = self.client.post(
+                self.stage_url(order, stage1, "done"), **HTMX)
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        self.assertIsNone(root.find("html"))
+        self.assertIn("[1/2]", root.text())
+        self.assertIn("erledigt am 05.11.2026", root.text())
 
 
-class ProductBatchTests(ActionCase):
-    """Requirement: Task record (a task that is ended and has not failed
-    has a product batch) and Task actions (`end`)."""
+class TaskAndCheckActionTests(OrderCase):
+    """Tests of ``/orders/<number>/tasks/<id>/<action>/`` and
+    ``/orders/<number>/checks/<id>/toggle/``."""
 
-    def running(self, **fields):
-        return make_task(self.kl, "Aspirin", started=past(1), steps=2,
-                         **fields)
+    def sub_url(self, order: Any, sub: Any, action: str) -> str:
+        return f"/orders/{order.number}/tasks/{sub.pk}/{action}/"
 
-    def test_ending_needs_a_product_batch(self) -> None:
-        """Scenario: Ending needs a product batch."""
-        task = self.running()
-        done = self.act(task, "end")
-        self.assertRedirects(done, task_url(task),
-                             fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertIsNone(task.ended)
-        self.assertEqual(task.state, "running")
-        self.assertEqual(done_days(task), [None, None])
-        self.assertEqual(task.history.count(), 1)
-        self.assertEqual([m.level for m in sent_messages(done)],
-                         [messages.ERROR])
-        batch = record_batch(self.kl, substance=task.substance, number="KL1",
-                             task_step=task.steps.get(position=2),
-                             amount=Decimal("2"), unit="g")
-        transfer(self.kl, batch.vessels.get(), amount=Decimal("2"),
-                 location=make_place("Shelf"))
-        self.act(task, "end")
-        task.refresh_from_db()
-        self.assertEqual(task.ended, TODAY)
-        self.assertEqual(task.state, "ended")
-
-    def test_only_a_batch_of_the_substance_made_by_a_step_of_the_task_counts(
+    def test_task_state_actions_work_on_planned_running_and_ended(
             self) -> None:
-        """Requirement: Task record (its product batches those of the
-        batches its steps made whose substance is the task's)."""
-        task = self.running()
-        other = self.running()
-        make_batch(self.kl, substance=substance_for("Probe"),
-                   task_step=task.steps.get(position=1))
-        make_batch(self.kl, substance=task.substance)
-        make_batch(self.kl, substance=task.substance, source="bought",
-                   supplier="sigma")
-        make_batch(self.kl, substance=task.substance,
-                   task_step=other.steps.get(position=1))
-        done = self.act(task, "end")
-        task.refresh_from_db()
-        self.assertIsNone(task.ended)
-        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
-
-    def test_a_batch_of_any_step_of_the_task_counts(self) -> None:
-        task = self.running()
-        make_batch(self.kl, substance=task.substance,
-                   task_step=task.steps.get(position=1))
-        self.act(task, "end")
-        task.refresh_from_db()
-        self.assertEqual(task.ended, TODAY)
-
-    def test_a_refused_end_writes_nothing_off(self) -> None:
-        task = self.running()
-        flask = make_vessel(
-            self.kl, substance=substance_for("Probe"), unit="mg",
-            amount="300", flask=True, task_step=task.steps.get(position=1))
-        self.act(task, "end")
-        self.assertEqual(Vessel.objects.get(pk=flask.pk).amount,
-                         Decimal("300"))
-        self.assertEqual(flask.movements.count(), 1)
-
-
-class WriteOffTests(ActionCase):
-    """Requirement: Task record (ending, failing or cancelling writes
-    off what the flasks hold) and Task actions (`end`, `fail`)."""
-
-    def running(self, **fields):
-        return make_task(self.kl, "CH-0012", started=past(1), steps=2,
-                         **fields)
-
-    def test_ending_writes_off_the_flask(self) -> None:
-        """Scenario: Ending writes off a small rest."""
-        task = self.running()
-        batch = make_product_batch(task, "2", "g", flask=True)
-        flask = batch.vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("Shelf"))
-        stored = batch.vessels.get(flask=False)
-        self.act(task, "end")
-        task.refresh_from_db()
-        self.assertEqual(task.state, "ended")
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        latest = flask.movements.order_by("-pk").first()
-        self.assertEqual((latest.kind, latest.amount, latest.amount_after,
-                          latest.date, latest.user),
-                         ("remainder", Decimal("50"), Decimal("0"), TODAY,
-                          self.kl))
-        stored.refresh_from_db()
-        self.assertEqual(stored.amount, Decimal("1950"))
-
-    def test_the_message_names_each_amount_written_off(self) -> None:
-        task = self.running()
-        flask = make_product_batch(task, "2", "g", flask=True
-                                   ).vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("Shelf"))
-        done = self.act(task, "end")
-        text = " ".join(m.message for m in sent_messages(done))
-        self.assertTrue(has_amount(text, "0,05", "g"), text)
-
-    def test_the_message_names_the_amounts_of_several_flasks(self) -> None:
-        task = self.running()
-        first = make_product_batch(task, "2", "g", flask=True,
-                                   number="K-A").vessels.get()
-        transfer(self.kl, first, amount=Decimal("1.95"),
-                 location=make_place("Shelf"))
-        second = make_batch(self.kl, substance=substance_for("Probe"),
-                            number="K-B",
-                            task_step=task.steps.get(position=1))
-        second_flask = make_vessel(self.kl, second, unit="mg", amount="300",
-                                   flask=True)
-        transfer(self.kl, second_flask, amount=Decimal("290"),
-                 location=make_place("Shelf"))
-        done = self.act(task, "end")
-        text = " ".join(m.message for m in sent_messages(done))
-        self.assertTrue(has_amount(text, "0,05", "g"), text)
-        self.assertTrue(has_amount(text, "10", "mg"), text)
-
-    def test_ending_with_an_empty_flask_writes_nothing_off(self) -> None:
-        task = self.running()
-        batch = make_product_batch(task, "2", "g", flask=True)
-        flask = batch.vessels.get()
-        transfer(self.kl, flask, amount=Decimal("2"),
-                 location=make_place("Shelf"))
-        count = flask.movements.count()
-        self.act(task, "end")
-        self.assertEqual(flask.movements.count(), count)
-
-    def test_failing_writes_off_an_intermediates_flask(self) -> None:
-        """Scenario: Failing disposes after a confirmation."""
-        task = self.running()
-        intermediate = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1))
-        flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
-                            flask=True)
-        confirm_url = task_url(task, "fail/confirm")
-        confirm = page(self.client.get(confirm_url)).find(
-            "input", name="confirm_flasks").get("value")
-        with frozen(berlin(2026, 11, 4)):
-            done = self.client.post(confirm_url, {"confirm_flasks": confirm})
-        task.refresh_from_db()
-        self.assertEqual(task.state, "failed")
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        latest = flask.movements.order_by("-pk").first()
-        self.assertEqual((latest.kind, latest.amount, latest.date,
-                          latest.note),
-                         ("disposal", Decimal("300"), TODAY,
-                          f"Aufgabe {task.number} fehlgeschlagen"))
-        text = " ".join(m.message for m in sent_messages(done))
-        self.assertIn("300", text)
-
-    def test_the_flask_of_another_tasks_batch_stays(self) -> None:
-        task = self.running()
-        other = self.running()
-        make_product_batch(task, "2", "g")
-        flask = make_product_batch(other, "3", "g", flask=True
-                                   ).vessels.get()
-        self.act(task, "end")
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, Decimal("3000"))
-
-    def test_the_remainder_is_booked_in_the_ending_transaction(self) -> None:
-        """A refused action writes off nothing; an applied one
-        both ends the task and writes off."""
-        task = self.running()
-        batch = make_product_batch(task, "2", "g", flask=True)
-        flask = batch.vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("Shelf"))
-        self.act(task, "end")
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        task.refresh_from_db()
-        self.assertEqual(task.ended, TODAY)
-
-
-class FailTests(ActionCase):
-
-    def running(self, **fields):
-        return make_task(self.kl, "Aspirin", started=past(1), steps=2,
-                         done=1, **fields)
-
-    def test_a_failed_synthesis(self) -> None:
-        """Scenario: A failed synthesis."""
-        task = self.running()
-        done = self.act(task, "fail")
-        self.assertRedirects(done, task_url(task),
-                             fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual((task.ended, task.failed), (TODAY, True))
-        self.assertEqual(task.state, "failed")
-        self.assertFalse(task.needs_follow_up)
-        self.assertEqual(len(sent_messages(done)), 1)
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
-
-    def test_the_steps_stay_as_they_are(self) -> None:
-        """Requirement: Task actions (`fail` leaves its steps as they
-        are)."""
-        task = self.running()
-        self.act(task, "fail")
-        task.refresh_from_db()
-        self.assertEqual(task.ended, TODAY)
-        self.assertEqual(done_days(task), [past(2), None])
-
-    def test_the_change_is_recorded(self) -> None:
-        """Requirement: Task actions (records the change in its
-        history)."""
-        task = self.running()
-        self.act(task, "fail")
-        newest = task.history.first()
-        self.assertEqual((newest.history_type, newest.history_user,
-                          newest.failed, newest.ended),
-                         ("~", self.kl, True, TODAY))
-
-    def test_the_page_shows_the_state(self) -> None:
-        task = self.running()
-        self.act(task, "fail")
-        text = page(self.client.get(task_url(task))).text()
-        self.assertIn("Fehlgeschlagen", text)
-        self.assertNotIn("Nacharbeit", text)
-
-    def test_a_task_with_a_product_batch_cannot_fail(self) -> None:
-        """Requirement: Task actions (`fail` on a running task without a
-        product batch)."""
-        task = self.running()
-        make_product_batch(task)
-        done = self.act(task, "fail")
-        task.refresh_from_db()
-        self.assertEqual((task.failed, task.ended), (False, None))
-        self.assertEqual(task.history.count(), 1)
-        self.assertEqual([m.level for m in sent_messages(done)],
-                         [messages.ERROR])
-
-    def test_a_batch_of_an_intermediate_does_not_stop_a_failure(
-            self) -> None:
-        task = self.running()
-        make_batch(self.kl, substance=substance_for("Probe"),
-                   task_step=task.steps.get(position=1))
-        self.act(task, "fail")
-        task.refresh_from_db()
-        self.assertTrue(task.failed)
-
-    def test_fail_does_not_apply_to_other_states(self) -> None:
-        for state, fields in (
-                ("planned", {}),
-                ("ended", {"started": past(1), "ended": past(2),
-                           "failed": True}),
-                ("cancelled", {"started": past(1), "cancelled": True})):
-            with self.subTest(state=state):
-                task = make_task(self.kl, "Aspirin", **fields)
-                before = (task.failed, task.ended, task.history.count())
-                done = self.act(task, "fail")
-                self.assertRedirects(done, task_url(task),
-                                     fetch_redirect_response=False)
-                task.refresh_from_db()
-                self.assertEqual((task.failed, task.ended,
-                                  task.history.count()), before)
-                self.assertEqual(sent_messages(done)[-1].level,
-                                 messages.ERROR)
-
-    def test_an_ended_task_that_has_not_failed_cannot_fail(self) -> None:
-        task = make_task(self.kl, "Aspirin", started=past(1),
-                         ended=past(2))
-        self.act(task, "fail")
-        task.refresh_from_db()
-        self.assertFalse(task.failed)
-
-    def test_no_action_applies_to_a_failed_task(self) -> None:
-        task = self.running()
-        self.act(task, "fail")
-        for action in ("start", "step", "end", "fail"):
-            with self.subTest(action=action):
-                done = self.act(task, action)
-                self.assertEqual(sent_messages(done)[-1].level,
-                                 messages.ERROR)
-        self.assertEqual(set(self.offered(task)), set())
-
-
-class RemovedFlagActionsTests(ActionCase):
-
-    def test_report_and_qc_list_actions_are_gone(self) -> None:
-        task = make_task(self.kl, started=past(1), ended=past(2))
-        for action in ("report", "qc-list"):
-            with self.subTest(action=action):
-                self.assertEqual(self.act(task, action).status_code, 404)
-
-
-class ButtonTests(ActionCase):
-
-    def test_the_actions_that_apply_are_offered(self) -> None:
-        cases = [
-            ({}, {"start"}),
-            ({"started": past(1), "steps": 2}, {"step", "fail"}),
-            ({"started": past(1), "steps": 2, "done": 2}, {"fail"}),
-            ({"started": past(1)}, {"fail"}),
-            ({"started": past(1), "steps": 2, "batch": True},
-             {"step", "end"}),
-            ({"started": past(1), "steps": 2, "done": 2, "batch": True},
-             {"end"}),
-            ({"started": past(1), "ended": past(2)}, set()),
-            ({"cancelled": True}, set()),
-            ({"started": past(1), "cancelled": True}, set()),
-            ({"started": past(1), "ended": past(2), "failed": True},
-             set()),
-        ]
-        for fields, expected in cases:
+        for fields in ({}, {"started": past(1)},
+                       {"started": past(1), "ended": past(2)}):
             with self.subTest(fields=fields):
-                fields = dict(fields)
-                batch = fields.pop("batch", False)
-                task = make_task(self.kl, **fields)
-                if batch:
-                    make_product_batch(task)
-                self.assertEqual(set(self.offered(task)), expected)
+                order = make_order(self.kl, "Aspirin", **fields)
+                sub = add_task(order, "report")
+                with frozen(berlin(2026, 11, 5)):
+                    self.client.post(self.sub_url(order, sub, "start"))
+                    sub.refresh_from_db()
+                    self.assertEqual(sub.status, "in_progress")
+                    self.client.post(self.sub_url(order, sub, "wait"))
+                    sub.refresh_from_db()
+                    self.assertEqual(sub.status, "waiting")
+                    self.client.post(self.sub_url(order, sub, "done"))
+                    sub.refresh_from_db()
+                    self.assertEqual((sub.status, sub.done_on),
+                                     ("done", date(2026, 11, 5)))
+                    self.client.post(self.sub_url(order, sub, "reopen"))
+                    sub.refresh_from_db()
+                    self.assertEqual((sub.status, sub.done_on),
+                                     ("open", None))
+                    self.client.post(self.sub_url(order, sub, "skip"))
+                    sub.refresh_from_db()
+                    self.assertEqual(sub.status, "skipped")
 
-    def stocked(self):
-        """A running task with a product batch."""
-        task = make_task(self.kl, started=past(1), steps=2)
-        make_product_batch(task)
-        return task
+    def test_task_actions_and_check_toggles_refused_on_failed_or_cancelled(
+            self) -> None:
+        from tasks.models import ChecklistItem
+        for fields in ({"started": past(1), "ended": past(2), "failed": True},
+                       {"started": past(1), "cancelled": True}):
+            with self.subTest(fields=fields):
+                order = make_order(self.kl, "Aspirin", stages=1, **fields)
+                sub = add_task(order, "report")
+                chk = ChecklistItem.objects.create(
+                    task=sub, text="Check", position=1)
+                sub_res = self.client.post(self.sub_url(order, sub, "done"))
+                chk_res = self.client.post(
+                    f"/orders/{order.number}/checks/{chk.pk}/toggle/")
+                self.assertEqual(sent_messages(sub_res)[0].level,
+                                 messages.ERROR)
+                self.assertEqual(sent_messages(chk_res)[0].level,
+                                 messages.ERROR)
+                sub.refresh_from_db()
+                chk.refresh_from_db()
+                self.assertEqual(sub.status, "open")
+                self.assertIsNone(chk.done_on)
 
-    def test_buttons_are_labelled(self) -> None:
-        task = make_task(self.kl, started=past(1), steps=2)
-        planned = make_task(self.kl)
-        for shown in (self.offered(task), self.offered(planned),
-                      self.offered(self.stocked())):
-            for action, form in shown.items():
-                with self.subTest(action=action):
-                    self.assertEqual(form.find("button").text(),
-                                     LABELS_DE[action])
+    def test_ticking_from_htmx(self) -> None:
+        """Scenario: Ticking from htmx."""
+        from tasks.models import ChecklistItem
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        analytics = add_task(order, "analytics", stage=stage)
+        items = [
+            ChecklistItem.objects.create(
+                task=analytics, text=label, position=idx)
+            for idx, label in enumerate(("1H-NMR", "13C-NMR"), start=1)
+        ]
 
-    def test_buttons_are_labelled_in_english(self) -> None:
-        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        task = make_task(self.kl, started=past(1), steps=2)
-        shown = {**self.offered(task),
-                 **self.offered(make_task(self.kl)),
-                 **self.offered(self.stocked())}
-        self.assertEqual(set(shown), set(ACTIONS))
-        for action, form in shown.items():
-            with self.subTest(action=action):
-                self.assertEqual(form.find("button").text(),
-                                 LABELS_EN[action])
+        toggle = f"/orders/{order.number}/checks/{items[0].pk}/toggle/"
+        with frozen(berlin(2026, 11, 4)):
+            res = self.client.post(toggle, **HTMX)
+        self.assertEqual(res.status_code, 200)
+        root = page(res)
+        self.assertIsNone(root.find("html"))
+        outline = root.find(id="task-outline")
+        self.assertIsNotNone(outline)
+        task = outline.find(id=f"task-{analytics.pk}")
+        button = task.find("form", action=toggle).find("button")
+        self.assertIn("1H-NMR", button.text())
+        self.assertEqual(button.get("aria-pressed"), "true")
+        self.assertIn("☑", button.text())
+        self.assertIn("[1/2]", task.text())
+        self.assertIn("Checkliste [1/2]", outline.text())
+        items[0].refresh_from_db()
+        self.assertEqual((items[0].done_on, items[0].done_by),
+                         (date(2026, 11, 4), self.kl))
 
-    def test_nothing_is_offered_without_a_sign_in(self) -> None:
-        tasks = [make_task(self.kl), make_task(self.kl, started=past(1)),
-                 make_task(self.kl, started=past(1), ended=past(2))]
-        self.client.logout()
-        for task in tasks:
-            with self.subTest(task=task.number):
-                self.assertEqual(self.offered(task), {})
+        # Toggling again unticks it.
+        res2 = self.client.post(toggle, **HTMX)
+        self.assertEqual(res2.status_code, 200)
+        self.assertIn("[0/2]", page(res2).text())
+        items[0].refresh_from_db()
+        self.assertIsNone(items[0].done_on)
+        self.assertIsNone(items[0].done_by)
+
+    def test_unknown_or_cross_order_ids_return_404(self) -> None:
+        from tasks.models import ChecklistItem
+        t1 = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        t2 = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        sub2 = add_task(t2, "report")
+        chk2 = ChecklistItem.objects.create(
+            task=sub2, text="Check", position=1)
+        stage2 = stages_of(t2)[0]
+        for url in (
+            self.stage_url_for(t1, stage2, "done"),
+            self.sub_url(t1, sub2, "done"),
+            f"/orders/{t1.number}/checks/{chk2.pk}/toggle/",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.post(url).status_code, 404)
+
+    def stage_url_for(self, order: Any, stage: Any, action: str) -> str:
+        return f"/orders/{order.number}/stages/{stage.pk}/{action}/"
 
 
-class ConcurrencyTests(ActionCase):
+class TaskFormTests(OrderCase):
+    """Tests of ``/orders/<number>/tasks/new/``, ``edit/``, ``delete/``,
+    and ``/orders/<number>/stages/<id>/checklist/``
+    (task-tracker: Forms of tasks)."""
 
-    def test_an_action_writes_only_its_own_fields(self) -> None:
-        """A change committed between an action's read and its save
-        survives the save."""
-        from dataclasses import replace
-        from unittest import mock
+    def new_url(self, order: Any, parent: str) -> str:
+        return f"/orders/{order.number}/tasks/new/?parent={parent}"
 
-        from tasks import views
+    def kind_values(self, root: Any) -> set[str]:
+        select = root.find("select", name="kind")
+        if select is not None:
+            return {o.get("value") for o in select.find_all("option")
+                    if o.get("value")}
+        radios = root.find_all("input", type="radio", name="kind")
+        return {r.get("value") for r in radios if r.get("value")}
+
+    def test_a_filling_task(self) -> None:
+        """Scenario: A filling task."""
         from tasks.models import Task
-        task = make_task(self.kl)
-        start = views.ACTIONS["start"]
+        cinnamic = substance_for("CH-0012")
+        item = make_item(self.kl, "CH-0012", substance=cinnamic,
+                         size="250", unit="mg", quantity=0)
+        other_item = make_item(self.kl, "CH-0013")
+        order = make_order(self.kl, cinnamic, started=past(1), stages=2)
+        last_stage = stages_of(order)[1]
 
-        def meanwhile(current):
-            Task.objects.filter(pk=current.pk).update(note="concurrent")
-            return start.change(current)
+        url = self.new_url(order, f"stage-{last_stage.pk}")
+        shown = self.client.get(url, **HTMX)
+        self.assertEqual(shown.status_code, 200)
+        root = page(shown)
+        self.assertIsNone(root.find("html"))
+        self.assertIn("Neue Aufgabe", root.text())
+        self.assertEqual(self.kind_values(root),
+                         {"analytics", "filling", "report", "other"})
+        item_select = root.find("select", name="item")
+        item_vals = {o.get("value") for o in item_select.find_all("option")
+                     if o.get("value")}
+        self.assertIn(str(item.pk), item_vals)
+        self.assertNotIn(str(other_item.pk), item_vals)
 
-        with mock.patch.dict(views.ACTIONS,
-                             {"start": replace(start, change=meanwhile)}):
-            self.act(task, "start")
-        task.refresh_from_db()
-        self.assertEqual(task.started, TODAY)
-        self.assertEqual(task.note, "concurrent")
+        posted = self.client.post(url, {
+            "kind": "filling",
+            "title": "",
+            "assignee": "",
+            "note": "",
+            "item": str(item.pk),
+            "count": "10",
+            **empty_checks(),
+        }, **HTMX)
+        self.assertEqual(posted.status_code, 204)
+        self.assertIn("lab-saved", posted.headers.get("HX-Trigger", ""))
+        sub = Task.objects.get(order=order, stage=last_stage, kind="filling")
+        self.assertEqual((sub.item, sub.count), (item, 10))
+        self.assertIn("0/10", page(self.client.get(order_url(order))).text())
+
+    def test_order_and_child_parent_allowed_kinds_and_refusals(self) -> None:
+        from tasks.models import Task
+        order = make_order(self.kl, "CH-0012", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+
+        order_root = page(self.client.get(self.new_url(order, "order"),
+                                          **HTMX))
+        self.assertEqual(self.kind_values(order_root),
+                         {"analytics", "report", "qc", "other"})
+        # Filling at order level is refused.
+        bad = self.client.post(self.new_url(order, "order"), {
+            "kind": "filling", **empty_checks()})
+        self.assertEqual(bad.status_code, 200)
+        self.assertTrue(context_form(bad).errors)
+        self.assertFalse(Task.objects.exists())
+
+        # Create order-level report, then child under it.
+        self.client.post(self.new_url(order, "order"), {
+            "kind": "report", "reference": "REF-1", **empty_checks()})
+        report = Task.objects.get(order=order, kind="report")
+
+        child_url = self.new_url(order, f"task-{report.pk}")
+        child_root = page(self.client.get(child_url, **HTMX))
+        self.assertNotIn("qc", self.kind_values(child_root))
+        self.assertNotIn("filling", self.kind_values(child_root))
+        posted = self.client.post(child_url, {
+            "kind": "other", "title": "Appendix", **empty_checks(),
+        }, **HTMX)
+        self.assertEqual(posted.status_code, 204)
+        child = Task.objects.get(order=order, kind="other", title="Appendix")
+        self.assertEqual(child.parent, report)
+        self.assertIsNone(child.stage_id)
+
+        # Parent of another order is refused.
+        other = make_order(self.kl, "Aspirin", stages=1)
+        other_stage = stages_of(other)[0]
+        self.assertIn(
+            self.client.get(
+                self.new_url(order, f"stage-{other_stage.pk}")).status_code,
+            (400, 404))
+
+        # Stage-level parent cannot hold child tasks.
+        analytics = add_task(order, "analytics", stage=stage)
+        self.assertIn(
+            self.client.get(
+                self.new_url(order, f"task-{analytics.pk}")).status_code,
+            (400, 404))
+
+    def test_analytics_default_checklist_boxes_can_be_unticked(self) -> None:
+        from tasks.models import ChecklistItem, Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        url = self.new_url(order, f"stage-{stage.pk}")
+        root = page(self.client.get(url, **HTMX))
+        boxes = root.find_all("input", type="checkbox")
+        default_boxes = [b for b in boxes if b.get("value") in (
+            "1H-NMR", "13C-NMR", "LC-MS / HPLC", "Reinheit bestätigt")]
+        self.assertEqual(len(default_boxes), 4)
+        self.assertTrue(all("checked" in b.attrs for b in default_boxes))
+        field_name = default_boxes[0].get("name")
+
+        self.client.post(url, {
+            "kind": "analytics",
+            field_name: ["1H-NMR", "LC-MS / HPLC"],
+            **checks_payload([(None, "Schmelzpunkt", False)]),
+        })
+        sub = Task.objects.get(order=order, stage=stage, kind="analytics")
+        self.assertEqual(
+            list(ChecklistItem.objects.filter(task=sub)
+                 .order_by("position").values_list("text", flat=True)),
+            ["1H-NMR", "LC-MS / HPLC", "Schmelzpunkt"])
+
+    def test_save_and_add_another_reopens_same_parent(self) -> None:
+        from tasks.models import Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        url = self.new_url(order, f"stage-{stage.pk}")
+
+        htmx_res = self.client.post(url, {
+            "kind": "other",
+            "title": "Erste Prüfung",
+            "again": "1",
+            **empty_checks(),
+        }, **HTMX)
+        self.assertEqual(htmx_res.status_code, 200)
+        trigger = json.loads(htmx_res.headers["HX-Trigger"]).get("lab-saved")
+        self.assertTrue(trigger.get("again"))
+        self.assertIn(f"parent=stage-{stage.pk}",
+                      page(htmx_res).find("form").get("hx-post", ""))
+        self.assertEqual(Task.objects.filter(order=order, stage=stage).count(),
+                         1)
+
+        page_res = self.client.post(url, {
+            "kind": "other",
+            "title": "Zweite Prüfung",
+            "again": "1",
+            **empty_checks(),
+        })
+        self.assertRedirects(page_res, url, fetch_redirect_response=False)
+        self.assertEqual(Task.objects.filter(order=order, stage=stage).count(),
+                         2)
+
+    def test_edit_and_delete_task_preserve_ticked_and_cascade(self) -> None:
+        from tasks.models import ChecklistItem, Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        report = add_task(order, "report", reference="OLD")
+        child = add_task(order, "other", parent=report, title="Child")
+        chk1 = ChecklistItem.objects.create(
+            task=report, text="Keep me", position=1,
+            done_on=past(2), done_by=self.kl)
+        chk2 = ChecklistItem.objects.create(
+            task=report, text="Remove me", position=2)
+
+        edit_url = f"/orders/{order.number}/tasks/{report.pk}/edit/"
+        shown = page(self.client.get(edit_url, **HTMX))
+        self.assertIn("Bearbeiten", shown.text())
+        # Kind is fixed on edit.
+        kind_ctrl = shown.find(("select", "input"), name="kind")
+        self.assertTrue(
+            kind_ctrl is None or "disabled" in kind_ctrl.attrs
+            or kind_ctrl.get("type") == "hidden")
+
+        saved = self.client.post(edit_url, {
+            "title": "Bericht final",
+            "assignee": str(self.ae.pk),
+            "note": "Aktualisiert",
+            "reference": "NEW-REF",
+            **checks_payload([
+                (chk1.pk, "Kept & renamed", False),
+                (chk2.pk, "Remove me", True),
+                (None, "Added item", False),
+            ], initial_count=2),
+        }, **HTMX)
+        self.assertEqual(saved.status_code, 204)
+        report.refresh_from_db()
+        self.assertEqual((report.title, report.assignee, report.reference),
+                         ("Bericht final", self.ae, "NEW-REF"))
+        chk1.refresh_from_db()
+        self.assertEqual((chk1.text, chk1.done_on, chk1.done_by),
+                         ("Kept & renamed", past(2), self.kl))
+        self.assertFalse(ChecklistItem.objects.filter(pk=chk2.pk).exists())
+        self.assertTrue(ChecklistItem.objects.filter(
+            task=report, text="Added item").exists())
+
+        del_url = f"/orders/{order.number}/tasks/{report.pk}/delete/"
+        confirm_res = self.client.get(del_url, **HTMX)
+        self.assertEqual(confirm_res.status_code, 200)
+        self.assertIn("Bericht final", page(confirm_res).text())
+        deleted = self.client.post(del_url, {}, **HTMX)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertFalse(Task.objects.filter(pk=report.pk).exists())
+        self.assertFalse(Task.objects.filter(pk=child.pk).exists())
+
+    def test_stage_checklist_dialog(self) -> None:
+        from tasks.models import ChecklistItem
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        chk1 = ChecklistItem.objects.create(
+            stage=stage, text="Vorbereiten", position=1,
+            done_on=past(2), done_by=self.kl)
+
+        url = f"/orders/{order.number}/stages/{stage.pk}/checklist/"
+        shown = self.client.get(url, **HTMX)
+        self.assertEqual(shown.status_code, 200)
+        self.assertIn("Vorbereiten", page(shown).text())
+
+        done = self.client.post(url, checks_payload([
+            (chk1.pk, "Vorbereiten", False),
+            (None, "Nachspülen", False),
+        ], initial_count=1), **HTMX)
+        self.assertEqual(done.status_code, 204)
+        items = list(ChecklistItem.objects.filter(stage=stage).order_by(
+            "position"))
+        self.assertEqual([i.text for i in items],
+                         ["Vorbereiten", "Nachspülen"])
+        self.assertEqual(items[0].done_on, past(2))
+
+    def test_forms_refused_on_failed_or_cancelled_order_and_require_signin(
+            self) -> None:
+        for fields in ({"started": past(1), "ended": past(2), "failed": True},
+                       {"started": past(1), "cancelled": True}):
+            with self.subTest(fields=fields):
+                order = make_order(self.kl, "Aspirin", stages=1, **fields)
+                stage = stages_of(order)[0]
+                sub = add_task(order, "report")
+                for url in (
+                    self.new_url(order, "order"),
+                    f"/orders/{order.number}/tasks/{sub.pk}/edit/",
+                    f"/orders/{order.number}/tasks/{sub.pk}/delete/",
+                    f"/orders/{order.number}/stages/{stage.pk}/checklist/",
+                ):
+                    self.assertIn(self.client.get(url).status_code,
+                                  (400, 403, 404))
+                    self.assertIn(self.client.post(url, {}).status_code,
+                                  (400, 403, 404))
+
+        open_order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        open_stage = stages_of(open_order)[0]
+        open_sub = add_task(open_order, "report")
+        self.client.logout()
+        for url in (
+            self.new_url(open_order, "order"),
+            f"/orders/{open_order.number}/tasks/{open_sub.pk}/edit/",
+            f"/orders/{open_order.number}/tasks/{open_sub.pk}/delete/",
+            f"/orders/{open_order.number}/stages/{open_stage.pk}/checklist/",
+            f"/orders/{open_order.number}/stages/{open_stage.pk}/done/",
+            f"/orders/{open_order.number}/tasks/{open_sub.pk}/done/",
+        ):
+            res = self.client.post(url, {})
+            self.assertEqual(res.status_code, 302)
+            self.assertIn("/accounts/login/", res["Location"])

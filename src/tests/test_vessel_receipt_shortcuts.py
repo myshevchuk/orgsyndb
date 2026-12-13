@@ -13,15 +13,14 @@ from inventory import bookings
 from inventory.models import (
     Batch, StoragePlace, Supplier, Vessel, VesselMovement,
 )
-from tasks.models import Task
+from tasks.models import Order
 from vocabulary.models import ReactionType
 
 from django.test import override_settings
 
-from . import (
-    Element, context_form, field_value, make_article, make_group, make_place,
-    make_substance, make_task, page, sent_messages, task_form_data, task_url,
-)
+from . import (Element, context_form, field_value, make_article, make_group,
+               make_order, make_place, make_substance, order_form_data,
+               order_url, page, sent_messages)
 from .collection_support import (
     make_entry, make_entry_substance, make_procedure,
 )
@@ -32,7 +31,7 @@ from .inventory_support import (
 from .journal_support import entry_of, make_notebook
 from .main_lists_support import must_outer_split
 from .registry_support import NEW_SUBSTANCE, term_url
-from .task_support import NEW as NEW_TASK
+from .order_support import NEW as NEW_ORDER
 from .test_inventory_detail import detail_url
 from .test_inventory_dialogs import CONTROLS, HTMX, heading_of, vary_of
 
@@ -426,12 +425,12 @@ class ReceiptFormTests(ShortcutFormCase):
         self.assertEqual({key: event[key] for key in expected}, expected)
 
     def test_step_keeps_its_journal_disabled_and_requires_yield(self) -> None:
-        task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
-        step = task.steps.get()
+        order = make_order(self.kl, self.cinnamic, stages=1, started=TODAY)
+        step = order.stages.get()
         make_notebook(user=self.ae)
         step.journal_entry = entry_of("AE-1/9")
         step.save()
-        url = f"{NEW_BATCH}?step={step.pk}&no_vessel=1"
+        url = f"{NEW_BATCH}?stage={step.pk}&no_vessel=1"
         form = self.get_form(url)
         source = form.find("input", name="source", type="hidden")
         self.assertIsNotNone(source)
@@ -511,17 +510,17 @@ class TermShortcutTests(ShortcutFormCase):
         self.assertEqual(sent_messages(saved), [])
 
 
-class TaskSubstanceShortcutTests(ShortcutFormCase):
+class OrderSubstanceShortcutTests(ShortcutFormCase):
 
     def test_lab_made_options_and_toggle_defaults(self) -> None:
         commercial = make_substance("Benzaldehyde",
                                     group=make_group("Reagents"))
         make_article(self.cinnamic, "CH-0012")
-        task = make_task(self.kl, commercial)
+        order = make_order(self.kl, commercial)
         cid = str(commercial.pk)
-        for url, selected in ((NEW_TASK, ""),
-                              (f"{NEW_TASK}?substance={cid}", cid),
-                              (task_url(task, "edit"), cid)):
+        for url, selected in ((NEW_ORDER, ""),
+                              (f"{NEW_ORDER}?substance={cid}", cid),
+                              (order_url(order, "edit"), cid)):
             with self.subTest(url=url):
                 form = self.get_form(url)
                 self.assertIn("substance-filter",
@@ -566,7 +565,7 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
                 ("withdrawn-product", make_entry(withdrawn), Role.PRODUCT)):
             subs[name] = make_substance(name)
             make_entry_substance(entry, subs[name], role)
-        actual = options(self.get_form(NEW_TASK), "substance")
+        actual = options(self.get_form(NEW_ORDER), "substance")
         self.assertLessEqual(
             {str(subs[k].pk) for k in ("group-root", "group-leaf",
                                        "live-substrate", "removed-product",
@@ -582,11 +581,11 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
             self) -> None:
         make_article(self.cinnamic, "CH-0012")
         commercial = make_substance("Benzaldehyde")
-        response = self.client.post(NEW_TASK, task_form_data(
+        response = self.client.post(NEW_ORDER, order_form_data(
             substance=str(commercial.pk)))
-        task = Task.objects.get()
-        self.assertEqual(task.substance, commercial)
-        self.assertRedirects(response, task_url(task),
+        order = Order.objects.get()
+        self.assertEqual(order.substance, commercial)
+        self.assertRedirects(response, order_url(order),
                              fetch_redirect_response=False)
 
     def test_substance_toggle_stays_checked_on_invalid_posts(self) -> None:
@@ -595,7 +594,7 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
         for data in ({"substance": str(commercial.pk)},
                      {"substance": str(self.cinnamic.pk), "show_all": "on"}):
             with self.subTest(data=data):
-                response = self.client.post(NEW_TASK, task_form_data(
+                response = self.client.post(NEW_ORDER, order_form_data(
                     priority="invalid", **data))
                 self.refused(response, "priority")
                 form = page(response).find("main")
@@ -604,7 +603,7 @@ class TaskSubstanceShortcutTests(ShortcutFormCase):
                 self.assertEqual(field_value(form, "show_all"), "on")
 
     def test_toggle_is_omitted_when_no_substance_is_lab_made(self) -> None:
-        form = self.get_form(NEW_TASK)
+        form = self.get_form(NEW_ORDER)
         self.assertIsNone(form.find("input", name="show_all"))
         self.assertNotIn("substance-filter",
                          (form.get("data-controller") or "").split())

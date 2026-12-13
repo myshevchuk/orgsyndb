@@ -1,6 +1,6 @@
 """Tests of the searchable choices, Tom Select static assets, chemical
 class paths and amount fields (web-app: Scripts, Searchable choices,
-Amount fields; end-product-inventory: Inventory forms; task-tracker: Task
+Amount fields; end-product-inventory: Inventory forms; task-tracker: Order
 forms; lab-registry: Registry forms).
 """
 
@@ -16,19 +16,18 @@ from registry.models import Substance
 from vocabulary.models import ChemicalClass
 
 from . import (Element, context_form, edit_data, field_value, make_article,
-               make_batch, make_class, make_item, make_place,
-               make_substance, make_task, make_vessel, page, task_form_data,
-               task_url)
+               make_batch, make_class, make_item, make_order, make_place,
+               make_substance, make_vessel, order_form_data, order_url, page)
 from .inventory_support import (HISTORICAL_NOTE, LIST, NEW_ARTICLE,
                                 NEW_BATCH, NEW_ITEM, NEW_OPEN,
                                 OPEN_DELIVERIES, TODAY, FormCase, batch_data,
                                 batch_url, fresh, item_data, item_url,
                                 note_data, shares, snapshot, vessel_url)
 from .journal_support import NEW_NOTEBOOK, make_notebook, notebook_url
-from .planning_support import NEW_TASK
+from .planning_support import NEW_ORDER
 from .registry_support import (NEW_SUBSTANCE, REGISTRY, build_registry,
                                substance_url, term_url)
-from .task_support import StepCase, steps_of
+from .order_support import StageCase, stages_of
 from .test_inventory_dialogs import CONTROLS, HTMX
 from .test_registry_forms import substance_data
 
@@ -112,7 +111,8 @@ class SearchableChoiceMarkupTests(FormCase):
         build_registry()
         self.stocked_item = self.item("CH-0012", size="10")
         self.made = self.batch("CH-0012", number="KL0412")
-        self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
+        self.order = make_order(self.kl, self.cinnamic, stages=1,
+                                started=TODAY)
         self.notebook = make_notebook("KL-1", self.kl)
         self.source_vessel = self.vessel("CH-0012", "g", "2")
 
@@ -122,8 +122,8 @@ class SearchableChoiceMarkupTests(FormCase):
             NEW_ARTICLE,
             NEW_ITEM,
             NEW_BATCH,
-            NEW_TASK,
-            task_url(self.task, "edit"),
+            NEW_ORDER,
+            order_url(self.order, "edit"),
             NEW_SUBSTANCE,
             substance_url(self.cinnamic.pk, "edit"),
             HISTORICAL_NOTE,
@@ -150,7 +150,7 @@ class SearchableChoiceMarkupTests(FormCase):
     def test_lab_list_pages_load_tom_select_script(self) -> None:
         """Requirement: Searchable choices (scripts loaded on every lab
         page)."""
-        for url in ("/tasks/", LIST, OPEN_DELIVERIES, REGISTRY):
+        for url in ("/orders/", LIST, OPEN_DELIVERIES, REGISTRY):
             with self.subTest(url=url):
                 root = page(self.client.get(url))
                 scripts = root.find_all("script")
@@ -174,8 +174,8 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_ARTICLE, ("substance", "category"), ()),
             (NEW_ITEM, ("article",), ("unit",)),
             (NEW_BATCH, ("substance",), ("source", "unit")),
-            (NEW_TASK, ("substance",), ("priority",)),
-            (task_url(self.task, "edit"), ("substance",), ("priority",)),
+            (NEW_ORDER, ("substance",), ("priority",)),
+            (order_url(self.order, "edit"), ("substance",), ("priority",)),
             (NEW_SUBSTANCE, ("chemical_classes", "group"), ()),
             (substance_url(self.cinnamic.pk, "edit"),
              ("chemical_classes", "group"), ()),
@@ -238,8 +238,8 @@ class SearchableChoiceMarkupTests(FormCase):
     def test_every_choice_among_records_searchable(self) -> None:
         """Scenario: Every choice among records searchable."""
         cases = (
-            (NEW_TASK, ("substance", "assignee", "sequence"), ("priority",)),
-            (task_url(self.task, "edit"),
+            (NEW_ORDER, ("substance", "assignee", "sequence"), ("priority",)),
+            (order_url(self.order, "edit"),
              ("substance", "assignee", "sequence"), ("priority",)),
             (NEW_NOTEBOOK, ("user",), ()),
             (notebook_url(self.notebook.code, "edit"), ("user",), ()),
@@ -258,7 +258,7 @@ class SearchableChoiceMarkupTests(FormCase):
             (item_url(self.stocked_item, "correct"), ("batch",), ()),
             (item_url(self.stocked_item, "edit"), (), ("status",)),
             (item_url(self.stocked_item, "consumption"), (), ("quarter",)),
-            (vessel_url(self.source_vessel, "withdraw"), ("step",), ()),
+            (vessel_url(self.source_vessel, "withdraw"), ("stage",), ()),
             (vessel_url(self.source_vessel, "transfer"), ("target",), ()),
         )
         for url, searchable, native in cases:
@@ -274,10 +274,10 @@ class SearchableChoiceMarkupTests(FormCase):
         """Requirement: Searchable choices (labelled empty options stay
         first with value '')."""
         cases = (
-            (NEW_TASK, "assignee", "–"),
-            (NEW_TASK, "sequence", "–"),
-            (task_url(self.task, "edit"), "assignee", "–"),
-            (task_url(self.task, "edit"), "sequence", "–"),
+            (NEW_ORDER, "assignee", "–"),
+            (NEW_ORDER, "sequence", "–"),
+            (order_url(self.order, "edit"), "assignee", "–"),
+            (order_url(self.order, "edit"), "sequence", "–"),
             (NEW_NOTEBOOK, "user", "–"),
             (notebook_url(self.notebook.code, "edit"), "user", "–"),
             (NEW_SUBSTANCE, "group", "–"),
@@ -289,7 +289,7 @@ class SearchableChoiceMarkupTests(FormCase):
              "parent", "–"),
             (item_url(self.stocked_item, "fill"), "vessel", "–"),
             (item_url(self.stocked_item, "correct"), "batch", "unbekannt · 5"),
-            (vessel_url(self.source_vessel, "withdraw"), "step", "–"),
+            (vessel_url(self.source_vessel, "withdraw"), "stage", "–"),
             (vessel_url(self.source_vessel, "transfer"), "target", "–"),
         )
         for url, name, label in cases:
@@ -376,7 +376,7 @@ class SubstanceChoiceTests(FormCase):
                 ("en", [str(self.gamma.pk), str(self.alpha.pk),
                         str(self.beta.pk)])):
             self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
-            for url in (NEW_ARTICLE, NEW_BATCH, NEW_TASK):
+            for url in (NEW_ARTICLE, NEW_BATCH, NEW_ORDER):
                 with self.subTest(language=language, url=url):
                     root = page(self.client.get(url))
                     keys = [o.get("value")
@@ -385,7 +385,7 @@ class SubstanceChoiceTests(FormCase):
                     self.assertEqual(keys, expected)
 
     def test_options_carry_data_substance_and_start_blank(self) -> None:
-        for url in (NEW_ARTICLE, NEW_BATCH, NEW_TASK):
+        for url in (NEW_ARTICLE, NEW_BATCH, NEW_ORDER):
             with self.subTest(url=url):
                 root = page(self.client.get(url))
                 self.assertIsNone(root.find("datalist", id="substances"))
@@ -401,51 +401,51 @@ class SubstanceChoiceTests(FormCase):
         for url, payload in (
                 (NEW_ARTICLE, {"substance": ""}),
                 (NEW_BATCH, batch_data(substance="")),
-                (NEW_TASK, task_form_data(substance=""))):
+                (NEW_ORDER, order_form_data(substance=""))):
             with self.subTest(blank_post=url):
                 response = self.client.post(url, payload)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("substance", context_form(response).errors)
 
     def test_prefills_and_unknown_query_parameter(self) -> None:
-        task = make_task(self.kl, substance=self.beta, steps=1)
+        order = make_order(self.kl, substance=self.beta, stages=1)
         for url, wanted in (
                 (f"{NEW_BATCH}?substance={self.alpha.pk}",
                  str(self.alpha.pk)),
                 (f"{NEW_BATCH}?substance=no-such-substance", ""),
-                (f"{NEW_TASK}?substance={self.gamma.pk}",
+                (f"{NEW_ORDER}?substance={self.gamma.pk}",
                  str(self.gamma.pk)),
-                (f"{NEW_TASK}?substance=no-such-substance", ""),
-                (task_url(task, "edit"), str(self.beta.pk))):
+                (f"{NEW_ORDER}?substance=no-such-substance", ""),
+                (order_url(order, "edit"), str(self.beta.pk))):
             with self.subTest(url=url):
                 root = page(self.client.get(url))
                 self.assertEqual(field_value(root, "substance"), wanted)
 
     def test_forged_unknown_substance_refused_everywhere(self) -> None:
-        task = make_task(self.kl, substance=self.beta, steps=1)
+        order = make_order(self.kl, substance=self.beta, stages=1)
         before = snapshot()
         for url, payload in (
                 (NEW_ARTICLE, {"substance": "no-such-substance"}),
                 (NEW_BATCH, batch_data(substance="no-such-substance")),
-                (NEW_TASK, task_form_data(substance="no-such-substance")),
-                (task_url(task, "edit"), {
+                (NEW_ORDER, order_form_data(substance="no-such-substance")),
+                (order_url(order, "edit"), {
                     "substance": "no-such-substance", "priority": "medium"})):
             with self.subTest(url=url):
                 response = self.client.post(url, payload)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("substance", context_form(response).errors)
         self.assertEqual(snapshot(), before)
-        task.refresh_from_db()
-        self.assertEqual(task.substance_id, self.beta.pk)
+        order.refresh_from_db()
+        self.assertEqual(order.substance_id, self.beta.pk)
 
 
-class SubstanceStepPrefillTests(StepCase):
-    """Substance prefill from a task step on the new-batch form."""
+class SubstanceStepPrefillTests(StageCase):
+    """Substance prefill from an order step on the new-batch form."""
 
     def test_step_prefill_on_new_batch_form(self) -> None:
-        seq_task = self.follow()
-        first = steps_of(seq_task)[0]
-        root = page(self.client.get(f"{NEW_BATCH}?step={first.pk}"))
+        seq_order = self.follow()
+        first = stages_of(seq_order)[0]
+        root = page(self.client.get(f"{NEW_BATCH}?stage={first.pk}"))
         self.assertEqual(field_value(root, "substance"),
                          str(first.products()[0].pk))
 
@@ -530,7 +530,8 @@ class AmountFieldsTests(FormCase):
         self.stocked_item = self.item("CH-0012", size="10")
         self.made = self.batch("CH-0012", number="KL0412")
         self.source_vessel = self.vessel("CH-0012", "g", "2")
-        self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
+        self.order = make_order(self.kl, self.cinnamic, stages=1,
+                                started=TODAY)
 
     def test_input_modes_on_decimal_and_count_fields(self) -> None:
         """Scenario: Input modes."""
@@ -668,28 +669,28 @@ class AmountFieldsTests(FormCase):
                     self.assertIn(label, texts)
 
 
-class OptionalRecordChoicePostTests(StepCase):
+class OptionalRecordChoicePostTests(StageCase):
     """Posting forms with an empty value for an optional record choice
     still saves as before."""
 
-    def test_new_task_with_empty_optional_choices_saves(self) -> None:
+    def test_new_order_with_empty_optional_choices_saves(self) -> None:
         cinnamic = Substance.objects.get(name="(E)-Cinnamic acid")
         done = self.create(substance=str(cinnamic.pk), assignee="",
                            sequence="")
-        task = self.only_task()
-        self.assertRedirects(done, task_url(task),
+        order = self.only_order()
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        self.assertIsNone(task.assignee)
-        self.assertIsNone(task.sequence)
+        self.assertIsNone(order.assignee)
+        self.assertIsNone(order.sequence)
 
-    def test_edit_task_with_empty_optional_choices_clears_them(self) -> None:
-        task = self.follow(assignee=str(self.ae.pk))
-        self.assertEqual(task.assignee, self.ae)
-        self.assertIsNotNone(task.sequence)
-        done = self.change(task, assignee="", sequence="")
-        self.assertRedirects(done, task_url(task),
+    def test_edit_order_with_empty_optional_choices_clears_them(self) -> None:
+        order = self.follow(assignee=str(self.ae.pk))
+        self.assertEqual(order.assignee, self.ae)
+        self.assertIsNotNone(order.sequence)
+        done = self.change(order, assignee="", sequence="")
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        saved = fresh(task)
+        saved = fresh(order)
         self.assertIsNone(saved.assignee)
         self.assertIsNone(saved.sequence)
 

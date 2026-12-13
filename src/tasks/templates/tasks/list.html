@@ -1,11 +1,11 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
-{% block title %}{% translate "Orders" context "tasks" %}{% endblock %}
+{% block title %}{% translate "Orders" context "orders" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-{% translate "Orders" context "tasks" as heading %}<c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><p id="task-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
-{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/tasks/new/" data-dialog>{% translate "New task" %}</a></c-slot>{% endif %}
-{% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/tasks/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/tasks/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
+{% translate "Orders" context "orders" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><p id="order-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
+{% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/orders/new/" data-dialog>{% translate "New order" %}</a></c-slot>{% endif %}
+{% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/orders/" :selected="selected" :sort="sort_order.sort_field" :dir="sort_order.dir_field" hx-get="/orders/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#order-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="state" :label="state_label">
 {% for value, label in state_filters %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}{% if value == "active" %} data-default{% endif %}>{{ label }}</option>
@@ -22,9 +22,9 @@
 <c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="task-list-split" outer :view="view" view_cookie="task-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="task">
+<c-split dir="rows" :major="major" cookie="order-list-split" outer :view="view" view_cookie="order-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="order">
 <c-slot name="first"><div class="table-scroll table-sticky">
-<table class="main-table task-table">
+<table class="main-table order-table">
 <colgroup>
 <col class="w-6">
 <col>
@@ -38,71 +38,71 @@
 <col class="w-6">
 <col class="w-9">
 </colgroup>
-<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#task-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#order-counts:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for task, shown, batches in tasks %}<tr id="task-row-{{ task.pk }}" data-state="{{ task.state }}" data-item="{{ task.number }}" hx-get="/tasks/{{ task.number }}/detail/" hx-trigger="item-select"{% if task == detail_task %} aria-current="true"{% endif %}>
-<td><a href="/tasks/{{ task.number }}/">{{ task.number }}</a></td>
-<td class="col-strong col-name" title="{{ task.substance.shown_name }}">{% substance task.substance %}</td>
+{% for order, shown, batches in orders %}<tr id="order-row-{{ order.pk }}" data-state="{{ order.state }}" data-item="{{ order.number }}" hx-get="/orders/{{ order.number }}/detail/" hx-trigger="item-select"{% if order == detail_order %} aria-current="true"{% endif %}>
+<td><a href="/orders/{{ order.number }}/">{{ order.number }}</a></td>
+<td class="col-strong col-name" title="{{ order.substance.shown_name }}">{% substance order.substance %}</td>
 <td class="col-strong">{% include "tasks/priority.html" %}</td>
-<td>{% person task.assignee %}</td>
-<td>{{ task.started|default_if_none:"" }}</td>
-<td>{{ task.ended|default_if_none:"" }}</td>
+<td>{% person order.assignee %}</td>
+<td>{{ order.started|default_if_none:"" }}</td>
+<td>{{ order.ended|default_if_none:"" }}</td>
 <td>{% include "tasks/progress.html" %}</td>
 <td>{{ batches }}</td>
-<td>{{ task.report_label|default_if_none:"–" }}</td>
-<td>{{ task.qc_label|default_if_none:"–" }}</td>
+<td>{{ order.report_label|default_if_none:"–" }}</td>
+<td>{{ order.qc_label|default_if_none:"–" }}</td>
 <td>{% include "tasks/state.html" %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
 </div></c-slot>
-<c-slot name="second">{% partialdef detail inline %}{% if detail_task %}{% with task=detail_task shown=detail_shown %}{% translate "Open task page" as open_page %}{% translate "Steps" as steps_title %}{% translate "Note" as note_title %}{% translate "Task details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ task.number }}" aria-labelledby="item-detail-title">
-<c-pane-head title="{{ task.number }} · {{ task.substance.shown_name }}" href="/tasks/{{ task.number }}/" :page_label="open_page">
+<c-slot name="second">{% partialdef detail inline %}{% if detail_order %}{% with order=detail_order shown=detail_shown %}{% translate "Open order page" as open_page %}{% translate "Stages" as stages_title %}{% translate "Note" as note_title %}{% translate "Order details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ order.number }}" aria-labelledby="item-detail-title">
+<c-pane-head title="{{ order.number }} · {{ order.substance.shown_name }}" href="/orders/{{ order.number }}/" :page_label="open_page">
 <c-slot name="meta">{% include "tasks/state.html" %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/tasks/{{ task.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a href="/orders/{{ order.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <div class="widget-grid__col">
-{% if detail_steps %}<c-widget :title="steps_title" heading="h3" flush>
-<table id="task-detail-steps" class="aux-table" data-sortable data-controller="sortable-table">
+{% if detail_stages %}<c-widget :title="stages_title" heading="h3" flush>
+<table id="order-detail-stages" class="aux-table" data-sortable data-controller="sortable-table">
 <thead><tr>
-<th scope="col">{% translate "Step" %}</th>
+<th scope="col">{% translate "Stage" %}</th>
 <th scope="col">{% translate "Procedure" %}</th>
 <th scope="col">{% translate "Done" %}</th>
 </tr></thead>
 <tbody>
-{% for step in detail_steps %}<tr>
-<td>{{ step.position }}</td>
-<td>{% if step.procedure %}{% include "tasks/page.html#step_procedure" %}{% endif %}</td>
-<td{% if step.done_on %} data-sort="{{ step.done_on|date:'Y-m-d' }}"{% endif %}>{{ step.done_on|default_if_none:"" }}</td>
+{% for stage in detail_stages %}<tr>
+<td>{{ stage.position }}</td>
+<td>{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %}{% endif %}</td>
+<td{% if stage.done_on %} data-sort="{{ stage.done_on|date:'Y-m-d' }}"{% endif %}>{{ stage.done_on|default_if_none:"" }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
 </c-widget>
 {% endif %}<c-widget :title="note_title" heading="h3">
-{% if task.note %}<div class="lab-note">{{ task.note|linebreaks }}</div>
+{% if order.note %}<div class="lab-note">{{ order.note|linebreaks }}</div>
 {% else %}<p class="lab-empty">–</p>
 {% endif %}</c-widget>
 </div>
 <c-widget :title="details_title" heading="h3" flush>
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Priority" %}</th> <td>{% include "tasks/priority.html" %}</td></tr>
-<tr><th scope="row">{% translate "Assignee" %}</th> <td>{% if task.assignee %}{% person task.assignee %}{% else %}–{% endif %}</td></tr>
-<tr><th scope="row">{% translate "Started" %}</th> <td>{{ task.started|default_if_none:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Ended" context "date" %}</th> <td>{{ task.ended|default_if_none:"–" }}</td></tr>
-<tr><th scope="row">{% translate "Progress" %}</th> <td>{% with counts=task.step_counts %}{% if counts.1 %}{{ counts.0 }}/{{ counts.1 }}{% else %}–{% endif %}{% endwith %}</td></tr>
-{% with counts=task.subtask_counts %}{% if counts.1 %}<tr><th scope="row">{% translate "Subtasks" %}</th><td>{% include "tasks/work_count.html" %}</td></tr>{% endif %}{% endwith %}
+<tr><th scope="row">{% translate "Assignee" %}</th> <td>{% if order.assignee %}{% person order.assignee %}{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Started" %}</th> <td>{{ order.started|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Ended" context "date" %}</th> <td>{{ order.ended|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Progress" %}</th> <td>{% with counts=order.stage_counts %}{% if counts.1 %}{{ counts.0 }}/{{ counts.1 }}{% else %}–{% endif %}{% endwith %}</td></tr>
+{% with counts=order.task_counts %}{% if counts.1 %}<tr><th scope="row">{% translate "Tasks" %}</th><td>{% include "tasks/work_count.html" %}</td></tr>{% endif %}{% endwith %}
 <tr><th scope="row">{% translate "Batch" %}</th> <td>{% for batch in detail_batches %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
-<tr><th scope="row">{% translate "Report" %}</th> <td>{{ task.report_label|default_if_none:"–" }}</td></tr>
-<tr><th scope="row">{% translate "QC list" %}</th> <td>{{ task.qc_label|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Report" %}</th> <td>{{ order.report_label|default_if_none:"–" }}</td></tr>
+<tr><th scope="row">{% translate "QC list" %}</th> <td>{{ order.qc_label|default_if_none:"–" }}</td></tr>
 </tbody></table>
 </c-widget>
 </c-widget-grid>
 </aside>
 {% endwith %}{% else %}<aside id="item-detail" class="item-detail" data-refresh>
-<p class="lab-empty">{% translate "No task is chosen." %}</p>
+<p class="lab-empty">{% translate "No order is chosen." %}</p>
 </aside>
 {% endif %}{% endpartialdef %}</c-slot>
 </c-split>

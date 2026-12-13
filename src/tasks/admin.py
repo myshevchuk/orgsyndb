@@ -1,4 +1,4 @@
-"""Tasks in the admin, for corrections by staff."""
+"""Orders in the admin, for corrections by staff."""
 
 from typing import Any
 
@@ -17,18 +17,18 @@ from inventory.bookings import (FlaskRestRefused, Rest, book_flask_closure,
                                 check_flask_closure)
 from orgsyndb_web.admin import NoAddInline, NoRevertHistoryAdmin
 from tasks.closing import amounts
-from tasks.models import (CLOSED_STATES, State, Task, TaskStep,
+from tasks.models import (CLOSED_STATES, State, Order, Stage,
                           WorkStatus)
-from tasks.steps import finish_stages
+from tasks.stages import finish_stages
 
 
-class TaskAdminForm(ModelForm):
-    """Validate an admin closure while the task row is locked."""
+class OrderAdminForm(ModelForm):
+    """Validate an admin closure while the order row is locked."""
 
     closing_rests: list[Rest] | None = None
 
     class Meta:
-        model = Task
+        model = Order
         fields = "__all__"
 
     def clean(self) -> dict[str, Any]:
@@ -36,9 +36,9 @@ class TaskAdminForm(ModelForm):
         cleaned = super().clean()
         if (self.instance.pk is not None
                 and self.instance.state not in CLOSED_STATES):
-            outcome = Task(ended=cleaned.get("ended"),
-                           failed=cleaned.get("failed", False),
-                           cancelled=cleaned.get("cancelled", False)).state
+            outcome = Order(ended=cleaned.get("ended"),
+                            failed=cleaned.get("failed", False),
+                            cancelled=cleaned.get("cancelled", False)).state
             if outcome == State.ENDED:
                 self.closing_rests = check_flask_closure(
                     self.instance, outcome, None)
@@ -49,16 +49,16 @@ class TaskAdminForm(ModelForm):
                 except FlaskRestRefused as refused:
                     raise ValidationError(
                         _("Dispose of what these flasks hold with "
-                          "Entsorgen before closing the task: "
+                          "Entsorgen before closing the order: "
                           "%(amounts)s.")
                         % {"amounts": amounts(refused.rests)}) from None
         return cleaned
 
 
-class TaskStepInline(NoAddInline, admin.TabularInline):
-    """A task's steps, by position, with the day each was done."""
+class StageInline(NoAddInline, admin.TabularInline):
+    """An order's stages, by position, with the day each was done."""
 
-    model = TaskStep
+    model = Stage
     fields = ("position", "entry", "status", "done_on",
               "journal_entry")
     readonly_fields = fields
@@ -67,47 +67,47 @@ class TaskStepInline(NoAddInline, admin.TabularInline):
     can_delete = False
 
 
-@admin.register(Task)
-class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
-    form = TaskAdminForm
+@admin.register(Order)
+class OrderAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
+    form = OrderAdminForm
     list_display = ("number", "substance", "priority", "assignee", "started",
                     "ended", "progress_shown",
                     "cancelled", "failed")
     list_filter = ("priority", "cancelled", "failed")
     list_select_related = ("substance", "assignee")
     search_fields = ("number", "substance__name",
-                     "substance__name_de", "steps__batches__number")
+                     "substance__name_de", "stages__batches__number")
     ordering = ("id",)
     readonly_fields = ("number", "sequence", "start_step", "created_by",
                        "created_at")
-    inlines = (TaskStepInline,)
+    inlines = (StageInline,)
 
-    def get_queryset(self, request: HttpRequest) -> QuerySet[Task]:
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Order]:
         return super().get_queryset(request).annotate(
-            _steps_total=Count("steps"),
-            _steps_done=Count(
-                "steps", filter=Q(steps__status=WorkStatus.DONE)),
+            _stages_total=Count("stages"),
+            _stages_done=Count(
+                "stages", filter=Q(stages__status=WorkStatus.DONE)),
         )
 
     @admin.display(description=_("Progress"))
-    def progress_shown(self, task: Task) -> str:
-        """Return the steps of TASK done and its steps, as ``2/5``, or
-        ``–`` without steps."""
-        total = getattr(task, "_steps_total", None)
+    def progress_shown(self, order: Order) -> str:
+        """Return the stages of ORDER done and its stages, as ``2/5``, or
+        ``–`` without stages."""
+        total = getattr(order, "_stages_total", None)
         if total is None:
-            done, total = task.step_counts
+            done, total = order.stage_counts
         else:
-            done = task._steps_done
+            done = order._stages_done
         return f"{done}/{total}" if total else "–"
 
     def changeform_view(self, request: HttpRequest,
                         object_id: str | None = None, form_url: str = "",
                         extra_context: dict[str, Any] | None = None
                         ) -> HttpResponse:
-        """Show or save the change form of a task.
+        """Show or save the change form of an order.
 
-        A posted change form of an existing task is validated and saved
-        in one transaction that holds the task's row lock, so that its
+        A posted change form of an existing order is validated and saved
+        in one transaction that holds the order's row lock, so that its
         end, failure and substance are checked against the batches
         recorded up to that moment, and a batch recorded meanwhile
         refuses the save at the field.
@@ -115,15 +115,15 @@ class TaskAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
         with transaction.atomic():
             if request.method == "POST" and object_id is not None:
                 try:
-                    list(Task.objects.select_for_update().filter(
+                    list(Order.objects.select_for_update().filter(
                         pk=unquote(object_id)).values_list("pk", flat=True))
                 except (ValueError, TypeError):
                     pass
             return super().changeform_view(request, object_id, form_url,
                                            extra_context)
 
-    def save_model(self, request: HttpRequest, obj: Task, form: TaskAdminForm,
-                   change: bool) -> None:
+    def save_model(self, request: HttpRequest, obj: Order,
+                   form: OrderAdminForm, change: bool) -> None:
         """Save OBJ and book the flask rests approved by FORM."""
         if not change:
             obj.created_by = request.user

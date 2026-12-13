@@ -72,4 +72,4 @@ class Command(BaseCommand):
             f"Demo data as of {today.isoformat()} written: "
             f"{summary.accounts} accounts, {summary.substances} "
             f"substances, {summary.items} items, {summary.notes} delivery "
-            f"notes and {summary.tasks} tasks.")
+            f"notes and {summary.orders} orders.")

@@ -1,7 +1,7 @@
-"""Tests of the closing guard on tasks: ``flask_rests``,
+"""Tests of the closing guard on orders: ``flask_rests``,
 ``confirmation``, ``close_flasks``, ``FlaskRestRefused``, the ``end`` and
-``fail`` actions, ``/fail/confirm/``, the task edit form and the admin
-(task-tracker: Task record, Task actions, Task forms, Tasks in the
+``fail`` actions, ``/fail/confirm/``, the order edit form and the admin
+(task-tracker: Order record, Order actions, Order forms, Orders in the
 admin)."""
 
 from datetime import timedelta
@@ -16,16 +16,16 @@ from django.test import override_settings
 from inventory.bookings import correct_vessel, record_batch, transfer
 from inventory.models import Batch, VesselMovement
 from orgsyndb_web.lab_settings import set_setting
-from tasks.models import State, Task
+from tasks.models import Order, State
 
-from . import (berlin, context_form, frozen, make_batch, make_place,
-               make_task, make_vessel, page, past, sent_messages,
-               substance_for, task_url)
+from . import (berlin, context_form, frozen, make_batch, make_order,
+               make_place, make_vessel, order_url, page, past, sent_messages,
+               substance_for)
 from .inventory_support import TODAY, InventoryCase, fresh, has_amount
-from .task_support import TaskCase, make_product_batch
+from .order_support import OrderCase, make_product_batch
 from .test_form_dialogs import HTMX
 from .test_inventory_vessel_forms import newest
-from .test_task_start import AdminBase
+from .test_order_start import AdminBase
 
 
 def confirm_value(response: Any) -> str:
@@ -42,36 +42,36 @@ class ClosingServiceTests(InventoryCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.task = make_task(self.kl, "CH-0012", steps=2, started=past(1))
-        self.step1 = self.task.steps.get(position=1)
-        self.step2 = self.task.steps.get(position=2)
+        self.order = make_order(self.kl, "CH-0012", stages=2, started=past(1))
+        self.step1 = self.order.stages.get(position=1)
+        self.step2 = self.order.stages.get(position=2)
 
-    def test_flask_rests_lists_open_flasks_of_the_task_alone(self) -> None:
+    def test_flask_rests_lists_open_flasks_of_the_order_alone(self) -> None:
         from inventory.bookings import flask_rests
 
-        self.assertEqual(flask_rests(self.task), [])
+        self.assertEqual(flask_rests(self.order), [])
         flask1 = make_product_batch(
-            self.task, "2", "g", flask=True, number="K-1").vessels.get()
+            self.order, "2", "g", flask=True, number="K-1").vessels.get()
         stored = make_vessel(
             self.kl, flask1.batch, unit="g", amount="1",
             location=make_place("Shelf"))
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            number="K-INT", task_step=self.step1, yield_amount="300",
+            number="K-INT", stage=self.step1, yield_amount="300",
             yield_unit="mg")
         flask2 = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
         empty_batch = make_batch(
             self.kl, substance=substance_for("Probe"), number="K-EMPTY",
-            task_step=self.step1, yield_amount="100", yield_unit="mg")
+            stage=self.step1, yield_amount="100", yield_unit="mg")
         empty_flask = make_vessel(
             self.kl, empty_batch, unit="mg", amount="100", flask=True)
         correct_vessel(self.kl, empty_flask, amount=Decimal("0"), note="leer")
 
-        other = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        other = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         make_product_batch(other, "2", "g", flask=True, number="K-OTHER")
 
-        rests = flask_rests(self.task)
+        rests = flask_rests(self.order)
         self.assertEqual(len(rests), 2)
         self.assertEqual(fresh(stored).amount, Decimal("1000"))
 
@@ -79,18 +79,18 @@ class ClosingServiceTests(InventoryCase):
         from inventory.bookings import FlaskRestRefused, close_flasks
 
         flask = make_product_batch(
-            self.task, "2", "g", flask=True, number="K-END").vessels.get()
+            self.order, "2", "g", flask=True, number="K-END").vessels.get()
         # Exactly 5 % of 2 g is 100 mg: small rest.
         transfer(self.kl, flask, amount=Decimal("1.9"),
                  location=make_place("Shelf"))
-        booked = close_flasks(self.kl, self.task, State.ENDED, None)
+        booked = close_flasks(self.kl, self.order, State.ENDED, None)
         self.assertEqual(len(booked), 1)
         self.assertEqual((newest(flask).kind, newest(flask).amount),
                          ("remainder", Decimal("100")))
 
         # Lowering flask_remainder_percent to 2.5 % makes 51 mg of 2 g large.
         set_setting("flask_remainder_percent", "2.5", user=self.kl)
-        second = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        second = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         flask2 = make_product_batch(
             second, "2", "g", flask=True, number="K-2").vessels.get()
         correct_vessel(self.kl, flask2, amount=Decimal("0.051"),
@@ -111,23 +111,23 @@ class ClosingServiceTests(InventoryCase):
         from inventory.bookings import FlaskRestRefused, close_flasks
 
         small = make_product_batch(
-            self.task, "1", "g", flask=True, number="K-SMALL").vessels.get()
+            self.order, "1", "g", flask=True, number="K-SMALL").vessels.get()
         correct_vessel(self.kl, small, amount=Decimal("0.04"), note="Rest")
         large_a = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            number="K-LARGE-A", task_step=self.step1, yield_amount="300",
+            number="K-LARGE-A", stage=self.step1, yield_amount="300",
             yield_unit="mg")
         flask_a = make_vessel(
             self.kl, large_a, unit="mg", amount="300", flask=True)
         large_b = make_batch(
             self.kl, substance=substance_for("Probe"),
-            number="K-LARGE-B", task_step=self.step1, yield_amount="500",
+            number="K-LARGE-B", stage=self.step1, yield_amount="500",
             yield_unit="mg")
         flask_b = make_vessel(
             self.kl, large_b, unit="mg", amount="200", flask=True)
 
         with self.assertRaises(FlaskRestRefused) as caught:
-            close_flasks(self.kl, self.task, State.ENDED, None)
+            close_flasks(self.kl, self.order, State.ENDED, None)
         message = " ".join(caught.exception.messages)
         self.assertIn(str(flask_a), message)
         self.assertIn(str(flask_b), message)
@@ -141,20 +141,20 @@ class ClosingServiceTests(InventoryCase):
         from inventory.bookings import FlaskRestRefused, close_flasks
 
         batch = make_product_batch(
-            self.task, "1000", "mg", flask=True, number="K-CORR")
+            self.order, "1000", "mg", flask=True, number="K-CORR")
         flask = batch.vessels.get()
         correct_vessel(self.kl, flask, amount=Decimal("40"),
                        note="nachgewogen")
         Batch.objects.filter(pk=batch.pk).update(yield_amount=Decimal("500"))
 
-        booked = close_flasks(self.kl, self.task, State.ENDED, None)
+        booked = close_flasks(self.kl, self.order, State.ENDED, None)
         self.assertEqual(len(booked), 1)
         self.assertEqual((newest(flask).kind, newest(flask).amount),
                          ("remainder", Decimal("40")))
 
         # Increasing yield later does not turn a large rest against opening
         # into a small one.
-        other = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        other = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch2 = make_product_batch(
             other, "1000", "mg", flask=True, number="K-CORR-2")
         flask2 = batch2.vessels.get()
@@ -171,14 +171,14 @@ class ClosingServiceTests(InventoryCase):
 
         set_setting("flask_remainder_percent", "0", user=self.kl)
         flask = make_product_batch(
-            self.task, "2", "g", flask=True, number="K-ZERO").vessels.get()
+            self.order, "2", "g", flask=True, number="K-ZERO").vessels.get()
         correct_vessel(self.kl, flask, amount=Decimal("0.001"), note="Spur")
         with self.assertRaises(FlaskRestRefused):
-            close_flasks(self.kl, self.task, State.ENDED, None)
+            close_flasks(self.kl, self.order, State.ENDED, None)
         self.assertEqual(fresh(flask).amount, Decimal("1"))
 
         correct_vessel(self.kl, flask, amount=Decimal("0"), note="leer")
-        self.assertEqual(close_flasks(self.kl, self.task, State.ENDED, None),
+        self.assertEqual(close_flasks(self.kl, self.order, State.ENDED, None),
                          [])
 
     def test_fail_and_cancel_refuse_without_confirmation_and_dispose_confirmed(
@@ -187,13 +187,14 @@ class ClosingServiceTests(InventoryCase):
                                         confirmation, flask_rests)
 
         for state, expected_note in (
-                (State.FAILED, f"Aufgabe {self.task.number} fehlgeschlagen"),
-                (State.CANCELLED, f"Aufgabe {self.task.number} verworfen")):
+                (State.FAILED, f"Auftrag {self.order.number} fehlgeschlagen"),
+                (State.CANCELLED, f"Auftrag {self.order.number} verworfen")):
             with self.subTest(state=state):
-                task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+                order = make_order(self.kl, "CH-0012", stages=1,
+                                   started=past(1))
                 batch = make_batch(
                     self.kl, substance=substance_for("Acetophenone"),
-                    task_step=task.steps.get(), yield_amount="300",
+                    stage=order.stages.get(), yield_amount="300",
                     yield_unit="mg")
                 # Even a small rest (10 mg of 300 mg) requires confirmation.
                 flask = make_vessel(
@@ -202,50 +203,50 @@ class ClosingServiceTests(InventoryCase):
                                note="Rest")
 
                 with self.assertRaises(FlaskRestRefused) as caught:
-                    close_flasks(self.kl, task, state, None)
+                    close_flasks(self.kl, order, state, None)
                 self.assertIn(str(flask), " ".join(caught.exception.messages))
                 self.assertEqual(fresh(flask).amount, Decimal("10"))
 
-                rests = flask_rests(task)
-                token = confirmation(task, state, rests)
-                booked = close_flasks(self.kl, task, state, token)
+                rests = flask_rests(order)
+                token = confirmation(order, state, rests)
+                booked = close_flasks(self.kl, order, state, token)
                 self.assertEqual(len(booked), 1)
                 self.assertEqual(fresh(flask).amount, 0)
                 latest = newest(flask)
                 self.assertEqual(
                     (latest.kind, latest.amount, latest.date, latest.note),
                     ("disposal", Decimal("10"), TODAY,
-                     expected_note.replace(self.task.number, task.number)),
+                     expected_note.replace(self.order.number, order.number)),
                 )
 
-    def test_stale_wrong_task_or_wrong_state_confirmation_is_refused(
+    def test_stale_wrong_order_or_wrong_state_confirmation_is_refused(
             self) -> None:
         from inventory.bookings import (FlaskRestRefused, close_flasks,
                                         confirmation, flask_rests)
 
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=self.step1, yield_amount="300", yield_unit="mg")
+            stage=self.step1, yield_amount="300", yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
-        rests = flask_rests(self.task)
-        fail_token = confirmation(self.task, State.FAILED, rests)
-        cancel_token = confirmation(self.task, State.CANCELLED, rests)
+        rests = flask_rests(self.order)
+        fail_token = confirmation(self.order, State.FAILED, rests)
+        cancel_token = confirmation(self.order, State.CANCELLED, rests)
         self.assertNotEqual(fail_token, cancel_token)
 
-        other = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        other = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         other_token = confirmation(other, State.FAILED, rests)
         self.assertNotEqual(other_token, fail_token)
 
         for bad in (cancel_token, other_token, ""):
             with self.subTest(bad=bad), self.assertRaises(FlaskRestRefused):
-                close_flasks(self.kl, self.task, State.FAILED, bad)
+                close_flasks(self.kl, self.order, State.FAILED, bad)
         self.assertEqual(fresh(flask).amount, Decimal("300"))
 
         transfer(self.kl, flask, amount=Decimal("100"),
                  location=make_place("Shelf"))
         with self.assertRaises(FlaskRestRefused):
-            close_flasks(self.kl, self.task, State.FAILED, fail_token)
+            close_flasks(self.kl, self.order, State.FAILED, fail_token)
         self.assertEqual(fresh(flask).amount, Decimal("200"))
 
     def test_confirmation_when_no_rest_is_left_is_not_needed(self) -> None:
@@ -253,42 +254,42 @@ class ClosingServiceTests(InventoryCase):
 
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=self.step1, yield_amount="300", yield_unit="mg")
+            stage=self.step1, yield_amount="300", yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
         correct_vessel(self.kl, flask, amount=Decimal("0"), note="leer")
         self.assertEqual(
-            close_flasks(self.kl, self.task, State.FAILED, None), [])
+            close_flasks(self.kl, self.order, State.FAILED, None), [])
         self.assertEqual(
-            close_flasks(self.kl, self.task, State.CANCELLED, "stale"), [])
+            close_flasks(self.kl, self.order, State.CANCELLED, "stale"), [])
 
 
-class TaskActionGuardTests(TaskCase):
+class OrderActionGuardTests(OrderCase):
     """View tests of the ``end`` and ``fail`` actions and
-    ``/tasks/<number>/fail/confirm/``."""
+    ``/orders/<number>/fail/confirm/``."""
 
-    def running(self, **fields: Any) -> Task:
-        return make_task(self.kl, "CH-0012", started=past(1), steps=2,
-                         **fields)
+    def running(self, **fields: Any) -> Order:
+        return make_order(self.kl, "CH-0012", started=past(1), stages=2,
+                          **fields)
 
-    def act(self, task: Task, action: str) -> Any:
+    def act(self, order: Order, action: str) -> Any:
         with frozen(berlin(2026, 11, 4)):
-            return self.client.post(task_url(task, action))
+            return self.client.post(order_url(order, action))
 
     def test_ending_writes_off_a_small_rest(self) -> None:
         """Scenario: Ending writes off a small rest."""
-        task = self.running()
-        batch = make_product_batch(task, "2", "g", flask=True)
+        order = self.running()
+        batch = make_product_batch(order, "2", "g", flask=True)
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
                  location=make_place("Shelf"))
         stored = batch.vessels.get(flask=False)
 
-        done = self.act(task, "end")
-        self.assertRedirects(done, task_url(task),
+        done = self.act(order, "end")
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "ended")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "ended")
         self.assertEqual(fresh(flask).amount, 0)
         latest = newest(flask)
         self.assertEqual((latest.kind, latest.amount),
@@ -297,17 +298,18 @@ class TaskActionGuardTests(TaskCase):
 
     def test_a_large_rest_blocks_ending_until_disposed(self) -> None:
         """Scenario: A large rest blocks ending."""
-        task = self.running()
-        batch = make_product_batch(task, "2", "g", flask=True, number="KL0412")
+        order = self.running()
+        batch = make_product_batch(order, "2", "g", flask=True,
+                                   number="KL0412")
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.5"),
                  location=make_place("Shelf"))
 
-        refused = self.act(task, "end")
-        self.assertRedirects(refused, task_url(task),
+        refused = self.act(order, "end")
+        self.assertRedirects(refused, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
         self.assertEqual(fresh(flask).amount, Decimal("500"))
         msgs = sent_messages(refused)
         self.assertEqual([m.level for m in msgs], [messages.ERROR])
@@ -321,9 +323,9 @@ class TaskActionGuardTests(TaskCase):
                 "date": "2026-11-04",
                 "note": "Verlust beim Umfüllen",
             })
-        ended = self.act(task, "end")
-        task.refresh_from_db()
-        self.assertEqual(task.state, "ended")
+        ended = self.act(order, "end")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "ended")
         self.assertEqual(fresh(flask).amount, 0)
         self.assertEqual((newest(flask).kind, newest(flask).amount),
                          ("remainder", Decimal("50")))
@@ -333,66 +335,66 @@ class TaskActionGuardTests(TaskCase):
     def test_a_corrected_flask_keeps_its_opening_share_on_end_action(
             self) -> None:
         """Scenario: A corrected flask keeps its opening share (action)."""
-        task = self.running()
-        batch = make_product_batch(task, "1000", "mg", flask=True)
+        order = self.running()
+        batch = make_product_batch(order, "1000", "mg", flask=True)
         flask = batch.vessels.get()
         correct_vessel(self.kl, flask, amount=Decimal("40"),
                        note="nachgewogen")
         Batch.objects.filter(pk=batch.pk).update(yield_amount=Decimal("500"))
 
-        self.act(task, "end")
-        task.refresh_from_db()
-        self.assertEqual(task.state, "ended")
+        self.act(order, "end")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "ended")
         self.assertEqual((newest(flask).kind, newest(flask).amount),
                          ("remainder", Decimal("40")))
 
-    def test_fail_button_versus_confirm_dialog_link_on_task_page(
+    def test_fail_button_versus_confirm_dialog_link_on_order_page(
             self) -> None:
-        task = self.running()
-        no_flask = page(self.client.get(task_url(task)))
+        order = self.running()
+        no_flask = page(self.client.get(order_url(order)))
         self.assertIsNotNone(
-            no_flask.find("form", action=task_url(task, "fail")))
+            no_flask.find("form", action=order_url(order, "fail")))
         self.assertIsNone(
-            no_flask.find("a", href=task_url(task, "fail/confirm")))
+            no_flask.find("a", href=order_url(order, "fail/confirm")))
 
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
-        with_flask = page(self.client.get(task_url(task)))
+        with_flask = page(self.client.get(order_url(order)))
         self.assertIsNone(
-            with_flask.find("form", action=task_url(task, "fail")))
-        link = with_flask.find("a", href=task_url(task, "fail/confirm"))
+            with_flask.find("form", action=order_url(order, "fail")))
+        link = with_flask.find("a", href=order_url(order, "fail/confirm"))
         self.assertIsNotNone(link)
         self.assertEqual(link.text(), "Fehlgeschlagen")
         self.assertIn("data-dialog", link.attrs)
 
         transfer(self.kl, flask, amount=Decimal("300"),
                  location=make_place("Shelf"))
-        emptied = page(self.client.get(task_url(task)))
+        emptied = page(self.client.get(order_url(order)))
         self.assertIsNotNone(
-            emptied.find("form", action=task_url(task, "fail")))
+            emptied.find("form", action=order_url(order, "fail")))
         self.assertIsNone(
-            emptied.find("a", href=task_url(task, "fail/confirm")))
+            emptied.find("a", href=order_url(order, "fail/confirm")))
 
     def test_failing_disposes_after_a_confirmation(self) -> None:
         """Scenario: Failing disposes after a confirmation."""
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
-        refused = self.act(task, "fail")
-        self.assertRedirects(refused, task_url(task),
+        refused = self.act(order, "fail")
+        self.assertRedirects(refused, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
         self.assertEqual(fresh(flask).amount, Decimal("300"))
         msgs = sent_messages(refused)
         self.assertEqual([m.level for m in msgs], [messages.ERROR])
@@ -400,11 +402,11 @@ class TaskActionGuardTests(TaskCase):
         self.assertTrue(has_amount(msgs[0].message, "300", "mg"),
                         msgs[0].message)
 
-        url = task_url(task, "fail/confirm")
+        url = order_url(order, "fail/confirm")
         shown = self.client.get(url)
         self.assertEqual(shown.status_code, 200)
         root = page(shown)
-        self.assertIn(task.number, root.text())
+        self.assertIn(order.number, root.text())
         self.assertIn(str(flask), root.text())
         self.assertTrue(has_amount(root.text(), "300", "mg"), root.text())
         button = root.find("form", cls="lab-form").find(
@@ -416,29 +418,29 @@ class TaskActionGuardTests(TaskCase):
 
         with frozen(berlin(2026, 11, 4)):
             done = self.client.post(url, {"confirm_flasks": token})
-        self.assertRedirects(done, task_url(task),
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual((task.state, task.failed, task.ended),
+        order.refresh_from_db()
+        self.assertEqual((order.state, order.failed, order.ended),
                          ("failed", True, TODAY))
         self.assertEqual(fresh(flask).amount, 0)
         latest = newest(flask)
         self.assertEqual(
             (latest.kind, latest.amount, latest.date, latest.note),
             ("disposal", Decimal("300"), TODAY,
-             f"Aufgabe {task.number} fehlgeschlagen"),
+             f"Auftrag {order.number} fehlgeschlagen"),
         )
         text = " ".join(m.message for m in sent_messages(done))
         self.assertTrue(has_amount(text, "300", "mg"), text)
 
     def test_fail_confirm_dialog_post_and_english_button(self) -> None:
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="100",
+            stage=order.stages.get(position=1), yield_amount="100",
             yield_unit="mg")
         make_vessel(self.kl, inter, unit="mg", amount="100", flask=True)
-        url = task_url(task, "fail/confirm")
+        url = order_url(order, "fail/confirm")
 
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         shown_en = self.client.get(url, **HTMX)
@@ -453,19 +455,19 @@ class TaskActionGuardTests(TaskCase):
             done = self.client.post(url, {"confirm_flasks": token}, **HTMX)
         self.assertEqual(done.status_code, 204)
         self.assertIn("lab-saved", done.headers.get("HX-Trigger", ""))
-        task.refresh_from_db()
-        self.assertEqual(task.state, "failed")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "failed")
 
     def test_a_stale_confirmation_on_fail_dialog(self) -> None:
         """Scenario: A stale confirmation."""
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
-        url = task_url(task, "fail/confirm")
+        url = order_url(order, "fail/confirm")
         stale = confirm_value(self.client.get(url))
 
         transfer(self.kl, flask, amount=Decimal("100"),
@@ -480,54 +482,54 @@ class TaskActionGuardTests(TaskCase):
                 self.assertTrue(has_amount(text, "200", "mg"), text)
                 fresh_token = confirm_value(re_shown)
                 self.assertNotEqual(fresh_token, stale)
-                task.refresh_from_db()
-                self.assertEqual(task.state, "running")
+                order.refresh_from_db()
+                self.assertEqual(order.state, "running")
                 self.assertEqual(fresh(flask).amount, Decimal("200"))
 
         transfer(self.kl, flask, amount=Decimal("200"),
                  location=make_place("Shelf"))
-        done = self.act(task, "fail")
-        self.assertRedirects(done, task_url(task),
+        done = self.act(order, "fail")
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "failed")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "failed")
         self.assertFalse(
             VesselMovement.objects.filter(
                 vessel=flask, kind="disposal").exists())
 
     def test_fail_confirm_post_when_no_rest_is_left(self) -> None:
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
-        url = task_url(task, "fail/confirm")
+        url = order_url(order, "fail/confirm")
         token = confirm_value(self.client.get(url))
         transfer(self.kl, flask, amount=Decimal("300"),
                  location=make_place("Shelf"))
 
         done = self.client.post(url, {"confirm_flasks": token})
-        self.assertRedirects(done, task_url(task),
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "failed")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "failed")
         self.assertFalse(
             VesselMovement.objects.filter(
                 vessel=flask, kind="disposal").exists())
 
-    def test_fail_confirm_on_task_where_fail_does_not_apply_and_auth(
+    def test_fail_confirm_on_order_where_fail_does_not_apply_and_auth(
             self) -> None:
-        planned = make_task(self.kl, "CH-0012", steps=1)
+        planned = make_order(self.kl, "CH-0012", stages=1)
         with_product = self.running()
         make_product_batch(with_product, "1", "g", flask=True)
-        ended = make_task(self.kl, "CH-0012", started=past(1), ended=past(2))
+        ended = make_order(self.kl, "CH-0012", started=past(1), ended=past(2))
 
-        for task in (planned, with_product, ended):
-            url = task_url(task, "fail/confirm")
+        for order in (planned, with_product, ended):
+            url = order_url(order, "fail/confirm")
             for response in (self.client.get(url), self.client.post(url, {})):
-                with self.subTest(task=task.number, method=response.request[
+                with self.subTest(order=order.number, method=response.request[
                         "REQUEST_METHOD"]):
                     self.assertEqual(response.status_code, 200)
                     root = page(response)
@@ -539,54 +541,54 @@ class TaskActionGuardTests(TaskCase):
                                      response.content.decode())
 
         self.client.logout()
-        anon = self.client.get(task_url(self.running(), "fail/confirm"))
+        anon = self.client.get(order_url(self.running(), "fail/confirm"))
         self.assertEqual(anon.status_code, 302)
         self.assertIn("/accounts/login/", anon["Location"])
 
         self.client.force_login(self.kl)
         self.assertEqual(
-            self.client.get("/tasks/T-99999/fail/confirm/").status_code,
+            self.client.get("/orders/P-99999/fail/confirm/").status_code,
             404)
 
 
-class TaskFormGuardTests(TaskCase):
-    """Tests of the task edit form's closing guard and confirmation."""
+class OrderFormGuardTests(OrderCase):
+    """Tests of the order edit form's closing guard and confirmation."""
 
-    def running(self, **fields: Any) -> Task:
-        return make_task(self.kl, "CH-0012", started=past(1), steps=2,
-                         **fields)
+    def running(self, **fields: Any) -> Order:
+        return make_order(self.kl, "CH-0012", started=past(1), stages=2,
+                          **fields)
 
     def test_an_end_date_blocked_by_a_large_rest(self) -> None:
         """Scenario: An end date blocked by a large rest."""
-        task = self.running()
+        order = self.running()
         flask = make_product_batch(
-            task, "2", "g", flask=True).vessels.get()
+            order, "2", "g", flask=True).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.5"),
                  location=make_place("Shelf"))
 
-        done = self.change(task, ended="2025-03-04")
+        done = self.change(order, ended="2025-03-04")
         self.assertEqual(done.status_code, 200)
         errors = context_form(done).errors
         self.assertIn("ended", errors)
         error_text = " ".join(errors["ended"])
         self.assertIn(str(flask), error_text)
         self.assertTrue(has_amount(error_text, "0,5", "g"), error_text)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
-        self.assertIsNone(task.ended)
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
+        self.assertIsNone(order.ended)
         self.assertEqual(fresh(flask).amount, Decimal("500"))
 
     def test_cancelling_disposes_after_a_confirmation(self) -> None:
         """Scenario: Cancelling disposes after a confirmation."""
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
-        warned = self.change(task, cancelled="on")
+        warned = self.change(order, cancelled="on")
         self.assertEqual(warned.status_code, 200)
         self.assertFalse(context_form(warned).errors)
         warning = page(warned).find(cls="lab-warning")
@@ -595,36 +597,36 @@ class TaskFormGuardTests(TaskCase):
         self.assertTrue(has_amount(warning.text(), "300", "mg"),
                         warning.text())
         token = confirm_value(warned)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
         self.assertEqual(fresh(flask).amount, Decimal("300"))
 
         with frozen(berlin(2026, 11, 4)):
-            done = self.change(task, cancelled="on", confirm_flasks=token)
-        self.assertRedirects(done, task_url(task),
+            done = self.change(order, cancelled="on", confirm_flasks=token)
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "cancelled")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "cancelled")
         self.assertEqual(fresh(flask).amount, 0)
         latest = newest(flask)
         self.assertEqual(
             (latest.kind, latest.amount, latest.date, latest.note),
             ("disposal", Decimal("300"), TODAY,
-             f"Aufgabe {task.number} verworfen"),
+             f"Auftrag {order.number} verworfen"),
         )
 
     def test_both_flags_at_once(self) -> None:
         """Scenario: Both flags at once."""
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
         warned = self.change(
-            task, cancelled="on", failed="on", ended="2025-03-04")
+            order, cancelled="on", failed="on", ended="2025-03-04")
         self.assertEqual(warned.status_code, 200)
         warning = page(warned).find(cls="lab-warning")
         self.assertIsNotNone(warning)
@@ -632,67 +634,67 @@ class TaskFormGuardTests(TaskCase):
         token = confirm_value(warned)
 
         done = self.change(
-            task, cancelled="on", failed="on", ended="2025-03-04",
+            order, cancelled="on", failed="on", ended="2025-03-04",
             confirm_flasks=token)
-        self.assertRedirects(done, task_url(task),
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "cancelled")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "cancelled")
         latest = newest(flask)
         self.assertEqual((latest.kind, latest.amount, latest.note),
                          ("disposal", Decimal("300"),
-                          f"Aufgabe {task.number} verworfen"))
+                          f"Auftrag {order.number} verworfen"))
 
     def test_a_stale_confirmation_on_the_form(self) -> None:
         """Scenario: A stale confirmation on the form."""
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
-        warned = self.change(task, cancelled="on")
+        warned = self.change(order, cancelled="on")
         token = confirm_value(warned)
         transfer(self.kl, flask, amount=Decimal("300"),
                  location=make_place("Shelf"))
 
-        done = self.change(task, cancelled="on", confirm_flasks=token)
-        self.assertRedirects(done, task_url(task),
+        done = self.change(order, cancelled="on", confirm_flasks=token)
+        self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "cancelled")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "cancelled")
         self.assertFalse(
             VesselMovement.objects.filter(
                 vessel=flask, kind="disposal").exists())
 
     def test_changed_rest_re_warns_and_field_errors_precede_warning(
             self) -> None:
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
-        warned = self.change(task, cancelled="on")
+        warned = self.change(order, cancelled="on")
         stale = confirm_value(warned)
         transfer(self.kl, flask, amount=Decimal("100"),
                  location=make_place("Shelf"))
-        re_warned = self.change(task, cancelled="on", confirm_flasks=stale)
+        re_warned = self.change(order, cancelled="on", confirm_flasks=stale)
         self.assertEqual(re_warned.status_code, 200)
         warning = page(re_warned).find(cls="lab-warning")
         self.assertIsNotNone(warning)
         self.assertTrue(has_amount(warning.text(), "200", "mg"),
                         warning.text())
         self.assertNotEqual(confirm_value(re_warned), stale)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
 
         # Field error takes precedence over flask warning.
-        invalid = self.change(task, cancelled="on", ended="2020-01-01")
+        invalid = self.change(order, cancelled="on", ended="2020-01-01")
         self.assertEqual(invalid.status_code, 200)
         self.assertIn("ended", context_form(invalid).errors)
         invalid_root = page(invalid)
@@ -700,18 +702,18 @@ class TaskFormGuardTests(TaskCase):
         self.assertIsNone(invalid_root.find("input", name="confirm_flasks"))
 
     def test_failing_on_the_edit_form_dialog(self) -> None:
-        task = self.running()
+        order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
 
         from . import edit_data
-        url = task_url(task, "edit")
+        url = order_url(order, "edit")
         warned = self.client.post(
-            url, edit_data(task, ended="2025-03-04", failed="on"), **HTMX)
+            url, edit_data(order, ended="2025-03-04", failed="on"), **HTMX)
         self.assertEqual(warned.status_code, 200)
         warning = page(warned).find(cls="lab-warning")
         self.assertIsNotNone(warning)
@@ -720,47 +722,47 @@ class TaskFormGuardTests(TaskCase):
 
         done = self.client.post(
             url,
-            edit_data(task, ended="2025-03-04", failed="on",
+            edit_data(order, ended="2025-03-04", failed="on",
                       confirm_flasks=token),
             **HTMX)
         self.assertEqual(done.status_code, 204)
         self.assertIn("lab-saved", done.headers.get("HX-Trigger", ""))
-        task.refresh_from_db()
-        self.assertEqual(task.state, "failed")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "failed")
         self.assertEqual(fresh(flask).amount, 0)
         self.assertEqual(
             (newest(flask).kind, newest(flask).note),
-            ("disposal", f"Aufgabe {task.number} fehlgeschlagen"))
+            ("disposal", f"Auftrag {order.number} fehlgeschlagen"))
 
 
 class AdminGuardTests(AdminBase):
     """Tests of the closing guard in the Django admin."""
 
-    def running(self, substance: str = "CH-0012") -> Task:
-        return make_task(self.kl, substance, started=past(1), steps=2)
+    def running(self, substance: str = "CH-0012") -> Order:
+        return make_order(self.kl, substance, started=past(1), stages=2)
 
-    def post(self, task: Task, **over: Any) -> Any:
-        response = self.change_page(task)
+    def post(self, order: Order, **over: Any) -> Any:
+        response = self.change_page(order)
         return self.client.post(
-            f"/admin/tasks/task/{task.pk}/change/",
+            f"/admin/tasks/order/{order.pk}/change/",
             self.posted(response, **over))
 
     def test_ending_through_the_admin(self) -> None:
         """Scenario: Ending through the admin."""
-        task = self.running("CH-0012")
+        order = self.running("CH-0012")
         batch = record_batch(
-            self.kl, substance=task.substance, number="KL0412",
-            task_step=task.steps.get(position=2),
+            self.kl, substance=order.substance, number="KL0412",
+            stage=order.stages.get(position=2),
             amount=Decimal("2"), unit="g")
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
                  location=make_place("Shelf"))
         yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
 
-        done = self.post(task, ended=yesterday)
+        done = self.post(order, ended=yesterday)
         self.assertEqual(done.status_code, 302)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "ended")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "ended")
         self.assertEqual(fresh(flask).amount, 0)
         latest = newest(flask)
         self.assertEqual((latest.kind, latest.amount, latest.date),
@@ -768,13 +770,13 @@ class AdminGuardTests(AdminBase):
                           timezone.localdate()))
 
     def test_the_admin_refuses_a_large_rest_on_ending(self) -> None:
-        task = self.running("CH-0012")
+        order = self.running("CH-0012")
         flask = make_product_batch(
-            task, "2", "g", flask=True).vessels.get()
+            order, "2", "g", flask=True).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.5"),
                  location=make_place("Shelf"))
 
-        done = self.post(task, ended="2025-03-04")
+        done = self.post(order, ended="2025-03-04")
         self.assertEqual(done.status_code, 200)
         form = done.context["adminform"].form
         self.assertTrue(form.errors)
@@ -782,21 +784,21 @@ class AdminGuardTests(AdminBase):
             msg for msgs in form.errors.values() for msg in msgs)
         self.assertIn(str(flask), all_errors)
         self.assertTrue(has_amount(all_errors, "0,5", "g"), all_errors)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
         self.assertEqual(fresh(flask).amount, Decimal("500"))
 
     def test_the_admin_refuses_a_rest_on_failing(self) -> None:
         """Scenario: The admin refuses a rest on failing."""
-        task = self.running("Aspirin")
+        order = self.running("Aspirin")
         inter = make_batch(
             self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="10", flask=True)
 
-        done = self.post(task, ended="2025-03-04", failed="on")
+        done = self.post(order, ended="2025-03-04", failed="on")
         self.assertEqual(done.status_code, 200)
         form = done.context["adminform"].form
         self.assertTrue(form.errors)
@@ -806,27 +808,27 @@ class AdminGuardTests(AdminBase):
         self.assertTrue(has_amount(all_errors, "10", "mg"), all_errors)
         self.assertIn("Entsorgen", all_errors)
         self.assertNotIn("Confirm", all_errors)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "running")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
         self.assertEqual(fresh(flask).amount, Decimal("10"))
 
     def test_the_admin_refuses_a_rest_on_cancelling_and_allows_empty(
             self) -> None:
-        task = self.running("Aspirin")
+        order = self.running("Aspirin")
         inter = make_batch(
             self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            task_step=task.steps.get(position=1), yield_amount="300",
+            stage=order.stages.get(position=1), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="10", flask=True)
 
-        refused = self.post(task, cancelled="on")
+        refused = self.post(order, cancelled="on")
         self.assertEqual(refused.status_code, 200)
         self.assertTrue(refused.context["adminform"].form.errors)
         self.assertEqual(fresh(flask).amount, Decimal("10"))
 
         correct_vessel(self.kl, flask, amount=Decimal("0"), note="leer")
-        done = self.post(task, cancelled="on")
+        done = self.post(order, cancelled="on")
         self.assertEqual(done.status_code, 302)
-        task.refresh_from_db()
-        self.assertEqual(task.state, "cancelled")
+        order.refresh_from_db()
+        self.assertEqual(order.state, "cancelled")

@@ -29,7 +29,7 @@ VOCABULARIES = tuple(f"/registry/{name}/" for name in (
 GROUPS = (
     (_("Lab"), (
         Link(_("Overview"), "/", ()),
-        Link(_("Tasks"), "/tasks/", ("/tasks/", "/planning/")),
+        Link(_("Orders"), "/orders/", ("/orders/", "/planning/")),
         Link(_("Lab notebooks"), "/journal/"),
         Link(_("Analytics"), "/analytics/", ()),
     )),

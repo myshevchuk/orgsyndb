@@ -25,20 +25,9 @@ from inventory.models import Batch, Item, Vessel
 from orgsyndb_web import schema_diagram as sd
 from vocabulary.models import ChemicalClass, Group, Project, Term
 
-from . import (
-    field_value,
-    frozen,
-    make_article,
-    make_category,
-    make_place,
-    make_recipient,
-    make_substance,
-    make_supplier,
-    make_task,
-    make_user,
-    page,
-    table,
-)
+from . import (field_value, frozen, make_article, make_category, make_order,
+               make_place, make_recipient, make_substance, make_supplier,
+               make_user, page, table)
 from . import navigation_support as ns
 from .demo_support import DAY, lab_records, noon, run, seed_once
 from .inventory_support import (
@@ -97,7 +86,7 @@ def _select_options(root: Any, name: str) -> list[tuple[str, str]]:
 
 class ModelTests(TestCase):
     """Tests of ``BaseTreeTerm``, ``TreeTerm``, ``StoragePlace``,
-    ``Item.place`` and ``Vessel.location`` (task 1.1)."""
+    ``Item.place`` and ``Vessel.location`` (order 1.1)."""
 
     def test_base_tree_term_and_tree_term_split(self) -> None:
         from orgsyndb_web.lock import LockedWrites
@@ -256,7 +245,7 @@ class ModelTests(TestCase):
 
 class LockTests(TransactionTestCase):
     """``StoragePlace`` writes take no snapshot lock; ``TreeTerm`` keeps
-    both instance and bulk locks (task 1.1)."""
+    both instance and bulk locks (order 1.1)."""
 
     def test_storage_place_unlocked_while_tree_term_keeps_both_locks(
             self) -> None:
@@ -313,7 +302,7 @@ class LockTests(TransactionTestCase):
 
 class RegistryPageAndFormTests(FormCase):
     """Tests of ``/registry/storage-places/``, its term forms and its
-    menu entry (tasks 1.2)."""
+    menu entry (orders 1.2)."""
 
     def test_the_storage_places_page(self) -> None:
         """Scenario: The storage places' page."""
@@ -441,7 +430,7 @@ class RegistryPageAndFormTests(FormCase):
 
 
 class AdminTests(InventoryCase):
-    """Tests of ``StoragePlace`` in the admin (tasks 1.1, 1.2)."""
+    """Tests of ``StoragePlace`` in the admin (orders 1.1, 1.2)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -533,7 +522,7 @@ class AdminTests(InventoryCase):
 
 class FormPickerTests(FormCase):
     """Tests of path-labelled storage pickers across inventory forms and
-    delivery pages (tasks 1.3, 2.2)."""
+    delivery pages (orders 1.3, 2.2)."""
 
     def make_tree(self) -> tuple[Any, Any, Any]:
         room = make_place("Room A", label_de="Raum A")
@@ -606,9 +595,9 @@ class FormPickerTests(FormCase):
     def test_batch_and_vessel_forms_offer_and_save_location_ids(self) -> None:
         tree = self.make_tree()
         room, shelf, box = tree
-        task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
-        step = task.steps.get()
-        for url in (NEW_BATCH, f"{NEW_BATCH}?step={step.pk}"):
+        order = make_order(self.kl, self.cinnamic, stages=1, started=TODAY)
+        step = order.stages.get()
+        for url in (NEW_BATCH, f"{NEW_BATCH}?stage={step.pk}"):
             with self.subTest(url=url):
                 self.assert_place_picker(url, "location", tree)
 
@@ -921,7 +910,7 @@ class ItemListAndDetailsTests(InventoryCase):
 
 class VesselListsAndDetailsTests(InventoryCase):
     """Tests of `location` descendant filters, offered places per list and
-    `LocationSummary` across bulk and substance lists (task 2.4)."""
+    `LocationSummary` across bulk and substance lists (order 2.4)."""
 
     def test_bulk_list_descendants_offered_unknown_and_distinct_places(
             self) -> None:
@@ -1129,7 +1118,7 @@ class LivePlaceFilterTests(LiveListAssertions, InventoryCase):
 
 class HistoryWidgetTests(FormCase):
     """Tests of item and vessel history widgets showing the current path
-    or ``–`` after deletion (task 2.5)."""
+    or ``–`` after deletion (order 2.5)."""
 
     def test_item_history_shows_current_path_rename_and_deleted_dash(
             self) -> None:
@@ -1181,7 +1170,7 @@ class HistoryWidgetTests(FormCase):
 
 @pytest.mark.demo_data
 class DemoDataTests(TestCase):
-    """Tests of storage places in ``demo_data`` (task 3.1)."""
+    """Tests of storage places in ``demo_data`` (order 3.1)."""
 
     def test_storage_places_in_demo_and_replace(self) -> None:
         StoragePlace = _place_model()
@@ -1233,7 +1222,7 @@ class DemoDataTests(TestCase):
 
 class DiagramTests(unittest.TestCase):
     """Tests of ``inventory_storageplace`` and the item/vessel FKs in the
-    database diagram (task 3.2)."""
+    database diagram (order 3.2)."""
 
     def test_storage_place_table_self_link_and_fks_in_diagram(self) -> None:
         schema = sd.collect()

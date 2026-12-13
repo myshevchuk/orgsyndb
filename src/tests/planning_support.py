@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from . import Element, make_task, parse
+from . import Element, make_order, parse
 from .inventory_support import (TODAY, InventoryCase, historical_line,
                                 historical_note)
 from .widget_support import (body_rows, cells_of, grid, kv, kv_rows,
@@ -20,12 +20,12 @@ from .widget_support import (body_rows, cells_of, grid, kv, kv_rows,
 HTMX = {"HTTP_HX_REQUEST": "true"}
 PLAN = "/planning/"
 VESSEL_LIST = "/inventory/vessels/"
-NEW_TASK = "/tasks/new/"
+NEW_ORDER = "/orders/new/"
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 COLUMNS_DE = ["Artikel", "Reichweite", "Synthesedauer", "Spätester Start",
-              "Priorität", "Aufgaben", "Maßnahmen"]
+              "Priorität", "Aufträge", "Maßnahmen"]
 COLUMNS_EN = ["Article", "Runway", "Synthesis time", "Latest start",
-              "Priority", "Tasks", "Actions"]
+              "Priority", "Orders", "Actions"]
 SHOW_DE = ["Alle", "Priorität hoch", "Mit Maßnahme", "Verspätet"]
 SHOW_EN = ["All", "High priority", "With action", "Late"]
 SHOW_VALUES = ["", "high", "action", "late"]
@@ -35,13 +35,13 @@ CONTAINER_COLUMNS_DE = ["Gebinde", "Bestand", "Reichweite", "Bedarf/Jahr"]
 CONTAINER_COLUMNS_EN = ["Container", "Stock", "Runway", "Demand per year"]
 DETAILS_TITLES = ("Planungsdetails", "Planning details")
 DETAIL_KEYS_DE = ["Substanz", "Letzte Lieferung", "Bulk", "Reichweite",
-                  "Synthesedauer", "Spätester Start", "Aufgaben"]
+                  "Synthesedauer", "Spätester Start", "Aufträge"]
 DETAIL_KEYS_EN = ["Substance", "Last delivery", "Bulk", "Runway",
-                  "Synthesis time", "Latest start", "Tasks"]
+                  "Synthesis time", "Latest start", "Orders"]
 PARAMETERS_TITLES = ("Planungsparameter", "Planning parameters")
 DEFAULTS = {"certainty": 0.95, "buffer_days": 28,
             "default_synthesis_days": 21, "history_quarters": 12,
-            "min_orders": 6, "high_days": 14, "medium_days": 56,
+            "min_events": 6, "high_days": 14, "medium_days": 56,
             "target_days": 365}
 
 type Quarter = tuple[int, int]
@@ -125,24 +125,31 @@ def quarterly(per_quarter: int = 9, **over: Any) -> Any:
 
 
 def lumpy(sizes: list[int] | None = None, **over: Any) -> Any:
-    """The order model of the orders of ``sizes``, in the three
-    quarters of 2026, as many as there are, none entered."""
+    """The demand-event model of the demand events of ``sizes``, in the
+    three quarters of 2026, as many as there are, none entered."""
     from planning import forecast
     sizes = sizes or [2, 3, 4, 6, 7, 11, 13]
     days = [date(2026, 1, 20), date(2026, 2, 20), date(2026, 3, 20),
             date(2026, 4, 20), date(2026, 5, 20), date(2026, 7, 20),
             date(2026, 9, 20), date(2026, 8, 1), date(2026, 6, 1),
             date(2026, 3, 1), date(2026, 5, 1), date(2026, 7, 1)]
-    orders = list(zip(days, sizes, strict=False))
-    return forecast.demand({}, orders, TODAY, params(**over))
+    events = list(zip(days, sizes, strict=False))
+    return forecast.demand({}, events, TODAY, params(**over))
 
 
-def eight_orders(**over: Any) -> Any:
-    """The order model of one order of 10 in each of the eight quarters
-    from 2024 Q4 to 2026 Q3."""
+def eight_events(**over: Any) -> Any:
+    """The demand-event model of one demand event of 10 in each of the
+    eight quarters from 2024 Q4 to 2026 Q3."""
     from planning import forecast
-    orders = [(middle(q), 10) for q in quarters_back(8)]
-    return forecast.demand({}, orders, TODAY, params(**over))
+    events = [(middle(q), 10) for q in quarters_back(8)]
+    return forecast.demand({}, events, TODAY, params(**over))
+
+
+def is_event_model(model: Any) -> bool:
+    """Whether ``model`` is the demand-event model rather than the
+    quarterly one (production-planning "Demand models")."""
+    from planning.forecast import DemandEventModel
+    return isinstance(model, DemandEventModel)
 
 
 def closed_form(m: float, v: float, stock: float, certainty: float
@@ -318,13 +325,13 @@ def details(scope: Element) -> dict[str, Element]:
     return kv(details_of(scope))
 
 
-def task_texts(cell: Element) -> dict[str, str]:
-    """The text of ``cell`` from each linked task's number to the next
+def order_texts(cell: Element) -> dict[str, str]:
+    """The text of ``cell`` from each linked order's number to the next
     one's, by number."""
     text = cell.text()
     spots, position = [], 0
     for link in cell.find_all("a"):
-        if not link.get("href", "").startswith("/tasks/"):
+        if not link.get("href", "").startswith("/orders/"):
             continue
         number = link.text()
         position = text.index(number, position)
@@ -363,10 +370,10 @@ class PlanningCase(InventoryCase):
             self.enter(item, year, quarter, per_quarter)
         return item
 
-    def orders(self, item: Any, *orders: tuple[date, int]) -> None:
-        """Give ``item`` the orders ``(date, count)``, each a historical
-        note, which leaves its quantity as it is."""
-        for day, count in orders:
+    def events(self, item: Any, *events: tuple[date, int]) -> None:
+        """Give ``item`` the demand events ``(date, count)``, each a
+        historical note, which leaves its quantity as it is."""
+        for day, count in events:
             historical_note(
                 self.kl, date=day, lines=[historical_line(item, count)])
 
@@ -376,14 +383,14 @@ class PlanningCase(InventoryCase):
 
     def synthesis(self, substance: Any, days: int, end: date,
                   **over: Any) -> Any:
-        """An ended task that took ``days`` days and ended on ``end``."""
-        return make_task(self.kl, substance=substance,
-                         started=end - timedelta(days=days), ended=end,
-                         **over)
+        """An ended order that took ``days`` days and ended on ``end``."""
+        return make_order(self.kl, substance=substance,
+                          started=end - timedelta(days=days), ended=end,
+                          **over)
 
     def running(self, substance: Any, ago: int, **over: Any) -> Any:
-        return make_task(self.kl, substance=substance,
-                         started=TODAY - timedelta(days=ago), **over)
+        return make_order(self.kl, substance=substance,
+                          started=TODAY - timedelta(days=ago), **over)
 
     def forecast(self, article: str, today: date = TODAY) -> Any:
         from planning import plan

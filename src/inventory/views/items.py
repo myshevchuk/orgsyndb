@@ -40,9 +40,9 @@ from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
                                     item_url, offered_places, open_vessels,
                                     place_subtree_ids)
 from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
-                                 form_page, form_view, is_subdialog,
-                                 render_form, saved)
-from orgsyndb_web.lists import (Order, SortColumn, clean_choice,
+                                  form_page, form_view, is_subdialog,
+                                  render_form, saved)
+from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
                                 sort_value, split_major)
@@ -209,7 +209,7 @@ class ItemFilters:
     PLACE any storage place. Each admits items at or below that place.
     """
 
-    order: Order
+    order: SortOrder
     q: str = ""
     category: str = ""
     stock: str = ""
@@ -240,7 +240,7 @@ class ItemFilters:
         given["stock"] = clean_choice(given["stock"], Level.values)
         return cls(
             **given,
-            order=Order.from_query(query, [
+            order=SortOrder.from_query(query, [
                 SortColumn(spec.key, spec.label, spec.value) for spec in specs
             ], DEFAULT_SORT),
         )
@@ -264,8 +264,8 @@ class ItemFilters:
         item = row.item
         return ((place_ids is None or item.place_id in place_ids)
                 and (not self.category
-                 or (self.category_id is not None
-                     and item.article.category_id == self.category_id))
+                     or (self.category_id is not None
+                         and item.article.category_id == self.category_id))
                 and (not self.container
                      or container_code(item) == self.container)
                 and (not self.stock or row.figures.level == self.stock)

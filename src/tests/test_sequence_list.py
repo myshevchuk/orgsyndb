@@ -21,7 +21,7 @@ from .main_lists_support import (band_controls, band_part, band_tabs,
                                  row_keys, texts_of_links, unframed_controls)
 from .registry_support import substance_url
 from .test_inventory_dialogs import HTMX, current, vary_of
-from .test_live_tasks_registry import LivePageContractMixin
+from .test_live_orders_registry import LivePageContractMixin
 from .widget_support import widget, widget_grid
 
 PROCEDURES = "/procedures/"

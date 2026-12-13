@@ -25,7 +25,7 @@ from inventory.views.common import (CHEMICAL_COOKIE, CHEMICAL_SPLIT_COOKIE,
                                     lab_stock, offered_places,
                                     oldest_vessel_order, place_subtree_ids)
 from inventory.views.vessels import vessel_ledger
-from orgsyndb_web.lists import (Order, SortColumn, detail_query,
+from orgsyndb_web.lists import (SortOrder, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
                                 pick_selected, sort_value, split_major)
@@ -84,8 +84,8 @@ def category_vessels(category: str) -> Any:
     if config.is_intermediate:
         return vessels.select_related(
             "batch__substance__group",
-            "batch__task_step__task",
-            "batch__task_step__entry__procedure",
+            "batch__stage__order",
+            "batch__stage__entry__procedure",
             "batch__journal_entry__notebook",
             "location__parent__parent",
         ).prefetch_related("batch__substance__chemical_classes")
@@ -169,7 +169,7 @@ class CategoryFilters:
         return "?" + urlencode(pairs) if pairs else ""
 
 
-def vessel_searched(vessel: Vessel, include_task: bool) -> str:
+def vessel_searched(vessel: Vessel, include_order: bool) -> str:
     """Return the casefolded text searched by ``q`` for VESSEL."""
     batch = vessel.batch
     substance = batch.substance
@@ -180,8 +180,8 @@ def vessel_searched(vessel: Vessel, include_task: bool) -> str:
     ]
     if batch.supplier_id is not None:
         parts.extend([batch.supplier.label, batch.supplier.label_de])
-    if include_task and batch.task_step_id is not None:
-        parts.append(batch.task_step.task.number)
+    if include_order and batch.stage_id is not None:
+        parts.append(batch.stage.order.number)
     return "\n".join(parts).casefold()
 
 
@@ -364,10 +364,10 @@ def _location_sort(row: CategoryRow) -> Any:
 def _source_sort(row: CategoryRow) -> Any:
     if not row.sources:
         return None
-    if row.sources.task_numbers:
-        return sort_value(row.sources.task_numbers[0])
-    if row.sources.no_task:
-        return sort_value(_("no task"))
+    if row.sources.order_numbers:
+        return sort_value(row.sources.order_numbers[0])
+    if row.sources.no_order:
+        return sort_value(_("no order"))
     return None
 
 
@@ -412,7 +412,7 @@ def category_list_response(request: HttpRequest, category: str
     config = CONFIGS[category]
     today = timezone.localdate()
     filters = CategoryFilters.from_query(request.GET, category)
-    order = Order.from_query(
+    order = SortOrder.from_query(
         request.GET, _category_columns(config.is_intermediate, today),
         "substance")
     all_vessels = list(category_vessels(category))

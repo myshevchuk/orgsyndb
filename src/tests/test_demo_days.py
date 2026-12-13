@@ -9,7 +9,7 @@ import pytest
 from . import table
 from .demo_support import (ITEMS, LEVELS, NUMBERLESS, PLAN, SEEDING_DAYS,
                            SeededCase)
-from .planning_support import priority_of, rows_by_article, task_texts
+from .planning_support import order_texts, priority_of, rows_by_article
 
 # Each day writes the data set once per test process: on demand only.
 pytestmark = pytest.mark.demo_data
@@ -34,11 +34,11 @@ class DayChecks:
     def priority(self: Any, row: Any) -> str:
         return priority_of(row)
 
-    def tasks(self: Any, row: Any) -> list[Any]:
-        """The tasks the row lists, each with the text of its line."""
-        from tasks.models import Task
-        return [(Task.objects.get(number=number), text)
-                for number, text in task_texts(row["Aufgaben"]).items()]
+    def orders(self: Any, row: Any) -> list[Any]:
+        """The orders the row lists, each with the text of its line."""
+        from tasks.models import Order
+        return [(Order.objects.get(number=number), text)
+                for number, text in order_texts(row["Aufträge"]).items()]
 
     def test_listed_articles(self: Any) -> None:
         rows = set(self.rows())
@@ -55,39 +55,39 @@ class DayChecks:
         from tasks.models import State
         row = self.rows()["CH-0012"]
         self.assertEqual(self.priority(row), "high")
-        self.assertTrue(any(task.state == State.RUNNING and LATE in text
-                            for task, text in self.tasks(row)))
+        self.assertTrue(any(order.state == State.RUNNING and LATE in text
+                            for order, text in self.orders(row)))
         self.assertNotIn(ROUGH, row["Reichweite"].text())
 
     def test_ch_0013(self: Any) -> None:
         row = self.rows()["CH-0013"]
         self.assertEqual(self.priority(row), "high")
-        self.assertEqual(self.tasks(row), [])
+        self.assertEqual(self.orders(row), [])
         self.assertIn(PLAN_SYNTHESIS, row["Maßnahmen"].text())
 
     def test_ch_0010(self: Any) -> None:
         from tasks.models import State
         row = self.rows()["CH-0010"]
         self.assertEqual(self.priority(row), "medium")
-        self.assertTrue(any(task.state == State.PLANNED
-                            and task.sequence is not None
-                            and task.sequence.key == "SEQ-0001"
-                            for task, _text in self.tasks(row)))
+        self.assertTrue(any(order.state == State.PLANNED
+                            and order.sequence is not None
+                            and order.sequence.key == "SEQ-0001"
+                            for order, _text in self.orders(row)))
         self.assertNotIn(PLAN_SYNTHESIS, row["Maßnahmen"].text())
 
     def stocked_actions(self: Any) -> Any:
         """The actions of the row of ``CH-0010`` for a signed-in user
-        once its planned task is cancelled."""
-        from tasks.models import Task
+        once its planned order is cancelled."""
+        from tasks.models import Order
         self.client.force_login(self.account("klehmann"))
-        Task.objects.filter(sequence__key="SEQ-0001", started=None,
-                            ended=None, cancelled=False).update(
+        Order.objects.filter(sequence__key="SEQ-0001", started=None,
+                             ended=None, cancelled=False).update(
                                 cancelled=True)
         return self.rows()["CH-0010"]["Maßnahmen"]
 
     def test_ch_0010_offers_a_synthesis_from_stock(self: Any) -> None:
         """Scenario: A stocked intermediate skips a step (the demo
-        data set, its planned task of `SEQ-0001` cancelled)."""
+        data set, its planned order of `SEQ-0001` cancelled)."""
         from . import demo_substance
         cell = self.stocked_actions()
         asa = demo_substance("Acetylsalicylic acid")
@@ -95,8 +95,8 @@ class DayChecks:
                       "Salicylsäure vorrätig", cell.text())
         self.assertEqual(
             [a.get("href") for a in cell.find_all("a")
-             if a.get("href", "").startswith("/tasks/new/")],
-            [f"/tasks/new/?substance={asa.pk}"
+             if a.get("href", "").startswith("/orders/new/")],
+            [f"/orders/new/?substance={asa.pk}"
              "&sequence=SEQ-0001&start_step=2&fixed=1"])
 
     def test_ch_0010_offers_the_first_step_without_stock(self: Any
@@ -115,8 +115,8 @@ class DayChecks:
         self.assertNotIn("ab Stufe", cell.text())
         self.assertEqual(
             [a.get("href") for a in cell.find_all("a")
-             if a.get("href", "").startswith("/tasks/new/")],
-            [f"/tasks/new/?substance={asa.pk}"
+             if a.get("href", "").startswith("/orders/new/")],
+            [f"/orders/new/?substance={asa.pk}"
              "&sequence=SEQ-0001&start_step=1&fixed=1"])
 
     def test_ch_0016(self: Any) -> None:
@@ -136,10 +136,11 @@ class DayChecks:
         self.assertEqual(self.priority(rows["CH-0001"]), "low")
         self.assertIn(ROUGH, rows["CH-0001"]["Reichweite"].text())
         self.assertEqual(self.priority(rows["CH-0002"]), "low")
-        running = [(task, text) for task, text in self.tasks(rows["CH-0002"])
-                   if task.state == State.RUNNING]
+        running = [(order, text) for order,
+                   text in self.orders(rows["CH-0002"])
+                   if order.state == State.RUNNING]
         self.assertTrue(running)
-        self.assertFalse(any(LATE in text for _task, text in running))
+        self.assertFalse(any(LATE in text for _order, text in running))
 
     def test_the_position_without_a_number_has_no_forecast(
             self: Any) -> None:
@@ -151,17 +152,17 @@ class DayChecks:
                 text = self.get(f"/inventory/items/{item.pk}/").text()
                 self.assertIn("Kein Verbrauch, keine Prognose.", text)
 
-    def test_no_flask_of_a_closed_task_holds_an_amount(self: Any) -> None:
-        """Requirement: Demo tasks and parameters (no flask of a task
+    def test_no_flask_of_a_closed_order_holds_an_amount(self: Any) -> None:
+        """Requirement: Demo orders and parameters (no flask of an order
         that is ended, failed or cancelled holding an amount), on every
         seeding day."""
         from inventory.models import Vessel
         from tasks.models import State
         for flask in Vessel.objects.filter(flask=True).select_related(
-                "batch__task_step__task"):
-            task = flask.batch.task_step.task
-            if task.state in (State.ENDED, State.FAILED, State.CANCELLED):
-                self.assertEqual(flask.amount, 0, (flask.pk, task.number))
+                "batch__stage__order"):
+            order = flask.batch.stage.order
+            if order.state in (State.ENDED, State.FAILED, State.CANCELLED):
+                self.assertEqual(flask.amount, 0, (flask.pk, order.number))
 
     def test_every_filling_names_a_vessel(self: Any) -> None:
         """Requirement: Demo inventory (fillings, each from a vessel and
@@ -172,7 +173,7 @@ class DayChecks:
 
     def test_slack_lies_well_inside_its_band(self: Any) -> None:
         """Each article's slack lies at least ten days inside the band of
-        its priority, and the late task's slack is below minus ten, so
+        its priority, and the late order's slack is below minus ten, so
         that another seeding day does not move it across."""
         from planning.plan import Plan
         plan = Plan(self.DAY)
@@ -185,10 +186,10 @@ class DayChecks:
                     self.assertGreaterEqual(found.slack - low, MARGIN)
                 if high is not None:
                     self.assertGreaterEqual(high - found.slack, MARGIN)
-        late = [line for line in plan.task_lines(plan.forecast("CH-0012"))
+        late = [line for line in plan.order_lines(plan.forecast("CH-0012"))
                 if line.late]
         self.assertTrue(late)
-        self.assertTrue(all(plan.task_slack(line.task) < -MARGIN
+        self.assertTrue(all(plan.order_slack(line.order) < -MARGIN
                             for line in late))
 
     def test_open_deliveries_since_the_newest_note(self: Any) -> None:

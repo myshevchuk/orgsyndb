@@ -8,18 +8,17 @@ from decimal import Decimal
 
 from inventory.bookings import correct_vessel, reverse_withdrawal, transfer
 from inventory.models import Vessel
-from tasks.models import Task
+from tasks.models import Order
 
 from django.test import override_settings
 
-from . import (Element, field_value, make_batch, make_place,
-               make_substance, make_task, make_vessel, page, past,
-               substance_for)
+from . import (Element, field_value, make_batch, make_order, make_place,
+               make_substance, make_vessel, page, past, substance_for)
 from .inventory_support import (TODAY, FormCase, InventoryCase, fresh,
                                 has_amount, snapshot, vessel_movement_url,
                                 vessel_url)
 from .main_lists_support import must_pane
-from .task_support import TODAY_ISO, make_product_batch
+from .order_support import TODAY_ISO, make_product_batch
 from .test_booking_previews import (assert_preview_only, errors_at,
                                     preview_box)
 from .test_form_dialogs import HTMX
@@ -39,9 +38,9 @@ class DisposeServiceTests(InventoryCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        self.order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         self.flask = make_product_batch(
-            self.task, "2", "g", flask=True).vessels.get()
+            self.order, "2", "g", flask=True).vessels.get()
 
     def test_disposing_of_part_of_a_flask(self) -> None:
         """Scenario: Disposing of part of a flask."""
@@ -71,19 +70,19 @@ class DisposeServiceTests(InventoryCase):
         self.assertEqual(fresh(self.flask).amount, 0)
         self.assertEqual(newest(self.flask).note, "zersetzt")
 
-        planned = make_task(self.kl, "Acetophenone", steps=1)
+        planned = make_order(self.kl, "Acetophenone", stages=1)
         mmol_flask = make_vessel(
             self.kl, substance=planned.substance, unit="mmol", amount="1",
-            flask=True, task_step=planned.steps.get())
+            flask=True, stage=planned.stages.get())
         movement = dispose(
             self.kl, mmol_flask, Decimal("0.25"), TODAY, "verunreinigt")
         self.assertEqual(fresh(mmol_flask).amount, Decimal("750"))
         self.assertEqual(movement.amount, Decimal("250"))
 
-        taskless = make_vessel(self.kl, make_batch(self.kl, "CH-0012"),
-                               unit="mg", amount="100", flask=True)
-        dispose(self.kl, taskless, Decimal("100"), TODAY, "Rest")
-        self.assertEqual(fresh(taskless).amount, 0)
+        orderless = make_vessel(self.kl, make_batch(self.kl, "CH-0012"),
+                                unit="mg", amount="100", flask=True)
+        dispose(self.kl, orderless, Decimal("100"), TODAY, "Rest")
+        self.assertEqual(fresh(orderless).amount, 0)
 
     def test_refuses_non_positive_future_and_non_flask(self) -> None:
         from inventory.bookings import dispose
@@ -111,7 +110,7 @@ class DisposeServiceTests(InventoryCase):
         with self.refusing():
             dispose(self.kl, self.flask, Decimal("0.5"), TODAY, "x")
 
-    def test_refuses_closed_tasks_flask_including_prepared_while_open(
+    def test_refuses_closed_orders_flask_including_prepared_while_open(
             self) -> None:
         from inventory.bookings import dispose
 
@@ -122,11 +121,11 @@ class DisposeServiceTests(InventoryCase):
         }
         for how, fields in closings.items():
             with self.subTest(how=how):
-                Task.objects.filter(pk=self.task.pk).update(
+                Order.objects.filter(pk=self.order.pk).update(
                     ended=None, failed=False, cancelled=False)
                 prepared = Vessel.objects.select_related(
-                    "batch__task_step__task").get(pk=self.flask.pk)
-                Task.objects.filter(pk=self.task.pk).update(**fields)
+                    "batch__stage__order").get(pk=self.flask.pk)
+                Order.objects.filter(pk=self.order.pk).update(**fields)
                 with self.refusing():
                     dispose(self.kl, prepared, Decimal("0.5"), TODAY, "x")
 
@@ -148,9 +147,9 @@ class DisposalFormTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        self.order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         self.flask = make_product_batch(
-            self.task, "2", "g", flask=True).vessels.get()
+            self.order, "2", "g", flask=True).vessels.get()
 
     def url(self, vessel: Vessel | None = None) -> str:
         return vessel_url(vessel or self.flask, "dispose")
@@ -184,10 +183,11 @@ class DisposalFormTests(FormCase):
         stored = make_vessel(
             self.kl, self.flask.batch, unit="g", amount="1",
             location=make_place("Shelf"))
-        closed_task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        closed_order = make_order(self.kl, "CH-0012", stages=1,
+                                  started=past(1))
         closed_flask = make_product_batch(
-            closed_task, "2", "g", flask=True).vessels.get()
-        Task.objects.filter(pk=closed_task.pk).update(ended=past(1))
+            closed_order, "2", "g", flask=True).vessels.get()
+        Order.objects.filter(pk=closed_order.pk).update(ended=past(1))
 
         before = snapshot()
         for vessel in (stored, closed_flask):
@@ -277,9 +277,9 @@ class DisposalPreviewTests(FormCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        self.order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         self.flask = make_product_batch(
-            self.task, "2", "g", flask=True).vessels.get()
+            self.order, "2", "g", flask=True).vessels.get()
 
     def url(self, vessel: Vessel | None = None) -> str:
         return vessel_url(vessel or self.flask, "dispose")
@@ -327,10 +327,11 @@ class DisposalPreviewTests(FormCase):
         stored = make_vessel(
             self.kl, self.flask.batch, unit="g", amount="1",
             location=make_place("Shelf"))
-        closed_task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        closed_order = make_order(self.kl, "CH-0012", stages=1,
+                                  started=past(1))
         closed_flask = make_product_batch(
-            closed_task, "2", "g", flask=True).vessels.get()
-        Task.objects.filter(pk=closed_task.pk).update(ended=past(1))
+            closed_order, "2", "g", flask=True).vessels.get()
+        Order.objects.filter(pk=closed_order.pk).update(ended=past(1))
         before = snapshot()
         for vessel in (stored, closed_flask):
             with self.subTest(vessel=vessel.pk):
@@ -346,25 +347,25 @@ class DisposalLinksAndLedgerTests(FormCase):
 
     def test_entsorgen_on_a_flask(self) -> None:
         """Scenario: Entsorgen on a flask."""
-        running = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        running = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         open_flask = make_product_batch(
             running, "2", "g", flask=True, number="K-OPEN").vessels.get()
-        planned = make_task(self.kl, "CH-0012", steps=1)
+        planned = make_order(self.kl, "CH-0012", stages=1)
         planned_flask = make_product_batch(
             planned, "1", "g", flask=True, number="K-PLAN").vessels.get()
         stored = make_vessel(
             self.kl, open_flask.batch, unit="g", amount="1",
             location=make_place("Shelf"))
-        used_task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        used_order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         used_flask = make_product_batch(
-            used_task, "1", "g", flask=True, number="K-EMPTY").vessels.get()
+            used_order, "1", "g", flask=True, number="K-EMPTY").vessels.get()
         correct_vessel(self.kl, used_flask, amount=Decimal("0"), note="leer")
-        ended = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        ended = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         ended_flask = make_product_batch(
             ended, "2", "g", flask=True, number="K-END").vessels.get()
         transfer(self.kl, ended_flask, amount=Decimal("2"),
                  location=make_place("Shelf"))
-        Task.objects.filter(pk=ended.pk).update(ended=past(1))
+        Order.objects.filter(pk=ended.pk).update(ended=past(1))
 
         for flask in (open_flask, planned_flask):
             with self.subTest(flask=flask.pk):
@@ -390,9 +391,9 @@ class DisposalLinksAndLedgerTests(FormCase):
     def test_disposal_movement_on_vessel_page_in_de_and_en(self) -> None:
         from inventory.bookings import dispose
 
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         flask = make_product_batch(
-            task, "2", "g", flask=True).vessels.get()
+            order, "2", "g", flask=True).vessels.get()
         dispose(self.kl, flask, Decimal("0.5"), TODAY, "zersetzt")
 
         root_de = page(self.client.get(vessel_url(flask)))
@@ -408,11 +409,11 @@ class DisposalLinksAndLedgerTests(FormCase):
 
     def test_entsorgen_in_lists_by_substance(self) -> None:
         """Requirement: Lists by substance (`Entsorgen` on an open flask
-        of a task that is not closed)."""
+        of an order that is not closed)."""
         sub = make_substance("Acetophenone")
-        task = make_task(self.kl, sub, steps=1, started=past(1))
+        order = make_order(self.kl, sub, stages=1, started=past(1))
         batch = make_batch(self.kl, substance=sub, number="INT-1",
-                           task_step=task.steps.get())
+                           stage=order.stages.get())
         flask = make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
                              location=make_place("Shelf"))

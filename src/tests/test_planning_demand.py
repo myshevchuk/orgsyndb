@@ -6,20 +6,20 @@ from statistics import NormalDist
 from django.test import SimpleTestCase
 
 from planning import forecast
-from planning.forecast import OrderModel, QuarterlyModel, z_of
+from planning.forecast import QuarterlyModel, z_of
 
 from .inventory_support import TODAY
-from .planning_support import (WINDOW, eight_orders, lumpy, middle, params,
-                               quarter_days, quarters_back)
+from .planning_support import (WINDOW, eight_events, is_event_model, lumpy,
+                               middle, params, quarter_days, quarters_back)
 
 
-def demand(entered=None, orders=None, **over):
-    return forecast.demand(entered or {}, orders or [], TODAY,
+def demand(entered=None, events=None, **over):
+    return forecast.demand(entered or {}, events or [], TODAY,
                            params(**over))
 
 
 def on(quarter, count, *more):
-    """Orders of ``count`` in the middle of ``quarter``."""
+    """Demand events of ``count`` in the middle of ``quarter``."""
     return [(middle(quarter), count)] + [(middle(quarter), c) for c in more]
 
 
@@ -35,12 +35,12 @@ class QuantileTests(SimpleTestCase):
         self.assertEqual(z_of(0.5), 0)
 
 
-class OrderModelTests(SimpleTestCase):
+class DemandEventModelTests(SimpleTestCase):
 
-    def test_eight_quarters_of_one_order(self) -> None:
-        """Scenario: Order model."""
-        model = eight_orders()
-        self.assertIsInstance(model, OrderModel)
+    def test_eight_quarters_of_one_demand_event(self) -> None:
+        """Scenario: Demand-event model."""
+        model = eight_events()
+        self.assertTrue(is_event_model(model))
         self.assertFalse(model.rough)
         self.assertAlmostEqual(model.rate, 8 / 730, places=12)
         self.assertEqual(sorted(model.sizes), [10] * 8)
@@ -48,9 +48,9 @@ class OrderModelTests(SimpleTestCase):
     def test_the_eight_quarters_hold_730_days(self) -> None:
         self.assertEqual(sum(map(quarter_days, quarters_back(8))), 730)
 
-    def test_the_sizes_are_the_counts_of_the_orders(self) -> None:
+    def test_the_sizes_are_the_counts_of_the_demand_events(self) -> None:
         model = lumpy([2, 3, 4, 6, 7, 11, 13])
-        self.assertIsInstance(model, OrderModel)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(sorted(model.sizes), [2, 3, 4, 6, 7, 11, 13])
 
     def test_equal_sizes_are_kept_as_often_as_they_occur(self) -> None:
@@ -60,7 +60,7 @@ class OrderModelTests(SimpleTestCase):
     def test_the_rate_of_a_short_window_counts_all_its_quarters(
             self) -> None:
         """The first quarter with data starts the window: the three
-        quarters of 2026 hold 273 days and all seven orders."""
+        quarters of 2026 hold 273 days and all seven demand events."""
         model = lumpy()
         days = sum(map(quarter_days, [(2026, 1), (2026, 2), (2026, 3)]))
         self.assertEqual(days, 273)
@@ -72,8 +72,8 @@ class OrderModelTests(SimpleTestCase):
         quarters = quarters_back(8)
         early = [(middle(q), 5) for q in quarters[:2]]
         late = [(middle(q), 5) for q in quarters[4:]] * 2
-        model = demand(orders=early + late)
-        self.assertIsInstance(model, OrderModel)
+        model = demand(events=early + late)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(len(model.sizes), 10)
         self.assertAlmostEqual(model.rate, 8 / 365, places=12)
 
@@ -81,18 +81,18 @@ class OrderModelTests(SimpleTestCase):
         quarters = quarters_back(8)
         early = [(middle(q), 5) for q in quarters[:4]] * 2
         late = [(middle(q), 5) for q in quarters[4:6]]
-        model = demand(orders=early + late)
+        model = demand(events=early + late)
         self.assertEqual(len(model.sizes), 10)
         self.assertAlmostEqual(model.rate, 10 / 730, places=12)
 
-    def test_the_rate_divides_by_the_days_of_the_order_window(
+    def test_the_rate_divides_by_the_days_of_the_demand_event_window(
             self) -> None:
-        """Entered values end the order window early, at the six
+        """Entered values end the demand-event window early, at the six
         quarters after them."""
         entered = {q: 5 for q in WINDOW[:6]}
-        orders = [(middle(q), 3) for q in quarters_back(6)] * 2
-        model = demand(entered, orders)
-        self.assertIsInstance(model, OrderModel)
+        events = [(middle(q), 3) for q in quarters_back(6)] * 2
+        model = demand(entered, events)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(len(model.sizes), 12)
         days = sum(map(quarter_days, quarters_back(6)))
         latest = sum(map(quarter_days, quarters_back(4)))
@@ -103,15 +103,15 @@ class OrderModelTests(SimpleTestCase):
         model = lumpy([2, 3, 4, 6, 7, 11, 13])
         self.assertAlmostEqual(model.per_year, 365.25 * (7 / 273) * 46 / 7,
                                places=9)
-        self.assertAlmostEqual(eight_orders().per_year,
+        self.assertAlmostEqual(eight_events().per_year,
                                365.25 * 8 / 730 * 10, places=9)
 
 
-class OrderWindowTests(SimpleTestCase):
+class DemandEventWindowTests(SimpleTestCase):
 
-    def test_orders_in_or_before_an_entered_quarter_do_not_count(
+    def test_demand_events_in_or_before_an_entered_quarter_do_not_count(
             self) -> None:
-        """The order window runs back to the latest quarter with an
+        """The demand-event window runs back to the latest quarter with an
         entered value, not including it."""
         entered = {(2025, 4): 20}
         before = on((2025, 2), 99, 99, 99, 99) + on((2025, 3), 99)
@@ -120,11 +120,11 @@ class OrderWindowTests(SimpleTestCase):
                  (date(2026, 4, 10), 3), (date(2026, 5, 10), 4),
                  (date(2026, 7, 10), 5), (date(2026, 8, 10), 6)]
         model = demand(entered, before + inside + after)
-        self.assertIsInstance(model, OrderModel)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(sorted(model.sizes), [1, 2, 3, 4, 5, 6])
         self.assertAlmostEqual(model.rate, 6 / 273, places=12)
 
-    def test_too_few_orders_after_the_entered_quarters(self) -> None:
+    def test_too_few_demand_events_after_the_entered_quarters(self) -> None:
         entered = {(2025, 4): 20}
         before = on((2025, 2), 9, 9, 9, 9, 9, 9, 9)
         after = [(date(2026, 1, 10), 1), (date(2026, 2, 10), 2),
@@ -136,62 +136,62 @@ class OrderWindowTests(SimpleTestCase):
     def test_the_latest_entered_quarter_ends_the_window(self) -> None:
         """An earlier entered quarter does not matter."""
         entered = {(2025, 1): 4, (2025, 3): 4}
-        orders = (on((2025, 2), 7, 7, 7)
+        events = (on((2025, 2), 7, 7, 7)
                   + on((2025, 4), 1, 2, 3, 4, 5, 6))
-        model = demand(entered, orders)
-        self.assertIsInstance(model, OrderModel)
+        model = demand(entered, events)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(sorted(model.sizes), [1, 2, 3, 4, 5, 6])
 
-    def test_entered_values_leave_too_few_orders(self) -> None:
-        """Scenario: Entered values leave too few orders."""
+    def test_entered_values_leave_too_few_demand_events(self) -> None:
+        """Scenario: Entered values leave too few demand events."""
         entered = {q: 5 for q in WINDOW[:-1]}
         model = demand(entered, on((2026, 3), 3, 4))
         self.assertIsInstance(model, QuarterlyModel)
         self.assertTrue(model.rough)
 
-    def test_the_minimum_is_met_by_exactly_that_many_orders(self) -> None:
+    def test_the_minimum_is_met_by_exactly_that_many_demand_events(
+            self) -> None:
         six = [(date(2026, month, 10), 2) for month in range(1, 7)]
-        self.assertIsInstance(demand(orders=six), OrderModel)
-        self.assertIsInstance(demand(orders=six[:5]), QuarterlyModel)
+        self.assertTrue(is_event_model(demand(events=six)))
+        self.assertIsInstance(demand(events=six[:5]), QuarterlyModel)
 
-    def test_min_orders_is_a_parameter(self) -> None:
+    def test_min_events_is_a_parameter(self) -> None:
         five = [(date(2026, month, 10), 2) for month in range(1, 6)]
-        self.assertIsInstance(demand(orders=five), QuarterlyModel)
-        self.assertIsInstance(demand(orders=five, min_orders=5),
-                              OrderModel)
-        self.assertIsInstance(demand(orders=five, min_orders=3),
-                              OrderModel)
+        self.assertIsInstance(demand(events=five), QuarterlyModel)
+        self.assertTrue(is_event_model(demand(events=five, min_events=5)))
+        self.assertTrue(is_event_model(demand(events=five, min_events=3)))
         six = five + [(date(2026, 6, 10), 2)]
-        self.assertIsInstance(demand(orders=six, min_orders=7),
+        self.assertIsInstance(demand(events=six, min_events=7),
                               QuarterlyModel)
 
-    def test_orders_outside_the_history_window_do_not_count(self) -> None:
+    def test_demand_events_outside_the_history_window_do_not_count(
+            self) -> None:
         recent = [(date(2026, month, 10), 2) for month in range(1, 7)]
         old = [(date(2022, 5, 10), 77), (date(2022, 6, 10), 77),
                (date(2023, 5, 10), 77)]
-        model = demand(orders=old + recent)
-        self.assertIsInstance(model, OrderModel)
+        model = demand(events=old + recent)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(sorted(model.sizes), [2] * 6)
 
-    def test_old_orders_do_not_make_up_the_minimum(self) -> None:
+    def test_old_demand_events_do_not_make_up_the_minimum(self) -> None:
         recent = [(date(2026, month, 10), 2) for month in range(1, 4)]
         old = [(date(2022, month, 10), 2) for month in range(1, 7)]
-        self.assertIsInstance(demand(orders=old + recent), QuarterlyModel)
+        self.assertIsInstance(demand(events=old + recent), QuarterlyModel)
 
     def test_the_history_window_is_a_parameter(self) -> None:
         recent = [(date(2026, month, 10), 2) for month in range(1, 7)]
-        orders = [(date(2024, 5, 10), 77)] * 4 + recent
+        events = [(date(2024, 5, 10), 77)] * 4 + recent
         for count, expected in ((12, [2] * 6 + [77] * 4), (4, [2] * 6),
                                 (40, [2] * 6 + [77] * 4)):
             with self.subTest(history_quarters=count):
-                model = demand(orders=orders, history_quarters=count)
-                self.assertIsInstance(model, OrderModel)
+                model = demand(events=events, history_quarters=count)
+                self.assertTrue(is_event_model(model))
                 self.assertEqual(sorted(model.sizes), sorted(expected))
 
-    def test_orders_of_the_current_quarter_do_not_count(self) -> None:
+    def test_demand_events_of_the_current_quarter_do_not_count(self) -> None:
         five = [(date(2026, month, 10), 2) for month in range(1, 6)]
         now = [(date(2026, 10, 10), 2), (date(2026, 10, 20), 2)]
-        self.assertIsInstance(demand(orders=five + now), QuarterlyModel)
+        self.assertIsInstance(demand(events=five + now), QuarterlyModel)
 
 
 class QuarterlyModelTests(SimpleTestCase):
@@ -273,11 +273,12 @@ class QuarterlyModelTests(SimpleTestCase):
 
     def test_quarters_count_deliveries_as_well(self) -> None:
         """The totals are the entered values and the containers
-        delivered; the orders here are too few for the order model."""
+        delivered; the demand events here are too few for the
+        demand-event model."""
         entered = {(2026, 1): 4}
-        orders = [(date(2026, 1, 20), 3), (date(2026, 2, 20), 3),
+        events = [(date(2026, 1, 20), 3), (date(2026, 2, 20), 3),
                   (date(2026, 5, 20), 6)]
-        model = demand(entered, orders)
+        model = demand(entered, events)
         self.assertIsInstance(model, QuarterlyModel)
         self.assertEqual(model.quarters, 3)
         # 2026 Q1: 4 entered and 6 delivered; Q2: 6; Q3: 0.
@@ -309,14 +310,14 @@ class NoDemandTests(SimpleTestCase):
 
     def test_only_the_current_quarter_has_data(self) -> None:
         """The history window is empty."""
-        self.assertIsNone(demand(orders=[(date(2026, 10, 20), 5)]))
+        self.assertIsNone(demand(events=[(date(2026, 10, 20), 5)]))
         self.assertIsNone(demand({(2026, 4): 5}))
 
     def test_data_that_lie_before_the_window(self) -> None:
         """The window holds no consumption."""
         self.assertIsNone(demand({(2020, 1): 50}))
-        self.assertIsNone(demand(orders=[(date(2021, 3, 3), 4)]))
+        self.assertIsNone(demand(events=[(date(2021, 3, 3), 4)]))
 
     def test_consumption_in_the_window_is_demand(self) -> None:
         self.assertIsNotNone(demand({(2026, 3): 1}))
-        self.assertIsNotNone(demand(orders=[(date(2026, 8, 1), 1)]))
+        self.assertIsNotNone(demand(events=[(date(2026, 8, 1), 1)]))

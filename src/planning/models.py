@@ -40,10 +40,10 @@ class Parameters(models.Model):
         help_text=_("Counts until an article has three past syntheses."))
     history_quarters = models.IntegerField(
         _("History in quarters"), default=12, validators=within(4, 40))
-    min_orders = models.IntegerField(
-        _("Minimum orders"), default=6, validators=within(3, 100),
-        help_text=_("The orders the order model needs; with fewer, the "
-                    "quarterly totals give a rough forecast."))
+    min_events = models.IntegerField(
+        _("Minimum demand events"), default=6, validators=within(3, 100),
+        help_text=_("The demand-event model requires this many events. With "
+                    "fewer, the quarterly totals give a rough forecast."))
     high_days = models.IntegerField(
         _("High priority below days"), default=14, validators=within(0))
     medium_days = models.IntegerField(

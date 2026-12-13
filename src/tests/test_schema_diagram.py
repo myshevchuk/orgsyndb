@@ -25,7 +25,7 @@ APP_TABLES = {
     "inventory_batchstock", "inventory_batch", "inventory_vessel",
     "inventory_vesselmovement",
     "inventory_enteredconsumption",
-    "tasks_task", "tasks_taskstep", "tasks_subtask", "tasks_checklistitem",
+    "tasks_order", "tasks_stage", "tasks_task", "tasks_checklistitem",
     "tasks_counter", "planning_parameters",
     "demo_demomark", "orgsyndb_web_setting",
     "collection_procedure", "collection_procedurerevision",
@@ -136,7 +136,7 @@ class CollectionTests(unittest.TestCase):
 
     def test_unique_columns_and_short_types(self) -> None:
         self.assertEqual(self.column("accounts_user", "initials").key, "UQ")
-        self.assertEqual(self.column("tasks_task", "number").key, "UQ")
+        self.assertEqual(self.column("tasks_order", "number").key, "UQ")
         self.assertEqual(self.column("tasks_counter", "name").key, "PK")
         self.assertEqual(self.column("planning_parameters", "certainty").type,
                          "float8")
@@ -204,76 +204,76 @@ class CollectionTests(unittest.TestCase):
             [c.name for c in self.table("vocabulary_reactiontype").columns],
             ["id", "label", "label_de"])
 
-    def test_the_columns_of_a_task_and_its_steps(self) -> None:
-        """Scenario: Only the application's tables (`tasks_taskstep`),
-        and the task record's sequence and steps."""
-        names = [c.name for c in self.table("tasks_task").columns]
+    def test_the_columns_of_an_order_and_its_steps(self) -> None:
+        """Scenario: Only the application's tables (`tasks_stage`),
+        and the order record's sequence and steps."""
+        names = [c.name for c in self.table("tasks_order").columns]
         for gone in ("sequence_steps", "steps_total", "steps_done",
                      "report", "qc_list"):
             with self.subTest(column=gone):
                 self.assertNotIn(gone, names)
-        sequence = self.column("tasks_task", "sequence_id")
+        sequence = self.column("tasks_order", "sequence_id")
         self.assertEqual((sequence.key, sequence.ref, sequence.nullable),
                          ("FK", "collection_sequence", True))
         self.assertEqual(
-            {c.name for c in self.table("tasks_taskstep").columns},
-            {"id", "task_id", "position", "status", "entry_id",
+            {c.name for c in self.table("tasks_stage").columns},
+            {"id", "order_id", "position", "status", "entry_id",
              "done_on", "journal_entry_id"})
-        status_notes = " ".join(self.column("tasks_taskstep", "status").notes)
+        status_notes = " ".join(self.column("tasks_stage", "status").notes)
         for value in ("open", "in_progress", "waiting", "done", "failed",
                       "skipped"):
             self.assertIn(value, status_notes)
         for column, ref, nullable in (
-                ("task_id", "tasks_task", False),
+                ("order_id", "tasks_order", False),
                 ("entry_id", "collection_scopeentry", True),
                 ("journal_entry_id", "journal_entry", True)):
             with self.subTest(column=column):
-                found = self.column("tasks_taskstep", column)
+                found = self.column("tasks_stage", column)
                 self.assertEqual((found.key, found.ref, found.nullable),
                                  ("FK", ref, nullable))
-        self.assertTrue(self.column("tasks_taskstep", "done_on").nullable)
+        self.assertTrue(self.column("tasks_stage", "done_on").nullable)
 
-    def test_the_columns_of_subtasks_and_checklists(self) -> None:
-        """Scenario: Only the application's tables (`tasks_subtask` and
+    def test_the_columns_of_tasks_and_checklists(self) -> None:
+        """Scenario: Only the application's tables (`tasks_task` and
         `tasks_checklistitem`)."""
-        sub_cols = {c.name: c for c in self.table("tasks_subtask").columns}
+        sub_cols = {c.name: c for c in self.table("tasks_task").columns}
         self.assertLessEqual(
-            {"id", "task_id", "step_id", "parent_id", "kind", "title",
+            {"id", "order_id", "stage_id", "parent_id", "kind", "title",
              "status", "done_on", "assignee_id", "note", "position",
              "created_at", "batch_id", "reference", "item_id", "count"},
             set(sub_cols))
         for column, ref, nullable in (
-                ("task_id", "tasks_task", False),
-                ("step_id", "tasks_taskstep", True),
-                ("parent_id", "tasks_subtask", True),
+                ("order_id", "tasks_order", False),
+                ("stage_id", "tasks_stage", True),
+                ("parent_id", "tasks_task", True),
                 ("assignee_id", "accounts_user", True),
                 ("batch_id", "inventory_batch", True),
                 ("item_id", "inventory_item", True)):
-            with self.subTest(table="tasks_subtask", column=column):
+            with self.subTest(table="tasks_task", column=column):
                 found = sub_cols[column]
                 self.assertEqual((found.key, found.ref, found.nullable),
                                  ("FK", ref, nullable))
         chk_cols = {c.name: c
                     for c in self.table("tasks_checklistitem").columns}
         self.assertLessEqual(
-            {"id", "step_id", "subtask_id", "text", "position", "done_on",
+            {"id", "stage_id", "task_id", "text", "position", "done_on",
              "done_by_id"},
             set(chk_cols))
         for column, ref, nullable in (
-                ("step_id", "tasks_taskstep", True),
-                ("subtask_id", "tasks_subtask", True),
+                ("stage_id", "tasks_stage", True),
+                ("task_id", "tasks_task", True),
                 ("done_by_id", "accounts_user", True)):
             with self.subTest(table="tasks_checklistitem", column=column):
                 found = chk_cols[column]
                 self.assertEqual((found.key, found.ref, found.nullable),
                                  ("FK", ref, nullable))
 
-    def test_a_task_has_its_start_step(self) -> None:
-        """Requirement: Task record (`start_step`, a column of every
-        task that has a value)."""
-        names = [c.name for c in self.table("tasks_task").columns]
+    def test_an_order_has_its_start_step(self) -> None:
+        """Requirement: Order record (`start_step`, a column of every
+        order that has a value)."""
+        names = [c.name for c in self.table("tasks_order").columns]
         self.assertIn("start_step", names)
-        self.assertFalse(self.column("tasks_task", "start_step").nullable)
+        self.assertFalse(self.column("tasks_order", "start_step").nullable)
 
     def test_the_tables_of_the_journal(self) -> None:
         """Scenario: Only the application's tables (`journal_notebook` and
@@ -306,25 +306,25 @@ class CollectionTests(unittest.TestCase):
                     (found.key, found.ref, found.on_delete,
                      found.nullable), ("FK", ref, "PROTECT", True))
 
-    def test_batches_and_tasks_name_substances(self) -> None:
-        for name in ("inventory_batch", "tasks_task"):
+    def test_batches_and_orders_name_substances(self) -> None:
+        for name in ("inventory_batch", "tasks_order"):
             with self.subTest(table=name):
                 found = self.column(name, "substance_id")
                 self.assertEqual((found.key, found.ref, found.nullable),
                                  ("FK", "registry_substance", False))
         self.assertNotIn("product",
-                         [c.name for c in self.table("tasks_task").columns])
+                         [c.name for c in self.table("tasks_order").columns])
 
-    def test_the_task_has_no_batch_column(self) -> None:
+    def test_the_order_has_no_batch_column(self) -> None:
         self.assertNotIn("batch",
-                         [c.name for c in self.table("tasks_task").columns])
+                         [c.name for c in self.table("tasks_order").columns])
 
     def test_the_columns_of_a_batch(self) -> None:
         """Requirement: Tables and columns (the batch's box)."""
         found = {c.name: c for c in self.table("inventory_batch").columns}
         self.assertLessEqual(
             {"id", "substance_id", "source", "number", "number_key",
-             "journal_entry_id", "task_step_id", "date", "yield_amount",
+             "journal_entry_id", "stage_id", "date", "yield_amount",
              "yield_unit", "supplier_id", "supplier_article_number",
              "supplier_batch", "note"}, set(found))
         self.assertEqual(found["id"].key, "PK")
@@ -339,7 +339,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual((found["date"].type, found["date"].nullable),
                          ("date", True))
         for column, ref in (("journal_entry_id", "journal_entry"),
-                            ("task_step_id", "tasks_taskstep"),
+                            ("stage_id", "tasks_stage"),
                             ("supplier_id", "inventory_supplier")):
             with self.subTest(column=column):
                 self.assertEqual(
@@ -373,7 +373,7 @@ class CollectionTests(unittest.TestCase):
                  in self.table("inventory_vesselmovement").columns}
         self.assertLessEqual(
             {"id", "vessel_id", "kind", "amount", "amount_after", "date",
-             "booked_at", "user_id", "note", "task_step_id", "transfer_id",
+             "booked_at", "user_id", "note", "stage_id", "transfer_id",
              "reverses_id"}, set(found))
         self.assertEqual(
             (found["vessel_id"].key, found["vessel_id"].ref,
@@ -386,9 +386,9 @@ class CollectionTests(unittest.TestCase):
                     (found[column].key, found[column].ref,
                      found[column].nullable), ("1:1", ref, True))
         self.assertEqual(
-            (found["task_step_id"].key, found["task_step_id"].ref,
-             found["task_step_id"].nullable),
-            ("FK", "tasks_taskstep", True))
+            (found["stage_id"].key, found["stage_id"].ref,
+             found["stage_id"].nullable),
+            ("FK", "tasks_stage", True))
         notes = " ".join(found["kind"].notes)
         for kind in ("opening", "filling", "withdrawal", "transfer_out",
                      "transfer_in", "correction", "remainder", "reversal"):
@@ -426,9 +426,9 @@ class CollectionTests(unittest.TestCase):
             ("vocabulary_historicalproject", "vocabulary_project", ()),
             ("vocabulary_historicalreactiontype",
              "vocabulary_reactiontype", ()),
+            ("tasks_historicalorder", "tasks_order", ()),
+            ("tasks_historicalstage", "tasks_stage", ()),
             ("tasks_historicaltask", "tasks_task", ()),
-            ("tasks_historicaltaskstep", "tasks_taskstep", ()),
-            ("tasks_historicalsubtask", "tasks_subtask", ()),
             ("tasks_historicalchecklistitem", "tasks_checklistitem", ()),
             ("journal_historicalnotebook", "journal_notebook", ()),
             ("orgsyndb_web_historicalsetting", "orgsyndb_web_setting", ()),
@@ -534,7 +534,7 @@ class ConstraintTests(unittest.TestCase):
 
     def test_positive_checks(self) -> None:
         self.assertIn("inventory_item.quantity", self.schema.positive_checks)
-        self.assertNotIn("tasks_task.steps_done",
+        self.assertNotIn("tasks_order.steps_done",
                          self.schema.positive_checks)
         self.assertNotIn("inventory_item.name", self.schema.positive_checks)
 
@@ -887,9 +887,9 @@ class PageTests(unittest.TestCase):
                     ("inventory_movement", "user_id"),
                     ("inventory_vesselmovement", "user_id"),
                     ("inventory_enteredconsumption", "entered_by_id"),
+                    ("tasks_order", "assignee_id"),
+                    ("tasks_order", "created_by_id"),
                     ("tasks_task", "assignee_id"),
-                    ("tasks_task", "created_by_id"),
-                    ("tasks_subtask", "assignee_id"),
                     ("tasks_checklistitem", "done_by_id"),
                     ("collection_revisionauthor", "user_id"),
                     ("collection_procedurerevision", "checked_by_id"),
@@ -904,12 +904,12 @@ class PageTests(unittest.TestCase):
         self.assertIn(">set null<",
                       self.edge(sd.HISTORY, "history_user_id")["body"])
 
-    def test_links_of_a_task(self) -> None:
-        """Scenario: Links of a task."""
+    def test_links_of_an_order(self) -> None:
+        """Scenario: Links of an order."""
         edge = self.edge("tasks_counter", "name")
         self.assertEqual(
             (edge["class"], edge["to"], edge["target-column"]),
-            ("soft kind-value", "tasks_task", "number"))
+            ("soft kind-value", "tasks_order", "number"))
         tip = re.search(r"<title>(.*?)</title>", edge["body"],
                         re.DOTALL).group(1)
         note = next(link.note for link in sd.LINKS
@@ -930,12 +930,12 @@ class PageTests(unittest.TestCase):
         """Requirement: Links between tables (the new foreign keys)."""
         for source, column, target in (
                 ("inventory_batch", "journal_entry_id", "journal_entry"),
-                ("inventory_batch", "task_step_id", "tasks_taskstep"),
+                ("inventory_batch", "stage_id", "tasks_stage"),
                 ("inventory_vessel", "batch_id", "inventory_batch"),
                 ("inventory_vesselmovement", "vessel_id",
                  "inventory_vessel"),
-                ("inventory_vesselmovement", "task_step_id",
-                 "tasks_taskstep"),
+                ("inventory_vesselmovement", "stage_id",
+                 "tasks_stage"),
                 ("inventory_vesselmovement", "transfer_id",
                  "inventory_vesselmovement"),
                 ("inventory_vesselmovement", "reverses_id",
@@ -954,7 +954,7 @@ class PageTests(unittest.TestCase):
     def test_links_to_the_registry(self) -> None:
         """Scenario: Links to the registry."""
         for source, column, target in (
-                ("tasks_task", "substance_id", "registry_substance"),
+                ("tasks_order", "substance_id", "registry_substance"),
                 ("inventory_batch", "substance_id", "registry_substance"),
                 ("inventory_article", "substance_id", "registry_substance"),
                 ("inventory_item", "article_id", "inventory_article"),
@@ -974,13 +974,13 @@ class PageTests(unittest.TestCase):
         self.assertIn("app-registry", row.group(0))
         self.assertNotIn("app-vocabulary", row.group(0))
 
-    def test_links_of_the_task_steps(self) -> None:
+    def test_links_of_the_stages(self) -> None:
         """Scenario: Only the application's tables (the links of the new
         table)."""
         for source, column, target in (
-                ("tasks_taskstep", "task_id", "tasks_task"),
-                ("tasks_taskstep", "entry_id", "collection_scopeentry"),
-                ("tasks_task", "sequence_id", "collection_sequence")):
+                ("tasks_stage", "order_id", "tasks_order"),
+                ("tasks_stage", "entry_id", "collection_scopeentry"),
+                ("tasks_order", "sequence_id", "collection_sequence")):
             with self.subTest(column=f"{source}.{column}"):
                 edge = self.edge(source, column)
                 self.assertEqual((edge["to"], edge["class"]),
@@ -993,7 +993,7 @@ class PageTests(unittest.TestCase):
                 ("journal_entry", "notebook_id", "journal_notebook"),
                 ("collection_procedure", "journal_entry_id",
                  "journal_entry"),
-                ("tasks_taskstep", "journal_entry_id", "journal_entry"),
+                ("tasks_stage", "journal_entry_id", "journal_entry"),
                 ("collection_procedure", "project_id",
                  "vocabulary_project")):
             with self.subTest(column=f"{source}.{column}"):

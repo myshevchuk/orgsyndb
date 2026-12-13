@@ -8,8 +8,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Tasks"
-msgstr "Aufgaben"
+msgid "Orders and tasks"
+msgstr "Aufträge und Aufgaben"
 
 msgid "Assignee"
 msgstr "Bearbeitung"
@@ -64,7 +64,7 @@ msgstr "Ende"
 msgid "Sequence"
 msgstr "Syntheseweg"
 
-msgid "Steps total"
+msgid "Stages total"
 msgstr "Stufen gesamt"
 
 msgid "Batch"
@@ -85,11 +85,11 @@ msgstr "Angelegt von"
 msgid "Created at"
 msgstr "Angelegt am"
 
-msgid "task"
-msgstr "Aufgabe"
+msgid "order"
+msgstr "Auftrag"
 
-msgid "tasks"
-msgstr "Aufgaben"
+msgid "orders"
+msgstr "Aufträge"
 
 msgid "The start may not lie in the future."
 msgstr "Der Beginn darf nicht in der Zukunft liegen."
@@ -103,8 +103,8 @@ msgstr "Ein Ende braucht einen Beginn."
 msgid "The end may not precede the start."
 msgstr "Das Ende darf nicht vor dem Beginn liegen."
 
-msgid "New task"
-msgstr "Neue Aufgabe"
+msgid "New order"
+msgstr "Neuer Auftrag"
 
 msgid "Save"
 msgstr "Speichern"
@@ -157,29 +157,31 @@ msgstr "Aktiv"
 msgid "All"
 msgstr "Alle"
 
-msgid "Task %(number)s saved."
-msgstr "Aufgabe %(number)s gespeichert."
+msgid "Order %(number)s saved."
+msgstr "Auftrag %(number)s gespeichert."
 
-msgid "Task %(number)s started."
-msgstr "Aufgabe %(number)s begonnen."
+msgid "Order %(number)s started."
+msgstr "Auftrag %(number)s begonnen."
 
-msgid "Step %(done)s of %(total)s of task %(number)s done."
-msgstr "Stufe %(done)s von %(total)s der Aufgabe %(number)s erledigt."
+msgid "Stage %(done)s of %(total)s of order %(number)s done."
+msgstr "Stufe %(done)s von %(total)s des Auftrags %(number)s erledigt."
 
-msgid "Task %(number)s ended."
-msgstr "Aufgabe %(number)s abgeschlossen."
+msgid "Order %(number)s ended."
+msgstr "Auftrag %(number)s abgeschlossen."
 
 msgid "Start"
 msgstr "Beginnen"
 
-msgid "Only a planned task can be started."
-msgstr "Nur eine geplante Aufgabe kann begonnen werden."
+msgid "Only a planned order can be started."
+msgstr "Nur ein geplanter Auftrag kann begonnen werden."
 
-msgid "Step done"
+msgid "Stage done"
 msgstr "Stufe erledigt"
 
-msgid "Only a running task with steps left can finish a step."
-msgstr "Nur bei einer Aufgabe in Arbeit mit offenen Stufen kann eine Stufe erledigt werden."
+msgid "Only a running order with stages left can finish a stage."
+msgstr ""
+"Nur bei einem Auftrag in Arbeit mit offenen Stufen kann eine Stufe erledigt"
+" werden."
 
 msgid "End"
 msgstr "Abschließen"
@@ -195,34 +197,37 @@ msgctxt "priority"
 msgid "entered"
 msgstr "manuell"
 
-msgid "A synthesis sequence of the collection; its steps become the task's steps."
-msgstr "Ein Syntheseweg der Sammlung; seine Stufen werden die Stufen der Aufgabe."
+msgid ""
+"A synthesis sequence of the collection; its steps become the order's "
+"stages."
+msgstr ""
+"Ein Syntheseweg der Sammlung; seine Stufen werden die Stufen des Auftrags."
 
-msgid "The number of steps of a task without a sequence."
-msgstr "Die Zahl der Stufen einer Aufgabe ohne Syntheseweg."
+msgid "The number of stages of an order without a sequence."
+msgstr "Die Zahl der Stufen eines Auftrags ohne Syntheseweg."
 
-msgid "The sequence cannot be set, changed or cleared while a step is done."
+msgid "The sequence cannot be set, changed or cleared while a stage is done."
 msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange eine Stufe erledigt ist."
 
 msgid "The sequence %(key)s is not usable."
 msgstr "Der Syntheseweg %(key)s ist nicht verwendbar."
 
-msgid "task step"
-msgstr "Stufe einer Aufgabe"
+msgid "stage"
+msgstr "Stufe"
 
-msgid "task steps"
-msgstr "Stufen von Aufgaben"
+msgid "stages"
+msgstr "Stufen"
 
 msgid "Done on"
 msgstr "Erledigt am"
 
-msgid "Steps"
+msgid "Stages"
 msgstr "Stufen"
 
-msgid "Step %(position)s"
+msgid "Stage %(position)s"
 msgstr "Stufe %(position)s"
 
-msgid "Step %(position)s removed"
+msgid "Stage %(position)s removed"
 msgstr "Stufe %(position)s entfernt"
 
 msgid "Entry %(number)s"
@@ -234,8 +239,8 @@ msgstr "erledigt am %(day)s"
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
-msgid "Task %(number)s failed."
-msgstr "Aufgabe %(number)s ist fehlgeschlagen."
+msgid "Order %(number)s failed."
+msgstr "Auftrag %(number)s ist fehlgeschlagen."
 
 msgid "Made:"
 msgstr "Hergestellt:"
@@ -252,55 +257,67 @@ msgstr "Laborjournal"
 msgid "Lab notebook %(entry)s"
 msgstr "Laborjournal %(entry)s"
 
-msgid "Lab notebook of step %(position)s saved."
+msgid "Lab notebook of stage %(position)s saved."
 msgstr "Laborjournal von Stufe %(position)s gespeichert."
 
-msgid "The sequence cannot be set, changed or cleared while a step names a lab notebook entry."
+msgid ""
+"The sequence cannot be set, changed or cleared while a stage names a lab "
+"notebook entry."
 msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange eine Stufe einen Eintrag im Laborjournal nennt."
 
-msgid "A step that names a lab notebook entry cannot be removed."
+msgid "A stage that names a lab notebook entry cannot be removed."
 msgstr "Eine Stufe, die einen Eintrag im Laborjournal nennt, lässt sich nicht entfernen."
 
 msgid "Start at step"
 msgstr "Beginn ab Stufe"
 
-msgid "The step of the sequence the task starts at; the steps before it are taken from stock."
-msgstr "Die Stufe des Synthesewegs, mit der die Aufgabe beginnt; die Stufen davor kommen aus dem Bestand."
+msgid ""
+"The step of the sequence the order starts at; the steps before it are taken"
+" from stock."
+msgstr ""
+"Die Stufe des Synthesewegs, mit der der Auftrag beginnt; die Stufen davor "
+"kommen aus dem Bestand."
 
 msgid "from step %(step)s"
 msgstr "ab Stufe %(step)s"
 
-msgid "The start step cannot be changed while a step is done."
+msgid "The start step cannot be changed while a stage is done."
 msgstr "Die Anfangsstufe kann nicht geändert werden, solange eine Stufe erledigt ist."
 
-msgid "The start step cannot be changed while a step names a lab notebook entry."
+msgid ""
+"The start step cannot be changed while a stage names a lab notebook entry."
 msgstr "Die Anfangsstufe kann nicht geändert werden, solange eine Stufe einen Eintrag im Laborjournal nennt."
 
-msgid "The sequence %(key)s makes %(name)s, not the task's substance."
-msgstr "Der Syntheseweg %(key)s ergibt %(name)s, nicht die Substanz der Aufgabe."
+msgid "The sequence %(key)s makes %(name)s, not the order's substance."
+msgstr ""
+"Der Syntheseweg %(key)s ergibt %(name)s, nicht die Substanz des Auftrags."
 
 msgid "The start step may not exceed the %(count)s steps of the sequence %(key)s."
 msgstr "Die Anfangsstufe darf die %(count)s Stufen des Synthesewegs %(key)s nicht übersteigen."
 
-msgid "A task of the sequence %(key)s makes its target, %(name)s."
-msgstr "Eine Aufgabe des Synthesewegs %(key)s ergibt dessen Ziel, %(name)s."
+msgid "An order of the sequence %(key)s makes its target, %(name)s."
+msgstr "Ein Auftrag des Synthesewegs %(key)s ergibt dessen Ziel, %(name)s."
 
-msgid "A task with a product batch has not failed."
-msgstr "Eine Aufgabe mit einer Produktcharge ist nicht fehlgeschlagen."
+msgid "An order with a product batch has not failed."
+msgstr "Ein Auftrag mit einer Produktcharge ist nicht fehlgeschlagen."
 
-msgid "Record a batch of the product from a step before ending the task."
+msgid "Record a batch of the product from a stage before ending the order."
 msgstr "Vor dem Abschluss bitte aus einer Stufe eine Charge des Produkts erfassen."
 
-msgid "The substance cannot change once a step has made a batch."
+msgid "The substance cannot change once a stage has made a batch."
 msgstr "Die Substanz lässt sich nicht mehr ändern, sobald eine Stufe eine Charge hergestellt hat."
 
-msgid "The sequence cannot be set, changed or cleared while a step has made a batch or taken a withdrawal."
+msgid ""
+"The sequence cannot be set, changed or cleared while a stage has made a "
+"batch or taken a withdrawal."
 msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange eine Stufe eine Charge hergestellt oder eine Entnahme erhalten hat."
 
-msgid "The start step cannot be changed while a step has made a batch or taken a withdrawal."
+msgid ""
+"The start step cannot be changed while a stage has made a batch or taken a "
+"withdrawal."
 msgstr "Die Anfangsstufe kann nicht geändert werden, solange eine Stufe eine Charge hergestellt oder eine Entnahme erhalten hat."
 
-msgid "A step that made a batch or took a withdrawal cannot be removed."
+msgid "A stage that made a batch or took a withdrawal cannot be removed."
 msgstr "Eine Stufe, die eine Charge hergestellt oder eine Entnahme erhalten hat, lässt sich nicht entfernen."
 
 msgid "Flask"
@@ -312,11 +329,16 @@ msgstr "gelagert"
 msgid "Record batch"
 msgstr "Charge erfassen"
 
-msgid "Only a running task with a product batch, a batch of its substance made by one of its steps, can be ended."
-msgstr "Nur eine Aufgabe in Arbeit mit einer Produktcharge, einer von einer ihrer Stufen hergestellten Charge ihrer Substanz, kann abgeschlossen werden."
+msgid ""
+"Only a running order with a product batch, a batch of its substance made by"
+" one of its stages, can be ended."
+msgstr ""
+"Nur ein Auftrag in Arbeit mit einer Produktcharge kann abgeschlossen "
+"werden. Die Charge muss aus einer Stufe des Auftrags stammen und seine "
+"Substanz enthalten."
 
-msgid "Only a running task without a product batch can fail."
-msgstr "Nur eine Aufgabe in Arbeit ohne Produktcharge kann fehlschlagen."
+msgid "Only a running order without a product batch can fail."
+msgstr "Nur ein Auftrag in Arbeit ohne Produktcharge kann fehlschlagen."
 
 #, python-format
 msgid "Written off: %(amounts)s."
@@ -325,11 +347,11 @@ msgstr "Ausgebucht: %(amounts)s."
 msgid "Number, substance, batch or note"
 msgstr "Nr., Substanz, Charge oder Notiz"
 
-msgid "Task details"
-msgstr "Aufgabendaten"
+msgid "Order details"
+msgstr "Auftragsdaten"
 
-msgid "Task data"
-msgstr "Aufgabendaten"
+msgid "Order data"
+msgstr "Auftragsdaten"
 
 msgid "Show all substances"
 msgstr "Alle Substanzen anzeigen"
@@ -346,10 +368,10 @@ msgid "Closing as %(state)s will dispose of %(amounts)s."
 msgstr "Beim Schließen mit Status „%(state)s“ wird entsorgt: %(amounts)s."
 
 msgid ""
-"Dispose of what these flasks hold with Entsorgen before closing the task: "
+"Dispose of what these flasks hold with Entsorgen before closing the order: "
 "%(amounts)s."
 msgstr ""
-"Vor dem Abschluss der Aufgabe den Inhalt dieser Kolben mit Entsorgen "
+"Vor dem Abschluss des Auftrags den Inhalt dieser Kolben mit Entsorgen "
 "ausbuchen: %(amounts)s."
 
 msgid "Synthesis planning"
@@ -405,30 +427,30 @@ msgstr "Übersprungen"
 msgid "Analytics"
 msgstr "Analytik"
 
-msgctxt "subtask kind"
+msgctxt "task kind"
 msgid "Filling"
 msgstr "Abfüllen"
 
 msgid "Other"
 msgstr "Sonstiges"
 
-msgid "Subtask"
-msgstr "Teilaufgabe"
+msgid "Task"
+msgstr "Aufgabe"
 
-msgid "Subtasks"
-msgstr "Teilaufgaben"
+msgid "Tasks"
+msgstr "Aufgaben"
 
-msgid "Subtask kind"
-msgstr "Art der Teilaufgabe"
+msgid "Task kind"
+msgstr "Art der Aufgabe"
 
-msgid "subtask"
-msgstr "Teilaufgabe"
+msgid "task"
+msgstr "Aufgabe"
 
-msgid "subtasks"
-msgstr "Teilaufgaben"
+msgid "tasks"
+msgstr "Aufgaben"
 
-msgid "Default subtasks"
-msgstr "Standard-Teilaufgaben"
+msgid "Default tasks"
+msgstr "Standard-Aufgaben"
 
 msgid "Checklist"
 msgstr "Checkliste"
@@ -454,9 +476,6 @@ msgstr "Wartet auf Stufe %(position)s"
 
 msgid "Next work"
 msgstr "Nächster Schritt"
-
-msgid "Synthesis stages"
-msgstr "Synthesestufen"
 
 msgid "Product batches"
 msgstr "Produktchargen"
@@ -494,17 +513,17 @@ msgstr "Wieder öffnen"
 msgid "Delete"
 msgstr "Löschen"
 
-msgid "New subtask"
-msgstr "Neue Teilaufgabe"
+msgid "New task"
+msgstr "Neue Aufgabe"
 
-msgid "Delete subtask"
-msgstr "Teilaufgabe löschen"
+msgid "Delete task"
+msgstr "Aufgabe löschen"
 
-msgid "Subtask saved."
-msgstr "Teilaufgabe gespeichert."
+msgid "Task saved."
+msgstr "Aufgabe gespeichert."
 
-msgid "Subtask deleted."
-msgstr "Teilaufgabe gelöscht."
+msgid "Task deleted."
+msgstr "Aufgabe gelöscht."
 
 msgid "Checklist saved."
 msgstr "Checkliste gespeichert."
@@ -512,48 +531,52 @@ msgstr "Checkliste gespeichert."
 msgid "Save and add another"
 msgstr "Speichern und weitere"
 
-msgid "Task level"
-msgstr "Aufgabenebene"
+msgid "Order level"
+msgstr "Auftragsebene"
 
 #, python-format
 msgid "%(label)s removed"
 msgstr "%(label)s entfernt"
 
-msgid "Delete this subtask, its checklist and any child subtasks?"
-msgstr "Diese Teilaufgabe mit ihrer Checkliste und ihren untergeordneten Teilaufgaben löschen?"
+msgid "Delete this task, its checklist and any child tasks?"
+msgstr ""
+"Diese Aufgabe mit ihrer Checkliste und ihren untergeordneten Aufgaben "
+"löschen?"
 
 msgid "This action is unavailable for this work."
 msgstr "Diese Aktion ist für diese Arbeit nicht verfügbar."
 
 msgid "This kind cannot be used under this parent."
-msgstr "Diese Art von Teilaufgabe ist hier nicht zulässig."
+msgstr "Diese Art von Aufgabe ist hier nicht zulässig."
 
-msgid "The task already has a subtask of this kind."
-msgstr "Diese Aufgabe hat bereits eine Teilaufgabe dieser Art."
+msgid "The order already has a task of this kind."
+msgstr "Dieser Auftrag hat bereits eine Aufgabe dieser Art."
 
-msgid "Choose a stage of this task."
-msgstr "Wählen Sie eine Stufe dieser Aufgabe."
+msgid "Choose a stage of this order."
+msgstr "Wählen Sie eine Stufe dieses Auftrags."
 
-msgid "Choose a task-level subtask of this task."
-msgstr "Wählen Sie eine Teilaufgabe auf der Aufgabenebene."
+msgid "Choose an order-level task of this order."
+msgstr "Wählen Sie eine Aufgabe auf der Auftragsebene."
 
 msgid "Enter a title."
 msgstr "Geben Sie einen Titel ein."
 
-msgid "Choose a batch of this task for analytics."
-msgstr "Wählen Sie eine Charge dieser Aufgabe für die Analytik."
+msgid "Choose a batch of this order for analytics."
+msgstr "Wählen Sie eine Charge dieses Auftrags für die Analytik."
 
 msgid "Only analytics and reports use a reference."
 msgstr "Eine Referenz ist nur für Analytik und Berichte möglich."
 
-msgid "Choose an item of the task's substance."
-msgstr "Wählen Sie ein Gebinde der Substanz dieser Aufgabe."
+msgid "Choose an item of the order's substance."
+msgstr "Wählen Sie ein Gebinde der Substanz dieses Auftrags."
 
 msgid "Only filling uses a container count."
 msgstr "Eine Gebindeanzahl ist nur beim Abfüllen möglich."
 
-msgid "The substance cannot change while a filling subtask names an item."
-msgstr "Die Substanz kann nicht geändert werden, solange eine Teilaufgabe zum Abfüllen ein Gebinde nennt."
+msgid "The substance cannot change while a filling task names an item."
+msgstr ""
+"Die Substanz kann nicht geändert werden, solange eine Aufgabe zum Abfüllen "
+"ein Gebinde nennt."
 
 msgid "Stages with work already recorded cannot be replanned."
 msgstr "Stufen mit erfasster Arbeit können nicht neu geplant werden."
@@ -564,8 +587,8 @@ msgstr ""
 "Eine Stufe, die nicht offen ist oder erfasste Arbeit enthält, kann nicht "
 "entfernt werden."
 
-msgid "Keep at least one stage for its subtasks and checklist."
-msgstr "Behalten Sie mindestens eine Stufe für ihre Teilaufgaben und Prüfpunkte."
+msgid "Keep at least one stage for its tasks and checklist."
+msgstr "Behalten Sie mindestens eine Stufe für ihre Aufgaben und Prüfpunkte."
 
 msgid "Progress counts the containers filled from this stage's batches."
 msgstr "Der Fortschritt zählt Gebinde, die aus Chargen dieser Stufe abgefüllt wurden."
@@ -573,6 +596,9 @@ msgstr "Der Fortschritt zählt Gebinde, die aus Chargen dieser Stufe abgefüllt 
 msgid "The checklist changed. Open the form again."
 msgstr "Die Checkliste wurde geändert. Öffnen Sie das Formular erneut."
 
-msgctxt "tasks"
+msgctxt "orders"
 msgid "Orders"
 msgstr "Aufträge"
+
+msgid "Stage"
+msgstr "Stufe"

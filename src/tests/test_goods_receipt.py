@@ -4,7 +4,7 @@ from django.http import HttpResponse
 
 from inventory.models import Batch
 
-from . import context_form, field_value, make_supplier, make_task, page
+from . import context_form, field_value, make_order, make_supplier, page
 from .inventory_support import NEW_BATCH, FormCase, batch_data, batch_url
 
 RECEIPT = f"{NEW_BATCH}?source=bought"
@@ -34,8 +34,8 @@ class GoodsReceiptTests(FormCase):
 
     def test_receipt_hides_source_even_though_step_takes_precedence(
             self) -> None:
-        step = make_task(self.kl, self.cinnamic, steps=1).steps.get()
-        step_form = self.client.get(f"{RECEIPT}&step={step.pk}")
+        step = make_order(self.kl, self.cinnamic, stages=1).stages.get()
+        step_form = self.client.get(f"{RECEIPT}&stage={step.pk}")
         self.assertEqual(step_form.status_code, 200)
         root = page(step_form)
         self.assertIn("Neue Charge", root.find("h1").text())
@@ -46,7 +46,7 @@ class GoodsReceiptTests(FormCase):
         self.assertIsNone(root.find(cls="lab-mode-switch"))
         for name in SUPPLIER_FIELDS:
             self.assertIsNone(root.find(attrs={"name": name}))
-        self.assertEqual(field_value(root, "step"), str(step.pk))
+        self.assertEqual(field_value(root, "stage"), str(step.pk))
 
         self.assert_receipt(self.client.get(RECEIPT))
 

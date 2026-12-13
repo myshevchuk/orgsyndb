@@ -39,8 +39,8 @@ msgstr "%(running)s laufend · %(planned)s geplant"
 msgid "Next syntheses"
 msgstr "Nächste Synthesen"
 
-msgid "Task"
-msgstr "Aufgabe"
+msgid "Order"
+msgstr "Auftrag"
 
 msgid "No forecasts."
 msgstr "Keine Prognosen."

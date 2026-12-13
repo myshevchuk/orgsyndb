@@ -1,12 +1,12 @@
 """The tables of records in the widgets of the batch, vessel, delivery
-note, task and notebook pages sort in the browser (web-app: Widgets,
+note, order and notebook pages sort in the browser (web-app: Widgets,
 "Widget and pane tables sort in the browser")."""
 
 import re
 
 from inventory.models import DeliveryNote, Vessel
 
-from . import Element, make_task, page
+from . import Element, make_order, page
 from .inventory_support import InventoryCase, batch_url, note_url, vessel_url
 from .journal_support import entry_of, make_notebook
 from .main_lists_support import lists_records, unsorted_reasons
@@ -22,7 +22,7 @@ class RecordPageTablesTests(InventoryCase):
         self.filling(item, 2)
         self.vessel_ = Vessel.objects.get()
         self.deliver(item, 1, batch=self.vessel_.batch)
-        self.task = make_task(self.kl, substance="CH-0001")
+        self.order = make_order(self.kl, substance="CH-0001")
         make_notebook("AE-1", user=self.kl)
         entry_of("AE-1/1")
 
@@ -32,7 +32,7 @@ class RecordPageTablesTests(InventoryCase):
             "batch": batch_url(self.vessel_.batch),
             "vessel": vessel_url(self.vessel_),
             "note": note_url(DeliveryNote.objects.get()),
-            "task": f"/tasks/{self.task.number}/",
+            "order": f"/orders/{self.order.number}/",
             "notebook": "/journal/AE-1/",
         }
         return {name: page(self.client.get(address))
@@ -42,9 +42,9 @@ class RecordPageTablesTests(InventoryCase):
         for name, root in self.pages().items():
             with self.subTest(page=name):
                 main = root.find("main")
-                # The task page shows its forecast in the summary, so a
-                # task without steps lists no records in a table.
-                if name != "task":
+                # The order page shows its forecast in the summary, so a
+                # order without steps lists no records in a table.
+                if name != "order":
                     self.assertTrue([t for t in main.find_all("table")
                                      if lists_records(t)])
                 self.assertEqual(unsorted_reasons(main), [])

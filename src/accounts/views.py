@@ -10,5 +10,5 @@ class PasswordChangeView(SuccessMessageMixin, auth.PasswordChangeView):
     list with a message."""
 
     template_name = "accounts/password_change.html"
-    success_url = "/tasks/"
+    success_url = "/orders/"
     success_message = _("Your password has been changed.")

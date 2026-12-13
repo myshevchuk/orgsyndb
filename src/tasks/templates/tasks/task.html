@@ -1,0 +1,39 @@
+{% load i18n lab %}
+{% with work=row.work %}
+<li class="order-task" id="{{ anchor_prefix|default:'' }}{{ row.anchor }}">
+  <div class="order-task__head">
+    {% if stage_name %}<span class="muted">{{ stage_name }}</span>{% endif %}
+    <span class="badge order-task__kind">{{ work.get_kind_display }}</span>
+    {% if work.title %}<strong>{{ work.title }}</strong>{% endif %}
+    {% include "tasks/work_status.html" with waiting_label=row.waiting_label %}
+    {% include "tasks/work_count.html" with counts=row.child_counts %}
+    {% include "tasks/work_count.html" with counts=row.check_counts %}
+    {% if work.assignee %}{% person work.assignee %}{% endif %}
+  </div>
+  {% if work.reference or work.item_id or work.batch_id or work.note %}
+  <div class="order-task__facts">
+    {% if work.batch_id %}<a href="/inventory/batches/{{ work.batch_id }}/">{{ work.batch.number }}</a>{% endif %}
+    {% if work.reference %}<span>{% translate "Reference" %} {{ work.reference }}</span>{% endif %}
+    {% if work.item_id %}<a href="/inventory/items/{{ work.item_id }}/">{{ work.item }}</a>{% endif %}
+    {% if row.filled is not None %}<span class="order-work-count">{{ row.filled }}/{{ work.count }}</span> <progress value="{{ row.filled }}" max="{{ work.count }}"></progress>{% endif %}
+    {% if work.note %}<div class="lab-note">{{ work.note|linebreaks }}</div>{% endif %}
+  </div>
+  {% endif %}
+  {% include "tasks/checklist.html" with checks=row.checks %}
+  {% if work_editable %}
+  <div class="order-work-actions">
+    {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.actions primary=True %}
+    {% with menu_id=anchor_prefix|default:''|add:row.anchor|add:'-actions' %}
+    <button type="button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-label="{% translate 'Actions' %}">⋯</button>
+    <div id="{{ menu_id }}" class="lab-popup pane-actions order-action-menu" popover data-controller="popover-anchor">
+      {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.actions %}
+      <a href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
+      <a href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
+      {% if work.at_order_level %}<a href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
+    </div>
+    {% endwith %}
+  </div>
+  {% endif %}
+  {% if row.children %}<ul class="order-tasks">{% for row in row.children %}{% include "tasks/task.html" %}{% endfor %}</ul>{% endif %}
+</li>
+{% endwith %}

@@ -19,7 +19,7 @@ HTMX = {"HTTP_HX_REQUEST": "true"}
 LAB = "/"
 INTERMEDIATES = "/inventory/intermediates/"
 CHEMICALS = "/inventory/chemicals/"
-TASKS = "/tasks/"
+ORDERS = "/orders/"
 
 
 @dataclass(frozen=True)
@@ -128,18 +128,18 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         searches=(), strong=("name", "amount")),
     MainList(
         "planning", "/planning/",
-        ("article", "runway", "synthesis", "start", "priority", "tasks",
+        ("article", "runway", "synthesis", "start", "priority", "orders",
          "actions"),
         "start", "planning-list-view",
         lambda number: f"/planning/{number}/detail/", "planning-count",
         unsorted=frozenset({"actions"}), opens="details", searches=(),
         strong=("article", "start"), capped="article"),
     MainList(
-        "task", "/tasks/",
+        "order", "/orders/",
         ("number", "product", "priority", "assignee", "started", "ended",
          "progress", "batch", "report", "qc", "state"),
-        "priority", "task-list-view",
-        _under("/tasks/", "detail/"), "task-counts",
+        "priority", "order-list-view",
+        _under("/orders/", "detail/"), "order-counts",
         strong=("product", "priority"), capped="product"),
     MainList(
         "substance", "/registry/",
@@ -591,7 +591,7 @@ ACTIONS = {
            "delivery": ["Neuer Lieferschein"],
            "intermediate": ["Neue Charge"], "chemical": ["Wareneingang"],
            "batch": ["Neue Charge"], "vessel": ["Neues Gefäß"],
-           "task": ["Neue Aufgabe"], "substance": ["Neue Substanz"],
+           "order": ["Neuer Auftrag"], "substance": ["Neue Substanz"],
            "procedure": ["Neue Vorschrift"],
            "sequence": ["Neuer Syntheseweg"]},
     "en": {"item": ["Deliver selection", "New item"],
@@ -599,7 +599,7 @@ ACTIONS = {
            "delivery": ["New delivery note"],
            "intermediate": ["New batch"], "chemical": ["Goods receipt"],
            "batch": ["New batch"], "vessel": ["New vessel"],
-           "task": ["New task"], "substance": ["New substance"],
+           "order": ["New order"], "substance": ["New substance"],
            "procedure": ["New procedure"],
            "sequence": ["New sequence"]},
 }
@@ -609,12 +609,12 @@ NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "article": "?q=zzzz",
              "delivery": "?q=zzzz",
              "intermediate": "?q=zzzz", "chemical": "?q=zzzz",
              "batch": "?q=zzzz", "vessel": "?flask=1",
-             "planning": "?show=late", "task": "?q=zzzz",
+             "planning": "?show=late", "order": "?q=zzzz",
              "substance": "?q=zzzz", "procedure": "?q=zzzz",
              "sequence": "?q=zzzz"}
 # The lists that have a search field.
 SEARCHED = ("item", "bulk", "article", "delivery", "intermediate", "chemical",
-            "batch", "task", "substance", "procedure", "sequence")
+            "batch", "order", "substance", "procedure", "sequence")
 
 
 def band(root: Element) -> Element:

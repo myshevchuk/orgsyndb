@@ -17,14 +17,14 @@
 </div>
 {% if not sizes %}<p class="lab-empty">{% translate "None" %}</p>
 {% endif %}</c-widget>{% endpartialdef %}
-{% partialdef tasks %}{% translate "Tasks" as tasks_title %}<c-widget :title="tasks_title" :heading="widget_heading" count="{% if tasks %}{{ tasks|length }}{% endif %}" flush>
-{% if tasks %}<div class="table-scroll">
-<table id="article-tasks" class="aux-table" data-sortable data-controller="sortable-table">
-<thead><tr><th scope="col">{% translate "Task" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
+{% partialdef orders %}{% translate "Orders" as orders_title %}<c-widget :title="orders_title" :heading="widget_heading" count="{% if orders %}{{ orders|length }}{% endif %}" flush>
+{% if orders %}<div class="table-scroll">
+<table id="article-orders" class="aux-table" data-sortable data-controller="sortable-table">
+<thead><tr><th scope="col">{% translate "Order" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
-{% for row in tasks %}<tr>
-<td class="nowrap"><a href="/tasks/{{ row.task.number }}/">{{ row.task.number }}</a></td>
-<td>{% include "tasks/state.html" with task=row.task %}{% if row.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</td>
+{% for row in orders %}<tr>
+<td class="nowrap"><a href="/orders/{{ row.order.number }}/">{{ row.order.number }}</a></td>
+<td>{% include "tasks/state.html" with order=row.order %}{% if row.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

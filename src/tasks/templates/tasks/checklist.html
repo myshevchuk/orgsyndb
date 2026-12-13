@@ -1,14 +1,14 @@
 {% load i18n lab %}
 {% if checks %}
-<ul class="task-checklist">
+<ul class="order-checklist">
 {% for check in checks %}
-  <li class="task-checklist__item{% if check.done_on %} task-checklist__item--done{% endif %}">
+  <li class="order-checklist__item{% if check.done_on %} order-checklist__item--done{% endif %}">
     {% if work_editable %}
-    <form method="post" action="{% url 'check_toggle' task.number check.pk %}" hx-post="{% url 'check_toggle' task.number check.pk %}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">
+    <form method="post" action="{% url 'check_toggle' order.number check.pk %}" hx-post="{% url 'check_toggle' order.number check.pk %}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">
       {% csrf_token %}
-      <button class="task-checklist__toggle" type="submit" aria-pressed="{{ check.done_on|yesno:'true,false' }}"><span aria-hidden="true">{{ check.done_on|yesno:"☑,☐" }}</span> <span class="task-checklist__text">{{ check.text }}</span></button>
+      <button class="order-checklist__toggle" type="submit" aria-pressed="{{ check.done_on|yesno:'true,false' }}"><span aria-hidden="true">{{ check.done_on|yesno:"☑,☐" }}</span> <span class="order-checklist__text">{{ check.text }}</span></button>
     </form>
-    {% else %}<span><span aria-hidden="true">{{ check.done_on|yesno:"☑,☐" }}</span> <span class="task-checklist__text">{{ check.text }}</span></span>{% endif %}
+    {% else %}<span><span aria-hidden="true">{{ check.done_on|yesno:"☑,☐" }}</span> <span class="order-checklist__text">{{ check.text }}</span></span>{% endif %}
     {% if check.done_on %}<span class="muted">{{ check.done_on }} · {% person check.done_by %}</span>{% endif %}
   </li>
 {% endfor %}

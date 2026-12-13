@@ -11,21 +11,21 @@ from django.test import SimpleTestCase, override_settings
 from inventory import bookings
 from inventory.bookings import reverse, reverse_historical
 from planning import forecast
-from planning.forecast import OrderModel, QuarterlyModel
+from planning.forecast import QuarterlyModel
 
-from . import make_recipient, make_task
+from . import make_order, make_recipient
 from .inventory_support import (MICRO, TODAY, book_collected_note,
                                 delivery_line, has_amount, has_number,
                                 historical_line, historical_note, item_url,
                                 newest_movement, recipient_record)
 from .planning_support import (WINDOW, PlanningCase, details, has_date,
-                               has_days)
+                               has_days, is_event_model)
 from .widget_support import widget
 
 D = Decimal
 NO_FORECAST_DE = "Kein Verbrauch, keine Prognose."
 NO_FORECAST_EN = "No consumption, no forecast."
-ORDER_SIZES = [2, 3, 5, 8, 17, 23, 31, 40, 59]
+EVENT_SIZES = [2, 3, 5, 8, 17, 23, 31, 40, 59]
 
 
 def rough_marks(text: str) -> int:
@@ -82,7 +82,7 @@ class RhythmTests(SimpleTestCase):
             dates = [start]
             for step in steps:
                 dates.append(dates[-1] + timedelta(days=step))
-            with self.subTest(steps=steps):
+            with self.subTest(stages=steps):
                 found = forecast.rhythm(dates, TODAY)
                 self.assertEqual(found.interval, expected)
                 self.assertEqual(found.next,
@@ -164,19 +164,19 @@ class FigureTests(PlanningCase):
         self.assertTrue(entry.model.rough)
         self.assertAlmostEqual(entry.runway_on_hand, 60.654, places=3)
 
-    def test_orders_make_an_order_model(self) -> None:
+    def test_demand_events_make_the_demand_event_model(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
-        self.orders(item, *[(date(2026, month, 10), size)
-                            for month, size in enumerate(ORDER_SIZES, 1)])
+        self.events(item, *[(date(2026, month, 10), size)
+                            for month, size in enumerate(EVENT_SIZES, 1)])
         entry = self.forecast("NV-1").items[0]
-        self.assertIsInstance(entry.model, OrderModel)
-        self.assertEqual(sorted(entry.model.sizes), ORDER_SIZES)
+        self.assertTrue(is_event_model(entry.model))
+        self.assertEqual(sorted(entry.model.sizes), EVENT_SIZES)
 
     def test_reversed_lines_are_left_out(self) -> None:
         """Lines of reversed historical notes and of reversed deliveries
-        make no order."""
+        make no demand event."""
         item = self.item("NV-1", "NV-1", "1", "mg", 100)
-        self.orders(item, *[(date(2026, month, 10), 2)
+        self.events(item, *[(date(2026, month, 10), 2)
                             for month in range(1, 7)])
         gone = historical_note(
             self.kl, date=date(2026, 7, 10),
@@ -191,13 +191,13 @@ class FigureTests(PlanningCase):
     def sizes(self) -> list[int]:
         return sorted(self.forecast("NV-1").items[0].model.sizes)
 
-    def test_a_reversed_delivery_makes_no_order(self) -> None:
+    def test_a_reversed_delivery_makes_no_demand_event(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 100)
-        self.orders(item, *[(date(2026, month, 10), 2)
+        self.events(item, *[(date(2026, month, 10), 2)
                             for month in range(1, 6)])
         self.deliver(item, 50, date(2026, 7, 10))
-        self.assertIsInstance(self.forecast("NV-1").items[0].model,
-                              OrderModel)
+        self.assertTrue(
+            is_event_model(self.forecast("NV-1").items[0].model))
         reverse(self.kl, newest_movement(item), note="falsch")
         self.assertIsInstance(self.forecast("NV-1").items[0].model,
                               QuarterlyModel)
@@ -339,6 +339,24 @@ class ForecastPageTests(PageCase):
         self.assertFalse(has_days(text, 21), text)
         self.assertFalse(has_date(text, date(2026, 11, 15)), text)
 
+    def eight_events(self):
+        item = self.item("NV-1", "NV-1", "1", "mg", 100)
+        self.events(item, *[(date(2026, month, 10), 2)
+                            for month in range(1, 9)])
+        return item
+
+    def test_the_demand_event_model_counts_demand_events(self) -> None:
+        """Scenario: Forecast figures (the number of demand events and
+        their median size)."""
+        text = self.prognosis(self.eight_events()).text()
+        self.assertRegex(text, r"8 Bedarfsfälle\s*·\s*Median")
+
+    def test_the_demand_event_model_counts_demand_events_in_english(
+            self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        text = self.prognosis(self.eight_events()).text()
+        self.assertRegex(text, r"8 demand events\s*·\s*median")
+
     def test_the_forecast_is_public(self) -> None:
         item = self.planned_item("NV-1", quantity=10)
         self.assertTrue(has_days(self.prognosis(item).text(), 60))
@@ -354,10 +372,10 @@ class ForecastPageTests(PageCase):
         self.assertRegex(text, r"15,5\d?(?!\d)")
         self.assertGreaterEqual(rough_marks(text), 1)
 
-    def test_the_order_model(self) -> None:
+    def test_the_demand_event_model(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
-        self.orders(item, *[(date(2026, month, 10), size)
-                            for month, size in enumerate(ORDER_SIZES, 1)])
+        self.events(item, *[(date(2026, month, 10), size)
+                            for month, size in enumerate(EVENT_SIZES, 1)])
         text = self.prognosis(item).text()
         self.assertTrue(has_number(text, "9"), text)
         self.assertTrue(has_number(text, "17"), text)
@@ -615,8 +633,8 @@ class RhythmNoteTests(PlanningCase):
         self.assertIsNone(found.interval)
 
 
-class OrderTests(PlanningCase):
-    """An order is the containers of an item's deliveries of one day to
+class DemandEventTests(PlanningCase):
+    """A demand event is the containers of an item's deliveries of one day to
     one recipient, own use included (production-planning: Demand
     models)."""
 
@@ -641,30 +659,30 @@ class OrderTests(PlanningCase):
             self.kl, date=day, lines=lines, own_use=own_use,
             **({} if own_use else {"recipient": recipient_record(recipient)}))
 
-    def test_one_handout_of_two_batches_is_one_order(self) -> None:
-        """Scenario: One handout of two batches is one order."""
+    def test_one_handout_of_two_batches_is_one_demand_event(self) -> None:
+        """Scenario: One handout of two batches is one demand event."""
         self.handout(date(2026, 8, 1), 2, 1)
         self.handout(date(2026, 9, 1), 2)
         found = self.entry().rhythm
         self.assertEqual((found.past_year, found.interval, found.last),
                          (2, None, date(2026, 9, 1)))
 
-    def test_the_size_of_such_an_order_is_the_sum(self) -> None:
-        self.orders(self.item_, *[(date(2026, month, 10), 2)
+    def test_the_size_of_such_a_demand_event_is_the_sum(self) -> None:
+        self.events(self.item_, *[(date(2026, month, 10), 2)
                                   for month in range(1, 6)])
         self.handout(date(2026, 8, 1), 2, 1)
         model = self.entry().model
-        self.assertIsInstance(model, OrderModel)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(sorted(model.sizes), [2, 2, 2, 2, 2, 3])
 
-    def test_deliveries_of_one_day_to_one_recipient_are_one_order(
+    def test_deliveries_of_one_day_to_one_recipient_are_one_demand_event(
             self) -> None:
         self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
         self.handout(date(2026, 8, 1), 2, recipient="AK Weber")
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 2)
 
-    def test_deliveries_of_one_day_to_two_recipients_are_two_orders(
+    def test_deliveries_of_one_day_to_two_recipients_are_two_demand_events(
             self) -> None:
         self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
         self.handout(date(2026, 8, 1), 2, recipient="Production")
@@ -672,7 +690,7 @@ class OrderTests(PlanningCase):
         found = self.entry().rhythm
         self.assertEqual((found.past_year, found.interval), (3, 16))
 
-    def test_two_recipient_records_are_two_orders(self) -> None:
+    def test_two_recipient_records_are_two_demand_events(self) -> None:
         weber_1 = make_recipient("AK Weber 1")
         weber_2 = make_recipient("AK Weber 2")
         self.handout(date(2026, 8, 1), 1, recipient=weber_1)
@@ -680,7 +698,7 @@ class OrderTests(PlanningCase):
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 3)
 
-    def test_collected_deliveries_of_one_day_and_recipient_are_one_order(
+    def test_collected_deliveries_of_one_day_and_recipient_are_one_event(
             self) -> None:
         first = self.open_delivery(self.item_, 1, date(2026, 8, 1),
                                    recipient="AK Weber", batch=self.a)
@@ -692,7 +710,7 @@ class OrderTests(PlanningCase):
         self.assertEqual((found.past_year, found.last),
                          (2, date(2026, 9, 1)))
 
-    def test_an_order_is_dated_the_day_of_its_deliveries(self) -> None:
+    def test_a_demand_event_is_dated_the_day_of_its_deliveries(self) -> None:
         delivery = self.open_delivery(self.item_, 2, date(2026, 8, 1))
         found = self.entry().rhythm
         self.assertEqual(found.last, date(2026, 8, 1))
@@ -701,27 +719,27 @@ class OrderTests(PlanningCase):
         self.assertEqual((found.last, found.past_year),
                          (date(2026, 8, 1), 1))
 
-    def test_own_use_is_an_order_of_its_own(self) -> None:
+    def test_own_use_is_a_demand_event_of_its_own(self) -> None:
         self.handout(date(2026, 8, 1), 1, recipient="AK Weber")
         self.handout(date(2026, 8, 1), 1, own_use=True)
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 3)
 
-    def test_own_use_is_not_the_order_of_a_note_without_a_recipient(
+    def test_own_use_is_not_the_demand_event_of_a_note_without_a_recipient(
             self) -> None:
         self.deliver(self.item_, 1, date(2026, 8, 1), batch=self.a)
         self.handout(date(2026, 8, 1), 1, own_use=True)
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 3)
 
-    def test_two_deliveries_for_own_use_of_one_day_are_one_order(
+    def test_two_deliveries_for_own_use_of_one_day_are_one_demand_event(
             self) -> None:
         self.handout(date(2026, 8, 1), 1, own_use=True)
         self.handout(date(2026, 8, 1), 2, own_use=True)
         self.handout(date(2026, 9, 1), 1)
         self.assertEqual(self.entry().rhythm.past_year, 2)
 
-    def test_a_reversed_delivery_for_own_use_is_no_order(self) -> None:
+    def test_a_reversed_delivery_for_own_use_is_no_demand_event(self) -> None:
         self.handout(date(2026, 8, 1), 1)
         self.handout(date(2026, 8, 20), 1, own_use=True)
         self.handout(date(2026, 9, 1), 1)
@@ -729,15 +747,15 @@ class OrderTests(PlanningCase):
             kind="delivery", date=date(2026, 8, 20)), note="falsch")
         self.assertEqual(self.entry().rhythm.past_year, 2)
 
-    def test_own_use_completes_the_order_model(self) -> None:
-        """Scenario: Own use completes the order model."""
+    def test_own_use_completes_the_demand_event_model(self) -> None:
+        """Scenario: Own use completes the demand-event model."""
         for day in (date(2025, 5, 15), date(2025, 8, 15),
                     date(2025, 11, 15), date(2026, 2, 15),
                     date(2026, 5, 15)):
             self.handout(day, 5, 5, recipient="AK Weber")
         self.handout(date(2026, 8, 15), 10, own_use=True)
         model = self.entry().model
-        self.assertIsInstance(model, OrderModel)
+        self.assertTrue(is_event_model(model))
         self.assertEqual(sorted(model.sizes), [10] * 6)
         reverse(self.kl, self.item_.movements.get(
             kind="delivery", date=date(2026, 8, 15)), note="falsch")
@@ -747,12 +765,12 @@ class OrderTests(PlanningCase):
         for month in range(1, 7):
             self.handout(date(2026, month, 10), 2, own_use=True)
         entry = self.entry()
-        self.assertIsInstance(entry.model, OrderModel)
+        self.assertTrue(is_event_model(entry.model))
         self.assertEqual(sorted(entry.model.sizes), [2] * 6)
         self.assertNotIn(entry.figures.level, ("dormant", "undelivered"))
 
-    def test_own_use_is_an_order(self) -> None:
-        """Scenario: Own use is an order."""
+    def test_own_use_is_a_demand_event(self) -> None:
+        """Scenario: Own use is a demand event."""
         self.handout(date(2026, 6, 1), 1, recipient="AK Weber")
         self.handout(date(2026, 8, 31), 1, recipient="AK Weber")
         self.handout(date(2026, 10, 1), 1, own_use=True)
@@ -800,7 +818,7 @@ class RhythmPageTests(PageCase):
 
     def test_the_count_and_the_interval(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 20)
-        self.orders(item, *[(date(2026, 5, 17) + timedelta(days=20 * k), 2)
+        self.events(item, *[(date(2026, 5, 17) + timedelta(days=20 * k), 2)
                             for k in range(7)])
         text = self.prognosis(item).text()
         self.assertTrue(has_date(text, date(2026, 9, 14)), text)
@@ -851,9 +869,9 @@ class RhythmPageTests(PageCase):
         self.assertTrue(has_date(text, date(2026, 8, 1)), text)
         self.assertFalse(has_date(text, date(2026, 9, 1)), text)
 
-    def test_a_task_does_not_change_the_rhythm(self) -> None:
+    def test_an_order_does_not_change_the_rhythm(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 20)
         self.deliver(item, 1, date(2026, 8, 1))
-        make_task(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1")
         self.assertTrue(has_date(self.prognosis(item).text(),
                                  date(2026, 8, 1)))

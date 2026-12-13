@@ -9,13 +9,13 @@ from django.db.models import ProtectedError
 
 from inventory.bookings import record_batch
 from inventory.models import Batch, Vessel, VesselMovement
-from tasks.models import TaskStep
+from tasks.models import Stage
 
-from . import (make_batch, make_item, make_place, make_supplier, make_task,
+from . import (make_batch, make_item, make_order, make_place, make_supplier,
                make_vessel, past, substance_for)
 from .inventory_support import TODAY, InventoryCase, fresh
 from .journal_support import entry_of, make_notebook
-from .task_support import StepCase, steps_of
+from .order_support import StageCase, stages_of
 
 
 class BatchModelTests(InventoryCase):
@@ -23,17 +23,17 @@ class BatchModelTests(InventoryCase):
 
     def test_a_made_batch_keeps_its_fields(self) -> None:
         make_notebook("AE-1", self.kl)
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        step = task.steps.get()
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
+        step = order.stages.get()
         entry = entry_of("AE-1/9")
         made = make_batch(
             self.kl, "CH-0012", number="KL0412FA", date=date(2026, 10, 30),
-            note="Rest", task_step=step, journal_entry=entry,
+            note="Rest", stage=step, journal_entry=entry,
             yield_amount="2", yield_unit="g")
         batch = Batch.objects.get(pk=made.pk)
         self.assertEqual(
             (batch.substance_id, batch.source, batch.number,
-             batch.task_step, batch.journal_entry, batch.date, batch.note,
+             batch.stage, batch.journal_entry, batch.date, batch.note,
              batch.yield_unit),
             (substance_for("CH-0012").pk, "made", "KL0412FA", step, entry,
              date(2026, 10, 30), "Rest", "g"))
@@ -55,7 +55,7 @@ class BatchModelTests(InventoryCase):
             ("bought", sigma, "C80857", "MKCK1234", date(2026, 11, 2)))
         self.assertEqual((batch.number, batch.number_key), ("", ""))
         self.assertIsNone(batch.journal_entry)
-        self.assertIsNone(batch.task_step)
+        self.assertIsNone(batch.stage)
         self.assertIsNone(batch.yield_amount)
         self.assertEqual(batch.yield_unit, "")
 
@@ -87,14 +87,14 @@ class BatchModelTests(InventoryCase):
     def test_the_references_of_a_batch(self) -> None:
         for name, related in (("substance", "batches"),
                               ("journal_entry", "batches"),
-                              ("task_step", "batches")):
+                              ("stage", "batches")):
             with self.subTest(field=name):
                 field = Batch._meta.get_field(name)
                 self.assertEqual(field.remote_field.related_name, related)
                 self.assertEqual(field.remote_field.on_delete.__name__,
                                  "PROTECT")
         self.assertTrue(Batch._meta.get_field("journal_entry").null)
-        self.assertTrue(Batch._meta.get_field("task_step").null)
+        self.assertTrue(Batch._meta.get_field("stage").null)
         self.assertTrue(Batch._meta.get_field("date").null)
 
     def test_a_batch_keeps_a_history(self) -> None:
@@ -232,8 +232,8 @@ class BatchNumberTests(InventoryCase):
         self.assertEqual(Batch.objects.count(), 2)
 
 
-class DeletionTests(StepCase):
-    """Requirement: Batches (a batch that has vessels, or that a task
+class DeletionTests(StageCase):
+    """Requirement: Batches (a batch that has vessels, or that an order
     step made, cannot be deleted)."""
 
     def test_a_batch_with_a_vessel_cannot_be_deleted(self) -> None:
@@ -248,12 +248,12 @@ class DeletionTests(StepCase):
         self.assertFalse(Batch.objects.exists())
 
     def test_a_step_that_made_a_batch_cannot_be_deleted(self) -> None:
-        task = self.follow()
-        first = steps_of(task)[0]
-        make_batch(self.kl, substance=first.products()[0], task_step=first)
+        order = self.follow()
+        first = stages_of(order)[0]
+        make_batch(self.kl, substance=first.products()[0], stage=first)
         with self.assertRaises(ProtectedError):
             first.delete()
-        self.assertTrue(TaskStep.objects.filter(pk=first.pk).exists())
+        self.assertTrue(Stage.objects.filter(pk=first.pk).exists())
 
     def test_a_journal_entry_a_batch_names_cannot_be_deleted(self) -> None:
         entry = entry_of("AE-1/9")
@@ -268,7 +268,7 @@ class DeletionTests(StepCase):
 
 
 class RecordWithoutStepTests(InventoryCase):
-    """The booking ``record_batch`` without a task step (Batches,
+    """The booking ``record_batch`` without an order step (Batches,
     Inventory forms)."""
 
     def test_made_and_bought_batches(self) -> None:
@@ -298,7 +298,7 @@ class RecordWithoutStepTests(InventoryCase):
             self.kl, substance=substance_for("CH-0012"), number="KL1",
             date=date(2026, 10, 30), note="Rest")
         stored = fresh(batch)
-        self.assertEqual((stored.date, stored.note, stored.task_step),
+        self.assertEqual((stored.date, stored.note, stored.stage),
                          (date(2026, 10, 30), "Rest", None))
         self.assertEqual(stored.history.get().history_user, self.kl)
 
@@ -414,33 +414,33 @@ class RecordWithoutStepTests(InventoryCase):
             caught.exception.message_dict["number"]))
 
 
-class RecordFromStepTests(StepCase):
-    """The booking ``record_batch`` from a task step (Batches,
-    Inventory forms, production-planning: Batches of tasks)."""
+class RecordFromStepTests(StageCase):
+    """The booking ``record_batch`` from an order step (Batches,
+    Inventory forms, production-planning: Batches of orders)."""
 
     def setUp(self) -> None:
         super().setUp()
         self.intermediate = substance_for("4-Acetylbiphenyl")
         self.product = substance_for("1-(Biphenyl-4-yl)ethanol")
-        self.task = self.follow()
-        self.first, self.second = steps_of(self.task)
+        self.order = self.follow()
+        self.first, self.second = stages_of(self.order)
 
-    def record(self, step: TaskStep | None = None, **extra):
+    def record(self, step: Stage | None = None, **extra):
         step = step or self.first
         fields = {"substance": step.products()[0], "number": "KL0412",
-                  "task_step": step, "amount": Decimal("2"), "unit": "g"}
+                  "stage": step, "amount": Decimal("2"), "unit": "g"}
         return record_batch(self.kl, **{**fields, **extra})
 
     def test_the_yield_goes_into_the_flask(self) -> None:
         """Scenario: Yield into the flask."""
-        plain = make_task(self.kl, "CH-0012", steps=2, started=past(1))
-        step = plain.steps.get(position=2)
+        plain = make_order(self.kl, "CH-0012", stages=2, started=past(1))
+        step = plain.stages.get(position=2)
         batch = record_batch(self.kl, substance=plain.substance,
-                             number="KL0412", task_step=step,
+                             number="KL0412", stage=step,
                              amount=Decimal("2"), unit="g")
         stored = fresh(batch)
         self.assertEqual(
-            (stored.source, stored.task_step, stored.yield_amount,
+            (stored.source, stored.stage, stored.yield_amount,
              stored.yield_unit, stored.shown_yield),
             ("made", step, Decimal("2000"), "g", Decimal("2")))
         vessel = batch.vessels.get()
@@ -457,10 +457,10 @@ class RecordFromStepTests(StepCase):
         """Scenario: Yield stored at once."""
         make_item(self.kl, "CH-0012")
         fridge = make_place("Fridge 2", label_de="Kühlschrank 2")
-        plain = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        plain = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = record_batch(
             self.kl, substance=plain.substance, number="KL0412",
-            task_step=plain.steps.get(), amount=Decimal("2"), unit="g",
+            stage=plain.stages.get(), amount=Decimal("2"), unit="g",
             location=fridge)
         vessel = batch.vessels.get()
         self.assertEqual(
@@ -502,10 +502,10 @@ class RecordFromStepTests(StepCase):
         """Requirement: Batches (names the step's journal entry when the
         step names one)."""
         entry = entry_of("CE-3/2")
-        TaskStep.objects.filter(pk=self.first.pk).update(
+        Stage.objects.filter(pk=self.first.pk).update(
             journal_entry=entry)
         batch = self.record(self.first)
-        self.assertEqual((fresh(batch).task_step, fresh(batch).journal_entry),
+        self.assertEqual((fresh(batch).stage, fresh(batch).journal_entry),
                          (self.first, entry))
         other = self.record(self.second, number="KL0413")
         self.assertIsNone(fresh(other).journal_entry)
@@ -513,7 +513,7 @@ class RecordFromStepTests(StepCase):
     def test_fractions_of_one_entry(self) -> None:
         """Scenario: Fractions of one entry."""
         entry = entry_of("CE-3/2")
-        TaskStep.objects.filter(pk=self.first.pk).update(
+        Stage.objects.filter(pk=self.first.pk).update(
             journal_entry=entry)
         for number in ("CE3002FA", "CE3002FB"):
             self.record(number=number)
@@ -524,23 +524,23 @@ class RecordFromStepTests(StepCase):
             sorted(entry.batches.values_list("number", flat=True)),
             ["CE3002FA", "CE3002FB"])
         for batch in entry.batches.all():
-            self.assertEqual(batch.task_step, self.first)
+            self.assertEqual(batch.stage, self.first)
 
     def test_an_entry_makes_its_products_and_not_its_substrates(
             self) -> None:
         with self.refusing("substance"):
             self.record(self.second, substance=self.intermediate)
         batch = self.record(self.second, substance=self.product)
-        self.assertEqual(fresh(batch).task_step, self.second)
+        self.assertEqual(fresh(batch).stage, self.second)
 
-    def test_a_step_without_an_entry_makes_the_tasks_substance(
+    def test_a_step_without_an_entry_makes_the_orders_substance(
             self) -> None:
-        plain = make_task(self.kl, "Aspirin", steps=2, started=past(1))
-        step = plain.steps.get(position=1)
+        plain = make_order(self.kl, "Aspirin", stages=2, started=past(1))
+        step = plain.stages.get(position=1)
         with self.refusing("substance"):
             self.record(step, substance=substance_for("CH-0012"))
         self.record(step, substance=substance_for("Aspirin"))
-        self.assertEqual(Batch.objects.get().task_step, step)
+        self.assertEqual(Batch.objects.get().stage, step)
 
     def test_a_step_may_make_several_batches(self) -> None:
         self.record(number="KL1")
@@ -552,25 +552,25 @@ class RecordFromStepTests(StepCase):
             self.record(source="bought", number="",
                         supplier=make_supplier("Sigma"))
 
-    def test_a_planned_or_running_task_takes_a_batch(self) -> None:
-        planned = make_task(self.kl, "Aspirin", steps=1)
-        running = make_task(self.kl, "Aspirin", steps=1, started=past(1))
-        for number, task in (("P-1", planned), ("R-1", running)):
-            with self.subTest(task=task.number):
-                self.record(task.steps.get(), substance=task.substance,
+    def test_a_planned_or_running_order_takes_a_batch(self) -> None:
+        planned = make_order(self.kl, "Aspirin", stages=1)
+        running = make_order(self.kl, "Aspirin", stages=1, started=past(1))
+        for number, order in (("P-1", planned), ("R-1", running)):
+            with self.subTest(order=order.number):
+                self.record(order.stages.get(), substance=order.substance,
                             number=number)
         self.assertEqual(Batch.objects.count(), 2)
 
-    def test_a_step_of_a_task_that_is_closed_is_refused(self) -> None:
-        """Scenario: Not from an ended task."""
-        ended = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                          ended=past(1))
-        cancelled = make_task(self.kl, "Aspirin", steps=1, cancelled=True)
-        failed = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                           ended=past(1), failed=True)
-        for task in (ended, cancelled, failed):
-            with self.subTest(task=task.number), self.refusing():
-                self.record(task.steps.get(), substance=task.substance)
+    def test_a_step_of_an_order_that_is_closed_is_refused(self) -> None:
+        """Scenario: Not from an ended order."""
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                           ended=past(1))
+        cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
+        failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                            ended=past(1), failed=True)
+        for order in (ended, cancelled, failed):
+            with self.subTest(order=order.number), self.refusing():
+                self.record(order.stages.get(), substance=order.substance)
         self.assertEqual(Batch.objects.count(), 0)
 
     def test_a_refused_recording_leaves_no_vessel(self) -> None:

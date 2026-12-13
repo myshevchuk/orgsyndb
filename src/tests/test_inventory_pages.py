@@ -10,8 +10,8 @@ from inventory.bookings import (correct, correct_vessel, reverse,
 
 from django.test import override_settings
 
-from . import (make_batch, make_category, make_place, make_recipient,
-               make_task, make_vessel, page, past)
+from . import (make_batch, make_category, make_order, make_place,
+               make_recipient, make_vessel, page, past)
 from .inventory_support import (MICRO, NEW_OPEN, InventoryCase, batch_url,
                                 book_collected_note, delivery_line,
                                 has_amount, has_number, historical_line,
@@ -371,23 +371,23 @@ class VesselPageTests(PageCase):
                       [a.get("href") for a in back[0][1].find_all("a")])
         self.assertEqual(out.transferred, into)
 
-    def test_a_withdrawal_names_its_task_and_step(self) -> None:
-        plain = make_task(self.kl, "Aspirin", steps=2, started=past(1))
+    def test_a_withdrawal_names_its_order_and_step(self) -> None:
+        plain = make_order(self.kl, "Aspirin", stages=2, started=past(1))
         vessel = self.vessel("CH-0012", "g", "2")
-        withdraw(self.kl, vessel, task_step=plain.steps.get(position=2),
+        withdraw(self.kl, vessel, stage=plain.stages.get(position=2),
                  amount=Decimal("0.5"))
         (row,) = [row for kind, row in vessel_ledger(
             self.show(vessel_url(vessel))) if kind == "withdrawal"]
-        self.assertIn(f"/tasks/{plain.number}/",
+        self.assertIn(f"/orders/{plain.number}/",
                       [a.get("href") for a in row.find_all("a")])
         self.assertIn(plain.number, row.text())
         self.assertIn("Stufe 2", row.text())
 
     def test_a_reversal_names_the_movement_it_reverses(self) -> None:
         from inventory.bookings import reverse_withdrawal
-        plain = make_task(self.kl, "Aspirin", steps=1, started=past(1))
+        plain = make_order(self.kl, "Aspirin", stages=1, started=past(1))
         vessel = self.vessel("CH-0012", "g", "2")
-        taken = withdraw(self.kl, vessel, task_step=plain.steps.get(),
+        taken = withdraw(self.kl, vessel, stage=plain.stages.get(),
                          amount=Decimal("0.5"))
         reverse_withdrawal(self.kl, taken)
         rows = vessel_ledger(self.show(vessel_url(vessel)))
@@ -397,13 +397,13 @@ class VesselPageTests(PageCase):
 
     def test_a_remainder_is_listed(self) -> None:
         from inventory.bookings import close_flasks, transfer
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        from .task_support import make_product_batch
-        flask = make_product_batch(task, "2", "g", flask=True
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
+        from .order_support import make_product_batch
+        flask = make_product_batch(order, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
                  location=make_place("Shelf"))
-        close_flasks(self.kl, task, "ended", None)
+        close_flasks(self.kl, order, "ended", None)
         rows = vessel_ledger(self.show(vessel_url(flask)))
         self.assertEqual([kind for kind, _ in rows],
                          ["remainder", "transfer_out", "opening"])
@@ -457,11 +457,11 @@ class BatchPageTests(PageCase):
     def test_a_made_batch(self) -> None:
         make_notebook("AE-1", self.kl)
         self.item("CH-0012", name="Zimtsäure")
-        task = make_task(self.kl, "CH-0012", steps=2, started=past(1))
-        step = task.steps.get(position=2)
+        order = make_order(self.kl, "CH-0012", stages=2, started=past(1))
+        step = order.stages.get(position=2)
         batch = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
-            note="Rest", task_step=step, journal_entry=entry_of("AE-1/9"),
+            note="Rest", stage=step, journal_entry=entry_of("AE-1/9"),
             yield_amount="2", yield_unit="g")
         root = self.show(batch_url(batch))
         self.assertIn("KL0412", root.find("h1").text())
@@ -470,11 +470,11 @@ class BatchPageTests(PageCase):
                          "30.10.2026", "Rest"):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
-        self.assertRegex(text, rf"{task.number}\W+Stufe 2")
+        self.assertRegex(text, rf"{order.number}\W+Stufe 2")
         self.assertTrue(has_amount(text, "2", "g"), text)
         hrefs = [a.get("href") for a in root.find_all("a")]
         for href in (f"/registry/substances/{batch.substance_id}/",
-                     "/journal/AE-1/", f"/tasks/{task.number}/"):
+                     "/journal/AE-1/", f"/orders/{order.number}/"):
             with self.subTest(href=href):
                 self.assertIn(href, hrefs)
 
@@ -511,13 +511,13 @@ class BatchPageTests(PageCase):
         second = make_vessel(self.kl, batch, unit="mg", amount="30",
                              flask=True)
         root = self.show(batch_url(batch))
-        order = [a.get("href") for a in root.find("main").find_all("a")
+        hrefs = [a.get("href") for a in root.find("main").find_all("a")
                  if a.get("href", "").startswith("/inventory/vessels/")
                  and a.get("href").rstrip("/").split("/")[-1].isdigit()]
-        self.assertEqual(order, [vessel_url(first), vessel_url(second),
+        self.assertEqual(hrefs, [vessel_url(first), vessel_url(second),
                                  vessel_url(used)])
         rows = {a.text(): a.closest("tr") for a in root.find_all("a")
-                if a.get("href") in order}
+                if a.get("href") in hrefs}
         self.assertEqual(sorted(rows), sorted(
             f"#{v.pk}" for v in (used, first, second)))
         self.assertIn("aufgebraucht", rows[f"#{used.pk}"].text())
@@ -549,10 +549,10 @@ class BatchPageTests(PageCase):
         _out, into = transfer(self.kl, flask, amount=Decimal("1992.592"),
                               location=make_place("Fridge 2"))
         root = self.show(batch_url(batch))
-        order = [a.get("href") for a in root.find("main").find_all("a")
+        hrefs = [a.get("href") for a in root.find("main").find_all("a")
                  if a.get("href") in (vessel_url(flask),
                                       vessel_url(into.vessel))]
-        self.assertEqual(order[:2], [vessel_url(into.vessel),
+        self.assertEqual(hrefs[:2], [vessel_url(into.vessel),
                                      vessel_url(flask)])
         flask_row = next(a for a in root.find_all("a")
                          if a.get("href") == vessel_url(flask)
@@ -604,25 +604,25 @@ class BatchPageTests(PageCase):
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
         self.assertIn("Angelegt", self.show(batch_url(batch)).text())
 
-    def test_the_task_and_the_batch_link_each_other(self) -> None:
-        """production-planning, Batches of tasks (a batch from a step)."""
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+    def test_the_order_and_the_batch_link_each_other(self) -> None:
+        """production-planning, Batches of orders (a batch from a step)."""
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = make_batch(self.kl, "CH-0012", number="KL0412",
-                           task_step=task.steps.get())
-        self.assertIn(f"/tasks/{task.number}/", [
+                           stage=order.stages.get())
+        self.assertIn(f"/orders/{order.number}/", [
             a.get("href") for a in self.show(batch_url(batch)).find_all("a")])
         self.assertIn(batch_url(batch), [
             a.get("href") for a in self.show(
-                f"/tasks/{task.number}/").find_all("a")])
+                f"/orders/{order.number}/").find_all("a")])
 
-    def test_a_batch_without_a_step_links_no_task(self) -> None:
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+    def test_a_batch_without_a_step_links_no_order(self) -> None:
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = make_batch(self.kl, "CH-0012", number="KL0412")
-        self.assertNotIn(f"/tasks/{task.number}/", [
+        self.assertNotIn(f"/orders/{order.number}/", [
             a.get("href") for a in self.show(batch_url(batch)).find_all("a")])
         self.assertNotIn(batch_url(batch), [
             a.get("href") for a in self.show(
-                f"/tasks/{task.number}/").find_all("a")])
+                f"/orders/{order.number}/").find_all("a")])
 
     def test_an_unknown_batch_answers_404(self) -> None:
         self.assertEqual(

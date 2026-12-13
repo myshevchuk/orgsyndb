@@ -153,7 +153,7 @@ GRID = (
     (("inventory_article", "inventory_articlecategory"),
      ("registry_substance",),
      ("registry_substanceclass",),
-     ("tasks_task", "tasks_taskstep", "tasks_subtask", "tasks_checklistitem"),
+     ("tasks_order", "tasks_stage", "tasks_task", "tasks_checklistitem"),
      ("collection_entrysubstance",), None),
     (("vocabulary_group", "vocabulary_project"),
      ("vocabulary_chemicalclass", "vocabulary_reactiontype"),
@@ -162,8 +162,8 @@ GRID = (
 )
 
 LINKS = (
-    Link("tasks_counter", "name", "tasks_task", "number", "T-###",
-         "The counter named task issues the task numbers, T- and at "
+    Link("tasks_counter", "name", "tasks_order", "number", "P-###",
+         "The counter named order issues the order numbers, P- and at "
          "least three digits."),
 )
 

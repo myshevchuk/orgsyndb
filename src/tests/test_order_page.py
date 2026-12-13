@@ -1,0 +1,720 @@
+"""Tests of the order page (task-tracker: Order page, Change history)."""
+
+import re
+from datetime import date
+
+from django.test import override_settings
+
+from tasks.models import Order
+
+from . import (NOT_IN_COLLECTION, Element, add_task, berlin, frozen,
+               make_article, make_batch, make_order, make_vessel,
+               make_withdrawal, order_form_data, order_url, page, past,
+               substance_for)
+from .collection_support import change_entry, withdraw
+from .inventory_support import batch_url, has_amount, vessel_url
+from .journal_support import entry_of
+from .order_support import (OrderCase, history_text, make_product_batch,
+                            stages_of)
+from .widget_support import kv_rows
+
+WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
+
+
+class PageCase(OrderCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.logout()
+
+    def show(self, order: Order):
+        response = self.client.get(order_url(order))
+        self.assertEqual(response.status_code, 200)
+        return page(response)
+
+
+class DetailTests(PageCase):
+
+    def test_unknown_number_answers_404(self) -> None:
+        self.assertEqual(self.client.get("/orders/P-999/").status_code,
+                         404)
+        self.client.force_login(self.kl)
+        self.assertEqual(
+            self.client.get("/orders/P-999/edit/").status_code, 404)
+        self.assertEqual(
+            self.client.post("/orders/P-999/start/").status_code, 404)
+
+    def test_the_page_shows_the_record(self) -> None:
+        order = make_order(
+            self.kl, substance="Probe", priority="high", assignee=self.ae,
+            started=past(3, 11), stages=5, done=2,
+            note="Zeile eins\nZeile zwei")
+        add_task(order, "report", status="done")
+        batch = make_product_batch(order, number="B-17")
+        root = self.show(order)
+        self.assertIn(batch_url(batch), [a.get("href")
+                                         for a in root.find_all("a")])
+        heading = root.find("h1").text()
+        self.assertIn(order.number, heading)
+        self.assertIn("Probe", heading)
+        text = root.text()
+        for expected in ("In Arbeit", "hoch", "03.11.2025", "B-17",
+                         "Zeile eins", "Zeile zwei"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, text)
+        self.assertTrue("Anna Eisele" in text or "AE" in text)
+        self.assertTrue("Klara Lehmann" in text or "KL" in text)
+        self.assertIsNotNone(root.find("progress"))
+        self.assertNotIn("Verworfen", text)
+
+    def test_the_substance_links_to_its_page(self) -> None:
+        order = make_order(self.kl, substance="CH-0012")
+        root = self.show(order)
+        self.assertIn("(E)-Zimtsäure", root.find("h1").text())
+        self.assertIn(f"/registry/substances/{order.substance_id}/",
+                      [a.get("href") for a in root.find_all("a")])
+        self.assertFalse([a for a in root.find_all("a")
+                          if a.get("href", "").startswith("/compounds/")])
+
+    def test_an_article_without_items_matches(self) -> None:
+        found = substance_for("CH-0099")
+        make_article(found, "CH-0099")
+        order = make_order(self.kl, substance=found)
+        root = self.show(order)
+        self.assertIn("/planning/", [a.get("href")
+                                         for a in root.find_all("a")])
+        text = root.text()
+        self.assertIn("CH-0099", text)
+        self.assertIn("Kein Verbrauch, keine Prognose.", text)
+
+    def test_no_substance_is_marked_as_missing_from_the_collection(
+            self) -> None:
+        """Every substance is in the registry."""
+        for language in ("de", "en"):
+            self.enterContext(override_settings(ORGSYNDB_LANGUAGE=language))
+            order = make_order(self.kl, substance="Probe")
+            text = self.show(order).text()
+            self.assertNotIn(NOT_IN_COLLECTION[language], text)
+            self.assertNotIn(WITHDRAWN[language], text)
+
+    def test_follow_up_is_shown(self) -> None:
+        order = make_order(self.kl, started=past(1), ended=past(2))
+        add_task(order, "report", status="done")
+        add_task(order, "qc", status="open")
+        badges = self.show(order).find_all(cls="badge")
+        badge_texts = " ".join(b.text() for b in badges)
+        self.assertIn("Abgeschlossen", badge_texts)
+        self.assertIn("Nacharbeit", badge_texts)
+        done = make_order(self.kl, started=past(1), ended=past(2))
+        add_task(done, "report", status="done")
+        add_task(done, "qc", status="done")
+        done_badges = " ".join(b.text() for b in self.show(done).find_all(
+            cls="badge"))
+        self.assertNotIn("Nacharbeit", done_badges)
+
+    def test_cancelled_state_is_shown(self) -> None:
+        order = make_order(self.kl, started=past(1), ended=past(2),
+                           cancelled=True)
+        text = self.show(order).text()
+        self.assertIn("Verworfen", text)
+        self.assertNotIn("Nacharbeit", text)
+
+    def test_planned_state_is_shown(self) -> None:
+        self.assertIn("Geplant", self.show(make_order(self.kl)).text())
+
+    def test_the_edit_link_is_for_signed_in_users(self) -> None:
+        order = make_order(self.kl)
+        path = order_url(order, "edit")
+        self.assertIsNone(self.show(order).find("a", href=path))
+        self.client.force_login(self.kl)
+        links = self.show(order).find_all("a", href=path)
+        self.assertEqual([a.text() for a in links], ["Bearbeiten"])
+
+    def test_english_page(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        order = make_order(self.kl, substance="Probe", priority="high",
+                           started=past(3, 11))
+        text = self.show(order).text()
+        self.assertIn("Running", text)
+        self.assertIn("2025-11-03", text)
+        self.assertIn("high", text)
+        self.client.force_login(self.kl)
+        self.assertEqual(
+            [a.text() for a in self.show(order).find_all(
+                "a", href=order_url(order, "edit"))], ["Edit"])
+
+
+def sequence_links(root) -> list[str]:
+    return [a.get("href") for a in root.find_all("a")
+            if re.match(r"/sequences/[^/]+/\Z", a.get("href", ""))]
+
+
+class SequenceTests(PageCase):
+    """The sequence and the stages the page lists (task-tracker: Order
+    page)."""
+
+    def follow(self, sequence: str, **fields: str) -> Order:
+        """An order of ``sequence``, saved through the form."""
+        self.client.force_login(self.kl)
+        self.create(sequence=sequence, **fields)
+        self.client.logout()
+        return self.only_order()
+
+    def stages(self, order: Order) -> list:
+        return self.show(order).find("ol").find_all("li")
+
+    def test_order_with_a_sequence(self) -> None:
+        """Scenario: Order with a sequence."""
+        order = self.follow("SEQ-0002")
+        order.stages.filter(position=1).update(
+            status="done", done_on=date(2026, 11, 3))
+        root = self.show(order)
+        self.assertIsNone(root.find("a", href=order_url(order, "edit")))
+        self.assertEqual(sequence_links(root), ["/sequences/SEQ-0002/"])
+        first, second = self.stages(order)
+        self.assertIn("OSDB-0004", first.text())
+        self.assertIn("erledigt am 03.11.2026", first.text())
+        self.assertNotIn("Eintrag", first.text())
+        self.assertIn("OSDB-0009", second.text())
+        self.assertIn("Eintrag 1", second.text())
+        self.assertNotIn("erledigt", second.text())
+        self.assertEqual(
+            [(a.text(), a.get("href")) for a in first.find_all("a")],
+            [("OSDB-0004", "/procedures/OSDB-0004/")])
+        self.assertEqual(
+            [(a.text(), a.get("href")) for a in second.find_all("a")],
+            [("OSDB-0009", "/procedures/OSDB-0009/")])
+
+    def test_the_sequence_links_to_its_page(self) -> None:
+        """Requirement: Order page (the sequence's ID links to its
+        page)."""
+        order = self.follow("SEQ-0001")
+        root = self.show(order)
+        self.assertIn("SEQ-0001", root.text())
+        self.assertEqual(sequence_links(root), ["/sequences/SEQ-0001/"])
+
+    def test_an_order_without_a_sequence_shows_none(self) -> None:
+        root = self.show(make_order(self.kl))
+        self.assertEqual(sequence_links(root), [])
+        self.assertIsNone(root.find("ol"))
+
+    def test_entry_numbers_only_for_general_procedures(self) -> None:
+        """Requirement: Order page (`Eintrag <n>` appears only for an
+        entry of a general procedure)."""
+        from collection.models import ScopeEntry
+        from tasks.models import Stage
+        order = make_order(self.kl)
+        for position, (procedure, number) in enumerate(
+                (("OSDB-0009", 2), ("OSDB-0009", 3), ("OSDB-0002", 1)),
+                start=1):
+            Stage.objects.create(
+                order=order, position=position,
+                entry=ScopeEntry.objects.get(procedure__key=procedure,
+                                             position=number))
+        first, second, third = self.stages(order)
+        self.assertIn("Eintrag 2", first.text())
+        self.assertIn("Eintrag 3", second.text())
+        self.assertIn("OSDB-0002", third.text())
+        self.assertNotIn("Eintrag", third.text())
+        self.assertEqual(
+            [[a.get("href") for a in item.find_all("a")]
+             for item in (first, second, third)],
+            [["/procedures/OSDB-0009/"],
+             ["/procedures/OSDB-0009/"],
+             ["/procedures/OSDB-0002/"]])
+
+    def test_a_stage_without_an_entry_shows_its_position(self) -> None:
+        """Requirement: Order page (a stage without an entry as `Stufe
+        <n>`)."""
+        order = make_order(self.kl, stages=3, done=1)
+        first, second, third = self.stages(order)
+        self.assertIn("Stufe 1", first.text())
+        self.assertIn("erledigt am 02.03.2025", first.text())
+        self.assertIn("Stufe 2", second.text())
+        self.assertIn("Stufe 3", third.text())
+        self.assertNotIn("erledigt", second.text() + third.text())
+        for item in (first, second, third):
+            self.assertEqual(item.find_all("a"), [])
+
+    def test_the_stages_in_english(self) -> None:
+        """Requirement: Order page (`Stage <n>`, `Entry <n>`, `done on
+        <date>`)."""
+        order = self.follow("SEQ-0002")
+        order.stages.update(
+            status="done", done_on=date(2026, 11, 3))
+        plain = make_order(self.kl, stages=2, done=1)
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            first, second = self.stages(order)
+            one, two = self.stages(plain)
+        self.assertIn("OSDB-0004", first.text())
+        self.assertIn("OSDB-0009", second.text())
+        self.assertIn("Entry 1", second.text())
+        self.assertIn("done on 2026-11-03", second.text())
+        self.assertIn("Stage 1", one.text())
+        self.assertIn("done on 2025-03-02", one.text())
+        self.assertIn("Stage 2", two.text())
+
+    def test_a_withdrawn_sequence_links_with_mark(self) -> None:
+        """Requirement: Order page (a withdrawn sequence links with the
+        mark `zurückgezogen`)."""
+        order = self.follow("SEQ-0001")
+        withdraw("SEQ-0001")
+        root = self.show(order)
+        self.assertIn("SEQ-0001", root.text())
+        self.assertIn(WITHDRAWN["de"], root.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], root.text())
+        self.assertEqual(sequence_links(root), ["/sequences/SEQ-0001/"])
+        self.assertEqual(len(self.stages(order)), 2)
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_root = self.show(order)
+        self.assertIn(WITHDRAWN["en"], en_root.text())
+        self.assertNotIn(NOT_IN_COLLECTION["en"], en_root.text())
+
+    def test_a_sequence_in_the_collection_is_not_marked(self) -> None:
+        order = self.follow("SEQ-0001")
+        text = self.show(order).text()
+        self.assertNotIn(WITHDRAWN["de"], text)
+        self.assertNotIn(NOT_IN_COLLECTION["de"], text)
+
+    def test_a_withdrawn_procedure_links_with_mark(self) -> None:
+        """Requirement: Order page (a withdrawn procedure links with the
+        mark `zurückgezogen`)."""
+        from collection.models import ScopeEntry
+        from tasks.models import Stage
+        order = make_order(self.kl)
+        for position, key in enumerate(("OSDB-0006", "OSDB-0008"),
+                                       start=1):
+            Stage.objects.create(
+                order=order, position=position,
+                entry=ScopeEntry.objects.get(procedure__key=key))
+        withdraw("OSDB-0006")
+        gone, kept = self.stages(order)
+        self.assertIn("OSDB-0006", gone.text())
+        self.assertIn(WITHDRAWN["de"], gone.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], gone.text())
+        self.assertEqual(
+            [a.get("href") for a in gone.find_all("a")],
+            ["/procedures/OSDB-0006/"])
+        self.assertEqual(
+            [a.get("href") for a in kept.find_all("a")],
+            ["/procedures/OSDB-0008/"])
+        self.assertNotIn(WITHDRAWN["de"], kept.text())
+
+    def test_a_withdrawn_entry(self) -> None:
+        """Scenario: A withdrawn entry."""
+        from collection.models import ScopeEntry
+
+        order = self.follow("SEQ-0002")
+        last = ScopeEntry.objects.filter(procedure__key="OSDB-0009").latest(
+            "position")
+        replacement = change_entry("OSDB-0009")
+        replacement.refresh_from_db()
+        self.assertEqual(replacement.position, last.position + 1)
+        first, second = self.stages(order)
+        self.assertIn("OSDB-0009", second.text())
+        self.assertIn("4-Acetylbiphenyl >> 1-(Biphenyl-4-yl)ethanol",
+                      second.text())
+        self.assertIn(WITHDRAWN["de"], second.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], second.text())
+        self.assertNotIn("Eintrag 1", second.text())
+        self.assertEqual(
+            [a.get("href") for a in second.find_all("a")],
+            ["/procedures/OSDB-0009/"])
+        self.assertIn("OSDB-0004", first.text())
+        self.assertNotIn(WITHDRAWN["de"], first.text())
+        self.assertEqual(
+            [a.get("href") for a in first.find_all("a")],
+            ["/procedures/OSDB-0004/"])
+
+    def test_a_withdrawn_entry_of_a_specific_procedure(self) -> None:
+        """Requirement: Order page (a stage whose entry is withdrawn,
+        shown by its procedure's ID and the entry's signature)."""
+        order = self.follow("SEQ-0002")
+        change_entry("OSDB-0004")
+        first, second = self.stages(order)
+        self.assertIn("OSDB-0004", first.text())
+        self.assertIn("4′-Bromoacetophenone + Phenylboronic acid >> "
+                      "4-Acetylbiphenyl", first.text())
+        self.assertIn(WITHDRAWN["de"], first.text())
+        self.assertNotIn(NOT_IN_COLLECTION["de"], first.text())
+        self.assertEqual(
+            [a.get("href") for a in first.find_all("a")],
+            ["/procedures/OSDB-0004/"])
+        self.assertNotIn(WITHDRAWN["de"], second.text())
+
+    def test_a_withdrawn_entry_in_english(self) -> None:
+        order = self.follow("SEQ-0002")
+        change_entry("OSDB-0009")
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            second = self.stages(order)[1]
+        self.assertIn(WITHDRAWN["en"], second.text())
+        self.assertNotIn(NOT_IN_COLLECTION["en"], second.text())
+        self.assertNotIn("Entry 1", second.text())
+        self.assertEqual(
+            [a.get("href") for a in second.find_all("a")],
+            ["/procedures/OSDB-0009/"])
+
+    def test_the_stages_come_from_the_order_not_the_collection(self) -> None:
+        """Requirement: Order record (the stages keep their entries)."""
+        order = self.follow("SEQ-0001")
+        change_entry("OSDB-0002")
+        items = self.stages(order)
+        self.assertEqual([i.text().split()[0] for i in items],
+                         ["OSDB-0001", "OSDB-0002"])
+
+    def test_the_progress_counts_the_stages_done(self) -> None:
+        """Requirement: Order page (progress)."""
+        order = self.follow("SEQ-0001", started="2025-03-01")
+        order.stages.filter(position=1).update(
+            status="done", done_on=past(2))
+        root = self.show(order)
+        self.assertIn("50 %", root.find("aside").text())
+
+
+class HistoryTests(PageCase):
+
+    def change_priority(self, creator, changer) -> Order:
+        self.client.force_login(creator)
+        aspirin = substance_for("Aspirin")
+        self.client.post("/orders/new/", order_form_data(
+            substance=str(aspirin.pk), priority="medium"))
+        order = Order.objects.get()
+        self.client.force_login(changer)
+        done = self.change(order, priority="high")
+        self.assertEqual(done.status_code, 302)
+        self.client.logout()
+        return order
+
+    def test_history_of_a_change(self) -> None:
+        """Scenario: History of a change."""
+        order = self.change_priority(self.kl, self.kl)
+        self.assertEqual(order.history.count(), 2)
+        newest = order.history.first()
+        self.assertEqual(newest.history_user, self.kl)
+        self.assertEqual(newest.priority, "high")
+        text = self.show(order).text()
+        for expected in ("Priorität", "mittel", "hoch", "KL", "Angelegt"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, text)
+
+    def test_newest_entry_comes_first(self) -> None:
+        order = self.change_priority(self.kl, self.kl)
+        text = self.show(order).text()
+        self.assertLess(text.find("mittel"), text.rfind("Angelegt"))
+
+    def test_the_entry_names_the_user_who_changed_it(self) -> None:
+        order = self.change_priority(self.kl, self.ae)
+        self.assertEqual(order.history.first().history_user, self.ae)
+        self.assertEqual(order.history.last().history_user, self.kl)
+        self.assertIn("AE", self.show(order).text())
+
+    def test_an_order_never_changed_shows_its_creation(self) -> None:
+        self.assertIn("Angelegt", self.show(make_order(self.kl)).text())
+
+    def test_english_history(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        order = self.change_priority(self.kl, self.kl)
+        text = self.show(order).text()
+        for expected in ("Priority", "medium", "high", "Created"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, text)
+
+
+class StageHistoryTests(PageCase):
+    """The change history lists the order's changes and its stages'
+    (task-tracker: Order page)."""
+
+    def make(self, stages: str = "2") -> Order:
+        self.client.force_login(self.kl)
+        with frozen(berlin(2026, 11, 1)):
+            self.create(steps_total=stages, started="2026-11-01")
+        order = self.only_order()
+        return order
+
+    def test_a_stages_change_is_headed_with_its_position(self) -> None:
+        """Requirement: Order page (a stage's change is headed `Stufe
+        <n>`)."""
+        order = self.make()
+        first = stages_of(order)[0]
+        with frozen(berlin(2026, 11, 2)):
+            self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
+        self.client.logout()
+        text = history_text(self.show(order))
+        newest = text[text.index("02.11.2026"):text.index("01.11.2026")]
+        self.assertIn("Stufe 1", newest)
+
+    def test_the_history_runs_from_the_newest_change(self) -> None:
+        """Requirement: Order page (newest first, the order's changes and
+        its stages' together)."""
+        order = self.make()
+        first, second = stages_of(order)
+        with frozen(berlin(2026, 11, 2)):
+            self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
+        with frozen(berlin(2026, 11, 3)):
+            self.change(self.only_order(), priority="high")
+        with frozen(berlin(2026, 11, 4)):
+            self.client.post(
+                f"/orders/{order.number}/stages/{second.pk}/done/")
+        self.client.logout()
+        text = history_text(self.show(order))
+        positions = [text.index(day) for day in
+                     ("04.11.2026", "03.11.2026", "02.11.2026",
+                      "01.11.2026")]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("Stufe 2", text[:text.index("03.11.2026")])
+        self.assertIn("Priorität", text[text.index("03.11.2026"):
+                                         text.index("02.11.2026")])
+
+    def test_a_removed_stage(self) -> None:
+        """Requirement: Order page (a removed stage's `Stufe <n>
+        entfernt`)."""
+        order = self.make("3")
+        with frozen(berlin(2026, 11, 2)):
+            self.change(order, steps_total="2")
+        self.client.logout()
+        text = history_text(self.show(order))
+        newest = text[text.index("02.11.2026"):text.index("01.11.2026")]
+        self.assertIn("Stufe 3 entfernt", newest)
+        self.assertNotIn("Stufe 2 entfernt", text)
+
+    def test_the_headings_in_english(self) -> None:
+        """Requirement: Order page (`Stage <n>`, `Stage <n> removed`)."""
+        order = self.make("3")
+        first = stages_of(order)[0]
+        with frozen(berlin(2026, 11, 2)):
+            self.change(order, steps_total="2")
+            self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
+        self.client.logout()
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        text = history_text(self.show(order))
+        self.assertIn("Stage 3 removed", text)
+        self.assertIn("Stage 1", text)
+
+    def test_the_stages_of_a_sequence_are_in_the_history(self) -> None:
+        """Requirement: Order record (orders and their stages keep a change
+        history)."""
+        self.client.force_login(self.kl)
+        self.create(sequence="SEQ-0001")
+        order = self.only_order()
+        self.client.logout()
+        text = history_text(self.show(order))
+        self.assertIn("Angelegt", text)
+        self.assertIn("Stufe 1", text)
+        self.assertIn("Stufe 2", text)
+
+
+def vessel_href(vessel, action: str = "", stage=None) -> str:
+    path = vessel_url(vessel, action)
+    return f"{path}?stage={stage.pk}" if stage else path
+
+
+def stage_items(root) -> list[Element]:
+    """The items of the order page's list of stages, in order."""
+    return [item for item in root.find("ol").children
+            if isinstance(item, Element) and item.tag == "li"]
+
+
+def hrefs(item: Element) -> list[str]:
+    return [a.get("href") for a in item.find_all("a")]
+
+
+class FailedPageTests(PageCase):
+
+    def test_a_failed_order_shows_its_state_and_no_follow_up(self) -> None:
+        """Requirement: Order record (the state `failed`; a failed order
+        needs no follow-up)."""
+        order = make_order(self.kl, started=past(1), ended=past(2),
+                           failed=True)
+        text = self.show(order).text()
+        self.assertIn("Fehlgeschlagen", text)
+        self.assertNotIn("Nacharbeit", text)
+        self.assertNotIn("Abgeschlossen", text)
+
+    def test_the_state_in_english(self) -> None:
+        order = make_order(self.kl, started=past(1), ended=past(2),
+                           failed=True)
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        text = self.show(order).text()
+        self.assertIn("Failed", text)
+        self.assertNotIn("Follow-up", text)
+
+    def test_a_failed_order_offers_no_record(self) -> None:
+        order = make_order(self.kl, started=past(1), ended=past(2),
+                           failed=True, stages=1)
+        self.client.force_login(self.kl)
+        text = self.show(order).text()
+        for gone in ("Charge erfassen", "Als Bulk erfassen",
+                     "Los erfassen"):
+            self.assertNotIn(gone, text)
+
+
+class StageBatchesPageTests(PageCase):
+    """Requirement: Order page (under each stage the batches it made and
+    the withdrawals booked into it, and the links to record either)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
+        self.first, self.second = stages_of(self.order)
+
+    def sequence_order(self) -> Order:
+        self.client.force_login(self.kl)
+        self.create(sequence="SEQ-0002", started="2025-03-01")
+        self.client.logout()
+        return Order.objects.order_by("-pk").first()
+
+    def test_a_stage_lists_the_batches_it_made(self) -> None:
+        batch = make_batch(self.kl, substance=self.order.substance,
+                           number="KL0412", stage=self.first)
+        first, second = stage_items(self.show(self.order))
+        self.assertIn(batch_url(batch), hrefs(first))
+        self.assertNotIn(batch_url(batch), hrefs(second))
+        self.assertIn("KL0412", first.text())
+
+    def test_a_batch_shows_its_entry_its_flask_and_its_stored_amount(
+            self) -> None:
+        entry = entry_of("AE-1/9")
+        batch = make_batch(self.kl, substance=self.order.substance,
+                           number="KL0412", stage=self.first,
+                           journal_entry=entry)
+        make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
+        make_vessel(self.kl, batch, unit="mg", amount="300",
+                    location="shelf")
+        text = stage_items(self.show(self.order))[0].text()
+        self.assertIn("AE-1/9", text)
+        self.assertTrue(has_amount(text, "2", "g"), text)
+        self.assertTrue(has_amount(text, "300", "mg"), text)
+
+    def test_an_empty_flask_shows_no_amount_while_stored_vessels_do(
+            self) -> None:
+        batch = make_batch(self.kl, substance=self.order.substance,
+                           number="KL0412", stage=self.first)
+        make_vessel(self.kl, batch, unit="g", amount="0", flask=True)
+        make_vessel(self.kl, batch, unit="mg", amount="300",
+                    location="shelf")
+        text = stage_items(self.show(self.order))[0].text()
+        self.assertTrue(has_amount(text, "300", "mg"), text)
+        self.assertFalse(has_amount(text, "0", "g"), text)
+
+    def test_a_stage_lists_the_withdrawals_into_it(self) -> None:
+        vessel = make_vessel(self.kl, substance=self.order.substance)
+        make_withdrawal(self.kl, vessel, self.second, "1")
+        first, second = stage_items(self.show(self.order))
+        self.assertIn(vessel_href(vessel), hrefs(second))
+        self.assertNotIn(vessel_href(vessel), hrefs(first))
+
+    def test_the_batches_of_other_orders_are_not_listed(self) -> None:
+        other = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        batch = make_batch(self.kl, substance=other.substance,
+                           stage=other.stages.get())
+        for item in stage_items(self.show(self.order)):
+            self.assertNotIn(batch_url(batch), hrefs(item))
+
+    def test_each_stage_of_an_open_order_offers_to_record_a_batch(
+            self) -> None:
+        """Requirement: Order page (`Charge erfassen` to
+        `/inventory/batches/new/?stage=<id>`)."""
+        self.client.force_login(self.kl)
+        planned = make_order(self.kl, "Aspirin", stages=2)
+        for order in (self.order, planned):
+            items = stage_items(self.show(order))
+            for stage, item in zip(stages_of(order), items, strict=True):
+                with self.subTest(order=order.number, stage=stage.position):
+                    links = [a for a in item.find_all("a")
+                             if a.text() == "Charge erfassen"]
+                    self.assertEqual(
+                        [a.get("href") for a in links],
+                        [f"/inventory/batches/new/?stage={stage.pk}"])
+
+    def test_the_link_in_english(self) -> None:
+        self.client.force_login(self.kl)
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        item = stage_items(self.show(self.order))[0]
+        self.assertIn("Record batch", [a.text() for a in item.find_all("a")])
+
+    def test_no_links_to_record_without_a_sign_in(self) -> None:
+        for item in stage_items(self.show(self.order)):
+            self.assertEqual([a for a in item.find_all("a")
+                              if a.text() in ("Charge erfassen",
+                                              "Entnahme buchen")], [])
+
+    def test_no_links_to_record_on_an_order_that_is_not_open(self) -> None:
+        """Requirement: Order page (while the order is planned or
+        running)."""
+        self.client.force_login(self.kl)
+        ended = make_order(self.kl, "Aspirin", started=past(2),
+                           ended=past(1), stages=1)
+        add_task(ended, "report", status="done")
+        add_task(ended, "qc", status="done")
+        failed = make_order(self.kl, "Aspirin", started=past(2),
+                            ended=past(1), stages=1, failed=True)
+        cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
+        for order in (ended, failed, cancelled):
+            with self.subTest(order=order.number):
+                (item,) = stage_items(self.show(order))
+                self.assertEqual(
+                    [a for a in item.find_all("a")
+                     if a.text() in ("Charge erfassen", "Entnahme buchen")],
+                    [])
+
+    def test_a_withdrawal_comes_from_the_open_vessels_of_the_substrates(
+            self) -> None:
+        """Requirement: Order page (`Entnahme buchen`, listing the open
+        vessels of the stage's substrates)."""
+        order = self.sequence_order()
+        first, second = stages_of(order)
+        self.client.force_login(self.kl)
+        open_vessel = make_vessel(self.kl, substance=substance_for(
+            "4-Acetylbiphenyl"))
+        used_up = make_vessel(self.kl, substance=substance_for(
+            "4-Acetylbiphenyl"), amount="0")
+        other = make_vessel(self.kl, substance=substance_for(
+            "(E)-Cinnamic acid"))
+        items = stage_items(self.show(order))
+        self.assertIn("Entnahme buchen", items[1].text())
+        self.assertIn(vessel_href(open_vessel, "withdraw", second),
+                      hrefs(items[1]))
+        for vessel in (used_up, other):
+            with self.subTest(vessel=vessel.pk):
+                self.assertNotIn(vessel_href(vessel, "withdraw", second),
+                                 hrefs(items[1]))
+        self.assertNotIn(vessel_href(open_vessel, "withdraw", first),
+                         hrefs(items[0]))
+
+    def test_a_flask_is_offered_for_a_withdrawal_too(self) -> None:
+        order = self.sequence_order()
+        first, second = stages_of(order)
+        self.client.force_login(self.kl)
+        intermediate = make_batch(
+            self.kl, substance=substance_for("4-Acetylbiphenyl"),
+            stage=first)
+        flask = make_vessel(self.kl, intermediate, unit="g", amount="1",
+                            flask=True)
+        items = stage_items(self.show(order))
+        self.assertIn(vessel_href(flask, "withdraw", second),
+                      hrefs(items[1]))
+
+    def test_a_stage_without_an_entry_offers_every_open_vessel(self) -> None:
+        self.client.force_login(self.kl)
+        mine = make_vessel(self.kl, substance=self.order.substance)
+        other = make_vessel(self.kl, substance=substance_for(
+            "(E)-Cinnamic acid"))
+        used_up = make_vessel(self.kl, substance=self.order.substance,
+                              amount="0")
+        first, second = stage_items(self.show(self.order))
+        for item, stage in ((first, self.first), (second, self.second)):
+            with self.subTest(stage=stage.position):
+                self.assertIn("Entnahme buchen", item.text())
+                self.assertIn(vessel_href(mine, "withdraw", stage),
+                              hrefs(item))
+                self.assertIn(vessel_href(other, "withdraw", stage),
+                              hrefs(item))
+                self.assertNotIn(vessel_href(used_up, "withdraw", stage),
+                                 hrefs(item))
+
+    def test_the_withdrawal_link_in_english(self) -> None:
+        self.client.force_login(self.kl)
+        make_vessel(self.kl, substance=self.order.substance)
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        item = stage_items(self.show(self.order))[0]
+        self.assertIn("Book a withdrawal", item.text())

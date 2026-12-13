@@ -71,8 +71,9 @@ msgstr "Eintrag"
 msgid "Procedure"
 msgstr "Vorschrift"
 
-msgid "Task steps"
-msgstr "Aufgabenschritte"
+msgctxt "journal"
+msgid "Stages"
+msgstr "Auftragsstufen"
 
 msgid "No entries."
 msgstr "Keine Einträge."
@@ -82,3 +83,6 @@ msgstr "Chargen"
 
 msgid "Notebook data"
 msgstr "Journaldaten"
+
+msgid "Stage %(position)s"
+msgstr "Stufe %(position)s"

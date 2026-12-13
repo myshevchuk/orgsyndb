@@ -82,8 +82,8 @@ AUTH_PASSWORD_VALIDATORS = [
              "NumericPasswordValidator"},
 ]
 LOGIN_URL = "/accounts/login/"
-LOGIN_REDIRECT_URL = "/tasks/"
-LOGOUT_REDIRECT_URL = "/tasks/"
+LOGIN_REDIRECT_URL = "/orders/"
+LOGOUT_REDIRECT_URL = "/orders/"
 SESSION_COOKIE_PATH = "/"
 CSRF_COOKIE_PATH = "/"
 

@@ -8,7 +8,7 @@ from django.test import override_settings
 from vocabulary.models import Group, Project, ReactionType
 
 from . import (demo_substance, make_batch, make_class, make_group, make_item,
-               make_substance, make_task, make_vessel, table)
+               make_order, make_substance, make_vessel, table)
 from . import navigation_support as ns
 from .collection_support import make_procedure
 from .demo_support import SeededCase
@@ -327,7 +327,7 @@ class SectionTests(RegistryCase):
     def test_the_sections_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.get(substance_url(self.records["acetophenone"]))
-        for name in ("Containers", "Batches", "Tasks"):
+        for name in ("Containers", "Batches", "Orders"):
             with self.subTest(section=name):
                 self.assertIn("None", widget(root, name).text())
 
@@ -398,13 +398,13 @@ class SectionTests(RegistryCase):
         root = self.get(substance_url(self.records["cinnamic"]))
         self.assertNotIn("Bulk-Lose", root.text())
 
-    def test_the_tasks(self) -> None:
+    def test_the_orders(self) -> None:
         cinnamic = self.records["cinnamic"]
-        task = make_task(self.kl, cinnamic)
-        make_task(self.kl, self.records["acetophenone"])
+        order = make_order(self.kl, cinnamic)
+        make_order(self.kl, self.records["acetophenone"])
         held = self.sections(cinnamic)["Aufträge"]
         self.assertEqual([a.get("href") for a in held.find_all("a")],
-                         [f"/tasks/{task.number}/"])
+                         [f"/orders/{order.number}/"])
 
 
 class VocabularyBandTests(SeededCase):

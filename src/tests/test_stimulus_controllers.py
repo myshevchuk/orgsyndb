@@ -15,7 +15,7 @@ from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase
 from django.utils.translation import override
 
-from . import (SRC, make_batch, make_item, make_substance, make_task,
+from . import (SRC, make_batch, make_item, make_order, make_substance,
                make_user, make_vessel, page, parse, shell_scripts, test_shell)
 from .inventory_support import ARTICLES, NEW_ARTICLE, HISTORICAL_NOTE, NEW_ITEM
 from .main_lists_support import must_outer_split
@@ -2010,12 +2010,12 @@ process.stdout.write(JSON.stringify({
     def test_master_detail_selects_the_rows_of_its_own_tbody(self) -> None:
         result = run_node_test(r"""
 const h = createHarness({
-  pathname: "/tasks/",
+  pathname: "/orders/",
   bodyHtml: `
     <div id="layout" class="split split--outer split--rows"
          data-major="first" data-controller="master-detail"
-         data-view="details" data-cookie="task-list-view"
-         data-split-cookie="task-list-split"
+         data-view="details" data-cookie="order-list-view"
+         data-split-cookie="order-list-split"
          data-master-detail-level-value="outer"
          data-master-detail-rows-value="item-rows"
          data-master-detail-pane-value="item-detail"
@@ -2024,22 +2024,22 @@ const h = createHarness({
       <div class="table-scroll">
         <table class="main-table" id="main">
           <thead><tr><th><a id="sort-link"
-            href="/tasks/?sort=number&selected=T-1"
-            hx-get="/tasks/?sort=number&selected=T-1">No.</a>
+            href="/orders/?sort=number&selected=P-1"
+            hx-get="/orders/?sort=number&selected=P-1">No.</a>
           </th></tr></thead>
           <tbody id="item-rows">
-            <tr id="r1" data-item="T-1" aria-current="true"
-                hx-get="/tasks/T-1/detail/">
+            <tr id="r1" data-item="P-1" aria-current="true"
+                hx-get="/orders/P-1/detail/">
               <td id="c1">One</td></tr>
-            <tr id="r2" data-item="T-2" hx-get="/tasks/T-2/detail/">
+            <tr id="r2" data-item="P-2" hx-get="/orders/P-2/detail/">
               <td id="c2">Two</td>
-              <td><a id="l2" href="/tasks/T-2/">link</a></td>
+              <td><a id="l2" href="/orders/P-2/">link</a></td>
               <td><button id="b2" type="button">button</button></td>
               <td><label id="lab2">label</label></td>
               <td><input id="i2" type="checkbox"></td>
               <td><select id="s2"></select></td>
               <td><textarea id="t2"></textarea></td></tr>
-            <tr id="r3" data-item="T-3" hx-get="/tasks/T-3/detail/">
+            <tr id="r3" data-item="P-3" hx-get="/orders/P-3/detail/">
               <td id="c3">Three</td></tr>
           </tbody>
         </table>
@@ -2052,7 +2052,7 @@ const h = createHarness({
       </div>
       </div>
       <div class="split__pane">
-      <aside id="item-detail" data-item="T-1">Detail 1</aside>
+      <aside id="item-detail" data-item="P-1">Detail 1</aside>
       </div>
     </div>
   `,
@@ -2945,7 +2945,7 @@ process.stdout.write(JSON.stringify({{
         self.assertEqual(result["backs"], 0)
 
     def test_a_referrer_of_another_page_follows_the_link(self) -> None:
-        for referrer in ("http://testserver/tasks/",
+        for referrer in ("http://testserver/orders/",
                          "http://testserver/registry/substances/",
                          "http://testserver/",
                          "http://testserver/registry",
@@ -3043,7 +3043,7 @@ class TemplateWiringTests(PlanningCase):
 
     def test_every_main_list_wires_master_detail_and_split(self) -> None:
         self.planned_item("NV-10", quantity=10)
-        make_task(self.kl, "NV-10")
+        make_order(self.kl, "NV-10")
         make_vessel(self.kl, article="NV-10", unit="mg", amount="5")
         kinds = {"/inventory/end-products/": "item",
                  ARTICLES: "article",
@@ -3051,7 +3051,7 @@ class TemplateWiringTests(PlanningCase):
                  "/inventory/deliveries/": "note",
                  "/inventory/batches/": "batch",
                  "/inventory/vessels/": "vessel",
-                 "/tasks/": "task", "/registry/": "substance"}
+                 "/orders/": "order", "/registry/": "substance"}
         for path in ("/inventory/end-products/", ARTICLES,
                      "/inventory/end-products/bulk/",
                      "/inventory/deliveries/",
@@ -3059,7 +3059,7 @@ class TemplateWiringTests(PlanningCase):
                      "/inventory/chemicals/",
                      "/inventory/batches/",
                      "/inventory/vessels/",
-                     "/tasks/", "/registry/", PLAN):
+                     "/orders/", "/registry/", PLAN):
             with self.subTest(path=path):
                 root = self.check_page(path)
                 layout = must_outer_split(root)
@@ -3456,10 +3456,10 @@ class CreatedRecordSelectionTests(SimpleTestCase):
                 kind: str = "task", **scenario: str) -> dict:
         options = {
             "visible": visible, "kind": kind, "listKind": "task",
-            "pathname": "/tasks/", "formPath": "/tasks/new/",
+            "pathname": "/orders/", "formPath": "/orders/new/",
             "filterName": "state", "filter": "running" if filter_running else "",
-            "initial": "T-002" if filter_running else "T-001",
-            "created": "T-003", **scenario,
+            "initial": "P-002" if filter_running else "P-001",
+            "created": "P-003", **scenario,
         }
         return run_node_test(
             "const {visible, kind, listKind, pathname, formPath, filterName, "
@@ -3468,7 +3468,7 @@ class CreatedRecordSelectionTests(SimpleTestCase):
 
     def assert_selection(self, result: dict, selected: str | None,
                          filter_value: str | None, requested: list[str],
-                         *, pathname: str = "/tasks/") -> None:
+                         *, pathname: str = "/orders/") -> None:
         self.assertEqual(result, {
             "calls": [[pathname, filter_value, item] for item in requested],
             "reloaded": False, "selected": selected, "filter": filter_value,
@@ -3506,27 +3506,27 @@ class CreatedRecordSelectionTests(SimpleTestCase):
                     self.assert_selection(result, selected, flasks,
                                           requested, pathname=path)
 
-    def test_a_visible_new_task_is_selected_and_named_in_the_address(
+    def test_a_visible_new_order_is_selected_and_named_in_the_address(
             self) -> None:
-        result = self.refresh(["T-001", "T-003"])
-        self.assert_selection(result, "T-003", None, ["T-003"])
+        result = self.refresh(["P-001", "P-003"])
+        self.assert_selection(result, "P-003", None, ["P-003"])
 
-    def test_a_filtered_out_task_keeps_the_prior_running_task(self) -> None:
-        result = self.refresh(["T-005", "T-002"], filter_running=True)
-        self.assert_selection(result, "T-002", "running", ["T-003", "T-002"])
+    def test_a_filtered_out_order_keeps_the_prior_running_order(self) -> None:
+        result = self.refresh(["P-005", "P-002"], filter_running=True)
+        self.assert_selection(result, "P-002", "running", ["P-003", "P-002"])
 
-    def test_the_server_default_is_used_when_both_tasks_are_absent(
+    def test_the_server_default_is_used_when_both_orders_are_absent(
             self) -> None:
-        result = self.refresh(["T-005"], filter_running=True)
-        self.assert_selection(result, "T-005", "running", ["T-003", "T-002"])
+        result = self.refresh(["P-005"], filter_running=True)
+        self.assert_selection(result, "P-005", "running", ["P-003", "P-002"])
 
     def test_an_empty_list_clears_the_selection_but_keeps_filters(self) -> None:
         result = self.refresh([], filter_running=True)
-        self.assert_selection(result, None, "running", ["T-003", "T-002"])
+        self.assert_selection(result, None, "running", ["P-003", "P-002"])
 
     def test_a_record_of_another_kind_keeps_the_prior_selection(self) -> None:
-        result = self.refresh(["T-001", "T-003"], kind="item")
-        self.assert_selection(result, "T-001", None, ["T-001"])
+        result = self.refresh(["P-001", "P-003"], kind="item")
+        self.assert_selection(result, "P-001", None, ["P-001"])
 
 
 TOM_SELECT_STUB_SCRIPT = r"""

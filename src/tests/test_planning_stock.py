@@ -7,15 +7,15 @@ from typing import Any
 from django.test import override_settings
 
 from planning.plan import Plan
-from tasks.models import Task
+from tasks.models import Order
 
 from . import (demo_substance, field_value, load_demo_registry,
-               make_demo_accounts, make_demo_notebooks, make_task,
-               task_form_data)
+               make_demo_accounts, make_demo_notebooks, make_order,
+               order_form_data)
 from .collection_support import (add_longer_sequences, reorder_osdb_0001,
                                  seed_base_collection, withdraw, withdraw_entry)
 from .inventory_support import TODAY
-from .planning_support import NEW_TASK, PLAN, PlanningCase, rows_by_article
+from .planning_support import NEW_ORDER, PLAN, PlanningCase, rows_by_article
 
 ASA = "Acetylsalicylic acid"
 CINNAMIC = "(E)-Cinnamic acid"
@@ -75,11 +75,11 @@ class StockCase(PlanningCase):
         root = self.get(PLAN + "?all=1", signed_in)
         return list(rows_by_article(root)[article].values())[-1]
 
-    def new_task_links(self, article: str = "CH-0010",
-                       signed_in: bool = True) -> list[str]:
+    def new_order_links(self, article: str = "CH-0010",
+                        signed_in: bool = True) -> list[str]:
         return [a.get("href") for a in self.actions(
             article, signed_in).find_all("a")
-            if a.get("href", "").startswith(NEW_TASK)]
+            if a.get("href", "").startswith(NEW_ORDER)]
 
 
 class StartStepTests(StockCase):
@@ -181,8 +181,8 @@ class StartStepTests(StockCase):
         self.asa()
         self.stock("Salicylic acid")
         self.assertEqual(self.starts(), [])
-        self.assertEqual(self.new_task_links(),
-                         [NEW_TASK + f"?substance={sid(ASA)}&fixed=1"])
+        self.assertEqual(self.new_order_links(),
+                         [NEW_ORDER + f"?substance={sid(ASA)}&fixed=1"])
 
     def test_an_article_no_sequence_makes_has_no_start(self) -> None:
         """Requirement: Planning list (no sequence targets the
@@ -229,7 +229,7 @@ class StartStepTests(StockCase):
 
     def test_plan_synthesis_stays_a_flag(self) -> None:
         """Requirement: Planning list (the synthesis action is offered
-        when the priority is high or medium, no task is planned or
+        when the priority is high or medium, no order is planned or
         running and every open vessel converts)."""
         self.asa()
         self.stock("Salicylic acid")
@@ -237,7 +237,7 @@ class StartStepTests(StockCase):
         row = plan.row(plan.forecast("CH-0010"))
         self.assertIs(row.plan_synthesis, True)
         self.assertEqual(len(row.starts), 1)
-        make_task(self.kl, substance=ASA)
+        make_order(self.kl, substance=ASA)
         plan = Plan(TODAY)
         self.assertIs(plan.row(plan.forecast("CH-0010")).plan_synthesis,
                       False)
@@ -254,8 +254,8 @@ class ActionTests(StockCase):
         self.assertIn(
             "Synthese planen über SEQ-0001 ab Stufe 2, Salicylsäure "
             "vorrätig", cell.text())
-        self.assertEqual(self.new_task_links(), [
-            NEW_TASK + f"?substance={sid(ASA)}&sequence=SEQ-0001"
+        self.assertEqual(self.new_order_links(), [
+            NEW_ORDER + f"?substance={sid(ASA)}&sequence=SEQ-0001"
             "&start_step=2&fixed=1"])
 
     def test_nothing_in_stock_names_the_sequence_alone(self) -> None:
@@ -266,8 +266,8 @@ class ActionTests(StockCase):
         self.assertIn("Synthese planen über SEQ-0001", text)
         self.assertNotIn("ab Stufe", text)
         self.assertNotIn("vorrätig", text)
-        self.assertEqual(self.new_task_links(), [
-            NEW_TASK + f"?substance={sid(ASA)}&sequence=SEQ-0001"
+        self.assertEqual(self.new_order_links(), [
+            NEW_ORDER + f"?substance={sid(ASA)}&sequence=SEQ-0001"
             "&start_step=1&fixed=1"])
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
@@ -302,10 +302,10 @@ class ActionTests(StockCase):
         self.assertIn(second, text)
         self.assertLess(text.index(first), text.index(second))
         cinnamic_id = sid(CINNAMIC)
-        self.assertEqual(self.new_task_links("CH-0012"), [
-            NEW_TASK + f"?substance={cinnamic_id}&sequence=SEQ-0993"
+        self.assertEqual(self.new_order_links("CH-0012"), [
+            NEW_ORDER + f"?substance={cinnamic_id}&sequence=SEQ-0993"
             "&start_step=3&fixed=1",
-            NEW_TASK + f"?substance={cinnamic_id}&sequence=SEQ-0994"
+            NEW_ORDER + f"?substance={cinnamic_id}&sequence=SEQ-0994"
             "&start_step=2&fixed=1"])
 
     def test_the_action_is_not_a_link_for_a_visitor(self) -> None:
@@ -315,15 +315,15 @@ class ActionTests(StockCase):
         cell = self.actions(signed_in=False)
         self.assertIn("Synthese planen über SEQ-0001 ab Stufe 2",
                       cell.text())
-        self.assertEqual(self.new_task_links(signed_in=False), [])
+        self.assertEqual(self.new_order_links(signed_in=False), [])
 
-    def test_a_task_under_way_stops_the_offer(self) -> None:
-        """Requirement: Planning list (no matching task is planned or
+    def test_an_order_under_way_stops_the_offer(self) -> None:
+        """Requirement: Planning list (no matching order is planned or
         running)."""
         self.asa()
         self.stock("Salicylic acid")
         self.assertIn("ab Stufe 2", self.actions().text())
-        make_task(self.kl, substance=ASA)
+        make_order(self.kl, substance=ASA)
         self.assertNotIn("Synthese planen", self.actions().text())
 
     def test_a_low_priority_stops_the_offer(self) -> None:
@@ -337,25 +337,25 @@ class ActionTests(StockCase):
 
 
 class FormFromListTests(StockCase):
-    """The new-task form the action leads to."""
+    """The new-order form the action leads to."""
 
-    def test_the_form_is_filled_in_and_saves_a_task_of_the_article(
+    def test_the_form_is_filled_in_and_saves_an_order_of_the_article(
             self) -> None:
-        """Scenario: Created task matches its article (with the
+        """Scenario: Created order matches its article (with the
         sequence and the step the action names)."""
         self.asa()
         self.stock("Salicylic acid")
-        (link,) = self.new_task_links()
+        (link,) = self.new_order_links()
         form = self.get(link, signed_in=True)
         data = {name: field_value(form, name) for name in (
             "substance", "sequence", "start_step")}
         self.assertEqual(data, {"substance": sid(ASA),
                                 "sequence": "SEQ-0001", "start_step": "2"})
-        done = self.client.post(NEW_TASK, task_form_data(**data))
+        done = self.client.post(NEW_ORDER, order_form_data(**data))
         self.assertEqual(done.status_code, 302)
-        task = Task.objects.get()
-        self.assertEqual((task.sequence.key, task.start_step), (
+        order = Order.objects.get()
+        self.assertEqual((order.sequence.key, order.start_step), (
             "SEQ-0001", 2))
         row = rows_by_article(self.get(PLAN + "?all=1", True))["CH-0010"]
-        self.assertIn(task.number, row["Aufgaben"].text())
+        self.assertIn(order.number, row["Aufträge"].text())
         self.assertNotIn("Synthese planen", row["Maßnahmen"].text())

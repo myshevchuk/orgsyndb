@@ -40,7 +40,7 @@ NOTE_NUMBER = re.compile(r"^LS-(\d{4})-(\d{3})$")
 PLAN = "/planning/"
 ITEMS = "/inventory/end-products/"
 DELIVERIES = "/inventory/deliveries/"
-TASKS = "/tasks/"
+ORDERS = "/orders/"
 LOGIN = "/accounts/login/"
 
 
@@ -171,7 +171,7 @@ def lab_records() -> dict[str, int]:
                                   Vessel)
     from planning.models import Parameters
     from registry.models import Substance
-    from tasks.models import Task
+    from tasks.models import Order
     from vocabulary.models import (ChemicalClass, Group, Project,
                                    ReactionType)
     return {
@@ -181,7 +181,7 @@ def lab_records() -> dict[str, int]:
             ChemicalClass, Group, Project, ReactionType, ArticleCategory,
             Recipient, StoragePlace, Supplier)),
         "articles": Article.objects.count(),
-        "tasks": Task.objects.count(),
+        "orders": Order.objects.count(),
         "items": Item.objects.count(),
         "stocks": BatchStock.objects.count(),
         "movements": Movement.objects.count(),
@@ -193,9 +193,9 @@ def lab_records() -> dict[str, int]:
     }
 
 
-def task_counter() -> int:
+def order_counter() -> int:
     from tasks.models import Counter
-    found = Counter.objects.filter(name="task").values_list("value",
+    found = Counter.objects.filter(name="order").values_list("value",
                                                            flat=True)
     return found.first() or 0
 

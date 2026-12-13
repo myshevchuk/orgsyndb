@@ -7,15 +7,15 @@ from decimal import Decimal
 from django.http import HttpResponse
 
 from inventory.models import Batch, Vessel, VesselMovement
-from tasks.models import TaskStep
+from tasks.models import Stage
 
-from . import (context_form, field_value, make_batch, make_item, make_place,
-               make_substance, make_supplier, make_task, make_vessel, page,
+from . import (context_form, field_value, make_batch, make_item, make_order,
+               make_place, make_substance, make_supplier, make_vessel, page,
                past, substance_for)
 from .inventory_support import (NEW_BATCH, batch_data, batch_url,
                                 fresh, snapshot, vessel_url)
 from .journal_support import entries_named, entry_of
-from .task_support import TODAY_ISO, StepCase, steps_of
+from .order_support import TODAY_ISO, StageCase, stages_of
 
 FORM_FIELDS = {"substance", "source", "number", "journal_entry", "date",
                "supplier", "supplier_article_number", "supplier_batch",
@@ -32,7 +32,7 @@ def names_of(root, anchor: str) -> set[str]:
             and e.get("name") != "csrfmiddlewaretoken"}
 
 
-class BatchFormCase(StepCase):
+class BatchFormCase(StageCase):
     """The demo registry, the demo notebooks, the demo collection and a
     signed-in ``kl``; a clock at 2026-11-04."""
 
@@ -75,7 +75,7 @@ class NewBatchFormTests(BatchFormCase):
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         names = names_of(page(self.client.get(NEW_BATCH)), "substance")
         self.assertLessEqual(FORM_FIELDS, names)
-        self.assertNotIn("step", names)
+        self.assertNotIn("stage", names)
 
     def test_the_substance_comes_from_the_url(self) -> None:
         root = page(self.client.get(
@@ -140,7 +140,7 @@ class NewBatchFormTests(BatchFormCase):
                              fetch_redirect_response=False)
         self.assertEqual(
             (batch.substance_id, batch.source, batch.number, batch.date,
-             batch.note, batch.task_step, batch.journal_entry),
+             batch.note, batch.stage, batch.journal_entry),
             (self.cinnamic.pk, "made", "KL0412", date(2026, 10, 30),
              "Rest", None, None))
         self.assertFalse(batch.vessels.exists())
@@ -355,19 +355,19 @@ class NewBatchFormTests(BatchFormCase):
 
 
 class FromStepFormTests(BatchFormCase):
-    """The new-batch form requested and posted with ``?step=<id>``."""
+    """The new-batch form requested and posted with ``?stage=<id>``."""
 
     def setUp(self) -> None:
         super().setUp()
-        self.task = self.follow()
-        self.first, self.second = steps_of(self.task)
+        self.order = self.follow()
+        self.first, self.second = stages_of(self.order)
 
-    def url(self, step: TaskStep) -> str:
-        return f"{NEW_BATCH}?step={step.pk}"
+    def url(self, step: Stage) -> str:
+        return f"{NEW_BATCH}?stage={step.pk}"
 
-    def post(self, step: TaskStep, **data: str):
+    def post(self, step: Stage, **data: str):
         return self.client.post(self.url(step), batch_data(**{
-            "substance": str(step.products()[0].pk), "step": str(step.pk),
+            "substance": str(step.products()[0].pk), "stage": str(step.pk),
             "amount": "2", "unit": "g", **data}))
 
     def test_a_posted_step_keeps_a_fixed_substance(self) -> None:
@@ -376,7 +376,7 @@ class FromStepFormTests(BatchFormCase):
         before = Batch.objects.count()
         response = self.client.post(
             f"{NEW_BATCH}?substance={other.pk}&fixed=1", batch_data(
-                substance=str(product.pk), step=str(self.first.pk),
+                substance=str(product.pk), stage=str(self.first.pk),
                 amount="2", unit="g"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Batch.objects.count(), before)
@@ -384,7 +384,7 @@ class FromStepFormTests(BatchFormCase):
     def test_the_form_is_filled_in_from_the_step(self) -> None:
         """Scenario: A batch from a step."""
         entry = entry_of("AE-1/9")
-        TaskStep.objects.filter(pk=self.second.pk).update(
+        Stage.objects.filter(pk=self.second.pk).update(
             journal_entry=entry)
         response = self.client.get(self.url(self.second))
         root = page(response)
@@ -392,7 +392,7 @@ class FromStepFormTests(BatchFormCase):
             (field_value(root, "substance"), field_value(root, "source"),
              field_value(root, "date")),
             (str(self.second.products()[0].pk), "made", TODAY_ISO))
-        self.assertEqual(field_value(root, "step"), str(self.second.pk))
+        self.assertEqual(field_value(root, "stage"), str(self.second.pk))
         self.assertIn("AE-1/9", response.content.decode())
         for control in root.find_all(("input", "select", "textarea"),
                                      name="journal_entry"):
@@ -404,10 +404,10 @@ class FromStepFormTests(BatchFormCase):
         self.assertEqual(field_value(root, "substance"),
                          str(self.first.products()[0].pk))
 
-    def test_a_step_without_an_entry_fills_in_the_tasks_substance(
+    def test_a_step_without_an_entry_fills_in_the_orders_substance(
             self) -> None:
-        plain = make_task(self.kl, "Aspirin", steps=2, started=past(1))
-        root = page(self.client.get(self.url(plain.steps.get(position=2))))
+        plain = make_order(self.kl, "Aspirin", stages=2, started=past(1))
+        root = page(self.client.get(self.url(plain.stages.get(position=2))))
         self.assertEqual(field_value(root, "substance"),
                          str(plain.substance_id))
         self.assertEqual(field_value(root, "source"), "made")
@@ -426,7 +426,7 @@ class FromStepFormTests(BatchFormCase):
         self.assertRedirects(done, batch_url(batch),
                              fetch_redirect_response=False)
         self.assertEqual(
-            (batch.task_step, batch.source, batch.yield_amount,
+            (batch.stage, batch.source, batch.yield_amount,
              batch.yield_unit, batch.substance_id),
             (self.first, "made", Decimal("2000"), "g",
              self.first.products()[0].pk))
@@ -447,7 +447,7 @@ class FromStepFormTests(BatchFormCase):
 
     def test_the_steps_entry_is_the_batchs(self) -> None:
         entry = entry_of("CE-3/2")
-        TaskStep.objects.filter(pk=self.first.pk).update(
+        Stage.objects.filter(pk=self.first.pk).update(
             journal_entry=entry)
         self.post(self.first, journal_entry="AE-1/9")
         self.assertEqual(Batch.objects.get().journal_entry, entry)
@@ -467,12 +467,12 @@ class FromStepFormTests(BatchFormCase):
             self.second, substance=str(self.first.products()[0].pk)),
             "substance")
         self.assertEqual(self.post(self.second).status_code, 302)
-        self.assertEqual(Batch.objects.get().task_step, self.second)
+        self.assertEqual(Batch.objects.get().stage, self.second)
 
     def test_fractions_of_one_entry(self) -> None:
         """Scenario: Fractions of one entry."""
         entry = entry_of("CE-3/2")
-        TaskStep.objects.filter(pk=self.first.pk).update(
+        Stage.objects.filter(pk=self.first.pk).update(
             journal_entry=entry)
         for number in ("KL3002", "KL3003"):
             self.assertEqual(self.post(self.first, number=number).status_code,
@@ -483,22 +483,22 @@ class FromStepFormTests(BatchFormCase):
             sorted(entry.batches.values_list("number", flat=True)),
             ["KL3002", "KL3003"])
 
-    def test_a_step_of_an_ended_task_is_refused(self) -> None:
-        """Scenario: Not from an ended task."""
-        ended = make_task(self.kl, "Aspirin", steps=1, started=past(2),
+    def test_a_step_of_an_ended_order_is_refused(self) -> None:
+        """Scenario: Not from an ended order."""
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
                           ended=past(1))
-        step = ended.steps.get()
+        step = ended.stages.get()
         before = snapshot()
         response = self.client.post(self.url(step), batch_data(
-            substance=str(ended.substance_id), step=str(step.pk), amount="2",
+            substance=str(ended.substance_id), stage=str(step.pk), amount="2",
             unit="g", number="CUSTOM-1"))
-        self.refused(response, "step")
+        self.refused(response, "stage")
         self.assert_no_number_warning(response)
         self.assertEqual(snapshot(), before)
 
     def test_the_step_comes_from_the_query_and_the_form_alike(self) -> None:
         self.post(self.first)
-        self.assertEqual(Batch.objects.get().task_step, self.first)
+        self.assertEqual(Batch.objects.get().stage, self.first)
 
     def test_a_step_may_make_several_batches(self) -> None:
         self.post(self.first, number="KL1")
@@ -532,9 +532,8 @@ class BatchEditFormTests(BatchFormCase):
         names = names_of(root, "number")
         self.assertLessEqual({"number", "journal_entry", "date", "note"},
                              names)
-        for fixed in ("substance", "source", "task_step", "step",
-                      "supplier", "supplier_article_number",
-                      "supplier_batch"):
+        for fixed in ("substance", "source", "stage", "supplier",
+                      "supplier_article_number", "supplier_batch"):
             self.assertNotIn(fixed, names)
         self.assertEqual(field_value(root, "number"), "KL0412")
         self.assertEqual(field_value(root, "journal_entry"), "AE-1/9")
@@ -624,19 +623,19 @@ class BatchEditFormTests(BatchFormCase):
 
     def test_substance_source_and_step_are_fixed(self) -> None:
         other_sub = make_substance("other")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        step = task.steps.get()
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
+        step = order.stages.get()
         made = make_batch(self.kl, "CH-0012", number="KL77",
-                          task_step=step)
-        other = make_task(self.kl, "Aspirin", steps=1).steps.get()
+                          stage=step)
+        other = make_order(self.kl, "Aspirin", stages=1).stages.get()
         self.client.post(batch_url(made, "edit"), {
             "number": "KL78", "journal_entry": "", "date": "", "note": "",
             "substance": str(other_sub.pk), "source": "bought",
-            "task_step": str(other.pk), "step": str(other.pk)})
+            "stage": str(other.pk)})
         batch = fresh(made)
         self.assertEqual(
             (batch.number, batch.substance_id, batch.source,
-             batch.task_step), ("KL78", self.cinnamic.pk, "made", step))
+             batch.stage), ("KL78", self.cinnamic.pk, "made", step))
 
     def test_a_number_another_batch_has_is_refused_regardless_of_case(
             self) -> None:

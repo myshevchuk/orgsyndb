@@ -13,13 +13,13 @@ from inventory.bookings import (correct_vessel, fill, open_vessel,
 from inventory.figures import convert
 from inventory.models import (Batch, Movement, Vessel, VesselKind,
                               VesselMovement)
-from tasks.models import Task, TaskStep
+from tasks.models import Order, Stage
 
-from . import (berlin, make_batch, make_item, make_place, make_supplier,
-               make_task, make_vessel, make_withdrawal, past, substance_for,
-               ticking)
+from . import (berlin, make_batch, make_item, make_order, make_place,
+               make_supplier, make_vessel, make_withdrawal, past,
+               substance_for, ticking)
 from .inventory_support import TODAY, InventoryCase, fresh, newest_movement
-from .task_support import StepCase, make_product_batch, steps_of
+from .order_support import StageCase, make_product_batch, stages_of
 
 MW = Decimal("148.16")
 
@@ -235,8 +235,8 @@ class MovementKindTests(SimpleTestCase):
     def test_the_references_of_a_movement(self) -> None:
         vessel = VesselMovement._meta.get_field("vessel")
         self.assertEqual(vessel.remote_field.related_name, "movements")
-        step = VesselMovement._meta.get_field("task_step")
-        self.assertIs(step.remote_field.model, TaskStep)
+        step = VesselMovement._meta.get_field("stage")
+        self.assertIs(step.remote_field.model, Stage)
         self.assertEqual(step.remote_field.on_delete.__name__, "PROTECT")
         self.assertEqual(step.remote_field.related_name, "vessel_movements")
         self.assertTrue(step.null)
@@ -325,10 +325,10 @@ class OpeningTests(InventoryCase):
     def test_a_batch_has_one_flask_at_most(self) -> None:
         """Requirement: Vessels (a batch has at most one flask; every
         other vessel is stored)."""
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = record_batch(
-            self.kl, substance=task.substance, number="KL1",
-            task_step=task.steps.get(), amount=Decimal("2"), unit="g")
+            self.kl, substance=order.substance, number="KL1",
+            stage=order.stages.get(), amount=Decimal("2"), unit="g")
         open_vessel(self.kl, batch, unit="g", amount=Decimal("1"))
         flask = batch.vessels.get(flask=True)
         transfer(self.kl, flask, amount=Decimal("1"),
@@ -400,21 +400,21 @@ class CorrectionTests(InventoryCase):
 
 
 class ClosedFlaskCase(InventoryCase):
-    """A task with a step, whose batch has a flask with ``2`` g of
+    """An order with a step, whose batch has a flask with ``2`` g of
     ``cinnamic-acid``, and an item of 10 µmol to fill."""
 
     def setUp(self) -> None:
         super().setUp()
-        self.task = make_task(self.kl, "CH-0012", steps=1,
-                              started=past(1))
-        self.batch = make_product_batch(self.task, "2", "g", flask=True)
+        self.order = make_order(self.kl, "CH-0012", stages=1,
+                                started=past(1))
+        self.batch = make_product_batch(self.order, "2", "g", flask=True)
         self.flask = self.batch.vessels.get()
-        self.step = self.task.steps.get()
+        self.step = self.order.stages.get()
         self.stocked = self.item("CH-0012", size="10", unit="umol",
                                  quantity=0)
 
     def close(self, how: str = "ended") -> None:
-        """Close the task the way ``how`` says, and close its flasks."""
+        """Close the order the way ``how`` says, and close its flasks."""
         from inventory.bookings import close_flasks, confirmation, flask_rests
         if how == "ended":
             left = fresh(self.flask).amount
@@ -426,19 +426,19 @@ class ClosedFlaskCase(InventoryCase):
         fields = {"ended": {"ended": past(1)},
                   "failed": {"ended": past(1), "failed": True},
                   "cancelled": {"cancelled": True}}[how]
-        Task.objects.filter(pk=self.task.pk).update(**fields)
-        task = Task.objects.get(pk=self.task.pk)
+        Order.objects.filter(pk=self.order.pk).update(**fields)
+        order = Order.objects.get(pk=self.order.pk)
         confirmed = (None if how == "ended"
-                     else confirmation(task, how, flask_rests(task)))
-        close_flasks(self.kl, task, how, confirmed)
+                     else confirmation(order, how, flask_rests(order)))
+        close_flasks(self.kl, order, how, confirmed)
 
 
 class ClosedFlaskTests(ClosedFlaskCase):
-    """Requirement: Vessels (a flask whose task is ended, failed or
+    """Requirement: Vessels (a flask whose order is ended, failed or
     cancelled stays at zero)."""
 
-    def test_a_closed_tasks_flask_stays_empty(self) -> None:
-        """Scenario: A closed task's flask stays empty."""
+    def test_a_closed_orders_flask_stays_empty(self) -> None:
+        """Scenario: A closed order's flask stays empty."""
         filling = fill(self.kl, self.stocked, count=5, vessel=self.flask)
         self.close()
         before_quantity = fresh(self.stocked).quantity
@@ -453,7 +453,7 @@ class ClosedFlaskTests(ClosedFlaskCase):
     def test_every_closing_state_keeps_the_flask_closed(self) -> None:
         for how in ("ended", "failed", "cancelled"):
             with self.subTest(how=how):
-                Task.objects.filter(pk=self.task.pk).update(
+                Order.objects.filter(pk=self.order.pk).update(
                     ended=None, failed=False, cancelled=False)
                 Vessel.objects.filter(pk=self.flask.pk).update(
                     amount=Decimal("2000"))
@@ -470,11 +470,11 @@ class ClosedFlaskTests(ClosedFlaskCase):
             reverse_withdrawal(self.kl, withdrawal)
         self.assertEqual(fresh(self.flask).amount, 0)
 
-    def test_a_flask_of_an_open_task_takes_corrections(self) -> None:
+    def test_a_flask_of_an_open_order_takes_corrections(self) -> None:
         correct_vessel(self.kl, self.flask, amount=Decimal("1"), note="x")
         self.assertEqual(fresh(self.flask).amount, Decimal("1000"))
 
-    def test_a_stored_vessel_of_a_closed_task_takes_corrections(
+    def test_a_stored_vessel_of_a_closed_order_takes_corrections(
             self) -> None:
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
                              location="Shelf")
@@ -482,7 +482,7 @@ class ClosedFlaskTests(ClosedFlaskCase):
         correct_vessel(self.kl, stored, amount=Decimal("2"), note="x")
         self.assertEqual(fresh(stored).amount, Decimal("2000"))
 
-    def test_a_filling_from_a_stored_vessel_reverses_after_the_task_closed(
+    def test_a_filling_from_a_stored_vessel_reverses_after_the_order_closed(
             self) -> None:
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
                              location="Shelf")
@@ -498,14 +498,14 @@ class WriteOffTests(ClosedFlaskCase):
     def test_a_large_rest_is_refused_on_ending(self) -> None:
         from inventory.bookings import FlaskRestRefused, close_flasks
         with self.assertRaises(FlaskRestRefused):
-            close_flasks(self.kl, self.task, "ended", None)
+            close_flasks(self.kl, self.order, "ended", None)
         self.assertEqual(fresh(self.flask).amount, Decimal("2000"))
 
     def test_a_small_rest_is_written_off_on_ending(self) -> None:
         from inventory.bookings import close_flasks
         correct_vessel(self.kl, self.flask, amount=Decimal("0.1"),
                        note="Rest")
-        booked = close_flasks(self.kl, self.task, "ended", None)
+        booked = close_flasks(self.kl, self.order, "ended", None)
         self.assertEqual(len(booked), 1)
         self.assertEqual(fresh(self.flask).amount, 0)
         remainder = newest(self.flask)
@@ -521,7 +521,7 @@ class WriteOffTests(ClosedFlaskCase):
         transfer(self.kl, self.flask, amount=Decimal("1.95"),
                  location=make_place("Fridge 2"))
         stored = self.batch.vessels.get(flask=False)
-        close_flasks(self.kl, self.task, "ended", None)
+        close_flasks(self.kl, self.order, "ended", None)
         self.assertEqual(fresh(self.flask).amount, 0)
         self.assertEqual(
             (newest(self.flask).kind, newest(self.flask).amount),
@@ -532,19 +532,19 @@ class WriteOffTests(ClosedFlaskCase):
         from inventory.bookings import close_flasks
         correct_vessel(self.kl, self.flask, amount=Decimal("0"), note="leer")
         count = self.flask.movements.count()
-        self.assertEqual(close_flasks(self.kl, self.task, "ended", None), [])
+        self.assertEqual(close_flasks(self.kl, self.order, "ended", None), [])
         self.assertEqual(self.flask.movements.count(), count)
 
-    def test_stored_vessels_and_other_tasks_flasks_are_left(self) -> None:
+    def test_stored_vessels_and_other_orders_flasks_are_left(self) -> None:
         from inventory.bookings import close_flasks
         transfer(self.kl, self.flask, amount=Decimal("1.95"),
                  location=make_place("Close shelf"))
         stored = make_vessel(self.kl, self.batch, unit="g", amount="1",
                              location="Shelf")
-        other = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        other = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         other_flask = make_product_batch(other, "3", "g",
                                          flask=True).vessels.get()
-        close_flasks(self.kl, self.task, "ended", None)
+        close_flasks(self.kl, self.order, "ended", None)
         self.assertEqual(fresh(stored).amount, Decimal("1000"))
         self.assertEqual(fresh(other_flask).amount, Decimal("3000"))
 
@@ -555,12 +555,12 @@ class WriteOffTests(ClosedFlaskCase):
                  location=make_place("Close shelf"))
         plain = make_batch(self.kl, "CH-0012", number="OLD1")
         vessel = make_vessel(self.kl, plain, location="Shelf")
-        close_flasks(self.kl, self.task, "ended", None)
+        close_flasks(self.kl, self.order, "ended", None)
         self.assertEqual(fresh(vessel).amount, Decimal("50"))
 
-    def test_each_flask_of_the_tasks_batches_is_written_off(self) -> None:
+    def test_each_flask_of_the_orders_batches_is_written_off(self) -> None:
         from inventory.bookings import close_flasks
-        both = make_task(self.kl, "CH-0012", steps=2, started=past(1))
+        both = make_order(self.kl, "CH-0012", stages=2, started=past(1))
         first = make_product_batch(both, "1", "g", flask=True,
                                    number="K-A")
         first_flask = first.vessels.get()
@@ -568,7 +568,7 @@ class WriteOffTests(ClosedFlaskCase):
                  location=make_place("Close shelf"))
         second = make_batch(
             self.kl, "Acetophenone", number="K-B",
-            task_step=both.steps.get(position=1))
+            stage=both.stages.get(position=1))
         other_flask = make_vessel(self.kl, second, unit="mg", amount="300",
                                   flask=True)
         correct_vessel(self.kl, other_flask, amount=Decimal("15"),
@@ -578,26 +578,26 @@ class WriteOffTests(ClosedFlaskCase):
         self.assertEqual(fresh(first_flask).amount, 0)
         self.assertEqual(fresh(other_flask).amount, 0)
 
-    def test_it_runs_on_a_task_that_is_already_closed(self) -> None:
+    def test_it_runs_on_an_order_that_is_already_closed(self) -> None:
         from inventory.bookings import close_flasks
         transfer(self.kl, self.flask, amount=Decimal("1.95"),
                  location=make_place("Close shelf"))
-        Task.objects.filter(pk=self.task.pk).update(ended=past(1))
-        close_flasks(self.kl, Task.objects.get(pk=self.task.pk), "ended",
+        Order.objects.filter(pk=self.order.pk).update(ended=past(1))
+        close_flasks(self.kl, Order.objects.get(pk=self.order.pk), "ended",
                      None)
         self.assertEqual(fresh(self.flask).amount, 0)
 
 
-class WithdrawalCase(StepCase):
-    """A running task following ``SEQ-0002`` with the steps
+class WithdrawalCase(StageCase):
+    """A running order following ``SEQ-0002`` with the steps
     ``self.first`` and ``self.second``, and a vessel of ``2`` g of
     ``4-acetylbiphenyl``, the intermediate the first step makes."""
 
     def setUp(self) -> None:
         super().setUp()
         self.intermediate = substance_for("4-Acetylbiphenyl")
-        self.task = self.follow()
-        self.first, self.second = steps_of(self.task)
+        self.order = self.follow()
+        self.first, self.second = stages_of(self.order)
         self.vessel = make_vessel(self.kl, substance=self.intermediate,
                                   unit="g", amount="2")
 
@@ -606,11 +606,11 @@ class WithdrawalTests(WithdrawalCase):
 
     def test_withdrawal_and_its_reversal(self) -> None:
         """Scenario: Withdrawal and its reversal."""
-        taken = withdraw(self.kl, self.vessel, task_step=self.second,
+        taken = withdraw(self.kl, self.vessel, stage=self.second,
                          amount=Decimal("0.5"))
         self.assertEqual(fresh(self.vessel).amount, Decimal("1500"))
         self.assertEqual(
-            (taken.kind, taken.amount, taken.amount_after, taken.task_step,
+            (taken.kind, taken.amount, taken.amount_after, taken.stage,
              taken.user, taken.reverses),
             ("withdrawal", Decimal("500"), Decimal("1500"), self.second,
              self.kl, None))
@@ -626,42 +626,42 @@ class WithdrawalTests(WithdrawalCase):
     def test_the_amount_is_in_the_unit_of_the_vessel(self) -> None:
         small = make_vessel(self.kl, substance=self.intermediate,
                             unit="mmol", amount="1")
-        movement = withdraw(self.kl, small, task_step=self.second,
+        movement = withdraw(self.kl, small, stage=self.second,
                             amount=Decimal("0.25"))
         self.assertEqual(fresh(small).amount, Decimal("750"))
         self.assertEqual(movement.amount, Decimal("250"))
 
     def test_the_whole_vessel_may_be_taken(self) -> None:
-        withdraw(self.kl, self.vessel, task_step=self.second,
+        withdraw(self.kl, self.vessel, stage=self.second,
                  amount=Decimal("2"))
         self.assertEqual(fresh(self.vessel).amount, 0)
 
     def test_an_amount_above_the_vessel_is_refused(self) -> None:
         with self.refusing("amount"):
-            withdraw(self.kl, self.vessel, task_step=self.second,
+            withdraw(self.kl, self.vessel, stage=self.second,
                      amount=Decimal("2.000001"))
 
     def test_a_second_withdrawal_cannot_take_more_than_is_left(self) -> None:
-        withdraw(self.kl, self.vessel, task_step=self.second,
+        withdraw(self.kl, self.vessel, stage=self.second,
                  amount=Decimal("1.5"))
         with self.refusing("amount"):
-            withdraw(self.kl, self.vessel, task_step=self.second,
+            withdraw(self.kl, self.vessel, stage=self.second,
                      amount=Decimal("0.6"))
         self.assertEqual(fresh(self.vessel).amount, Decimal("500"))
 
     def test_an_amount_of_zero_or_less_is_refused(self) -> None:
         for amount in ("0", "-1", "0.0000004"):
             with self.subTest(amount=amount), self.refusing("amount"):
-                withdraw(self.kl, self.vessel, task_step=self.second,
+                withdraw(self.kl, self.vessel, stage=self.second,
                          amount=Decimal(amount))
 
     def test_a_date_in_the_future_is_refused(self) -> None:
         with self.refusing("date"):
-            withdraw(self.kl, self.vessel, task_step=self.second,
+            withdraw(self.kl, self.vessel, stage=self.second,
                      amount=Decimal("1"), date=date(2026, 11, 5))
 
     def test_the_date_and_the_note_are_kept(self) -> None:
-        movement = withdraw(self.kl, self.vessel, task_step=self.second,
+        movement = withdraw(self.kl, self.vessel, stage=self.second,
                             amount=Decimal("1"), date=date(2026, 11, 1),
                             note="Ansatz")
         self.assertEqual((movement.date, movement.note),
@@ -671,45 +671,45 @@ class WithdrawalTests(WithdrawalCase):
         empty = make_vessel(self.kl, substance=self.intermediate, unit="g",
                             amount="0")
         with self.refusing():
-            withdraw(self.kl, empty, task_step=self.second,
+            withdraw(self.kl, empty, stage=self.second,
                      amount=Decimal("1"))
 
-    def test_a_step_of_a_planned_task_is_taken(self) -> None:
-        planned = make_task(self.kl, "Aspirin", steps=1)
-        step = planned.steps.get()
-        movement = withdraw(self.kl, self.vessel, task_step=step,
+    def test_a_step_of_a_planned_order_is_taken(self) -> None:
+        planned = make_order(self.kl, "Aspirin", stages=1)
+        step = planned.stages.get()
+        movement = withdraw(self.kl, self.vessel, stage=step,
                             amount=Decimal("1"))
-        self.assertEqual(movement.task_step, step)
+        self.assertEqual(movement.stage, step)
 
-    def test_a_step_of_a_task_that_is_not_planned_or_running_is_refused(
+    def test_a_step_of_an_order_that_is_not_planned_or_running_is_refused(
             self) -> None:
-        ended = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                          ended=past(1))
-        cancelled = make_task(self.kl, "Aspirin", steps=1, cancelled=True)
-        failed = make_task(self.kl, "Aspirin", steps=1, started=past(2),
-                           ended=past(1), failed=True)
-        for task in (ended, cancelled, failed):
-            with self.subTest(task=task.number), self.refusing("step"):
-                withdraw(self.kl, self.vessel, task_step=task.steps.get(),
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                           ended=past(1))
+        cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
+        failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
+                            ended=past(1), failed=True)
+        for order in (ended, cancelled, failed):
+            with self.subTest(order=order.number), self.refusing("stage"):
+                withdraw(self.kl, self.vessel, stage=order.stages.get(),
                          amount=Decimal("1"))
 
     def test_the_amount_of_a_stale_vessel_is_not_trusted(self) -> None:
         """Requirement: Vessels (one atomic conditional update)."""
         stale = make_vessel(self.kl, substance=self.intermediate, unit="mg",
                             amount="50")
-        withdraw(self.kl, fresh(stale), task_step=self.second,
+        withdraw(self.kl, fresh(stale), stage=self.second,
                  amount=Decimal("45"))
         self.assertEqual(stale.amount, Decimal("50"))
         with self.refusing("amount"):
-            withdraw(self.kl, stale, task_step=self.second,
+            withdraw(self.kl, stale, stage=self.second,
                      amount=Decimal("20"))
         self.assertEqual(fresh(stale).amount, Decimal("5"))
 
-    def test_a_flask_of_an_open_task_is_withdrawn_from(self) -> None:
+    def test_a_flask_of_an_open_order_is_withdrawn_from(self) -> None:
         flask = make_vessel(self.kl, substance=self.intermediate,
                             unit="g", amount="1", flask=True,
-                            task_step=self.first)
-        withdraw(self.kl, flask, task_step=self.second,
+                            stage=self.first)
+        withdraw(self.kl, flask, stage=self.second,
                  amount=Decimal("0.4"))
         self.assertEqual(fresh(flask).amount, Decimal("600"))
 
@@ -725,10 +725,10 @@ class WithdrawalTests(WithdrawalCase):
                 location=make_place("Chem 1"))
             vessel = batch.vessels.get()
             self.assertIsNone(vessel.opened_on)
-            withdraw(self.kl, vessel, task_step=self.second,
+            withdraw(self.kl, vessel, stage=self.second,
                      amount=Decimal("5"), date=date(2026, 11, 20))
             self.assertEqual(fresh(vessel).opened_on, date(2026, 11, 20))
-            withdraw(self.kl, fresh(vessel), task_step=self.second,
+            withdraw(self.kl, fresh(vessel), stage=self.second,
                      amount=Decimal("5"), date=date(2026, 11, 22))
             self.assertEqual(fresh(vessel).opened_on, date(2026, 11, 20))
 
@@ -740,7 +740,7 @@ class WithdrawalTests(WithdrawalCase):
         correct_vessel(self.kl, sealed, amount=Decimal("1.9"),
                        note="nachgewogen", date=date(2026, 11, 1))
         self.assertIsNone(fresh(sealed).opened_on)
-        taken = withdraw(self.kl, fresh(sealed), task_step=self.second,
+        taken = withdraw(self.kl, fresh(sealed), stage=self.second,
                          amount=Decimal("0.5"), date=date(2026, 11, 2))
         self.assertEqual(fresh(sealed).opened_on, date(2026, 11, 2))
         reverse_withdrawal(self.kl, taken)
@@ -763,12 +763,12 @@ class WithdrawalReversalTests(WithdrawalCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.taken = withdraw(self.kl, self.vessel, task_step=self.second,
+        self.taken = withdraw(self.kl, self.vessel, stage=self.second,
                               amount=Decimal("0.5"))
 
     def test_a_reversal_returns_what_was_taken_whatever_came_after(
             self) -> None:
-        withdraw(self.kl, self.vessel, task_step=self.second,
+        withdraw(self.kl, self.vessel, stage=self.second,
                  amount=Decimal("1"))
         returned = reverse_withdrawal(self.kl, self.taken)
         self.assertEqual(fresh(self.vessel).amount, Decimal("1000"))
@@ -1281,8 +1281,8 @@ class AdminDeletionTests(InventoryCase):
             {"post": "yes"})
 
     def test_a_batch_made_by_a_step_is_not_deleted(self) -> None:
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        batch = make_batch(self.kl, "CH-0012", task_step=task.steps.get())
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
+        batch = make_batch(self.kl, "CH-0012", stage=order.stages.get())
         self.delete(batch)
         self.assertTrue(Batch.objects.filter(pk=batch.pk).exists())
 

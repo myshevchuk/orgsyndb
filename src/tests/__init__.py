@@ -354,86 +354,87 @@ def make_article(substance: Any, number: str | None = None,
     return article
 
 
-def make_task(created_by: Any, substance: Any = "Aspirin",
-              steps: int = 0, done: int = 0, done_on: date | None = None,
-              **fields: Any) -> Any:
-    """A task of ``substance``, a substance or a text that
-    ``substance_for`` turns into one, with ``steps`` plain steps, the
+def make_order(created_by: Any, substance: Any = "Aspirin",
+               stages: int = 0, done: int = 0, done_on: date | None = None,
+               **fields: Any) -> Any:
+    """An order of ``substance``, a substance or a text that
+    ``substance_for`` turns into one, with ``stages`` plain stages, the
     first ``done`` of them done on ``done_on`` (2 March 2025 by
     default)."""
-    from tasks.models import Task
+    from tasks.models import Order
     if isinstance(substance, str):
         substance = substance_for(substance)
-    task = Task.objects.create(created_by=created_by, substance=substance,
-                               **fields)
-    add_steps(task, steps, done, done_on)
-    return task
+    order = Order.objects.create(created_by=created_by, substance=substance,
+                                 **fields)
+    add_stages(order, stages, done, done_on)
+    return order
 
 
-def add_steps(task: Any, count: int, done: int = 0,
-              done_on: date | None = None) -> None:
+def add_stages(order: Any, count: int, done: int = 0,
+               done_on: date | None = None) -> None:
     """Add ``count`` plain steps, with no entry and no import, after the
-    steps ``task`` has, the first ``done`` of them done on ``done_on``
+    steps ``order`` has, the first ``done`` of them done on ``done_on``
     (2 March 2025 by default)."""
     if not count:
         return
-    from tasks.models import TaskStep
-    first = task.steps.count()
+    from tasks.models import Stage
+    first = order.stages.count()
     for number in range(1, count + 1):
         is_done = number <= done
-        TaskStep.objects.create(
-            task=task, position=first + number,
+        Stage.objects.create(
+            order=order, position=first + number,
             status="done" if is_done else "open",
             done_on=(done_on or past(2)) if is_done else None)
 
 
-def add_subtask(task: Any, kind: str = "other", *, step: Any = None,
-                parent: Any = None, title: str = "", status: str = "open",
-                done_on: date | None = None, assignee: Any = None,
-                note: str = "", batch: Any = None, reference: str = "",
-                item: Any = None, count: int | None = None,
-                position: int | None = None) -> Any:
-    """Create and return a ``Subtask`` of ``task``."""
-    from tasks.models import Subtask
+def add_task(order: Any, kind: str = "other", *, stage: Any = None,
+             parent: Any = None, title: str = "", status: str = "open",
+             done_on: date | None = None, assignee: Any = None,
+             note: str = "", batch: Any = None, reference: str = "",
+             item: Any = None, count: int | None = None,
+             position: int | None = None) -> Any:
+    """Create and return a ``Task`` of ``order``."""
+    from tasks.models import Task
     if position is None:
-        siblings = Subtask.objects.filter(task=task, step=step, parent=parent)
+        siblings = Task.objects.filter(order=order, stage=stage,
+                                       parent=parent)
         last = siblings.order_by("-position").values_list(
             "position", flat=True).first()
         position = (last or 0) + 1
     if status == "done" and done_on is None:
         done_on = past(2)
-    return Subtask.objects.create(
-        task=task, step=step, parent=parent, kind=kind, title=title,
+    return Task.objects.create(
+        order=order, stage=stage, parent=parent, kind=kind, title=title,
         status=status, done_on=done_on, assignee=assignee, note=note,
         position=position, batch=batch, reference=reference, item=item,
         count=count)
 
 
-def mark_steps_done(task: Any, count: int,
-                    done_on: date | None = None) -> None:
-    """Mark the first ``count`` steps of ``task`` done on ``done_on``
+def mark_stages_done(order: Any, count: int,
+                     done_on: date | None = None) -> None:
+    """Mark the first ``count`` steps of ``order`` done on ``done_on``
     (2 March 2025 by default)."""
     day = done_on or past(2)
-    for step in task.steps.order_by("position")[:count]:
+    for step in order.stages.order_by("position")[:count]:
         step.status = "done"
         step.done_on = day
         step.save()
 
 
-def task_steps(task: Any) -> list[tuple[Any, Any]]:
-    """The entry and the day done of each step of ``task``, in order;
+def order_stages(order: Any) -> list[tuple[Any, Any]]:
+    """The entry and the day done of each step of ``order``, in order;
     the entry is the pair of its procedure's key and its position, or
     None for a step without one."""
     return [(None if step.entry is None else
              (step.entry.procedure.key, step.entry.position),
              step.done_on)
-            for step in task.steps.select_related(
+            for step in order.stages.select_related(
                 "entry__procedure").order_by("position")]
 
 
-def done_days(task: Any) -> list[Any]:
-    """The ``done_on`` of each step of ``task``, in order."""
-    return [step.done_on for step in task.steps.order_by("position")]
+def done_days(order: Any) -> list[Any]:
+    """The ``done_on`` of each step of ``order``, in order."""
+    return [step.done_on for step in order.stages.order_by("position")]
 
 
 # The day test items entered stock unless a test says otherwise: long
@@ -508,7 +509,7 @@ def _made_number() -> str:
 
 def make_batch(user: Any, article: str = "CH-0001", number: str = "",
                source: str = "made", substance: Any = None, mw: Any = None,
-               task_step: Any = None, journal_entry: Any = None,
+               stage: Any = None, journal_entry: Any = None,
                date: date | None = None, supplier: Any = None,
                supplier_article_number: str = "", supplier_batch: str = "",
                note: str = "", yield_amount: str | None = None,
@@ -520,7 +521,7 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
     that article number. A made batch with no ``number`` gets a number
     of its own; a bought batch has none. ``supplier`` is a ``Supplier``,
     a supplier's label, or None. ``yield_amount`` is given in
-    ``yield_unit`` and kept in its base unit; ``task_step`` is the step
+    ``yield_unit`` and kept in its base unit; ``stage`` is the step
     that made the batch."""
     from decimal import Decimal
     from inventory.models import Batch
@@ -539,7 +540,7 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
         substance=substance, source=source,
         number=number if made else "", date=date, note=note,
         journal_entry=journal_entry if made else None,
-        task_step=task_step if made else None,
+        stage=stage if made else None,
         supplier=supplier, supplier_article_number=supplier_article_number,
         supplier_batch=supplier_batch,
         yield_amount=(None if yield_amount is None else
@@ -556,7 +557,7 @@ def make_vessel(user: Any, batch: Any = None, unit: str = "mg",
     """A vessel of ``batch`` holding ``amount`` of ``unit``, kept in the
     base unit, with its opening movement. Without a ``batch`` one is
     made by ``make_batch`` from ``batch_fields``, such as ``article``,
-    ``substance``, ``number``, ``source`` or ``task_step``."""
+    ``substance``, ``number``, ``source`` or ``stage``."""
     from decimal import Decimal
     from django.utils import timezone
     from inventory.models import Vessel, VesselMovement
@@ -579,7 +580,7 @@ def make_vessel(user: Any, batch: Any = None, unit: str = "mg",
 def make_withdrawal(user: Any, vessel: Any, step: Any, amount: str,
                     day: date | None = None) -> Any:
     """A withdrawal of ``amount`` in the vessel's unit from ``vessel``
-    into the task step ``step``, booked as the booking would: the
+    into the order step ``step``, booked as the booking would: the
     vessel's amount falls and the movement names the step."""
     from decimal import Decimal
     from django.utils import timezone
@@ -591,7 +592,7 @@ def make_withdrawal(user: Any, vessel: Any, step: Any, amount: str,
     return VesselMovement.objects.create(
         vessel=vessel, kind=VesselMovement.Kind.WITHDRAWAL, amount=base,
         amount_after=left, date=day or timezone.localdate(),
-        booked_at=timezone.now(), user=user, task_step=step)
+        booked_at=timezone.now(), user=user, stage=step)
 
 
 def load_demo_registry() -> None:
@@ -637,14 +638,14 @@ def load_demo_registry() -> None:
                 substance=substance, article_number=entry.article_number)
 
 
-def task_url(task: Any, action: str = "") -> str:
-    return f"/tasks/{task.number}/" + (f"{action}/" if action else "")
+def order_url(order: Any, action: str = "") -> str:
+    return f"/orders/{order.number}/" + (f"{action}/" if action else "")
 
 
 def sequence_target(sequence: str, default: str) -> str:
     """The ID (as text) of the target of the sequence ``sequence``, a
-    sequence's key, which is the substance a task of that sequence makes
-    (task-tracker "Task record"); ``default`` when there is no such
+    sequence's key, which is the substance an order of that sequence makes
+    (task-tracker "Order record"); ``default`` when there is no such
     sequence."""
     from collection.models import Sequence
     target_id = Sequence.objects.filter(key=sequence).values_list(
@@ -652,8 +653,8 @@ def sequence_target(sequence: str, default: str) -> str:
     return str(target_id) if target_id is not None else default
 
 
-def task_form_data(**over: Any) -> dict[str, str]:
-    """New-task fields, with the given overrides. Default to sequence
+def order_form_data(**over: Any) -> dict[str, str]:
+    """New-order fields, with the given overrides. Default to sequence
     mode and its target when a sequence key is supplied, otherwise to
     steps mode and Aspirin."""
     data = {"substance": "", "priority": "medium", "assignee": "",
@@ -673,22 +674,22 @@ def task_form_data(**over: Any) -> dict[str, str]:
     return data
 
 
-def edit_data(task: Any, **over: Any) -> dict[str, Any]:
-    """The edit form's fields as the task stands, with ``over`` applied;
+def edit_data(order: Any, **over: Any) -> dict[str, Any]:
+    """The edit form's fields as the order stands, with ``over`` applied;
     a sequence given without a substance brings its target."""
-    data: dict[str, Any] = task_form_data(
-        substance=str(task.substance_id), priority=task.priority,
-        assignee=str(task.assignee_id or ""),
-        started=task.started.isoformat() if task.started else "",
-        ended=task.ended.isoformat() if task.ended else "",
-        sequence=task.sequence.key if task.sequence_id else "",
-        # The attribute exists once the task records where it starts.
-        start_step=str(getattr(task, "start_step", 1)),
-        steps_total=str(task.steps.count() or ""),
-        note=task.note or "")
+    data: dict[str, Any] = order_form_data(
+        substance=str(order.substance_id), priority=order.priority,
+        assignee=str(order.assignee_id or ""),
+        started=order.started.isoformat() if order.started else "",
+        ended=order.ended.isoformat() if order.ended else "",
+        sequence=order.sequence.key if order.sequence_id else "",
+        # The attribute exists once the order records where it starts.
+        start_step=str(getattr(order, "start_step", 1)),
+        steps_total=str(order.stages.count() or ""),
+        note=order.note or "")
     del data["route"]
     for flag in ("cancelled", "failed"):
-        if getattr(task, flag, False):
+        if getattr(order, flag, False):
             data[flag] = "on"
     data.update(over)
     if over.get("sequence") and "substance" not in over:
@@ -931,6 +932,6 @@ def datalist(root: Element, field: str) -> dict[str, str]:
 
 
 def numbers(root: Element) -> list[str]:
-    """The task numbers in the first column of the list's table."""
+    """The order numbers in the first column of the list's table."""
     header, rows = table(root)
     return [row[header[0]].text() for row in rows]

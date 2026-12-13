@@ -81,7 +81,7 @@ def _select_options(root: Any, name: str) -> list[tuple[str, str]]:
 class ModelTests(TestCase):
     """Tests of ``Recipient``, ``Supplier`` and the foreign keys and
     constraints on ``DeliveryNote``, ``Movement`` and ``Batch``
-    (task 1.1)."""
+    (order 1.1)."""
 
     def test_baseterm_subclasses_and_tables(self) -> None:
         from orgsyndb_web.lock import LockedWrites
@@ -255,7 +255,7 @@ class ModelTests(TestCase):
 
 class LockTests(TransactionTestCase):
     """Saving or deleting ``Recipient`` or ``Supplier`` takes no snapshot
-    lock (task 1.1)."""
+    lock (order 1.1)."""
 
     def test_writes_take_no_snapshot_lock(self) -> None:
         for model in (_recipient_model(), _supplier_model()):
@@ -274,7 +274,7 @@ class LockTests(TransactionTestCase):
 class RegistryPageAndFormTests(FormCase):
     """Tests of ``/registry/recipients/``,
     ``/registry/suppliers/``, their term forms and Stammdaten menu
-    entries (task 1.2)."""
+    entries (order 1.2)."""
 
     def test_the_recipients_page(self) -> None:
         """Scenario: The recipients' page."""
@@ -464,7 +464,7 @@ class RegistryPageAndFormTests(FormCase):
 
 class AdminTests(InventoryCase):
     """Tests of ``Recipient`` and ``Supplier`` in the admin and of the
-    batch, vessel and delivery-note admins' searches (task 1.2)."""
+    batch, vessel and delivery-note admins' searches (order 1.2)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -582,7 +582,7 @@ class AdminTests(InventoryCase):
 
 class FormChoiceTests(FormCase):
     """Tests of searchable recipient and supplier choices on inventory
-    forms (task 2.1)."""
+    forms (order 2.1)."""
 
     def test_recipient_choice_on_new_note_and_note_edit(self) -> None:
         prod = make_recipient("Production", label_de="Produktion")
@@ -694,7 +694,7 @@ class FormChoiceTests(FormCase):
 
 class OpenDeliveryAndCollectionTests(FormCase):
     """Tests of open deliveries grouped by recipient record and collected
-    by ID (task 2.2)."""
+    by ID (order 2.2)."""
 
     def test_two_recipients_collected_by_id(self) -> None:
         weber_1 = make_recipient("AK Weber 1")
@@ -792,7 +792,7 @@ class OpenDeliveryAndCollectionTests(FormCase):
 
 class ListAndHistoryDisplayTests(FormCase):
     """Tests of shown labels, search in both labels, commercial list
-    supplier filter and summary by record, and change history (task 2.3)."""
+    supplier filter and summary by record, and change history (order 2.3)."""
 
     def test_supplier_named_by_batch(self) -> None:
         """Scenario: A supplier named by a batch."""
@@ -971,7 +971,7 @@ class ListAndHistoryDisplayTests(FormCase):
 
 class OverviewAndPlanningTests(OverviewCase):
     """Tests of overview recipient ranking by record and planning order
-    keys by kind and record (task 2.4)."""
+    keys by kind and record (order 2.4)."""
 
     def test_overview_recipients_by_record_and_shown_label(self) -> None:
         item = self.item("CH-0012", quantity=20)
@@ -1022,7 +1022,7 @@ class OverviewAndPlanningTests(OverviewCase):
 
 @pytest.mark.demo_data
 class DemoDataTests(TestCase):
-    """Tests of recipients and suppliers in ``demo_data`` (task 3.1)."""
+    """Tests of recipients and suppliers in ``demo_data`` (order 3.1)."""
 
     def test_recipients_and_suppliers_in_demo_and_replace(self) -> None:
         Recipient = _recipient_model()
@@ -1083,7 +1083,7 @@ class DemoDataTests(TestCase):
 
 class DiagramTests(unittest.TestCase):
     """Tests of ``inventory_recipient``, ``inventory_supplier`` and the
-    three foreign keys in the database diagram (task 3.2)."""
+    three foreign keys in the database diagram (order 3.2)."""
 
     def test_recipient_and_supplier_tables_and_fks_in_diagram(self) -> None:
         schema = sd.collect()

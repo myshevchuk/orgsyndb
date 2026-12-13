@@ -6,11 +6,11 @@ parameters widget; the details of an article are in
 from datetime import date, timedelta
 from urllib.parse import parse_qs, quote, urlsplit
 
-from tasks.models import Task
+from tasks.models import Order
 
 from django.test import override_settings
 
-from . import Element, field_value, make_task, page, task_form_data
+from . import Element, field_value, make_order, order_form_data, page
 from .inventory_support import (VESSELS, TODAY, has_number,
                                 item_url, num)
 from .main_lists_support import (band_part, band_state, head_of,
@@ -19,8 +19,8 @@ from .main_lists_support import (band_part, band_state, head_of,
 from .planning_support import (COLUMNS_DE, COLUMNS_EN, HTMX, PARAMETERS_TITLES,
                                PLAN, SHOW_DE, SHOW_EN, SHOW_VALUES, WINDOW,
                                PlanningCase, detail_url, has_date, has_word,
-                               list_table, pane_of, priority_of,
-                               rows_by_article, task_texts)
+                               list_table, order_texts, pane_of, priority_of,
+                               rows_by_article)
 from .test_inventory_dialogs import vary_of
 from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
                                         LiveListAssertions)
@@ -28,7 +28,7 @@ from .widget_support import grid, kv_rows, title_of, widget, widgets
 
 CHECK_DE = "Bulk prüfen"
 PLAN_DE = "Synthese planen"
-NEW_TASK = "/tasks/new/"
+NEW_ORDER = "/orders/new/"
 FORM_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
             "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 LINK_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
@@ -149,9 +149,9 @@ class MainTableTests(LiveListAssertions, ListCase):
         for query in ("", "?all=1", "?all=1&show=high", "?show=late"):
             with self.subTest(query=query):
                 tabs = band_state(self.get(PLAN + query))
-                self.assertEqual(set(tabs), {PLAN, "/tasks/"})
+                self.assertEqual(set(tabs), {PLAN, "/orders/"})
                 self.assertEqual(tabs[PLAN], (2, "page"))
-                self.assertIsNone(tabs["/tasks/"][1])
+                self.assertIsNone(tabs["/orders/"][1])
 
     def test_the_default_order_is_marked_in_the_latest_start(self) -> None:
         root = self.get(PLAN + "?all=1")
@@ -322,8 +322,8 @@ class ServerFilterTests(ListCase):
     """The choice ``Anzeigen``, which filters on the server."""
 
     def three(self) -> None:
-        """``NV-5`` of high priority with a late task, ``NV-10`` of high
-        priority with neither an action nor a late task, and ``NV-1`` of
+        """``NV-5`` of high priority with a late order, ``NV-10`` of high
+        priority with neither an action nor a late order, and ``NV-1`` of
         low priority with an action."""
         self.planned_item("NV-5", quantity=5)
         self.running("NV-5", 3)
@@ -452,13 +452,13 @@ class SortingTests(ListCase):
                     self.assertEqual(
                         group, [a for a in default if a in group])
 
-    def test_by_the_first_task_with_articles_without_one_last(self) -> None:
-        first = make_task(self.kl, substance="NV-25")
-        second = make_task(self.kl, substance="NV-10")
+    def test_by_the_first_order_with_articles_without_one_last(self) -> None:
+        first = make_order(self.kl, substance="NV-25")
+        second = make_order(self.kl, substance="NV-10")
         self.assertLess(first.number, second.number)
-        self.assertEqual(self.order("&sort=tasks"),
+        self.assertEqual(self.order("&sort=orders"),
                          ["NV-25", "NV-10", "NV-15"])
-        self.assertEqual(self.order("&sort=tasks&dir=desc"),
+        self.assertEqual(self.order("&sort=orders&dir=desc"),
                          ["NV-10", "NV-25", "NV-15"])
 
     def test_the_actions_do_not_sort(self) -> None:
@@ -795,7 +795,7 @@ class RowValueTests(ListCase):
     def test_a_rough_runway_is_marked(self) -> None:
         self.planned_item("NV-1", quantity=10)
         item = self.item("NV-2", "NV-2", "1", "mg", 10)
-        self.orders(item, *[(date(2026, month, 10), size) for month, size
+        self.events(item, *[(date(2026, month, 10), size) for month, size
                             in enumerate([2, 3, 5, 8, 17, 23, 31, 40, 59],
                                          1)])
         rows = self.articles("?all=1")
@@ -842,17 +842,37 @@ class ParametersWidgetTests(ListCase):
 
     def test_the_default_parameters_are_in_the_body(self) -> None:
         """Scenario: Parameters closed (95 %, 28 days, 21 days, 12
-        quarters, 6 orders, 14 and 56 days and 365 days)."""
+        quarters, 6 demand events, 14 and 56 days and 365 days)."""
         body = self.body(self.found())
         self.assertRegex(body, r"(?<![\d,.])95\s*%")
         for number in ("28", "21", "12", "6", "14", "56", "365"):
             with self.subTest(number=number):
                 self.assertTrue(has_number(body, number), body)
 
+    def test_the_demand_event_parameter_is_named_in_the_body(self) -> None:
+        keys = [key for key, _ in kv_rows(self.found())]
+        self.assertIn("Mindestzahl der Bedarfsfälle", keys)
+
+    def test_the_demand_event_parameter_is_named_in_english(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        keys = [key for key, _ in kv_rows(self.found())]
+        self.assertIn("Minimum demand events", keys)
+
+    def test_the_note_names_the_demand_event_model(self) -> None:
+        self.assertRegex(
+            self.note(self.found(min_events=7)),
+            r"Bedarfsfallmodell\s+(ab|aus)\s+7\s+Bedarfsfällen")
+
+    def test_the_note_names_the_demand_event_model_in_english(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        self.assertRegex(
+            self.note(self.found(min_events=7)),
+            r"[Dd]emand-event model from 7 demand events")
+
     def test_the_parameters_in_force_are_in_the_body(self) -> None:
         body = self.body(self.found(
             certainty=0.9, buffer_days=33, default_synthesis_days=17,
-            history_quarters=9, min_orders=7, high_days=10, medium_days=40,
+            history_quarters=9, min_events=7, high_days=10, medium_days=40,
             target_days=222))
         self.assertRegex(body, r"(?<![\d,.])90\s*%")
         for number in ("33", "17", "9", "7", "10", "40", "222"):
@@ -884,66 +904,66 @@ class ParametersWidgetTests(ListCase):
         self.assertTrue(found.find("table"))
 
 
-class TasksColumnTests(ListCase):
+class OrdersColumnTests(ListCase):
 
     def setUp(self) -> None:
         super().setUp()
         self.planned_item("NV-1", quantity=10)
 
     def cell(self, article: str = "NV-1"):
-        return self.articles("?all=1")[article]["Aufgaben"]
+        return self.articles("?all=1")[article]["Aufträge"]
 
-    def test_planned_and_running_tasks_running_first_then_by_number(
+    def test_planned_and_running_orders_running_first_then_by_number(
             self) -> None:
-        planned = make_task(self.kl, substance="NV-1")
+        planned = make_order(self.kl, substance="NV-1")
         running = self.running("NV-1", 14)
-        other = make_task(self.kl, substance="NV-1")
-        make_task(self.kl, substance="NV-1", cancelled=True)
+        other = make_order(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1", cancelled=True)
         self.synthesis("NV-1", 10, date(2026, 9, 1))
         cell = self.cell()
         links = [a for a in cell.find_all("a")
-                 if a.get("href", "").startswith("/tasks/")]
+                 if a.get("href", "").startswith("/orders/")]
         self.assertEqual([a.text() for a in links],
                          [running.number, planned.number, other.number])
         self.assertEqual([a.get("href") for a in links],
-                         [f"/tasks/{t.number}/"
+                         [f"/orders/{t.number}/"
                           for t in (running, planned, other)])
 
-    def test_each_task_shows_its_state(self) -> None:
-        planned = make_task(self.kl, substance="NV-1")
+    def test_each_order_shows_its_state(self) -> None:
+        planned = make_order(self.kl, substance="NV-1")
         running = self.running("NV-1", 14)
-        parts = task_texts(self.cell())
+        parts = order_texts(self.cell())
         self.assertEqual(set(parts), {planned.number, running.number})
         self.assertIn("In Arbeit", parts[running.number])
         self.assertIn("Geplant", parts[planned.number])
 
     def test_the_expected_end_is_not_in_the_list(self) -> None:
         """It is in the inspector."""
-        make_task(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1")
         self.running("NV-1", 14)
         text = self.cell().text()
         for day in (TODAY + timedelta(days=21), TODAY + timedelta(days=7)):
             self.assertFalse(has_date(text, day), text)
 
-    def test_a_task_in_time_is_not_late(self) -> None:
-        make_task(self.kl, substance="NV-1")
+    def test_an_order_in_time_is_not_late(self) -> None:
+        make_order(self.kl, substance="NV-1")
         self.running("NV-1", 14)
         self.assertNotIn("verspätet", self.cell().text())
 
     def test_late_synthesis(self) -> None:
         """Scenario: Late synthesis."""
         self.planned_item("NV-5", quantity=5)
-        task = self.running("NV-5", 3)
+        order = self.running("NV-5", 3)
         self.assertIn("verspätet", self.cell("NV-5").text())
-        self.assertIn(task.number, self.cell("NV-5").text())
+        self.assertIn(order.number, self.cell("NV-5").text())
 
-    def test_only_the_late_task_is_marked(self) -> None:
-        """Slack 38.5 days less the buffer: a planned task, which needs
-        21 days, is late, a task started 20 days ago is not."""
+    def test_only_the_late_order_is_marked(self) -> None:
+        """Slack 38.5 days less the buffer: a planned order, which needs
+        21 days, is late, an order started 20 days ago is not."""
         self.planned_item("NV-7", quantity=7)
-        planned = make_task(self.kl, substance="NV-7")
+        planned = make_order(self.kl, substance="NV-7")
         running = self.running("NV-7", 20)
-        parts = task_texts(self.cell("NV-7"))
+        parts = order_texts(self.cell("NV-7"))
         self.assertIn("verspätet", parts[planned.number])
         self.assertNotIn("verspätet", parts[running.number])
 
@@ -952,22 +972,23 @@ class TasksColumnTests(ListCase):
         self.planned_item("NV-5", quantity=5)
         self.running("NV-5", 3)
         row = self.articles("?all=1")["NV-5"]
-        self.assertIn("late", row["Tasks"].text())
+        self.assertIn("late", row["Orders"].text())
 
-    def test_no_task_reads_a_dash(self) -> None:
+    def test_no_order_reads_a_dash(self) -> None:
         self.assertEqual(self.cell().text(), "–")
 
-    def test_a_task_of_the_substance_is_listed_with_the_article(self) -> None:
+    def test_an_order_of_the_substance_is_listed_with_the_article(
+            self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        task = make_task(self.kl, substance="CH-0012")
-        self.assertIn(task.number, self.cell("CH-0012").text())
+        order = make_order(self.kl, substance="CH-0012")
+        self.assertIn(order.number, self.cell("CH-0012").text())
 
-    def test_other_articles_tasks_are_not_listed(self) -> None:
+    def test_other_articles_orders_are_not_listed(self) -> None:
         self.planned_item("NV-2", quantity=10)
-        task = make_task(self.kl, substance="NV-2")
-        self.assertNotIn(task.number, self.cell("NV-1").text())
+        order = make_order(self.kl, substance="NV-2")
+        self.assertNotIn(order.number, self.cell("NV-1").text())
 
-    def test_the_article_priority_ignores_its_tasks(self) -> None:
+    def test_the_article_priority_ignores_its_orders(self) -> None:
         self.running("NV-1", 14)
         self.assertIn("hoch", self.articles()["NV-1"]["Priorität"].text())
 
@@ -1008,7 +1029,7 @@ class ActionTests(ListCase):
                       if a.text() == PLAN_DE]
         self.assertEqual(
             [a.get("href") for a in plan_links],
-            [NEW_TASK + f"?substance={nv3.article.substance_id}&fixed=1"])
+            [NEW_ORDER + f"?substance={nv3.article.substance_id}&fixed=1"])
         self.assertNotIn(CHECK_DE, third.text())
         self.assertNotIn("Abfüllen", third.text())
 
@@ -1105,23 +1126,23 @@ class ActionTests(ListCase):
                 sub_id = items[article].article.substance_id
                 self.assertEqual(
                     [a.get("href") for a in links],
-                    [NEW_TASK + f"?substance={sub_id}&fixed=1"]
+                    [NEW_ORDER + f"?substance={sub_id}&fixed=1"]
                     if offered else [])
 
     def test_plan_synthesis_is_for_signed_in_users(self) -> None:
         self.planned_item("NV-1", quantity=10)
         cell = self.actions("NV-1")
         self.assertFalse([a for a in cell.find_all("a")
-                          if a.get("href", "").startswith(NEW_TASK)])
+                          if a.get("href", "").startswith(NEW_ORDER)])
         cell = self.actions("NV-1", True)
         self.assertTrue([a for a in cell.find_all("a")
-                         if a.get("href", "").startswith(NEW_TASK)])
+                         if a.get("href", "").startswith(NEW_ORDER)])
 
-    def test_a_planned_or_running_task_stops_the_offer(self) -> None:
+    def test_a_planned_or_running_order_stops_the_offer(self) -> None:
         self.planned_item("NV-1", quantity=10)
         self.planned_item("NV-2", quantity=10)
         self.planned_item("NV-3", quantity=10)
-        make_task(self.kl, substance="NV-1")
+        make_order(self.kl, substance="NV-1")
         self.running("NV-2", 5)
         for article in ("NV-1", "NV-2"):
             with self.subTest(article=article):
@@ -1129,16 +1150,16 @@ class ActionTests(ListCase):
                                  self.actions(article, True).text())
         self.assertIn(PLAN_DE, self.actions("NV-3", True).text())
 
-    def test_other_tasks_do_not_stop_the_offer(self) -> None:
+    def test_other_orders_do_not_stop_the_offer(self) -> None:
         self.planned_item("NV-1", quantity=10)
         self.synthesis("NV-1", 10, date(2026, 9, 1))
-        make_task(self.kl, substance="NV-1", cancelled=True)
-        make_task(self.kl, substance="NV-9")
+        make_order(self.kl, substance="NV-1", cancelled=True)
+        make_order(self.kl, substance="NV-9")
         self.assertIn(PLAN_DE, self.actions("NV-1", True).text())
 
-    def test_a_task_of_the_same_substance_stops_the_offer(self) -> None:
+    def test_an_order_of_the_same_substance_stops_the_offer(self) -> None:
         self.planned_item("CH-0012", size="10", unit="umol", quantity=10)
-        make_task(self.kl, substance="CH-0012")
+        make_order(self.kl, substance="CH-0012")
         self.assertNotIn(PLAN_DE, self.actions("CH-0012", True).text())
 
     def test_a_vessel_that_does_not_convert_stops_the_offer(self) -> None:
@@ -1179,10 +1200,10 @@ class ActionTests(ListCase):
         self.assertNotIn("Plan synthesis", rows["NV-2"]["Actions"].text())
 
 
-class CreatedTaskTests(ListCase):
+class CreatedOrderTests(ListCase):
 
-    def test_created_task_matches_its_article(self) -> None:
-        """Scenario: Created task matches its article."""
+    def test_created_order_matches_its_article(self) -> None:
+        """Scenario: Created order matches its article."""
         nv3 = self.planned_item("NV-3", quantity=10)
         self.client.force_login(self.kl)
         row = self.articles(signed_in=True)["NV-3"]
@@ -1191,14 +1212,14 @@ class CreatedTaskTests(ListCase):
         form = self.get(link.get("href"))
         sub_id = field_value(form, "substance")
         self.assertEqual(sub_id, str(nv3.article.substance_id))
-        done = self.client.post(NEW_TASK, task_form_data(substance=sub_id))
+        done = self.client.post(NEW_ORDER, order_form_data(substance=sub_id))
         self.assertEqual(done.status_code, 302)
-        task = Task.objects.get()
+        order = Order.objects.get()
         row = self.articles(signed_in=True)["NV-3"]
-        self.assertIn(task.number, row["Aufgaben"].text())
+        self.assertIn(order.number, row["Aufträge"].text())
         self.assertNotIn(PLAN_DE, row["Maßnahmen"].text())
 
-    def test_the_task_of_a_demo_article(self) -> None:
+    def test_the_order_of_a_demo_article(self) -> None:
         item = self.planned_item("CH-0012", size="10", unit="umol",
                                  quantity=10)
         self.client.force_login(self.kl)
@@ -1207,7 +1228,7 @@ class CreatedTaskTests(ListCase):
                 if a.text() == PLAN_DE][0]
         self.assertEqual(
             link.get("href"),
-            NEW_TASK + f"?substance={item.article.substance_id}&fixed=1")
+            NEW_ORDER + f"?substance={item.article.substance_id}&fixed=1")
 
 
 class EmptyListTests(ListCase):

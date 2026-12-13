@@ -60,8 +60,8 @@ msgstr "Demo: Alle Einträge sind erfunden (Stand: %(day)s)."
 msgid "Open batch page"
 msgstr "Chargenseite öffnen"
 
-msgid "Open task page"
-msgstr "Aufgabenseite öffnen"
+msgid "Open order page"
+msgstr "Auftragsseite öffnen"
 
 msgid "Open article page"
 msgstr "Artikelseite öffnen"
@@ -72,8 +72,8 @@ msgstr "Substanzseite öffnen"
 msgid "No batch is chosen."
 msgstr "Keine Charge ausgewählt."
 
-msgid "No task is chosen."
-msgstr "Keine Aufgabe ausgewählt."
+msgid "No order is chosen."
+msgstr "Kein Auftrag ausgewählt."
 
 msgid "No article is chosen."
 msgstr "Kein Artikel ausgewählt."
@@ -88,7 +88,7 @@ msgstr "Angebrochen am %(date)s"
 msgid "None"
 msgstr "Keine"
 
-msgid "Step"
+msgid "Stage"
 msgstr "Stufe"
 
 msgid "Done"
@@ -188,8 +188,8 @@ msgstr "Kopiert"
 msgid "Selected: press Ctrl+C"
 msgstr "Markiert: Strg+C drücken"
 
-msgid "Tasks"
-msgstr "Aufgaben"
+msgid "Orders"
+msgstr "Aufträge"
 
 msgid "Analytics"
 msgstr "Analytik"

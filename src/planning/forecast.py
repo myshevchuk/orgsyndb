@@ -1,7 +1,7 @@
 """The forecast of an item's demand and of how long its stock lasts.
 
 Everything here works on plain values: quarters as pairs of year and
-quarter, orders as pairs of date and count, amounts as decimals in one
+quarter, events as pairs of date and count, amounts as decimals in one
 unit. Days are calendar days and may be fractional; a certainty is a
 probability between 0 and 1, exclusive.
 """
@@ -19,17 +19,17 @@ from typing import Protocol
 from inventory.figures import quarter_of
 
 type Quarter = tuple[int, int]
-type Order = tuple[date, int]
+type DemandEvent = tuple[date, int]
 
 # The mean length of a quarter in days, a quarter of 365.25.
 QUARTER_DAYS = 91.3125
-# The precision, in days, to which the order model finds a runway.
+# The precision, in days, to which the event model finds a runway.
 ORDER_PRECISION = 0.01
 # The precision, in days, to which an article's runway is first bracketed
 # before it is set to the runway of the containers it allots each item.
 ARTICLE_PRECISION = 1e-6
 # A stored probability above this is scaled down by it; see
-# ``OrderModel.cdf``.
+# ``DemandEventModel.cdf``.
 SCALE = 1e280
 
 
@@ -37,7 +37,7 @@ class Settings(Protocol):
     """The parameters that choose and estimate a demand model."""
 
     history_quarters: int
-    min_orders: int
+    min_events: int
 
 
 def z_of(certainty: float) -> float:
@@ -97,11 +97,11 @@ class QuarterlyModel:
 
 
 @dataclass(frozen=True)
-class OrderModel:
-    """Demand as orders: a compound Poisson process.
+class DemandEventModel:
+    """Demand as events: a compound Poisson process.
 
-    Orders arrive at RATE per day; each takes a number of containers
-    drawn from SIZES, the counts of past orders, each as often as it
+    Events arrive at RATE per day; each takes a number of containers
+    drawn from SIZES, the counts of past events, each as often as it
     occurred. The figures it gives are not rough.
     """
 
@@ -112,22 +112,22 @@ class OrderModel:
     @property
     def per_year(self) -> float:
         """The demand per year in containers: 365.25 times the rate times
-        the mean order size."""
+        the mean event size."""
         return 365.25 * self.rate * statistics.fmean(self.sizes)
 
     @property
     def median(self) -> float:
-        """The median order size."""
+        """The median event size."""
         return statistics.median(self.sizes)
 
     @property
     def largest(self) -> int:
-        """The largest order size."""
+        """The largest event size."""
         return max(self.sizes)
 
     @cached_property
     def weights(self) -> tuple[tuple[int, float], ...]:
-        """Each order size with its probability times the size, the terms
+        """Each event size with its probability times the size, the terms
         of Panjer's recursion."""
         counts = Counter(self.sizes)
         total = len(self.sizes)
@@ -201,7 +201,7 @@ class OrderModel:
         return low
 
 
-type Model = OrderModel | QuarterlyModel
+type Model = DemandEventModel | QuarterlyModel
 
 
 def previous(quarter: Quarter) -> Quarter:
@@ -237,55 +237,55 @@ def history_window(data: Iterable[Quarter], today: date,
     return window[::-1]
 
 
-def order_rate(orders: Sequence[Order], window: Sequence[Quarter]
+def event_rate(events: Sequence[DemandEvent], window: Sequence[Quarter]
                ) -> float:
     """Return the rate per day of ORDERS, all of which lie in WINDOW:
     the larger of the rate over the whole window and that over its
     latest four quarters, or all of them when it has fewer."""
     latest = set(window[-4:])
-    recent = sum(quarter_of(day) in latest for day, _ in orders)
-    return max(len(orders) / sum(map(quarter_days, window)),
+    recent = sum(quarter_of(day) in latest for day, _ in events)
+    return max(len(events) / sum(map(quarter_days, window)),
                recent / sum(map(quarter_days, latest)))
 
 
-def demand(entered: Mapping[Quarter, int], orders: Iterable[Order],
+def demand(entered: Mapping[Quarter, int], events: Iterable[DemandEvent],
            today: date, settings: Settings) -> Model | None:
     """Return the demand model of an item as of TODAY, or None when it
     has no demand.
 
     ENTERED maps quarters to entered consumption. ORDERS gives the
-    item's order dates and counts. The history window holds the last
+    item's event dates and counts. The history window holds the last
     ``history_quarters`` of SETTINGS complete quarters, from the first
-    with data. A quarter's total is its entered value plus its orders.
+    with data. A quarter's total is its entered value plus its events.
     An empty window or one whose totals are all zero gives None.
 
-    The order window runs from the latest entered quarter of the history
+    The event window runs from the latest entered quarter of the history
     window, not included, to its end, or covers it whole without one.
-    With at least ``min_orders`` orders in it, the order model applies,
-    estimated from those orders; otherwise the quarterly model, from
+    With at least ``min_events`` events in it, the event model applies,
+    estimated from those events; otherwise the quarterly model, from
     the history window's totals.
     """
-    orders = list(orders)
+    events = list(events)
     window = history_window(
-        [*entered, *(quarter_of(day) for day, _ in orders)], today,
+        [*entered, *(quarter_of(day) for day, _ in events)], today,
         settings.history_quarters)
     shown = set(window)
     totals = {quarter: entered.get(quarter, 0) for quarter in window}
-    for day, count in orders:
+    for day, count in events:
         if quarter_of(day) in shown:
             totals[quarter_of(day)] += count
     if not any(totals.values()):
         return None
     latest = max((quarter for quarter in window if quarter in entered),
                  default=None)
-    order_window = [quarter for quarter in window
+    event_window = [quarter for quarter in window
                     if latest is None or quarter > latest]
-    inside = set(order_window)
-    counted = [(day, count) for day, count in orders
+    inside = set(event_window)
+    counted = [(day, count) for day, count in events
                if quarter_of(day) in inside]
-    if order_window and len(counted) >= settings.min_orders:
-        return OrderModel(rate=order_rate(counted, order_window),
-                          sizes=tuple(count for _, count in counted))
+    if event_window and len(counted) >= settings.min_events:
+        return DemandEventModel(rate=event_rate(counted, event_window),
+                                sizes=tuple(count for _, count in counted))
     values = [totals[quarter] for quarter in window]
     recent = values[-4:]
     m = max(sum(values) / len(values), sum(recent) / len(recent))
@@ -403,10 +403,10 @@ def priority(slack: float, high_days: int, medium_days: int) -> str:
 class Rhythm:
     """The delivery rhythm of an item as of a day.
 
-    LAST is the latest order's date, None without one. PAST_YEAR is the
-    number of orders in the past 365 days. INTERVAL is the median of the
-    gaps between orders in the past 730 days, rounded half up. NEXT is
-    LAST plus INTERVAL. Both are None with fewer than three orders in
+    LAST is the latest event's date, None without one. PAST_YEAR is the
+    number of events in the past 365 days. INTERVAL is the median of the
+    gaps between events in the past 730 days, rounded half up. NEXT is
+    LAST plus INTERVAL. Both are None with fewer than three events in
     those 730 days.
     """
 
@@ -418,7 +418,7 @@ class Rhythm:
 
 def rhythm(dates: Iterable[date], today: date) -> Rhythm:
     """Return the delivery rhythm as of TODAY from DATES, one date per
-    order in any order."""
+    event in any order."""
     found = sorted(dates)
     recent = [day for day in found if (today - day).days < 730]
     interval = None

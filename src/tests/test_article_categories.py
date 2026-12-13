@@ -57,7 +57,7 @@ def _select_options(root: Any, name: str) -> list[tuple[str, str]]:
 
 class ModelTests(TestCase):
     """Tests of ``BaseTerm``, ``Term``, ``ArticleCategory`` and
-    ``Article.category`` (task 1.1)."""
+    ``Article.category`` (order 1.1)."""
 
     def test_baseterm_and_term_split(self) -> None:
         from orgsyndb_web.lock import LockedWrites
@@ -194,7 +194,7 @@ class LockTests(TransactionTestCase):
 
 class RegistryPageAndFormTests(FormCase):
     """Tests of ``/registry/article-categories/``, its term forms and
-    its menu entry (task 1.2)."""
+    its menu entry (order 1.2)."""
 
     def test_the_article_categories_page(self) -> None:
         """Scenario: The article categories' page."""
@@ -322,7 +322,7 @@ class RegistryPageAndFormTests(FormCase):
 
 
 class AdminTests(InventoryCase):
-    """Tests of ``ArticleCategory`` in the admin (tasks 1.1, 1.2)."""
+    """Tests of ``ArticleCategory`` in the admin (orders 1.1, 1.2)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -473,7 +473,7 @@ class ArticleFormCategoryTests(FormCase):
 
 class ListAndHistoryCategoryTests(InventoryCase):
     """Tests of list display, filtering, ordering, search and article
-    change history with ``ArticleCategory`` (task 2.2)."""
+    change history with ``ArticleCategory`` (order 2.2)."""
 
     def test_category_named_by_article_on_german_and_english_pages(
             self) -> None:
@@ -634,7 +634,7 @@ class ListAndHistoryCategoryTests(InventoryCase):
 
 class DiagramTests(unittest.TestCase):
     """Tests of ``inventory_articlecategory`` and
-    ``inventory_article.category_id`` in the diagram (task 3.2)."""
+    ``inventory_article.category_id`` in the diagram (order 3.2)."""
 
     def test_article_category_table_and_article_fk_in_diagram(self) -> None:
         schema = sd.collect()

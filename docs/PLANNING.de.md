@@ -14,8 +14,8 @@ Die englische Fassung ist [PLANNING.md](PLANNING.md).
 
 ## Die Zahlen hinter einer Priorität finden
 
-Wählen Sie unter **Labor** den Menüpunkt **Aufgaben**. Die Aufgabenliste
-öffnet sich auf dem Reiter **Aufträge**. Für die Planungsliste wechseln
+Wählen Sie unter **Labor** den Menüpunkt **Aufträge**. Die Auftragsliste
+öffnet sich auf dem gleichnamigen Reiter. Für die Planungsliste wechseln
 Sie zum Reiter **Bedarf**.
 
 Die Planungsliste zeigt Artikel mit hoher oder mittlerer Priorität und
@@ -32,8 +32,8 @@ dieser Spalte zu sortieren, und erneut, um die Reihenfolge umzukehren.
 Ein *Artikel* fasst alle Gebindegrößen mit derselben Artikelnummer
 zusammen. Jede Größe hat ihren eigenen Bestand und Bedarf. Folgen Sie
 einer Gebindegröße zur Bestandsseite und dort zum Abschnitt **Prognose**,
-um die Berechnungsgrundlage zu sehen. Auch die Aufgabenseite zeigt die
-Prognose für ihr Produkt.
+um die Berechnungsgrundlage zu sehen. Auch die Auftragsseite zeigt die
+Prognose für das Produkt des Auftrags.
 
 Der Kasten **Planungsparameter** unter der Liste nennt die aktuell
 geltenden Parameter; er ist beim Öffnen der Seite geschlossen. Die
@@ -51,38 +51,43 @@ Bedarfsschätzung ein.
 Die Anwendung wählt zwischen zwei *Bedarfsmodellen*: zwei Arten zu
 beschreiben, wie viele Gebinde künftige Lieferungen benötigen können.
 
-### Wenn genügend einzelne Aufträge vorliegen
+### Wenn genügend Bedarfsfälle vorliegen
 
-Das **Auftragsmodell** verwendet datierte Lieferscheinpositionen mit der
-jeweiligen Anzahl gelieferter Gebinde. Es braucht standardmäßig mindestens
-sechs Aufträge. Diese müssen im betrachteten Zeitraum liegen, in Quartalen
-nach dem letzten Quartal mit einer manuell eingetragenen Verbrauchssumme.
+Das **Bedarfsfallmodell** zählt alle Lieferungen einer Gebindegröße am
+selben Tag an denselben Empfänger als einen Bedarfsfall. Eigener Bedarf
+zählt je Größe und Tag als ein Bedarfsfall. Jeder historische Lieferschein
+zählt je Größe als ein Bedarfsfall am Datum des Lieferscheins. Die Größe
+eines Bedarfsfalls ist die Anzahl der gelieferten Gebinde. Das Modell
+braucht standardmäßig mindestens sechs Bedarfsfälle. Diese müssen im
+betrachteten Zeitraum liegen, in Quartalen nach dem letzten Quartal mit
+einer manuell eingetragenen Verbrauchssumme.
 Ohne eingetragene Summe steht der ganze betrachtete Zeitraum zur Verfügung.
 
 Die Berechnung verwendet die Häufigkeit und die bisherigen Größen der
-Aufträge. Sie vergleicht die Auftragshäufigkeit im verfügbaren Zeitraum
+Bedarfsfälle. Sie vergleicht deren Häufigkeit im verfügbaren Zeitraum
 mit der in dessen letzten vier Quartalen und nimmt den höheren Wert. Bei
 weniger als vier Quartalen verwendet sie alle verfügbaren Quartale. So
 geht ein zuletzt gestiegener Bedarf ein, ohne darauf zu warten, dass die
 älteren Daten aufholen.
 
-Das Modell nimmt an, dass künftige Aufträge unabhängig voneinander mit
-dieser Häufigkeit eintreffen. Für jeden Auftrag nimmt es eine zufällig aus
-den bisherigen Aufträgen gezogene Größe an. Die Anwendung berechnet die
+Das Modell nimmt an, dass künftige Bedarfsfälle unabhängig voneinander mit
+dieser Häufigkeit eintreten. Für jeden Bedarfsfall nimmt es eine zufällig
+aus den bisherigen Bedarfsfällen gezogene Größe an. Die Anwendung berechnet die
 Wahrscheinlichkeit, dass der Bestand ihren gesamten Bedarf deckt. Für
 diese Annahmen ist die Wahrscheinlichkeitsberechnung exakt.
 
-Auf der Seite bedeutet **λ** Aufträge je Tag. Der **Median** der
-Auftragsgrößen ist die mittlere Größe, wenn Sie die bisherigen Aufträge
-nach Größe sortieren, oder der Mittelwert der beiden mittleren Größen.
-Die Seite nennt außerdem die Zahl der Aufträge und den größten Auftrag.
+Auf der Seite bedeutet **λ** Bedarfsfälle je Tag. Der **Median** ist
+die mittlere Größe, wenn Sie die bisherigen Bedarfsfälle nach Größe
+sortieren, oder der Mittelwert der beiden mittleren Größen. Die Seite
+nennt außerdem die Zahl der Bedarfsfälle und die größte Anzahl Gebinde
+in einem Bedarfsfall.
 
 Sie können dem Modell mehr Historie geben, indem Sie alte
 Papierlieferscheine mit **Historischer Lieferschein** auf der Seite
 **Wartung** unter **Einstellungen** erfassen. Diese historischen
 Lieferscheine gehen in den Bedarf ein, ohne den heutigen Bestand zu ändern.
 
-### Wenn zu wenige einzelne Aufträge vorliegen
+### Wenn zu wenige Bedarfsfälle vorliegen
 
 Das **Quartalsmodell** verwendet stattdessen die Verbrauchssummen je
 Quartal. Es vergleicht den Durchschnitt des betrachteten Zeitraums mit
@@ -96,8 +101,8 @@ bisherige Quartalssummen führen dadurch nicht dazu, dass die Prognose
 einen vollkommen gleichmäßigen Bedarf annimmt.
 
 Zahlen aus diesem Modell tragen die Kennzeichnung **grob**. Quartalssummen
-sagen der Anwendung nicht, wann einzelne Aufträge eingingen oder wie groß
-sie waren. Die angegebene Sicherheit dieser Näherung gilt daher nur
+sagen der Anwendung nicht, wann einzelne Bedarfsfälle eintraten oder
+wie groß sie waren. Die angegebene Sicherheit dieser Näherung gilt daher nur
 annähernd. Verwendet eine Größe dieses Modell, ist auch die Prognose des
 Artikels als grob gekennzeichnet.
 
@@ -117,17 +122,17 @@ mit mindestens 95 % Wahrscheinlichkeit. Eine höhere Sicherheit verlangt
 für denselben Zeitraum mehr Bestand und verkürzt die Reichweite des
 vorhandenen Bestands.
 
-Große, gelegentliche Aufträge sind dabei entscheidend. Angenommen, etwa
-einmal pro Quartal kommt ein Auftrag über zehn Gebinde, und Sie haben neun.
-Den nächsten Auftrag können Sie nicht decken. Bei 95 % Sicherheit ergibt
-das Auftragsmodell eine Reichweite von **4 Tagen**. Eine grobe Berechnung
-aus den Quartalssummen derselben Historie ergibt **47 Tage**. Der
-durchschnittliche Verbrauch allein verbirgt das Risiko eines großen
-Einzelauftrags.
+Große, gelegentliche Bedarfsfälle sind dabei entscheidend. Angenommen,
+etwa einmal pro Quartal werden bei einem Bedarfsfall zehn Gebinde
+benötigt, und Sie haben neun. Den nächsten Bedarfsfall können Sie nicht
+decken. Bei 95 % Sicherheit ergibt das Bedarfsfallmodell eine Reichweite
+von **4 Tagen**. Eine grobe Berechnung aus den Quartalssummen derselben
+Historie ergibt **47 Tage**. Der durchschnittliche Verbrauch allein
+verbirgt das Risiko eines einzelnen großen Bedarfsfalls.
 
-Im Auftragsmodell kann selbst ein Bestand von null eine kurze positive
+Im Bedarfsfallmodell kann selbst ein Bestand von null eine kurze positive
 Reichweite haben. Das ist der Zeitraum, in dem mit der gewählten Sicherheit
-kein Auftrag eintrifft. Es bedeutet nicht, dass Gebinde vorhanden sind;
+kein Bedarfsfall eintritt. Es bedeutet nicht, dass Gebinde vorhanden sind;
 der Bestand bleibt als aufgebraucht gekennzeichnet.
 
 ### Mehrere Größen teilen sich einen Bulk-Vorrat
@@ -177,7 +182,7 @@ Gebinde angewiesen und kann die Reichweite des Artikels begrenzen.
 ## Ermitteln, wann die Synthese beginnen muss
 
 Die **Synthesedauer** ist die längste Dauer der letzten drei
-abgeschlossenen Synthesen des Artikels. Verworfene Aufgaben zählen nicht.
+abgeschlossenen Synthesen des Artikels. Verworfene Aufträge zählen nicht.
 Bis drei abgeschlossene Synthesen vorliegen, berücksichtigt die Berechnung
 auch die Vorgabe von 21 Tagen. Eine abgeschlossene Synthese mit zehn Tagen
 ergibt daher weiterhin eine Schätzung von 21 Tagen; eine längere erfasste
@@ -214,40 +219,40 @@ Die Anzeige rundet Reichweite und Spielraum auf ganze Tage ab. Auch der
 späteste Start verwendet den abgerundeten Spielraum. Für die
 Prioritätsgrenzen zählen die Werte vor der Rundung.
 
-## Prüfen, ob eine laufende Aufgabe rechtzeitig fertig wird
+## Prüfen, ob ein laufender Auftrag rechtzeitig fertig wird
 
 Die Priorität des Artikels beantwortet, wie dringend eine **neue
 Synthese** nötig ist. Sie verwendet weiterhin die volle Synthesedauer,
 auch wenn bereits Arbeit läuft. Die Planungsliste zeigt daneben geplante
-und laufende Aufgaben, die **Planungsdetails** des gewählten Artikels ihr
+und laufende Aufträge, die **Planungsdetails** des gewählten Artikels ihr
 voraussichtliches Ende.
 
-Der eigene Spielraum einer Aufgabe beantwortet, ob **diese Aufgabe** das
-Produkt rechtzeitig bereitstellen kann. Eine geplante Aufgabe braucht die
-volle Synthesedauer. Eine laufende Aufgabe braucht nur die geschätzte
-Synthesedauer abzüglich der Tage seit ihrem Beginn, mindestens null. Ihr
+Der eigene Spielraum eines Auftrags beantwortet, ob **dieser Auftrag** das
+Produkt rechtzeitig bereitstellen kann. Ein geplanter Auftrag braucht die
+volle Synthesedauer. Ein laufender Auftrag braucht nur die geschätzte
+Synthesedauer abzüglich der Tage seit seinem Beginn, mindestens null. Sein
 voraussichtliches Ende ist heute plus diese Restzeit.
 
-Der Spielraum der Aufgabe ist Reichweite minus Puffer minus ihre Restzeit.
+Der Spielraum des Auftrags ist Reichweite minus Puffer minus seine Restzeit.
 Im Beispiel oben hat eine vor 14 Tagen begonnene Synthese einen eigenen
 Spielraum von **25 Tagen** und mittlere Priorität. Der Artikel behält die
 hohe Priorität. Die beiden Prioritäten beantworten unterschiedliche Fragen.
 
-Unter null ist der eigene Spielraum der Aufgabe als **verspätet**
+Unter null ist der eigene Spielraum des Auftrags als **verspätet**
 gekennzeichnet. Die geschätzte Restarbeit und der Puffer passen dann nicht
 mehr in die Reichweite.
 
-Bei geplanten und laufenden Aufgaben mit passender Prognose verwendet die
-Anwendung diese Priorität überall, wo sie Aufgaben anzeigt, sortiert oder
+Bei geplanten und laufenden Aufträgen mit passender Prognose verwendet die
+Anwendung diese Priorität überall, wo sie Aufträge anzeigt, sortiert oder
 filtert. Sie kennzeichnet sie als **berechnet**; wenn Sie auf die
 Priorität zeigen, sehen Sie den Spielraum in Tagen. Alle anderen
-Aufgaben, auch abgeschlossene und verworfene, behalten die im Formular
+Aufträge, auch abgeschlossene und verworfene, behalten die im Formular
 eingetragene Priorität mit der Kennzeichnung **manuell**. Sie können eine
 berechnete Priorität nicht durch Ändern dieses Feldes überschreiben.
 
-Eine Aufgabe passt zum Artikel ihrer Substanz, sofern die Substanz einen
-Artikel hat. Sie passt damit zu höchstens einem Artikel. Ein Artikel ohne
-Artikelnummer hat keinen Verbrauch und keine Prognose. Aufgaben, die zu
+Ein Auftrag passt zum Artikel seiner Substanz, sofern die Substanz einen
+Artikel hat. Er passt damit zu höchstens einem Artikel. Ein Artikel ohne
+Artikelnummer hat keinen Verbrauch und keine Prognose. Aufträge, die zu
 ihm passen, zeigen ihre eingetragene Priorität.
 
 ## Die nächste Maßnahme wählen
@@ -259,9 +264,9 @@ zutreffen:
 | --- | --- |
 | **Abfüllen** mit einer Größe | Die abgefüllten Gebinde dieser Größe reichen kürzer als der Puffer, und ein offenes Gefäß reicht für mindestens ein Gebinde. Öffnen Sie das Abfüllformular für diese Größe und wählen Sie ein offenes Gefäß derselben Substanz. |
 | **Bulk prüfen** | Die Menge in einem offenen Gefäß lässt sich wegen fehlender molarer Masse nicht umrechnen. Öffnen Sie die Gefäßliste und prüfen Sie die Menge. Sie könnte ausreichen, um eine Synthese zu vermeiden. |
-| **Synthese planen** | Die Priorität ist hoch oder mittel, keine passende Aufgabe ist geplant oder läuft, und die Mengen in allen offenen Gefäßen der Substanz des Artikels lassen sich umrechnen. Öffnen Sie eine neue Aufgabe mit ausgefüllter Substanz sowie Syntheseweg und vorgeschlagener Anfangsstufe, wenn ein Syntheseweg diese Substanz herstellt. |
+| **Synthese planen** | Die Priorität ist hoch oder mittel, kein passender Auftrag ist geplant oder läuft, und die Mengen in allen offenen Gefäßen der Substanz des Artikels lassen sich umrechnen. Öffnen Sie einen neuen Auftrag mit ausgefüllter Substanz sowie Syntheseweg und vorgeschlagener Anfangsstufe, wenn ein Syntheseweg diese Substanz herstellt. |
 
-Ein *Syntheseweg* ist eine geordnete Folge von Synthesestufen. Für jeden
+Ein *Syntheseweg* ist eine geordnete Folge von Stufen. Für jeden
 Syntheseweg, der die Substanz des Artikels herstellt und
 nicht zurückgezogen ist, heißt die Maßnahme **Synthese planen über
 &lt;ID&gt;**. Die Maßnahmen erscheinen nach Syntheseweg-ID sortiert. Wenn
@@ -280,13 +285,13 @@ das Zwischenprodukt.
 
 Die Planung reserviert nichts und prüft nicht, ob die Menge im Gefäß
 ausreicht. Prüfen Sie die Menge und bestätigen oder ändern Sie
-**Beginn ab Stufe** im Aufgabenformular. Der Syntheseweg der Aufgabe muss
-deren Substanz herstellen. Die Aufgabe beginnt bei der gewählten Stufe.
+**Beginn ab Stufe** im Auftragsformular. Der Syntheseweg des Auftrags muss
+dessen Substanz herstellen. Der Auftrag beginnt bei der gewählten Stufe.
 Das Überspringen von Stufen verkürzt die Synthesedauer der Prognose nicht.
 
 Synthese planen ist ein Link, wenn Sie angemeldet sind, sonst reiner Text.
-Nach dem Speichern erscheint die neue Aufgabe beim Artikel. Solange die
-Aufgabe geplant ist oder läuft, entfällt diese Maßnahme.
+Nach dem Speichern erscheint der neue Auftrag beim Artikel. Solange der
+Auftrag geplant ist oder läuft, entfällt diese Maßnahme.
 
 ### Wie viel eine neue Synthese liefern muss
 
@@ -302,31 +307,31 @@ die fehlende Materialmenge auf ganze mg oder µmol auf. Eine Menge in µmol
 erscheint zusätzlich in mg. Lässt sich eine Größe nicht umrechnen, erscheint
 ihre fehlende Menge als Anzahl ihrer eigenen Gebinde.
 
-Melden Sie sich an, solange die Aufgabe geplant ist oder läuft, und
+Melden Sie sich an, solange der Auftrag geplant ist oder läuft, und
 wählen Sie **Charge erfassen** bei der Stufe, die das Material hergestellt
 hat. Tragen Sie die Chargennummer und die Ausbeute ein. Die Charge
 übernimmt den Laborjournaleintrag der Stufe, wenn diese einen nennt.
-Die Aufgabenseite und die Chargenseite verlinken aufeinander. Um die
-Aufgabe erfolgreich abzuschließen, erfassen Sie bei einer ihrer Stufen
-mindestens eine Charge der Substanz der Aufgabe.
+Die Auftragsseite und die Chargenseite verlinken aufeinander. Um den
+Auftrag erfolgreich abzuschließen, erfassen Sie bei einer seiner Stufen
+mindestens eine Charge der Substanz des Auftrags.
 
 Wenn Sie einen Ort angeben, kommt die Ausbeute direkt in ein gelagertes
 Gefäß. Ohne Ortsangabe kommt sie in einen Kolben. Sie können Gebinde aus
 dem Kolben abfüllen oder Material mit **Umfüllen** in ein gelagertes
-Gefäß derselben Charge überführen. Beim Schließen der Aufgabe bucht die
-Anwendung die Reste in ihren Kolben aus.
+Gefäß derselben Charge überführen. Beim Schließen des Auftrags bucht die
+Anwendung die Reste in seinen Kolben aus.
 
 ## Den Lieferrhythmus lesen
 
 Der **Lieferrhythmus** des Bestandseintrags zeigt die letzte Lieferung und
-die Zahl der Lieferungen in den letzten 365 Tagen. Mit mindestens drei
-Lieferscheinen in den letzten 730 Tagen zeigt er auch das **Übliche
+die Zahl der Bedarfsfälle in den letzten 365 Tagen. Mit mindestens drei
+Bedarfsfällen in den letzten 730 Tagen zeigt er auch das **Übliche
 Intervall**. Das ist der Median der Abstände zwischen aufeinanderfolgenden
-Lieferungen, auf ganze Tage gerundet.
+Bedarfsfällen, auf ganze Tage gerundet.
 
 **Nächste Lieferung erwartet** addiert dieses Intervall zum Datum der
 letzten Lieferung. Es beschreibt den erfassten Rhythmus und sagt keinen
-nächsten Auftrag eines bestimmten Kunden vorher. Stornierte Lieferungen
+nächsten Bedarfsfall eines bestimmten Kunden vorher. Stornierte Lieferungen
 und stornierte nachgetragene Lieferscheine zählen nicht.
 
 ## Wer die Annahmen ändert
@@ -343,23 +348,23 @@ Vorgabewerte.
 | Puffer in Tagen | 28 | 0–365 |
 | Synthesedauer ohne Historie in Tagen | 21 | 1–730 |
 | Historie in Quartalen | 12 | 4–40 |
-| Mindestzahl der Aufträge | 6 | 3–100 |
+| Mindestzahl der Bedarfsfälle | 6 | 3–100 |
 | Hohe Priorität unter Tagen Spielraum | 14 | Mindestens 0; unter der Grenze für mittel |
 | Mittlere Priorität unter Tagen Spielraum | 56 | Über der Grenze für hoch |
 | Zielreichweite in Tagen | 365 | 30–1095 |
 
 ## Was die Prognose nicht sagen kann
 
-Die Prognose hängt von der eingetragenen Historie ab. Das Auftragsmodell
-nimmt unabhängige Aufträge mit gleichbleibender Häufigkeit an. Ein Trend
-zeigt sich nur durch den Vergleich mit der jüngeren Häufigkeit. Keines der
-Modelle berücksichtigt Jahreszeiten oder sagt Aufträge einzelner Kunden
-vorher.
+Die Prognose hängt von der eingetragenen Historie ab. Das Bedarfsfallmodell
+nimmt unabhängige Bedarfsfälle mit gleichbleibender Häufigkeit an. Ein
+Trend zeigt sich nur durch den Vergleich mit der jüngeren Häufigkeit.
+Keines der Modelle berücksichtigt Jahreszeiten oder sagt Bedarfsfälle
+einzelner Kunden vorher.
 
-Bei wenigen Aufträgen geben die bisherigen Auftragsgrößen nur ein
+Bei wenigen Bedarfsfällen geben deren bisherige Größen nur ein
 begrenztes Bild künftiger Größen. Das Quartalsmodell bleibt grob. Die
 gemeinsame Absicherung mehrerer Größen kann die Schätzung großzügig
-machen, besonders bei vielen Größen und großen, gelegentlichen Aufträgen.
+machen, besonders bei vielen Größen und großen, gelegentlichen Bedarfsfällen.
 Auch die zuerst erfassten Synthesedauern können ungewöhnlich sein; die
 Vorgabe zählt weiter mit, bis drei abgeschlossene Synthesen vorliegen.
 

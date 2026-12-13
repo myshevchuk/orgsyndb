@@ -11,18 +11,8 @@ from inventory.bookings import correct_vessel, fill
 
 from django.test import override_settings
 
-from . import (
-    Element,
-    field_value,
-    make_batch,
-    make_place,
-    make_substance,
-    make_task,
-    make_vessel,
-    page,
-    past,
-    table,
-)
+from . import (Element, field_value, make_batch, make_order, make_place,
+               make_substance, make_vessel, page, past, table)
 from .inventory_support import (
     ARTICLES,
     DELIVERIES,
@@ -184,9 +174,9 @@ class BulkListTests(BulkCase):
         """Scenario: Vessels of end products."""
         self.item("CH-0012", size="100", unit="mg")
         self.item("CH-0012", size="1", unit="g")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="KL0412",
-                          task_step=task.steps.get())
+                          stage=order.stages.get())
         stored = make_vessel(
             self.kl, made, unit="g", amount="2.5",
             location=make_place("Shelf 1", label_de="Regal 1"))
@@ -210,10 +200,10 @@ class BulkListTests(BulkCase):
     def test_a_row_and_article_without_number(self) -> None:
         self.item("CH-0012", size="100", unit="mg")
         self.item(None, "Neuverbindung 9", size="10", unit="mg")
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
-            task_step=task.steps.get())
+            stage=order.stages.get())
         vessel = make_vessel(
             self.kl, batch, unit="g", amount="2.5",
             location=make_place("Shelf 1", label_de="Regal 1"))
@@ -233,10 +223,10 @@ class BulkListTests(BulkCase):
         self.assertEqual([a.get("href") for a in row["Charge"].find_all("a")],
                          [batch_url(batch)])
         self.assertEqual(row["Herkunft"].text(),
-                         f"hergestellt · {task.number}")
+                         f"hergestellt · {order.number}")
         self.assertEqual(
             [a.get("href") for a in row["Herkunft"].find_all("a")],
-            [f"/tasks/{task.number}/"])
+            [f"/orders/{order.number}/"])
         self.assertTrue(has_amount(row["Menge"].text(), "2,5", "g"))
         self.assertEqual(row["Ort"].text(), "Regal 1")
         self.assertEqual(row["Datum"].text(), "30.10.2026")

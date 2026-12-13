@@ -6,7 +6,7 @@
 {% translate "Substances" as back %}<c-record-band back_url="/registry/" :back_text="back" :back_key="substance.pk" :heading="substance.shown_name">
 <c-slot name="badges"><span class="badge badge--planned">{{ substance.group.shown_label }}</span>{% for term in classes %}<span class="badge badge--class">{{ term.shown_label }}</span>{% endfor %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">
-<a class="lab-button" href="/tasks/new/?substance={{ substance.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "Plan synthesis" %}</a>
+<a class="lab-button" href="/orders/new/?substance={{ substance.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "Plan synthesis" %}</a>
 <a class="lab-button" href="/registry/substances/{{ substance.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </div>
 {% endif %}</c-record-band>
@@ -43,13 +43,13 @@
 </div>
 {% else %}<p class="lab-empty">{% translate "None" context "registry" %}</p>
 {% endif %}</c-widget>
-{% translate "Tasks" context "substance" as tasks_title %}<c-widget :title="tasks_title" count="{% if tasks %}{{ tasks|length }}{% endif %}" flush>
-{% if tasks %}<div class="table-scroll">
-<table id="substance-tasks" class="aux-table" data-sortable data-controller="sortable-table">
-<thead><tr><th scope="col">{% translate "Task" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
+{% translate "Orders" context "substance" as orders_title %}<c-widget :title="orders_title" count="{% if orders %}{{ orders|length }}{% endif %}" flush>
+{% if orders %}<div class="table-scroll">
+<table id="substance-orders" class="aux-table" data-sortable data-controller="sortable-table">
+<thead><tr><th scope="col">{% translate "Order" context "substance" %}</th><th scope="col">{% translate "Status" %}</th></tr></thead>
 <tbody>
-{% for task in tasks %}<tr>
-<td class="nowrap"><a href="/tasks/{{ task.number }}/">{{ task.number }}</a></td>
+{% for order in orders %}<tr>
+<td class="nowrap"><a href="/orders/{{ order.number }}/">{{ order.number }}</a></td>
 <td>{% include "tasks/state.html" %}</td>
 </tr>
 {% endfor %}</tbody>

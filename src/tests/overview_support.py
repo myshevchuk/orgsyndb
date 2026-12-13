@@ -4,7 +4,7 @@
 from datetime import date
 from typing import Any
 
-from . import Element, berlin, make_recipient, make_task, ticking
+from . import Element, berlin, make_order, make_recipient, ticking
 from .inventory_support import historical_line, historical_note
 from .planning_support import PlanningCase
 from .widget_support import tile_value, tiles, widget
@@ -18,9 +18,9 @@ WIDGET_TITLES = ("Bestand", "Nächste Synthesen", "Abgaben je Monat",
                  *YEAR_LISTS)
 WIDGET_TITLES_EN = ("Inventory", "Next syntheses", "Deliveries per month",
                     *YEAR_LISTS_EN)
-FIGURES = ("Abgegeben 2026", "Fällige Synthesen", "Aufgaben",
+FIGURES = ("Abgegeben 2026", "Fällige Synthesen", "Aufträge",
            "Offene Gefäße")
-FIGURES_EN = ("Delivered in 2026", "Syntheses due", "Tasks", "Open vessels")
+FIGURES_EN = ("Delivered in 2026", "Syntheses due", "Orders", "Open vessels")
 
 
 def figures(root: Element) -> dict[str, Element]:
@@ -86,7 +86,7 @@ class OverviewCase(PlanningCase):
         reverse(self.kl, Movement.objects.get(delivery_note=note,
                                               kind="delivery"),
                 note="Falsch gebucht")
-        make_task(self.kl, substance="CH-0012", started=SEVENTH)
-        make_task(self.kl, substance="CH-0010")
-        make_task(self.kl, substance="Aspirin")
+        make_order(self.kl, substance="CH-0012", started=SEVENTH)
+        make_order(self.kl, substance="CH-0010")
+        make_order(self.kl, substance="Aspirin")
         self.vessel("CH-0012", "mg", "50")

@@ -1,6 +1,6 @@
 # OrgSynDB
 
-OrgSynDB is an in-house lab application for tracking synthesis tasks,
+OrgSynDB is an in-house lab application for tracking synthesis orders,
 lab stock and deliveries. Use it to find substances and register paper
 lab notebooks, record batches and vessels, and plan syntheses based on
 stock and consumption. The inventory covers end products, intermediates
@@ -58,7 +58,7 @@ application's static assets. On startup, `app` applies pending database
 migrations and runs `demo_data --if-empty` before serving requests.
 Check startup with `docker compose logs app`. Open
 `http://<server>:8080/` with the host name from your settings, then
-[create the first account](#first-account-and-tasks).
+[create the first account](#first-account-and-orders).
 
 ### Settings
 
@@ -103,7 +103,7 @@ Caddy keeps its certificates in the `caddy` volume. To supply your own
 Caddy configuration, mount it read-only at `/etc/caddy/Caddyfile` and
 preserve the forwarding of every path to `app`.
 
-### First account and tasks
+### First account and orders
 
 To create the first administrator account, run this from `deploy/`:
 
@@ -120,24 +120,24 @@ Initials must be unique regardless of case and contain one to five letters
 or digits. The app stores them in upper case. An email address is optional.
 
 Sign in at `/admin/` to create further accounts. The admin requires staff
-status. You can assign tasks to an account without a usable password
+status. You can assign orders to an account without a usable password
 for a person who never signs in. Users change their own password through
 their initials at the sidebar's foot, at `/accounts/password/`. In narrow
 windows, the initials sit beside the site title.
 
-You cannot delete accounts in the admin, so their names stay on the task
+You cannot delete accounts in the admin, so their names stay on the order
 history they wrote. To remove someone's access, deactivate their account
 by clearing its **Active** flag in the admin.
 
-Open `/` for the [lab overview](#lab-overview). Its **Aufgaben**
-(**Tasks**) link opens the task list on the **Aufträge** (**Orders**) tab.
-You can also open `/tasks/` directly. Signing in leads to the same list.
+Open `/` for the [lab overview](#lab-overview). Its **Aufträge**
+(**Orders**) link opens the order list on the tab of the same name.
+You can also open `/orders/` directly. Signing in leads to the same list.
 The interface uses the language set by `ORGSYNDB_LANGUAGE`.
 
 Links and buttons that open forms for entering, editing, booking or
 reversing lab data show them in a dialog over the current page. This
-includes lists, details panes, record pages, the planning list, task
-steps and the open-delivery list. Each form keeps its own URL. You get
+includes lists, details panes, record pages, the planning list, order
+stages and the open-delivery list. Each form keeps its own URL. You get
 the full form page when you open the link in a new tab or reload the
 form URL. Sign-in and admin forms use full pages.
 If you open a form from a page while signed out, the lab takes you to
@@ -157,7 +157,7 @@ save or open a sub-dialog, the dialog keeps your input and shows
 there, you can save your input in the original dialog.
 
 Every drop-down choice among records is searchable, including substances,
-items, batches, vessels, task steps, accounts, synthesis sequences and
+items, batches, vessels, order stages, accounts, synthesis sequences and
 vocabulary terms. When you open a form, each searchable list starts
 closed with an empty search, even if its field has focus or a selection.
 Click the field, type into it or press ↓ to open the list. Type any part
@@ -180,32 +180,32 @@ dialog open. If you have changed the form, the dialog asks you to choose
 
 A successful save closes the dialog and updates the page in place with a
 confirmation, keeping your filters, view and scroll position. When you
-create an item, batch, vessel, delivery note, task or substance from its
+create an item, batch, vessel, delivery note, order or substance from its
 own main list, the list selects the new record if it appears after the
 update. Otherwise it keeps the previous selection while that record is
 visible. If the selected record lies outside the visible rows, the list
 scrolls it into view without moving the page.
 
-Each task has a number such as `T-001`, the substance it makes, priority,
-assignee, start and end dates, calculated progress, and a note. Its steps
-are the ordered synthesis stages. Use subtasks to track work such as
-analytics, filling and reporting for the task or a stage.
+Each order has a number such as `P-001`, the substance it makes, priority,
+assignee, start and end dates, calculated progress, and a note. Its stages
+follow the order of the synthesis. Use tasks to track work such as
+analytics, filling and reporting for the order or a stage.
 
-A task is **Verworfen** (**Cancelled**) when its cancelled flag is set.
+An order is **Verworfen** (**Cancelled**) when its cancelled flag is set.
 Otherwise, a set failed flag makes it **Fehlgeschlagen** (**Failed**).
-For the remaining tasks, dates determine whether they are planned, running
-or ended. A task in the **Abgeschlossen** (**Ended**) state shows
+For the remaining orders, dates determine whether they are planned,
+running or ended. An order in the **Abgeschlossen** (**Ended**) state shows
 **Nacharbeit** (**Follow-up**) and stays in the active list while it has
-open subtasks.
+open tasks.
 
-A batch records one substance from one source. A task's batches are the
-ones its steps record. A **product batch** is one of those batches of
-the task's own substance. The task list's **Charge** (**Batch**) column
-shows the product batch numbers, and the task page links to their
+A batch records one substance from one source. An order's batches are the
+ones its stages record. A **product batch** is one of those batches of
+the order's own substance. The order list's **Charge** (**Batch**) column
+shows the product batch numbers, and the order page links to their
 records.
 
-To plan a synthesis, sign in and choose **Neue Aufgabe** (**New task**)
-on the task list to start with an empty substance field. To plan for a
+To plan a synthesis, sign in and choose **Neuer Auftrag** (**New order**)
+on the order list to start with an empty substance field. To plan for a
 specific substance, choose **Synthese planen** (**Plan synthesis**) on
 the substance page or on a related article or item page. The dialog
 fixes the substance and hides its field and **+ Neue Substanz**
@@ -216,7 +216,7 @@ usable sequences that make the fixed substance.
 
 On the page of a usable synthesis sequence, **Synthese planen** fixes the
 sequence, the substance it makes and the route. The dialog hides the
-sequence field, the route switch and **Stufen gesamt** (**Steps total**).
+sequence field, the route switch and **Stufen gesamt** (**Stages total**).
 You can still edit **Beginn ab Stufe** (**Start at step**). The stock
 note follows the start step you choose.
 
@@ -234,7 +234,7 @@ When **Substanz** (**Substance**) is available, choose a substance from the
 filter the list, then choose a match. The search ignores case and orders
 matches by displayed name, then by ID when names match.
 When the registry contains lab-made substances, the picker shows them
-by default when you create or edit a task. Tick
+by default when you create or edit an order. Tick
 **Alle Substanzen anzeigen** (**Show all substances**) to see every
 registered substance. The box starts checked if the form opens with
 another substance selected. Clearing it keeps your current selection
@@ -242,10 +242,10 @@ available. The dialog hides the box when the substance is fixed.
 
 If you can choose a substance and the one you need is missing, choose
 **oder + Neue Substanz** (**or + New substance**). Save it in the
-sub-dialog to select it in the task form.
+sub-dialog to select it in the order form.
 
 Choose **Mit Syntheseweg** (**With a route**) to use a synthesis sequence
-or **Ohne Syntheseweg** (**Without a route**) to plan the steps yourself.
+or **Ohne Syntheseweg** (**Without a route**) to plan the stages yourself.
 The dialog starts in **Mit Syntheseweg** by default. When it opens with
 only a substance, it selects the usable sequence with the lowest ID
 that makes the substance. If there is no match, it starts in **Ohne
@@ -267,290 +267,290 @@ shows `Beginn ab Stufe <n>: <intermediate> vorrätig`
 sequence updates the suggested step unless you have edited it.
 
 Use **Start at step** (**Beginn ab Stufe**) to change where you begin.
-Enter a whole number from 1, or leave it empty for step 1. The task
+Enter a whole number from 1, or leave it empty for step 1. The order
 skips the earlier steps so you can use their product from stock. It gets
-one step per sequence step from your starting point, in the same order.
-For a task without a sequence, the app stores the start step as 1.
+one stage per sequence step from your starting point, in the same order.
+For an order without a sequence, the app stores the start step as 1.
 
-In **Ohne Syntheseweg**, use **Steps total** (**Stufen gesamt**) to set
-how many steps to plan yourself. Leave it empty to create a task with
-zero steps.
+In **Ohne Syntheseweg**, use **Stages total** (**Stufen gesamt**) to set
+how many stages to plan yourself. Leave it empty to create an order with
+zero stages.
 
-Under **Standard-Teilaufgaben** (**Default subtasks**), keep the boxes
+Under **Standard-Aufgaben** (**Default tasks**), keep the boxes
 ticked for the work you want to add. **Analytik** (**Analytics**) and
-**Abfüllen** (**Filling**) go under the last stage when the task has one.
+**Abfüllen** (**Filling**) go under the last stage when the order has one.
 **Bericht** (**Report**) and **QC-Liste** (**QC list**, for quality control)
-go directly under the task. All four boxes start ticked when the form
+go directly under the order. All four boxes start ticked when the form
 opens with a substance that has an article. Otherwise, the **Abfüllen**
 and **QC-Liste** boxes start clear. The default **Analytik** comes with
 its standard checklist. You can set the item and container count for
-the default **Abfüllen** after saving the task.
+the default **Abfüllen** after saving the order.
 
-To link directly to the new-task form, use `/tasks/new/?substance=<id>`
+To link directly to the new-order form, use `/orders/new/?substance=<id>`
 with the numeric ID shown on the substance's page. You can also use
-`/tasks/new/?sequence=SEQ-0001` to select a usable sequence and its
+`/orders/new/?sequence=SEQ-0001` to select a usable sequence and its
 target substance. To specify all three fields, use
-`/tasks/new/?substance=<id>&sequence=SEQ-0001&start_step=2` with the
+`/orders/new/?substance=<id>&sequence=SEQ-0001&start_step=2` with the
 sequence's target substance ID for `<id>`. If you supply both IDs, the
 dialog uses the sequence from the link only if it is usable and makes
 that substance. The dialog keeps the supplied start step. If you omit
 `start_step`, it suggests a start from stock when it selects a sequence.
 
-Search the task list by task number, the substance's name in either
-language, the number of a batch its steps recorded, or the task's note.
-The **Bericht** and **QC-Liste** columns read the corresponding subtasks
-directly under the task. Each shows **ja** (**yes**) for **Erledigt**,
-**nein** (**no**) for any other state, or `–` if there is no subtask of
+Search the order list by order number, the substance's name in either
+language, the number of a batch its stages recorded, or the order's note.
+The **Bericht** and **QC-Liste** columns read the corresponding tasks
+directly under the order. Each shows **ja** (**yes**) for **Erledigt**,
+**nein** (**no**) for any other state, or `–` if there is no task of
 that kind.
 
-Each step from a sequence records the scope entry it carries out. A
+Each stage from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
 procedure. Setting or changing the sequence or the start step plans the
-steps anew. At that save, the sequence must be usable, make the task's
+stages anew. At that save, the sequence must be usable, make the order's
 substance and have at least that many steps.
 To set, change or clear the sequence, or change the start step, every
-stage and every subtask under a stage must be **Offen** (**Open**).
+stage and every task under a stage must be **Offen** (**Open**).
 The app also blocks replanning if any stage has made a batch, received a
 withdrawal, names a journal entry, or has a ticked checklist item on the
-stage or one of its subtasks. A withdrawal records material taken from a
+stage or one of its tasks. A withdrawal records material taken from a
 vessel into a stage. A **vessel** holds a weighed amount of one batch.
 
-The task's substance is fixed once any stage makes a batch or while an
-**Abfüllen** subtask names an item. A task with a sequence must keep the
+The order's substance is fixed once any stage makes a batch or while an
+**Abfüllen** task names an item. An order with a sequence must keep the
 sequence's target substance.
 
 Other saves, such as a note, flag or date change, keep the sequence,
-start step, steps and entries even if the sequence is later shortened,
+start step, stages and entries even if the sequence is later shortened,
 retargeted or withdrawn.
 
-When editing a task without a sequence, **Steps total** sets the number
+When editing an order without a sequence, **Stages total** sets the number
 of plain stages, which have no scope entry. Increasing the total adds
 stages at the end. Decreasing it removes the last stages. Each stage you
 remove must meet the same conditions for state, batches, withdrawals,
 journal entries and checklists as when replanning. An empty total
-requests removal of every stage. If any stage has a subtask or checklist
+requests removal of every stage. If any stage has a task or checklist
 item, keep at least one stage, even if all are still open or unticked.
 
-When you replan or shorten a task, subtasks and checklist items stay with
-the stage at the same position. If you remove a stage, its subtasks and
+When you replan or shorten an order, tasks and checklist items stay with
+the stage at the same position. If you remove a stage, its tasks and
 checklist items move to the new last stage. With a sequence, the edit form
-shows the task's stage count and ignores changes to **Steps total**.
-Clearing the sequence gives you as many plain stages as **Steps total**
+shows the order's stage count and ignores changes to **Stages total**.
+Clearing the sequence gives you as many plain stages as **Stages total**
 specifies.
 
 Only the edit form includes the end date.
 
-Use **Beginnen** (**Start**) on the task page to start a planned task.
-Stages and subtasks start **Offen** (**Open**). Their other states are
+Use **Beginnen** (**Start**) on the order page to start a planned order.
+Stages and tasks start **Offen** (**Open**). Their other states are
 **In Arbeit** (**In progress**), **Wartet** (**Waiting**), **Erledigt**
 (**Done**), **Fehlgeschlagen** (**Failed**) and **Übersprungen**
-(**Skipped**). A stage or subtask is finished when it is done, failed
+(**Skipped**). A stage or task is finished when it is done, failed
 or skipped.
 
-Stages finish in order. On a planned or running task, **Nächster Schritt**
+Stages finish in order. On a planned or running order, **Nächster Schritt**
 (**Next work**) links to the current stage, the first unfinished one.
 The page opens this stage by default. Select another stage's heading to
-see its details. While the task is planned or running, later stages and
-unfinished task-level **Bericht** and **QC-Liste** subtasks show
+see its details. While the order is planned or running, later stages and
+unfinished order-level **Bericht** and **QC-Liste** tasks show
 **Wartet auf Stufe &lt;n&gt;** (**Waiting for stage &lt;n&gt;**), where `n`
 is the current stage number.
 A stage can still be **Offen** while it displays this label. For planned,
-running and ended tasks, **Nächster Schritt** links to the first open
-subtask when there is no unfinished stage.
+running and ended orders, **Nächster Schritt** links to the first open
+task when there is no unfinished stage.
 
-On a running task, use the current stage's **Erledigt** button or the
-task's **Stufe erledigt** (**Step done**) button to mark that stage done
+On a running order, use the current stage's **Erledigt** button or the
+order's **Stufe erledigt** (**Stage done**) button to mark that stage done
 today. The stage's **⋯** menu offers **Beginnen** to start it, **Warten**
 to mark it waiting, **Fehlgeschlagen** to mark it failed and
 **Überspringen** to skip it. To undo the most recent stage finish, choose
-**Wieder öffnen** (**Reopen**) on the last finished stage while the task
+**Wieder öffnen** (**Reopen**) on the last finished stage while the order
 is running. This sets the stage to **Offen** and clears its completion
 date.
 
-The task page summary shows separate `[n/m]` counts for finished stages,
-finished subtasks and ticked checklist items. `m` is the total in each
-group. Stages and subtasks also show counts for the subtasks and checks
-they contain. The task list's progress counts stages marked
-**Erledigt** over all stages. In the task data panel, that ratio appears as a whole
-percentage rounded down. A task without stages has no stage progress
-value.
+The order page summary shows separate `[n/m]` counts for finished stages,
+finished tasks and ticked checklist items. `m` is the total in each
+group. Stages and tasks also show counts for the tasks and checks
+they contain. The order list's progress counts stages marked
+**Erledigt** over all stages. In **Auftragsdaten** (**Order data**), that
+ratio appears as a whole percentage rounded down. An order without stages
+has no stage progress value.
 
-Record at least one product batch from a step before ending the task.
-**Abschließen** (**End**) appears on a running task once it has a product
-batch. It sets the end date to today. Whenever you end a task, whether
+Record at least one product batch from a stage before ending the order.
+**Abschließen** (**End**) appears on a running order once it has a product
+batch. It sets the end date to today. Whenever you end an order, whether
 with this button, the edit form or the admin, and whenever you save an
-ended task, the app marks stages in
+ended order, the app marks stages in
 **Offen**, **In Arbeit** or **Wartet** as **Erledigt** on the day you save.
 
-A flask holds the step's yield when you record a batch without a storage
-location. Before ending the task, the app checks each flask of its
+A flask holds the stage's yield when you record a batch without a storage
+location. Before ending the order, the app checks each flask of its
 batches, including intermediate batches. The limit is a percentage of
 the flask's original **Anfangsmenge** (**Opening amount**) in the ledger.
 Later corrections and changes to the batch yield leave that reference
 amount fixed. The lab-wide setting `flask_remainder_percent` has a
 registered default of 5 % and no settings page yet.
 
-If any flask holds more than the limit, the app refuses to end the task
+If any flask holds more than the limit, the app refuses to end the order
 and lists each flask over the limit with its amount. To keep material,
 fill containers or transfer it to a stored vessel before you close the
-task. To discard material, use **Entsorgen** (**Dispose**) on the flask.
-When the task ends, the app clears each nonzero amount at or below the
+order. To discard material, use **Entsorgen** (**Dispose**) on the flask.
+When the order ends, the app clears each nonzero amount at or below the
 limit and records it in the flask's ledger as **Restausbuchung**
 (**Remainder written off**).
 
 If a running synthesis fails and has no product batch, choose
 **Fehlgeschlagen** (**Failed**). If its flasks are empty or it has none,
-the button marks the task failed immediately. Otherwise it opens a
+the button marks the order failed immediately. Otherwise it opens a
 dialog listing each flask that still holds material and its amount.
 Choose **Entsorgen und als fehlgeschlagen markieren** (**Dispose and mark
 failed**) to proceed. The action sets the end date to today and keeps
-the steps as they are.
+the stages as they are.
 
-Choose **Bearbeiten** (**Edit**) in the task's details pane or on its page
+Choose **Bearbeiten** (**Edit**) in the order's details pane or on its page
 to open the dialog for changing its fields, including **Verworfen**
 (**Cancelled**) and **Fehlgeschlagen** (**Failed**). The form refuses the
-**Failed** flag on a task with a product batch. Unless the task is
+**Failed** flag on an order with a product batch. Unless the order is
 cancelled or failed, saving an end date requires a product batch and
 applies the same flask limit as **Abschließen**. If saving would cancel
-the task or mark it failed while a flask holds anything, the form shows
+the order or mark it failed while a flask holds anything, the form shows
 the proposed state and lists each flask that holds material with its
 amount. Choose **Speichern** (**Save**) again to confirm.
 
 On confirmed failure or cancellation, each remaining amount is booked as
 **Entsorgt** (**Disposed**). In German, the ledger note is
-`Aufgabe <number> fehlgeschlagen` for failure or `Aufgabe <number> verworfen`
+`Auftrag <number> fehlgeschlagen` for failure or `Auftrag <number> verworfen`
 for cancellation. If the list changes and material still remains, review
 the updated amounts and confirm again. In the admin, a flask over the
-limit blocks ending the task, and any remaining amount blocks failing or
-cancelling it. The app dates the write-offs and disposals from task
+limit blocks ending the order, and any remaining amount blocks failing or
+cancelling it. The app dates the write-offs and disposals from order
 closure on the day it books them, even if you enter an earlier end date.
 
-To enter a successful synthesis after the fact, save the task as running,
-record its product batch from a step, then save the end date.
+To enter a successful synthesis after the fact, save the order as running,
+record its product batch from a stage, then save the end date.
 
-If the task has a sequence, choose the sequence ID on the task page to
+If the order has a sequence, choose the sequence ID on the order page to
 open it. The ID is followed by **ab Stufe &lt;k&gt;** (**from step
-&lt;k&gt;**) when the task starts after step 1. The page lists the task's
-steps in order. When a step has a scope entry, its procedure ID links
-to the procedure from the task page and the task list's details pane.
+&lt;k&gt;**) when the order starts after step 1. The page lists the order's
+stages in order. When a stage has a scope entry, its procedure ID links
+to the procedure from the order page and the order list's details pane.
 For a general procedure, **Eintrag &lt;n&gt;**
-(**Entry &lt;n&gt;**) identifies the entry. A plain step appears as
-**Stufe &lt;n&gt;** (**Step &lt;n&gt;**). A done step shows
+(**Entry &lt;n&gt;**) identifies the entry. A plain stage appears as
+**Stufe &lt;n&gt;** (**Stage &lt;n&gt;**). A done stage shows
 **erledigt am &lt;date&gt;** (**done on &lt;date&gt;**).
 
-Under each step, **Laborjournal &lt;entry&gt;** (**Lab notebook &lt;entry&gt;**)
-links to the notebook page when the step names a journal entry. Sign in
+Under each stage, **Laborjournal &lt;entry&gt;** (**Lab notebook &lt;entry&gt;**)
+links to the notebook page when the stage names a journal entry. Sign in
 and use the **Laborjournal** (**Lab notebook**) field and **Speichern**
-(**Save**) under the step on the task page, whatever the task's state.
+(**Save**) under the stage on the order page, whatever the order's state.
 Enter `<code>/<number>` of a registered notebook, for example `AE-2/8`,
 or leave the field empty to clear it. A saved value shows
 **Laborjournal von Stufe &lt;n&gt; gespeichert.**
-(**Lab notebook of step &lt;n&gt; saved.**) and appears in the task's change
-history. An invalid value shows an error and changes nothing.
+(**Lab notebook of stage &lt;n&gt; saved.**) and appears in the order's
+change history. An invalid value shows an error and changes nothing.
 
-Under each step, the page links to the batches it made and shows the
-amounts in their flasks and stored vessels. Withdrawals into the step
-link to their source vessels. While the task is planned or running,
+Under each stage, the page links to the batches it made and shows the
+amounts in their flasks and stored vessels. Withdrawals into the stage
+link to their source vessels. While the order is planned or running,
 sign in and choose **Charge erfassen** (**Record batch**) to open the
-batch dialog for that step. Its form URL is
-`/inventory/batches/new/?step=<id>`. When open vessels are available,
-**Entnahme buchen** (**Book a withdrawal**) lists those of the step's
+batch dialog for that stage. Its form URL is
+`/inventory/batches/new/?stage=<id>`. When open vessels are available,
+**Entnahme buchen** (**Book a withdrawal**) lists those of the stage's
 substrates, the substances it takes. An open vessel holds an amount
-above zero. For a plain step, the action lists every open vessel. Choose
-one to open the withdrawal dialog with the step filled in.
+above zero. For a plain stage, the action lists every open vessel. Choose
+one to open the withdrawal dialog with the stage filled in.
 
 The app marks a withdrawn sequence, procedure or scope entry
-**zurückgezogen** (**withdrawn**). For a withdrawn scope entry, the step
+**zurückgezogen** (**withdrawn**). For a withdrawn scope entry, the stage
 shows the linked procedure ID and the entry's signature in place of its
 number. In the demo data, a signature uses hyphenated substance names,
 with starting materials before ` >> ` and products after it. Each side
 is sorted and joined by ` + `.
-The task page's history combines task and step changes, including
-start-step changes, newest first. Step changes are headed
-**Stufe &lt;n&gt;** (**Step &lt;n&gt;**),
-removals **Stufe &lt;n&gt; entfernt** (**Step &lt;n&gt; removed**).
-Staff can also inspect a task's steps in `/admin/`.
-The sequence, start step and steps are read-only there; use the task
-form to plan steps. The same rules for changing the substance apply in
+The order page's history combines order and stage changes, including
+start-step changes, newest first. Stage changes are headed
+**Stufe &lt;n&gt;** (**Stage &lt;n&gt;**),
+removals **Stufe &lt;n&gt; entfernt** (**Stage &lt;n&gt; removed**).
+Staff can also inspect an order's stages in `/admin/`.
+The sequence, start step and stages are read-only there. Use the order
+form to plan stages. The same rules for changing the substance apply in
 the admin.
 
-Planned and running tasks use a computed priority when their substance's
+Planned and running orders use a computed priority when their substance's
 inventory article has a forecast. An article is one substance with its
 article number and category, shared by all its container sizes. An article
-without a number has no forecast, so its tasks keep their entered
+without a number has no forecast, so its orders keep their entered
 priority. The computed priority is marked **berechnet**
-(**computed**); hovering over it shows the task's slack in days, the time
+(**computed**); hovering over it shows the order's slack in days, the time
 left after allowing for delivery preparation and the remaining synthesis.
-All other tasks keep the entered priority, marked **manuell** (**entered**).
+All other orders keep the entered priority, marked **manuell** (**entered**).
 The list, its ordering and its priority filter use this displayed priority.
 You cannot override a computed priority; the form's priority applies while
 no forecast computes one. See [Production planning](#production-planning)
 for the calculation and its parameters.
 
-The task page shows the matching article's runway (how many days the
+The order page shows the matching article's runway (how many days the
 stock lasts at the chosen certainty), synthesis time, slack and latest
 start, with its article number linking to the planning list.
 An article without use shows **Kein Verbrauch, keine Prognose.**
 (**No consumption, no forecast.**). The same applies when all its items
 are dormant or never delivered; see
 [Stock levels](#enter-past-consumption-and-read-stock-levels).
-A planned or running task also shows its own slack and is marked
+A planned or running order also shows its own slack and is marked
 **verspätet** (**late**) below zero. A running
-task counts only its remaining synthesis time, so its priority can differ
+order counts only its remaining synthesis time, so its priority can differ
 from the article's priority for starting a new synthesis.
 
-#### Track subtasks and checklists
+#### Track tasks and checklists
 
-On the task page, choose **Teilaufgabe** (**Subtask**) under a stage or
-in **Nacharbeit** to open the **Neue Teilaufgabe** (**New subtask**)
-dialog. Use **Nacharbeit** to add work directly under the task. To break
-down a task-level subtask, choose **Teilaufgabe** from its **⋯** menu.
-That gives you two levels. Subtasks under a stage or another subtask are
+On the order page, choose **Aufgabe** (**Task**) under a stage or
+in **Nacharbeit** to open the **Neue Aufgabe** (**New task**)
+dialog. Use **Nacharbeit** to add work directly under the order. To break
+down an order-level task, choose **Aufgabe** from its **⋯** menu.
+That gives you two levels. Tasks under a stage or another task are
 the last level.
 
-The dialog shows where the subtask will go and offers the kinds allowed
-there. Use **QC-Liste** directly under the task and **Abfüllen** under a
-stage. Each task can have one task-level **Bericht** and one task-level
+The dialog shows where the task will go and offers the kinds allowed
+there. Use **QC-Liste** directly under the order and **Abfüllen** under a
+stage. Each order can have one order-level **Bericht** and one order-level
 **QC-Liste**. Enter a title for **Sonstiges** (**Other**). For other
 kinds, an empty title uses the kind's name. You can add an assignee, a
 note and checklist items. Choose **Speichern und weitere** (**Save and
 add another**) to save and open a fresh dialog for the same place.
 
-For **Analytik**, you can link a batch from this task. Both **Analytik**
+For **Analytik**, you can link a batch from this order. Both **Analytik**
 and **Bericht** can include a reference. For **Abfüllen**, choose an item
-of the task's substance and enter the planned number of containers to
+of the order's substance and enter the planned number of containers to
 see filling progress. The count includes containers filled into that
 item from batches made by the stage, on or after the day you created the
-subtask. Reversing a filling removes its containers from the count.
+task. Reversing a filling removes its containers from the count.
 
-Use the subtask's **Erledigt** button or choose another state action
+Use the task's **Erledigt** button or choose another state action
 from its **⋯** menu. Choose **Bearbeiten** (**Edit**) in the menu to
 open its fields and checklist in a dialog. Its placement and kind are
 fixed. **Löschen** (**Delete**) opens a confirmation dialog. Confirming
-deletes the subtask, its checklist and any subtasks below it.
+deletes the task, its checklist and any tasks below it.
 
 Use **Checkliste** (**Checklist**) on a stage to edit its checklist in
-a dialog. When creating an **Analytik** subtask, keep the default checks
+a dialog. When creating an **Analytik** task, keep the default checks
 you need from `1H-NMR`, `13C-NMR`, `LC-MS / HPLC` and
 **Reinheit bestätigt** (**Purity confirmed**). Tick or untick a check
-directly on the task page. A tick records the date and your account. If
+directly on the order page. A tick records the date and your account. If
 you tick two of four items, the checklist shows `[2/4]`. Use a separate
-state action when the stage or subtask itself is ready to finish.
+state action when the stage or task itself is ready to finish.
 
-Once the task ends, **Nacharbeit** shows its task-level subtasks and any
-open subtasks from the stages, with their stage names. A subtask counts
-as open while it is unfinished and, if it sits under another subtask,
-that subtask is also unfinished. You can edit subtasks and checklists
-on planned, running and ended tasks.
+Once the order ends, **Nacharbeit** shows its order-level tasks and any
+open tasks from the stages, with their stage names. A task counts
+as open while it is unfinished and, if it sits under another task,
+that task is also unfinished. You can edit tasks and checklists
+on planned, running and ended orders.
 
 ### Demo deployment
 
 Use a separate test deployment to explore the lab with invented records:
 substances and vocabularies, inventory and stock levels, delivery notes,
-batches, vessels and fillings, lab notebooks, tasks in every state, and
-planning priorities and actions, all with histories. One task for
+batches, vessels and fillings, lab notebooks, orders in every state, and
+planning priorities and actions, all with histories. One order for
 `CH-0013` is failed and has no product batch. Each successfully ended
-task has a product batch recorded from its last step.
+order has a product batch recorded from its last stage.
 **Never set `ORGSYNDB_DEMO=true` on a stack that keeps real records.**
 
 Before starting the test deployment or creating accounts, set
@@ -581,21 +581,21 @@ references, and the sequences' steps. The demo's free text uses
 German only. Substance names are available in both languages.
 Both languages use the same stock quantities and record identifiers.
 
-One `SEQ-0002` task is running with its first of two stages marked
-**Erledigt**. Its last stage has an **Analytik** subtask with two of four
-checks ticked and an **Abfüllen** subtask. The first stage names journal
+One `SEQ-0002` order is running with its first of two stages marked
+**Erledigt**. Its last stage has an **Analytik** task with two of four
+checks ticked and an **Abfüllen** task. The first stage names journal
 entry `CE-3/2` and records two batches of **4-Acetylbiphenyl** under that
 entry. One batch is in a stored vessel.
-A withdrawal takes part of the other batch's flask into the second step.
+A withdrawal takes part of the other batch's flask into the second stage.
 
-The planned `SEQ-0001` task for `CH-0010` starts at step 2 and has just
-one step, `OSDB-0002`. It can draw on a stored vessel with 5 g of
-salicylic acid from a batch made by the first step of the second ended
-`SEQ-0001` task. Every other task with a sequence starts at step 1.
+The planned `SEQ-0001` order for `CH-0010` starts at step 2 and has just
+one stage, `OSDB-0002`. It can draw on a stored vessel with 5 g of
+salicylic acid from a batch made by the first stage of the second ended
+`SEQ-0001` order. Every other order with a sequence starts at step 1.
 The demo's planning list initially shows no stock proposal because
-the articles with sequences already have a planned or running task.
-Edit the planned `SEQ-0001` task, set **Cancelled** and save to see
-`CH-0010` offer **Synthese planen über SEQ-0001 ab Stufe 2,
+the articles with sequences already have a planned or running order.
+Edit the planned `SEQ-0001` order, set **Verworfen** (**Cancelled**) and
+save to see `CH-0010` offer **Synthese planen über SEQ-0001 ab Stufe 2,
 Salicylsäure vorrätig** (**Plan synthesis via SEQ-0001 from step 2,
 Salicylic acid in stock**).
 
@@ -606,17 +606,17 @@ compound 7**), which no demo procedure names. The lab registry supplies
 their names and the molar masses used to convert between mg and µmol.
 
 There is also an item **1-Phenylethanol** without an article number. It
-enters stock later and is never delivered. Its task fills the item from
+enters stock later and is never delivered. Its order fills the item from
 the product batch's flask 89 days before seeding and transfers some of
 the yield to a stored vessel. The next day, the demo books the remaining
-150 mg as **Entsorgt** (**Disposed**) before ending the task. The item
+150 mg as **Entsorgt** (**Disposed**) before ending the order. The item
 links to its substance and has no forecast.
 
 The batch list shows made batches of **Ethyl (E)-cinnamate** beside one
 bought from **ChemPur GmbH**, supplier article `CP-4471`, batch `CP240917`.
-The demo has tasks for **Ethyl (E)-cinnamate** and the intermediate
+The demo has orders for **Ethyl (E)-cinnamate** and the intermediate
 **4-Acetylbiphenyl**. It also records made batches of stored stock without
-task steps. The vessels include one measured in µmol for `NV-0007` and
+order stages. The vessels include one measured in µmol for `NV-0007` and
 an open vessel of an intermediate with no article. Every filling
 records the movement on its source vessel. The vessel list and ledgers
 show used-up vessels, a correction with a note and the transfer from the
@@ -629,13 +629,13 @@ top-level place or a compartment. The item list shows all seven stock
 levels on any seeding day.
 
 The demo records opening counts as **unbekannt** (**unknown**). Each
-article with orders has a batch for its old stock, recorded as
+article with demand events has a batch for its old stock, recorded as
 `ALT-<article number>` with no date or vessel. Historical delivery lines
-name this batch. Current orders draw from the most recently filled
+name this batch. Current demand events draw from the most recently filled
 batch first and use the `ALT` batch for containers of unknown batch.
 Deliveries that use unknown stock book assignments to record its batch.
-An order that spans batches has a separate delivery per batch. On the
-seeding day you can find an item holding containers from two batches
+A demand event that spans batches has a separate delivery per batch. On
+the seeding day you can find an item holding containers from two batches
 and an item holding containers of unknown batch.
 
 From the opening day on, the demo books each delivery on the day it
@@ -685,7 +685,7 @@ docker compose exec app python manage.py demo_data --replace
 ```
 
 The command replaces all lab records and their histories, including
-records you added after seeding. It restarts task numbering at `T-001`
+records you added after seeding. It restarts order numbering at `P-001`
 and writes the demo data as of today in Europe/Berlin. It requires
 `ORGSYNDB_DEMO=true` and accepts a demo database or one without lab
 records. It leaves other databases unchanged and reports an error.
@@ -732,13 +732,13 @@ Four figures head the page, above the stock bar:
   On 29 February, the comparison ends on 28 February of the previous year.
 - **Fällige Synthesen** (**Syntheses due**) counts articles whose forecast
   priority is high or medium and links to planning. A badge
-  **&lt;n&gt; verspätet** (**&lt;n&gt; late**) counts planned or running tasks
+  **&lt;n&gt; verspätet** (**&lt;n&gt; late**) counts planned or running orders
   with slack below zero.
   Slack is the runway left after the buffer for QC, filling and the
   unforeseen and after the synthesis time;
   [Production planning](#production-planning) explains the calculation.
-- **Aufgaben** (**Tasks**) shows the running and planned task counts and
-  links to the task list.
+- **Aufträge** (**Orders**) shows the running and planned order counts and
+  links to the order list.
 - **Offene Gefäße** (**Open vessels**) counts vessels of any substance with
   material remaining, including flasks. It links to the **Gefäße**
   (**Vessels**) tab under **Chargen** (**Batches**).
@@ -746,10 +746,10 @@ Four figures head the page, above the stock bar:
 **Nächste Synthesen** (**Next syntheses**) lists up to five articles with
 a forecast, smallest slack first, in the same order as planning's
 **All articles** view. Each row shows the article number, name, priority,
-latest start and a planned or running task when one exists. The article
-number opens the article's page. The task number
-opens the task; its state and any **verspätet** (**late**) mark appear
-beside it. Running tasks come before planned tasks, then task number
+latest start and a planned or running order when one exists. The article
+number opens the article's page. The order number
+opens the order; its state and any **verspätet** (**late**) mark appear
+beside it. Running orders come before planned orders, then order number
 decides which one appears. **Zur Planung** (**To planning**) opens the
 planning list. Without forecasts, **Keine Prognosen.** (**No forecasts.**)
 replaces the table.
@@ -807,7 +807,7 @@ Links, query parameters such as `selected=<id>` on the registry list,
 and form values that identify a substance use this ID.
 
 The page shows the substance's full record, its structure image when
-it has a molfile, containers, batches and tasks. **Artikelseite**
+it has a molfile, containers, batches and orders. **Artikelseite**
 (**Article page**) beside the containers opens the substance's article. **Chargen**
 (**Batches**) lists batches newest first, links to their records and
 shows the amount in their open vessels by unit. **Copy** (**Kopieren**)
@@ -851,8 +851,8 @@ its link to continue.
 
 #### Register and read lab notebooks
 
-Register a paper notebook before recording a reference to it on a task
-step or batch. Choose **Laborjournale** (**Lab notebooks**) in the sidebar's
+Register a paper notebook before recording a reference to it on a stage
+or batch. Choose **Laborjournale** (**Lab notebooks**) in the sidebar's
 **Labor** (**Lab**) group, or open `/journal/`.
 You need no sign-in to read it. The table lists notebooks by code, with
 the owner's initials and name, entry count and note. An empty list shows
@@ -872,12 +872,12 @@ the notebook page with the same message.
 Open a code to read `/journal/<code>/`: its owner, note and entries in
 number order. `AE-2/8` means entry 8 of notebook `AE-2`; numbers run from 1
 to 9999 and have no leading zero. The entry's contents stay on paper. The app
-creates an entry record when a procedure, task step or batch first names it.
+creates an entry record when a procedure, stage or batch first names it.
 
 In **Vorschrift** (**Procedure**), each ID links to a procedure that
 names the entry. Withdrawn procedures are marked **zurückgezogen**
-(**withdrawn**). In **Aufgabenschritte** (**Task steps**), each step
-links to its task page. **Chargen** (**Batches**) links to each batch
+(**withdrawn**). In **Auftragsstufen** (**Stages**), each stage
+links to its order page. **Chargen** (**Batches**) links to each batch
 that names the entry and shows its substance.
 A notebook without entries shows **Keine Einträge.** (**No entries.**).
 
@@ -999,7 +999,7 @@ and no term is filed under them; the registry pages offer no deletion.
 ### Procedures and synthesis sequences
 
 Use procedures to record lab methods for review and synthesis sequences
-to put those methods in order for a task. Choose **Bibliothek > Vorschriften**
+to arrange those methods for an order. Choose **Bibliothek > Vorschriften**
 (**Library > Procedures**) in the sidebar. The **Vorschriften**
 (**Procedures**) tab opens `/procedures/` and the **Synthesewege**
 (**Sequences**) tab opens `/sequences/`. You can read both lists
@@ -1132,10 +1132,10 @@ classification**) to change the reaction type, project or notebook
 entry. Scope and classification can change independently of revisions.
 
 Use **Eintrag bearbeiten** (**Edit entry**) for an active entry that no
-task or sequence step uses. Once a step uses the entry, the app keeps its
-signature and substances so the step continues to refer to the same
-chemistry. Use **Eintrag zurückziehen** (**Withdraw entry**) to retire
-it, then choose **Neuer Eintrag** (**New entry**) for its replacement;
+order stage or sequence step uses. Once a stage or step uses the entry,
+the app keeps its signature and substances so the reference still points
+to the same chemistry. Use **Eintrag zurückziehen** (**Withdraw entry**)
+to retire it, then choose **Neuer Eintrag** (**New entry**) for its replacement;
 a specific procedure counts only its entry that is not withdrawn.
 Update any sequence that should use the replacement.
 
@@ -1156,7 +1156,7 @@ If the draft changes or is checked while you have it open, the app
 refuses an older save or check. Reopen the draft or dialog and review
 the current revision before trying again.
 
-#### Build a sequence for planning and tasks
+#### Build a sequence for planning and orders
 
 Choose **Neuer Syntheseweg** (**New sequence**) and enter a title and
 target substance. The app assigns a `SEQ-` ID. Choose **Schritte
@@ -1167,15 +1167,15 @@ flags a gap or a target mismatch at the affected row. Use **Angaben
 bearbeiten** (**Edit details**) to change the title or target; a new
 target must be made by the last step.
 
-Planning and new tasks can use a sequence once it has at least one
+Planning and new orders can use a sequence once it has at least one
 step, the steps connect and make the target, and the sequence and all
 its procedures and scope entries are active. Draft procedures can
 supply steps. Planning proposes usable sequences that make the
 article's substance when it offers a synthesis action. When you select
-a sequence for a task, its target must match the task's substance.
+a sequence for an order, its target must match the order's substance.
 An active sequence with a problem shows **Nicht verwendbar** (**Not
 usable**) and the reason on its page. Editing a sequence leaves
-existing task steps as recorded.
+existing order stages as recorded.
 
 To retire a procedure or sequence, choose **Zurückziehen** (**Withdraw**)
 and confirm. A sequence that uses a withdrawn procedure or scope entry
@@ -1190,7 +1190,7 @@ products are ready to deliver or need replenishing. Choose **Endprodukte**
 (**End products**) under **Bestand** (**Stock**) in the sidebar, or open
 `/inventory/end-products/`. `/inventory/` redirects to the same
 list. `/` opens the [lab overview](#lab-overview). You can read the
-inventory without signing in. Use the same account as for tasks to enter
+inventory without signing in. Use the same account as for orders to enter
 items, book stock changes or edit records.
 
 Use the tabs at the top of **Endprodukte** to switch between four lists.
@@ -1269,7 +1269,7 @@ Open **Zwischenprodukte** or **Handelschemikalien** to check how much of
 a substance is on hand, where to find it and which vessels to use.
 **Tabelle** (**Table**) shows one row per substance. Use the text
 search to find a substance by name, CAS number, batch or supplier. On
-**Zwischenprodukte** you can also search by task number.
+**Zwischenprodukte** you can also search by order number.
 Use **Ort** (**Location**) on either list to find stored vessels at a
 place and anywhere under it. The choices show the places in use on the
 list and the places above them in the tree. The address uses the place's
@@ -1284,9 +1284,9 @@ for the number of other locations. It uses **nicht hinterlegt** (**not
 recorded**) for stored vessels without a location and **im Kolben**
 (**in flask**) for material in flasks.
 
-On **Zwischenprodukte**, **Herkunft** (**Source**) shows up to two task
-numbers, `+n` for further tasks and **ohne Auftrag** (**no task**) for
-batches made without a task. **Alter** (**Age**) shows the range from
+On **Zwischenprodukte**, **Herkunft** (**Source**) shows up to two order
+numbers, `+n` for further orders and **ohne Auftrag** (**no order**) for
+batches made without an order. **Alter** (**Age**) shows the range from
 the newest to the oldest dated batch. The range is highlighted when the
 oldest batch is at least a year old.
 Choose **Stoffklasse** (**Chemical class**) to include that class and
@@ -1323,7 +1323,7 @@ When you sign in, the lot header offers **Entnahme** (**Withdraw**).
 Open **Aktionen** (**Actions**) for **Umfüllen** (**Transfer**),
 **Korrigieren** (**Correct**) or **Bearbeiten** (**Edit**). The menu also
 offers **Entsorgen** (**Dispose**) for a flask that holds material and
-belongs to a planned or running task. Each action opens a dialog and
+belongs to a planned or running order. Each action opens a dialog and
 updates the list when you save. The vessel page offers the same dialogs.
 
 To [record a batch](#record-a-batch), use the button at the top right.
@@ -1404,7 +1404,7 @@ the default, to **nicht benötigt** (**not needed**) or **auslaufend**
 (**discontinued**). You can also change it in the admin. Either state
 makes that item dormant and leaves it out of planning. The state applies
 to that size alone. Discontinued items have no further restrictions on
-bookings or tasks.
+bookings or orders.
 
 For an item entered from paper records, give **Im Bestand seit** (**In
 stock since**) the day it really entered the end-product stock. This
@@ -1420,7 +1420,7 @@ not count towards this date.
 
 An item without an article number shows its container and name; its page
 heading is the name alone. It links to its substance and shows that
-substance's open vessels. Its article has no forecast; tasks of the
+substance's open vessels. Its article has no forecast; orders of the
 same substance keep their entered priority. You can fill containers
 from an open vessel of the same substance and correct their count.
 Booking deliveries or entering past consumption, even zero, requires
@@ -1467,7 +1467,7 @@ use first, then those set aside with
 their status, each with its stock and level, its consumption and its
 runway on hand, and links to the size's item page. **Prognose**
 (**Forecast**) shows the article's planning figures, **Bulk** the open
-vessels of its substance, **Aufgaben** (**Tasks**) the tasks that make
+vessels of its substance, **Aufträge** (**Orders**) the orders that make
 it, running and planned ones first, and **Änderungen** (**History**)
 changes to its article number and category. An item page's back link
 leads to its article's page, and the article page's back link to
@@ -1510,8 +1510,8 @@ last, then by name. The views,
 layout buttons and row selection work as in the other lists. For
 signed-in users, **New article** is the list's primary action. The
 details show **Artikeldaten**, **Gebinde**, **Prognose**,
-**Bulk** and **Aufgaben**, with a link to the article's page. Open that
-page to see **Änderungen**.
+**Bulk** and **Aufträge** (**Orders**), with a link to the article's page.
+Open that page to see **Änderungen**.
 
 Selecting a row loads that item's details in either view. While they
 load, the pane dims and its links are unavailable. When the details
@@ -1858,7 +1858,7 @@ delivery leaves **Offene Abgaben** and cannot be collected. Any
 assignment stays in the ledger and in effect. Reversing a filling
 removes its containers from the filling's batch and returns the amount
 taken to the source vessel. That batch must still hold enough
-containers. For a filling from a flask, the task must still be planned
+containers. For a filling from a flask, the order must still be planned
 or running.
 
 The application keeps ledger entries and delivery notes on record.
@@ -1969,27 +1969,27 @@ keine Prognose.** (**Dormant, no forecast.**). Without demand, it shows
 The article's forecast gives the amount a new synthesis must yield to
 cover its synthesis time, the delivery buffer and the target coverage,
 beyond the containers and usable bulk already available. The delivery
-rhythm counts orders. For each item, deliveries on the same day to the
-same recipient form one order, with counts added across batches. Own-use
-deliveries form one order per day for each item. Each historical note
-forms one order per item, dated as the note. Reversed deliveries and
-reversed historical notes are excluded.
+rhythm counts demand events. For each item, deliveries on the same day
+to the same recipient form one demand event, with counts added across
+batches. Own-use deliveries form one demand event per day for each item.
+Each historical note forms one demand event per item, dated as the note.
+Reversed deliveries and reversed historical notes are excluded.
 
 **Letzte Lieferung** (**Last delivery**) shows the date of the latest
-order. The forecast also shows the number of orders in the past 365
-days. With at least three orders in the past 730 days, it shows their
-usual interval, the median gap in whole days, and the next delivery
-expected that long after the last. Each forecast figure names the
-parameters it uses.
+demand event. The forecast also shows the number of demand events in the
+past 365 days. With at least three demand events in the past 730 days,
+it shows their usual interval, the median gap in whole days, and the
+next delivery expected that long after the last. Each forecast figure
+names the parameters it uses.
 
 #### Record a batch
 
-Record a batch to trace material to the step that made it or to its
+Record a batch to trace material to the stage that made it or to its
 supplier. For a synthesis, choose **Charge erfassen** (**Record batch**)
-under the step while the task is planned or running. The form fills in
-the first product of the step, or the task's substance for a plain step,
+under the stage while the order is planned or running. The form fills in
+the first product of the stage, or the order's substance for a plain stage,
 and today's date. If you change **Substance**, choose another substance
-the step makes. Enter the batch number and yield. If the step already
+the stage makes. Enter the batch number and yield. If the stage already
 names a journal entry, the batch uses that entry and the field is
 read-only. You can record several batches from one entry, for example
 for separate fractions.
@@ -2000,7 +2000,7 @@ it. To record the yield directly in a stored vessel, search by path in
 to put the yield in a flask. The yield stays on the batch record as
 material moves out of its vessels.
 
-For a purchase or material made without a recorded step, choose
+For a purchase or material made without a recorded stage, choose
 **Neue Charge** (**New batch**) at the top right of **Chargen**
 (**Batches**). It fills in the selected batch's substance, which you can
 change. With no row selected, the substance field starts empty.
@@ -2024,7 +2024,7 @@ between **hergestellt** (**made**) and **gekauft** (**bought**). It shows
 the batch and journal fields for made stock or the supplier fields for
 bought stock.
 The form hides the other source's fields and ignores them when you save.
-A step's batch form always records made stock and has no source choice.
+A stage's batch form always records made stock and has no source choice.
 
 - For **hergestellt** (**made**), the default, enter a batch number of at
   most 30 characters. Made batch numbers are unique across substances
@@ -2042,12 +2042,12 @@ Saving the record selects it in the batch form.
 The date defaults to today. You can add a note. To open the first stored
 vessel, enter an amount and choose its unit beside it. If you know where
 the vessel is stored, choose its storage place in **Ort**. The batch's
-substance, source and making step are fixed once saved.
+substance, source and the stage that made it are fixed once saved.
 
 Search **Chargen** (**Batches**) by the substance's name in either
 language, the batch number, the supplier's batch number or the supplier.
 The list shows source, journal entry, date, yield and stock by unit, newest
-dated batches first. Open a batch to see its task step and journal
+dated batches first. Open a batch to see its order stage and journal
 entry or its supplier details, its vessels, fillings and change
 history. **Bearbeiten** (**Edit**) updates the batch details. For a made
 batch, it shows the yield and its unit side by side. **Neues Gefäß**
@@ -2080,13 +2080,13 @@ are **Gefäß** (**Vessel**), **Name**, **Art** (**Kind**), **Charge**
 (**Batch**), **Herkunft** (**Source**), **Menge** (**Amount**), **Ort**
 (**Location**) and **Datum** (**Date**). **Name** shows the full substance
 name, **Ort** shows the storage path and **Datum** shows the batch date.
-**Herkunft** shows the linked task number for a made batch or the
-supplier for a bought batch. The cell is empty if the batch has no task
+**Herkunft** shows the linked order number for a made batch or the
+supplier for a bought batch. The cell is empty if the batch has no order
 number or supplier to show.
 
 To narrow the list, choose an **Art**.
 
-- **Kolben** (**Flask**) holds the yield recorded from a task step
+- **Kolben** (**Flask**) holds the yield recorded from an order stage
   without a storage location.
 - **Endprodukt** (**End product**) is a stored vessel whose substance
   has an article.
@@ -2099,7 +2099,7 @@ To narrow the list, choose an **Art**.
 A vessel at zero is used up. Tick **Auch aufgebrauchte** (**Used-up
 vessels too**) to include those vessels. Open a vessel to see its batch,
 amount, location and ledger. The ledger links fillings to items,
-withdrawals to their task steps and transfers to the other vessel.
+withdrawals to their order stages and transfers to the other vessel.
 Reversals identify the movement they reverse. Use **Bearbeiten**
 (**Edit**) to change the location or note. Search by path in **Ort**
 to choose a new storage place. After weighing, use
@@ -2113,7 +2113,7 @@ with the difference and its sign.
 To record material you discard, choose **Entsorgen** (**Dispose**) on
 the vessel page or under **Aktionen** (**Actions**) in the vessel's
 details. The action is available on a flask that holds material and
-belongs to a planned or running task. The form starts with the flask's
+belongs to a planned or running order. The form starts with the flask's
 full amount in its unit and today's date. To discard only part, enter a
 positive amount up to what the flask holds. Use today or an earlier date
 and enter the required **Grund** (**Reason**).
@@ -2123,8 +2123,8 @@ after. If you enter more than the flask holds, it shows **zu wenig**
 (**too few**) in place of the amount after. Saving deducts the amount and
 records it in the flask's ledger as **Entsorgt** (**Disposed**) with the
 date and reason. To fix the recorded amount after a mistaken disposal,
-use **Korrigieren** (**Correct**) while the task is still planned or
-running. Once a task ends, fails or is cancelled, its flasks stay empty
+use **Korrigieren** (**Correct**) while the order is still planned or
+running. Once an order ends, fails or is cancelled, its flasks stay empty
 and locked for bookings.
 
 For a vessel of a bought batch, choose **Details** in **Gefäße** (**Vessels**)
@@ -2146,13 +2146,13 @@ batches have no opening date.
 
 To take material into a synthesis, choose **Entnahme** (**Withdraw**)
 on an open vessel at `/inventory/vessels/<id>/withdraw/`. Select
-a step of a planned or running task, then enter the amount and the date.
+a stage of a planned or running order, then enter the amount and the date.
 The vessel's unit appears beside the amount. The amount must be above
 zero and within the available stock. The **Stornieren** (**Reverse**)
 button beside a withdrawal returns the amount to the vessel as soon as
 you choose it. Each withdrawal can be reversed once.
-A closed task's flask stays empty. You can correct its amount or
-reverse a withdrawal only while the task is planned or running.
+A closed order's flask stays empty. You can correct its amount or
+reverse a withdrawal only while the order is planned or running.
 
 The withdrawal preview shows the vessel's amount before and after.
 If the amount entered exceeds what the vessel holds, **zu wenig**
@@ -2231,7 +2231,7 @@ adds the counts for vessels whose amounts convert into the item's unit.
 
 Staff can inspect articles, items, batches, vessels, delivery notes
 and movements at `/admin/`. The item's counts by batch are
-read-only. A batch can be deleted only if no task step made it and no
+read-only. A batch can be deleted only if no order stage made it and no
 vessel, stock share, delivery line or movement refers to it. An item or
 vessel can be deleted only while its ledger holds just its opening
 entry. An item must also have no delivery-note lines. Deleting such an
@@ -2245,12 +2245,12 @@ is read-only once set.
 Use production planning to decide when to fill containers or start a
 synthesis. It computes a priority from consumption, available stock and
 synthesis durations, with the same figures visible to everyone. Choose
-**Aufgaben** (**Tasks**) under **Labor** (**Lab**) in the sidebar. It opens
-the **Aufträge** (**Orders**) tab with the task list. Switch to **Bedarf**
+**Aufträge** (**Orders**) under **Labor** (**Lab**) in the sidebar. It opens
+the order list on the tab of the same name. Switch to **Bedarf**
 (**Demand**) for the planning list, or open `/planning/` directly.
 
 Planning groups the container sizes of an article because one synthesis
-replenishes the bulk used to fill them. Tasks and vessels match the
+replenishes the bulk used to fill them. Orders and vessels match the
 article by substance. An article without a number has no forecast.
 Dormant and never-delivered items have no demand model, runway or actions
 and do not contribute to planning figures. If every item is dormant or
@@ -2266,17 +2266,18 @@ Vessels with less material contribute zero. The estimate accounts for
 the need to fill whole containers.
 
 The synthesis time is the longest of the article's last three completed
-syntheses; cancelled and failed tasks do not count. Until three exist,
+syntheses; cancelled and failed orders do not count. Until three exist,
 the default of 21 days also counts. **Slack** is runway minus the buffer
 for QC, filling and the unforeseen, minus synthesis time. **Latest start** is
 today plus that slack. By default, priority is high below 14 days of
 slack, medium from 14 to below 56, and low from 56. Work already under way
 does not change the article's priority.
 
-With enough orders, own use included, the forecast uses their measured rate
-and sizes. Otherwise it estimates demand from quarterly totals and marks
-its figures **grob** (**rough**). Forecasts depend on the entered history;
-they assume independent orders at a steady rate and do not model seasons.
+With enough demand events, own use included, the forecast uses their
+measured rate and sizes. Otherwise it estimates demand from quarterly
+totals and marks its figures **grob** (**rough**). Forecasts depend on the
+entered history. They assume independent demand events at a steady rate
+and do not model seasons.
 
 The planning list shows articles with a forecast whose priority is high
 or medium, or for which an action is due. Choose **All articles**
@@ -2286,16 +2287,16 @@ the article number and name, the name opening the article's page, with
 stock, level and runway on hand for each container size. Container sizes
 link to their item pages. The row also shows demand per year, the last
 delivery and usable bulk in the **Bulk** column. It gives the article's
-runway, synthesis time, latest start, priority, tasks and actions.
-Planned and running tasks link to their task pages and show their
+runway, synthesis time, latest start, priority, orders and actions.
+Planned and running orders link to their order pages and show their
 expected end, with **verspätet** (**late**) when their slack is below
 zero. The line above the table shows the parameters in force.
 
 Actions are not records that anyone enters. Planning works them out
-from stock, open vessels and tasks each time the list loads, and an
+from stock, open vessels and orders each time the list loads, and an
 action disappears by itself once its cause is gone: after the filling,
-once the vessel's amount converts, or as soon as a matching task is
-planned, which the row then lists under its tasks. You cannot add an
+once the vessel's amount converts, or as soon as a matching order is
+planned, which the row then lists under its orders. You cannot add an
 action of your own or dismiss one.
 
 Use the actions offered for each article:
@@ -2307,7 +2308,7 @@ Use the actions offered for each article:
   in an open vessel cannot be converted because its substance has no
   molar mass in the registry.
 - The synthesis action appears when priority is high or medium,
-  no matching task is planned or running, and the amounts in all open
+  no matching order is planned or running, and the amounts in all open
   vessels of the article's substance can be converted. A vessel whose
   amount cannot be converted may hold enough material, so check it
   first. This action is a link when you are signed in and plain text
@@ -2333,7 +2334,7 @@ the action adds **ab Stufe &lt;k&gt;, &lt;name&gt; vorrätig**
 (**from step &lt;k&gt;, &lt;name&gt; in stock**).
 Planning reserves nothing and does not check whether the vessel holds
 enough. Check the amount and confirm or change **Start at step** before
-saving the task. Skipping steps does not shorten the forecast's synthesis
+saving the order. Skipping steps does not shorten the forecast's synthesis
 time.
 
 Staff edit one parameter record at `/admin/planning/parameters/`;
@@ -2345,7 +2346,7 @@ changes stay in its history. The defaults apply when no record exists.
 | Buffer | 28 days | 0–365 days; time from synthesis end until the product can be delivered, for QC, filling and the unforeseen |
 | Default synthesis time | 21 days | 1–730 days; also counts until three completed syntheses exist |
 | History | 12 quarters | 4–40 complete quarters for estimating demand |
-| Minimum orders | 6 | 3–100 orders; below this count, quarterly totals give a rough forecast |
+| Minimum demand events | 6 | 3–100 demand events; below this count, quarterly totals give a rough forecast |
 | High priority below | 14 days of slack | At least 0 and below the medium threshold |
 | Medium priority below | 56 days of slack | Above the high threshold |
 | Target coverage | 365 days | 30–1095 days beyond synthesis time and the buffer for sizing a new synthesis |
@@ -2505,7 +2506,7 @@ uv run python src/manage.py runserver
 ```
 
 A successful run reports the seeding date and the numbers of accounts,
-substances, items, delivery notes and tasks it wrote. Sign in with an
+substances, items, delivery notes and orders it wrote. Sign in with an
 account from [Demo deployment](#demo-deployment). To renew the records,
 run `uv run python src/manage.py demo_data --replace` against the same demo
 database.

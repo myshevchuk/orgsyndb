@@ -606,7 +606,7 @@ class ForecastWidgetTests(ItemPageCase):
 
     def test_the_demand_model(self) -> None:
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
-        self.orders(item, *[(date(2026, month, 10), size) for month, size
+        self.events(item, *[(date(2026, month, 10), size) for month, size
                             in enumerate([2, 3, 5, 8, 17, 23, 31, 40, 59],
                                          1)])
         keys = kv(self.forecast(item))

@@ -342,8 +342,8 @@ class UsableSequenceTests(CollectionCase):
 
         self.seq = make_sequence("SEQ-0001", target="Acetylsalicylic acid")
 
-    def offered_on_new_task(self) -> set[str]:
-        select = page(self.client.get("/tasks/new/")).find(
+    def offered_on_new_order(self) -> set[str]:
+        select = page(self.client.get("/orders/new/")).find(
             "select", name="sequence")
         return {o.get("value") for o in select.find_all("option")
                 if o.get("value")}
@@ -351,36 +351,36 @@ class UsableSequenceTests(CollectionCase):
     def test_a_usable_sequence(self) -> None:
         """Scenario: A usable sequence."""
         # No steps -> not usable
-        self.assertNotIn("SEQ-0001", self.offered_on_new_task())
+        self.assertNotIn("SEQ-0001", self.offered_on_new_order())
         self.assertIn("Nicht verwendbar", page(self.client.get(
             "/sequences/SEQ-0001/")).text())
 
         # Step whose entry does not make target -> not usable
         s1 = make_step(self.seq, self.e1, position=1)
-        self.assertNotIn("SEQ-0001", self.offered_on_new_task())
+        self.assertNotIn("SEQ-0001", self.offered_on_new_order())
         self.assertIn("Nicht verwendbar", page(self.client.get(
             "/sequences/SEQ-0001/")).text())
 
         # Complete steps -> usable
         make_step(self.seq, self.e2, position=2)
-        self.assertIn("SEQ-0001", self.offered_on_new_task())
+        self.assertIn("SEQ-0001", self.offered_on_new_order())
         self.assertNotIn("Nicht verwendbar", page(self.client.get(
             "/sequences/SEQ-0001/")).text())
 
         # Procedure withdrawn -> not usable
         self.p1.withdrawn = True
         self.p1.save()
-        self.assertNotIn("SEQ-0001", self.offered_on_new_task())
+        self.assertNotIn("SEQ-0001", self.offered_on_new_order())
         self.assertIn("Nicht verwendbar", page(self.client.get(
             "/sequences/SEQ-0001/")).text())
 
         # Restored, then entry withdrawn -> not usable
         self.p1.withdrawn = False
         self.p1.save()
-        self.assertIn("SEQ-0001", self.offered_on_new_task())
+        self.assertIn("SEQ-0001", self.offered_on_new_order())
         s1.entry.withdrawn = True
         s1.entry.save()
-        self.assertNotIn("SEQ-0001", self.offered_on_new_task())
+        self.assertNotIn("SEQ-0001", self.offered_on_new_order())
 
 
 class IdAllocationTests(CollectionCase):

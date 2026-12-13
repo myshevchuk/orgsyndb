@@ -6,8 +6,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from . import (PASSWORD, done_days, edit_data, field_value, make_task,
-               make_user, page, substance_for, task_form_data, task_url)
+from . import (PASSWORD, done_days, edit_data, field_value, make_order,
+               make_user, order_form_data, order_url, page, substance_for)
 
 User = get_user_model()
 LOGIN = "/accounts/login/"
@@ -199,8 +199,9 @@ class SignInTests(TestCase):
         done = self.client.post(LOGIN, {"username": "kl",
                                         "password": PASSWORD})
         self.assertEqual(done.status_code, 302)
+        self.assertEqual(done["Location"], "/orders/")
         self.assertTrue(self.signed_in())
-        self.assertEqual(self.client.get("/tasks/new/").status_code, 200)
+        self.assertEqual(self.client.get("/orders/new/").status_code, 200)
 
     def test_cookie_path(self) -> None:
         """Scenario: Cookie path."""
@@ -221,9 +222,9 @@ class SignInTests(TestCase):
     def test_sign_in_follows_next(self) -> None:
         done = self.client.post(LOGIN, {"username": "kl",
                                         "password": PASSWORD,
-                                        "next": "/tasks/new/"})
+                                        "next": "/orders/new/"})
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(done["Location"], "/tasks/new/")
+        self.assertEqual(done["Location"], "/orders/new/")
 
     def test_wrong_password_does_not_sign_in(self) -> None:
         done = self.client.post(LOGIN, {"username": "kl",
@@ -235,9 +236,10 @@ class SignInTests(TestCase):
         self.client.force_login(self.kl)
         self.client.get("/accounts/logout/")
         self.assertTrue(self.signed_in())
-        self.client.post("/accounts/logout/")
+        done = self.client.post("/accounts/logout/")
+        self.assertEqual(done["Location"], "/orders/")
         self.assertFalse(self.signed_in())
-        self.assertEqual(self.client.get("/tasks/new/").status_code, 302)
+        self.assertEqual(self.client.get("/orders/new/").status_code, 302)
 
     def test_password_change(self) -> None:
         self.client.force_login(self.kl)
@@ -248,6 +250,7 @@ class SignInTests(TestCase):
             "old_password": PASSWORD, "new_password1": new,
             "new_password2": new})
         self.assertEqual(done.status_code, 302)
+        self.assertEqual(done["Location"], "/orders/")
         self.kl.refresh_from_db()
         self.assertTrue(self.kl.check_password(new))
         self.assertFalse(self.kl.check_password(PASSWORD))
@@ -298,20 +301,20 @@ class AccountWithoutPasswordTests(TestCase):
     def test_the_account_is_offered_as_assignee(self) -> None:
         """Scenario: Account without a password (assignee)."""
         self.client.force_login(self.kl)
-        shown = page(self.client.get("/tasks/new/"))
+        shown = page(self.client.get("/orders/new/"))
         select = shown.find("select", name="assignee")
         options = [o.text() for o in select.find_all("option")]
         self.assertTrue(any("ST" in o and "Sven Thom" in o
                             for o in options), options)
 
-    def test_the_account_can_be_named_on_a_task(self) -> None:
+    def test_the_account_can_be_named_on_an_order(self) -> None:
         self.client.force_login(self.kl)
         substance_for("Aspirin")
-        done = self.client.post("/tasks/new/", task_form_data(
+        done = self.client.post("/orders/new/", order_form_data(
             assignee=str(self.student.pk)))
         self.assertEqual(done.status_code, 302)
-        from tasks.models import Task
-        self.assertEqual(Task.objects.get().assignee, self.student)
+        from tasks.models import Order
+        self.assertEqual(Order.objects.get().assignee, self.student)
 
 
 class DisplayNameTests(TestCase):
@@ -320,7 +323,7 @@ class DisplayNameTests(TestCase):
         kl = make_user("kl", "KL", "Klara", "Lehmann")
         make_user("plain", "PL")
         self.client.force_login(kl)
-        shown = page(self.client.get("/tasks/new/"))
+        shown = page(self.client.get("/orders/new/"))
         options = {o.text() for o in
                    shown.find("select", name="assignee").find_all("option")}
         self.assertTrue(any("KL" in o and "Klara Lehmann" in o
@@ -334,8 +337,8 @@ class PermissionTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL")
-        cls.task = make_task(cls.kl, substance="Aspirin",
-                             steps=2)
+        cls.order = make_order(cls.kl, substance="Aspirin",
+                               stages=2)
 
     def redirected_to_sign_in(self, response, path: str) -> None:
         self.assertEqual(response.status_code, 302)
@@ -343,50 +346,50 @@ class PermissionTests(TestCase):
 
     def test_form_without_sign_in(self) -> None:
         """Scenario: Form without sign-in."""
-        from tasks.models import Task
-        before = Task.objects.count()
-        path = "/tasks/new/"
+        from tasks.models import Order
+        before = Order.objects.count()
+        path = "/orders/new/"
         self.redirected_to_sign_in(self.client.get(path), path)
         self.redirected_to_sign_in(
-            self.client.post(path, task_form_data()), path)
-        self.assertEqual(Task.objects.count(), before)
+            self.client.post(path, order_form_data()), path)
+        self.assertEqual(Order.objects.count(), before)
 
     def test_edit_without_sign_in(self) -> None:
-        path = task_url(self.task, "edit")
+        path = order_url(self.order, "edit")
         self.redirected_to_sign_in(self.client.get(path), path)
         self.redirected_to_sign_in(
-            self.client.post(path, edit_data(self.task, substance="changed")),
+            self.client.post(path, edit_data(self.order, substance="changed")),
             path)
-        self.task.refresh_from_db()
-        self.assertEqual(self.task.substance.name, "Aspirin")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.substance.name, "Aspirin")
 
     def test_actions_without_sign_in(self) -> None:
         for action in ("start", "step", "end", "fail"):
-            path = task_url(self.task, action)
+            path = order_url(self.order, action)
             with self.subTest(action=action):
                 self.redirected_to_sign_in(self.client.get(path), path)
                 self.redirected_to_sign_in(self.client.post(path), path)
-        self.task.refresh_from_db()
-        self.assertIsNone(self.task.started)
-        self.assertEqual(done_days(self.task), [None, None])
-        self.assertEqual(self.task.history.count(), 1)
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.started)
+        self.assertEqual(done_days(self.order), [None, None])
+        self.assertEqual(self.order.history.count(), 1)
 
     def test_pages_that_show_data_need_no_sign_in(self) -> None:
-        for path in ("/tasks/", task_url(self.task), LOGIN):
+        for path in ("/orders/", order_url(self.order), LOGIN):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
 
     def test_the_views_offer_no_deletion(self) -> None:
         self.client.force_login(make_user("boss", "BO", is_staff=True,
                                           is_superuser=True))
-        for path in (task_url(self.task, "delete"),
-                     task_url(self.task, "remove"), "/tasks/delete/"):
+        for path in (order_url(self.order, "delete"),
+                     order_url(self.order, "remove"), "/orders/delete/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.post(path).status_code, 404)
-        self.task.refresh_from_db()
-        shown = page(self.client.get(task_url(self.task)))
-        self.assertIsNone(shown.find("form", action=task_url(self.task,
-                                                             "delete")))
+        self.order.refresh_from_db()
+        shown = page(self.client.get(order_url(self.order)))
+        self.assertIsNone(shown.find("form", action=order_url(self.order,
+                                                              "delete")))
 
 
 def admin_errors(response) -> dict:

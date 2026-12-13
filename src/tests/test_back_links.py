@@ -37,7 +37,7 @@ class BackLinkTests(SeededCase):
         from inventory.models import Batch, DeliveryNote, Item, Vessel
         from journal.models import Notebook
         from registry.models import Substance
-        from tasks.models import Task
+        from tasks.models import Order
         item = Item.objects.first()
         return [
             ("article",
@@ -54,8 +54,8 @@ class BackLinkTests(SeededCase):
             ("delivery note",
              f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
              "/inventory/deliveries/"),
-            ("task", f"/tasks/{Task.objects.first().number}/",
-             "/tasks/"),
+            ("order", f"/orders/{Order.objects.first().number}/",
+             "/orders/"),
             ("substance",
              f"/registry/substances/{Substance.objects.first().pk}/",
              "/registry/"),
@@ -74,14 +74,14 @@ class BackLinkTests(SeededCase):
         none for an item and a notebook."""
         from inventory.models import Batch, DeliveryNote, Item, Vessel
         from registry.models import Substance
-        from tasks.models import Task
+        from tasks.models import Order
         return {
             "article": str(Item.objects.first().article.substance_id),
             "item": None,
             "batch": str(Batch.objects.first().pk),
             "vessel": str(Vessel.objects.first().pk),
             "delivery note": str(DeliveryNote.objects.first().pk),
-            "task": Task.objects.first().number,
+            "order": Order.objects.first().number,
             "substance": str(Substance.objects.first().pk),
             "notebook": None,
         }
@@ -163,18 +163,18 @@ class BackLinkTests(SeededCase):
             "batch": "/inventory/batches/?selected={}",
             "vessel": "/inventory/vessels/?{}selected={}",
             "delivery note": "/inventory/deliveries/?selected={}",
-            "task": "/tasks/?{}selected={}",
+            "order": "/orders/?{}selected={}",
             "substance": "/registry/?selected={}",
             "notebook": "/journal/",
         }
         from inventory.models import Vessel
-        from tasks.models import Task
+        from tasks.models import Order
         keys = self.selections()
         from inventory.models import Item
         keys["item"] = keys["article"]
         # A list that hides the record by default is told to show it.
         hidden = {
-            "task": "" if Task.objects.get(number=keys["task"]).active
+            "order": "" if Order.objects.get(number=keys["order"]).active
             else "state=all&",
             "vessel": "" if Vessel.objects.get(pk=keys["vessel"]).amount
             else "empty=1&",
@@ -219,30 +219,30 @@ class BackLinkTests(SeededCase):
             with self.subTest(kind=kind):
                 note = root.find("p", "lab-demo")
                 self.assertIsNotNone(note)
-                order = list(root.walk())
+                walked = list(root.walk())
                 back = self.back_link(root)
-                self.assertLess(position(order, note),
-                                position(order, back))
-                self.assertLess(position(order, back),
-                                position(order, root.find("h1")))
+                self.assertLess(position(walked, note),
+                                position(walked, back))
+                self.assertLess(position(walked, back),
+                                position(walked, root.find("h1")))
 
     def test_the_back_link_stands_after_the_messages(self) -> None:
         """Requirement: Back links (after the notices of the page
         shell: the demo note and the messages)."""
         self.client.force_login(self.account("tbauer"))
-        response = self.client.post("/tasks/T-001/start/", follow=True)
+        response = self.client.post("/orders/P-001/start/", follow=True)
         self.assertEqual(response.status_code, 200)
         root = page(response)
         note = root.find("p", "lab-demo")
         self.assertIsNotNone(note)
         messages = root.find(cls="lab-messages")
         self.assertIsNotNone(messages)
-        order = list(root.walk())
+        walked = list(root.walk())
         back = self.back_link(root)
-        self.assertLess(position(order, note), position(order, messages))
-        self.assertLess(position(order, messages), position(order, back))
-        self.assertLess(position(order, back),
-                        position(order, root.find("h1")))
+        self.assertLess(position(walked, note), position(walked, messages))
+        self.assertLess(position(walked, messages), position(walked, back))
+        self.assertLess(position(walked, back),
+                        position(walked, root.find("h1")))
 
     def test_the_notebook_page_keeps_no_plain_link(self) -> None:
         """Requirement: Back links (the notebook page's former plain

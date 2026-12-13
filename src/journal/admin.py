@@ -3,7 +3,7 @@
 Staff add and change notebooks there, the code read-only once a
 notebook exists, and see each notebook's change history; a notebook
 with entries is not deleted. The entries are shown read-only: only an
-import or a task step that names one creates it.
+import or an order stage that names one creates it.
 """
 
 from typing import Any

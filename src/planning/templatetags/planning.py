@@ -84,6 +84,6 @@ def priority_rank(value: str) -> str:
 
 
 @register.filter
-def has_late(tasks: list[Any]) -> bool:
-    """Return whether any task line in TASKS is marked late."""
-    return any(line.late for line in tasks)
+def has_late(orders: list[Any]) -> bool:
+    """Return whether any order line in ORDERS is marked late."""
+    return any(line.late for line in orders)

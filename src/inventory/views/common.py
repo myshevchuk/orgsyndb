@@ -46,8 +46,8 @@ def batch_source_text(batch: Batch) -> str:
     """Return the visible source text of BATCH as ``batch_source.html``
     shows it."""
     text = str(batch.get_source_display())
-    if batch.source == "made" and batch.task_step_id is not None:
-        return f"{text} · {batch.task_step.task.number}"
+    if batch.source == "made" and batch.stage_id is not None:
+        return f"{text} · {batch.stage.order.number}"
     if batch.supplier:
         return f"{text} · {batch.supplier.shown_label}"
     return text
@@ -55,12 +55,12 @@ def batch_source_text(batch: Batch) -> str:
 
 def bulk_vessels() -> Any:
     """Return the open vessels of the substances that have an article,
-    with their batch, its step's task, its supplier, the substance and
+    with their batch, its stage's order, its supplier, the substance and
     its article read."""
     return Vessel.objects.open().filter(
         batch__substance__article__isnull=False
     ).with_substance().select_related(
-        "batch__task_step__task", "batch__supplier")
+        "batch__stage__order", "batch__supplier")
 
 
 def end_products(current: str) -> Section:
@@ -134,7 +134,7 @@ def substance_vessels(substance_id: int | None = None) -> list[Vessel]:
 def item_url(item: Item, action: str = "") -> str:
     """Return the path of ITEM's page, or of its form ACTION."""
     return f"/inventory/items/{item.pk}/" + (f"{action}/" if action
-                                                 else "")
+                                             else "")
 
 
 def article_url(article: Article) -> str:

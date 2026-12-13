@@ -8,9 +8,9 @@ from decimal import Decimal
 from typing import Any
 
 from inventory.bookings import transfer
-from tasks.models import Task
+from tasks.models import Order
 
-from . import Element, make_place, make_task, make_vessel, page, past
+from . import Element, make_order, make_place, make_vessel, page, past
 from .inventory_support import (
     LEVELS,
     TODAY,
@@ -22,7 +22,7 @@ from .inventory_support import (
     stock_snapshot,
     vessel_url,
 )
-from .task_support import make_product_batch
+from .order_support import make_product_batch
 from .test_form_dialogs import HTMX, errors_at
 
 MOLAR_MASS_MISSING = (
@@ -303,12 +303,13 @@ class VesselPreviewTests(FormCase):
             "Shelf 1", self.cupboard, label_de="Fach 1")
         self.shelf2 = make_place(
             "Shelf 2", self.cupboard, label_de="Fach 2")
-        self.task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
-        self.step = self.task.steps.get()
+        self.order = make_order(self.kl, self.cinnamic, stages=1,
+                                started=TODAY)
+        self.step = self.order.stages.get()
 
     def withdraw_post(self, **over: str) -> dict[str, str]:
         data = {
-            "step": str(self.step.pk),
+            "stage": str(self.step.pk),
             "amount": "0.5",
             "date": TODAY.isoformat(),
         }
@@ -381,16 +382,16 @@ class VesselPreviewTests(FormCase):
         self.assertEqual(snapshot(), before)
 
     def test_a_closed_flask_previews_no_correction(self) -> None:
-        """A closed task's flask, which takes no booking, previews its
+        """A closed order's flask, which takes no booking, previews its
         amount alone."""
         from inventory.bookings import close_flasks
-        task = make_task(self.kl, "CH-0012", steps=1, started=past(1))
-        flask = make_product_batch(task, "2", "g", flask=True
+        order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
+        flask = make_product_batch(order, "2", "g", flask=True
                                    ).vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
                  location=make_place("Shelf"))
-        Task.objects.filter(pk=task.pk).update(ended=past(1))
-        close_flasks(self.kl, Task.objects.get(pk=task.pk), "ended", None)
+        Order.objects.filter(pk=order.pk).update(ended=past(1))
+        close_flasks(self.kl, Order.objects.get(pk=order.pk), "ended", None)
         done = self.client.post(
             vessel_url(flask, "correct"),
             self.correct_post(amount="1", preview="1"))
@@ -586,8 +587,8 @@ class DialogPreviewTests(FormCase):
         batch = self.batch("CH-0012", number="KL0412")
         vessel = make_vessel(
             self.kl, batch, unit="g", amount="2", flask=True)
-        task = make_task(self.kl, self.cinnamic, steps=1, started=TODAY)
-        step = task.steps.get()
+        order = make_order(self.kl, self.cinnamic, stages=1, started=TODAY)
+        step = order.stages.get()
         today = TODAY.isoformat()
 
         cases = [
@@ -613,7 +614,7 @@ class DialogPreviewTests(FormCase):
             (
                 vessel_url(vessel, "withdraw"),
                 {
-                    "step": str(step.pk),
+                    "stage": str(step.pk),
                     "amount": "0.5",
                     "date": today,
                 },

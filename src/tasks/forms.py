@@ -1,4 +1,4 @@
-"""The forms that create and change tasks."""
+"""The forms that create and change orders."""
 
 import copy
 import json
@@ -21,10 +21,10 @@ from planning.plan import (Start, stocked_intermediates,
                            stocked_substance_ids)
 from registry.forms import SubstanceField
 from registry.models import Substance, substance_id
-from tasks.models import CLOSED_STATES, State, Subtask, SubtaskKind, Task
-from tasks.steps import StepChange, finish_stages
-from tasks.subtasks import (ANALYTICS_CHECKS, DEFAULT_SUBTASKS,
-                            add_analytics_checks)
+from tasks.models import CLOSED_STATES, State, Task, TaskKind, Order
+from tasks.stages import StageChange, finish_stages
+from tasks.task_kinds import (ANALYTICS_CHECKS, DEFAULT_TASKS,
+                              add_analytics_checks)
 from vocabulary.forms import searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -43,7 +43,7 @@ STOCK_NOTE_TEMPLATE = _("Start at step {step}: {name} in stock")
 
 
 def lab_made_substance_ids() -> set[str]:
-    """Return IDs as text for in-house substances for the default task choices.
+    """Return IDs of lab-made substances as strings.
 
     A substance qualifies through an article, a product of a non-withdrawn
     entry of a non-withdrawn procedure, or a made batch.
@@ -107,17 +107,17 @@ class SequenceField(forms.ModelChoiceField):
         return f"{obj.key} – {obj.title}"
 
 
-class TaskBaseForm(forms.ModelForm):
-    """Shared fields, validation and save logic of the task forms.
+class OrderBaseForm(forms.ModelForm):
+    """Shared fields, validation and save logic of the order forms.
 
     The substance is named by its ID. When lab-made substances exist,
     the picker starts with them and offers a toggle to show all choices.
     The sequence is one of the collection's usable sequences or the one
-    the task already has. ``start_step`` is the sequence's step the task
+    the order already has. ``start_step`` is the sequence's step the order
     starts at, 1 when left empty, and is stored as 1 without a sequence.
-    ``steps_total`` sets the number of plain steps of a task without a
-    sequence. The rules of the steps are those of
-    ``tasks.steps.StepChange``, whose errors the form shows at their
+    ``steps_total`` sets the number of plain stages of an order without a
+    sequence. The rules of the stages are those of
+    ``tasks.stages.StageChange``, whose errors the form shows at their
     fields.
 
     USER is the account that makes the save and books any flask rests.
@@ -131,19 +131,19 @@ class TaskBaseForm(forms.ModelForm):
         queryset=Sequence.objects.none(), to_field_name="key",
         required=False, label=_("Sequence"), empty_label="–",
         help_text=_("A synthesis sequence of the collection; its steps "
-                    "become the task's steps."))
+                    "become the order's stages."))
     start_step = forms.IntegerField(
         label=_("Start at step"), required=False, min_value=1,
         widget=NUMERIC,
-        help_text=_("The step of the sequence the task starts at; the "
+        help_text=_("The step of the sequence the order starts at; the "
                     "steps before it are taken from stock."))
     steps_total = forms.IntegerField(
-        label=_("Steps total"), required=False, min_value=1,
+        label=_("Stages total"), required=False, min_value=1,
         widget=NUMERIC,
-        help_text=_("The number of steps of a task without a sequence."))
+        help_text=_("The number of stages of an order without a sequence."))
 
     class Meta:
-        model = Task
+        model = Order
         fields = ["substance", "priority", "assignee", "started", "ended",
                   "sequence", "start_step", "steps_total", "note"]
         widgets = {
@@ -162,30 +162,30 @@ class TaskBaseForm(forms.ModelForm):
         self._posted = self.data
         self._prepare_bound_data()
         self.user = user
-        task = self.instance
-        self._was_open = (task.pk is not None
-                          and task.state not in CLOSED_STATES)
+        order = self.instance
+        self._was_open = (order.pk is not None
+                          and order.state not in CLOSED_STATES)
         lab_made = lab_made_substance_ids()
         if lab_made:
             self._set_up_substance_filter(lab_made)
         self._usable = list(usable_sequences()) if usable is None else usable
         usable_pks = [sequence.pk for sequence in self._usable]
         # Any sequence is accepted, so that an unusable one is refused
-        # with its reason; only the usable ones and the task's own are
+        # with its reason; only the usable ones and the order's own are
         # offered.
         field = self.fields["sequence"]
         field.queryset = Sequence.objects.order_by("key")
         shown = copy.copy(field)
         shown.queryset = Sequence.objects.filter(
-            Q(pk__in=usable_pks) | Q(pk=task.sequence_id)
+            Q(pk__in=usable_pks) | Q(pk=order.sequence_id)
         ).select_related("target").order_by("key")
         field.widget.choices = shown.choices
-        if task.sequence_id is not None:
-            self.initial["sequence"] = task.sequence.key
-        if task.pk:
-            _, total = task.step_counts
+        if order.sequence_id is not None:
+            self.initial["sequence"] = order.sequence.key
+        if order.pk:
+            _, total = order.stage_counts
             self.initial.setdefault("steps_total", total or None)
-        self.steps: StepChange | None = None
+        self.stages: StageChange | None = None
 
     def _prepare_bound_data(self) -> None:
         """Adjust bound POST data before field cleaning, if needed."""
@@ -208,7 +208,7 @@ class TaskBaseForm(forms.ModelForm):
                 self.initial["show_all"] = True
 
     def clean(self) -> dict[str, Any]:
-        """Check the change of the steps the form makes, adding its
+        """Check the change of the stages the form makes, adding its
         errors at their fields; a start step left empty or given without
         a sequence becomes 1."""
         cleaned = super().clean()
@@ -218,21 +218,20 @@ class TaskBaseForm(forms.ModelForm):
         if cleaned.get("sequence") is None \
                 or cleaned.get("start_step") is None:
             cleaned["start_step"] = 1
-        self.steps = StepChange(self.instance, cleaned.get("sequence"),
-                                cleaned.get("steps_total"),
-                                start=cleaned["start_step"],
-                                substance=cleaned.get("substance"))
-        for field, error in self.steps.errors().items():
+        self.stages = StageChange(
+            self.instance, cleaned.get("sequence"), cleaned.get("steps_total"),
+            start=cleaned["start_step"], substance=cleaned.get("substance"))
+        for field, error in self.stages.errors().items():
             self.add_error(field, error)
         return cleaned
 
-    def save(self, commit: bool = True) -> Task:
-        """Save the task with its plan when COMMIT is true.
+    def save(self, commit: bool = True) -> Order:
+        """Save the order with its plan when COMMIT is true.
 
-        The caller locks an existing task before validation. A closure
+        The caller locks an existing order before validation. A closure
         books the flask rests or raises FlaskRestRefused without saving.
         Replanning moves the work of removed stages to the new last
-        stage, and a task saved as ended has its unfinished stages
+        stage, and an order saved as ended has its unfinished stages
         marked done today.
         """
         if not commit:
@@ -242,15 +241,15 @@ class TaskBaseForm(forms.ModelForm):
                 close_flasks(
                     self.user, self.instance, self.instance.state,
                     self.data.get(self.add_prefix("confirm_flasks")))
-            task = super().save()
-            self.steps.apply(self.user)
-            if task.state == State.ENDED:
-                finish_stages(task, timezone.localdate(), self.user)
-        return task
+            order = super().save()
+            self.stages.apply(self.user)
+            if order.state == State.ENDED:
+                finish_stages(order, timezone.localdate(), self.user)
+        return order
 
 
-class TaskForm(TaskBaseForm):
-    """The context-aware new-task form with route mode selection.
+class OrderForm(OrderBaseForm):
+    """The context-aware new-order form with route mode selection.
 
     Chooses via ``route`` between ``sequence`` (sequence and start step;
     ``steps_total`` ignored) and ``steps`` (``steps_total``; sequence
@@ -280,10 +279,10 @@ class TaskForm(TaskBaseForm):
         initial=ROUTE_SEQUENCE, widget=forms.RadioSelect)
 
     defaults = forms.MultipleChoiceField(
-        label=_("Default subtasks"), required=False,
-        choices=DEFAULT_SUBTASKS, widget=forms.CheckboxSelectMultiple)
+        label=_("Default tasks"), required=False,
+        choices=DEFAULT_TASKS, widget=forms.CheckboxSelectMultiple)
 
-    class Meta(TaskBaseForm.Meta):
+    class Meta(OrderBaseForm.Meta):
         fields = ["substance", "route", "sequence", "start_step",
                   "steps_total", "priority", "assignee", "started", "note",
                   "defaults"]
@@ -333,9 +332,9 @@ class TaskForm(TaskBaseForm):
             has_article = pk is not None and Article.objects.filter(
                 substance_id=pk).exists()
             self.initial.setdefault("defaults", [
-                kind for kind, _label in DEFAULT_SUBTASKS
+                kind for kind, _label in DEFAULT_TASKS
                 if has_article or kind not in (
-                    SubtaskKind.FILLING, SubtaskKind.QC)
+                    TaskKind.FILLING, TaskKind.QC)
             ])
 
     def _fix(self, fixed: dict[str, str], choices: SequenceSelect) -> None:
@@ -416,7 +415,7 @@ class TaskForm(TaskBaseForm):
             step=step_num, name=intermediate.shown_name)
 
     def clean(self) -> dict[str, Any]:
-        """Require a sequence in sequence mode and validate the steps."""
+        """Require a sequence in sequence mode and validate the stages."""
         cleaned = super().clean()
         if (cleaned.get("route") == ROUTE_SEQUENCE
                 and not cleaned.get("sequence")
@@ -424,32 +423,32 @@ class TaskForm(TaskBaseForm):
             self.add_error("sequence", _("Choose a sequence."))
         return cleaned
 
-    def save(self, commit: bool = True) -> Task:
-        """Save the new task and create its selected default subtasks."""
+    def save(self, commit: bool = True) -> Order:
+        """Save the new order and create its selected default tasks."""
         if not commit:
             return super().save(commit=False)
         with transaction.atomic():
-            task = super().save()
-            last = task.steps.order_by("position").last()
+            order = super().save()
+            last = order.stages.order_by("position").last()
             selected = self.cleaned_data["defaults"]
-            for kind, _label in DEFAULT_SUBTASKS:
-                stage_work = kind in (SubtaskKind.ANALYTICS,
-                                      SubtaskKind.FILLING)
+            for kind, _label in DEFAULT_TASKS:
+                stage_work = kind in (TaskKind.ANALYTICS,
+                                      TaskKind.FILLING)
                 if kind not in selected or (stage_work and last is None):
                     continue
-                subtask = Subtask(task=task, kind=kind,
-                                  step=last if stage_work else None)
-                subtask._history_user = self.user
-                subtask.save()
-                if kind == SubtaskKind.ANALYTICS:
-                    add_analytics_checks(subtask, ANALYTICS_CHECKS, self.user)
-        return task
+                task = Task(order=order, kind=kind,
+                            stage=last if stage_work else None)
+                task._history_user = self.user
+                task.save()
+                if kind == TaskKind.ANALYTICS:
+                    add_analytics_checks(task, ANALYTICS_CHECKS, self.user)
+        return order
 
 
-class TaskEditForm(TaskBaseForm):
-    """Edit a task's fields, dates and closing flags."""
+class OrderEditForm(OrderBaseForm):
+    """Edit an order's fields, dates and closing flags."""
 
-    class Meta(TaskBaseForm.Meta):
+    class Meta(OrderBaseForm.Meta):
         fields = ["substance", "priority", "assignee", "started", "ended",
                   "sequence", "start_step", "steps_total",
                   "cancelled", "failed", "note"]

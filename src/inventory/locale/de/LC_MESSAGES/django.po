@@ -750,17 +750,18 @@ msgstr "Entnahme"
 msgid "Withdraw"
 msgstr "Entnahme"
 
-msgid "Made by step"
+msgid "Made by stage"
 msgstr "Hergestellt in"
 
-msgid "Task step"
+msgid "Stage"
 msgstr "Stufe"
 
-msgid "Step %(position)s of task %(number)s does not make %(substance)s."
-msgstr "Stufe %(position)s der Aufgabe %(number)s stellt %(substance)s nicht her."
+msgid "Stage %(position)s of order %(number)s does not make %(substance)s."
+msgstr ""
+"Stufe %(position)s des Auftrags %(number)s stellt %(substance)s nicht her."
 
-msgid "Task %(number)s is neither planned nor running."
-msgstr "Die Aufgabe %(number)s ist weder geplant noch in Arbeit."
+msgid "Order %(number)s is neither planned nor running."
+msgstr "Der Auftrag %(number)s ist weder geplant noch in Arbeit."
 
 msgid "Only a withdrawal can be reversed here."
 msgstr "Hier lässt sich nur eine Entnahme stornieren."
@@ -784,8 +785,12 @@ msgid "The vessel holds only %(amount)s %(unit)s."
 msgstr "Das Gefäß enthält nur %(amount)s %(unit)s."
 
 #, python-format
-msgid "The flask belongs to task %(number)s, which is neither planned nor running; it takes no booking."
-msgstr "Der Kolben gehört zur Aufgabe %(number)s, die weder geplant ist noch läuft; er nimmt keine Buchung an."
+msgid ""
+"The flask belongs to order %(number)s, which is neither planned nor "
+"running; it takes no booking."
+msgstr ""
+"Der Kolben gehört zum Auftrag %(number)s, der weder geplant ist noch läuft."
+" Für ihn ist keine Buchung möglich."
 
 msgid "Choose the vessel the containers are filled from."
 msgstr "Bitte das Gefäß wählen, aus dem abgefüllt wird."
@@ -802,7 +807,7 @@ msgstr "Die Ausbeute muss größer als null sein."
 msgid "The source is made or bought."
 msgstr "Die Herkunft ist hergestellt oder gekauft."
 
-msgid "A batch made by a task step is made in the lab."
+msgid "A batch made by a stage is made in the lab."
 msgstr "Eine Charge aus einer Stufe ist im Labor hergestellt."
 
 msgid "Another made batch has this number."
@@ -838,13 +843,15 @@ msgstr "Charge des Lieferanten"
 msgid "Opens the batch's first vessel."
 msgstr "Öffnet das erste Gefäß der Charge."
 
-msgid "Where the first vessel is stored; left empty for a batch made by a step, the amount stays in its flask."
+msgid ""
+"Where the first vessel is stored; left empty for a batch made by a stage, "
+"the amount stays in its flask."
 msgstr "Wo das erste Gefäß gelagert wird; bei einer Charge aus einer Stufe bleibt die Menge, wenn das Feld leer ist, im Kolben."
 
 msgid "The yield. It waits in the batch's flask unless a location is given."
 msgstr "Die Ausbeute. Sie bleibt im Kolben der Charge, solange kein Ort angegeben ist."
 
-msgid "The entry of the step."
+msgid "The entry of the stage."
 msgstr "Der Eintrag der Stufe."
 
 msgid "Choose the unit of the amount."
@@ -984,16 +991,16 @@ msgstr "Alle Arten"
 msgid "Used-up vessels too"
 msgstr "Auch aufgebrauchte"
 
-msgid "Item, task or vessel"
-msgstr "Gebinde, Aufgabe oder Gefäß"
+msgid "Item, order or vessel"
+msgstr "Gebinde, Auftrag oder Gefäß"
 
 #, python-format
 msgid "Batch %(batch)s recorded."
 msgstr "Charge %(batch)s erfasst."
 
 #, python-format
-msgid "New batch of %(task)s, %(step)s"
-msgstr "Neue Charge aus %(task)s, %(step)s"
+msgid "New batch of %(order)s, %(stage)s"
+msgstr "Neue Charge aus %(order)s, %(stage)s"
 
 #, python-format
 msgid "Batch %(batch)s saved."
@@ -1167,7 +1174,7 @@ msgid_plural "%(count)s substances"
 msgstr[0] "%(count)s Substanz"
 msgstr[1] "%(count)s Substanzen"
 
-msgid "Name, batch, task"
+msgid "Name, batch, order"
 msgstr "Name, Charge, Auftrag"
 
 msgid "Name, CAS, supplier, batch"
@@ -1202,7 +1209,7 @@ msgstr "%(count)s versiegelt"
 msgid "in flask"
 msgstr "im Kolben"
 
-msgid "no task"
+msgid "no order"
 msgstr "ohne Auftrag"
 
 msgid "today"
@@ -1389,20 +1396,24 @@ msgid "Disposal from %(vessel)s booked."
 msgstr "Entsorgung aus %(vessel)s gebucht."
 
 #, python-format
-msgid "The task cannot end while these flasks hold large rests: %(amounts)s."
-msgstr "Die Aufgabe kann nicht abgeschlossen werden, solange diese Kolben noch größere Reste enthalten: %(amounts)s."
+msgid "The order cannot end while these flasks hold large rests: %(amounts)s."
+msgstr ""
+"Der Auftrag kann nicht abgeschlossen werden, solange diese Kolben noch "
+"größere Reste enthalten: %(amounts)s."
 
 #, python-format
-msgid "Confirm disposal of %(amounts)s before closing the task."
-msgstr "Bestätigen Sie die Entsorgung von %(amounts)s, bevor Sie die Aufgabe schließen."
+msgid "Confirm disposal of %(amounts)s before closing the order."
+msgstr ""
+"Bestätigen Sie die Entsorgung von %(amounts)s, bevor Sie den Auftrag "
+"schließen."
 
 #, python-format
-msgid "Task %(number)s failed"
-msgstr "Aufgabe %(number)s fehlgeschlagen"
+msgid "Order %(number)s failed"
+msgstr "Auftrag %(number)s fehlgeschlagen"
 
 #, python-format
-msgid "Task %(number)s cancelled"
-msgstr "Aufgabe %(number)s verworfen"
+msgid "Order %(number)s cancelled"
+msgstr "Auftrag %(number)s verworfen"
 
 msgid "First vessel & notes"
 msgstr "Erstes Gefäß & Notizen"
@@ -1418,3 +1429,6 @@ msgstr "Historische Lieferscheine"
 
 msgid "No historical delivery note."
 msgstr "Kein historischer Lieferschein."
+
+msgid "stage"
+msgstr "Stufe"

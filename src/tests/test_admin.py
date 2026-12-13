@@ -1,15 +1,15 @@
-"""Tests of the admin (web-app: Permissions; task-tracker: Tasks in the
+"""Tests of the admin (web-app: Permissions; task-tracker: Orders in the
 admin)."""
 
 from django.test import TestCase
 
-from tasks.models import Task
+from tasks.models import Order
 
-from . import (add_steps, make_batch, make_substance, make_task, make_user,
+from . import (add_stages, make_batch, make_order, make_substance, make_user,
                page)
 
 ADMIN = "/admin/"
-TASKS = "/admin/tasks/task/"
+ORDERS = "/admin/tasks/order/"
 
 
 class AdminCase(TestCase):
@@ -19,12 +19,12 @@ class AdminCase(TestCase):
         cls.staff = make_user("boss", "BO", is_staff=True,
                               is_superuser=True)
         cls.worker = make_user("lab-worker-kl", "KL")
-        cls.first = make_task(cls.worker, substance="Aspirin")
-        cls.second = make_task(cls.worker, substance="Zimtsäure", steps=2)
+        cls.first = make_order(cls.worker, substance="Aspirin")
+        cls.second = make_order(cls.worker, substance="Zimtsäure", stages=2)
         cls.batch = make_batch(
             cls.worker, substance=cls.second.substance, number="B-77",
-            task_step=cls.second.steps.get(position=2))
-        cls.third = make_task(cls.worker, substance="Ferrocen")
+            stage=cls.second.stages.get(position=2))
+        cls.third = make_order(cls.worker, substance="Ferrocen")
 
     def setUp(self) -> None:
         self.client.force_login(self.staff)
@@ -37,7 +37,7 @@ class AccessTests(AdminCase):
 
     def test_anonymous_users_are_sent_to_the_admin_sign_in(self) -> None:
         self.client.logout()
-        for path in (ADMIN, TASKS):
+        for path in (ADMIN, ORDERS):
             with self.subTest(path=path):
                 done = self.client.get(path)
                 self.assertEqual(done.status_code, 302)
@@ -46,7 +46,7 @@ class AccessTests(AdminCase):
 
     def test_users_without_staff_status_are_kept_out(self) -> None:
         self.client.force_login(self.worker)
-        for path in (ADMIN, TASKS):
+        for path in (ADMIN, ORDERS):
             with self.subTest(path=path):
                 done = self.client.get(path)
                 self.assertIn(done.status_code, (302, 403))
@@ -55,11 +55,11 @@ class AccessTests(AdminCase):
                         done["Location"].startswith("/admin/login/"))
 
 
-class TaskListTests(AdminCase):
+class OrderListTests(AdminCase):
 
     def test_admin_list(self) -> None:
         """Scenario: Admin list."""
-        done = self.client.get(TASKS)
+        done = self.client.get(ORDERS)
         self.assertEqual(done.status_code, 200)
         text = done.content.decode("utf-8")
         positions = [text.find(t.number)
@@ -68,7 +68,7 @@ class TaskListTests(AdminCase):
         self.assertEqual(positions, sorted(positions))
 
     def test_search_by_number(self) -> None:
-        text = self.client.get(f"{TASKS}?q={self.second.number}"
+        text = self.client.get(f"{ORDERS}?q={self.second.number}"
                                ).content.decode("utf-8")
         self.assertIn(self.second.number, text)
         self.assertNotIn(self.first.number, text)
@@ -76,53 +76,53 @@ class TaskListTests(AdminCase):
 
     def test_search_by_the_substance(self) -> None:
         """By its substance names."""
-        fourth = make_task(self.worker, substance="CH-0012")
+        fourth = make_order(self.worker, substance="CH-0012")
         for query in ("ferrocen", "cinnamic", "zimts"):
             wanted = self.third if query == "ferrocen" else fourth
             with self.subTest(query=query):
                 text = self.client.get(
-                    f"{TASKS}?q={query}").content.decode()
-                self.assertIn(f"{TASKS}{wanted.pk}/change/", text)
-                self.assertNotIn(f"{TASKS}{self.first.pk}/change/", text)
-        none = self.client.get(f"{TASKS}?q=cinnamic-acid").content.decode()
-        self.assertNotIn(f"{TASKS}{fourth.pk}/change/", none)
+                    f"{ORDERS}?q={query}").content.decode()
+                self.assertIn(f"{ORDERS}{wanted.pk}/change/", text)
+                self.assertNotIn(f"{ORDERS}{self.first.pk}/change/", text)
+        none = self.client.get(f"{ORDERS}?q=cinnamic-acid").content.decode()
+        self.assertNotIn(f"{ORDERS}{fourth.pk}/change/", none)
 
     def test_search_by_the_number_of_a_batch(self) -> None:
-        """Requirement: Tasks in the admin (search by the numbers of its
+        """Requirement: Orders in the admin (search by the numbers of its
         batches)."""
-        text = self.client.get(f"{TASKS}?q=b-77").content.decode()
+        text = self.client.get(f"{ORDERS}?q=b-77").content.decode()
         self.assertIn(self.second.number, text)
         self.assertNotIn(self.first.number, text)
         self.assertNotIn(self.third.number, text)
 
     def test_search_by_the_number_of_a_batch_of_another_substance(
             self) -> None:
-        add_steps(self.first, 1)
+        add_stages(self.first, 1)
         make_batch(self.worker, substance=make_substance("Acetophenone"),
-                   number="ZW-1", task_step=self.first.steps.get())
-        text = self.client.get(f"{TASKS}?q=zw-1").content.decode()
+                   number="ZW-1", stage=self.first.stages.get())
+        text = self.client.get(f"{ORDERS}?q=zw-1").content.decode()
         self.assertIn(self.first.number, text)
         self.assertNotIn(self.second.number, text)
 
 
 class HistoryTests(AdminCase):
 
-    def test_the_change_history_of_a_task(self) -> None:
+    def test_the_change_history_of_an_order(self) -> None:
         self.first._history_user = self.worker
         self.first.priority = "high"
         self.first.save()
-        done = self.client.get(f"{TASKS}{self.first.pk}/history/")
+        done = self.client.get(f"{ORDERS}{self.first.pk}/history/")
         self.assertEqual(done.status_code, 200)
         self.assertIn("lab-worker-kl", done.content.decode("utf-8"))
 
-    def test_deleting_a_task_does_not_free_its_number(self) -> None:
-        done = self.client.post(f"{TASKS}{self.third.pk}/delete/",
+    def test_deleting_an_order_does_not_free_its_number(self) -> None:
+        done = self.client.post(f"{ORDERS}{self.third.pk}/delete/",
                                 {"post": "yes"})
         self.assertEqual(done.status_code, 302)
-        self.assertFalse(Task.objects.filter(pk=self.third.pk).exists())
-        fresh = make_task(self.worker)
+        self.assertFalse(Order.objects.filter(pk=self.third.pk).exists())
+        fresh = make_order(self.worker)
         self.assertNotEqual(fresh.number, self.third.number)
-        self.assertEqual(fresh.number, "T-004")
+        self.assertEqual(fresh.number, "P-004")
 
 
 class AccountTests(AdminCase):

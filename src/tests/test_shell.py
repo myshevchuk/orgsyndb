@@ -14,8 +14,8 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from orgsyndb_web.context_processors import GROUPS, navigation
 
 from . import (HTMX, SHELL_SCRIPT, SRC, STIMULUS, Element, make_item,
-               make_task, make_user, make_vessel, page, shell_scripts,
-               substance_for, table, task_url, ticking, berlin)
+               make_order, make_user, make_vessel, page, shell_scripts,
+               substance_for, table, order_url, ticking, berlin)
 from . import navigation_support as ns
 from .demo_support import SeededCase
 
@@ -42,9 +42,9 @@ class ShellTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
-        cls.task = make_task(cls.kl, substance="CH-0012")
+        cls.order = make_order(cls.kl, substance="CH-0012")
 
-    def shell(self, signed_in: bool, path: str = "/tasks/") -> Element:
+    def shell(self, signed_in: bool, path: str = "/orders/") -> Element:
         if signed_in:
             self.client.force_login(self.kl)
         response = self.client.get(path)
@@ -118,8 +118,8 @@ class ShellTests(TestCase):
 
     def test_current_link_on_forms(self) -> None:
         """Scenario: Current link on pages inside linked sections."""
-        paths = (task_url(self.task), task_url(self.task, "edit"),
-                 "/tasks/new/", "/procedures/new/", "/sequences/new/",
+        paths = (order_url(self.order), order_url(self.order, "edit"),
+                 "/orders/new/", "/procedures/new/", "/sequences/new/",
                  "/registry/groups/new/", "/journal/new/")
         self.client.force_login(self.kl)
         for path in paths:
@@ -157,7 +157,8 @@ class ShellTests(TestCase):
         Scripts)."""
         menu = [link.url for link in ns.links()]
         self.client.force_login(self.kl)
-        for path in [*menu, task_url(self.task), task_url(self.task, "edit")]:
+        for path in [*menu, order_url(self.order), order_url(self.order,
+                                                             "edit")]:
             with self.subTest(path=path):
                 self.assert_scripts(self.client.get(path))
         self.client.logout()
@@ -234,8 +235,8 @@ class ShellTests(TestCase):
                 self.assertNotIn("hx-ext", body.attrs)
 
     def test_every_page_carries_the_shell(self) -> None:
-        paths = [task_url(self.task), "/tasks/new/",
-                 task_url(self.task, "edit"), "/accounts/password/"]
+        paths = [order_url(self.order), "/orders/new/",
+                 order_url(self.order, "edit"), "/accounts/password/"]
         self.client.force_login(self.kl)
         for path in paths:
             with self.subTest(path=path):
@@ -272,7 +273,7 @@ class ShellTests(TestCase):
 
 # Required pages, independent of the sidebar and the tabs it exposes.
 MAIN_LIST_PATHS = (
-    "/tasks/", "/planning/", "/procedures/", "/sequences/", "/registry/",
+    "/orders/", "/planning/", "/procedures/", "/sequences/", "/registry/",
     "/inventory/end-products/", "/inventory/end-products/bulk/",
     "/inventory/end-products/articles/", "/inventory/deliveries/",
     "/inventory/intermediates/", "/inventory/chemicals/",
@@ -316,7 +317,7 @@ class NavigationTests(SeededCase):
         from inventory.models import Batch, DeliveryNote, Item, Vessel
         from journal.models import Notebook
         from registry.models import Substance
-        from tasks.models import Task
+        from tasks.models import Order
 
         item = Item.objects.first()
         records = (
@@ -324,7 +325,7 @@ class NavigationTests(SeededCase):
             f"/registry/substances/{Substance.objects.first().pk}/",
             f"/procedures/{Procedure.objects.first().key}/",
             f"/sequences/{Sequence.objects.first().key}/",
-            task_url(Task.objects.first()),
+            order_url(Order.objects.first()),
             f"/inventory/articles/{item.article.substance_id}/",
             f"/inventory/items/{item.pk}/",
             f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
@@ -562,16 +563,17 @@ class LanguageTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.kl = make_user("kl", "KL", "Klara", "Lehmann")
-        cls.task = make_task(cls.kl, substance="X", started=date(2026, 11, 3))
+        cls.order = make_order(cls.kl, substance="X", started=date(2026, 11,
+                                                                   3))
 
-    def language(self, path: str = "/tasks/") -> str:
+    def language(self, path: str = "/orders/") -> str:
         response = self.client.get(path)
         self.assertEqual(response.status_code, 200)
         return page(response).find("html").get("lang")
 
     def test_german_site(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="de"):
-            response = self.client.get("/tasks/?state=all")
+            response = self.client.get("/orders/?state=all")
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "de")
         self.assertEqual(response["Content-Language"], "de")
@@ -581,7 +583,7 @@ class LanguageTests(TestCase):
     def test_english_site(self) -> None:
         """Scenario: English site."""
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            response = self.client.get("/tasks/?state=all")
+            response = self.client.get("/orders/?state=all")
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "en")
         self.assertEqual(response["Content-Language"], "en")
@@ -594,19 +596,19 @@ class LanguageTests(TestCase):
         header, rows = table(root)
         self.assertEqual(rows[0]["Started"].text(), "2026-11-03")
 
-    def test_english_site_dates_on_the_task_page(self) -> None:
+    def test_english_site_dates_on_the_order_page(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             self.assertIn("2026-11-03",
-                          page(self.client.get(task_url(self.task))).text())
+                          page(self.client.get(order_url(self.order))).text())
 
-    def test_german_site_dates_on_the_task_page(self) -> None:
+    def test_german_site_dates_on_the_order_page(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="de"):
             self.assertIn("03.11.2026",
-                          page(self.client.get(task_url(self.task))).text())
+                          page(self.client.get(order_url(self.order))).text())
 
     def test_german_by_default(self) -> None:
         """Scenario: German by default."""
-        response = self.client.get("/tasks/")
+        response = self.client.get("/orders/")
         self.assertEqual(response.status_code, 200)
         root = page(response)
         self.assertEqual(root.find("html").get("lang"), "de")
@@ -617,7 +619,7 @@ class LanguageTests(TestCase):
         self.assertCountEqual(
             [(label, sorted(hrefs)) for label, hrefs in ns.shown(root)],
             [(group["label"], sorted(link["url"] for link in group["links"]))
-             for group in navigation("/tasks/", language)])
+             for group in navigation("/orders/", language)])
 
     def test_sign_in_page_speaks_the_language(self) -> None:
         with override_settings(ORGSYNDB_LANGUAGE="en"):

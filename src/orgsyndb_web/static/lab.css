@@ -106,10 +106,10 @@
 .lab-actions form { margin: 0; }
 .lab-note { max-width: var(--measure); }
 
-/* The lots a task step made and took, and the links to record either. */
-.lab-step-lots, .lab-step-actions { font-size: 0.875rem; margin: var(--space-1) 0 0; }
-.lab-step-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-family: var(--font-ui); }
-.lab-step-actions details a { display: block; }
+/* The lots an order stage made and took, and the links to record either. */
+.lab-stage-lots, .lab-stage-actions { font-size: 0.875rem; margin: var(--space-1) 0 0; }
+.lab-stage-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-family: var(--font-ui); }
+.lab-stage-actions details a { display: block; }
 
 .lab-form { max-width: 40rem; font-family: var(--font-ui); }
 .lab-field { margin: 0 0 var(--space-3); }
@@ -1821,7 +1821,7 @@ details.widget[open] > summary.widget__head h3::before {
   .planning-table { --cols: 73; }
   .item-table { --cols: 74; }
   .item-table:has(col:nth-child(11)) { --cols: 83; }
-  .task-table { --cols: 83; }
+  .order-table { --cols: 83; }
   .procedure-table { --cols: 80; }
   .sequence-table { --cols: 56; }
 
@@ -2147,8 +2147,8 @@ table.note-lines { padding: 0; }
   white-space: nowrap;
 }
 
-/* The planning: multi-line cells for tasks and actions, priority badges
-   and the mark of a late task. */
+/* The planning: multi-line cells for orders and actions, priority badges
+   and the mark of a late order. */
 .planning-lines { list-style: none; margin: 0; padding: 0; }
 .planning-lines > li + li { margin-top: 0.2rem; }
 .priority--high { background: var(--banner-bg); color: var(--banner-fg); border-color: var(--banner-border); }
@@ -2545,8 +2545,8 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
 #movements td:nth-child(8) a { white-space: nowrap; }
 #movements td:nth-child(9) { overflow-wrap: break-word; }
 
-/* Task page: slack summary row inside the forecast widget footer. */
-.task-slack {
+/* Order page: slack summary row inside the forecast widget footer. */
+.order-slack {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2840,11 +2840,11 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   color: var(--muted);
 }
 
-.task-summary {
+.order-summary {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-.task-summary__next { border-inline-start: 3px solid var(--link); }
-.task-summary-counts {
+.order-summary__next { border-inline-start: 3px solid var(--link); }
+.order-summary-counts {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.6rem;
@@ -2852,71 +2852,71 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   font-size: 0.75rem;
   font-weight: normal;
 }
-.task-summary small { color: var(--muted); font-weight: normal; }
-.task-summary progress, .task-subtask progress {
+.order-summary small { color: var(--muted); font-weight: normal; }
+.order-summary progress, .order-task progress {
   width: 4.5rem;
   height: 0.45rem;
   vertical-align: middle;
   accent-color: var(--link);
 }
-.task-stages, .task-subtasks, .task-checklist {
+.order-stages, .order-tasks, .order-checklist {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.task-stage, .task-subtask { scroll-margin-block: 0.75rem; }
-.task-stages > li + li { border-top: 1px solid var(--border); }
-.task-stage--current { box-shadow: inset 3px 0 var(--link); }
-.task-stage__head {
+.order-stage, .order-task { scroll-margin-block: 0.75rem; }
+.order-stages > li + li { border-top: 1px solid var(--border); }
+.order-stage--current { box-shadow: inset 3px 0 var(--link); }
+.order-stage__head {
   padding: 0.48rem 0.65rem;
   cursor: pointer;
 }
-.task-stage__head:hover { background: var(--surface); }
-.task-stage__identity { margin-inline-end: 0.45rem; }
-.task-stage__head > .badge { margin-inline-end: 0.4rem; }
-.task-stage__counts { float: inline-end; }
-.task-stage__body { padding: 0.4rem 0.7rem 0.65rem 1.65rem; }
-.task-work-count {
+.order-stage__head:hover { background: var(--surface); }
+.order-stage__identity { margin-inline-end: 0.45rem; }
+.order-stage__head > .badge { margin-inline-end: 0.4rem; }
+.order-stage__counts { float: inline-end; }
+.order-stage__body { padding: 0.4rem 0.7rem 0.65rem 1.65rem; }
+.order-work-count {
   color: var(--fg);
   font-family: var(--font-mono);
   font-size: 0.8em;
   white-space: nowrap;
 }
-.task-work-status { border-color: var(--border); }
-.task-work-status--waiting {
+.order-work-status { border-color: var(--border); }
+.order-work-status--waiting {
   border-style: dashed;
   color: var(--muted);
 }
-.task-subtask__kind { color: var(--link); border-color: var(--border); }
-.task-subtasks:not(.task-subtasks--root) {
+.order-task__kind { color: var(--link); border-color: var(--border); }
+.order-tasks:not(.order-tasks--root) {
   margin-block-start: 0.45rem;
   padding-inline-start: 0.65rem;
   border-inline-start: 1px solid var(--border);
 }
-.task-subtask { padding: 0.4rem 0.65rem; }
-.task-subtask + .task-subtask { border-top: 1px solid var(--border); }
-.task-stage .task-subtask {
+.order-task { padding: 0.4rem 0.65rem; }
+.order-task + .order-task { border-top: 1px solid var(--border); }
+.order-stage .order-task {
   padding: 0.45rem 0.55rem;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 0.25rem;
 }
-.task-stage .task-subtask + .task-subtask { margin-block-start: 0.35rem; }
-.task-subtask__head, .task-subtask__facts, .task-work-actions,
-.task-checklist__item {
+.order-stage .order-task + .order-task { margin-block-start: 0.35rem; }
+.order-task__head, .order-task__facts, .order-work-actions,
+.order-checklist__item {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0.25rem 0.5rem;
 }
-.task-subtask__facts { margin-block-start: 0.25rem; }
-.task-subtask__facts .lab-note { flex-basis: 100%; }
-.task-work-actions { margin-block: 0.35rem; }
-.task-work-actions .lab-button { min-height: 1.6rem; padding: 0.2rem 0.45rem; }
-.task-work-actions form, .task-checklist form { margin: 0; }
-.task-checklist { margin-block: 0.35rem; }
-.task-checklist__item { justify-content: space-between; }
-.task-checklist__toggle {
+.order-task__facts { margin-block-start: 0.25rem; }
+.order-task__facts .lab-note { flex-basis: 100%; }
+.order-work-actions { margin-block: 0.35rem; }
+.order-work-actions .lab-button { min-height: 1.6rem; padding: 0.2rem 0.45rem; }
+.order-work-actions form, .order-checklist form { margin: 0; }
+.order-checklist { margin-block: 0.35rem; }
+.order-checklist__item { justify-content: space-between; }
+.order-checklist__toggle {
   border: 0;
   padding: 0.15rem 0;
   color: var(--fg);
@@ -2925,53 +2925,53 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   font: inherit;
   text-align: start;
 }
-.task-checklist__toggle > [aria-hidden] { color: var(--link); }
-.task-checklist__toggle:hover .task-checklist__text { text-decoration: underline; }
-.task-checklist__item--done .task-checklist__text {
+.order-checklist__toggle > [aria-hidden] { color: var(--link); }
+.order-checklist__toggle:hover .order-checklist__text { text-decoration: underline; }
+.order-checklist__item--done .order-checklist__text {
   color: var(--muted);
   text-decoration: line-through;
 }
-.task-work-form .lab-mode-tabs {
+.order-work-form .lab-mode-tabs {
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
 }
-.task-kind-fields {
+.order-kind-fields {
   padding: 0.7rem 0 0 0.75rem;
   border-inline-start: 2px solid var(--link);
 }
-.task-kind-fields fieldset {
+.order-kind-fields fieldset {
   margin-block: 0.5rem 0;
   padding: 0.4rem 0.55rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.25rem;
 }
-.task-kind-fields fieldset > div {
+.order-kind-fields fieldset > div {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 0.2rem 0.5rem;
 }
-.task-edit-checks { border: 0; border-top: 1px solid var(--border); }
-.task-edit-checks__row {
+.order-edit-checks { border: 0; border-top: 1px solid var(--border); }
+.order-edit-checks__row {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 0.4rem 0.75rem;
   margin-block-end: 0.4rem;
 }
-.task-edit-checks__row > div { flex: 1 1 11rem; }
-.task-edit-checks__row > label { white-space: nowrap; padding-block-end: 0.3rem; }
+.order-edit-checks__row > div { flex: 1 1 11rem; }
+.order-edit-checks__row > label { white-space: nowrap; padding-block-end: 0.3rem; }
 
 @media (max-width: 38rem) {
-  .task-stage__body { padding-inline-start: 0.65rem; }
+  .order-stage__body { padding-inline-start: 0.65rem; }
 }
 
-.task-action-menu .lab-button {
+.order-action-menu .lab-button {
   display: block;
   width: 100%;
   border-color: transparent;
   background: transparent;
   text-align: start;
 }
-.task-action-menu .lab-button:is(:hover, :focus-visible) {
+.order-action-menu .lab-button:is(:hover, :focus-visible) {
   background: var(--surface);
 }

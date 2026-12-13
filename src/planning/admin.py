@@ -17,7 +17,7 @@ from planning.models import Parameters
 class ParametersAdmin(SimpleHistoryAdmin):
     list_display = ("__str__", "certainty", "buffer_days",
                     "default_synthesis_days", "history_quarters",
-                    "min_orders", "high_days", "medium_days", "target_days")
+                    "min_events", "high_days", "medium_days", "target_days")
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         """Allow adding a record only while none is stored."""

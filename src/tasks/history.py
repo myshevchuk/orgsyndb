@@ -1,4 +1,4 @@
-"""The task page's history of task work, newest first."""
+"""The order page's history of order work, newest first."""
 
 from datetime import date
 from typing import Any
@@ -13,20 +13,20 @@ from inventory.models import Batch, Item
 from journal.models import Entry as JournalEntry
 from orgsyndb_web.history import Change, Entry
 from registry.models import Substance
-from tasks.models import (ChecklistItem, Priority, Subtask, SubtaskKind, Task,
-                          TaskStep, WorkStatus)
+from tasks.models import (ChecklistItem, Priority, Task, TaskKind, Order,
+                          Stage, WorkStatus)
 
 FIELDS = ["substance", "priority", "assignee", "started", "ended",
           "sequence", "start_step",
           "cancelled", "failed", "note"]
-STEP_FIELDS = ["position", "entry", "status", "done_on", "journal_entry"]
-SUBTASK_FIELDS = ["step", "parent", "kind", "title", "status", "done_on",
-                  "assignee", "note", "batch", "reference", "item", "count"]
-CHECK_FIELDS = ["step", "subtask", "text", "done_on", "done_by"]
+STAGE_FIELDS = ["position", "entry", "status", "done_on", "journal_entry"]
+TASK_FIELDS = ["stage", "parent", "kind", "title", "status", "done_on",
+               "assignee", "note", "batch", "reference", "item", "count"]
+CHECK_FIELDS = ["stage", "task", "text", "done_on", "done_by"]
 
 
 def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
-    """Return VALUE of the field NAME of a task or a step as the history
+    """Return VALUE of the field NAME of an order or a stage as the history
     shows it, in the active language. NAMES maps the IDs of the
     accounts, substances, sequences, scope entries and journal
     entries the records name, under ``assignee``, ``substance``,
@@ -41,8 +41,8 @@ def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
             else str(value)
     if name == "status" and value in WorkStatus.values:
         return str(WorkStatus(value).label)
-    if name == "kind" and value in SubtaskKind.values:
-        return str(SubtaskKind(value).label)
+    if name == "kind" and value in TaskKind.values:
+        return str(TaskKind(value).label)
     if isinstance(value, bool):
         return _("yes") if value else _("no")
     if isinstance(value, date):
@@ -50,16 +50,16 @@ def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
     return str(value)
 
 
-def _names(records: list[Any], steps: list[Any]) -> dict[str, dict]:
-    """Return the texts that show the records the task's RECORDS and
-    its STEPS' records name, as ``shown`` takes them."""
+def _names(records: list[Any], stages: list[Any]) -> dict[str, dict]:
+    """Return the texts that show the records the order's RECORDS and
+    its STAGES' records name, as ``shown`` takes them."""
 
     def ids(rows: list[Any], attname: str) -> set[Any]:
         return {getattr(row, attname) for row in rows} - {None}
 
     users = get_user_model().objects.in_bulk(ids(records, "assignee_id"))
     entries = ScopeEntry.objects.select_related("procedure").in_bulk(
-        ids(steps, "entry_id"))
+        ids(stages, "entry_id"))
     substances = Substance.objects.only("name", "name_de").in_bulk(
         ids(records, "substance_id"))
     return {
@@ -71,7 +71,7 @@ def _names(records: list[Any], steps: list[Any]) -> dict[str, dict]:
         "journal_entry": {pk: str(found) for pk, found in
                           JournalEntry.objects.select_related(
                               "notebook").in_bulk(
-                                  ids(steps, "journal_entry_id")).items()},
+                                  ids(stages, "journal_entry_id")).items()},
     }
 
 
@@ -89,50 +89,50 @@ def _changes(record: Any, before: Any, fields: list[Any],
             != getattr(record, field.attname)]
 
 
-def history_entries(task: Task) -> list[Entry]:
-    """Return TASK's history with stages, subtasks and checks, newest first.
+def history_entries(order: Order) -> list[Entry]:
+    """Return ORDER's history with stages, tasks and checks, newest first.
 
-    A record that created the task or a step has no changes. A later
-    record of the task lists the fields whose values differ from its
-    record before, and a later record of a step likewise, under the
-    heading ``Step <n>`` in the active language; a record that changes
-    no field is left out. A step's removal is headed ``Step <n>
-    removed``. Of records made at one moment, the steps' count as the
+    A record that created the order or a stage has no changes. A later
+    record of the order lists the fields whose values differ from its
+    record before, and a later record of a stage likewise, under the
+    heading ``Stage <n>`` in the active language; a record that changes
+    no field is left out. A stage's removal is headed ``Stage <n>
+    removed``. Of records made at one moment, the stages' count as the
     newer.
     """
-    records = list(task.history.select_related("history_user")
+    records = list(order.history.select_related("history_user")
                    .order_by("history_id"))
-    steps = list(TaskStep.history.filter(task_id=task.pk)
+    stages = list(Stage.history.filter(order_id=order.pk)
+                  .select_related("history_user").order_by("history_id"))
+    tasks = list(Task.history.filter(order_id=order.pk)
                  .select_related("history_user").order_by("history_id"))
-    subtasks = list(Subtask.history.filter(task_id=task.pk)
-                    .select_related("history_user").order_by("history_id"))
-    step_ids = {row.id for row in steps}
-    subtask_ids = {row.id for row in subtasks}
+    stage_ids = {row.id for row in stages}
+    task_ids = {row.id for row in tasks}
     checks = list(ChecklistItem.history.filter(
-        Q(step_id__in=step_ids) | Q(subtask_id__in=subtask_ids))
+        Q(stage_id__in=stage_ids) | Q(task_id__in=task_ids))
         .select_related("history_user").order_by("history_id"))
-    names = _names(records, steps)
+    names = _names(records, stages)
     accounts = get_user_model().objects.in_bulk(
-        {row.assignee_id for row in subtasks if row.assignee_id}
+        {row.assignee_id for row in tasks if row.assignee_id}
         | {row.done_by_id for row in checks if row.done_by_id})
     initials = {pk: user.initials for pk, user in accounts.items()}
     names["assignee"].update(initials)
     names["done_by"] = initials
     names["batch"] = dict(Batch.objects.filter(
-        pk__in={row.batch_id for row in subtasks if row.batch_id}
+        pk__in={row.batch_id for row in tasks if row.batch_id}
     ).values_list("pk", "number"))
     names["item"] = {item.pk: str(item) for item in
                      Item.objects.filter(pk__in={row.item_id for row in
-                                                  subtasks if row.item_id})
+                                                 tasks if row.item_id})
                      .select_related("article__substance")}
-    names["step"] = {row.id: _("Step %(position)s") % {
-        "position": row.position} for row in steps}
-    names["subtask"] = names["parent"] = {
-        row.id: row.title or str(SubtaskKind(row.kind).label)
-        for row in subtasks
+    names["stage"] = {row.id: _("Stage %(position)s") % {
+        "position": row.position} for row in stages}
+    names["task"] = names["parent"] = {
+        row.id: row.title or str(TaskKind(row.kind).label)
+        for row in tasks
     }
-    fields = [Task._meta.get_field(name) for name in FIELDS]
-    step_fields = [TaskStep._meta.get_field(name) for name in STEP_FIELDS]
+    fields = [Order._meta.get_field(name) for name in FIELDS]
+    stage_fields = [Stage._meta.get_field(name) for name in STAGE_FIELDS]
     found: list[tuple[tuple[Any, ...], Entry]] = []
     for number, record in enumerate(records):
         changes = [] if not number else _changes(
@@ -144,17 +144,17 @@ def history_entries(task: Task) -> list[Entry]:
             heading="", created=record.history_type == "+",
             changes=changes)))
     last: dict[Any, Any] = {}
-    for record in steps:
+    for record in stages:
         before = last.get(record.id)
         last[record.id] = record
         if record.history_type == "-":
-            heading = _("Step %(position)s removed") % {
+            heading = _("Stage %(position)s removed") % {
                 "position": record.position}
             changes = []
         else:
-            heading = _("Step %(position)s") % {"position": record.position}
+            heading = _("Stage %(position)s") % {"position": record.position}
             changes = [] if before is None else _changes(
-                record, before, step_fields, names)
+                record, before, stage_fields, names)
             if before is not None and record.history_type == "~" \
                     and not changes:
                 continue
@@ -163,21 +163,21 @@ def history_entries(task: Task) -> list[Entry]:
             heading=heading, created=record.history_type == "+",
             changes=changes)))
     for rank, (rows, model, field_names) in enumerate((
-            (subtasks, Subtask, SUBTASK_FIELDS),
+            (tasks, Task, TASK_FIELDS),
             (checks, ChecklistItem, CHECK_FIELDS)), start=2):
         fields = [model._meta.get_field(name) for name in field_names]
         previous = {}
         for record in rows:
             before = previous.get(record.id)
             previous[record.id] = record
-            if model is Subtask:
-                label = record.title or str(SubtaskKind(record.kind).label)
-                parent = (names["step"].get(record.step_id)
+            if model is Task:
+                label = record.title or str(TaskKind(record.kind).label)
+                parent = (names["stage"].get(record.stage_id)
                           or names["parent"].get(record.parent_id))
             else:
                 label = record.text
-                parent = (names["step"].get(record.step_id)
-                          or names["subtask"].get(record.subtask_id))
+                parent = (names["stage"].get(record.stage_id)
+                          or names["task"].get(record.task_id))
             heading = f"{parent} · {label}" if parent else label
             if record.history_type == "-":
                 heading = _("%(label)s removed") % {"label": heading}
