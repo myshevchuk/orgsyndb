@@ -1400,6 +1400,19 @@ class RunPlanningTests(FormCase):
         self.refused(self.change(order, sequence="", steps_total="1"))
         self.assertEqual(self.only_order().stages.count(), 2)
 
+    def test_a_task_of_a_run_that_is_not_open_blocks_replanning(
+            self) -> None:
+        """Requirement: Order record (a save that would plan the stages
+        anew, or remove a stage, is refused while a task under it holds
+        a task that is not `open`)."""
+        self.create(sequence="SEQ-0001")
+        order = self.only_order()
+        run = self.runs(order.stages.get(position=2))[0]
+        add_task(order, "analytics", parent=run, status="in_progress")
+        self.refused(self.change(order, start_step="2"))
+        self.refused(self.change(order, sequence="", steps_total="1"))
+        self.assertEqual(self.only_order().stages.count(), 2)
+
     def test_replanning_removes_the_empty_runs_of_stages_that_go(
             self) -> None:
         from tasks.models import Task

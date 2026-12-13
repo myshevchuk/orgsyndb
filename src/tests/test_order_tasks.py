@@ -162,6 +162,11 @@ class TaskModelTests(OrderCase):
         under_run = Task(order=order, parent=run_of(stage), kind="analytics",
                          batch=own_batch)
         under_run.full_clean()
+        second_run = add_run(stage)
+        under_other_run = Task(order=order, parent=second_run,
+                               kind="analytics", batch=own_batch)
+        with self.assertRaises(ValidationError):
+            under_other_run.full_clean()
         for bad_batch in (other_batch, bought_batch):
             with self.subTest(batch=bad_batch.pk):
                 bad = Task(order=order, stage=stage, kind="analytics",

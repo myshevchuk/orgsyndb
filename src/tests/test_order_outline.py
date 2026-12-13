@@ -126,6 +126,25 @@ class OrderOutlineSummaryTests(OrderCase):
         self.assertIn("Spektren", self.next_work(order))
         self.assertNotIn("Ansatz", self.next_work(order))
 
+    def test_a_runs_tasks_come_right_after_the_run(self) -> None:
+        """Requirement: Stage and task states (next work: tasks under
+        stages in the stages' order, a run's tasks after the run, before
+        those at the order level)."""
+        order = make_order(self.kl, "Aspirin", started=past(2),
+                           ended=past(1), stages=1, done=1)
+        stage = stages_of(order)[0]
+        under_run = add_task(order, "analytics", parent=run_of(stage),
+                             title="Spektren")
+        after_run = add_task(order, "other", stage=stage, title="Waage")
+        add_task(order, "other", title="Ablage")
+        for finished, expected in ((None, "Spektren"), (under_run, "Waage"),
+                                   (after_run, "Ablage")):
+            if finished is not None:
+                finished.status, finished.done_on = "done", past(1)
+                finished.save()
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.next_work(order))
+
     def test_current_stage_is_open_and_finished_stages_are_folded(
             self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=3,

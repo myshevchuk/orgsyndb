@@ -21,6 +21,17 @@ from .widget_support import kv_rows
 WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
 
 
+def run_item(root: Element, run) -> Element:
+    """The list item of the order page that holds ``run``: the nearest
+    one around its journal form."""
+    from .journal_support import run_journal_url
+    found = root.find("form", action=run_journal_url(run))
+    assert found is not None, "the run has no journal form"
+    while found.tag != "li":
+        found = found.parent
+    return found
+
+
 class PageCase(OrderCase):
 
     def setUp(self) -> None:
@@ -622,13 +633,21 @@ class RunBatchesPageTests(PageCase):
         enough = make_batch(self.kl, substance=self.order.substance,
                             number="KL2", run=second_run,
                             journal_entry=second_run.journal_entry)
-        item = stage_items(self.show(self.order))[0]
-        self.assertTrue({batch_url(small), batch_url(enough)} <=
-                        set(hrefs(item)))
-        text = item.text()
-        for expected in ("AE-1/9", "AE-1/10", "KL1", "KL2"):
-            with self.subTest(expected=expected):
-                self.assertIn(expected, text)
+        vessel = make_vessel(self.kl, substance=self.order.substance)
+        make_withdrawal(self.kl, vessel, failed, "1")
+        self.client.force_login(self.kl)
+        root = self.show(self.order)
+        own = {failed: ({batch_url(small), vessel_href(vessel)}, "KL1"),
+               second_run: ({batch_url(enough)}, "KL2")}
+        for run, (links, number) in own.items():
+            others = set().union(*(found for other, (found, _n) in
+                                   own.items() if other != run))
+            with self.subTest(run=run.pk):
+                item = run_item(root, run)
+                self.assertLessEqual(links, set(hrefs(item)))
+                self.assertFalse(others & set(hrefs(item)))
+                self.assertIn(number, item.text())
+                self.assertIn(str(run.journal_entry), item.text())
         self.assertEqual(
             sorted(self.order.batches().values_list("pk", flat=True)),
             sorted([small.pk, enough.pk]))

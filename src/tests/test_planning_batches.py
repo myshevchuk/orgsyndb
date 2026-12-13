@@ -224,6 +224,19 @@ class BatchFromARunTests(BatchCase):
         self.assertEqual(done.status_code, 302)
         self.assertEqual(Batch.objects.get().run, run)
 
+    def test_the_run_of_the_address_is_the_batchs(self) -> None:
+        """`?run=<id>` records a batch made by that run, whatever run
+        the posted input names."""
+        order = make_order(self.kl, substance="CH-0012", stages=2)
+        first, second = (run_of(stage)
+                         for stage in order.stages.order_by("position"))
+        self.client.force_login(self.kl)
+        done = self.client.post(
+            f"{NEW_BATCH}?run={first.pk}", batch_data(
+                run=str(second.pk), amount="1", unit="g", number="KL1"))
+        self.assertEqual(done.status_code, 302)
+        self.assertEqual(Batch.objects.get().run, first)
+
     def test_the_form_of_an_ended_orders_run_is_refused(self) -> None:
         order = make_order(self.kl, substance="CH-0012", stages=1,
                            started=past(2), ended=past(1))
