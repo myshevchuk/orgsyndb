@@ -1228,7 +1228,7 @@ The forms of a filling and a count correction of an item, and of a withdrawal, a
 
 - A filling shows the item's quantity, an arrow and its quantity with the count added, with that level; the amount taken from the vessel, the amount entered or, while the amount is empty, the proposal (Filling from bulk) marked `Vorschlag` (`Proposal`); and the vessel's amount, an arrow and its amount after. Where no proposal can be made for want of a molar mass, the preview says so with the message the booking would refuse it with, in place of the amount taken and the vessel's amount after. An amount taken above the vessel's shows `zu wenig` (`too few`) in place of the vessel's amount after.
 - A count correction shows the chosen share's containers, an arrow and the count entered, and the item's quantity, an arrow and its quantity after, with that level.
-- A withdrawal or a disposal shows the vessel's amount, an arrow and its amount after, or `zu wenig` in place of the latter for an amount above the vessel's.
+- A withdrawal or a disposal shows the vessel's amount, an arrow and its amount after, or `zu wenig` in place of the latter for an amount above the vessel's. A withdrawal names the vessel with its substance's shown name, as `<substance> · <vessel>`, and, once a run is chosen, the run as the run choice offers it, its order's number and substance, its stage and the run, followed by the journal entry the run names, if any.
 - A transfer shows the source's amount, an arrow and its amount after, or `zu wenig` in place of the latter; and the target: a stored vessel chosen with its amount, an arrow and its amount after, the amount converted into its unit as the booking converts it, or, where it cannot be converted for want of a molar mass, the message the booking would refuse it with; or, with a location and no vessel, `Neues Gefäß` (`New vessel`), the location's path and the amount; or, when neither target vessel nor location is entered (and neither field has an error), `Neues Gefäß` (`New vessel`) marked `Ort fehlt` (`Location missing`).
 - A vessel's correction shows its amount, an arrow, the amount entered and the difference with its sign, such as `2 g → 1,8 g (−0,2 g)`.
 
@@ -1273,4 +1273,8 @@ Each part shows what its input allows, and never a value after that saving would
 #### Scenario: Transfer preview before a location is chosen
 - **WHEN** a vessel holds 2 g and a signed-in user requests its transfer form or previews a transfer of 0.5 with neither target vessel nor location chosen, and also previews a transfer naming both a stored vessel and a location
 - **THEN** the first two show `Neues Gefäß` marked `Ort fehlt` alongside the source vessel, and the third shows the source vessel alone without `Ort fehlt`
+
+#### Scenario: A withdrawal names what it books
+- **WHEN** the demo data set is written, its vessel `L260100 #<id>` of `1,3-Diphenylaceton` holds 100 g, and a signed-in user previews a withdrawal of 10 from it with no run, then into run 2 of the first stage of `P-024`, a run that names `CE-3/40`
+- **THEN** both show `1,3-Diphenylaceton · L260100 #<id>` with `100 g → 90 g`; the first names no run, the second names `P-024 Hexaphenylbenzol · Stufe 1 · OSDB-0010 · Ansatz 2` and `CE-3/40`
 

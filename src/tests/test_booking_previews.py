@@ -10,7 +10,8 @@ from typing import Any
 from inventory.bookings import transfer
 from tasks.models import Order
 
-from . import Element, make_order, make_place, make_vessel, page, past, run_of
+from . import (Element, fresh_entry, make_order, make_place, make_vessel,
+               page, past, run_of)
 from .inventory_support import (
     LEVELS,
     TODAY,
@@ -349,6 +350,26 @@ class VesselPreviewTests(FormCase):
                 self.assertTrue(has_amount(text, "2", "g"))
                 self.assertNotIn("→", text)
         self.assertEqual(snapshot(), before)
+
+    def test_a_withdrawal_names_what_it_books(self) -> None:
+        """Scenario: A withdrawal names what it books."""
+        url = vessel_url(self.source, "withdraw")
+        entry = fresh_entry(self.kl)
+        target = make_order(self.kl, "Aspirin", stages=1, started=TODAY)
+        run = run_of(target.stages.get(), journal_entry=entry,
+                     status="in_progress")
+        vessel = f"{self.cinnamic.shown_name} · {self.source}"
+        without = assert_preview_only(self, self.client.post(
+            url, self.withdraw_post(run="", preview="1"))).text()
+        self.assertIn(vessel, without)
+        self.assertIn("2 g → 1,5 g", without)
+        self.assertNotIn(target.number, without)
+        named = assert_preview_only(self, self.client.post(
+            url, self.withdraw_post(run=str(run.pk), preview="1"))).text()
+        self.assertIn(vessel, named)
+        self.assertIn(f"{target.number} {target.substance.shown_name} · "
+                      f"{run.run_context}", named)
+        self.assertIn(str(entry), named)
 
     def test_withdrawal_too_few_and_valid(self) -> None:
         """Scenario: Withdrawal and vessel correction (withdrawal), plus

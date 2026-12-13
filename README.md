@@ -506,8 +506,10 @@ is planned or running, sign in and choose **Charge erfassen** in
 When open vessels are available, **Entnahme buchen** (**Book a withdrawal**)
 lists those of the stage's substrates, the substances it takes. An open
 vessel holds an amount above zero. For a plain stage, the action lists
-every open vessel. Choose one to open the withdrawal dialog with the run
-filled in.
+every open vessel. The vessels are grouped under their substance's name.
+Each shows its batch and number, its kind, **Kolben** (**Flask**) for a
+flask, its location and its amount, as on the filling form. Choose one
+to open the withdrawal dialog with the run filled in.
 
 On a planned or running order, use **Ansatz abschließen** (**Close run**)
 below the run's columns to mark a run with a notebook entry done. You
@@ -2315,7 +2317,11 @@ you choose it. Each withdrawal can be reversed once.
 A closed order's flask stays empty. You can correct its amount or
 reverse a withdrawal only while the order is planned or running.
 
-The withdrawal preview shows the vessel's amount before and after.
+The dialog names the vessel with its substance, kind, location and
+amount. The withdrawal preview shows the vessel, with its substance, and
+its amount before and after. Once a run is chosen, the preview also names
+it: the order's number and substance, the stage and the run, followed by
+the run's journal entry if it has one.
 If the amount entered exceeds what the vessel holds, **zu wenig**
 (**too few**) replaces the amount after withdrawal.
 

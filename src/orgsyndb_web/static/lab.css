@@ -1567,6 +1567,13 @@ main:has(.split--outer.split--columns) .layout-icon__cols { display: inline; }
 .pane-actions button:is(:hover, :focus-visible) { background: var(--surface); }
 .pane-actions a.pane-actions__danger,
 .pane-actions button.pane-actions__danger { color: var(--level-out-fg); }
+.lab-popup__group + .lab-popup__group {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+.withdraw-menu { max-width: min(32rem, calc(100vw - 2rem)); }
+.withdraw-menu a { white-space: normal; }
 
 .stock-menu { width: min(23rem, calc(100vw - 2rem)); padding: var(--space-1); }
 .stock-menu ul { list-style: none; margin: 0; padding: 0; }
@@ -2379,6 +2386,13 @@ main:has(.record-band) { padding-top: 0; }
 :is(.record-grid, .figures-strip) .pane-actions a:visited {
   color: var(--fg);
   text-decoration: none;
+}
+:is(.record-grid, .figures-strip) .pane-actions a.lab-popup__heading,
+:is(.record-grid, .figures-strip) .pane-actions a.lab-popup__heading:visited {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 :is(.record-grid, .figures-strip) .pane-actions a.pane-actions__danger {
   color: var(--level-out-fg);

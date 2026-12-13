@@ -1,6 +1,6 @@
 """Vessel list, page, ledger, and vessel form views."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
 from typing import Any
@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_POST
@@ -23,7 +24,8 @@ from inventory.figures import (PreviewLine, transfer_preview,
                                vessel_correction_preview, withdrawal_preview)
 from inventory.forms import (DisposalForm, NewVesselForm, TransferForm,
                              VesselCorrectionForm, VesselCreateForm,
-                             VesselEditForm, WithdrawalForm, preview_clean)
+                             VesselEditForm, WithdrawalForm, preview_clean,
+                             vessel_label)
 from inventory.history import history_entries
 from inventory.models import (FACTOR, Batch, Item, Vessel, VesselKind,
                               VesselMovement, plain)
@@ -276,14 +278,33 @@ def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
 PREVIEW_TEMPLATE = "inventory/booking_preview.html"
 
 
-def _taking_preview_lines(vessel: Vessel, form: WithdrawalForm | DisposalForm,
+def _taking_preview_lines(vessel: Vessel, form: DisposalForm,
                           *, available: bool = True) -> list[PreviewLine]:
-    """Return the preview for taking an amount from VESSEL."""
+    """Return the preview for disposing of an amount from VESSEL."""
     if not available:
         return withdrawal_preview(vessel, amount=None)
     cleaned, errors = preview_clean(form)
     amount = cleaned.get("amount") if "amount" not in errors else None
     return withdrawal_preview(vessel, amount=amount)
+
+
+def _withdrawal_preview_lines(vessel: Vessel, form: WithdrawalForm
+                              ) -> list[PreviewLine]:
+    """Return the preview for withdrawing from VESSEL: its amounts under
+    its substance's name and, once the form names a valid run, the run
+    as the run choice offers it with the journal entry it names."""
+    cleaned, errors = preview_clean(form)
+    amount = cleaned.get("amount") if "amount" not in errors else None
+    named = f"{vessel.batch.substance.shown_name} · {vessel}"
+    lines = [replace(line, label=named)
+             for line in withdrawal_preview(vessel, amount=amount)]
+    run = cleaned.get("run") if "run" not in errors else None
+    if run is not None:
+        shown = form.fields["run"].label_from_instance(run)
+        if run.journal_entry is not None:
+            shown = f"{shown} · {run.journal_entry}"
+        lines.append(PreviewLine(label=_("Run"), before=shown))
+    return lines
 
 
 def _transfer_preview_lines(vessel: Vessel, form: TransferForm
@@ -319,13 +340,13 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
     """Book a withdrawal from the vessel PK into an order run, chosen in
     the form or filled in from ``run`` in the query; answer 404 for an
     unknown vessel. Posting with ``preview`` answers the preview alone."""
-    vessel = get_object_or_404(Vessel.objects.select_related("batch"),
-                               pk=pk)
+    vessel = get_object_or_404(Vessel.objects.with_substance(), pk=pk)
+    substance = vessel.batch.substance
     form = WithdrawalForm(request.POST or None, initial={
         "run": request.GET.get("run", "")})
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
-            "preview_lines": _taking_preview_lines(vessel, form),
+            "preview_lines": _withdrawal_preview_lines(vessel, form),
             "oob": True,
         })
 
@@ -337,10 +358,13 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
 
     return form_page(
         request, form, book,
-        {"title": _("Withdraw"), "context_line": str(vessel),
+        {"title": _("Withdraw"),
+         "context_line": format_html(
+             '<a href="/registry/substances/{}/">{}</a> · {}',
+             substance.pk, substance.shown_name, vessel_label(vessel)),
          "cancel": vessel_url(vessel), "unit": vessel.unit_label,
          "preview_template": PREVIEW_TEMPLATE,
-         "preview_lines": partial(_taking_preview_lines, vessel, form)})
+         "preview_lines": partial(_withdrawal_preview_lines, vessel, form)})
 
 
 @form_view

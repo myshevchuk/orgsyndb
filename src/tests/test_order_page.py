@@ -6,15 +6,18 @@ from datetime import date
 from django.test import override_settings
 
 from inventory.bookings import reverse_withdrawal
+from inventory.forms import vessel_label
 from tasks.models import Order
 
 from . import (NOT_IN_COLLECTION, Element, add_run, add_task, berlin, done_run,
                frozen, make_article, make_batch, make_order, make_vessel,
-               make_withdrawal, order_form_data, order_url, page, past, run_of,
+               make_place, make_withdrawal, order_form_data, order_url, page,
+               past, run_of,
                runs_of, stage_items, substance_for)
 from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
+from .registry_support import substance_url
 from .order_support import (OrderCase, history_text, make_product_batch,
                             stages_of)
 from .widget_support import kv_rows
@@ -869,6 +872,39 @@ class RunBatchesPageTests(PageCase):
                                  hrefs(items[1]))
         self.assertNotIn(vessel_href(open_vessel, "withdraw", first),
                          hrefs(items[0]))
+
+    def test_withdrawal_vessels_are_grouped_by_substance(self) -> None:
+        """Requirement: Order page (`Entnahme buchen`, grouped under their
+        substance's shown name, each offered as the filling form offers a
+        vessel)."""
+        self.client.force_login(self.kl)
+        place = make_place("Cupboard 1", label_de="Chemikalienschrank 1")
+        aspirin = make_vessel(self.kl, substance=self.order.substance,
+                              unit="g", amount="100", location=place)
+        cinnamic = substance_for("(E)-Cinnamic acid")
+        flask = make_vessel(self.kl, substance=cinnamic, unit="g",
+                            amount="2", flask=True)
+        root = self.show(self.order)
+        menu = root.find(id=f"run-{self.run1.pk}-withdraw")
+        groups = {group.get("aria-label"): group
+                  for group in menu.find_all(role="group")}
+        self.assertEqual(
+            set(groups), {self.order.substance.shown_name,
+                          cinnamic.shown_name})
+        for substance, vessel in ((self.order.substance.shown_name, aspirin),
+                                  (cinnamic.shown_name, flask)):
+            with self.subTest(vessel=vessel.pk):
+                group = groups[substance]
+                heading = group.find("a", cls="lab-popup__heading")
+                self.assertEqual(heading.text(), substance)
+                self.assertEqual(heading.get("href"), substance_url(
+                    vessel.batch.substance))
+                (link,) = [a for a in group.find_all("a")
+                           if a.get("href") == vessel_href(
+                               vessel, "withdraw", self.run1)]
+                self.assertEqual(link.text(), vessel_label(vessel))
+        self.assertIn("Chemikalienschrank 1",
+                      vessel_label(aspirin))
 
     def test_a_flask_is_offered_for_a_withdrawal_too(self) -> None:
         order = self.sequence_order()

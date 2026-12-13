@@ -30,6 +30,7 @@ from collection.models import EntrySubstance, Sequence, usable_sequences
 from inventory.bookings import (FlaskRestRefused, Rest, close_flasks,
                                 confirmation, flask_rests)
 from inventory.figures import stock_of
+from inventory.forms import vessel_label
 from inventory.models import Article, Batch, Vessel, VesselMovement, shown
 from journal.entries import entry_for
 from orgsyndb_web import lock
@@ -455,11 +456,25 @@ def shown_stage(stage: Stage) -> ShownStage:
         signature=entry.signature if entry.withdrawn else "", **records)
 
 
-def _offered_by_stage(stages: list[Stage]) -> dict[int, list[Vessel]]:
+OfferedVessels = list[tuple[Substance, list[tuple[Vessel, str]]]]
+
+
+def _by_substance(vessels: list[Vessel]) -> OfferedVessels:
+    """Return VESSELS, in their order, grouped under their substance,
+    each with its label as the filling form offers it."""
+    groups: dict[int, tuple[Substance, list[tuple[Vessel, str]]]] = {}
+    for vessel in vessels:
+        substance = vessel.batch.substance
+        groups.setdefault(substance.pk, (substance, []))[1].append(
+            (vessel, vessel_label(vessel)))
+    return list(groups.values())
+
+
+def _offered_by_stage(stages: list[Stage]) -> dict[int, OfferedVessels]:
     """Return the open vessels offered for withdrawal for each stage in
-    STAGES, loading open vessels and entry substrates once."""
-    all_open = list(Vessel.objects.filter(amount__gt=0).select_related(
-        "batch__substance"))
+    STAGES, grouped by substance, loading open vessels and entry
+    substrates once."""
+    all_open = list(Vessel.objects.open().with_substance())
     entry_ids = {stage.entry_id for stage in stages
                  if stage.entry_id is not None}
     substrates: dict[int, set[int]] = {}
@@ -468,14 +483,15 @@ def _offered_by_stage(stages: list[Stage]) -> dict[int, list[Vessel]]:
                 entry_id__in=entry_ids, role="substrate").values_list(
                     "entry_id", "substance_id"):
             substrates.setdefault(entry_id, set()).add(substance_id)
-    offered: dict[int, list[Vessel]] = {}
+    offered: dict[int, OfferedVessels] = {}
     for stage in stages:
         if stage.entry_id is None:
-            offered[stage.pk] = all_open
+            offered[stage.pk] = _by_substance(all_open)
         else:
             needed = substrates.get(stage.entry_id, set())
-            offered[stage.pk] = [vessel for vessel in all_open
-                                 if vessel.batch.substance_id in needed]
+            offered[stage.pk] = _by_substance(
+                [vessel for vessel in all_open
+                 if vessel.batch.substance_id in needed])
     return offered
 
 
