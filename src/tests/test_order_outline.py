@@ -16,10 +16,8 @@ from .order_support import OrderCase, make_product_batch, stages_of
 
 
 def stage_details(root: Element) -> list[Element]:
-    """The ``<details>`` elements representing synthesis stages (excluding
-    ``#history``)."""
-    return [d for d in root.find_all("details")
-            if d.get("id") != "history"]
+    """The disclosure elements representing synthesis stages."""
+    return root.find_all("details", cls="order-stage")
 
 
 class OrderOutlineSummaryTests(OrderCase):

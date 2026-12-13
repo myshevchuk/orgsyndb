@@ -17,11 +17,10 @@ from .journal_support import run_journal_url
 from .order_support import (OrderCase, history_text, make_product_batch,
                             stages_of)
 
-ACTIONS = ("start", "step", "end", "fail")
-LABELS_DE = {"start": "Beginnen", "step": "Stufe erledigt",
-             "end": "Abschließen", "fail": "Fehlgeschlagen"}
-LABELS_EN = {"start": "Start", "step": "Stage done", "end": "End",
-             "fail": "Failed"}
+ACTIONS = ("start", "end", "fail")
+LABELS_DE = {"start": "Beginnen", "end": "Abschließen",
+             "fail": "Fehlgeschlagen"}
+LABELS_EN = {"start": "Start", "end": "End", "fail": "Failed"}
 TODAY = date(2026, 11, 4)
 
 
@@ -44,6 +43,12 @@ class ActionCase(OrderCase):
         with frozen(moment or berlin(2026, 11, 4)):
             return self.client.post(order_url(order, action))
 
+    def close_stage(self, stage, moment=None):
+        forget_messages(self.client)
+        with frozen(moment or berlin(2026, 11, 4)):
+            return self.client.post(
+                order_url(stage.order, f"stages/{stage.pk}/done"))
+
     def offered(self, order) -> dict:
         root = page(self.client.get(order_url(order)))
         prefix = order_url(order)
@@ -53,7 +58,7 @@ class ActionCase(OrderCase):
             if action.startswith(prefix) and action != order_url(
                     order, "edit"):
                 rel = action[len(prefix):].strip("/")
-                if "/" not in rel:
+                if rel in ACTIONS:
                     self.assertEqual(form.get("method", "").lower(), "post")
                     found[rel] = form
         return found
@@ -115,41 +120,41 @@ class StartTests(ActionCase):
 
 class StageTests(ActionCase):
 
-    def test_stage_marks_the_first_open_stage_done_today(self) -> None:
-        """Requirement: Order actions (`stage` marks its first stage not
-        done as done today)."""
+    def test_current_stage_is_done_today(self) -> None:
+        """Requirement: Actions on tasks (only the current stage)."""
         order = make_order(self.kl, started=past(1), stages=3)
-        done_run(stages_of(order)[0])
-        done = self.act(order, "step")
+        first, second, _ = stages_of(order)
+        done_run(first)
+        done = self.close_stage(first)
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
         self.assertEqual(done_days(order), [TODAY, None, None])
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
-        done_run(stages_of(order)[1])
-        self.act(order, "step", berlin(2026, 11, 5))
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(done)])
+        done_run(second)
+        self.close_stage(second, berlin(2026, 11, 5))
         self.assertEqual(done_days(order),
                          [TODAY, date(2026, 11, 5), None])
 
-    def test_stage_skips_the_stages_done(self) -> None:
-        """Requirement: Order actions (`stage` marks the current stage,
-        after finished stages, done today)."""
+    def test_stage_after_a_skipped_stage_may_be_closed(self) -> None:
+        """Requirement: Actions on tasks (the current stage after a skip)."""
         order = make_order(self.kl, started=past(1), stages=3)
         stage1 = order.stages.get(position=1)
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/skip/")
-        done_run(stages_of(order)[1])
-        self.act(order, "step")
+        second = stages_of(order)[1]
+        done_run(second)
+        self.close_stage(second)
         self.assertEqual(done_days(order), [None, TODAY, None])
         self.assertEqual(
             [s.status for s in order.stages.order_by("position")],
             ["skipped", "done", "open"])
 
     def test_the_change_is_recorded_in_the_stages_history(self) -> None:
-        """Requirement: Order actions (records the change in its
-        history)."""
+        """Requirement: Actions on tasks (records the change in history)."""
         order = make_order(self.kl, started=past(1), stages=2)
-        done_run(stages_of(order)[0])
-        self.act(order, "step")
-        first = order.stages.get(position=1)
+        first = stages_of(order)[0]
+        done_run(first)
+        self.close_stage(first)
         newest = first.history.first()
         self.assertEqual((newest.history_type, newest.done_on,
                           newest.history_user), ("~", TODAY, self.kl))
@@ -160,12 +165,13 @@ class StageTests(ActionCase):
         order = make_order(self.kl, stages=2)
         before = order.history.count()
         stage_records = sum(s.history.count() for s in order.stages.all())
-        done = self.act(order, "step")
+        done = self.act(order, "end")
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
         order.refresh_from_db()
         self.assertEqual(done_days(order), [None, None])
-        self.assertIsNone(order.started)
+        self.assertEqual((order.started, order.ended, order.state),
+                         (None, None, "planned"))
         self.assertEqual(order.history.count(), before)
         self.assertEqual(
             sum(s.history.count() for s in order.stages.all()), stage_records)
@@ -174,27 +180,15 @@ class StageTests(ActionCase):
         shown = page(self.client.get(order_url(order)))
         self.assertIn(error[0].message, shown.text())
 
-    def test_stage_needs_a_stage_left(self) -> None:
+    def test_step_endpoint_answers_404(self) -> None:
+        """Scenario: Action out of state (the step endpoint)."""
+        order = make_order(self.kl, stages=2)
+        self.assertEqual(self.act(order, "step").status_code, 404)
+
+    def test_a_finished_stage_cannot_be_closed_again(self) -> None:
         order = make_order(self.kl, started=past(1), stages=2, done=2)
-        done = self.act(order, "step")
+        done = self.close_stage(stages_of(order)[-1])
         self.assertEqual(done_days(order), [past(2), past(2)])
-        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
-
-    def test_stage_refusals_name_their_reason(self) -> None:
-        """A planned order, a running order without a stage left and a
-        stage waiting for its run are refused for different reasons."""
-        refusals = [sent_messages(self.act(order, "step"))[0].message
-                    for order in (
-                        make_order(self.kl, stages=1),
-                        make_order(self.kl, started=past(1), stages=1,
-                                   done=1),
-                        make_order(self.kl, started=past(1), stages=1))]
-        self.assertEqual(len(set(refusals)), 3)
-
-    def test_stage_needs_stages(self) -> None:
-        order = make_order(self.kl, started=past(1))
-        done = self.act(order, "step")
-        self.assertEqual(order.stages.count(), 0)
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
 
     def test_stage_does_not_apply_to_ended_or_cancelled_orders(self) -> None:
@@ -202,16 +196,21 @@ class StageTests(ActionCase):
             with self.subTest(fields=fields):
                 order = make_order(self.kl, started=past(1), stages=3,
                                    done=1, **fields)
-                self.act(order, "step")
+                stage = stages_of(order)[1]
+                done_run(stage)
+                refused = self.close_stage(stage)
+                self.assertEqual(sent_messages(refused)[0].level,
+                                 messages.ERROR)
                 self.assertEqual(done_days(order),
                                  [past(2), None, None])
 
     def test_stage_on_an_order_with_a_sequence(self) -> None:
-        """Requirement: Order actions (the steps of a sequence)."""
+        """Requirement: Actions on tasks (done on a sequence's stage)."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
         order = self.only_order()
-        done_run(stages_of(order)[0])
-        self.act(order, "step")
+        first = stages_of(order)[0]
+        done_run(first)
+        self.close_stage(first)
         self.assertEqual(order_stages(order), [
             (("OSDB-0004", 1), TODAY),
             (("OSDB-0009", 1), None)])
@@ -221,35 +220,39 @@ class StageTests(ActionCase):
         order = make_order(self.kl, started=past(1), stages=2)
         first = stages_of(order)[0]
         run = run_of(first)
-        done = self.act(order, "step")
+        done = self.close_stage(first)
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        first.refresh_from_db()
+        self.assertEqual((first.status, first.done_on), ("open", None))
         run_of(first, journal_entry="AE-1/9", status="done")
-        done = self.act(order, "step")
+        done = self.close_stage(first)
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
-        self.assertEqual(done_days(order), [None, None])
+        first.refresh_from_db()
+        self.assertEqual((first.status, first.done_on), ("open", None))
         make_batch(self.kl, substance=order.substance, run=run)
-        done = self.act(order, "step")
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        done = self.close_stage(first)
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(done)])
         self.assertEqual(done_days(order), [TODAY, None])
 
     def test_stage_needs_a_run_that_is_done_and_made_a_batch(self) -> None:
-        """Requirement: Order actions (a current stage that may be marked
-        done: one of its runs is done and made a batch)."""
+        """Requirement: Actions on tasks (a done run that made a batch)."""
         order = make_order(self.kl, started=past(1), stages=1)
         stage = stages_of(order)[0]
-        done = self.act(order, "step")
+        done = self.close_stage(stage)
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
         failed = add_run(stage, status="failed", journal_entry="AE-1/1")
         make_batch(self.kl, substance=order.substance, run=failed)
         open_run = add_run(stage)
         make_batch(self.kl, substance=order.substance, run=open_run)
         batchless = add_run(stage, status="done", journal_entry="AE-1/2")
-        done = self.act(order, "step")
+        done = self.close_stage(stage)
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
         self.assertEqual(done_days(order), [None])
         make_batch(self.kl, substance=order.substance, run=batchless)
-        done = self.act(order, "step")
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        done = self.close_stage(stage)
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(done)])
         self.assertEqual(done_days(order), [TODAY])
 
     def test_stage_may_be_done_after_a_failed_run(self) -> None:
@@ -260,19 +263,21 @@ class StageTests(ActionCase):
         failed = add_run(first, status="failed", journal_entry="AE-1/9")
         make_batch(self.kl, substance=order.substance, run=failed)
         done_run(first)
-        done = self.act(order, "step")
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        done = self.close_stage(first)
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(done)])
         self.assertEqual(done_days(order), [TODAY, None])
 
     def test_stage_leaves_the_runs_as_they_are(self) -> None:
         """Requirement: Actions on tasks (the stage actions leave runs,
         batches, withdrawals and journal entries as they are)."""
         order = make_order(self.kl, started=past(1), stages=1)
-        run = done_run(stages_of(order)[0])
-        spare = add_run(stages_of(order)[0])
+        stage = stages_of(order)[0]
+        run = done_run(stage)
+        spare = add_run(stage)
         before = {r.pk: (r.status, r.done_on, r.journal_entry_id)
                   for r in (run, spare)}
-        self.act(order, "step")
+        self.close_stage(stage)
         for task in (run, spare):
             task.refresh_from_db()
             self.assertEqual(
@@ -352,8 +357,9 @@ class EndTests(ActionCase):
         with frozen(berlin(2026, 11, 3)):
             self.create(steps_total="2")
         order = self.only_order()
+        first, second = stages_of(order)
         first_run, second_run = (stage.tasks.get(kind="run")
-                                 for stage in stages_of(order))
+                                 for stage in (first, second))
         self.act(order, "start", berlin(2026, 11, 4))
         with frozen(berlin(2026, 11, 4, 12)):
             record_batch(self.kl, substance=order.substance, number="KL0",
@@ -363,7 +369,7 @@ class EndTests(ActionCase):
                              {"journal_entry": "AE-1/9"})
             self.client.post(
                 f"/orders/{order.number}/tasks/{first_run.pk}/done/")
-        self.act(order, "step", berlin(2026, 11, 5, 15))
+        self.close_stage(first, berlin(2026, 11, 5, 15))
         with frozen(berlin(2026, 11, 5, 16)):
             record_batch(self.kl, substance=order.substance, number="KL1",
                          run=second_run, amount=Decimal("2"), unit="g",
@@ -714,7 +720,7 @@ class FailTests(ActionCase):
     def test_no_action_applies_to_a_failed_order(self) -> None:
         order = self.running()
         self.act(order, "fail")
-        for action in ("start", "step", "end", "fail"):
+        for action in ACTIONS:
             with self.subTest(action=action):
                 done = self.act(order, action)
                 self.assertEqual(sent_messages(done)[-1].level,
@@ -738,14 +744,14 @@ class ButtonTests(ActionCase):
             ({}, {"start"}),
             ({"started": past(1), "stages": 2}, {"fail"}),
             ({"started": past(1), "stages": 2, "run": True},
-             {"step", "fail"}),
+             {"fail"}),
             ({"started": past(1), "stages": 2, "run": "product"},
-             {"step", "end"}),
+             {"end"}),
             ({"started": past(1), "stages": 2, "done": 2}, {"fail"}),
             ({"started": past(1)}, {"fail"}),
             ({"started": past(1), "stages": 2, "batch": True}, {"end"}),
             ({"started": past(1), "stages": 2, "batch": True,
-              "run": True}, {"step", "end"}),
+              "run": True}, {"end"}),
             ({"started": past(1), "stages": 2, "done": 2, "batch": True},
              {"end"}),
             ({"started": past(1), "ended": past(2)}, set()),

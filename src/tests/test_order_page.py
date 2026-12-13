@@ -5,6 +5,7 @@ from datetime import date
 
 from django.test import override_settings
 
+from inventory.bookings import reverse_withdrawal
 from tasks.models import Order
 
 from . import (NOT_IN_COLLECTION, Element, add_run, add_task, berlin, done_run,
@@ -22,13 +23,9 @@ WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
 
 
 def run_item(root: Element, run) -> Element:
-    """The list item of the order page that holds ``run``: the nearest
-    one around its journal form."""
-    from .journal_support import run_journal_url
-    found = root.find("form", action=run_journal_url(run))
-    assert found is not None, "the run has no journal form"
-    while found.tag != "li":
-        found = found.parent
+    """Return the order page's jump target for the run."""
+    found = root.find(id=f"task-{run.pk}")
+    assert found is not None, "the run has no jump target"
     return found
 
 
@@ -555,6 +552,143 @@ class FailedPageTests(PageCase):
         for gone in ("Charge erfassen", "Als Bulk erfassen",
                      "Los erfassen"):
             self.assertNotIn(gone, text)
+
+
+class OrderWorkbenchTests(PageCase):
+
+    STEPS = ("1. Laborjournal", "2. Entnahmen", "3. Aufgaben",
+             "4. Charge erfassen")
+    CONDITIONS = ("Laborjournal", "Mind. 1 Charge", "Ansatz erledigt")
+
+    def marked_labels(self, root: Element,
+                      labels: tuple[str, ...]) -> list[str]:
+        """Find the text grouped with each label, regardless of tag."""
+        for label in labels:
+            self.assertIn(label, root.text())
+        group = root
+        while (child := next(
+                (node for node in group.children
+                 if isinstance(node, Element)
+                 and all(label in node.text() for label in labels)),
+                None)) is not None:
+            group = child
+
+        lines = []
+        for label in labels:
+            node = next((node for node in group.children
+                         if isinstance(node, Element)
+                         and label in node.text()), None)
+            self.assertIsNotNone(node, f"No separate status for {label}")
+            lines.append(node.text())
+        return lines
+
+    def assert_run_steps(self, order: Order, run, done: tuple[bool, ...],
+                         next_step: str | None) -> None:
+        run_panel = run_item(self.show(order), run)
+        lines = self.marked_labels(run_panel, self.STEPS)
+        text = run_panel.text()
+        positions = [text.index(label) for label in self.STEPS]
+        self.assertEqual(positions, sorted(positions))
+        for label, line, finished in zip(self.STEPS, lines, done, strict=True):
+            with self.subTest(step=label):
+                self.assertEqual("✓" in line, finished, line)
+                self.assertEqual(
+                    "Als Nächstes" in line, label == next_step, line)
+        self.assertEqual(text.count("Als Nächstes"),
+                         int(next_step is not None))
+
+    def test_the_steps_of_a_run(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        run = run_of(stage, journal_entry="AE-1/9", status="in_progress")
+        vessel = make_vessel(self.kl, substance=order.substance, amount="5")
+        make_withdrawal(self.kl, vessel, run, "1")
+        analytics = add_task(order, "analytics", parent=run)
+
+        with self.subTest(work="journal and withdrawal"):
+            self.assert_run_steps(order, run, (True, True, False, False),
+                                  "4. Charge erfassen")
+
+        make_batch(self.kl, substance=order.substance, run=run)
+        with self.subTest(work="batch recorded"):
+            self.assert_run_steps(order, run, (True, True, False, True),
+                                  "3. Aufgaben")
+
+        analytics.status, analytics.done_on = "done", past(2)
+        analytics.save()
+        with self.subTest(work="analytics done"):
+            self.assert_run_steps(order, run, (True, True, True, True), None)
+
+        run_of(stage, status="done")
+        with self.subTest(work="run done"):
+            self.assert_run_steps(order, run, (True, True, True, True), None)
+
+    def test_a_run_without_a_journal_entry(self) -> None:
+        order = make_order(self.kl, "Aspirin", stages=1)
+        run = run_of(stages_of(order)[0])
+        self.assert_run_steps(order, run, (False, False, True, False),
+                              "1. Laborjournal")
+
+    def test_a_reversed_withdrawal_leaves_the_step_open(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        run = run_of(stages_of(order)[0], journal_entry="AE-1/9")
+        make_batch(self.kl, substance=order.substance, run=run)
+        vessel = make_vessel(self.kl, substance=order.substance, amount="5")
+        taken = make_withdrawal(self.kl, vessel, run, "1")
+        reverse_withdrawal(self.kl, taken)
+
+        self.assert_run_steps(order, run, (True, False, True, True), None)
+
+    def test_no_steps_or_closing_conditions_on_closed_orders(self) -> None:
+        for state, fields in (
+                ("ended", {"ended": past(2)}),
+                ("failed", {"ended": past(2), "failed": True}),
+                ("cancelled", {"cancelled": True})):
+            with self.subTest(state=state):
+                order = make_order(self.kl, "Aspirin", started=past(1),
+                                   stages=1, done=1, **fields)
+                done_run(stages_of(order)[0])
+                self.assertEqual(order.state, state)
+                text = self.show(order).text()
+                for label in (*self.STEPS, *self.CONDITIONS[1:],
+                              "Stufe 1 abschließen"):
+                    self.assertNotIn(label, text)
+
+    def test_what_closing_a_stage_needs(self) -> None:
+        self.client.force_login(self.kl)
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
+        stage, waiting = stages_of(order)
+        done_run(waiting)
+        failed = run_of(stage, journal_entry="AE-1/9", status="failed")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        close = order_url(order, f"stages/{stage.pk}/done")
+        heading = "Stufe 1 abschließen"
+
+        with self.subTest(work="only a failed run"):
+            root = self.show(order)
+            self.assertIn(heading, root.text())
+            for line in self.marked_labels(root, self.CONDITIONS):
+                self.assertIn("○", line)
+
+        add_run(stage, journal_entry="AE-1/10", status="done")
+        with self.subTest(work="batch from a failed run"):
+            root = self.show(order)
+            self.assertIsNone(root.find("form", action=close))
+            self.assertNotIn("Stufe 2 abschließen", root.text())
+            self.assertIn(heading, root.text())
+            lines = self.marked_labels(root, self.CONDITIONS)
+            for line, mark in zip(lines, ("✓", "○", "○"), strict=True):
+                self.assertIn(mark, line)
+
+        third = add_run(stage, journal_entry="AE-1/11", status="done")
+        make_batch(self.kl, substance=order.substance, run=third)
+        with self.subTest(work="batch from a done run"):
+            root = self.show(order)
+            form = root.find("form", action=close)
+            self.assertIsNotNone(form)
+            self.assertEqual(form.find("button").text(), "Stufe abschließen")
+            for line in self.marked_labels(root, self.CONDITIONS):
+                self.assertIn("✓", line)
 
 
 class RunBatchesPageTests(PageCase):

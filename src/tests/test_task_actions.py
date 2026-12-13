@@ -52,6 +52,38 @@ class StageActionTests(OrderCase):
     def stage_url(self, order: Any, stage: Any, action: str) -> str:
         return f"/orders/{order.number}/stages/{stage.pk}/{action}/"
 
+    def test_labels_of_done(self) -> None:
+        """Scenario: Labels of done."""
+        for language, labels in (
+                ("de", ("Ansatz abschließen", "Erledigt",
+                        "Stufe abschließen")),
+                ("en", ("Close run", "Done", "Close stage"))):
+            with self.subTest(language=language), override_settings(
+                    ORGSYNDB_LANGUAGE=language):
+                order = make_order(self.kl, "Aspirin", started=past(1),
+                                   stages=1)
+                stage = stages_of(order)[0]
+                run = run_of(stage, journal_entry=fresh_entry(self.kl),
+                             status="in_progress")
+                analytics = add_task(order, "analytics", parent=run)
+                root = page(self.client.get(order_url(order)))
+                for task, label in zip((run, analytics), labels[:2],
+                                       strict=True):
+                    with self.subTest(task=task.kind):
+                        form = root.find(
+                            "form", action=order_url(
+                                order, f"tasks/{task.pk}/done"))
+                        self.assertIsNotNone(form)
+                        self.assertEqual(form.find("button").text(), label)
+
+                make_batch(self.kl, substance=order.substance, run=run)
+                run_of(stage, status="done")
+                root = page(self.client.get(order_url(order)))
+                form = root.find(
+                    "form", action=self.stage_url(order, stage, "done"))
+                self.assertIsNotNone(form)
+                self.assertEqual(form.find("button").text(), labels[2])
+
     def test_stage_actions_finish_in_order_and_reopen_last_finished(
             self) -> None:
         """Scenario: A stage done from the page."""

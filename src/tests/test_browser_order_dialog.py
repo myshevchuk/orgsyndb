@@ -1,4 +1,4 @@
-"""Choosing a synthesis route and start step in the new-order dialog."""
+"""The new-order dialog and the order page in the browser."""
 
 import re
 from datetime import timedelta
@@ -7,14 +7,20 @@ import pytest
 from collection.models import ScopeEntry
 from django.utils import timezone
 from playwright.sync_api import Locator, expect
-from tasks.models import Order
+from tasks.models import ChecklistItem, Order
 
 from . import (
+    add_run,
+    add_task,
     demo_substance,
     load_demo_registry,
     make_demo_accounts,
     make_demo_notebooks,
+    make_order,
     make_vessel,
+    order_url,
+    past,
+    run_of,
 )
 from .browser_support import BrowserCase, choice, choose, picker_options, save
 from .collection_support import (
@@ -27,6 +33,54 @@ from .order_support import NEW
 
 CINNAMIC_SEQUENCES = ("SEQ-0993", "SEQ-0994", "SEQ-0995")
 STOCKED_INTERMEDIATE = "(E)-Zimtsäureethylester"
+
+
+@pytest.mark.browser
+class OrderWorkbenchBrowserTests(BrowserCase):
+
+    def test_run_tabs_switch_and_keep_the_selection_after_a_toggle(
+            self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
+        stage = order.stages.get()
+        first = run_of(stage)
+        second = add_run(stage)
+        add_task(order, parent=first, title="Erstes Spektrum auswerten")
+        task = add_task(order, parent=second, title="Zweites Spektrum prüfen")
+        check = ChecklistItem.objects.create(
+            task=task, text="Messwerte geprüft", position=1)
+        self.page.goto(order_url(order))
+        self.mark_document()
+
+        tabs = self.page.get_by_role("tablist")
+        expect(tabs).to_be_visible()
+        first_tab = tabs.get_by_text(re.compile(r"^Ansatz 1\b"))
+        second_tab = tabs.get_by_text(re.compile(r"^Ansatz 2\b"))
+        first_task = self.page.get_by_text("Erstes Spektrum auswerten",
+                                           exact=True)
+        second_task = self.page.get_by_text("Zweites Spektrum prüfen",
+                                            exact=True)
+        expect(first_task).to_be_visible()
+        expect(second_task).to_be_hidden()
+
+        second_tab.click()
+        expect(second_task).to_be_visible()
+        expect(first_task).to_be_hidden()
+        first_tab.click()
+        expect(first_task).to_be_visible()
+        expect(second_task).to_be_hidden()
+        second_tab.click()
+
+        count = self.page.get_by_text("[1/1]", exact=True)
+        expect(count).to_have_count(0)
+        toggle = self.page.get_by_role("button", name=check.text, exact=True)
+        path = order_url(order, f"checks/{check.pk}/toggle")
+        with self.page.expect_response(f"**{path}") as refreshed:
+            toggle.click()
+        self.assertEqual(refreshed.value.status, 200)
+        expect(count.first).to_be_visible()
+        expect(second_task).to_be_visible()
+        expect(first_task).to_be_hidden()
+        self.assert_same_document()
 
 
 @pytest.mark.browser
