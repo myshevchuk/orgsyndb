@@ -281,7 +281,7 @@ An order SHALL hold tasks, each under one of its stages, at the order level, und
 - **THEN** the task shows `4/10`
 
 ### Requirement: Actions on tasks
-For a signed-in user, the order's page SHALL offer state actions as POSTs to `/orders/<number>/stages/<id>/<action>/` and `/orders/<number>/tasks/<id>/<action>/`: `start` (`Beginnen`, `Start`) to `in_progress`, `wait` (`Warten`, `Wait`) to `waiting`, `done` (`Erledigt`, `Done`), `fail` (`Fehlgeschlagen`, `Failed`), `skip` (`Überspringen`, `Skip`) and `reopen` (`Wieder öffnen`, `Reopen`) to `open`, each where it changes the state; on a stage, all but `reopen` only on the current stage of a running order, `done` only once one of its runs is `done` and made a batch, and `reopen` only on the last finished stage of a running order; on a task, while the order is neither failed nor cancelled, and on a run, `start`, `done` and `fail` only while it names a journal entry. Each checklist item offers a toggle, likewise not on a failed or cancelled order, a POST to `/orders/<number>/checks/<id>/toggle/`. An action records the change in the history and returns to the page, or, from htmx, answers with the refreshed order outline. An action that does not apply changes nothing and answers with an error message. The stage actions leave runs, batches, withdrawals and journal entries as they are.
+For a signed-in user, the order's page SHALL offer state actions as POSTs to `/orders/<number>/stages/<id>/<action>/` and `/orders/<number>/tasks/<id>/<action>/`: `start` (`Beginnen`, `Start`) to `in_progress`, `wait` (`Warten`, `Wait`) to `waiting`, `done` (`Erledigt`, `Done`), `fail` (`Fehlgeschlagen`, `Failed`), `skip` (`Überspringen`, `Skip`) and `reopen` (`Wieder öffnen`, `Reopen`) to `open`, each where it changes the state; on a stage, all but `reopen` only on the current stage of a running order, `done` only once one of its runs is `done` and made a batch, and `reopen` only on the last finished stage of a running order; on a task, while the order is neither failed nor cancelled; and on a run, only while the order is planned or running, `start`, `done` and `fail` only while it names a journal entry. Each checklist item offers a toggle, likewise not on a failed or cancelled order, a POST to `/orders/<number>/checks/<id>/toggle/`. An action records the change in the history and returns to the page, or, from htmx, answers with the refreshed order outline. An action that does not apply changes nothing and answers with an error message. The stage actions leave runs, batches, withdrawals and journal entries as they are.
 
 #### Scenario: A stage done from the page
 - **WHEN** the run of the first stage of a running order is `done` and made a batch, and a signed-in user posts `done` for that stage on 2026-11-05, then `done` for its third stage, then `reopen` for its first
@@ -290,6 +290,10 @@ For a signed-in user, the order's page SHALL offer state actions as POSTs to `/o
 #### Scenario: A run starts with its entry
 - **WHEN** a signed-in user posts `start` for a run that names no journal entry, then names `AE-1/9` for it and posts `start` again
 - **THEN** the first is refused with an error message and the run stays `open`; the second makes it `in_progress`
+
+#### Scenario: A run of an ended order stays as it is
+- **WHEN** a signed-in user posts `fail` for the `done` run that made the only product batch of an ended order
+- **THEN** it is refused with an error message, the run stays `done` and the order keeps its product batch
 
 #### Scenario: Ticking from htmx
 - **WHEN** a signed-in user posts the toggle of a checklist item with `HX-Request: true`
