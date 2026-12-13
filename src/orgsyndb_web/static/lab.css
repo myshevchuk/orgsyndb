@@ -226,8 +226,10 @@
   flex: 0 0 auto;
 }
 .lab-row > .lab-field--number:has(> .lab-help),
+.lab-row > .lab-field-group > .lab-field--number:has(> .lab-help),
 .lab-row > .lab-field--priority:has(> .lab-help) { width: 8.5rem; }
 .lab-row > .lab-field--number > .lab-help,
+.lab-row > .lab-field-group > .lab-field--number > .lab-help,
 .lab-row > .lab-field--priority > .lab-help {
   width: max-content;
   max-width: min(26rem, calc(100vw - 4rem));
