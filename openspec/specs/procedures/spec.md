@@ -17,9 +17,9 @@ The lab application SHALL keep, in its package `collection`, these records:
 
 A procedure has at most one draft, numbered above every checked revision of the procedure. A specific procedure has at most one scope entry that is not withdrawn. A new scope entry's position is one above the highest of the procedure's entries, withdrawn ones included, 1 for the first. A procedure's state is `Zurückgezogen` (`withdrawn`) when it is withdrawn, otherwise `Geprüft` (`checked`) when it has a checked revision, otherwise `Entwurf` (`draft`). Its shown revision is its checked revision with the highest number, or its draft when it has no checked revision; its shown title is the shown revision's title. Every revision's page shows the procedure's current classification and scope entries, which are not part of a revision.
 
-A sequence is usable when it is not withdrawn, has at least one step, every step names an entry that is not withdrawn of a procedure that is not withdrawn, every step after the first has its intermediate (below), and the entry of its last step has the target among its products. Planning proposes and the task forms offer usable sequences only (production-planning "Starting from stock", task-tracker "Task forms").
+A sequence is usable when it is not withdrawn, has at least one step, every step names an entry that is not withdrawn of a procedure that is not withdrawn, every step after the first has its intermediate (below), and the entry of its last step has the target among its products. Planning proposes and the order forms offer usable sequences only (production-planning "Starting from stock", task-tracker "Order forms").
 
-The forms and actions of Procedure forms, Procedure review and Sequence pages and forms and the demo data command (lab-demo "Demo data command") write these records, each write holding the transaction lock. A checked revision, its authors and its reagents never change: saving a checked revision whose stored row is checked, or saving or deleting an author or reagent of a checked revision, raises an error and changes nothing. A scope entry that a task step or a sequence step names keeps its signature and substances; it can only be withdrawn. A new procedure's ID is `OSDB-` and the number one above the highest of every procedure, withdrawn ones included, `0001` for the first; a new sequence's ID is formed in the same way with `SEQ-`. Tasks name a sequence and their steps name scope entries (task-tracker "Task record"). A substance, reaction type, project, scope entry, journal entry or account that a row names cannot be deleted. No view deletes a procedure, revision, scope entry or sequence, and only `demo_data --replace` deletes them, with the other lab records. The admin lists procedures, their revisions and sequences for staff, read-only, with no way to add, change or delete one.
+The forms and actions of Procedure forms, Procedure review and Sequence pages and forms and the demo data command (lab-demo "Demo data command") write these records, each write holding the transaction lock. A checked revision, its authors and its reagents never change: saving a checked revision whose stored row is checked, or saving or deleting an author or reagent of a checked revision, raises an error and changes nothing. A scope entry that a stage or a sequence step names keeps its signature and substances; it can only be withdrawn. A new procedure's ID is `OSDB-` and the number one above the highest of every procedure, withdrawn ones included, `0001` for the first; a new sequence's ID is formed in the same way with `SEQ-`. Orders name a sequence and their steps name scope entries (task-tracker "Order record"). A substance, reaction type, project, scope entry, journal entry or account that a row names cannot be deleted. No view deletes a procedure, revision, scope entry or sequence, and only `demo_data --replace` deletes them, with the other lab records. The admin lists procedures, their revisions and sequences for staff, read-only, with no way to add, change or delete one.
 
 Each step of a sequence after the first starts from a product of the step before it: the step's intermediate is the first product of the scope entry of step `k - 1`, in the entry's order, that is among the substrates of the scope entry of step `k`.
 
@@ -129,7 +129,7 @@ Each form of this requirement SHALL open in a dialog (web-app "Form dialogs") fo
 - `Autoren bearbeiten` (`Edit authors`), `/procedures/<ID>/revisions/<n>/authors/`: the draft's authors, a multiple choice among the accounts, at least one, kept in the order chosen.
 - `Reagenzien bearbeiten` (`Edit reagents`), `/procedures/<ID>/revisions/<n>/reagents/`: one row per reagent, each a substance, an amount, a unit and a note, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the fields of row `<n>` named `substance_<n>`, `amount_<n>`, `unit_<n>` and `note_<n>`; a row without a substance is ignored, and an amount without a unit, or a unit without an amount, is refused at its row. Saving replaces the draft's reagents by the rows in their order.
 - `Einordnung bearbeiten` (`Edit classification`), `/procedures/<ID>/classification/`, not part of a revision: the reaction type, the project and the journal entry.
-- `Neuer Eintrag` (`New entry`), `/procedures/<ID>/entries/new/`, offered for a general procedure and for a specific procedure without an entry that is not withdrawn, and `Eintrag bearbeiten` (`Edit entry`), `/procedures/<ID>/entries/<id>/`, `<id>` the entry's database id, for each entry that is not withdrawn and that no task step or sequence step names: the signature; the substrates, a multiple choice among the substances; and the products in rows, each a substance and a yield in percent, which may be empty. A substance both a substrate and a product is refused. Posted for an entry a step names, the form shows again with the error `Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an.` (`A task or sequence uses this entry; withdraw it and add a new one.`) and saves nothing. `Eintrag zurückziehen` (`Withdraw entry`), `/procedures/<ID>/entries/<id>/withdraw/`, on an entry that is not withdrawn, withdraws it after confirmation in a dialog; a sequence that names it is no longer usable (Procedure records).
+- `Neuer Eintrag` (`New entry`), `/procedures/<ID>/entries/new/`, offered for a general procedure and for a specific procedure without an entry that is not withdrawn, and `Eintrag bearbeiten` (`Edit entry`), `/procedures/<ID>/entries/<id>/`, `<id>` the entry's database id, for each entry that is not withdrawn and that no stage or sequence step names: the signature; the substrates, a multiple choice among the substances; and the products in rows, each a substance and a yield in percent, which may be empty. A substance both a substrate and a product is refused. Posted for an entry a step names, the form shows again with the error `Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an.` (`An order or sequence uses this entry; withdraw it and add a new one.`) and saves nothing. `Eintrag zurückziehen` (`Withdraw entry`), `/procedures/<ID>/entries/<id>/withdraw/`, on an entry that is not withdrawn, withdraws it after confirmation in a dialog; a sequence that names it is no longer usable (Procedure records).
 
 #### Scenario: A new procedure
 - **WHEN** a signed-in user saves `Neue Vorschrift` with the title `Benzoesäure`, a reaction type and no other field, the highest ID in use being `OSDB-0030`
@@ -144,8 +144,8 @@ Each form of this requirement SHALL open in a dialog (web-app "Form dialogs") fo
 - **THEN** the form is refused with an error at row 2; saved again with the unit `g`, the draft holds two reagents in the rows' order
 
 #### Scenario: A specific procedure's entry replaced
-- **WHEN** a signed-in user withdraws the only entry of a specific procedure, which a task step names, and saves `Neuer Eintrag` with other substances
-- **THEN** the procedure has the withdrawn entry and a new entry that is not withdrawn, at the next position, and the task step still names the withdrawn entry
+- **WHEN** a signed-in user withdraws the only entry of a specific procedure, which a stage names, and saves `Neuer Eintrag` with other substances
+- **THEN** the procedure has the withdrawn entry and a new entry that is not withdrawn, at the next position, and the stage still names the withdrawn entry
 
 #### Scenario: No form on a checked revision
 - **WHEN** a signed-in user requests the details form of a procedure's checked revision 1, and posts the details form of revision 2 after another user checked revision 2
@@ -156,7 +156,7 @@ Each form of this requirement SHALL open in a dialog (web-app "Form dialogs") fo
 - **THEN** the second save is refused with that error and the draft keeps the first user's summary
 
 #### Scenario: An entry in use
-- **WHEN** a signed-in user requests the page of a procedure whose entry 1 a task step names, and posts that entry's form with another product
+- **WHEN** a signed-in user requests the page of a procedure whose entry 1 a stage names, and posts that entry's form with another product
 - **THEN** the page offers `Eintrag zurückziehen` but not `Eintrag bearbeiten` for entry 1, the post shows the form again with the error `Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an.`, and the entry is unchanged
 
 ### Requirement: Procedure review
@@ -193,7 +193,7 @@ None of them acts on a withdrawn procedure but `Wiederherstellen`.
 
 - `Neuer Syntheseweg` (`New sequence`), `/sequences/new/`: the title and the target, a substance. It creates the sequence with the next ID and no steps, and leads to its page.
 - `Angaben bearbeiten` (`Edit details`), `/sequences/<ID>/edit/`: the title and the target.
-- `Schritte bearbeiten` (`Edit steps`), `/sequences/<ID>/steps/`: one row per step, each a scope entry, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the field of row `<n>` named `entry_<n>`. A row's choice offers the entries that are not withdrawn of the procedures that are not withdrawn, and the entry the step names, each labelled `<ID> <title>`, followed by ` · Eintrag <n>` for a general procedure's entry. A row without an entry is ignored; a step without its intermediate (Procedure records) is refused at its row, and a last step whose entry does not make the target is refused at its row with `Der letzte Schritt stellt das Ziel nicht her.` (`The last step does not make the target.`). Saving replaces the sequence's steps by the rows in their order and changes no task.
+- `Schritte bearbeiten` (`Edit steps`), `/sequences/<ID>/steps/`: one row per step, each a scope entry, rows added and removed as end-product-inventory "Delivery rows" adds and removes them, the field of row `<n>` named `entry_<n>`. A row's choice offers the entries that are not withdrawn of the procedures that are not withdrawn, and the entry the step names, each labelled `<ID> <title>`, followed by ` · Eintrag <n>` for a general procedure's entry. A row without an entry is ignored; a step without its intermediate (Procedure records) is refused at its row, and a last step whose entry does not make the target is refused at its row with `Der letzte Schritt stellt das Ziel nicht her.` (`The last step does not make the target.`). Saving replaces the sequence's steps by the rows in their order and changes no order.
 - `Zurückziehen` (`Withdraw`), `/sequences/<ID>/withdraw/`, after confirmation in a dialog, and `Wiederherstellen` (`Restore`), `/sequences/<ID>/restore/`, both leading to the sequence's page. A withdrawn sequence offers no other form. Changing the target refuses a target the last step does not make, with the same error at the target.
 
 #### Scenario: A new sequence with steps
@@ -204,12 +204,12 @@ None of them acts on a withdrawn procedure but `Wiederherstellen`.
 - **WHEN** a signed-in user saves steps whose second entry has no substrate among the first entry's products
 - **THEN** the form is refused with an error at the second row and the steps are unchanged
 
-#### Scenario: Tasks keep their steps
-- **WHEN** a task was created from a sequence and a signed-in user then saves the sequence with another step
-- **THEN** the task's steps are unchanged
+#### Scenario: Orders keep their steps
+- **WHEN** an order was created from a sequence and a signed-in user then saves the sequence with another step
+- **THEN** the order's steps are unchanged
 
 #### Scenario: A new sequence is not usable yet
-- **WHEN** a signed-in user creates a sequence for an article's substance and requests `/planning/` and the new-task form
+- **WHEN** a signed-in user creates a sequence for an article's substance and requests `/planning/` and the new-order form
 - **THEN** neither proposes nor offers the sequence until its steps are saved
 
 ### Requirement: Procedure list
@@ -236,7 +236,7 @@ The list filters with GET parameters in a form above it, and each filter keeps i
 
 The filters narrow the list together. An unknown value of a filter is ignored, with the default in its place.
 
-The list implements live list updates (web-app "Live lists") as the task list does (task-tracker "Live task list"), with `/procedures/` in its place, rows carrying `id="procedure-row-<pk>"` and `data-item` with the procedure's ID, and `#procedure-counts` in place of `#task-counts`. On HTMX GET responses it sets `HX-Push-Url` to `/procedures/` with the cleaned active query: `state` unless `active`; `type` and `project` naming a term; `kind`; trimmed non-empty `q`; `sort` and `dir` (web-app "Main lists"); and the resolved `selected`, omitted when the list is empty. The details endpoint answers as web-app "Live lists" states; a request without HTMX redirects to the list with `selected` naming the procedure and, for a withdrawn one, `state=withdrawn`, so that the list shows it.
+The list implements live list updates (web-app "Live lists") as the order list does (task-tracker "Live order list"), with `/procedures/` in its place, rows carrying `id="procedure-row-<pk>"` and `data-item` with the procedure's ID, and `#procedure-counts` in place of `#order-counts`. On HTMX GET responses it sets `HX-Push-Url` to `/procedures/` with the cleaned active query: `state` unless `active`; `type` and `project` naming a term; `kind`; trimmed non-empty `q`; `sort` and `dir` (web-app "Main lists"); and the resolved `selected`, omitted when the list is empty. The details endpoint answers as web-app "Live lists" states; a request without HTMX redirects to the list with `selected` naming the procedure and, for a withdrawn one, `state=withdrawn`, so that the list shows it.
 
 #### Scenario: Default list
 - **WHEN** the database holds a checked procedure, a draft procedure and a withdrawn procedure, and a test client requests `/procedures/`

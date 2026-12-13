@@ -94,7 +94,7 @@ day, own use included. Texts: `Minimum demand events` /
 `Mindestzahl der Bedarfsfälle`, `Demand-event model` /
 `Bedarfsfallmodell`, `%(count)s demand events · median …` /
 `%(count)s Bedarfsfälle · Median …`, `from %(count)s demand event(s)` /
-`aus %(count)s Bedarfsfall/Bedarfsfällen`. The parameter `min_orders`
+`ab %(count)s Bedarfsfall/Bedarfsfällen`. The parameter `min_orders`
 becomes `min_events`, and the forecast code's names follow
 (`order_window`, `order model` in docstrings). What the forecast counts
 does not change.
