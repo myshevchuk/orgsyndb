@@ -1,24 +1,24 @@
 ## 1. Views
 
-- [ ] 1.1 Remove the `step` order action, its helpers and strings.
-- [ ] 1.2 Run steps and next step per run; stage closing conditions.
-- [ ] 1.3 Labels of `done` on stages and runs.
+- [x] 1.1 Remove the `step` order action, its helpers and strings.
+- [x] 1.2 Run steps and next step per run; stage closing conditions.
+- [x] 1.3 Labels of `done` on stages and runs.
 
 ## 2. Templates, styles and script
 
-- [ ] 2.1 Band without `Stufe erledigt`; sequence and stage count at
+- [x] 2.1 Band without `Stufe erledigt`; sequence and stage count at
       its end.
-- [ ] 2.2 Stage: run tabs, run panel with ribbon and workbench, run
+- [x] 2.2 Stage: run tabs, run panel with ribbon and workbench, run
       action row, closing line.
-- [ ] 2.3 `lab.css`: tabs, ribbon, workbench, closing line, stage head
+- [x] 2.3 `lab.css`: tabs, ribbon, workbench, closing line, stage head
       counts without float, mobile stacking.
-- [ ] 2.4 `lab.js`: run tabs, kept across outline morphs and opened by
+- [x] 2.4 `lab.js`: run tabs, kept across outline morphs and opened by
       jumps to a task under another run.
-- [ ] 2.5 German translations.
+- [x] 2.5 German translations.
 
 ## 3. Tests and checks
 
-- [ ] 3.1 Tests of the modified requirements, `test_order_page.py`,
+- [x] 3.1 Tests of the modified requirements, `test_order_page.py`,
       `test_order_actions.py`, `test_task_actions.py`,
       `test_order_outline.py`, `test_accounts.py`,
       `test_query_counts.py`, `test_form_dialogs.py`,

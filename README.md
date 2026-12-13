@@ -458,9 +458,9 @@ such as **Ansatz 1** (**Run 1**), to see that run's workbench. The page
 selects the first unfinished run by default, or the last run if all are
 done, failed or skipped. A tab shows the run's saved notebook entry.
 To retry a run that fails or yields too little, or to split the work for
-the stage, sign in and choose **+ Neuer Ansatz** (**+ New run**) at the
-end of the stage's tabs. Select **Ansatz** in the **Neue Aufgabe**
-(**New task**) dialog and save it.
+the stage, sign in and choose **+ Aufgabe** (**+ Task**) at the end of
+the stage's tabs. The **Neue Aufgabe** (**New task**) dialog opens with
+**Ansatz** selected; save it.
 
 On a planned or running order, the workbench shows four steps above each
 run's details. The app marks each step with a check when its condition
@@ -560,8 +560,8 @@ from the article's priority for starting a new synthesis.
 
 On the order page, choose **Aufgabe** (**Task**) in **Nacharbeit** to add
 work directly under the order. To add work directly under a stage,
-choose **+ Neuer Ansatz** and select the task kind in the **Neue Aufgabe**
-dialog. To break down an order-level task, choose **Aufgabe** from its
+choose **+ Aufgabe** at the end of its tabs and select the task kind in
+the **Neue Aufgabe** dialog. To break down an order-level task, choose **Aufgabe** from its
 **⋯** menu. To add **Analytik** (**Analytics**) or **Sonstiges** (**Other**)
 under a run, choose **+ Aufgabe** (**+ Task**) in **Aufgaben & Checklisten**.
 Tasks under another task are the last level.

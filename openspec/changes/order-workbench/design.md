@@ -35,9 +35,11 @@ what the removal of `step` needs; any model change.
 - Inside, a run tab strip: one tab per run, `Ansatz <k>` with a state
   dot and the run's journal entry, a failed run's tab muted; the active
   tab is the first run neither done, failed nor skipped, else the last;
-  `+ Neuer Ansatz` at the strip's end for a signed-in user where a task
-  may be added: today's new-task form with `parent=stage-<id>`, where
-  the user chooses `Ansatz` (no kind is fixed by the query). Tabs are `role="tablist"`
+  `+ Aufgabe` at the strip's end for a signed-in user where a task
+  may be added, as "Order page" names it: today's new-task form with
+  `parent=stage-<id>`, opening with `Ansatz` chosen; no kind is fixed by
+  the query. (The mock-up's `+ Neuer Ansatz` label would have broken
+  that clause and offered a form starting on `Analytik`.) Tabs are `role="tablist"`
   driven by `lab.js`; without the script every run panel shows in
   order. The stage's own checklist and its tasks that are not runs show
   below the tabs.
