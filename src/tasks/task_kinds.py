@@ -4,7 +4,8 @@ from typing import Any
 
 from django.utils.translation import gettext, gettext_lazy as _
 
-from tasks.models import (RUN_ENTRY_STATES, ChecklistItem, State, Task,
+from tasks.models import (OPEN_STATES, RUN_ENTRY_STATES, ChecklistItem,
+                          State, Task,
                           TaskKind, Order, Stage, WorkStatus, next_position)
 from tasks.stages import current_stage
 
@@ -64,8 +65,11 @@ def stage_actions(order: Order, stages: list[Stage]) -> dict[int, list[str]]:
 
 
 def task_actions(order: Order, task: Task) -> list[str]:
-    """Return action names that can change TASK on ORDER."""
-    if not editable(order):
+    """Return action names that can change TASK on ORDER: none while the
+    order is failed or cancelled, and none on a run once the order is
+    neither planned nor running."""
+    if not editable(order) or (task.kind == TaskKind.RUN
+                               and order.state not in OPEN_STATES):
         return []
     return [name for name, (status, _label) in WORK_ACTIONS.items()
             if status != task.status
