@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -35,6 +36,7 @@ from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
+from tasks.models import Task
 
 
 def _vessel_amount_sort(vessel: Vessel) -> Any:
@@ -172,10 +174,12 @@ def vessel_ledger(vessel: Vessel, limit: int | None = None
     alone when it is given, each with the item it filled, the other
     vessel of a transfer and whether it can be reversed."""
     movements = vessel.movements.select_related(
-        "user", "item_movement__item__article", "run__order",
-        "run__stage__entry__procedure", "reverses", "reversal",
+        "user", "item_movement__item__article", "reverses", "reversal",
         "transfer__vessel__batch",
-        "transferred__vessel__batch").order_by("-id")
+        "transferred__vessel__batch").prefetch_related(
+            Prefetch("run", queryset=Task.objects.with_run_numbers(
+            ).select_related("order", "stage__entry__procedure"))
+        ).order_by("-id")
     if limit is not None:
         movements = movements[:limit]
     rows = []

@@ -7,7 +7,9 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
-from django.db.models import F, Max, Q, Sum
+from django.db.models import (Count, F, Max, OuterRef, Q, Subquery,
+                              Sum)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.translation import gettext, pgettext_lazy
 from django.utils.translation import gettext_lazy as _
@@ -435,8 +437,26 @@ def next_position(siblings: models.QuerySet[Any]) -> int:
     return (siblings.aggregate(last=Max("position"))["last"] or 0) + 1
 
 
+class TaskQuerySet(models.QuerySet["Task"]):
+    """Tasks, optionally carrying their run numbers."""
+
+    def with_run_numbers(self) -> "TaskQuerySet":
+        """Return the tasks, each carrying ``run_number``: for a run under
+        a stage, its place among the stage's runs by position, counted
+        from 1; for any other task, 1."""
+        earlier = Task.objects.filter(
+            stage_id=OuterRef("stage_id"), kind=TaskKind.RUN).filter(
+                Q(position__lt=OuterRef("position"))
+                | Q(position=OuterRef("position"), pk__lt=OuterRef("pk"))
+            ).order_by().values("stage_id").annotate(
+                n=Count("pk")).values("n")
+        return self.annotate(run_number=Coalesce(Subquery(earlier), 0) + 1)
+
+
 class Task(Work):
     """Work under an order, a stage, a root task or a run."""
+
+    objects = TaskQuerySet.as_manager()
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE,
                               related_name="tasks")
@@ -506,7 +526,7 @@ class Task(Work):
         """Return the title or the localized kind, numbering untitled runs."""
         if self.title or self.kind != TaskKind.RUN or not self.stage_id:
             return self.title or self.get_kind_display()
-        number = getattr(self, "_run_number", None)
+        number = getattr(self, "run_number", None)
         if number is None:
             runs = Task.objects.filter(stage_id=self.stage_id,
                                        kind=TaskKind.RUN)

@@ -12,6 +12,7 @@ from inventory.models import Batch
 from journal.forms import NotebookEditForm, NotebookForm
 from journal.models import Notebook
 from orgsyndb_web.dialogs import form_page, form_view, saved
+from tasks.models import Task
 
 JOURNAL = "/journal/"
 
@@ -37,8 +38,9 @@ def notebook_page(request: HttpRequest, code: str) -> HttpResponse:
     """
     notebook = get_object_or_404(Notebook.objects.select_related("user"),
                                  code=code)
-    entries = notebook.entries.order_by("number").select_related(
-        "run__order", "run__stage__entry__procedure").prefetch_related(
+    entries = notebook.entries.order_by("number").prefetch_related(
+        Prefetch("run", queryset=Task.objects.with_run_numbers(
+        ).select_related("order", "stage__entry__procedure")),
         Prefetch("procedures", queryset=Procedure.objects.order_by("key")),
         Prefetch("batches", queryset=Batch.objects.select_related(
             "substance").order_by("id")))

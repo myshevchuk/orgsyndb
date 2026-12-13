@@ -1348,7 +1348,7 @@ class RunField(forms.ModelChoiceField):
             queryset=Task.objects.filter(
                 kind=TaskKind.RUN,
                 order__cancelled=False, order__failed=False,
-                order__ended__isnull=True).select_related(
+                order__ended__isnull=True).with_run_numbers().select_related(
                     "order__substance", "stage__entry__procedure").order_by(
                         "order_id", "stage__position", "position", "pk"),
             **kwargs)

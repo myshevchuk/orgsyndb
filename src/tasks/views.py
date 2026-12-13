@@ -436,7 +436,7 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
             by_stage[task.stage_id].append(task)
             if task.kind == TaskKind.RUN:
                 run_numbers[task.stage_id] += 1
-                task._run_number = run_numbers[task.stage_id]
+                task.run_number = run_numbers[task.stage_id]
         elif task.parent_id:
             by_parent[task.parent_id].append(task)
         else:
