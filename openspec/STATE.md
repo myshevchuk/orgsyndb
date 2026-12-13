@@ -90,6 +90,11 @@ leaves this file then.
   view of its page. When pages are built, the chain turns around to
   task ← page ← withdrawal or batch: withdrawals and batches name the
   page, and the run reaches them through it.
+  Fix along with it: a withdrawal opened from a run's `Entnahme buchen`
+  fills in that run, but the form still lets the user choose any run
+  of any planned or running order, unrelated ones included (owner,
+  2026-12-13). The target then follows from the page the withdrawal
+  is booked from.
 - **Stock-taking (Inventur).** Once an item's containers are kept per
   batch, the yearly count should give each batch, and the share of
   unknown batch, its counted number, and assign the batches printed
