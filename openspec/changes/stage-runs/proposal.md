@@ -51,6 +51,8 @@ None.
 - `lab-journal`: runs name entries, one run per entry; the journal page
   lists the run.
 - `lab-demo`: batches from runs; a stage with two runs.
+- `web-app`: the dialog and searchable-choice scenarios name runs where
+  they named stages.
 
 ## Impact
 
@@ -63,4 +65,5 @@ None.
   `docs/PLANNING.md` and `docs/PLANNING.de.md` where they describe a
   stage's journal entry, batches or withdrawals.
 - Deploy: the migrations drop the stage's journal entry and the batch's
-  and withdrawal's stage; write the demo data again.
+  and withdrawal's stage; the order tables are emptied before migrating
+  and the demo data written again.

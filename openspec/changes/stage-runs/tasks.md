@@ -1,7 +1,7 @@
 ## 1. Tests
 
 - [ ] 1.1 Tests of the restated requirements: runs as a task kind, their journal entry and its form, batches and withdrawals from runs (`?run=<id>`), the stage `done` rule, replanning with empty runs, default `Analytik` under the run, pages and lists naming the run, the journal page, the demo data set
-- [ ] 1.2 Rename test fixtures and helpers from stage batches, withdrawals and journal entries to runs
+- [ ] 1.2 The diagram tests that name the removed columns; rename test fixtures and helpers from stage batches, withdrawals and journal entries to runs
 
 ## 2. Code
 
@@ -10,8 +10,8 @@
 - [ ] 2.3 Stage planning gives each new stage one run; replanning and removal read recorded work from runs and remove empty runs
 - [ ] 2.4 Stage `done` and order `step` gate; run state actions need an entry; the run journal endpoint replacing the stage's
 - [ ] 2.5 Order page, task forms and defaults, admin and history for runs
-- [ ] 2.6 Batch page, vessel page, inventory lists, journal page and planning read runs
-- [ ] 2.7 Demo data set with runs, a stage holding a failed and a done run
+- [ ] 2.6 Batch page, vessel page, inventory lists, journal page, the order list's batch search, column and sort, and planning read runs
+- [ ] 2.7 Demo data set with runs, a stage holding a failed and a done run; `--replace` deletes batches before their runs
 - [ ] 2.8 German texts in the locale files; recompile
 
 ## 3. Documents

@@ -4,7 +4,7 @@
 The lab application SHALL keep, in its package `journal`, the lab's paper notebooks and the entries that procedures, runs and batches name; the entries themselves stay on paper:
 
 - a notebook: `code`, as written on its cover, at most 20 characters matching `^[A-Z0-9]+(-[A-Z0-9]+)*$`, such as `AE-2`, unique and fixed once set; `user`, the account whose notebook it is; and `note`, which may be empty. Notebooks keep a change history.
-- an entry: its `notebook` and its `number`, from 1 to 9999, unique within the notebook, written `<code>/<number>`, such as `AE-2/8`. An entry is created when a procedure (procedures "Procedure records"), a run (task-tracker "Tasks of an order") or a batch (end-product-inventory "Batches") first names it, and reused whenever one names it again, though no two runs name one entry; two of them that name a new entry at once make one entry and both name it. Nothing else creates one.
+- an entry: its `notebook` and its `number`, from 1 to 9999, unique within the notebook, written `<code>/<number>`, such as `AE-2/8`. An entry is created when a procedure (procedures "Procedure records"), a run (task-tracker "Tasks of an order") or a batch (end-product-inventory "Batches") first names it, and reused whenever one names it again, though no two runs name one entry; two procedures or batches that name a new entry at once make one entry and both name it, while of two runs that do, one names it and the other is refused. Nothing else creates one.
 
 A notebook that an entry belongs to, an entry that a procedure, run or batch names, and an account that a notebook belongs to cannot be deleted. Only `demo_data --replace` deletes entries (lab-demo "Demo data command").
 

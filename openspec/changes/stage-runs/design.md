@@ -63,17 +63,30 @@ can be planned before its notebook page exists. `Stage.journal_entry`
 goes. The form moves from the stage to the run:
 `/orders/<number>/tasks/<id>/journal/`, same value syntax and messages;
 an entry another run names, and clearing the entry of a run that needs
-one, are refused with an error message. Batches keep their own
-`journal_entry`; a batch recorded from a run names the run's entry.
+one, are refused with an error message. Two runs naming one entry at
+once: the endpoint locks the entry row (created first if new) and
+checks it inside the transaction, so the second gets the error message,
+never an integrity error. Batches keep their own `journal_entry`: a
+batch recorded from a run copies the run's entry at recording, and the
+two are edited independently afterwards, as with the stage today.
 
 **3. Batches and withdrawals belong to runs.** `Batch.run` and
 `VesselMovement.run` (FK to `tasks.Task`, `PROTECT`, reverse names
 `batches` and `withdrawals`) replace `stage`. The rules stay those of
 the stage, read through the run's stage: the substances a run may make
-or take are its stage's products and substrates; recording needs the
-order planned or running, whatever the run's own state. The forms take
-`?run=<id>`; the withdrawal form chooses among the runs of planned or
-running orders. `Order.batches` is the batches its runs made. The
+are its stage's products; recording needs the order planned or running,
+whatever the run's own state. A withdrawal may go into any run of a
+planned or running order, whatever the vessel's substance, as into any
+stage today; the order page offers per run the vessels of its stage's
+substrates, as per stage today. The forms take `?run=<id>`, resolved as
+`?stage=<id>` is today: the batch form answers 404 for an ID that names
+no run and keeps `fixed=1`; the withdrawal form takes it as the initial
+choice among the runs of planned or running orders and books the
+posted one, refusing a task that is not a run. `Order.batches` is the batches its runs made; its product batches are
+those of the order's substance made by a run that has not failed, so a
+failed run's batch neither ends an order nor blocks `fail`. Every
+reader of batches through stages follows, the order list's search,
+column and sort included. The
 withdrawal check constraint names `run`.
 
 **4. Stages get runs.** Planning stages (`src/tasks/stages.py`) gives
@@ -94,6 +107,12 @@ every unfinished stage done: the order's product batch already shows the
 synthesis succeeded, and earlier stages may have been taken from
 stock. A failed run leaves the stage open; the user adds another run.
 
+**5a. Follow-up and next work.** A task under a run stays open whatever
+the run's state, so the default `Analytik` stays follow-up after its
+run is done. Runs themselves do not count as follow-up or as an ended
+order's next work: once the order is ended, an unused run is no
+pending work. Next work lists a run's tasks after the run.
+
 **6. Pages.** The order page shows each run under its stage with its
 entry and form, its batches, withdrawals and the links to record a
 batch and book a withdrawal; the stage shows none of these itself. The
@@ -105,12 +124,17 @@ column lists the run that names the entry.
 `Task.journal_entry` with its constraints, remove `Stage.journal_entry`,
 replace `Batch.stage` and `VesselMovement.stage` (and their history
 fields) by `run`, rename the withdrawal constraint. No data is
-converted; the demo is written again.
+converted. A database holding withdrawals cannot take the new
+withdrawal constraint, so the deploy empties the order tables first,
+as on 2026-12-09: `TRUNCATE tasks_stage CASCADE;` empties stages,
+tasks, batches, vessels and their movements and stock. `demo_data
+--replace` then writes the demo again; its deletion order puts batches
+before the tasks that made them.
 
 ## Risks / Trade-offs
 
 - [Existing links are dropped by the migration] → Only demo data
-  exists; the deploy writes it again.
+  exists; the deploy empties and writes it again.
 - [Every stage now holds a run, which could block clearing the stages
   total] → Empty runs go with their stage (decision 4).
 - [Runs must name an entry before they start] → Users who start work
@@ -119,9 +143,11 @@ converted; the demo is written again.
 
 ## Migration Plan
 
-Deploy (`deploy/compose.yaml`): rebuild the `app` image, which runs the
-migrations when it starts; then run `demo_data --replace` in the `app`
-container.
+Deploy (`deploy/compose.yaml`): stop the `app` service, run
+`TRUNCATE tasks_stage CASCADE;` in the database, rebuild and start the
+`app` image, which runs the migrations when it starts, then run
+`demo_data --replace` in the `app` container. The local `demo`
+database gets the same.
 
 ## Open Questions
 
