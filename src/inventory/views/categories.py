@@ -84,8 +84,8 @@ def category_vessels(category: str) -> Any:
     if config.is_intermediate:
         return vessels.select_related(
             "batch__substance__group",
-            "batch__stage__order",
-            "batch__stage__entry__procedure",
+            "batch__run__order",
+            "batch__run__stage__entry__procedure",
             "batch__journal_entry__notebook",
             "location__parent__parent",
         ).prefetch_related("batch__substance__chemical_classes")
@@ -180,8 +180,8 @@ def vessel_searched(vessel: Vessel, include_order: bool) -> str:
     ]
     if batch.supplier_id is not None:
         parts.extend([batch.supplier.label, batch.supplier.label_de])
-    if include_order and batch.stage_id is not None:
-        parts.append(batch.stage.order.number)
+    if include_order and batch.run_id is not None:
+        parts.append(batch.run.order.number)
     return "\n".join(parts).casefold()
 
 

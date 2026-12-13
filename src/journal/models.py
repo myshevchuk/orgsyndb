@@ -4,7 +4,7 @@ in them that procedures and order stages name.
 The entries themselves stay on paper; a row records only that an entry
 exists, named ``<code>/<number>``. A notebook's CODE is fixed once it
 exists. A notebook that an entry belongs to, an entry that a procedure
-or an order stage names, and an account that a notebook belongs to cannot
+or an order run names, and an account that a notebook belongs to cannot
 be deleted.
 """
 

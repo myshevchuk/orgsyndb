@@ -106,10 +106,10 @@
 .lab-actions form { margin: 0; }
 .lab-note { max-width: var(--measure); }
 
-/* The lots an order stage made and took, and the links to record either. */
-.lab-stage-lots, .lab-stage-actions { font-size: 0.875rem; margin: var(--space-1) 0 0; }
-.lab-stage-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-family: var(--font-ui); }
-.lab-stage-actions details a { display: block; }
+/* A run's batches, withdrawals and booking links. */
+.lab-run-lots, .lab-run-actions { font-size: 0.875rem; margin: var(--space-1) 0 0; }
+.lab-run-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-family: var(--font-ui); }
+.lab-run-actions details a { display: block; }
 
 .lab-form { max-width: 40rem; font-family: var(--font-ui); }
 .lab-field { margin: 0 0 var(--space-3); }

@@ -3,7 +3,7 @@
 <li class="order-task" id="{{ anchor_prefix|default:'' }}{{ row.anchor }}">
   <div class="order-task__head">
     {% if stage_name %}<span class="muted">{{ stage_name }}</span>{% endif %}
-    <span class="badge order-task__kind">{{ work.get_kind_display }}</span>
+    <span class="badge order-task__kind">{% if work.kind == "run" and not work.title %}{{ work.label }}{% else %}{{ work.get_kind_display }}{% endif %}</span>
     {% if work.title %}<strong>{{ work.title }}</strong>{% endif %}
     {% include "tasks/work_status.html" with waiting_label=row.waiting_label %}
     {% include "tasks/work_count.html" with counts=row.child_counts %}
@@ -19,6 +19,7 @@
     {% if work.note %}<div class="lab-note">{{ work.note|linebreaks }}</div>{% endif %}
   </div>
   {% endif %}
+  {% if work.kind == "run" %}{% include "tasks/run_records.html" %}{% endif %}
   {% include "tasks/checklist.html" with checks=row.checks %}
   {% if work_editable %}
   <div class="order-work-actions">
@@ -29,7 +30,7 @@
       {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.actions %}
       <a href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
       <a href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
-      {% if work.at_order_level %}<a href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
+      {% if work.can_hold_tasks %}<a href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
     </div>
     {% endwith %}
   </div>

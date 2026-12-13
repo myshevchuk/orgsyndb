@@ -4,8 +4,8 @@ from typing import Any
 
 from django.utils.translation import gettext, gettext_lazy as _
 
-from tasks.models import (ChecklistItem, State, Task, TaskKind, Order,
-                          Stage, WorkStatus, next_position)
+from tasks.models import (RUN_ENTRY_STATES, ChecklistItem, State, Task,
+                          TaskKind, Order, Stage, WorkStatus, next_position)
 from tasks.stages import current_stage
 
 DEFAULT_TASKS = [(kind, kind.label) for kind in (
@@ -52,9 +52,11 @@ def stage_actions(order: Order, stages: list[Stage]) -> dict[int, list[str]]:
                           if stage.finished), None)
     actions = {}
     if current is not None:
+        can_finish = current.can_finish()
         actions[current.pk] = [
             name for name, (status, _label) in WORK_ACTIONS.items()
             if name != "reopen" and status != current.status
+            and (name != "done" or can_finish)
         ]
     if last_finished is not None:
         actions[last_finished.pk] = ["reopen"]
@@ -66,7 +68,9 @@ def task_actions(order: Order, task: Task) -> list[str]:
     if not editable(order):
         return []
     return [name for name, (status, _label) in WORK_ACTIONS.items()
-            if status != task.status]
+            if status != task.status
+            and (task.kind != TaskKind.RUN or task.journal_entry_id
+                 or status not in RUN_ENTRY_STATES)]
 
 
 def waiting_for(stage: Stage) -> str:

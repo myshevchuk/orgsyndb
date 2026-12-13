@@ -230,8 +230,8 @@ class RecordBatch(Change):
     None for a batch known by its number alone.
 
     The batch's first vessel holds AMOUNT, in UNIT, at LOCATION; an
-    AMOUNT of None opens none. STAGE, when given, is the order stage that
-    made the batch, as the key of its order and its position: the amount
+    AMOUNT of None opens none. RUN, when given, identifies the run by
+    order key, stage position and run number: the amount
     is then the batch's yield and waits in its flask when LOCATION is
     empty."""
 
@@ -246,14 +246,14 @@ class RecordBatch(Change):
     amount: Decimal | None
     location: str
     date: date | None
-    stage: tuple[str, int] | None = None
+    run: tuple[str, int, int] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class Withdraw(Change):
     """Take AMOUNT, in the vessel's unit, from the first vessel of the
-    batch VESSEL into the stage at POSITION of the order ORDER, dated the
-    change's day."""
+    batch VESSEL into the first run of stage POSITION of ORDER, dated
+    the change's day."""
 
     vessel: str
     order: str
@@ -332,13 +332,26 @@ class OpenVessel(Change):
 
 
 @dataclass(frozen=True, kw_only=True)
-class NameJournalEntry(Change):
-    """Make the stage at POSITION of the order ORDER name the lab notebook
-    entry ENTRY, ``<code>/<number>``."""
+class NameRunEntry(Change):
+    """Name ENTRY for run NUMBER of stage POSITION of ORDER.
+
+    The next run is created when it does not yet exist.
+    """
 
     order: str
     position: int
+    number: int
     entry: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class FinishRun(Change):
+    """Record the outcome of run NUMBER of stage POSITION of ORDER."""
+
+    order: str
+    position: int
+    number: int
+    failed: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -368,7 +381,7 @@ class OrderFollowUp(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class RunningOrderWork(Change):
-    """Add analytics and filling to the last stage of order KEY."""
+    """Add analytics to the last stage's run and filling to that stage."""
 
     key: str
 
@@ -416,12 +429,13 @@ class _Size:
 
 
 @dataclass(frozen=True)
-class _StageBatch:
-    """A batch of the substance SUBSTANCE, that the stage at
-    POSITION of a synthesis makes on the day MADE, yielding AMOUNT in
-    UNIT, and the WITHDRAWALS from its flask into the synthesis's stages,
-    each a day, a stage's position and an amount in UNIT. The yield waits
-    in the flask unless STORED, and the batch's number ends in SUFFIX."""
+class _RunBatch:
+    """A batch of SUBSTANCE from run RUN of stage POSITION on day MADE.
+
+    The yield is AMOUNT in UNIT, kept in a flask unless STORED. DISCARD
+    empties the flask that day. WITHDRAWALS give day, destination stage
+    and amount in UNIT. SUFFIX ends the batch number.
+    """
 
     substance: DemoSubstance
     unit: str
@@ -431,6 +445,19 @@ class _StageBatch:
     withdrawals: tuple[tuple[int, int, str], ...] = ()
     stored: bool = False
     suffix: str = ""
+    run: int = 1
+    discard: bool = False
+
+
+@dataclass(frozen=True)
+class _RunEntry:
+    """The journal entry and outcome of a demo run on a given day."""
+
+    day: int
+    stage: int
+    entry: str
+    number: int = 1
+    failed: bool = False
 
 
 @dataclass(frozen=True)
@@ -440,12 +467,10 @@ class _Synthesis:
     A synthesis follows the sequence SEQUENCE, by its key, or none when
     it is empty, from its step START_STEP on. STAGE_COUNT gives the
     number of stages from there, and STAGES_DONE gives the days on which
-    a number of them is done. The stages make the STAGE_BATCHES and name
-    the JOURNAL entries, each given by day, stage position and entry
-    ``<code>/<number>``. A
-    synthesis that ends has a stage to end with, a plain one when it
-    follows no sequence, and records its product batch from its last
-    stage on the day RECORDED, the day it ends by default: its yield
+    a number of them is done. RUN_BATCHES give the yields, and JOURNAL
+    gives each worked run's entry and outcome. A synthesis that ends
+    records its product batch from the run of its last stage on the
+    day RECORDED, the day it ends by default. Its yield
     fills its article's items on the days FILLS, keeps REST, in the
     vessel's unit, and, with MOVED, a day and an amount, passes that
     amount on that day from the flask into a stored vessel. The batch
@@ -467,8 +492,8 @@ class _Synthesis:
     start_step: int = 1
     stage_count: int = 0
     stages_done: tuple[tuple[int, int], ...] = ()
-    stage_batches: tuple[_StageBatch, ...] = ()
-    journal: tuple[tuple[int, int, str], ...] = ()
+    run_batches: tuple[_RunBatch, ...] = ()
+    journal: tuple[_RunEntry, ...] = ()
     fills: tuple[int, ...] = ()
     rest: str = "0"
     recorded: int | None = None
@@ -577,7 +602,7 @@ ARTICLES = (
          _Synthesis("klehmann", 225, "jkoch", started=230,
                     ended=261, report=266, qc=270, sequence="SEQ-0001",
                     stage_count=2, stages_done=((245, 1),),
-                    stage_batches=(_StageBatch(
+                    run_batches=(_RunBatch(
                         registry.SALICYLIC_ACID, "g", "5", 1, 245,
                         stored=True),),
                     fills=(262, 310, 350), location=DESICCATOR),
@@ -634,14 +659,18 @@ ARTICLES = (
                     fills=(111, 200, 300), rest="150"),
          _Synthesis("klehmann", 380, "jkoch", started=388,
                     sequence="SEQ-0002", stage_count=2,
-                    stages_done=((396, 1),), journal=((396, 1, "CE-3/2"),),
-                    stage_batches=(
-                        _StageBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
-                                    "g", "3", 1, 396, ((398, 2, "2"),),
-                                    suffix="FA"),
-                        _StageBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
-                                    "g", "1.5", 1, 396, stored=True,
-                                    suffix="FB")))),
+                    stages_done=((396, 1),),
+                    journal=(_RunEntry(390, 1, "CE-3/3", failed=True),
+                             _RunEntry(396, 1, "CE-3/2", number=2)),
+                    run_batches=(
+                        _RunBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                                  "g", "0.05", 1, 390, discard=True),
+                        _RunBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                                  "g", "3", 1, 396, ((398, 2, "2"),),
+                                  suffix="FA", run=2),
+                        _RunBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                                  "g", "1.5", 1, 396, stored=True,
+                                  suffix="FB", run=2)))),
         mass="198.26"),
     _Article(
         registry.SUBSTANCE_1_PHENYLETHANOL.name,
@@ -685,13 +714,16 @@ ARTICLES += (
                     sequence="SEQ-0004",
                     stage_count=4,
                     stages_done=((384, 1), (392, 2)),
-                    journal=((384, 1, "CE-3/40"),
-                             (392, 2, "CE-3/41")),
-                    stage_batches=(
-                        _StageBatch(registry.BENZOIN, "g", "8", 1, 384,
-                                    stored=True),
-                        _StageBatch(registry.BENZIL, "g", "6", 2, 392,
-                                    stored=True)), location=DESICCATOR),),
+                    journal=(_RunEntry(379, 1, "CE-3/39", failed=True),
+                             _RunEntry(384, 1, "CE-3/40", number=2),
+                             _RunEntry(392, 2, "CE-3/41")),
+                    run_batches=(
+                        _RunBatch(registry.BENZOIN, "g", "0.1", 1, 379,
+                                  discard=True),
+                        _RunBatch(registry.BENZOIN, "g", "8", 1, 384,
+                                  stored=True, run=2),
+                        _RunBatch(registry.BENZIL, "g", "6", 2, 392,
+                                  stored=True)), location=DESICCATOR),),
     ),
     _Article(
         "CH-0023", registry.BIPHENYL_4_YLMETHANOL,
@@ -774,7 +806,7 @@ ARTICLES += (
 @dataclass(frozen=True)
 class _Intermediate:
     """A substance without an article that a synthesis
-    yields a batch of, recorded from its stage the day it ends, yielding
+    yields a batch of, recorded from its run the day it ends, yielding
     AMOUNT in UNIT. With a SUPPLIER, a batch bought from it, with its
     ARTICLE and BATCH numbers, is received that day beside the batch
     made in the lab, which then yields MADE in UNIT, and the bought one
@@ -813,7 +845,7 @@ INTERMEDIATES = (
 @dataclass(frozen=True)
 class _Loose:
     """A batch of the substance SUBSTANCE, made in the lab
-    before the application and recorded without a stage on the day
+    before the application and recorded without a run on the day
     ENTERED, in days after the opening, by BY: it was MADE that many
     days after the opening, a negative number of days before it, and its
     stored vessel holds AMOUNT in UNIT at LOCATION."""
@@ -1261,13 +1293,13 @@ def _last(synthesis: _Synthesis) -> int:
 def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
     """The number of each made batch: of each synthesis that ends, by its
     article, or its intermediate's name, and its position; of each batch
-    a stage makes, by its synthesis's key and its position among the
-    stage batches; and of each loose batch, by ``loose`` and its
+    a run makes, by its synthesis's key and its position among the
+    run batches; and of each loose batch, by ``loose`` and its
     position.
 
     A number is the initials of the account that records the batch, the
     year of its day and a serial of three digits, numbered in the order
-    of the days the batches are made, then the suffix of a stage batch.
+    of the days the batches are made, then the suffix of a run batch.
     """
     syntheses = [(article.number, position, synthesis)
                  for article in ARTICLES
@@ -1283,7 +1315,7 @@ def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
                          _initials(synthesis.by), ""))
         made += [(line.day(batch.made), (f"{number}#{position}", index),
                   _initials(synthesis.by), batch.suffix)
-                 for index, batch in enumerate(synthesis.stage_batches)]
+                 for index, batch in enumerate(synthesis.run_batches)]
     made += [(line.day(loose.made), ("loose", index), _initials(loose.by),
               "") for index, loose in enumerate(LOOSE)]
     return {key: f"{initials}{day:%y}{serial:03d}{suffix}"
@@ -1306,7 +1338,7 @@ def _article(line: _Timeline, article: _Article,
     for position, synthesis in enumerate(article.syntheses):
         key = f"{article.number}#{position}"
         _order(line, key, article.substance, synthesis)
-        _stage_batches(line, key, synthesis, numbers)
+        _run_batches(line, key, synthesis, numbers)
         if synthesis.ended is not None:
             yields.add(position)
     opportunities = sorted(
@@ -1364,7 +1396,7 @@ def _article(line: _Timeline, article: _Article,
 def _product(line: _Timeline, key: str, substance: DemoSubstance, unit: str,
              amount: Decimal, synthesis: _Synthesis, number: str) -> None:
     """Record the product batch KEY of SYNTHESIS, of the substance
-    SUBSTANCE with the number NUMBER, from the last stage
+    SUBSTANCE with the number NUMBER, from the last stage's run
     of its order, yielding AMOUNT in UNIT, on the day the synthesis
     records it: in its flask, or stored at its location."""
     recorded = line.day(synthesis.recorded if synthesis.recorded
@@ -1374,7 +1406,7 @@ def _product(line: _Timeline, key: str, substance: DemoSubstance, unit: str,
              supplier="", supplier_article_number="", supplier_batch="",
              unit=unit, amount=amount,
              location="" if synthesis.flask else synthesis.location,
-             date=recorded, stage=(key, _last(synthesis)))
+             date=recorded, run=(key, _last(synthesis), 1))
 
 
 def _all_demand_events(line: _Timeline) -> dict[str, list[tuple[date, int]]]:
@@ -1670,7 +1702,7 @@ def _entered(line: _Timeline, key: str, size: _Size, turn: int) -> None:
 def _intermediate(line: _Timeline, intermediate: _Intermediate,
                   numbers: dict[tuple[str, Any], str]) -> None:
     """Add the order of INTERMEDIATE and the batch it yields the day it
-    ends, recorded from its stage and stored; beside it, when the
+    ends, recorded from its run and stored; beside it, when the
     intermediate has a supplier, the batch bought from it that day."""
     synthesis = intermediate.synthesis
     key = f"{intermediate.substance.name}#0"
@@ -1691,7 +1723,7 @@ def _intermediate(line: _Timeline, intermediate: _Intermediate,
 
 
 def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
-    """Record the LOOSE batches, each without a stage, with its stored
+    """Record the LOOSE batches, each without a run, with its stored
     vessel."""
     for index, found in enumerate(LOOSE):
         line.add(line.day(found.entered), BATCH, RecordBatch, user=found.by,
@@ -1703,12 +1735,10 @@ def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
                  date=line.day(found.made))
 
 
-def _stage_batches(line: _Timeline, key: str, synthesis: _Synthesis,
+def _run_batches(line: _Timeline, key: str, synthesis: _Synthesis,
                    numbers: dict[tuple[str, Any], str]) -> None:
-    """Record the batches the stages of the order KEY of SYNTHESIS make,
-    each the day it is made, and the withdrawals from their flasks into
-    its stages."""
-    for index, made in enumerate(synthesis.stage_batches):
+    """Add the run batches of SYNTHESIS and their flask movements."""
+    for index, made in enumerate(synthesis.run_batches):
         vessel = f"{key}/{index}"
         line.add(line.day(made.made), BATCH, RecordBatch, user=synthesis.by,
                  key=vessel, substance=made.substance, source="made",
@@ -1716,7 +1746,14 @@ def _stage_batches(line: _Timeline, key: str, synthesis: _Synthesis,
                  supplier_article_number="", supplier_batch="",
                  unit=made.unit, amount=Decimal(made.amount),
                  location=synthesis.location if made.stored else "",
-                 date=line.day(made.made), stage=(key, made.position))
+                 date=line.day(made.made),
+                 run=(key, made.position, made.run))
+        if made.discard:
+            line.add(line.day(made.made), DISPOSAL, Dispose,
+                     user=synthesis.assignee or synthesis.by, vessel=vessel,
+                     amount=Decimal(made.amount), note=line.text((
+                         "Zu geringe Ausbeute.",
+                         "Yield too low to continue.")))
         for offset, position, amount in made.withdrawals:
             line.add(line.day(offset), WITHDRAWAL, Withdraw,
                      user=synthesis.assignee or synthesis.by,
@@ -1749,9 +1786,6 @@ def _order(line: _Timeline, key: str, substance: DemoSubstance,
             synthesis.started > synthesis.created:
         later.append((synthesis.started,
                       {"started": line.day(synthesis.started)}))
-    for offset, done in synthesis.stages_done:
-        line.add(line.day(offset), ORDER, FinishOrderStages,
-                 user=synthesis.assignee or synthesis.by, key=key, count=done)
     if synthesis.ended is not None:
         later.append((synthesis.ended, {"ended": line.day(synthesis.ended)}))
         if synthesis.failed is None and synthesis.cancelled is None:
@@ -1769,20 +1803,29 @@ def _order(line: _Timeline, key: str, substance: DemoSubstance,
             "ended": line.day(synthesis.failed), "failed": True}))
     if synthesis.cancelled is not None:
         later.append((synthesis.cancelled, {"cancelled": True}))
-    if (synthesis.sequence == "SEQ-0002" and synthesis.stage_batches
+    if (synthesis.sequence == "SEQ-0002" and synthesis.run_batches
             and synthesis.ended is None and synthesis.failed is None
             and synthesis.cancelled is None):
-        line.add(line.day(synthesis.stage_batches[0].made), STATUS,
+        line.add(line.day(synthesis.run_batches[0].made), STATUS,
                  RunningOrderWork, user=synthesis.assignee or synthesis.by,
                  key=key)
     for offset, change in sorted(later, key=lambda entry: entry[0]):
         line.add(line.day(offset), END if "ended" in change else ORDER,
                  SaveOrder, user=synthesis.assignee or synthesis.by,
                  key=key, fields=change)
-    for offset, position, entry in synthesis.journal:
-        line.add(line.day(offset), ORDER, NameJournalEntry,
+    for worked in synthesis.journal:
+        line.add(line.day(worked.day), ORDER, NameRunEntry,
                  user=synthesis.assignee or synthesis.by, order=key,
-                 position=position, entry=entry)
+                 position=worked.stage, number=worked.number,
+                 entry=worked.entry)
+        line.add(line.day(worked.day), STATUS, FinishRun,
+                 user=synthesis.assignee or synthesis.by, order=key,
+                 position=worked.stage, number=worked.number,
+                 failed=worked.failed)
+    for offset, done in synthesis.stages_done:
+        line.add(line.day(offset), STATUS, FinishOrderStages,
+                 user=synthesis.assignee or synthesis.by, key=key,
+                 count=done)
 
 
 def _notes(line: _Timeline, events: list[tuple[date, str, str, int]]

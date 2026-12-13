@@ -122,7 +122,7 @@ def location_summary(vessels: Iterable[Vessel], *, show_flask: bool = False
 class SourceSummary:
     """Summary of the order origins of an intermediate's vessels: up to
     two ORDER_NUMBERS ordered by order serial, MORE other orders, and
-    NO_ORDER when any vessel's batch was made without an order stage."""
+    NO_ORDER when any vessel's batch was made without an order run."""
 
     order_numbers: list[str]
     more: int
@@ -134,11 +134,11 @@ def source_summary(vessels: Iterable[Vessel]) -> SourceSummary:
     orders: dict[str, Any] = {}
     no_order = False
     for vessel in vessels:
-        stage = vessel.batch.stage
-        if stage is None:
+        run = vessel.batch.run
+        if run is None:
             no_order = True
         else:
-            orders[stage.order.number] = stage.order
+            orders[run.order.number] = run.order
     ordered = sorted(orders.values(), key=lambda order: order.serial)
     return SourceSummary(
         order_numbers=[order.number for order in ordered[:2]],

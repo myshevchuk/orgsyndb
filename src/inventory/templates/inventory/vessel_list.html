@@ -37,7 +37,7 @@
 <td class="col-strong">{% substance batch.substance %}</td>
 <td>{{ vessel.kind_label }}{% if vessel.flask %} <span class="badge badge--flask">{% translate "Flask" %}</span>{% endif %}</td>
 <td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
-<td>{% if batch.source == "made" and batch.stage %}<a href="/orders/{{ batch.stage.order.number }}/">{{ batch.stage.order.number }}</a>{% elif batch.source == "bought" and batch.supplier %}{{ batch.supplier.shown_label }}{% endif %}</td>
+<td>{% if batch.source == "made" and batch.run %}<a href="/orders/{{ batch.run.order.number }}/">{{ batch.run.order.number }}</a>{% elif batch.source == "bought" and batch.supplier %}{{ batch.supplier.shown_label }}{% endif %}</td>
 <td class="number col-strong">{{ vessel.amount|in_vessel_unit:vessel }}{% if not vessel.amount %} <span class="lab-mark">{% translate "used up" %}</span>{% endif %}</td>
 <td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td>{{ batch.date|default_if_none:"" }}</td>

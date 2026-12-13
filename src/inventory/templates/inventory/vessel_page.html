@@ -8,7 +8,7 @@
 {% if user.is_authenticated %}<div class="lab-actions">
 {% if vessel.amount %}<a class="lab-button lab-button--primary" href="/inventory/vessels/{{ vessel.pk }}/withdraw/" data-dialog>{% translate "Withdraw" %}</a>
 <a class="lab-button" href="/inventory/vessels/{{ vessel.pk }}/transfer/" data-dialog>{% translate "Transfer" %}</a>
-{% if vessel.batch.stage_id and vessel.can_dispose %}<a class="lab-button" href="{% url 'vessel_dispose' vessel.pk %}" data-dialog>{% translate "Dispose" %}</a>
+{% if vessel.batch.run_id and vessel.can_dispose %}<a class="lab-button" href="{% url 'vessel_dispose' vessel.pk %}" data-dialog>{% translate "Dispose" %}</a>
 {% endif %}
 {% endif %}<a class="lab-button" href="/inventory/vessels/{{ vessel.pk }}/correct/" data-dialog>{% translate "Correct" %}</a>
 <a class="lab-button" href="/inventory/vessels/{{ vessel.pk }}/edit/" data-dialog>{% translate "Edit" %}</a>
@@ -31,7 +31,7 @@
 <td class="number" data-sort="{{ movement.amount|base_sort }}">{{ movement.amount|in_vessel_unit:vessel }}</td>
 <td class="number" data-sort="{{ movement.amount_after|base_sort }}">{{ movement.amount_after|in_vessel_unit:vessel }}</td>
 <td class="nowrap">{% person movement.user %}</td>
-<td{% if item %} class="nowrap"{% endif %}>{% if item %}<a href="/inventory/items/{{ item.pk }}/">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}</a>{% elif movement.stage %}<a href="/orders/{{ movement.stage.order.number }}/">{{ movement.stage.order.number }}</a> · {{ movement.stage.label }}{% elif row.other %}<a href="/inventory/vessels/{{ row.other.pk }}/">{{ row.other }}</a>{% elif movement.reverses %}{{ movement.reverses.get_kind_display }} {{ movement.reverses.date }}{% endif %}{% if row.reversible and user.is_authenticated %}
+<td{% if item %} class="nowrap"{% endif %}>{% if item %}<a href="/inventory/items/{{ item.pk }}/">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}</a>{% elif movement.run %}<a href="/orders/{{ movement.run.order.number }}/">{{ movement.run.order.number }}</a> · {{ movement.run.run_context }}{% elif row.other %}<a href="/inventory/vessels/{{ row.other.pk }}/">{{ row.other }}</a>{% elif movement.reverses %}{{ movement.reverses.get_kind_display }} {{ movement.reverses.date }}{% endif %}{% if row.reversible and user.is_authenticated %}
 <form method="post" action="/inventory/vessels/movements/{{ movement.pk }}/reverse/">{% csrf_token %}<button type="submit">{% translate "Reverse" %}</button></form>{% endif %}</td>
 <td>{{ movement.note }}</td>
 </tr>{% endwith %}

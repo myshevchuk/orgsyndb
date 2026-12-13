@@ -1,0 +1,56 @@
+{% load i18n inventory %}
+{% if work.journal_entry %}
+<div class="lab-run-journal">
+  <a href="/journal/{{ work.journal_entry.notebook.code }}/">
+    {% blocktranslate with entry=work.journal_entry %}Lab notebook {{ entry }}{% endblocktranslate %}
+  </a>
+</div>
+{% endif %}
+{% if user.is_authenticated %}
+<form class="lab-run-journal" method="post"
+      action="{% url 'run_journal' order.number work.pk %}">
+  {% csrf_token %}
+  <label>
+    {% translate "Lab notebook" %}
+    <input name="journal_entry" value="{{ work.journal_entry|default_if_none:'' }}"
+           size="10" autocomplete="off" placeholder="AE-2/8">
+  </label>
+  <button type="submit">{% translate "Save" %}</button>
+</form>
+{% endif %}
+{% if row.batches %}
+<div class="lab-run-lots">
+  {% translate "Made:" %}
+  {% for made in row.batches %}
+    <a href="/inventory/batches/{{ made.batch.pk }}/">{{ made.batch }}</a>
+    {% if made.batch.journal_entry %} · {{ made.batch.journal_entry }}{% endif %}
+    {% if made.flask %} · {% translate "Flask" %} {{ made.flask.0|decimal }} {{ made.flask.1 }}{% endif %}
+    {% for amount, unit in made.stored %} · {% translate "stored" %} {{ amount|decimal }} {{ unit }}{% endfor %}{% if not forloop.last %}; {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% if row.withdrawals %}
+<div class="lab-run-lots">
+  {% translate "Withdrawn:" %}
+  {% for movement in row.withdrawals %}
+    <a href="/inventory/vessels/{{ movement.vessel.pk }}/">{{ movement.vessel }}</a>
+    {{ movement.amount|in_vessel_unit:movement.vessel }}
+    {% if movement.reversal %}<span class="badge badge--reversed">{% translate "reversed" %}</span>{% endif %}{% if not forloop.last %}; {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% if recording %}
+<div class="lab-run-actions">
+  <a href="/inventory/batches/new/?run={{ work.pk }}" data-dialog>{% translate "Record batch" %}</a>
+  {% if row.offered %}
+  <details>
+    <summary>{% translate "Book a withdrawal" %}</summary>
+    {% for vessel in row.offered %}
+      <a href="/inventory/vessels/{{ vessel.pk }}/withdraw/?run={{ work.pk }}" data-dialog>
+        {{ vessel }} · {{ vessel.amount|in_vessel_unit:vessel }}
+      </a>
+    {% endfor %}
+  </details>
+  {% endif %}
+</div>
+{% endif %}

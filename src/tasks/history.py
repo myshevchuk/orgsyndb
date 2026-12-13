@@ -1,5 +1,6 @@
 """The order page's history of order work, newest first."""
 
+from collections import defaultdict
 from datetime import date
 from typing import Any
 
@@ -19,9 +20,10 @@ from tasks.models import (ChecklistItem, Priority, Task, TaskKind, Order,
 FIELDS = ["substance", "priority", "assignee", "started", "ended",
           "sequence", "start_step",
           "cancelled", "failed", "note"]
-STAGE_FIELDS = ["position", "entry", "status", "done_on", "journal_entry"]
+STAGE_FIELDS = ["position", "entry", "status", "done_on"]
 TASK_FIELDS = ["stage", "parent", "kind", "title", "status", "done_on",
-               "assignee", "note", "batch", "reference", "item", "count"]
+               "assignee", "note", "batch", "reference", "item", "count",
+               "journal_entry"]
 CHECK_FIELDS = ["stage", "task", "text", "done_on", "done_by"]
 
 
@@ -50,9 +52,9 @@ def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
     return str(value)
 
 
-def _names(records: list[Any], stages: list[Any]) -> dict[str, dict]:
-    """Return the texts that show the records the order's RECORDS and
-    its STAGES' records name, as ``shown`` takes them."""
+def _names(records: list[Any], stages: list[Any],
+           tasks: list[Any]) -> dict[str, dict]:
+    """Return labels for references in order, stage and task history."""
 
     def ids(rows: list[Any], attname: str) -> set[Any]:
         return {getattr(row, attname) for row in rows} - {None}
@@ -71,7 +73,7 @@ def _names(records: list[Any], stages: list[Any]) -> dict[str, dict]:
         "journal_entry": {pk: str(found) for pk, found in
                           JournalEntry.objects.select_related(
                               "notebook").in_bulk(
-                                  ids(stages, "journal_entry_id")).items()},
+                                  ids(tasks, "journal_entry_id")).items()},
     }
 
 
@@ -87,6 +89,28 @@ def _changes(record: Any, before: Any, fields: list[Any],
             for field in fields
             if getattr(before, field.attname)
             != getattr(record, field.attname)]
+
+
+def _run_labels(tasks: list[Any]) -> dict[int, str]:
+    """Return labels by history ID for runs at each recorded position."""
+    labels = {}
+    stages = {}
+    positions = defaultdict(dict)
+    for row in tasks:
+        if row.kind != TaskKind.RUN:
+            continue
+        if row.id in stages:
+            del positions[stages.pop(row.id)][row.id]
+        siblings = positions[row.stage_id]
+        number = 1 + sum(
+            (position, pk) < (row.position, row.id)
+            for pk, position in siblings.items())
+        labels[row.history_id] = row.title or _("Run %(number)s") % {
+            "number": number}
+        if row.history_type != "-":
+            siblings[row.id] = row.position
+            stages[row.id] = row.stage_id
+    return labels
 
 
 def history_entries(order: Order) -> list[Entry]:
@@ -111,7 +135,7 @@ def history_entries(order: Order) -> list[Entry]:
     checks = list(ChecklistItem.history.filter(
         Q(stage_id__in=stage_ids) | Q(task_id__in=task_ids))
         .select_related("history_user").order_by("history_id"))
-    names = _names(records, stages)
+    names = _names(records, stages, tasks)
     accounts = get_user_model().objects.in_bulk(
         {row.assignee_id for row in tasks if row.assignee_id}
         | {row.done_by_id for row in checks if row.done_by_id})
@@ -127,8 +151,10 @@ def history_entries(order: Order) -> list[Entry]:
                      .select_related("article__substance")}
     names["stage"] = {row.id: _("Stage %(position)s") % {
         "position": row.position} for row in stages}
+    run_labels = _run_labels(tasks)
     names["task"] = names["parent"] = {
-        row.id: row.title or str(TaskKind(row.kind).label)
+        row.id: run_labels.get(row.history_id)
+        or row.title or str(TaskKind(row.kind).label)
         for row in tasks
     }
     fields = [Order._meta.get_field(name) for name in FIELDS]
@@ -171,7 +197,8 @@ def history_entries(order: Order) -> list[Entry]:
             before = previous.get(record.id)
             previous[record.id] = record
             if model is Task:
-                label = record.title or str(TaskKind(record.kind).label)
+                label = (run_labels.get(record.history_id) or record.title
+                         or str(TaskKind(record.kind).label))
                 parent = (names["stage"].get(record.stage_id)
                           or names["parent"].get(record.parent_id))
             else:

@@ -178,11 +178,6 @@ msgstr "Nur ein geplanter Auftrag kann begonnen werden."
 msgid "Stage done"
 msgstr "Stufe erledigt"
 
-msgid "Only a running order with stages left can finish a stage."
-msgstr ""
-"Nur bei einem Auftrag in Arbeit mit offenen Stufen kann eine Stufe erledigt"
-" werden."
-
 msgid "End"
 msgstr "Abschließen"
 
@@ -257,9 +252,6 @@ msgstr "Laborjournal"
 msgid "Lab notebook %(entry)s"
 msgstr "Laborjournal %(entry)s"
 
-msgid "Lab notebook of stage %(position)s saved."
-msgstr "Laborjournal von Stufe %(position)s gespeichert."
-
 msgid ""
 "The sequence cannot be set, changed or cleared while a stage names a lab "
 "notebook entry."
@@ -301,12 +293,6 @@ msgstr "Ein Auftrag des Synthesewegs %(key)s ergibt dessen Ziel, %(name)s."
 msgid "An order with a product batch has not failed."
 msgstr "Ein Auftrag mit einer Produktcharge ist nicht fehlgeschlagen."
 
-msgid "Record a batch of the product from a stage before ending the order."
-msgstr "Vor dem Abschluss bitte aus einer Stufe eine Charge des Produkts erfassen."
-
-msgid "The substance cannot change once a stage has made a batch."
-msgstr "Die Substanz lässt sich nicht mehr ändern, sobald eine Stufe eine Charge hergestellt hat."
-
 msgid ""
 "The sequence cannot be set, changed or cleared while a stage has made a "
 "batch or taken a withdrawal."
@@ -328,14 +314,6 @@ msgstr "gelagert"
 
 msgid "Record batch"
 msgstr "Charge erfassen"
-
-msgid ""
-"Only a running order with a product batch, a batch of its substance made by"
-" one of its stages, can be ended."
-msgstr ""
-"Nur ein Auftrag in Arbeit mit einer Produktcharge kann abgeschlossen "
-"werden. Die Charge muss aus einer Stufe des Auftrags stammen und seine "
-"Substanz enthalten."
 
 msgid "Only a running order without a product batch can fail."
 msgstr "Nur ein Auftrag in Arbeit ohne Produktcharge kann fehlschlagen."
@@ -555,9 +533,6 @@ msgstr "Dieser Auftrag hat bereits eine Aufgabe dieser Art."
 msgid "Choose a stage of this order."
 msgstr "Wählen Sie eine Stufe dieses Auftrags."
 
-msgid "Choose an order-level task of this order."
-msgstr "Wählen Sie eine Aufgabe auf der Auftragsebene."
-
 msgid "Enter a title."
 msgstr "Geben Sie einen Titel ein."
 
@@ -590,9 +565,6 @@ msgstr ""
 msgid "Keep at least one stage for its tasks and checklist."
 msgstr "Behalten Sie mindestens eine Stufe für ihre Aufgaben und Prüfpunkte."
 
-msgid "Progress counts the containers filled from this stage's batches."
-msgstr "Der Fortschritt zählt Gebinde, die aus Chargen dieser Stufe abgefüllt wurden."
-
 msgid "The checklist changed. Open the form again."
 msgstr "Die Checkliste wurde geändert. Öffnen Sie das Formular erneut."
 
@@ -602,3 +574,44 @@ msgstr "Aufträge"
 
 msgid "Stage"
 msgstr "Stufe"
+
+msgid "Run"
+msgstr "Ansatz"
+
+#, python-format
+msgid "Run %(number)s"
+msgstr "Ansatz %(number)s"
+
+msgid "Another run names this lab notebook entry."
+msgstr "Ein anderer Ansatz verwendet diesen Laborjournaleintrag."
+
+msgid "This run needs a lab notebook entry."
+msgstr "Dieser Ansatz benötigt einen Laborjournaleintrag."
+
+#, python-format
+msgid "Lab notebook of %(run)s saved."
+msgstr "Laborjournal für %(run)s gespeichert."
+
+msgid "Choose an order-level task or a run of this order."
+msgstr "Wählen Sie eine Aufgabe auf der Auftragsebene oder einen Ansatz dieses Auftrags."
+
+msgid "Choose a batch of this run for analytics."
+msgstr "Wählen Sie eine Charge dieses Ansatzes für die Analytik."
+
+msgid "Progress counts containers filled from this stage's runs."
+msgstr "Der Fortschritt zählt Gebinde, die aus Chargen der Ansätze dieser Stufe abgefüllt wurden."
+
+msgid "A run with recorded work cannot be deleted."
+msgstr "Ein Ansatz mit erfasster Arbeit kann nicht gelöscht werden."
+
+msgid "The current stage needs a done run with a batch."
+msgstr "Die aktuelle Stufe benötigt einen erledigten Ansatz mit einer Charge."
+
+msgid "Only a running order with a product batch, a batch of its substance made by a run that has not failed, can be ended."
+msgstr "Nur ein Auftrag in Arbeit mit einer Produktcharge aus einem nicht fehlgeschlagenen Ansatz kann abgeschlossen werden."
+
+msgid "Record a batch of the product from a run before ending the order."
+msgstr "Vor dem Abschluss bitte aus einem Ansatz eine Charge des Produkts erfassen."
+
+msgid "The substance cannot change once a run has made a batch."
+msgstr "Die Substanz lässt sich nicht mehr ändern, sobald ein Ansatz eine Charge hergestellt hat."

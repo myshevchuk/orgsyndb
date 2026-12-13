@@ -17,7 +17,7 @@ refused raises Refused and changes nothing; so does one that meets a
 unique violation, such as a concurrent first booking into one share
 would cause.
 
-Recording a batch from an order stage and every booking on a flask lock the
+Recording a batch from an order run and every booking on a flask lock the
 row of the order and check in the booking's transaction that the order is
 planned or running, so that a booking prepared while the order was open
 and stored after it closed is refused. A closure of the order takes the
@@ -51,7 +51,7 @@ from orgsyndb_web import lock
 from orgsyndb_web.lab_settings import get_setting
 from registry.models import Substance
 from tasks.closing import amounts
-from tasks.models import OPEN_STATES, State, Order, Stage
+from tasks.models import OPEN_STATES, State, Order, Task, TaskKind
 
 RECIPIENT_REQUIRED = gettext_lazy("Enter a recipient or select own use.")
 
@@ -179,10 +179,10 @@ def _lock_orders(order_ids: Iterable[int]) -> dict[int, Order]:
 
 
 def _flask_order(vessel: Vessel) -> int | None:
-    """Return the ID of the order whose stage made the batch of VESSEL
+    """Return the ID of the order whose run made the batch of VESSEL
     when VESSEL is a flask, else None."""
     return Vessel.objects.filter(pk=vessel.pk, flask=True).values_list(
-        "batch__stage__order_id", flat=True).first()
+        "batch__run__order_id", flat=True).first()
 
 
 def takes_bookings(vessel: Vessel) -> bool:
@@ -948,86 +948,74 @@ def _batch_amount(amount: Decimal | None, unit: str, required: bool
     return base
 
 
+def _booking_run(run: Task, order: Order) -> Task:
+    """Return the stored RUN of the locked ORDER or refuse the booking."""
+    if order.state not in OPEN_STATES:
+        raise Refused({"run": _(
+            "Order %(number)s is neither planned nor running.")
+            % {"number": order.number}})
+    stored = order.tasks.filter(pk=run.pk, kind=TaskKind.RUN).select_related(
+        "stage__entry").first()
+    if stored is None:
+        raise Refused({"run": _("Choose a run.")})
+    stored.order = order
+    stored.stage.order = order
+    return stored
+
+
 def record_batch(user: Any, *, substance: Substance,
                  source: str = Source.MADE, number: str = "",
-                 journal_entry: Any = None, stage: Stage | None = None,
+                 journal_entry: Any = None, run: Task | None = None,
                  date: Date | None = None, supplier: Supplier | None = None,
                  supplier_article_number: str = "", supplier_batch: str = "",
                  note: str = "", amount: Decimal | None = None,
                  unit: str = "", location: StoragePlace | None = None
                  ) -> Batch:
-    """Record a batch of SUBSTANCE, made in the lab or bought as SOURCE
-    says, booked by USER, and return it.
+    """Record a made or bought batch and its optional opening vessel.
 
-    A made batch has a NUMBER and may name a JOURNAL_ENTRY, an entry of
-    the lab journal; a bought one has the SUPPLIER and the supplier's
-    article number and batch. DATE is the day it was made or received,
-    or None.
+    A made batch needs a unique NUMBER and may name a JOURNAL_ENTRY.
+    A batch from RUN must be made, use a product of the run's stage
+    and give a positive yield as AMOUNT in UNIT. It copies the run's
+    journal entry when present and opens a flask without a LOCATION.
+    The run must belong to a planned or running order. A bought batch
+    can name a supplier and its references. DATE is optional.
 
-    With an AMOUNT of UNIT the batch opens its first vessel in the same
-    transaction, a stored vessel at LOCATION. A batch made by the order
-    stage STAGE needs the AMOUNT, which is its yield: it opens the
-    batch's flask when LOCATION is empty and a stored vessel there
-    otherwise, and the batch names the stage's journal entry when the
-    stage names one, whatever JOURNAL_ENTRY says. The row of the stage's
-    order is locked and its state checked in the transaction.
-
-    Refuse a SOURCE that is neither made nor bought; a made batch
-    without a number, or with a supplier's field; a bought batch with a
-    number, entry or stage; a NUMBER another made batch has regardless of
-    case, naming that batch; a SUBSTANCE the stage does not make
-    (``Stage.products``); a stage whose order is neither planned nor
-    running; an AMOUNT below zero, or for a stage one that is not above
-    zero or missing; an unknown UNIT; a DATE after today; and a value
-    too long for its field. A refusal changes nothing.
+    Raise Refused for an invalid field, unavailable run, invalid amount
+    or a duplicate made batch number. A refusal changes nothing.
     """
     if source not in Source.values:
         raise Refused({"source": _("The source is made or bought.")})
     made = source == Source.MADE
+    if run is not None and not made:
+        raise Refused({"source": _(
+            "A batch made by a run is made in the lab.")})
     number = (number or "").strip()
-    if stage is not None:
-        if not made:
-            raise Refused({"source": _(
-                "A batch made by a stage is made in the lab.")})
-        if substance not in stage.products():
-            raise Refused({"substance": _(
-                "Stage %(position)s of order %(number)s does not make "
-                "%(substance)s.") % {
-                    "position": stage.position,
-                    "number": stage.order.number,
-                    "substance": substance}})
-    base = _batch_amount(amount, unit, stage is not None)
+    base = _batch_amount(amount, unit, run is not None)
     if base is not None:
         _field_checked(Vessel, amount=base)
-    batch = Batch(
-        substance=substance, source=source, number=number,
-        journal_entry=journal_entry, stage=stage, date=date,
-        yield_amount=base if stage is not None else None,
-        yield_unit=unit if stage is not None else "",
-        supplier=supplier, supplier_article_number=supplier_article_number,
-        supplier_batch=supplier_batch, note=note)
-    _checked(batch)
     try:
         with transaction.atomic():
-            if stage is not None:
-                order = _lock_orders([stage.order_id])[stage.order_id]
-                if order.state not in OPEN_STATES:
-                    raise Refused({"stage": _(
-                        "Order %(number)s is neither planned nor "
-                        "running.") % {"number": order.number}})
-                stage.order = order
-                if substance not in stage.products():
+            if run is not None:
+                order = _lock_orders([run.order_id])[run.order_id]
+                run = _booking_run(run, order)
+                if substance not in run.stage.products():
                     raise Refused({"substance": _(
                         "Stage %(position)s of order %(number)s does not "
                         "make %(substance)s.") % {
-                            "position": stage.position,
+                            "position": run.stage.position,
                             "number": order.number,
                             "substance": substance}})
-                entry = Stage.objects.filter(
-                    pk=stage.pk).values_list(
-                        "journal_entry_id", flat=True).first()
-                if entry is not None:
-                    batch.journal_entry_id = entry
+            batch = Batch(
+                substance=substance, source=source, number=number,
+                journal_entry=journal_entry, run=run, date=date,
+                yield_amount=base if run is not None else None,
+                yield_unit=unit if run is not None else "",
+                supplier=supplier,
+                supplier_article_number=supplier_article_number,
+                supplier_batch=supplier_batch, note=note)
+            if run is not None and run.journal_entry_id is not None:
+                batch.journal_entry_id = run.journal_entry_id
+            _checked(batch)
             if made:
                 holder = Batch.objects.filter(
                     source=Source.MADE, number_key=number.casefold()
@@ -1037,7 +1025,7 @@ def record_batch(user: Any, *, substance: Substance,
             _attributed(batch, user).save(force_insert=True)
             if base is not None:
                 _open(user, batch, unit, base, _day(None),
-                      flask=stage is not None and location is None,
+                      flask=run is not None and location is None,
                       location=location)
     except IntegrityError as error:
         raise Refused({"number": _taken_number(None)}) from error
@@ -1117,37 +1105,29 @@ def correct_vessel(user: Any, vessel: Vessel, *, amount: Decimal, note: str,
             _amount(vessel.pk), day, text)
 
 
-def withdraw(user: Any, vessel: Vessel, *, stage: Stage,
+def withdraw(user: Any, vessel: Vessel, *, run: Task,
              amount: Decimal, date: Date | None = None, note: str = ""
              ) -> VesselMovement:
-    """Book AMOUNT, in the vessel's unit, taken from VESSEL into the order
-    stage STAGE by USER, dated DATE, today by default, and return the
-    withdrawal.
+    """Book a withdrawal of AMOUNT from VESSEL into RUN and return it.
 
-    Refuse an AMOUNT that is not above zero or rounds to zero in six
-    places of its unit or of the base unit, an AMOUNT above the
-    vessel's, a vessel that is used up, a DATE after today, a stage whose
-    order is neither planned nor running, and the flask of an order that is
-    neither; the rows of
-    the orders are locked while their states are checked.
+    AMOUNT is in the vessel's unit and DATE defaults to today. Raise
+    Refused for a nonpositive or excessive amount, a future date, or
+    a run or source flask whose order is closed. A refusal changes
+    nothing.
     """
     day = _day(date)
     base = _passed(amount, vessel.unit,
                    _("The amount taken must be above zero."))
     with transaction.atomic():
         flask = _flask_order(vessel)
-        orders = _lock_orders([stage.order_id,
+        orders = _lock_orders([run.order_id,
                                *([] if flask is None else [flask])])
-        order = orders[stage.order_id]
-        if order.state not in OPEN_STATES:
-            raise Refused({"stage": _(
-                "Order %(number)s is neither planned nor running.")
-                % {"number": order.number}})
+        run = _booking_run(run, orders[run.order_id])
         if flask is not None and orders[flask].state not in OPEN_STATES:
             raise _closed(orders[flask])
         return _vessel_movement(
             user, vessel, VesselMovement.Kind.WITHDRAWAL, base,
-            _vessel_change(vessel, -base), day, note, stage=stage)
+            _vessel_change(vessel, -base), day, note, run=run)
 
 
 def dispose(user: Any, vessel: Vessel, amount: Decimal, day: Date | None,
@@ -1292,7 +1272,7 @@ def flask_rests(order: Order) -> list[Rest]:
         vessel_id=OuterRef("pk"), kind=VesselMovement.Kind.OPENING
     ).order_by("pk").values("amount")[:1]
     vessels = Vessel.objects.filter(
-        flask=True, amount__gt=0, batch__stage__order_id=order.pk
+        flask=True, amount__gt=0, batch__run__order_id=order.pk
     ).select_related("batch").annotate(
         opening=Subquery(opening)).order_by("pk")
     share = Decimal(get_setting("flask_remainder_percent")) / 100

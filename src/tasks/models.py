@@ -1,7 +1,7 @@
 """Synthesis orders, stages, tasks and checklists."""
 
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -13,6 +13,9 @@ from django.utils.translation import gettext, pgettext_lazy
 from django.utils.translation import gettext_lazy as _
 
 from orgsyndb_web.history import RecordedHistory
+
+if TYPE_CHECKING:
+    from inventory.models import Batch
 
 
 class Counter(models.Model):
@@ -74,6 +77,7 @@ FINISHED = (WorkStatus.DONE, WorkStatus.FAILED, WorkStatus.SKIPPED)
 
 
 class TaskKind(models.TextChoices):
+    RUN = "run", _("Run")
     ANALYTICS = "analytics", _("Analytics")
     FILLING = "filling", pgettext_lazy("task kind", "Filling")
     REPORT = "report", _("Report")
@@ -82,6 +86,10 @@ class TaskKind(models.TextChoices):
 
 
 ORDER_LEVEL_ONCE = (TaskKind.REPORT, TaskKind.QC)
+RUN_ENTRY_STATES = (WorkStatus.IN_PROGRESS, WorkStatus.DONE,
+                    WorkStatus.FAILED)
+TASK_PARENTS = Q(stage__isnull=True, parent__isnull=True) | Q(
+    kind=TaskKind.RUN)
 
 
 class Work(models.Model):
@@ -189,13 +197,15 @@ class Order(models.Model):
     @property
     def needs_follow_up(self) -> bool:
         """Return whether an ended order still has an open task."""
-        return self.state == State.ENDED and bool(self.open_tasks)
+        return self.state == State.ENDED and any(
+            task.kind != TaskKind.RUN for task in self.open_tasks)
 
     @property
     def open_tasks(self) -> list["Task"]:
-        """Return unfinished tasks with no finished parent."""
+        """Return unfinished tasks outside finished order-level tasks."""
         tasks = list(self.tasks.all()) if self.pk else []
-        finished = {task.pk for task in tasks if task.finished}
+        finished = {task.pk for task in tasks
+                    if task.finished and task.kind != TaskKind.RUN}
         return [task for task in tasks
                 if not task.finished and task.parent_id not in finished]
 
@@ -249,18 +259,19 @@ class Order(models.Model):
         follow-up."""
         return self.state in OPEN_STATES or self.needs_follow_up
 
-    def batches(self) -> Any:
-        """The batches the order's stages made, as a queryset."""
+    def batches(self) -> models.QuerySet["Batch"]:
+        """Return a queryset of the batches the order's runs made."""
         from inventory.models import Batch
-        return Batch.objects.filter(stage__order=self)
+        return Batch.objects.filter(run__order=self)
 
-    def product_batches(self) -> Any:
-        """Return the batches of the order's substance as a queryset."""
-        return self.batches().filter(substance_id=self.substance_id)
+    def product_batches(self) -> models.QuerySet["Batch"]:
+        """Return product batches from runs that have not failed."""
+        return self.batches().filter(substance_id=self.substance_id).exclude(
+            run__status=WorkStatus.FAILED)
 
     @property
     def has_product_batch(self) -> bool:
-        """Whether a stage of the order made a batch of its substance."""
+        """Return whether the order has a product batch."""
         return self.pk is not None and self.product_batches().exists()
 
     def clean(self) -> None:
@@ -272,7 +283,7 @@ class Order(models.Model):
         that is ended, neither cancelled nor failed, has one
         (``has_product_batch``). A saved order with a sequence whose
         substance differs from the stored one has the sequence's target
-        as its substance, and a saved order one of whose stages made a
+        as its substance, and a saved order one of whose runs made a
         batch keeps its substance. Raise ValidationError with the errors
         by field. The rules of the stages, among them the target of a
         sequence set or changed, are ``tasks.stages.StageChange``'s. An
@@ -296,7 +307,7 @@ class Order(models.Model):
             elif self.state == State.ENDED and "ended" not in errors \
                     and not self.has_product_batch:
                 errors["ended"] = _(
-                    "Record a batch of the product from a stage before "
+                    "Record a batch of the product from a run before "
                     "ending the order.")
         if self.pk is not None and self.substance_id is not None:
             stored = Order.objects.filter(pk=self.pk).values_list(
@@ -311,7 +322,7 @@ class Order(models.Model):
                             "name": self.sequence.target.shown_name}
                 elif self.batches().exists():
                     errors["substance"] = _(
-                        "The substance cannot change once a stage has made a "
+                        "The substance cannot change once a run has made a "
                         "batch.")
                 elif self.tasks.filter(
                         kind=TaskKind.FILLING, item__isnull=False).exists():
@@ -357,9 +368,7 @@ class Stage(Work):
 
     ``entry`` is the scope entry the stage carries out, or None for a
     stage without a scope entry.
-    ``done_on`` is the day it was done, or None while it is not; and
-    ``journal_entry`` is the lab notebook entry it is written down in,
-    or None.
+    ``done_on`` is the day it was done, or None while it is not.
     """
 
     order = models.ForeignKey(Order, verbose_name=_("order"),
@@ -369,9 +378,6 @@ class Stage(Work):
     entry = models.ForeignKey(
         "collection.ScopeEntry", verbose_name=_("scope entry"),
         on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    journal_entry = models.ForeignKey(
-        "journal.Entry", verbose_name=_("Lab notebook"), null=True,
-        blank=True, on_delete=models.PROTECT, related_name="stages")
 
     history = RecordedHistory()
 
@@ -418,6 +424,11 @@ class Stage(Work):
             role="substrate").select_related("substance").order_by(
                 "position")]
 
+    def can_finish(self) -> bool:
+        """Return whether a done run of this stage has made a batch."""
+        return self.tasks.filter(kind=TaskKind.RUN, status=WorkStatus.DONE,
+                                 batches__isnull=False).exists()
+
 
 def next_position(siblings: models.QuerySet[Any]) -> int:
     """Return the position after the last of SIBLINGS."""
@@ -425,7 +436,7 @@ def next_position(siblings: models.QuerySet[Any]) -> int:
 
 
 class Task(Work):
-    """Work belonging to an order, one of its stages or a root task."""
+    """Work under an order, a stage, a root task or a run."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE,
                               related_name="tasks")
@@ -444,6 +455,9 @@ class Task(Work):
     position = models.PositiveIntegerField(_("Position"), default=0,
                                            editable=False)
     created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
+    journal_entry = models.OneToOneField(
+        "journal.Entry", verbose_name=_("Lab notebook"), null=True,
+        blank=True, on_delete=models.PROTECT, related_name="run")
     batch = models.ForeignKey(
         "inventory.Batch", on_delete=models.PROTECT, verbose_name=_("Batch"),
         related_name="+", null=True, blank=True)
@@ -471,6 +485,17 @@ class Task(Work):
                 condition=Q(stage__isnull=True, parent__isnull=True,
                             kind__in=ORDER_LEVEL_ONCE),
                 name="tasks_task_one_order_kind"),
+            models.CheckConstraint(
+                condition=~Q(kind=TaskKind.RUN) | Q(stage__isnull=False),
+                name="tasks_task_run_stage"),
+            models.CheckConstraint(
+                condition=Q(journal_entry__isnull=True)
+                | Q(kind=TaskKind.RUN),
+                name="tasks_task_run_entry"),
+            models.CheckConstraint(
+                condition=~Q(kind=TaskKind.RUN, status__in=RUN_ENTRY_STATES)
+                | Q(journal_entry__isnull=False),
+                name="tasks_task_worked_run_entry"),
         ]
 
     def __str__(self) -> str:
@@ -478,8 +503,24 @@ class Task(Work):
 
     @property
     def label(self) -> str:
-        """Return the title or the kind's label in the active language."""
-        return self.title or self.get_kind_display()
+        """Return the title or the localized kind, numbering untitled runs."""
+        if self.title or self.kind != TaskKind.RUN or not self.stage_id:
+            return self.title or self.get_kind_display()
+        number = getattr(self, "_run_number", None)
+        if number is None:
+            runs = Task.objects.filter(stage_id=self.stage_id,
+                                       kind=TaskKind.RUN)
+            before = Q(position__lt=self.position)
+            if self.pk is not None:
+                before |= Q(position=self.position, pk__lt=self.pk)
+            number = (runs.filter(before).count() if self.pk is not None
+                      else runs.count()) + 1
+        return gettext("Run %(number)s") % {"number": number}
+
+    @property
+    def run_context(self) -> str:
+        """Return the stage and label of this run in the active language."""
+        return f"{self.stage.label} · {self.label}"
 
     @property
     def at_order_level(self) -> bool:
@@ -487,25 +528,49 @@ class Task(Work):
         return self.stage_id is None and self.parent_id is None
 
     @property
+    def can_hold_tasks(self) -> bool:
+        """Return whether this task can have children."""
+        return self.at_order_level or self.kind == TaskKind.RUN
+
+    @property
+    def parent_run_id(self) -> int | None:
+        """Return the parent run's ID, or None for other placements."""
+        if self.parent_id and self.parent.kind == TaskKind.RUN:
+            return self.parent_id
+        return None
+
+    def analytics_batches(self) -> models.QuerySet["Batch"]:
+        """Return the batches available to this task for analytics."""
+        if self.parent_run_id is not None:
+            return self.parent.batches.all()
+        return self.order.batches()
+
+    @property
     def allowed_kinds(self) -> list[tuple[str, str]]:
         """Return the kind choices for this task's parent."""
+        if self.parent_run_id is not None:
+            return [(kind, label) for kind, label in TaskKind.choices
+                    if kind in (TaskKind.ANALYTICS, TaskKind.OTHER)]
         return [(kind, label) for kind, label in TaskKind.choices
                 if (kind != TaskKind.QC or self.at_order_level)
-                and (kind != TaskKind.FILLING or self.stage_id is not None)]
+                and (kind not in (TaskKind.FILLING, TaskKind.RUN)
+                     or self.stage_id is not None)]
 
     def clean(self) -> None:
         """Raise ValidationError for invalid placement or kind fields."""
-        from inventory.models import Batch, Item
+        from inventory.models import Item
 
         errors = {}
         if self.stage_id and not Stage.objects.filter(
                 pk=self.stage_id, order_id=self.order_id).exists():
             errors["stage"] = _("Choose a stage of this order.")
         if self.parent_id and not Task.objects.filter(
-                pk=self.parent_id, order_id=self.order_id, stage=None,
-                parent=None).exclude(pk=self.pk).exists():
-            errors["parent"] = _("Choose an order-level task of this order.")
-        if self.kind not in dict(self.allowed_kinds):
+                TASK_PARENTS, pk=self.parent_id, order_id=self.order_id
+                ).exclude(pk=self.pk).exists():
+            errors["parent"] = _("Choose an order-level task or a run "
+                                 "of this order.")
+        if ("parent" not in errors
+                and self.kind not in dict(self.allowed_kinds)):
             errors["kind"] = _("This kind cannot be used under this parent.")
         if self.kind == TaskKind.OTHER and not self.title.strip():
             errors["title"] = _("Enter a title.")
@@ -517,10 +582,13 @@ class Task(Work):
                     "The order already has a task of this kind.")
         if self.batch_id and (
                 self.kind != TaskKind.ANALYTICS
-                or not Batch.objects.filter(
-                    pk=self.batch_id, stage__order_id=self.order_id,
-                    stage__isnull=False).exists()):
-            errors["batch"] = _("Choose a batch of this order for analytics.")
+                or "parent" in errors or not self.order_id
+                or not self.analytics_batches().filter(
+                    pk=self.batch_id).exists()):
+            errors["batch"] = (_("Choose a batch of this run for analytics.")
+                               if "parent" not in errors and self.parent_run_id
+                               else _("Choose a batch of this order for "
+                                      "analytics."))
         if self.reference and self.kind not in (
                 TaskKind.ANALYTICS, TaskKind.REPORT):
             errors["reference"] = _(
@@ -537,13 +605,28 @@ class Task(Work):
             raise ValidationError(errors)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save the task, appending it if no position was assigned."""
+        """Save the task, appending it if no position was assigned.
+
+        Raise ValidationError if another run names its journal entry.
+        """
         with transaction.atomic():
             if self._state.adding and not self.position:
                 Order.objects.select_for_update().get(pk=self.order_id)
                 self.position = next_position(Task.objects.filter(
                     order_id=self.order_id, stage_id=self.stage_id,
                     parent_id=self.parent_id))
+            fields = kwargs.get("update_fields")
+            if self.journal_entry_id and (
+                    fields is None or "journal_entry" in fields
+                    or "journal_entry_id" in fields):
+                from journal.models import Entry
+                Entry.objects.select_for_update().get(
+                    pk=self.journal_entry_id)
+                if Task.objects.filter(
+                        journal_entry_id=self.journal_entry_id
+                        ).exclude(pk=self.pk).exists():
+                    raise ValidationError({"journal_entry": _(
+                        "Another run names this lab notebook entry.")})
             super().save(*args, **kwargs)
 
     @property
@@ -555,7 +638,7 @@ class Task(Work):
         from inventory.models import Movement
         return Movement.objects.filter(
             kind=Movement.Kind.FILLING, item_id=self.item_id,
-            batch__stage_id=self.stage_id, reversal__isnull=True,
+            batch__run__stage_id=self.stage_id, reversal__isnull=True,
             booked_at__date__gte=timezone.localdate(self.created_at),
         ).aggregate(total=Sum("count"))["total"] or 0
 

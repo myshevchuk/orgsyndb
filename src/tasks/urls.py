@@ -7,8 +7,6 @@ from tasks import task_views, views
 urlpatterns = [
     path("", views.order_list, name="order_list"),
     path("new/", views.order_new, name="order_new"),
-    path("stages/<int:stage>/journal/", views.stage_journal,
-         name="stage_journal"),
     path("<str:number>/", views.order_page, name="order"),
     path("<str:number>/detail/", views.order_detail, name="order_detail"),
     path("<str:number>/edit/", views.order_edit, name="order_edit"),
@@ -24,6 +22,8 @@ urlpatterns = [
          name="task_edit"),
     path("<str:number>/tasks/<int:pk>/delete/",
          task_views.task_delete, name="task_delete"),
+    path("<str:number>/tasks/<int:pk>/journal/", views.run_journal,
+         name="run_journal"),
     path("<str:number>/tasks/<int:pk>/<str:action>/",
          task_views.work_action, name="task_action"),
     path("<str:number>/checks/<int:pk>/toggle/", task_views.check_toggle,

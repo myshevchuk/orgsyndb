@@ -63,7 +63,7 @@ class TaskForm(forms.ModelForm):
             kind = self["kind"].value()
         self.shown_kind = kind if kind in dict(allowed) else (
             TaskKind.ANALYTICS)
-        self.fields["batch"].queryset = task.order.batches().order_by(
+        self.fields["batch"].queryset = task.analytics_batches().order_by(
             "number").select_related("substance")
         self.fields["item"].queryset = Item.objects.filter(
             article_id=task.order.substance_id).select_related(
@@ -71,7 +71,7 @@ class TaskForm(forms.ModelForm):
         for name in ("batch", "item"):
             self.fields[name].empty_label = "–"
         self.fields["count"].help_text = _(
-            "Progress counts the containers filled from this stage's batches.")
+            "Progress counts containers filled from this stage's runs.")
         if task.pk:
             self.fields.pop("analytics_checks")
             keep = KIND_FIELDS.get(kind, set())
