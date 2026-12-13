@@ -380,6 +380,7 @@ class RunModelTests(OrderCase):
 
     def test_a_run_names_an_entry_no_other_run_names(self) -> None:
         """Scenario: One run per entry (lab-journal)."""
+        from tasks.models import Task
         first = add_run(self.first, journal_entry="AE-1/9")
         other = another_run(self)
         other.journal_entry = first.journal_entry
@@ -387,7 +388,8 @@ class RunModelTests(OrderCase):
             other.save()
         other.refresh_from_db()
         self.assertIsNone(other.journal_entry)
-        self.assertEqual(first.journal_entry.run.pk, first.pk)
+        self.assertEqual(
+            Task.objects.get(pk=first.pk).journal_entry.run.pk, first.pk)
 
     def test_a_run_may_let_go_of_its_entry_and_another_take_it(
             self) -> None:

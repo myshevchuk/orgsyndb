@@ -10,7 +10,7 @@ from tasks.models import Order
 from . import (NOT_IN_COLLECTION, Element, add_run, add_task, berlin, done_run,
                frozen, make_article, make_batch, make_order, make_vessel,
                make_withdrawal, order_form_data, order_url, page, past, run_of,
-               runs_of, substance_for)
+               runs_of, stage_items, substance_for)
 from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
@@ -161,7 +161,7 @@ class SequenceTests(PageCase):
         return self.only_order()
 
     def stages(self, order: Order) -> list:
-        return self.show(order).find("ol").find_all("li")
+        return stage_items(self.show(order))
 
     def test_order_with_a_sequence(self) -> None:
         """Scenario: Order with a sequence."""
@@ -510,12 +510,6 @@ class StageHistoryTests(PageCase):
 def vessel_href(vessel, action: str = "", run=None) -> str:
     path = vessel_url(vessel, action)
     return f"{path}?run={run.pk}" if run else path
-
-
-def stage_items(root) -> list[Element]:
-    """The items of the order page's list of stages, in order."""
-    return [item for item in root.find("ol").children
-            if isinstance(item, Element) and item.tag == "li"]
 
 
 def hrefs(item: Element) -> list[str]:

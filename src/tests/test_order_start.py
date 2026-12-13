@@ -13,7 +13,7 @@ from tasks.models import Order
 from . import (NOT_IN_COLLECTION, context_form, demo_substance, done_run,
                field_value, make_order, make_user, make_vessel,
                make_withdrawal, order_form_data, order_stages, order_url, page,
-               run_of, substance_for)
+               run_of, stage_items, substance_for)
 from .collection_support import (add_longer_sequences, retarget_seq_0993,
                                  shorten_seq_0993, withdraw)
 from .journal_support import run_journal_url
@@ -492,7 +492,7 @@ class PageTests(StartCase):
         """Requirement: Order page (an order with stages lists them in
         order)."""
         order = self.followed(start_step="2")
-        items = self.show(order).find("ol").find_all("li")
+        items = stage_items(self.show(order))
         self.assertEqual(
             [[a.get("href") for a in item.find_all("a")] for item in items],
             [["/procedures/OSDB-0007/"], ["/procedures/OSDB-0008/"]])

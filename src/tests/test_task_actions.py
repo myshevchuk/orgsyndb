@@ -9,9 +9,9 @@ from django.contrib import messages
 from django.test import override_settings
 
 from . import (add_run, add_task, berlin, context_form, done_run, field_value,
-               fresh_entry, frozen, make_batch, make_item, make_order,
-               make_vessel, make_withdrawal, order_url, page, past, run_of,
-               sent_messages, substance_for)
+               forget_messages, fresh_entry, frozen, make_batch, make_item,
+               make_order, make_vessel, make_withdrawal, order_url, page, past,
+               run_of, sent_messages, substance_for)
 from .journal_support import entry_of, run_journal_url
 from .order_support import OrderCase, make_product_batch, stages_of
 from .test_form_dialogs import HTMX
@@ -147,6 +147,7 @@ class StageActionTests(OrderCase):
         stage1 = stages_of(order)[0]
 
         def attempt() -> None:
+            forget_messages(self.client)
             done = self.client.post(self.stage_url(order, stage1, "done"))
             self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
             stage1.refresh_from_db()
@@ -160,8 +161,10 @@ class StageActionTests(OrderCase):
         run_of(stage1, journal_entry="AE-1/9", status="in_progress")
         attempt()
         run_of(stage1, status="done")
+        forget_messages(self.client)
         done = self.client.post(self.stage_url(order, stage1, "done"))
-        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(done)])
         stage1.refresh_from_db()
         self.assertEqual(stage1.status, "done")
 
@@ -361,6 +364,7 @@ class RunActionTests(OrderCase):
         self.run = run_of(stages_of(self.order)[0])
 
     def act(self, action: str) -> Any:
+        forget_messages(self.client)
         with frozen(berlin(2026, 11, 5)):
             return self.client.post(self.run_url(self.order, self.run,
                                                  action))
@@ -377,7 +381,8 @@ class RunActionTests(OrderCase):
         self.client.post(f"{run_journal_url(self.run)}",
                          {"journal_entry": "AE-1/9"})
         started = self.act("start")
-        self.assertNotEqual(sent_messages(started)[0].level, messages.ERROR)
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(started)])
         self.assertEqual(self.status(), ("in_progress", None))
 
     def test_start_done_and_fail_need_an_entry(self) -> None:

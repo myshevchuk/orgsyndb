@@ -9,9 +9,9 @@ from django.test import override_settings
 from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
 
-from . import (add_run, berlin, done_days, done_run, frozen, make_batch,
-               make_order, make_place, make_vessel, order_stages, order_url,
-               page, past, run_of, sent_messages, substance_for)
+from . import (add_run, berlin, done_days, done_run, forget_messages, frozen,
+               make_batch, make_order, make_place, make_vessel, order_stages,
+               order_url, page, past, run_of, sent_messages, substance_for)
 from .inventory_support import has_amount
 from .journal_support import run_journal_url
 from .order_support import (OrderCase, history_text, make_product_batch,
@@ -25,9 +25,16 @@ LABELS_EN = {"start": "Start", "step": "Stage done", "end": "End",
 TODAY = date(2026, 11, 4)
 
 
+def intermediate_run(stage):
+    """A done run of ``stage`` that made a batch of an intermediate, not
+    of the order's substance, so that the order has no product batch."""
+    return done_run(stage, substance=substance_for("Acetophenone"))
+
+
 class ActionCase(OrderCase):
 
     def act(self, order, action: str, moment=None):
+        forget_messages(self.client)
         with frozen(moment or berlin(2026, 11, 4)):
             return self.client.post(order_url(order, action))
 
@@ -715,6 +722,8 @@ class ButtonTests(ActionCase):
             ({"started": past(1), "stages": 2}, {"fail"}),
             ({"started": past(1), "stages": 2, "run": True},
              {"step", "fail"}),
+            ({"started": past(1), "stages": 2, "run": "product"},
+             {"step", "end"}),
             ({"started": past(1), "stages": 2, "done": 2}, {"fail"}),
             ({"started": past(1)}, {"fail"}),
             ({"started": past(1), "stages": 2, "batch": True}, {"end"}),
@@ -734,8 +743,10 @@ class ButtonTests(ActionCase):
                 batch = fields.pop("batch", False)
                 run = fields.pop("run", False)
                 order = make_order(self.kl, **fields)
-                if run:
+                if run == "product":
                     done_run(stages_of(order)[0])
+                elif run:
+                    intermediate_run(stages_of(order)[0])
                 if batch:
                     make_product_batch(order)
                 self.assertEqual(set(self.offered(order)), expected)
@@ -750,7 +761,7 @@ class ButtonTests(ActionCase):
 
     def test_buttons_are_labelled(self) -> None:
         order = make_order(self.kl, started=past(1), stages=2)
-        done_run(stages_of(order)[0])
+        intermediate_run(stages_of(order)[0])
         planned = make_order(self.kl)
         for shown in (self.offered(order), self.offered(planned),
                       self.offered(self.stocked())):
@@ -762,7 +773,7 @@ class ButtonTests(ActionCase):
     def test_buttons_are_labelled_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         order = make_order(self.kl, started=past(1), stages=2)
-        done_run(stages_of(order)[0])
+        intermediate_run(stages_of(order)[0])
         shown = {**self.offered(order),
                  **self.offered(make_order(self.kl)),
                  **self.offered(self.stocked())}

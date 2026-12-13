@@ -777,6 +777,15 @@ def sent_messages(response: Any) -> list[Any]:
     return list(get_messages(response.wsgi_request))
 
 
+def forget_messages(client: Any) -> None:
+    """Drop the messages ``client`` still holds unread, so that the next
+    response's ``sent_messages`` are those of its own request alone."""
+    client.cookies.pop("messages", None)
+    session = client.session
+    if session.pop("_messages", None) is not None:
+        session.save()
+
+
 def context_form(response: Any) -> Any:
     """The first form in the context of ``response``."""
     from django.forms import BaseForm
@@ -907,6 +916,12 @@ def parse(html: str) -> Element:
     builder.feed(html)
     builder.close()
     return builder.root
+
+
+def stage_items(root) -> list[Element]:
+    """The items of the order page's list of stages, in order."""
+    return [item for item in root.find("ol").children
+            if isinstance(item, Element) and item.tag == "li"]
 
 
 def page(response: Any) -> Element:

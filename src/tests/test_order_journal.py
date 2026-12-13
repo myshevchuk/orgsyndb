@@ -10,13 +10,13 @@ from django.test import TestCase, TransactionTestCase, override_settings
 
 from tasks.models import Order, Task
 
-from . import (add_run, add_task, context_form, field_value, make_order,
-               make_user, order_url, page, past, run_of, sent_messages)
+from . import (add_run, add_task, context_form, field_value, forget_messages,
+               make_order, make_user, order_url, page, past, run_of,
+               sent_messages, stage_items)
 from .demo_support import SeededCase
 from .journal_support import (entries_named, entry_of, make_notebook,
                               run_journal_url)
 from .order_support import OrderCase, history_text, stages_of
-from .test_order_page import stage_items
 
 
 def journal_links(root: Any) -> list[Any]:
@@ -42,6 +42,7 @@ class RunJournalCase(OrderCase):
                                    for stage in stages_of(self.order))
 
     def post(self, run: Any, value: str) -> Any:
+        forget_messages(self.client)
         return self.client.post(run_journal_url(run),
                                 {"journal_entry": value})
 
@@ -162,13 +163,13 @@ class SetByPostTests(RunJournalCase):
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
         failed = make_order(self.kl, "Aspirin", started=past(2),
                             ended=past(1), stages=1, failed=True)
-        for order in (planned, cancelled, failed):
+        for number, order in enumerate((planned, cancelled, failed), 6):
             with self.subTest(order=order.number):
                 run = run_of(stages_of(order)[0])
-                done = self.post(run, "CE-3/6")
+                done = self.post(run, f"CE-3/{number}")
                 self.assertRedirects(done, order_url(order),
                                      fetch_redirect_response=False)
-                self.assertEqual(self.named(run), "CE-3/6")
+                self.assertEqual(self.named(run), f"CE-3/{number}")
 
     def test_an_unknown_run_answers_404(self) -> None:
         done = self.client.post(
@@ -571,6 +572,7 @@ class DemoRunTests(SeededCase):
         self.client.force_login(self.account("klehmann"))
         for value in ("ZZ-1/1", "CE-3"):
             with self.subTest(value=value):
+                forget_messages(self.client)
                 done = self.client.post(run_journal_url(run),
                                         {"journal_entry": value})
                 self.assertRedirects(done, order_url(self.running()),

@@ -13,7 +13,7 @@ from django.db import transaction
 from django.test import TestCase, override_settings
 
 from . import (BERLIN, DEMO_NOTEBOOKS, demo_substance, frozen, make_category,
-               page, table)
+               page, stage_items, table)
 from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            DEMO_PASSWORD, ITEMS, LOGIN, NOTE_NUMBER,
                            NUMBERLESS, ORDERS, SeededCase, demo_procedures,
@@ -357,11 +357,9 @@ class NotebookTests(SeededCase):
         entry = Entry.objects.get(notebook__code="CE-3", number=1)
         self.assertEqual([p.key for p in entry.procedures.all()],
                          ["OSDB-0009"])
-        self.assertEqual(
-            [(s.order.number, s.position) for s in
-             Entry.objects.get(notebook__code="CE-3", number=2)
-             .stages.select_related("order")],
-            [(self.running().number, 1)])
+        run = Entry.objects.get(notebook__code="CE-3", number=2).run
+        self.assertEqual((run.order.number, run.stage.position),
+                         (self.running().number, 1))
 
     def running(self):
         from tasks.models import Order
@@ -1637,7 +1635,7 @@ class StockedStepTests(SeededCase):
         2` and one step, of `OSDB-0002`)."""
         root = self.get(f"/orders/{self.planned().number}/")
         self.assertIn("SEQ-0001 ab Stufe 2", root.text())
-        items = root.find("ol").find_all("li")
+        items = stage_items(root)
         self.assertEqual(
             [[a.get("href") for a in item.find_all("a")] for item in items],
             [["/procedures/OSDB-0002/"]])
