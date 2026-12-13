@@ -540,7 +540,7 @@ class IntermediateListTests(InventoryCase):
                 ("AP", "5"),
                 ("98-86", "5"),
                 ("kl0412", "2"),
-                ("t-008", "2"),
+                ("p-008", "2"),
         ):
             with self.subTest(q=q):
                 rows = row_map(self.listing(f"?q={quote(q)}"))
@@ -558,8 +558,8 @@ class IntermediateListTests(InventoryCase):
             has_amount(flask_rows[sid]["Menge"].text(), "3", "g"))
 
         kept = self.listing(
-            f"?q=t-008&location={shelf1.pk}&flask=1&old=1")
-        self.assertEqual(field_value(kept, "q"), "t-008")
+            f"?q=p-008&location={shelf1.pk}&flask=1&old=1")
+        self.assertEqual(field_value(kept, "q"), "p-008")
         self.assertEqual(field_value(kept, "location"), str(shelf1.pk))
         self.assertEqual(field_value(kept, "flask"), "on")
         self.assertEqual(field_value(kept, "old"), "on")

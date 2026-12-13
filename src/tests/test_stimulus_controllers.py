@@ -2015,7 +2015,7 @@ const h = createHarness({
     <div id="layout" class="split split--outer split--rows"
          data-major="first" data-controller="master-detail"
          data-view="details" data-cookie="order-list-view"
-         data-split-cookie="task-list-split"
+         data-split-cookie="order-list-split"
          data-master-detail-level-value="outer"
          data-master-detail-rows-value="item-rows"
          data-master-detail-pane-value="item-detail"
@@ -3051,7 +3051,7 @@ class TemplateWiringTests(PlanningCase):
                  "/inventory/deliveries/": "note",
                  "/inventory/batches/": "batch",
                  "/inventory/vessels/": "vessel",
-                 "/orders/": "task", "/registry/": "substance"}
+                 "/orders/": "order", "/registry/": "substance"}
         for path in ("/inventory/end-products/", ARTICLES,
                      "/inventory/end-products/bulk/",
                      "/inventory/deliveries/",

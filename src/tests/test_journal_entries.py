@@ -107,7 +107,7 @@ class NamedTwiceTests(SeededCase):
     """Scenario: An entry named twice is one entry."""
 
     def test_an_entry_named_twice_is_one_entry(self) -> None:
-        orders = Order.objects.filter(steps__isnull=False).distinct(
+        orders = Order.objects.filter(stages__isnull=False).distinct(
             ).order_by("number")[:2]
         steps = [order.stages.order_by("position").first() for order in orders]
         self.assertEqual(len({step.order_id for step in steps}), 2)
@@ -123,7 +123,7 @@ class NamedTwiceTests(SeededCase):
         self.assertEqual(steps[0].journal_entry_id,
                          steps[1].journal_entry_id)
         self.assertEqual(Order.objects.filter(
-            steps__journal_entry__number=9).distinct().count(), 2)
+            stages__journal_entry__number=9).distinct().count(), 2)
 
 
 class BatchEntryTests(JournalCase):

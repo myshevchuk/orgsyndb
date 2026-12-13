@@ -374,10 +374,10 @@ class OverlapTests(TransactionTestCase):
                 elif value is not False:
                     data[name] = (value.isoformat()
                                   if isinstance(value, date) else value)
-            data.update({"steps-TOTAL_FORMS": "0",
-                         "steps-INITIAL_FORMS": "0",
-                         "steps-MIN_NUM_FORMS": "0",
-                         "steps-MAX_NUM_FORMS": "1000"})
+            data.update({"stages-TOTAL_FORMS": "0",
+                         "stages-INITIAL_FORMS": "0",
+                         "stages-MIN_NUM_FORMS": "0",
+                         "stages-MAX_NUM_FORMS": "1000"})
             data.update(over)
             return client.post(url, data)
         finally:

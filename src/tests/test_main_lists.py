@@ -194,7 +194,7 @@ SPLIT_COOKIES = {
     "intermediate": "intermediate-list-split",
     "chemical": "chemical-list-split", "batch": "batch-list-split",
     "vessel": "vessel-list-split", "planning": "planning-list-split",
-    "order": "task-list-split", "substance": "substance-list-split",
+    "order": "order-list-split", "substance": "substance-list-split",
     "procedure": "procedure-list-split", "sequence": "sequence-list-split",
 }
 # The values of the controller `master-detail` on the outer split.

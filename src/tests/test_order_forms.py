@@ -667,8 +667,8 @@ class ConsistencyTests(FormCase):
         html = self.client.get(
             f"/admin/tasks/order/{order.pk}/change/").content.decode()
         self.assertNotIn('name="sequence"', html)
-        self.assertNotIn('name="steps-0-done_on"', html)
-        self.assertNotIn('name="steps-0-position"', html)
+        self.assertNotIn('name="stages-0-done_on"', html)
+        self.assertNotIn('name="stages-0-position"', html)
 
     def test_a_position_change_shows_in_the_history(self) -> None:
         """Requirement: Order page (the history lists the stages'

@@ -149,7 +149,7 @@ class WithdrawalFormTests(WithdrawalCase):
     def test_a_step_of_a_planned_order_is_taken(self) -> None:
         planned = make_order(self.kl, "Aspirin", stages=1)
         step = planned.stages.get()
-        self.withdraw(stage=step)
+        self.withdraw(step)
         self.assertEqual(newest(self.vessel).stage, step)
 
     def test_a_step_of_an_order_that_is_not_planned_or_running_is_refused(
@@ -162,7 +162,7 @@ class WithdrawalFormTests(WithdrawalCase):
         before = snapshot()
         for order in (ended, cancelled, failed):
             with self.subTest(order=order.number):
-                self.refused(self.withdraw(stage=order.stages.get()), "stage")
+                self.refused(self.withdraw(order.stages.get()), "stage")
         self.assertEqual(snapshot(), before)
 
     def test_the_form_offers_the_steps_of_open_orders(self) -> None:

@@ -517,7 +517,7 @@ class BatchPageTests(PageCase):
         self.assertEqual(hrefs, [vessel_url(first), vessel_url(second),
                                  vessel_url(used)])
         rows = {a.text(): a.closest("tr") for a in root.find_all("a")
-                if a.get("href") in order}
+                if a.get("href") in hrefs}
         self.assertEqual(sorted(rows), sorted(
             f"#{v.pk}" for v in (used, first, second)))
         self.assertIn("aufgebraucht", rows[f"#{used.pk}"].text())

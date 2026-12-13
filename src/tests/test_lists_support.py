@@ -93,11 +93,11 @@ class SplitMajorTests(SimpleTestCase):
 
     def test_only_the_named_cookie_counts(self) -> None:
         request = RequestFactory().get("/")
-        request.COOKIES["task-list-split"] = "second"
+        request.COOKIES["order-list-split"] = "second"
         self.assertEqual(
             lists.split_major(request, "item-list-split", "first"), "first")
         self.assertEqual(
-            lists.split_major(request, "task-list-split", "first"),
+            lists.split_major(request, "order-list-split", "first"),
             "second")
 
 

@@ -466,10 +466,10 @@ class PageTests(StartCase):
             root.find_all("a", href="/sequences/seq-0001/"), [])
 
     def test_the_page_shows_where_the_order_starts_in_english(self) -> None:
-        """Requirement: Order page (`from stage <k>`)."""
+        """Requirement: Order page (`from step <k>`)."""
         order = self.followed("SEQ-0001", "2", substance=sid(ASA))
         with override_settings(ORGSYNDB_LANGUAGE="en"):
-            self.assertIn("SEQ-0001 from stage 2", self.show(order).text())
+            self.assertIn("SEQ-0001 from step 2", self.show(order).text())
 
     def test_an_order_from_the_first_stage_shows_no_start(self) -> None:
         """Requirement: Order page (when its `start_step` is above 1)."""
@@ -540,9 +540,9 @@ class AdminBase(StartCase):
                               if isinstance(value, date) else value)
             elif value is None:
                 data[name] = ""
-        data.update({"steps-TOTAL_FORMS": "0", "steps-INITIAL_FORMS": "0",
-                     "steps-MIN_NUM_FORMS": "0",
-                     "steps-MAX_NUM_FORMS": "1000"})
+        data.update({"stages-TOTAL_FORMS": "0", "stages-INITIAL_FORMS": "0",
+                     "stages-MIN_NUM_FORMS": "0",
+                     "stages-MAX_NUM_FORMS": "1000"})
         data.update(over)
         return data
 

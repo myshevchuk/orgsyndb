@@ -156,8 +156,8 @@ class OrderDialogTests(OrderCase):
         higher.key = "SEQ-0910"
         higher.save()
         lower = make_sequence(SEQUENCE, target=higher.target)
-        for stage in higher.stages.all():
-            make_step(lower, stage.entry, position=stage.position)
+        for step in higher.steps.all():
+            make_step(lower, step.entry, position=step.position)
         root = self.get_form(substance=higher.target_id)
         self.assertEqual(field_value(root, "sequence"), lower.key)
 
@@ -175,8 +175,8 @@ class OrderDialogTests(OrderCase):
             self) -> None:
         first = Sequence.objects.get(key=SEQUENCE)
         selected = make_sequence("SEQ-0910", target=first.target)
-        for stage in first.stages.all():
-            make_step(selected, stage.entry, position=stage.position)
+        for step in first.steps.all():
+            make_step(selected, step.entry, position=step.position)
         root = self.get_form(substance=first.target_id, sequence=selected.key)
         self.assertEqual(field_value(root, "sequence"), selected.key)
 

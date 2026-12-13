@@ -355,10 +355,10 @@ def make_article(substance: Any, number: str | None = None,
 
 
 def make_order(created_by: Any, substance: Any = "Aspirin",
-               steps: int = 0, done: int = 0, done_on: date | None = None,
+               stages: int = 0, done: int = 0, done_on: date | None = None,
                **fields: Any) -> Any:
     """An order of ``substance``, a substance or a text that
-    ``substance_for`` turns into one, with ``steps`` plain steps, the
+    ``substance_for`` turns into one, with ``stages`` plain stages, the
     first ``done`` of them done on ``done_on`` (2 March 2025 by
     default)."""
     from tasks.models import Order
@@ -366,7 +366,7 @@ def make_order(created_by: Any, substance: Any = "Aspirin",
         substance = substance_for(substance)
     order = Order.objects.create(created_by=created_by, substance=substance,
                                  **fields)
-    add_stages(order, steps, done, done_on)
+    add_stages(order, stages, done, done_on)
     return order
 
 
@@ -387,7 +387,7 @@ def add_stages(order: Any, count: int, done: int = 0,
             done_on=(done_on or past(2)) if is_done else None)
 
 
-def add_task(order: Any, kind: str = "other", *, step: Any = None,
+def add_task(order: Any, kind: str = "other", *, stage: Any = None,
              parent: Any = None, title: str = "", status: str = "open",
              done_on: date | None = None, assignee: Any = None,
              note: str = "", batch: Any = None, reference: str = "",
@@ -396,14 +396,15 @@ def add_task(order: Any, kind: str = "other", *, step: Any = None,
     """Create and return a ``Task`` of ``order``."""
     from tasks.models import Task
     if position is None:
-        siblings = Task.objects.filter(order=order, stage=step, parent=parent)
+        siblings = Task.objects.filter(order=order, stage=stage,
+                                       parent=parent)
         last = siblings.order_by("-position").values_list(
             "position", flat=True).first()
         position = (last or 0) + 1
     if status == "done" and done_on is None:
         done_on = past(2)
     return Task.objects.create(
-        order=order, stage=step, parent=parent, kind=kind, title=title,
+        order=order, stage=stage, parent=parent, kind=kind, title=title,
         status=status, done_on=done_on, assignee=assignee, note=note,
         position=position, batch=batch, reference=reference, item=item,
         count=count)

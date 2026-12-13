@@ -28,9 +28,10 @@ class BatchCase(PlanningCase):
         super().setUp()
         self.item("CH-0012", size="10", unit="umol", quantity=3)
 
-    def running(self, substance: str = "CH-0012", steps: int = 2, **over):
+    def running(self, substance: str = "CH-0012", stages: int = 2,
+                **over):
         return make_order(self.kl, substance=substance,
-                          started=date(2026, 10, 1), stages=steps, **over)
+                          started=date(2026, 10, 1), stages=stages, **over)
 
     def order_page(self, order, signed_in: bool = False):
         return self.get(order_url(order), signed_in)

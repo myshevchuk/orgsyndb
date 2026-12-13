@@ -537,7 +537,7 @@ class FilterTests(ListCase):
         orders = [self.make(None) for _ in range(3)]
         self.assertEqual(self.shown(f"?q={orders[1].number.lower()}"),
                          [orders[1].number])
-        self.assertEqual(self.shown("?q=t-00"),
+        self.assertEqual(self.shown("?q=p-00"),
                          [t.number for t in orders])
 
     def test_text_is_found_in_the_substances_names_only(self) -> None:
