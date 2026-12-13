@@ -181,25 +181,36 @@ class ProcedureBrowserTests(BrowserCase):
         notes = self.page.get_by_text(revision.notes, exact=True)
         link = self.page.get_by_role("link", name=re.compile(r"^Anmerkungen\b"))
         expect(link).to_be_visible()
+        expect(notes).to_be_visible()
+        self.page.locator("#sec-notes > summary").click()
         expect(notes).to_be_hidden()
         link.click()
         expect(notes).to_be_visible()
 
-    def test_expand_all_opens_every_collapsible_section(self) -> None:
+    def test_sections_start_open_and_fold_together(self) -> None:
+        revision = self.procedure.revisions.get()
+        revision.notes = "Den Ansatz vor Licht schützen."
+        revision.save()
         self.page.goto(f"/procedures/{self.procedure.key}/")
-        expand = self.page.get_by_role(
-            "button", name="Alle aufklappen", exact=True)
-        expect(expand).to_be_visible()
-        collapsed = self.page.locator("main details.widget:not([open])")
-        self.assertGreaterEqual(collapsed.count(), 2)
-
-        expand.click()
-        expect(collapsed).to_have_count(0)
+        sections = self.page.locator('main details.widget[id^="sec-"]')
+        self.assertGreaterEqual(sections.count(), 2)
+        expect(self.page.locator(
+            'main details.widget[id^="sec-"]:not([open])')).to_have_count(0)
         collapse = self.page.get_by_role(
             "button", name="Alle zuklappen", exact=True)
         expect(collapse).to_be_visible()
         collapse.click()
-        expect(self.page.locator("main details.widget[open]")).to_have_count(0)
+        expect(self.page.locator(
+            'main details.widget[id^="sec-"][open]')).to_have_count(0)
+        self.page.get_by_role(
+            "button", name="Alle aufklappen", exact=True).click()
+        expect(self.page.locator(
+            'main details.widget[id^="sec-"]:not([open])')).to_have_count(0)
+        self.page.locator("#sec-notes > summary").click()
+        self.page.get_by_role(
+            "button", name="Alle aufklappen", exact=True).click()
+        expect(self.page.locator(
+            'main details.widget[id^="sec-"]:not([open])')).to_have_count(0)
 
 
 def _expect_all_hidden(locator: Locator) -> None:
@@ -308,8 +319,10 @@ class ProcedurePrintBrowserTests(BrowserCase):
 
         self.page.emulate_media(media="screen")
         self.page.goto(draft_url)
-        expect(notes).to_have_count(1)
+        self.page.locator("#sec-notes > summary").click()
         expect(notes).to_be_hidden()
+        self.page.emulate_media(media="print")
+        expect(notes).to_be_visible()
 
 
 @pytest.mark.browser

@@ -304,7 +304,7 @@ def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
                 % {"count": items}) if items else ""
         body_sections.append({
             "slug": slug, "heading": heading, "html": html,
-            "open": slug == "procedure", "hint": hint,
+            "open": True, "hint": hint,
         })
     scope_hint = ""
     if not procedure.general and len(entries) == 1:

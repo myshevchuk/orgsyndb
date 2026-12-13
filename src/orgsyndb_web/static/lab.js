@@ -3063,10 +3063,13 @@
     input?.focus();
   };
 
+  // The text sections that Alle aufklappen and Alle zuklappen fold.
+  const FOLDING_SECTIONS = 'main details.widget[id^="sec-"]';
+
   const syncExpandAll = () => {
     const button = document.querySelector("[data-expand-all]");
     if (!button) return;
-    const widgets = document.querySelectorAll("main details.widget");
+    const widgets = document.querySelectorAll(FOLDING_SECTIONS);
     const allOpen = widgets.length > 0
       && Array.from(widgets).every((el) => el.open);
     button.textContent = allOpen
@@ -3147,7 +3150,7 @@
     const expand = event.target.closest("[data-expand-all]");
     if (expand) {
       const widgets = Array.from(
-        document.querySelectorAll("main details.widget"));
+        document.querySelectorAll(FOLDING_SECTIONS));
       const shouldOpen = widgets.some((el) => !el.open);
       for (const el of widgets) el.open = shouldOpen;
       syncExpandAll();
