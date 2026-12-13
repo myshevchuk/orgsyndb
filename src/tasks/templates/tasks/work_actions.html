@@ -1,6 +1,6 @@
-{% for name, label in actions %}{% if primary and name == "done" or not primary and name != "done" %}
+{% for name, label in actions %}
 <form method="post" action="{% url route order.number pk name %}" hx-post="{% url route order.number pk name %}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">
   {% csrf_token %}
-  <button type="submit" class="lab-button lab-button--sm{% if name == 'done' %} lab-button--primary{% endif %}">{{ label }}</button>
+  <button type="submit" class="lab-button lab-button--sm{% if primary and name == 'done' %} lab-button--primary{% elif danger and name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button>
 </form>
-{% endif %}{% endfor %}
+{% endfor %}

@@ -52,8 +52,8 @@ from tasks.models import (OPEN_STATES, ORDER_LEVEL_ONCE, RUN_ENTRY_STATES,
                           ChecklistItem, Priority, State, Task, Order,
                           Stage, TaskKind, WorkStatus)
 from tasks.stages import current_stage, finish_stages
-from tasks.task_kinds import (WORK_ACTIONS, editable, stage_actions,
-                              task_actions, waiting_for)
+from tasks.task_kinds import (editable, stage_actions, task_actions,
+                              waiting_for, work_action_label)
 
 ORDERS_URL = "/orders/"
 ORDER_COOKIE = "order-list-view"
@@ -335,6 +335,93 @@ class ShownStage:
     done_on: Any
 
 
+@dataclass(frozen=True)
+class RunStep:
+    """One step of a run's four-step ribbon."""
+
+    key: str
+    number: int
+    label: Any
+    done: bool
+    next: bool
+    status: str
+
+
+@dataclass(frozen=True)
+class ClosingCondition:
+    """One condition required before a stage may be closed."""
+
+    label: Any
+    met: bool
+
+
+def _run_task_summary(children: list[Task]) -> str:
+    """Return a one-line finished/total count of CHILDREN grouped by kind."""
+    totals: dict[str, list[int]] = {}
+    for child in children:
+        counts = totals.setdefault(child.kind, [0, 0])
+        counts[0] += int(child.finished)
+        counts[1] += 1
+    parts = [f"{TaskKind(kind).label} {done}/{total}"
+             for kind, (done, total) in totals.items()]
+    return " · ".join(parts)
+
+
+def _run_steps(run: Task, children: list[Task],
+               batches: list[MadeBatch]) -> tuple[list[RunStep], str | None]:
+    """Return the four ribbon steps and next-step key of RUN."""
+    has_entry = run.journal_entry_id is not None
+    booked = [movement for movement in run.prefetched_withdrawals
+              if getattr(movement, "reversal", None) is None]
+    has_withdrawal = bool(booked)
+    tasks_done = all(child.finished for child in children)
+    has_batch = bool(batches)
+    next_step: str | None = None
+    if not run.finished:
+        if not has_entry:
+            next_step = "journal"
+        elif not has_batch:
+            next_step = "batch"
+        elif not tasks_done:
+            next_step = "tasks"
+    steps = [
+        RunStep(
+            "journal", 1, _("Lab notebook"), has_entry,
+            next_step == "journal",
+            str(run.journal_entry) if has_entry else ""),
+        RunStep(
+            "withdrawals", 2, _("Withdrawals"), has_withdrawal, False,
+            _("%(count)s booked") % {"count": len(booked)}
+            if has_withdrawal else ""),
+        RunStep(
+            "tasks", 3, _("Tasks"), tasks_done, next_step == "tasks",
+            _run_task_summary(children)),
+        RunStep(
+            "batch", 4, _("Record batch"), has_batch, next_step == "batch",
+            ", ".join(made.batch.number for made in batches)
+            if has_batch else ""),
+    ]
+    return steps, next_step
+
+
+def _stage_closing(runs: list[Task]) -> list[ClosingCondition]:
+    """Return the three closing conditions evaluated over a stage's RUNS."""
+    active = [run for run in runs
+              if run.status not in (WorkStatus.FAILED, WorkStatus.SKIPPED)]
+    return [
+        ClosingCondition(
+            _("Lab notebook"),
+            any(run.journal_entry_id is not None for run in active)),
+        ClosingCondition(
+            _("At least 1 batch"),
+            any(run.prefetched_batches for run in active)),
+        ClosingCondition(
+            _("Run done"),
+            any(run.status == WorkStatus.DONE and run.prefetched_batches
+                for run in runs)),
+    ]
+
+
 def made_by(run: Task) -> list[MadeBatch]:
     """Return RUN's prefetched batches, with flask and stored amounts."""
     found = []
@@ -442,19 +529,47 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
         else:
             roots.append(task)
 
-    def shown_task(task: Task) -> dict[str, Any]:
+    def shown_task(task: Task, *, done_primary: bool = False
+                   ) -> dict[str, Any]:
         checks = list(task.checklist.all())
         waiting = (current is not None and task.at_order_level
                    and task.kind in ORDER_LEVEL_ONCE
                    and not task.finished)
         children = by_parent[task.pk]
-        records = {}
-        if task.kind == TaskKind.RUN:
+        is_run = task.kind == TaskKind.RUN
+        buttons = (_work_buttons(task_actions(order, task), run=is_run)
+                   if can_edit else [])
+        records: dict[str, Any] = {}
+        next_child_id: int | None = None
+        if is_run:
+            batches = made_by(task)
+            steps, next_step = (
+                _run_steps(task, children, batches)
+                if order.state in OPEN_STATES else ([], None))
+            if next_step == "tasks":
+                first_open = next(
+                    (child for child in children if not child.finished), None)
+                next_child_id = first_open.pk if first_open else None
+            inline_actions = [(name, label) for name, label in buttons
+                              if name in ("done", "fail")]
+            menu_actions = [(name, label) for name, label in buttons
+                            if name not in ("done", "fail")]
             records = {
-                "batches": made_by(task),
+                "tab_label": _("Run %(number)s") % {
+                    "number": task.run_number},
+                "batches": batches,
                 "withdrawals": task.prefetched_withdrawals,
                 "offered": offered.get(task.stage_id, []),
+                "steps": steps,
+                "next_step": next_step,
+                "done_primary": not task.finished and next_step is None,
             }
+        else:
+            inline_actions = [(name, label) for name, label in buttons
+                              if name == "done"]
+            menu_actions = [(name, label) for name, label in buttons
+                            if name != "done"]
+            records = {"done_primary": done_primary}
         return {
             **records,
             "work": task, "anchor": f"task-{task.pk}",
@@ -463,9 +578,13 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
             "child_counts": _work_counts(children),
             "check_counts": _check_counts(checks),
             "filled": task.filled,
-            "actions": _work_buttons(task_actions(order, task))
-            if can_edit else [],
-            "children": [shown_task(child) for child in children],
+            "actions": buttons,
+            "inline_actions": inline_actions,
+            "menu_actions": menu_actions,
+            "children": [
+                shown_task(child, done_primary=child.pk == next_child_id)
+                for child in children
+            ],
         }
 
     stage_items = ChecklistItem.objects.filter(
@@ -479,6 +598,13 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
     for stage in stages:
         waiting = current is not None and stage.position > current.position
         children = by_stage[stage.pk]
+        run_tasks = [child for child in children if child.kind == TaskKind.RUN]
+        other_tasks = [child for child in children
+                       if child.kind != TaskKind.RUN]
+        runs = [shown_task(child) for child in run_tasks]
+        active_run = next((run for run in runs if not run["work"].finished),
+                          runs[-1] if runs else None)
+        stage_buttons = _work_buttons(allowed.get(stage.pk, []), stage=True)
         stage_work.append({
             "stage": shown_stage(stage),
             "record": stage, "current": stage == current,
@@ -486,8 +612,17 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
                                 if stage.entry_id and not stage.entry.withdrawn
                                 else ""),
             "waiting_label": waiting_for(current) if waiting else "",
-            "actions": _work_buttons(allowed.get(stage.pk, [])),
-            "tasks": [shown_task(child) for child in children],
+            "actions": stage_buttons,
+            "close_actions": [(name, label) for name, label in stage_buttons
+                              if name == "done"],
+            "menu_actions": [(name, label) for name, label in stage_buttons
+                             if name != "done"],
+            "runs": runs,
+            "active_run_id": active_run["work"].pk if active_run else None,
+            "other_tasks": [shown_task(child) for child in other_tasks],
+            "closing": (_stage_closing(run_tasks)
+                        if order.state == State.RUNNING and stage == current
+                        else []),
             "task_counts": _work_counts([
                 *children, *(task for child in children
                              for task in by_parent[child.pk])]),
@@ -562,9 +697,11 @@ def _check_counts(rows: list[ChecklistItem]) -> tuple[int, int]:
     return sum(row.done_on is not None for row in rows), len(rows)
 
 
-def _work_buttons(actions: list[str]) -> list[tuple[str, Any]]:
-    """Return the names and labels of ACTIONS."""
-    return [(name, WORK_ACTIONS[name][1]) for name in actions]
+def _work_buttons(actions: list[str], *, stage: bool = False,
+                  run: bool = False) -> list[tuple[str, Any]]:
+    """Return the names and labels of ACTIONS for a stage, run or task."""
+    return [(name, work_action_label(name, stage=stage, run=run))
+            for name in actions]
 
 
 def order_page(request: HttpRequest, number: str) -> HttpResponse:
@@ -777,29 +914,6 @@ def _start(order: Order) -> str:
     return _("Order %(number)s started.")
 
 
-def _can_finish_stage(order: Order) -> bool:
-    """Return whether the running order's current stage may be done."""
-    if order.state != State.RUNNING:
-        return False
-    stage = current_stage(list(order.stages.all()))
-    return stage is not None and stage.can_finish()
-
-
-def _stage_refusal(order: Order) -> str:
-    """Return why the current stage of ORDER may not be marked done."""
-    if order.state != State.RUNNING:
-        return _("Only a running order has a stage to mark done.")
-    if current_stage(list(order.stages.all())) is None:
-        return _("The order has no stage left to mark done.")
-    return _("The current stage needs a done run with a batch.")
-
-
-def _stage(order: Order) -> str:
-    stage = current_stage(list(order.stages.all()))
-    stage.change_status(WorkStatus.DONE, timezone.localdate(), None)
-    return _("Stage %(done)s of %(total)s of order %(number)s done.")
-
-
 def _end(order: Order) -> str:
     order.ended = timezone.localdate()
     finish_stages(order, order.ended, None)
@@ -814,12 +928,11 @@ def _fail(order: Order) -> str:
 
 @dataclass(frozen=True)
 class Action:
-    """A button of the order page: its LABEL, whether it APPLIES to a
+    """A button of the order page: its LABEL, whether it APPLIES to an
     order, the CHANGE it makes to one, which returns the message of the
-    change and saves the stages it marks done, the REFUSAL shown when it
-    does not apply, or a function of the order giving it, and the FIELDS of the order the change sets, the
-    only ones it saves; a change that sets none saves no order record.
-    CLOSURE gives the resulting state when the action closes the order."""
+    change, the REFUSAL shown when it does not apply, and the FIELDS of
+    the order the change sets. CLOSURE gives the resulting state when
+    the action closes the order."""
 
     label: Any
     applies: Callable[[Order], bool]
@@ -828,19 +941,11 @@ class Action:
     fields: tuple[str, ...]
     closure: State | None = None
 
-    def refused(self, order: Order) -> Any:
-        """Return the refusal of this action for ORDER."""
-        return self.refusal(order) if callable(self.refusal) \
-            else self.refusal
-
 
 ACTIONS = {
     "start": Action(
         gettext_lazy("Start"), lambda t: t.state == State.PLANNED, _start,
         gettext_lazy("Only a planned order can be started."), ("started",)),
-    "step": Action(
-        gettext_lazy("Stage done"),
-        _can_finish_stage, _stage, _stage_refusal, ()),
     "end": Action(
         gettext_lazy("End"),
         lambda t: t.state == State.RUNNING and t.has_product_batch, _end,
@@ -853,7 +958,6 @@ ACTIONS = {
         _fail,
         gettext_lazy("Only a running order without a product batch can "
                      "fail."), ("failed", "ended"), closure=State.FAILED),
-
 }
 
 
@@ -867,10 +971,8 @@ def _apply_action(user: Any, order: Order, action: Action,
     movements = (close_flasks(user, order, action.closure, confirmed)
                  if action.closure is not None else [])
     text = action.change(order)
-    if action.fields:
-        order.save(update_fields=action.fields)
-    done, total = order.stage_counts
-    text = text % {"number": order.number, "done": done, "total": total}
+    order.save(update_fields=action.fields)
+    text = text % {"number": order.number}
     if movements:
         message = (_("Written off: %(amounts)s.")
                    if action.closure == State.ENDED
@@ -901,7 +1003,7 @@ def order_action(request: HttpRequest, number: str, action: str
             order = get_object_or_404(Order.objects.select_for_update(),
                                       number=number)
             if not chosen.applies(order):
-                messages.error(request, chosen.refused(order))
+                messages.error(request, chosen.refusal)
                 return redirect("order", number=number)
             text = _apply_action(request.user, order, chosen)
     except FlaskRestRefused as refused:

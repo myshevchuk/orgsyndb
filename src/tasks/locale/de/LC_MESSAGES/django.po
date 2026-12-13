@@ -163,9 +163,6 @@ msgstr "Auftrag %(number)s gespeichert."
 msgid "Order %(number)s started."
 msgstr "Auftrag %(number)s begonnen."
 
-msgid "Stage %(done)s of %(total)s of order %(number)s done."
-msgstr "Stufe %(done)s von %(total)s des Auftrags %(number)s erledigt."
-
 msgid "Order %(number)s ended."
 msgstr "Auftrag %(number)s abgeschlossen."
 
@@ -174,9 +171,6 @@ msgstr "Beginnen"
 
 msgid "Only a planned order can be started."
 msgstr "Nur ein geplanter Auftrag kann begonnen werden."
-
-msgid "Stage done"
-msgstr "Stufe erledigt"
 
 msgid "End"
 msgstr "Abschließen"
@@ -237,20 +231,11 @@ msgstr "Fehlgeschlagen"
 msgid "Order %(number)s failed."
 msgstr "Auftrag %(number)s ist fehlgeschlagen."
 
-msgid "Made:"
-msgstr "Hergestellt:"
-
-msgid "Withdrawn:"
-msgstr "Entnommen:"
-
 msgid "Book a withdrawal"
 msgstr "Entnahme buchen"
 
 msgid "Lab notebook"
 msgstr "Laborjournal"
-
-msgid "Lab notebook %(entry)s"
-msgstr "Laborjournal %(entry)s"
 
 msgid "The sequence cannot be set, changed or cleared while a run of a stage names a lab notebook entry."
 msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange ein Ansatz einer Stufe einen Eintrag im Laborjournal nennt."
@@ -597,15 +582,6 @@ msgstr "Der Fortschritt zählt Gebinde, die aus Chargen der Ansätze dieser Stuf
 msgid "A run with recorded work cannot be deleted."
 msgstr "Ein Ansatz mit erfasster Arbeit kann nicht gelöscht werden."
 
-msgid "The current stage needs a done run with a batch."
-msgstr "Die aktuelle Stufe benötigt einen erledigten Ansatz mit einer Charge."
-
-msgid "Only a running order has a stage to mark done."
-msgstr "Nur ein Auftrag in Arbeit hat eine Stufe, die erledigt werden kann."
-
-msgid "The order has no stage left to mark done."
-msgstr "Der Auftrag hat keine offene Stufe mehr, die erledigt werden kann."
-
 msgid "Only a running order with a product batch, a batch of its substance made by a run that has not failed, can be ended."
 msgstr "Nur ein Auftrag in Arbeit mit einer Produktcharge aus einem nicht fehlgeschlagenen Ansatz kann abgeschlossen werden."
 
@@ -614,3 +590,69 @@ msgstr "Vor dem Abschluss bitte aus einem Ansatz eine Charge des Produkts erfass
 
 msgid "The substance cannot change once a run has made a batch."
 msgstr "Die Substanz lässt sich nicht mehr ändern, sobald ein Ansatz eine Charge hergestellt hat."
+
+msgid "Close stage"
+msgstr "Stufe abschließen"
+
+msgid "Close run"
+msgstr "Ansatz abschließen"
+
+#, python-format
+msgid "Close stage %(position)s:"
+msgstr "Stufe %(position)s abschließen:"
+
+msgid "Withdrawals"
+msgstr "Entnahmen"
+
+#, python-format
+msgid "%(count)s booked"
+msgstr "%(count)s gebucht"
+
+msgid "Up next"
+msgstr "Als Nächstes"
+
+msgid "At least 1 batch"
+msgstr "Mind. 1 Charge"
+
+msgid "Run done"
+msgstr "Ansatz erledigt"
+
+#, python-format
+msgid "%(done)s/%(total)s stages"
+msgstr "%(done)s/%(total)s Stufen"
+
+#, python-format
+msgid "Runs of stage %(position)s"
+msgstr "Ansätze der Stufe %(position)s"
+
+msgid "New run"
+msgstr "Neuer Ansatz"
+
+#, python-format
+msgid "Steps of %(run)s"
+msgstr "Schritte für %(run)s"
+
+msgid "Notebook & material"
+msgstr "Journal & Material"
+
+msgid "Tasks & checklists"
+msgstr "Aufgaben & Checklisten"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Made batches"
+msgstr "Erzeugte Chargen"
+
+msgid "None booked"
+msgstr "Keine gebucht"
+
+msgid "No batch recorded yet"
+msgstr "Noch keine Charge erfasst"
+
+msgid "No tasks"
+msgstr "Keine Aufgaben"
+
+#, python-format
+msgid "Actions for %(run)s"
+msgstr "Aktionen für %(run)s"

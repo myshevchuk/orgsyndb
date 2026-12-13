@@ -9,10 +9,13 @@
 {% if user.is_authenticated %}<div class="lab-actions">
 <a class="lab-button" href="/orders/{{ order.number }}/edit/" data-dialog>{% translate "Edit" %}</a>
 {% for name, label in actions %}{% if name == 'fail' and confirm_failure %}<a class="lab-button lab-button--danger" href="{% url 'order_fail_confirm' order.number %}" data-dialog>{{ label }}</a>
-{% else %}<form method="post" action="/orders/{{ order.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'step' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
+{% else %}<form method="post" action="/orders/{{ order.number }}/{{ name }}/">{% csrf_token %}<button type="submit" class="lab-button{% if forloop.first and name == 'start' or forloop.first and name == 'end' %} lab-button--primary{% elif name == 'fail' %} lab-button--danger{% endif %}">{{ label }}</button></form>
 {% endif %}
 {% endfor %}</div>
-{% endif %}</c-record-band>{% endwith %}
+{% endif %}
+{% if order.sequence or stage_counts.1 %}<div class="menu-band__end">
+  <span class="order-band-meta muted">{% if order.sequence %}{% translate "Sequence" %} <a href="{{ order.sequence.get_absolute_url }}">{{ order.sequence.key }}</a>{% if order.sequence.withdrawn %} {% withdrawn_mark %}{% endif %}{% if order.start_step > 1 %} {% blocktranslate with step=order.start_step %}from step {{ step }}{% endblocktranslate %}{% endif %}{% endif %}{% if order.sequence and stage_counts.1 %} · {% endif %}{% if stage_counts.1 %}{% blocktranslate with done=stage_counts.0 total=stage_counts.1 %}{{ done }}/{{ total }} stages{% endblocktranslate %}{% endif %}</span>
+</div>{% endif %}</c-record-band>{% endwith %}
 <div class="record-body">
 {% include "tasks/outline.html" %}
 </div>
