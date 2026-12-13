@@ -52,6 +52,11 @@ def per_list(test: Callable[..., None]) -> Callable[[Any], None]:
     return run
 
 
+# The names of the vocabulary pages, which `/registry/<name>/` serves.
+VOCABULARIES = (
+    "chemical-classes", "groups", "projects", "reaction-types",
+    "article-categories", "recipients", "suppliers", "storage-places")
+
 # The lists whose details hold a lot table and whose address names a lot.
 CATEGORY_LISTS = ("intermediate", "chemical")
 
@@ -1227,12 +1232,24 @@ class TableClassesTests(MainListCase):
             "/inventory/deliveries/historical/",
             "/journal/",
             f"/journal/{Notebook.objects.first().code}/",
-            "/registry/groups/",
         ]
         self.assertTrue(Vessel.objects.exists())
         for path in paths:
             with self.subTest(path=path):
                 self.assert_classes(self.fetch(path), path)
+
+    def test_a_vocabulary_holds_one_main_table_with_fixed_columns(
+            self) -> None:
+        """Scenarios: Two table classes and Fixed column widths on
+        screen (the vocabulary pages)."""
+        for vocabulary in VOCABULARIES:
+            path = f"/registry/{vocabulary}/"
+            with self.subTest(path=path):
+                root = self.fetch(path)
+                self.assert_classes(root, path, 1)
+                grid = main_table(root)
+                self.assert_column_group(
+                    grid, grid.find("thead").find_all("th"))
 
     def test_key_value_tables_are_auxiliary_tables(self) -> None:
         cinnamic_id = demo_substance("(E)-Cinnamic acid").pk
