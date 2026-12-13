@@ -81,6 +81,15 @@ leaves this file then.
   delivery and writing its note become one step and no delivery goes
   unrecorded. Open: the layout and letterhead of today's notes,
   whether the application assigns the note numbers, and signatures.
+- **Journal pages as the anchor of a run's records.** Today a run
+  (an `Ansatz` task) names at most one journal entry, and the
+  withdrawals booked for it and the batches it made point to the run:
+  entry ← run ← withdrawal. The owner expects journal pages with a
+  run's functions some day (2026-12-13): a page may exist without a
+  task, but an `Ansatz` keeps exactly one page, and the run becomes a
+  view of its page. When pages are built, the chain turns around to
+  task ← page ← withdrawal or batch: withdrawals and batches name the
+  page, and the run reaches them through it.
 - **Stock-taking (Inventur).** Once an item's containers are kept per
   batch, the yearly count should give each batch, and the share of
   unknown batch, its counted number, and assign the batches printed
