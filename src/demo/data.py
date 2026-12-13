@@ -598,10 +598,15 @@ ARTICLES = (
         (_Synthesis("klehmann", 35, "jkoch", started=40,
                     ended=66, report=70, qc=74, sequence="SEQ-0001",
                     stage_count=2, stages_done=((52, 1),),
+                    journal=(_RunEntry(50, 1, "CE-3/10"),),
+                    run_batches=(_RunBatch(
+                        registry.SALICYLIC_ACID, "g", "5", 1, 50,
+                        ((53, 2, "5"),)),),
                     fills=(67, 120, 180), location=DESICCATOR),
          _Synthesis("klehmann", 225, "jkoch", started=230,
                     ended=261, report=266, qc=270, sequence="SEQ-0001",
                     stage_count=2, stages_done=((245, 1),),
+                    journal=(_RunEntry(245, 1, "CE-3/20"),),
                     run_batches=(_RunBatch(
                         registry.SALICYLIC_ACID, "g", "5", 1, 245,
                         stored=True),),
@@ -656,6 +661,10 @@ ARTICLES = (
         (_Synthesis("klehmann", 75, "jkoch", started=80,
                     ended=110, report=115, qc=121, sequence="SEQ-0002",
                     stage_count=2, stages_done=((95, 1),),
+                    journal=(_RunEntry(93, 1, "CE-3/12"),),
+                    run_batches=(_RunBatch(
+                        registry.SUBSTANCE_4_ACETYLBIPHENYL, "g", "3", 1, 93,
+                        ((96, 2, "3"),)),),
                     fills=(111, 200, 300), rest="150"),
          _Synthesis("klehmann", 380, "jkoch", started=388,
                     sequence="SEQ-0002", stage_count=2,
@@ -1736,7 +1745,7 @@ def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
 
 
 def _run_batches(line: _Timeline, key: str, synthesis: _Synthesis,
-                   numbers: dict[tuple[str, Any], str]) -> None:
+                 numbers: dict[tuple[str, Any], str]) -> None:
     """Add the run batches of SYNTHESIS and their flask movements."""
     for index, made in enumerate(synthesis.run_batches):
         vessel = f"{key}/{index}"
