@@ -77,6 +77,26 @@ understood or work correctly without it.
 - The product is an early alpha with no users. Do not add backward
   compatibility, migration guides or deprecation paths.
 
+## Mock-ups
+
+- Present UI designs to the owner as interactive HTML mock-ups by
+  default (2026-12-13). When asked for mock-ups, build static pages
+  that open in a browser without a server. Copy `lab.css` and the
+  site's CSS tokens so pages match the app in light and dark mode.
+- Keep this transient material outside the repository in the workspace
+  directory the owner names.
+- Give every mock-up a card on the index page. End the index with a
+  table of open questions with columns for area, question and options
+  shown.
+- Put a bar above each mock-up with preset or state switches and links
+  to compare variants and return to the index. Show two contrasting
+  variants for each open decision.
+- Use the app's real German labels and realistic demo data on screen.
+  Write titles, bar text, notes and the index in English, mark them
+  `lang="en"` and quote UI labels in German.
+- Below each mock-up, say what it shows and ask its open questions,
+  each starting with `Open –`.
+
 ## Documents for people
 
 How a document is written depends on its kind:
