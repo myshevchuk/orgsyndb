@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from django.db.models import Count
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
@@ -20,7 +21,7 @@ from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
                               Supplier, Vessel)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                   safe_next, saved)
-from orgsyndb_web.lists import (SortOrder, Section, SortColumn,
+from orgsyndb_web.lists import (SortColumn, SortOrder,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
@@ -56,7 +57,7 @@ SUBSTANCE_CLASSES = {
     "formula": "col-strong",
 }
 # The vocabularies by the names of their pages, each with its model and
-# its heading, in the order of their tabs.
+# its heading.
 VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
     "chemical-classes": (ChemicalClass, gettext_lazy("Chemical classes")),
     "reaction-types": (ReactionType, gettext_lazy("Reaction types")),
@@ -68,6 +69,15 @@ VOCABULARIES: dict[str, tuple[type[BaseTerm], Any]] = {
     "article-categories": (ArticleCategory,
                            gettext_lazy("Article categories")),
 }
+# The rail's groups of vocabularies, in order.
+VOCABULARY_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
+    (gettext_lazy("Library"),
+     ("chemical-classes", "reaction-types", "groups", "projects")),
+    (gettext_lazy("Stock"),
+     ("storage-places", "article-categories")),
+    (gettext_lazy("Partners"),
+     ("suppliers", "recipients")),
+)
 
 
 def substance_url(substance: Substance) -> str:
@@ -415,31 +425,119 @@ def uses(model: type[BaseTerm]) -> Counter[int]:
     return counts
 
 
-def vocabulary_section(current: str) -> Section:
-    """Return the section of the master data for the menu band: one tab
-    per vocabulary, in the order of VOCABULARIES, each with its number of
-    terms, marking CURRENT, the path of the vocabulary page shown."""
-    return section(_("Master data"), current, [
-        (f"{REGISTRY}{name}/", heading, model.objects.count())
-        for name, (model, heading) in VOCABULARIES.items()])
+def vocabulary_groups(current: str) -> list[dict[str, Any]]:
+    """Return the master-data groups for the rail and disclosure, each
+    holding its label and links with URL, label, term count and current
+    mark for CURRENT."""
+    return [
+        {
+            "label": group_label,
+            "links": [
+                {
+                    "url": f"{REGISTRY}{name}/",
+                    "label": VOCABULARIES[name][1],
+                    "count": VOCABULARIES[name][0].objects.count(),
+                    "current": name == current,
+                }
+                for name in names
+            ],
+        }
+        for group_label, names in VOCABULARY_GROUPS
+    ]
 
 
+def _filter_terms(ordered: list[tuple[Any, int]], counts: Counter[int],
+                  tree: bool, needle: str, unused: bool, top: bool
+                  ) -> list[tuple[Any, int, bool]]:
+    """Return the rows of ORDERED matching NEEDLE, UNUSED and TOP, plus
+    ancestors in TREE as context rows ``(term, depth, is_context)``."""
+    if not (needle or unused or top):
+        return [(term, depth, False) for term, depth in ordered]
+
+    def matches(term: Any) -> bool:
+        if needle and needle not in term.label.casefold() \
+                and needle not in term.label_de.casefold():
+            return False
+        if unused and counts[term.pk] > 0:
+            return False
+        if top and term.parent_id is not None:
+            return False
+        return True
+
+    matched = {term.pk for term, _ in ordered if matches(term)}
+    ancestors: set[int] = set()
+    if tree and matched:
+        by_id = {term.pk: term for term, _ in ordered}
+        for pk in matched:
+            parent_id = by_id[pk].parent_id
+            while parent_id is not None and parent_id not in ancestors:
+                ancestors.add(parent_id)
+                parent = by_id.get(parent_id)
+                parent_id = parent.parent_id if parent is not None else None
+    return [
+        (term, depth, term.pk not in matched)
+        for term, depth in ordered
+        if term.pk in matched or term.pk in ancestors
+    ]
+
+
+@vary_on_headers("HX-Request")
 def vocabulary_page(request: HttpRequest, vocabulary: str) -> HttpResponse:
-    """List the terms of VOCABULARY in tree order, each with its depth
-    and the number of records that name it (``uses``), under the menu
-    band of the master data; answer 404 for an unknown vocabulary."""
+    """List the terms of VOCABULARY in tree order with section links,
+    whole-vocabulary counts, and live q/unused/top filters; answer 404
+    for an unknown vocabulary."""
     model, heading = vocabulary_of(vocabulary)
+    tree = is_tree(model)
     counts = uses(model)
-    terms = model.objects.select_related("parent") if is_tree(model) \
+    qs = model.objects.select_related("parent") if tree \
         else model.objects.all()
-    return render(request, "registry/vocabulary.html", {
+    ordered = tree_order(qs)
+    total = len(ordered)
+    used_count = sum(1 for term, _ in ordered if counts[term.pk] > 0)
+    unused_count = total - used_count
+
+    raw_q = request.GET.get("q", "")
+    q_clean = raw_q.strip()
+    unused = request.GET.get("unused") == "1"
+    top = tree and request.GET.get("top") == "1"
+    kept = _filter_terms(ordered, counts, tree, q_clean.casefold(),
+                         unused, top)
+
+    is_german = (get_language() or "").startswith("de")
+    page_url = f"{REGISTRY}{vocabulary}/"
+    response = render(request, "registry/vocabulary.html", {
         "name": vocabulary,
         "heading": heading,
-        "tree": is_tree(model),
-        "terms": [(term, depth, counts[term.pk])
-                  for term, depth in tree_order(terms)],
-        "section": vocabulary_section(f"{REGISTRY}{vocabulary}/"),
+        "page_url": page_url,
+        "tree": tree,
+        "is_german": is_german,
+        "groups": vocabulary_groups(vocabulary),
+        "total": total,
+        "used_count": used_count,
+        "unused_count": unused_count,
+        "q": raw_q,
+        "unused": unused,
+        "top": top,
+        "terms": [
+            {
+                "term": term,
+                "depth": depth,
+                "count": counts[term.pk],
+                "context": is_context,
+                "other_label": term.label if is_german else term.label_de,
+            }
+            for term, depth, is_context in kept
+        ],
     })
+    pairs: list[tuple[str, str]] = []
+    if q_clean:
+        pairs.append(("q", q_clean))
+    if unused:
+        pairs.append(("unused", "1"))
+    if top:
+        pairs.append(("top", "1"))
+    canonical = f"{page_url}?{urlencode(pairs)}" if pairs else page_url
+    return htmx_list_push_url(request, response, canonical)
 
 
 @form_view

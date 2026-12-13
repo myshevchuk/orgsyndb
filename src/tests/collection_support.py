@@ -222,9 +222,9 @@ def make_procedure(key: str = "OSDB-0002", *, title: str = "Aspirin",
     """Create a ``Procedure`` and, by default, its draft revision 1."""
     from collection.models import Procedure
     from vocabulary.models import ReactionType
-    values = {"key": key,
-              "reaction_type": ReactionType.objects.get(label="Acylation"),
-              "general": False}
+    values = {"key": key, "general": False}
+    if "reaction_type" not in fields:
+        values["reaction_type"] = ReactionType.objects.get(label="Acylation")
     procedure = Procedure.objects.create(**{**values, **fields})
     if revision:
         make_revision(procedure, number=1, title=title)
