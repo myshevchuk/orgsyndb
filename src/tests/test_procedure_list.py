@@ -30,9 +30,9 @@ from .widget_support import kv, widget, widget_grid
 PROCEDURES = "/procedures/"
 SEQUENCES = "/sequences/"
 COLUMNS_DE = ["ID", "Titel", "Reaktionstyp", "Projekt", "Produkte",
-              "Revision", "Stand", "Status"]
+              "Rev.", "Stand", "Status"]
 COLUMNS_EN = ["ID", "Title", "Reaction type", "Project", "Products",
-              "Revision", "As of", "State"]
+              "Rev.", "As of", "State"]
 PROC_OOB = ["#procedure-counts:outerMorph", "#item-head:outerMorph",
             "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 MIDDLE_DOT = "·"
@@ -127,13 +127,13 @@ class DefaultListAndColumnsTests(ProcedureListCase):
         self.assertEqual(
             first["Produkte"].text(),
             "1-(Biphenyl-4-yl)ethanol, 1-Phenylethanol, Salicylsäure")
-        self.assertEqual(first["Revision"].text(), "1")
+        self.assertEqual(first["Rev."].text(), "1")
         self.assertEqual(first["Stand"].text(), "03.11.2026")
         self.assertEqual(first["Status"].text(), "Geprüft")
 
         self.assertEqual(second["Projekt"].text(), "–")
         self.assertEqual(second["Produkte"].text(), "–")
-        self.assertEqual(second["Revision"].text(), "1")
+        self.assertEqual(second["Rev."].text(), "1")
         self.assertEqual(second["Stand"].text(), "04.11.2026")
         self.assertEqual(second["Status"].text(), "Entwurf")
 

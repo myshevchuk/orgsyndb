@@ -150,6 +150,34 @@ class ProcedureBrowserTests(BrowserCase):
                 (2, self.ethanol.pk, Decimal("40"), "mL", "nach Bedarf"),
             ])
 
+    def test_following_contents_link_opens_a_closed_section(self) -> None:
+        revision = self.procedure.revisions.get()
+        revision.notes = "Den Ansatz vor Licht schützen."
+        revision.save()
+        self.page.goto(f"/procedures/{self.procedure.key}/")
+        notes = self.page.get_by_text(revision.notes, exact=True)
+        link = self.page.get_by_role("link", name=re.compile(r"^Anmerkungen\b"))
+        expect(link).to_be_visible()
+        expect(notes).to_be_hidden()
+        link.click()
+        expect(notes).to_be_visible()
+
+    def test_expand_all_opens_every_collapsible_section(self) -> None:
+        self.page.goto(f"/procedures/{self.procedure.key}/")
+        expand = self.page.get_by_role(
+            "button", name="Alle aufklappen", exact=True)
+        expect(expand).to_be_visible()
+        collapsed = self.page.locator("main details.widget:not([open])")
+        self.assertGreaterEqual(collapsed.count(), 2)
+
+        expand.click()
+        expect(collapsed).to_have_count(0)
+        collapse = self.page.get_by_role(
+            "button", name="Alle zuklappen", exact=True)
+        expect(collapse).to_be_visible()
+        collapse.click()
+        expect(self.page.locator("main details.widget[open]")).to_have_count(0)
+
 
 def _expect_all_hidden(locator: Locator) -> None:
     for index in range(locator.count()):
@@ -189,7 +217,8 @@ class ProcedurePrintBrowserTests(BrowserCase):
                              yield_percent=75)
         rev2 = make_revision(
             self.procedure, number=2, title="Neu",
-            summary="Acetylierung von Salicylsäure.")
+            summary="Acetylierung von Salicylsäure.",
+            notes="Den Ansatz vor Licht schützen.")
         make_reagent(rev2, self.salicylic, position=1,
                      amount=Decimal("2.76"), unit="g")
 
@@ -197,17 +226,31 @@ class ProcedurePrintBrowserTests(BrowserCase):
         """Scenario: A procedure on paper."""
         self.page.emulate_media(media="print")
 
-        self.page.goto(f"/procedures/{self.procedure.key}/draft/")
+        draft_url = f"/procedures/{self.procedure.key}/draft/"
+        self.page.goto(draft_url)
         main = self.page.locator("main")
-        expect(main.get_by_role("heading", name="OSDB-0002 Neu")
-               ).to_be_visible()
-        expect(main.get_by_text("Revision 2 (Entwurf)")).to_be_visible()
-        for heading in ("Angaben", "Anwendungsbereich", "Reagenzien"):
-            expect(main.get_by_role("heading", name=heading)).to_be_visible()
-        expect(main.get_by_text("Acetylierung von Salicylsäure.")
-               ).to_be_visible()
+        notes = main.get_by_text("Den Ansatz vor Licht schützen.", exact=True)
+        ordered = [
+            main.get_by_role("heading", name="OSDB-0002 Neu"),
+            main.get_by_text("Revision 2 (Entwurf)"),
+            main.get_by_role("heading", name="Angaben", exact=True),
+            main.get_by_text("Acetylierung von Salicylsäure.", exact=True),
+            main.get_by_role("heading", name=re.compile(r"^Anwendungsbereich\b")),
+            main.get_by_role("heading", name=re.compile(r"^Reagenzien\b")),
+            notes,
+        ]
+        top_edges = []
+        for locator in ordered:
+            expect(locator).to_be_visible()
+            top_edges.append(locator.bounding_box()["y"])
+        for above, below, top, bottom in zip(
+                ordered, ordered[1:], top_edges, top_edges[1:]):
+            self.assertLess(top, bottom,
+                            f"{above.inner_text()} above {below.inner_text()}")
 
         expect(self.page.locator("header.site-header")).to_be_hidden()
+        for label in ("Inhalt", "Im Labor"):
+            _expect_all_hidden(main.get_by_text(label, exact=True))
         expect(self.page.locator(".widget", has_text="Revisionen")
                ).to_be_hidden()
         expect(self.page.locator("details.widget", has_text="Änderungen")
@@ -239,6 +282,11 @@ class ProcedurePrintBrowserTests(BrowserCase):
         _expect_all_hidden(main.locator("button"))
         _expect_all_hidden(main.locator("form"))
         _expect_all_hidden(main.locator("a[data-dialog]"))
+
+        self.page.emulate_media(media="screen")
+        self.page.goto(draft_url)
+        expect(notes).to_have_count(1)
+        expect(notes).to_be_hidden()
 
 
 @pytest.mark.browser

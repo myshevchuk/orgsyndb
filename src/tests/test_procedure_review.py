@@ -9,11 +9,12 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.utils import timezone
 
-from . import berlin, page, sent_messages, ticking
+from . import berlin, field_value, make_user, page, sent_messages, ticking
 from .collection_support import (CollectionCase, make_author, make_procedure,
                                  make_reagent, seen_value)
 from .journal_support import entry_of
-from .test_inventory_dialogs import HTMX
+from .main_lists_support import must_pane, path_of, query_of, row_keys
+from .test_inventory_dialogs import HTMX, current
 
 
 class ProcedureReviewTests(CollectionCase):
@@ -112,6 +113,83 @@ class ProcedureReviewTests(CollectionCase):
         self.assertIsNone(self.rev.checked_by)
         self.assertIn("Prüfen kann nur, wer nicht Autor ist.",
                       page(done).text())
+
+    def test_review_from_the_details(self) -> None:
+        """Scenario: Review from the details."""
+        reviewer = make_user("aeckert", "AE", "Anna", "Eckert")
+        url = "/procedures/OSDB-0031/"
+        list_url = "/procedures/?selected=OSDB-0031"
+        detail_url = url + "detail/"
+        check_url = url + "revisions/1/check/"
+        self.client.force_login(reviewer)
+        details = self.client.get(detail_url, **current(list_url))
+        self.assertEqual(details.status_code, 200)
+        pane = must_pane(page(details))
+        form = pane.find("form", action=check_url)
+        self.assertIsNotNone(form, "the non-author has no check form")
+        self.assertEqual(form.get("method", "").lower(), "post")
+        self.assertIn("Prüfen", [b.text() for b in form.find_all("button")])
+        self.assertIn("Zurückziehen", pane.text())
+        payload = {"seen": seen_value(form), "next": field_value(form, "next")}
+        self.assertTrue(payload["next"], "the check form has no list return URL")
+        self.assertEqual(path_of(payload["next"]), "/procedures/")
+        self.assertEqual(query_of(payload["next"]), query_of(list_url))
+
+        self.client.force_login(self.kl)
+        author = must_pane(page(self.client.get(detail_url, **current(list_url))))
+        self.assertIn("Zurückziehen", author.text())
+        self.assertIsNone(author.find("form", action=check_url))
+
+        self.client.logout()
+        guest = must_pane(page(self.client.get(detail_url, **current(list_url))))
+        self.assertTrue(
+            {"Prüfen", "Zurückziehen", "Neuen Entwurf beginnen",
+             "Wiederherstellen"}.isdisjoint(
+                node.text() for node in guest.find_all(("a", "button"))))
+
+        self.client.force_login(reviewer)
+        checked = self.client.post(check_url, payload)
+        self.assertRedirects(checked, url, fetch_redirect_response=False)
+        self.rev.refresh_from_db()
+        self.assertEqual(self.rev.checked_by, reviewer)
+        self.assertIsNotNone(self.rev.checked_at)
+
+    def test_a_stale_check_from_the_list(self) -> None:
+        """Scenario: A stale check from the list."""
+        self.proc.general = True
+        self.proc.save()
+        make_procedure("OSDB-0032", title="Spezifische Vorschrift")
+        list_url = "/procedures/?kind=general&selected=OSDB-0031"
+        self.client.force_login(self.tb)
+        listing = self.client.get(list_url)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(must_pane(page(listing)).get("data-item"), self.proc.key)
+        # Submit the check action's payload directly to exercise the
+        # refusal even before the details pane offers the action.
+        seen = self._seen_on("/procedures/OSDB-0031/")
+
+        self.client.force_login(self.kl)
+        summary = "/procedures/OSDB-0031/revisions/1/sections/summary/"
+        saved = self.client.post(
+            summary, {"text": "Geänderte Kurzfassung",
+                      "seen": self._seen_on(summary)})
+        self.assertEqual(saved.status_code, 302)
+
+        self.client.force_login(self.tb)
+        refused = self.client.post(
+            "/procedures/OSDB-0031/revisions/1/check/",
+            {"seen": seen, "next": list_url}, follow=True)
+        self.rev.refresh_from_db()
+        self.assertIsNone(self.rev.checked_by)
+        self.assertEqual(self.rev.summary, "Geänderte Kurzfassung")
+        self.assertEqual(refused.status_code, 200)
+        root = page(refused)
+        self.assertIn(
+            "Der Entwurf wurde inzwischen geändert oder geprüft; "
+            "bitte neu öffnen.", root.text())
+        self.assertEqual(field_value(root, "kind"), "general")
+        self.assertEqual(row_keys(root), [self.proc.key])
+        self.assertEqual(must_pane(root).get("data-item"), self.proc.key)
 
     def assert_check_refused_after_edit(
             self, form_path: str, data: dict[str, Any]) -> None:
