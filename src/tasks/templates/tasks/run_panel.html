@@ -1,0 +1,48 @@
+{% load i18n lab %}
+{% with work=row.work %}
+<div id="{{ row.anchor }}" class="run-panel" role="tabpanel" aria-labelledby="tab-{{ row.anchor }}">
+  {% if row.steps %}
+  <div class="run-ribbon" aria-label="{% blocktranslate with run=row.tab_label %}Steps of {{ run }}{% endblocktranslate %}">
+    {% for step in row.steps %}
+    <div class="run-step{% if step.done %} run-step--done{% endif %}{% if step.next %} run-step--next{% endif %}">
+      <span class="run-step__k">{{ step.number }}. {{ step.label }}{% if step.done %} <span aria-hidden="true">✓</span>{% endif %}</span>
+      <span class="run-step__v">{% if step.next %}{% translate "Up next" %}{% if step.status %} · {{ step.status }}{% endif %}{% elif step.status %}{{ step.status }}{% else %}–{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="run-workbench">
+    <div class="run-col">
+      {% include "tasks/run_records.html" %}
+    </div>
+    <div class="run-col">
+      <div class="run-col__head">
+        <span class="run-col__title">{% translate "Tasks & checklists" %}</span>
+        {% if work_editable %}<a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>+ {% translate "Task" %}</a>{% endif %}
+      </div>
+      {% include "tasks/checklist.html" with checks=row.checks %}
+      {% if row.children %}
+      <ul class="order-tasks run-tasks">{% for child in row.children %}{% include "tasks/task.html" with row=child %}{% endfor %}</ul>
+      {% elif not row.checks %}
+      <p class="run-field__empty muted">{% translate "No tasks" %}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if work_editable %}
+  <div class="run-panel__foot">
+    <span class="muted">{% blocktranslate with run=row.tab_label %}Actions for {{ run }}{% endblocktranslate %}</span>
+    <div class="order-work-actions">
+      {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.inline_actions primary=row.done_primary danger=True %}
+      {% with menu_id=row.anchor|add:'-actions' %}
+      <button type="button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-label="{% translate 'Actions' %}">⋯</button>
+      <div id="{{ menu_id }}" class="lab-popup pane-actions order-action-menu" popover data-controller="popover-anchor">
+        {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.menu_actions %}
+        <a href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
+        <a href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
+      </div>
+      {% endwith %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endwith %}

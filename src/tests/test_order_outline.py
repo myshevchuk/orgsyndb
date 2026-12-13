@@ -16,10 +16,8 @@ from .order_support import OrderCase, make_product_batch, stages_of
 
 
 def stage_details(root: Element) -> list[Element]:
-    """The ``<details>`` elements representing synthesis stages (excluding
-    ``#history``)."""
-    return [d for d in root.find_all("details")
-            if d.get("id") != "history"]
+    """The disclosure elements representing synthesis stages."""
+    return root.find_all("details", cls="order-stage")
 
 
 class OrderOutlineSummaryTests(OrderCase):
@@ -306,6 +304,20 @@ class NacharbeitAndLinksTests(OrderCase):
                      in (f.get("action") or "")
                      or "/tasks/" in (f.get("action") or "")
                      or "/checks/" in (f.get("action") or "")], [])
+
+    def test_a_stage_offers_aufgabe_starting_with_a_run(self) -> None:
+        """Requirement: Order page (Aufgabe where a task may go)."""
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        (stage,) = stages_of(order)
+        new = f"/orders/{order.number}/tasks/new/?parent=stage-{stage.pk}"
+        root = page(self.client.get(order_url(order)))
+        links = [a for a in root.find_all("a") if a.get("href") == new]
+        self.assertEqual(len(links), 1)
+        self.assertIn("Aufgabe", links[0].text())
+        form = page(self.client.get(new))
+        chosen = [i.get("value") for i in form.find_all("input")
+                  if i.get("name") == "kind" and "checked" in i.attrs]
+        self.assertEqual(chosen, ["run"])
 
     def test_english_outline_labels(self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=1)

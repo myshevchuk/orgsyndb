@@ -1,56 +1,80 @@
-{% load i18n inventory %}
-{% if work.journal_entry %}
-<div class="lab-run-journal">
-  <a href="/journal/{{ work.journal_entry.notebook.code }}/">
-    {% blocktranslate with entry=work.journal_entry %}Lab notebook {{ entry }}{% endblocktranslate %}
-  </a>
+{% load i18n inventory lab %}
+<div class="run-col__head">
+  <span class="run-col__title">{% translate "Notebook & material" %}</span>
+  <span class="run-col__meta">
+    {% include "tasks/work_status.html" with waiting_label=row.waiting_label %}
+    {% if work.assignee %}{% person work.assignee %}{% endif %}
+  </span>
 </div>
-{% endif %}
-{% if user.is_authenticated %}
-<form class="lab-run-journal" method="post"
-      action="{% url 'run_journal' order.number work.pk %}">
-  {% csrf_token %}
-  <label>
-    {% translate "Lab notebook" %}
-    <input name="journal_entry" value="{{ work.journal_entry|default_if_none:'' }}"
-           size="10" autocomplete="off" placeholder="AE-2/8">
-  </label>
-  <button type="submit">{% translate "Save" %}</button>
-</form>
-{% endif %}
-{% if row.batches %}
-<div class="lab-run-lots">
-  {% translate "Made:" %}
-  {% for made in row.batches %}
-    <a href="/inventory/batches/{{ made.batch.pk }}/">{{ made.batch }}</a>
-    {% if made.batch.journal_entry %} · {{ made.batch.journal_entry }}{% endif %}
-    {% if made.flask %} · {% translate "Flask" %} {{ made.flask.0|decimal }} {{ made.flask.1 }}{% endif %}
-    {% for amount, unit in made.stored %} · {% translate "stored" %} {{ amount|decimal }} {{ unit }}{% endfor %}{% if not forloop.last %}; {% endif %}
-  {% endfor %}
-</div>
-{% endif %}
-{% if row.withdrawals %}
-<div class="lab-run-lots">
-  {% translate "Withdrawn:" %}
-  {% for movement in row.withdrawals %}
-    <a href="/inventory/vessels/{{ movement.vessel.pk }}/">{{ movement.vessel }}</a>
-    {{ movement.amount|in_vessel_unit:movement.vessel }}
-    {% if movement.reversal %}<span class="badge badge--reversed">{% translate "reversed" %}</span>{% endif %}{% if not forloop.last %}; {% endif %}
-  {% endfor %}
-</div>
-{% endif %}
-{% if recording %}
-<div class="lab-run-actions">
-  <a href="/inventory/batches/new/?run={{ work.pk }}" data-dialog>{% translate "Record batch" %}</a>
-  {% if row.offered %}
-  <details>
-    <summary>{% translate "Book a withdrawal" %}</summary>
-    {% for vessel in row.offered %}
-      <a href="/inventory/vessels/{{ vessel.pk }}/withdraw/?run={{ work.pk }}" data-dialog>
-        {{ vessel }} · {{ vessel.amount|in_vessel_unit:vessel }}
-      </a>
-    {% endfor %}
-  </details>
+{% if work.title %}<p class="run-col__subtitle"><strong>{{ work.title }}</strong></p>{% endif %}
+{% if work.note %}<div class="lab-note run-col__note">{{ work.note|linebreaks }}</div>{% endif %}
+
+<div class="run-field{% if row.next_step == 'journal' %} run-field--next{% endif %}">
+  <div class="run-field__top">
+    <span class="run-field__k">{% translate "Lab notebook" %}</span>
+    {% if work.journal_entry %}
+    <span class="run-field__val"><a href="/journal/{{ work.journal_entry.notebook.code }}/"><code>{{ work.journal_entry }}</code></a></span>
+    {% elif not user.is_authenticated %}
+    <span class="muted">–</span>
+    {% endif %}
+  </div>
+  {% if user.is_authenticated %}
+    {% if work.journal_entry %}
+    <details class="run-journal-edit">
+      <summary>{% translate "Change" %}</summary>
+      <form class="run-journal-form" method="post" action="{% url 'run_journal' order.number work.pk %}">
+        {% csrf_token %}
+        <label class="visually-hidden" for="journal-{{ work.pk }}">{% translate "Lab notebook" %}</label>
+        <input id="journal-{{ work.pk }}" name="journal_entry" value="{{ work.journal_entry }}" size="10" autocomplete="off" placeholder="AE-2/8">
+        <button type="submit" class="lab-button lab-button--sm">{% translate "Save" %}</button>
+      </form>
+    </details>
+    {% else %}
+    <form class="run-journal-form" method="post" action="{% url 'run_journal' order.number work.pk %}">
+      {% csrf_token %}
+      <label class="visually-hidden" for="journal-{{ work.pk }}">{% translate "Lab notebook" %}</label>
+      <input id="journal-{{ work.pk }}" name="journal_entry" value="" size="10" autocomplete="off" placeholder="AE-2/8">
+      <button type="submit" class="lab-button lab-button--sm{% if row.next_step == 'journal' %} lab-button--primary{% endif %}">{% translate "Save" %}</button>
+    </form>
+    {% endif %}
   {% endif %}
 </div>
-{% endif %}
+
+<div class="run-field">
+  <div class="run-field__top">
+    <span class="run-field__k">{% translate "Withdrawals" %}{% if row.withdrawals %} <span class="muted">({{ row.withdrawals|length }})</span>{% endif %}</span>
+    {% if recording and row.offered %}
+    <button type="button" class="lab-button lab-button--sm lab-menu-button" popovertarget="run-{{ work.pk }}-withdraw">{% translate "Book a withdrawal" %}</button>
+    <div id="run-{{ work.pk }}-withdraw" class="lab-popup pane-actions" popover data-controller="popover-anchor">
+      {% for vessel in row.offered %}
+      <a href="/inventory/vessels/{{ vessel.pk }}/withdraw/?run={{ work.pk }}" data-dialog>{{ vessel }} · {{ vessel.amount|in_vessel_unit:vessel }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% if row.withdrawals %}
+  <ul class="run-field__list">
+    {% for movement in row.withdrawals %}
+    <li><a href="/inventory/vessels/{{ movement.vessel.pk }}/">{{ movement.vessel }}</a> · {{ movement.amount|in_vessel_unit:movement.vessel }}{% if movement.reversal %} <span class="badge badge--reversed">{% translate "reversed" %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="run-field__empty muted">{% translate "None booked" %}</p>
+  {% endif %}
+</div>
+
+<div class="run-field{% if row.next_step == 'batch' %} run-field--next{% endif %}">
+  <div class="run-field__top">
+    <span class="run-field__k">{% translate "Made batches" %}</span>
+    {% if recording %}<a class="lab-button lab-button--sm{% if row.next_step == 'batch' %} lab-button--primary{% endif %}" href="/inventory/batches/new/?run={{ work.pk }}" data-dialog>{% translate "Record batch" %}</a>{% endif %}
+  </div>
+  {% if row.batches %}
+  <ul class="run-field__list">
+    {% for made in row.batches %}
+    <li><a href="/inventory/batches/{{ made.batch.pk }}/">{{ made.batch }}</a>{% if made.batch.journal_entry %} · {{ made.batch.journal_entry }}{% endif %}{% if made.flask %} · {% translate "Flask" %} {{ made.flask.0|decimal }} {{ made.flask.1 }}{% endif %}{% for amount, unit in made.stored %} · {% translate "stored" %} {{ amount|decimal }} {{ unit }}{% endfor %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="run-field__empty muted">{% translate "No batch recorded yet" %}</p>
+  {% endif %}
+</div>

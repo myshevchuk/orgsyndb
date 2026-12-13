@@ -24,6 +24,19 @@ WORK_ACTIONS = {
     "skip": (WorkStatus.SKIPPED, _("Skip")),
     "reopen": (WorkStatus.OPEN, _("Reopen")),
 }
+STAGE_DONE_LABEL = _("Close stage")
+RUN_DONE_LABEL = _("Close run")
+
+
+def work_action_label(name: str, *, stage: bool = False,
+                      run: bool = False) -> Any:
+    """Return the button label for action NAME on a stage, run or task."""
+    if name == "done":
+        if stage:
+            return STAGE_DONE_LABEL
+        if run:
+            return RUN_DONE_LABEL
+    return WORK_ACTIONS[name][1]
 
 
 def add_analytics_checks(task: Task, selected: Any, user: Any) -> None:

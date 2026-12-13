@@ -655,6 +655,70 @@
     th.setAttribute("aria-sort", descending ? "descending" : "ascending");
   };
 
+  const selectedRunByStage = new Map();
+
+  const stageTabs = (stage) => [
+    ...stage.querySelectorAll('.run-tabs [role="tab"][aria-controls]'),
+  ];
+
+  const activateRunTab = (stage, tab, { hold = false, focus = false } = {}) => {
+    const panelId = tab.getAttribute("aria-controls");
+    if (!panelId) return;
+    for (const item of stageTabs(stage)) {
+      const selected = item === tab;
+      item.setAttribute("aria-selected", selected ? "true" : "false");
+      item.tabIndex = selected ? 0 : -1;
+      const panel = document.getElementById(item.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !selected;
+    }
+    if (hold && stage.id) selectedRunByStage.set(stage.id, panelId);
+    if (focus) tab.focus();
+  };
+
+  const syncRunTabs = (root) => {
+    const stages = [];
+    if (root instanceof Element && root.matches("details[data-task-stage]")) {
+      stages.push(root);
+    }
+    if (typeof root?.querySelectorAll === "function") {
+      stages.push(...root.querySelectorAll("details[data-task-stage]"));
+    }
+    for (const stage of stages) {
+      const tabs = stageTabs(stage);
+      if (!tabs.length) continue;
+      const held = stage.id ? selectedRunByStage.get(stage.id) : null;
+      let chosen = held
+        ? tabs.find((tab) => tab.getAttribute("aria-controls") === held)
+        : null;
+      if (!chosen) {
+        if (held && stage.id) selectedRunByStage.delete(stage.id);
+        chosen = tabs.find(
+          (tab) => tab.getAttribute("aria-selected") === "true") || tabs[0];
+      }
+      activateRunTab(stage, chosen);
+    }
+  };
+
+  const revealOrderTarget = (targetId, { scroll = false } = {}) => {
+    if (!targetId) return;
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    const stage = target.closest("details[data-task-stage]");
+    if (stage) {
+      stage.open = true;
+      stage.dataset.orderFoldHeld = "";
+    }
+    const panel = target.closest('.run-panel[role="tabpanel"]');
+    if (panel && stage) {
+      const tab = stageTabs(stage).find(
+        (item) => item.getAttribute("aria-controls") === panel.id);
+      if (tab) activateRunTab(stage, tab, { hold: true });
+    }
+    if (scroll && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView();
+    }
+  };
+
   // Morphs every element of the page marked data-refresh in place
   // against the matching element of FRESH, replaces the messages, and
   // returns the morphed elements. An element FRESH lacks is removed.
@@ -666,6 +730,7 @@
         const fragment = document.createDocumentFragment();
         fragment.append(document.adoptNode(next));
         htmxMorph(old, fragment, false);
+        syncRunTabs(old);
         added.push(old);
       } else {
         old.remove();
@@ -3086,14 +3151,16 @@
     }
     const add = event.target.closest("[data-add-task-check]");
     if (add?.form) appendTaskCheck(add.form);
+    const runTab = event.target.closest(
+      '.run-tabs [role="tab"][aria-controls]');
+    if (runTab && plain(event)) {
+      const stage = runTab.closest("details[data-task-stage]");
+      if (stage) activateRunTab(stage, runTab, { hold: true });
+      return;
+    }
     const link = event.target.closest("[data-order-jump]");
     if (link && plain(event)) {
-      const target = document.getElementById(link.hash.slice(1));
-      const stage = target?.closest("details[data-task-stage]");
-      if (stage) {
-        stage.open = true;
-        stage.dataset.orderFoldHeld = "";
-      }
+      revealOrderTarget(link.hash.slice(1));
     }
     const summary = event.target.closest("details[data-task-stage] > summary");
     if (summary && !event.target.closest("a, button")) {
@@ -3116,6 +3183,47 @@
   };
   document.addEventListener("htmx:after:settle", resetupPage);
   document.addEventListener("lab:refreshed", resetupPage);
+
+  document.addEventListener("keydown", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const tab = event.target.closest('.run-tabs [role="tab"][aria-controls]');
+    if (!tab) return;
+    const stage = tab.closest("details[data-task-stage]");
+    if (!stage) return;
+    const tabs = stageTabs(stage);
+    const index = tabs.indexOf(tab);
+    if (index < 0) return;
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") {
+      next = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    activateRunTab(stage, tabs[next], { hold: true, focus: true });
+  });
+
+  const syncOutlineRuns = (event) => {
+    const target = event.detail?.task?.target
+      || event.detail?.ctx?.target
+      || event.target;
+    const outline = (target instanceof Element && target.id === "task-outline")
+      ? target
+      : document.getElementById("task-outline");
+    if (outline) syncRunTabs(outline);
+  };
+  document.addEventListener("htmx:after:swap", syncOutlineRuns);
+  document.addEventListener("htmx:after:settle", syncOutlineRuns);
+  syncRunTabs(document);
+  if (location.hash) {
+    revealOrderTarget(location.hash.slice(1), { scroll: true });
+  }
+  window.addEventListener("hashchange", () => {
+    if (location.hash) {
+      revealOrderTarget(location.hash.slice(1), { scroll: true });
+    }
+  });
 
   const schema = {
     ...Stimulus.defaultSchema,

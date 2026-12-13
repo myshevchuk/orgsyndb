@@ -362,16 +362,25 @@ A stage can still be **Offen** while it displays this label. For planned,
 running and ended orders, **Nächster Schritt** links to the first open
 task when there is no unfinished stage. On ended orders, it skips runs.
 
-On a running order, use the current stage's **Erledigt** button or the
-order's **Stufe erledigt** (**Stage done**) button to mark that stage done
-today. Both buttons require at least one run of that stage to be
-**Erledigt** (**Done**) and to have made a batch.
-The stage's **⋯** menu offers **Beginnen** to start it, **Warten**
-to mark it waiting, **Fehlgeschlagen** to mark it failed and
-**Überspringen** to skip it. To undo the most recent stage finish, choose
-**Wieder öffnen** (**Reopen**) on the last finished stage while the order
-is running. This sets the stage to **Offen** and clears its completion
-date.
+On a running order, look for **Stufe &lt;n&gt; abschließen** (**Close stage
+&lt;n&gt;**) below the current stage's workbench. A check mark beside a
+condition means it is met.
+
+- **Laborjournal** (**Lab notebook**) needs a notebook entry on a run
+  whose state is neither failed nor skipped.
+- **Mind. 1 Charge** (**At least 1 batch**) needs a batch from a run
+  whose state is neither failed nor skipped.
+- **Ansatz erledigt** (**Run done**) needs a run that is **Erledigt**
+  (**Done**) and has made a batch.
+
+When all three conditions are met, sign in and choose
+**Stufe abschließen** (**Close stage**) to mark the stage done today.
+The current stage's **⋯** menu offers **Beginnen** (**Start**) to start it,
+**Warten** (**Wait**) to mark it waiting, **Fehlgeschlagen** (**Failed**)
+to mark it failed and **Überspringen** (**Skip**) to skip it. To undo the
+most recent stage finish, choose **Wieder öffnen** (**Reopen**) in the
+last finished stage's **⋯** menu while the order is running. This sets
+the stage to **Offen** and clears its completion date.
 
 The order page summary shows separate `[n/m]` counts for finished stages,
 finished tasks and ticked checklist items. `m` is the total in each
@@ -444,32 +453,68 @@ For a general procedure, **Eintrag &lt;n&gt;**
 **Stufe &lt;n&gt;** (**Stage &lt;n&gt;**). A done stage shows
 **erledigt am &lt;date&gt;** (**done on &lt;date&gt;**).
 
-Each stage starts with one **Ansatz** (**Run**). If a run fails or yields
-too little to continue, choose **Aufgabe** (**Task**) under the stage and
-select **Ansatz** to add another run. You can also add runs when you split
-the work for a stage.
+Each stage starts with one **Ansatz** (**Run**). Select a numbered run tab,
+such as **Ansatz 1** (**Run 1**), to see that run's workbench. The page
+selects the first unfinished run by default, or the last run if all are
+done, failed or skipped. A tab shows the run's saved notebook entry.
+To retry a run that fails or yields too little, or to split the work for
+the stage, sign in and choose **+ Aufgabe** (**+ Task**) at the end of
+the stage's tabs. The **Neue Aufgabe** (**New task**) dialog opens with
+**Ansatz** selected; save it.
+
+On a planned or running order, the workbench shows four steps above each
+run's details. The app marks each step with a check when its condition
+is met.
+
+1. **Laborjournal** (**Lab notebook**) when the run names a notebook entry.
+2. **Entnahmen** (**Withdrawals**) when the run has at least one booked
+   withdrawal that has not been reversed.
+3. **Aufgaben** (**Tasks**) when all of the run's tasks are finished or
+   it has no tasks.
+4. **Charge erfassen** (**Record batch**) when the run has made a batch.
+
+For an unfinished run, **Als Nächstes** (**Up next**) highlights
+**Laborjournal** until you save an entry. It then highlights
+**Charge erfassen** until the run has made a batch, and then **Aufgaben**
+while there are unfinished tasks. Withdrawals never determine the next
+step. When those three steps are complete or the run is done, failed or
+skipped, there is no next step. On ended, failed or cancelled orders,
+the run steps and stage closing conditions are hidden.
+
+The left column, **Journal & Material** (**Notebook & material**), holds
+the notebook entry, withdrawals and batches. The right column,
+**Aufgaben & Checklisten** (**Tasks & checklists**), holds the run's tasks
+and checklists. The columns stack in narrow windows. The stage's own
+checklist and tasks appear below the runs.
 
 Each run can name one lab notebook entry, and each entry can belong to
 only one run. A run needs its entry before you start it, mark it done or
-mark it failed. Sign in and use **Laborjournal** (**Lab notebook**) and
-**Speichern** (**Save**) under the run on the order page, whatever the
-order's state. Enter `<code>/<number>` of a registered notebook, for
-example `AE-2/8`. For an open, waiting or skipped run, you can leave the
-field empty to clear the entry. **Laborjournal &lt;entry&gt;**
-(**Lab notebook &lt;entry&gt;**) links to the notebook page once the run names
-an entry. The app shows **Laborjournal für &lt;run&gt; gespeichert.**
+mark it failed. Whatever the order's state, sign in and enter
+`<code>/<number>` of a registered notebook in **Laborjournal**, for
+example `AE-2/8`. Choose **Speichern** (**Save**). The saved entry links
+to the notebook page. To edit the entry, choose **Ändern** (**Change**).
+To clear the entry on an open, waiting or skipped run, empty the field
+and save. The app shows **Laborjournal für &lt;run&gt; gespeichert.**
 (**Lab notebook of &lt;run&gt; saved.**) and records the change in the
 order's history. An invalid value shows an error and changes nothing.
 
-Under each run, the page links to the batches it made and shows the
-amounts in their flasks and stored vessels. Withdrawals into the run
-link to their source vessels. While the order is planned or running,
-sign in and choose **Charge erfassen** (**Record batch**) under the run.
-Its form URL is `/inventory/batches/new/?run=<id>`. When open vessels
-are available, **Entnahme buchen** (**Book a withdrawal**) lists those
-of the stage's substrates, the substances it takes. An open vessel holds
-an amount above zero. For a plain stage, the action lists every open
-vessel. Choose one to open the withdrawal dialog with the run filled in.
+**Erzeugte Chargen** (**Made batches**) links to the run's batches and
+shows their journal entries and amounts in flasks and stored vessels.
+Withdrawals into the run link to their source vessels. While the order
+is planned or running, sign in and choose **Charge erfassen** in
+**Journal & Material**. Its form URL is `/inventory/batches/new/?run=<id>`.
+When open vessels are available, **Entnahme buchen** (**Book a withdrawal**)
+lists those of the stage's substrates, the substances it takes. An open
+vessel holds an amount above zero. For a plain stage, the action lists
+every open vessel. Choose one to open the withdrawal dialog with the run
+filled in.
+
+On a planned or running order, use **Ansatz abschließen** (**Close run**)
+below the run's columns to mark a run with a notebook entry done. You
+can close a run before recording a batch. Use **Fehlgeschlagen** to mark
+the run failed. The run's **⋯** menu offers **Beginnen**, **Warten**,
+**Überspringen** and **Wieder öffnen** where they apply, along with
+**Bearbeiten** (**Edit**) and **Löschen** (**Delete**).
 
 The app marks a withdrawn sequence, procedure or scope entry
 **zurückgezogen** (**withdrawn**). For a withdrawn scope entry, the stage
@@ -513,12 +558,13 @@ from the article's priority for starting a new synthesis.
 
 #### Track tasks and checklists
 
-On the order page, choose **Aufgabe** (**Task**) under a stage or
-in **Nacharbeit** to open the **Neue Aufgabe** (**New task**)
-dialog. Use **Nacharbeit** to add work directly under the order. To break
-down an order-level task or a run, choose **Aufgabe** from its **⋯** menu.
-Under a run, you can add **Analytik** (**Analytics**) and **Sonstiges**
-(**Other**). Tasks under another task are the last level.
+On the order page, choose **Aufgabe** (**Task**) in **Nacharbeit** to add
+work directly under the order. To add work directly under a stage,
+choose **+ Aufgabe** at the end of its tabs and select the task kind in
+the **Neue Aufgabe** dialog. To break down an order-level task, choose **Aufgabe** from its
+**⋯** menu. To add **Analytik** (**Analytics**) or **Sonstiges** (**Other**)
+under a run, choose **+ Aufgabe** (**+ Task**) in **Aufgaben & Checklisten**.
+Tasks under another task are the last level.
 
 The dialog shows where the task will go and offers the kinds allowed
 there. Use **QC-Liste** directly under the order and **Abfüllen** under a

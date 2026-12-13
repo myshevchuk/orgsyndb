@@ -364,7 +364,8 @@ class PermissionTests(TestCase):
         self.assertEqual(self.order.substance.name, "Aspirin")
 
     def test_actions_without_sign_in(self) -> None:
-        for action in ("start", "step", "end", "fail"):
+        stage = self.order.stages.get(position=1)
+        for action in ("start", "end", "fail", f"stages/{stage.pk}/done"):
             path = order_url(self.order, action)
             with self.subTest(action=action):
                 self.redirected_to_sign_in(self.client.get(path), path)

@@ -55,14 +55,16 @@ class TaskForm(forms.ModelForm):
             allowed = [(kind, label) for kind, label in allowed
                        if kind not in taken]
         self.fields["kind"].choices = allowed
-        self.fields["kind"].initial = TaskKind.ANALYTICS
+        # Under a stage a new task is most often another run.
+        start = (TaskKind.RUN if TaskKind.RUN in dict(allowed)
+                 else TaskKind.ANALYTICS)
+        self.fields["kind"].initial = start
         if task.pk:
             self.fields.pop("kind")
             kind = task.kind
         else:
             kind = self["kind"].value()
-        self.shown_kind = kind if kind in dict(allowed) else (
-            TaskKind.ANALYTICS)
+        self.shown_kind = kind if kind in dict(allowed) else start
         self.fields["batch"].queryset = task.analytics_batches().order_by(
             "number").select_related("substance")
         self.fields["item"].queryset = Item.objects.filter(
