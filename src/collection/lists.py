@@ -5,12 +5,12 @@ from collections.abc import Callable, Iterable, Sequence as Rows
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from django.db.models import (
     Exists, OuterRef, Prefetch, Q, QuerySet, prefetch_related_objects,
 )
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -26,7 +26,7 @@ from collection.views import (
     active_entries, procedure_widgets, sequences_with_steps,
 )
 from orgsyndb_web.lists import (
-    SortOrder, SortColumn, clean_choice, htmx_detail_or_redirect,
+    SortOrder, SortColumn, clean_choice, detail_query, htmx_detail_or_redirect,
     htmx_list_push_url, list_view, pick_selected, section, sort_value,
     split_major,
 )
@@ -94,7 +94,7 @@ PROCEDURE_COLUMNS = (
         row.record.project.shown_label if row.record.project else None)),
     SortColumn("products", _("Products"), lambda row: sort_value(
         row.products[0] if row.products else None)),
-    SortColumn("revision", _("Revision"), lambda row: row.revision.number),
+    SortColumn("revision", _("Rev."), lambda row: row.revision.number),
     SortColumn("date", _("As of"), lambda row: row.as_of),
     SortColumn("state", _("State"),
                lambda row: sort_value(row.record.state_label)),
@@ -221,7 +221,7 @@ def _catalogue_section(request: HttpRequest, kind: str,
 def _list_response[R: (ProcedureRow, SequenceRow)](
     request: HttpRequest, rows: Rows[R], columns: Rows[SortColumn],
     filters: list[tuple[str, str]], context: dict[str, Any],
-    details: Callable[[R], dict[str, Any]],
+    details: Callable[[R, str], dict[str, Any]],
 ) -> HttpResponse:
     """Render the list and push its canonical URL for HTMX requests."""
     order = SortOrder.from_query(request.GET, columns, "id")
@@ -232,22 +232,47 @@ def _list_response[R: (ProcedureRow, SequenceRow)](
     pairs = [*filters, *order.pairs()]
     if selected:
         pairs.append(("selected", selected))
+    canonical = f"{url}?{urlencode(pairs)}" if pairs else url
     response = render(request, "collection/list.html", {
         **context, "rows": ordered, "selected": selected, "order": order,
         "headers": order.headers(url, filters, selected, COLUMN_CLASSES),
-        **(details(chosen) if chosen else {}),
+        **(details(chosen, canonical) if chosen else {}),
     })
-    return htmx_list_push_url(
-        request, response, f"{url}?{urlencode(pairs)}" if pairs else url)
+    return htmx_list_push_url(request, response, canonical)
 
 
-def _procedure_detail(row: ProcedureRow) -> dict[str, Any]:
-    """Return the widgets and rendered summary of the shown revision."""
+def _procedure_detail_next(request: HttpRequest, key: str) -> str:
+    """Return the procedure list URL for review refusals from the pane."""
+    base = reverse("collection:catalogue")
+    params = detail_query(request)
+    current = request.htmx.current_url if request.htmx else None
+    if current and urlsplit(current).path != base:
+        params = QueryDict(mutable=True)
+    params["selected"] = key
+    return f"{base}?{params.urlencode()}"
+
+
+def _procedure_detail(request: HttpRequest, row: ProcedureRow,
+                      detail_next: str) -> dict[str, Any]:
+    """Return the widgets, summary and review actions of the shown revision."""
     procedure = row.record
+    widgets = procedure_widgets(procedure, row.revision,
+                                procedure.current_scope)
+    signed_in = request.user.is_authenticated
+    active = signed_in and not procedure.withdrawn
+    is_author = any(author.user_id == request.user.pk
+                    for author in widgets["authors"])
     return {
-        **procedure_widgets(procedure, row.revision, procedure.current_scope),
+        **widgets,
         "summary": markdown.render_section(row.revision.summary).html
         if row.revision.summary else "",
+        "detail_active": active,
+        "detail_can_restore": signed_in and procedure.withdrawn,
+        "detail_can_check": active and not row.revision.checked
+        and not is_author,
+        "detail_can_new_draft": active and procedure.draft is None,
+        "detail_seen": row.revision.edited_at.isoformat(),
+        "detail_next": detail_next,
     }
 
 
@@ -302,7 +327,8 @@ def procedure_list(request: HttpRequest) -> HttpResponse:
         ("project", project), ("kind", kind), ("q", words),
     ) if value]
     return _list_response(
-        request, rows, PROCEDURE_COLUMNS, filters, context, _procedure_detail)
+        request, rows, PROCEDURE_COLUMNS, filters, context,
+        lambda row, canonical: _procedure_detail(request, row, canonical))
 
 
 @require_safe
@@ -341,7 +367,8 @@ def sequence_list(request: HttpRequest) -> HttpResponse:
         ("state", state if state != "active" else ""), ("q", words),
     ) if value]
     return _list_response(
-        request, rows, SEQUENCE_COLUMNS, filters, context, _sequence_detail)
+        request, rows, SEQUENCE_COLUMNS, filters, context,
+        lambda row, _: _sequence_detail(row))
 
 
 def _detail_response(
@@ -369,7 +396,9 @@ def procedure_detail(request: HttpRequest, key: str) -> HttpResponse:
         raise Http404
     return _detail_response(
         request, procedure, "collection:catalogue",
-        "collection/procedure_detail.html", lambda: _procedure_detail(rows[0]))
+        "collection/procedure_detail.html",
+        lambda: _procedure_detail(
+            request, rows[0], _procedure_detail_next(request, procedure.key)))
 
 
 @require_GET

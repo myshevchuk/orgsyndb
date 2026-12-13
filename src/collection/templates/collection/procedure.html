@@ -1,59 +1,77 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n inventory lab %}
 {% block title %}{{ procedure.key }} {{ revision.title }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-<div id="procedure-content" data-refresh>
+<div id="procedure-content" class="record-refresh" data-refresh>
 {% url 'collection:catalogue' as back %}{% translate "Procedures" as back_label %}
-<c-record-band :back_url="back" :back_text="back_label">
+<c-record-band :back_url="back" :back_text="back_label" :back_key="procedure.key" :key="procedure.key">
 <c-slot name="title_slot">{{ procedure.key }} {{ revision.title }}</c-slot>
 <c-slot name="badges">{% include "collection/state.html" %}</c-slot>
-<p>{% include "collection/revision_line.html" %}</p>
-{% if mode == "shown" and revision.checked and draft %}<p class="procedure-screen-only"><a href="{% url 'collection:draft' procedure.key %}">{% blocktranslate with number=draft.number %}Draft (revision {{ number }}){% endblocktranslate %}</a></p>{% endif %}
 <div class="lab-actions procedure-screen-only">
 {% if can_restore %}
 <form method="post" action="{% url 'collection:procedure_restore' procedure.key %}">{% csrf_token %}
 <button class="lab-button" type="submit">{% translate "Restore" %}</button></form>
-{% elif active %}
-{% if edit_draft %}{% if is_author %}
-<p>{% translate "Only someone who is not an author can check." %}</p>
+{% elif not procedure.withdrawn %}
+{% if active and edit_draft %}{% if is_author %}
+<span class="record-band__note">{% translate "Only someone who is not an author can check." %}</span>
 {% else %}<form method="post" action="{% url 'collection:check' procedure.key revision.number %}">{% csrf_token %}
 <input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="next" value="{{ request.path }}">
 <button class="lab-button lab-button--primary" type="submit">{% translate "Check" %}</button></form>
 {% endif %}{% endif %}
-{% if mode == "shown" and not draft %}
-<form method="post" action="{% url 'collection:draft_new' procedure.key %}">{% csrf_token %}
-<button class="lab-button lab-button--primary" type="submit">{% translate "Start a new draft" %}</button></form>
+<button type="button" class="lab-button" data-print hidden>{% translate "Print" %}</button>
+{% if active %}
+<button type="button" class="lab-button lab-menu-button" popovertarget="procedure-actions">{% translate "Actions" %}</button>
+<div id="procedure-actions" class="lab-popup pane-actions" popover data-controller="popover-anchor">
+{% if mode == "shown" and not draft %}<form method="post" action="{% url 'collection:draft_new' procedure.key %}">{% csrf_token %}<button type="submit">{% translate "Start a new draft" %}</button></form>{% endif %}
+<a class="pane-actions__danger" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
+</div>
 {% endif %}
-<a class="lab-button" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
 {% endif %}
+</div>
+<div class="record-band__meta">
+<span class="procedure-revision-line">{% include "collection/revision_line.html" %}</span>
+{% if mode == "shown" and revision.checked and draft %}<a class="procedure-screen-only" href="{% url 'collection:draft' procedure.key %}">{% blocktranslate with number=draft.number %}Draft (revision {{ number }}){% endblocktranslate %}</a>{% endif %}
+{% if not procedure.withdrawn and sections %}<button type="button" class="pane-head__btn procedure-screen-only" data-expand-all data-expand-label="{% translate "Expand all" %}" data-collapse-label="{% translate "Collapse all" %}">{% translate "Expand all" %}</button>{% endif %}
 </div>
 </c-record-band>
 
 <div class="record-body">
 <div class="record-grid">
 <div class="record-main">
-{% include "collection/reagents.html" %}
-{% include "collection/scope.html" %}
+{% include "collection/scope.html" with widget_id="sec-scope" %}
+{% include "collection/reagents.html" with widget_id="sec-reagents" %}
 
-{% for slug, heading, html in sections %}
-<section class="widget">
-<div>
-<h2 class="widget__head">{{ heading }}</h2>
-<div class="widget__body">{% if html %}{{ html }}{% else %}<p class="muted">–</p>{% endif %}</div>
-</div>
-{% if edit_draft %}<p class="widget__foot"><a class="lab-button" href="{% url 'collection:section' procedure.key revision.number slug %}" data-dialog>{% translate "Edit section" %}</a></p>{% endif %}
-</section>
+{% for section in sections %}
+<c-widget id="sec-{{ section.slug }}" :title="section.heading" :note="section.hint" collapsible="1" :open="section.open">
+{% if edit_draft %}<c-slot name="head_extra"><span class="widget__actions"><a class="pane-head__btn" href="{% url 'collection:section' procedure.key revision.number section.slug %}" data-dialog>{% translate "Edit" %}</a></span></c-slot>{% endif %}
+{% if section.html %}<div class="procedure-prose">{{ section.html }}</div>{% else %}<p class="muted">–</p>{% endif %}
+</c-widget>
 {% endfor %}
+</div>
+<aside class="record-aside">
+{% include "collection/procedure_fields.html" %}
+{% if show_summary %}{% translate "Summary" as summary_title %}
+<c-widget id="sec-summary" :title="summary_title">
+{% if edit_draft %}<c-slot name="head_extra"><span class="widget__actions"><a class="pane-head__btn" href="{% url 'collection:section' procedure.key revision.number 'summary' %}" data-dialog>{% translate "Edit" %}</a></span></c-slot>{% endif %}
+{% if summary_html %}<div class="procedure-prose">{{ summary_html }}</div>{% else %}<p class="muted">–</p>{% endif %}
+</c-widget>{% endif %}
+{% translate "Contents" as contents_title %}
+<c-widget :title="contents_title" extra_class="procedure-screen-only procedure-toc" flush>
+<nav aria-label="{{ contents_title }}">
+<ul class="toc-list">
+{% for item in contents %}<li><a href="#{{ item.id }}"><span>{{ item.label }}</span>{% if item.hint %} <span class="toc-list__hint">{{ item.hint }}</span>{% endif %}</a></li>{% endfor %}
+</ul>
+</nav>
+</c-widget>
+{% if lab_work %}{% include "collection/lab_work.html" %}{% endif %}
 {% translate "Revisions" as revisions %}
-<c-widget :title="revisions" extra_class="procedure-screen-only">
-<ul>{% for revision in procedure.revisions.all %}
+<c-widget :title="revisions" extra_class="procedure-screen-only" flush>
+<ul class="pane-list">{% for revision in procedure.revisions.all %}
 <li><a href="{{ revision.get_absolute_url }}">{% blocktranslate with number=revision.number %}Revision {{ number }}{% endblocktranslate %}</a>
  · {% if revision.checked %}{% translate "checked" %} · {% include "collection/revision_line.html#checked" %}{% else %}{% translate "draft" %}{% endif %}</li>
 {% endfor %}</ul>
 </c-widget>
 {% include "inventory/history.html" %}
-</div>
-<aside class="record-aside">
-{% include "collection/procedure_fields.html" %}
 </aside>
 </div>
 </div>

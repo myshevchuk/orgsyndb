@@ -1,13 +1,12 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n inventory lab %}
 {% block title %}{{ sequence.key }} {{ sequence.title }}{% endblock %}
+{% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
-<div id="sequence-content" data-refresh>
+<div id="sequence-content" class="record-refresh" data-refresh>
 {% url 'collection:sequence_list' as back %}{% translate "Sequences" context "collection" as back_label %}
-<c-record-band :back_url="back" :back_text="back_label">
+<c-record-band :back_url="back" :back_text="back_label" :back_key="sequence.key" :key="sequence.key">
 <c-slot name="title_slot">{{ sequence.key }} {{ sequence.title }}</c-slot>
-{% if sequence.withdrawn %}<c-slot name="badges"><span class="badge badge--withdrawn">{% translate "Withdrawn" %}</span></c-slot>{% endif %}
-<p>{% translate "Target" %} · {% substance sequence.target %}</p>
-{% if reason and not sequence.withdrawn %}<p><strong>{% translate "Not usable" %}</strong> · {{ reason }}</p>{% endif %}
+<c-slot name="badges">{% if sequence.withdrawn %}<span class="badge badge--withdrawn">{% translate "Withdrawn" %}</span>{% elif reason %}<span class="badge badge--unusable">{% translate "Not usable" %}</span>{% else %}<span class="badge badge--usable">{% translate "Usable" %}</span>{% endif %}</c-slot>
 {% if user.is_authenticated %}
 <div class="lab-actions">
 {% if sequence.withdrawn %}
@@ -16,28 +15,61 @@
 {% if not reason %}<a class="lab-button lab-button--primary" href="/orders/new/?sequence={{ sequence.key }}&amp;fixed=1" data-dialog>{% translate "Plan synthesis" %}</a>{% endif %}
 <a class="lab-button" href="{% url 'collection:sequence_edit' sequence.key %}" data-dialog>{% translate "Edit details" %}</a>
 <a class="lab-button" href="{% url 'collection:sequence_steps' sequence.key %}" data-dialog>{% translate "Edit steps" %}</a>
-<a class="lab-button" href="{% url 'collection:sequence_withdraw' sequence.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
+<a class="lab-button lab-button--danger" href="{% url 'collection:sequence_withdraw' sequence.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
 {% endif %}
 </div>
 {% endif %}
 </c-record-band>
 <div class="record-body">
-{% translate "Steps" as steps %}
-<c-widget :title="steps">
-<ol class="sequence-steps">
-{% for step in sequence.steps.all %}
-{% with entry=step.entry procedure=step.entry.procedure %}
-<li value="{{ step.position }}">
-<a href="{{ procedure.get_absolute_url }}">{{ procedure.key }}</a> {{ procedure.shown_title }}
-{% if procedure.general %} · {% blocktranslate with position=entry.position %}Entry {{ position }}{% endblocktranslate %}{% endif %}
-{% include "collection/scope_substances.html" %}
-</li>
-{% endwith %}
-{% endfor %}
-</ol>
-{% if not sequence.steps.all %}<p class="muted">–</p>{% endif %}
+<div class="record-grid">
+<div class="record-main">
+{% translate "Steps" as steps_title %}
+<c-widget :title="steps_title" count="{% if step_rows %}{{ step_rows|length }}{% endif %}" flush>
+{% if step_rows %}<div class="table-scroll">
+<table id="sequence-steps" class="aux-table">
+<thead><tr>
+<th scope="col">{% translate "Step" %}</th>
+<th scope="col">{% translate "Procedure" %}</th>
+<th scope="col">{% translate "Substrates" %}</th>
+<th scope="col">{% translate "Products" %}</th>
+<th scope="col" class="num">{% translate "Yield" %}</th>
+<th scope="col">{% translate "State" %}</th>
+</tr></thead>
+<tbody>
+{% for item in step_rows %}{% with step=item.step entry=item.step.entry procedure=item.step.entry.procedure %}
+<tr>
+<td class="number">{{ step.position }}</td>
+<td><a href="{{ procedure.get_absolute_url }}">{{ procedure.key }}</a> {{ procedure.shown_title }}{% if procedure.general %} · {% blocktranslate with position=entry.position %}Entry {{ position }}{% endblocktranslate %}{% endif %}</td>
+<td>{% for row in entry.substrates %}{% substance row.substance %}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
+<td>{% for row in entry.products %}{% substance row.substance %}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
+<td class="number nowrap">{{ item.yield_text }}</td>
+<td class="nowrap">{% include "collection/state.html" with procedure=procedure %}</td>
+</tr>
+{% endwith %}{% endfor %}
+</tbody>
+</table>
+</div>{% else %}<p class="lab-empty">–</p>{% endif %}
 </c-widget>
 {% include "inventory/history.html" %}
+</div>
+<aside class="record-aside">
+{% translate "Sequence data" as sequence_data_title %}
+<c-widget :title="sequence_data_title" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Target" %}</th> <td>{% substance sequence.target %}</td></tr>
+<tr><th scope="row">{% translate "Usability" %}</th> <td>{% if sequence.withdrawn %}<span class="badge badge--withdrawn">{% translate "Withdrawn" %}</span>{% elif reason %}<span class="badge badge--unusable">{% translate "Not usable" %}</span> · {{ reason }}{% else %}<span class="badge badge--usable">{% translate "Usable" %}</span>{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Steps" %}</th> <td>{{ step_rows|length }}</td></tr>
+<tr><th scope="row">{% translate "Overall yield" %}</th> <td>{{ overall_yield|default:"–" }}</td></tr>
+</tbody></table>
+</c-widget>
+{% translate "Orders" as orders_title %}
+<c-widget :title="orders_title" count="{% if orders %}{{ orders|length }}{% endif %}" flush>
+{% if orders %}<ul class="pane-list">{% for order in orders %}
+<li class="lab-work-row"><a href="/orders/{{ order.number }}/">{{ order.number }}</a> {% include "tasks/state.html" with order=order %}</li>
+{% endfor %}</ul>{% else %}<p class="lab-empty">{% translate "None" %}</p>{% endif %}
+</c-widget>
+</aside>
+</div>
 </div>
 </div>
 {% endblock %}
