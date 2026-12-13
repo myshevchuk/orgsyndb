@@ -21,10 +21,11 @@ harmonized procedure list and sequence page.
   procedure through the stages that carry out its scope entries and
   their runs, across all revisions.
 - The procedure list's details offer the review actions the page
-  offers. The list's column `Revision` is headed `Rev.`.
+  offers; a refusal answers with the list as shown. The list's
+  column `Revision` is headed `Rev.`.
 - Sequence pages take the record frame and show each step's yield and
   procedure state, the overall yield, the orders made from the
-  sequence, and for a usable sequence a link to plan a synthesis.
+  sequence.
 - On paper a procedure page also leaves out the table of contents and
   `Im Labor`, and prints its sections open, the summary first.
 

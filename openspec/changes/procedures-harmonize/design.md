@@ -44,8 +44,9 @@ place, run summaries.
 - Side column, in order: `Angaben` (key–value), `Zusammenfassung`,
   `Inhalt` (`Contents`), `Im Labor`, `Revisionen`, then the change
   history.
-- `Inhalt` lists every section of the page, `Anwendungsbereich` and
-  `Reagenzien` included, as anchor links in page order, with a muted
+- `Inhalt` lists every section of the page in reading order:
+  `Zusammenfassung`, `Anwendungsbereich`, `Reagenzien`, then the
+  other sections, as anchor links, with a muted
   hint at the end where one is cheap (reagent count, yield of a
   specific procedure's product). It is sticky in the side column on
   wide screens. Following a link to a closed section opens it
@@ -83,7 +84,8 @@ place, run summaries.
 ### Sequence page
 
 - Record frame like the procedure page; band tools: `Synthese planen`
-  (primary, signed in, usable sequence), `Angaben bearbeiten`,
+  (primary, signed in, usable sequence; the existing task-tracker
+  link), `Angaben bearbeiten`,
   `Schritte bearbeiten`, `Zurückziehen` (danger) or `Wiederherstellen`.
 - Main column: `Stufen` as an `aux-table` with step number, procedure
   (`<ID> <title>`), substrates, products, yield, the procedure's state
@@ -92,12 +94,19 @@ place, run summaries.
   usability (with the reason when not usable), number of steps,
   overall yield with its factors; and `Aufträge` (`Orders`): the
   orders made from the sequence with their state badge.
-- The overall yield multiplies, per step, the yield of the product of
-  that step's entry that the next step takes, or for the last step the
-  target; it is `–` when any factor has no yield.
+- Step yields follow the intermediate rule of Procedure records; the
+  overall yield multiplies fractions and rounds once.
+- Review actions in the details pane post a hidden `next` naming the
+  list URL as shown (from `HX-Current-URL`); the review views answer a
+  refusal with that list, the procedure selected, when it is a
+  same-host procedure-list URL, else as today.
 
 ### Print
 
+- The record grid is screen-only today, so the procedure page needs a
+  print rule of its own: the side column's `Angaben` and
+  `Zusammenfassung` are placed before the main column on paper (grid
+  order or `display: contents` with `order`).
 - The print stylesheet opens every `details.widget`, leaves out
   `Inhalt`, `Im Labor`, `Revisionen`, the history and the band's
   buttons, and orders the side column's `Angaben` and
