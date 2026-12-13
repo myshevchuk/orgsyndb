@@ -47,7 +47,7 @@ The registry's pages SHALL need no sign-in:
 ### Requirement: Vocabulary pages
 The vocabulary pages SHALL need no sign-in. `/registry/<vocabulary>/`, `<vocabulary>` one of `chemical-classes`, `groups`, `projects`, `reaction-types`, `article-categories`, `recipients`, `suppliers` and `storage-places`, lists the vocabulary's terms under the heading `Stammdaten · <name>` (`Master data · <name>`), `<name>` the vocabulary's name, each term after its parent and its parent's earlier children, siblings ordered by their shown label as web-app "Main lists" orders text and then by ID, indented by its depth. Any other vocabulary answers 404.
 
-Each vocabulary page links every vocabulary's page, each link naming the vocabulary and its number of terms, the link to the page shown carrying `aria-current="page"` and no other.
+Each vocabulary page holds a section navigation (web-app "Navigation") linking every vocabulary's page, each link naming the vocabulary and its number of terms, the link to the page shown carrying `aria-current="page"` and no other.
 
 The terms' table has the columns:
 
@@ -105,5 +105,5 @@ Any other value of `unused` or `top` filters nothing, and `top` filters nothing 
 - **THEN** the page reads `Keine Begriffe.` and its table body holds no row
 
 #### Scenario: Live filters
-- **WHEN** a test client requests `/registry/chemical-classes/?q=%20aryl%20&unused=yes&top=1` with `HX-Request: true`
-- **THEN** it answers 200 with the page, `Vary` names `HX-Request`, `HX-Push-Url` is `/registry/chemical-classes/?q=aryl&top=1`, and the filter form is a GET form whose `action` is `/registry/chemical-classes/`, with no submit button
+- **WHEN** a test client requests `/registry/chemical-classes/?q=%20aryl%20&unused=yes&top=1` and `/registry/reaction-types/?unused=1&top=1`, each with `HX-Request: true`
+- **THEN** both answer 200 with the page and `Vary` naming `HX-Request`, the first's `HX-Push-Url` is `/registry/chemical-classes/?q=aryl&top=1` and the second's `/registry/reaction-types/?unused=1`, and the filter form is a GET form whose `action` is the vocabulary's page, with no submit button

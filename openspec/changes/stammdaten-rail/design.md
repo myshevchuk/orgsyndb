@@ -38,15 +38,16 @@ which records use a term (variant B), any model change.
   - `Partner` (`Partners`): Lieferanten, Empfänger.
   The current link carries `aria-current="page"` and the accent bar of
   the sidebar's current link.
-- Below 56.25rem the rail is hidden and a labelled `<select>`
-  (`Vokabular`, `Vocabulary`) above the table offers the same groups as
-  `optgroup`s, each option `<label> (<count>)`, the current selected. A
-  small handler in `lab.js` follows the chosen option's URL. Without
-  the script the select still shows where one is; the rail's links are
-  the script-free path at desktop widths, and the select is
-  progressive enhancement on narrow screens. The rail and the select
-  are rendered from one list, the groups defined once in
-  `registry/views.py` beside `VOCABULARIES`.
+- Below 56.25rem the rail becomes a disclosure above the table: a
+  `details` whose summary reads `Vokabular: <label> (<count>)`
+  (`Vocabulary: …`) in the look of the mock-up's select, opening onto
+  the same grouped links. It stays plain links, so it works without the
+  script and keeps every link with its count and `aria-current`. The
+  rail and the disclosure are two renderings of one list, each a `nav`
+  labelled `Stammdaten` (`Master data`), shown one at a time by CSS;
+  the groups are defined once in `registry/views.py` beside
+  `VOCABULARIES`. A native `<select>` was rejected: it is not a link,
+  needs the script to navigate, and breaks the spec's links.
 - The tab band (`c-menu-band`'s `section` tabs) is not used on these
   pages. `c-menu-band` keeps its tabs for every other list; the
   vocabulary page passes no section and puts its own heading in.
@@ -81,12 +82,19 @@ which records use a term (variant B), any model change.
   the matches and, in a tree, every ancestor of a match, in tree order.
   An ancestor listed only for context carries the class `term-context`
   and is drawn muted.
+- The form is `form.lab-filters` with the search field `#filter-q`,
+  so the shared stale-search guard in `lab.js` applies.
 - Live updates follow web-app "Live lists": the form is wired with HTMX
   and the view answers an HTMX request with the page, pushing the
   canonical URL with the cleaned filters (`q` trimmed, absent when
   empty; `unused` and `top` only as `1`, `top` dropped for a flat
-  vocabulary). The swapped parts are the table body and the empty note;
-  the summary does not depend on the filters.
+  vocabulary). The swapped part is one container that always exists and
+  holds the table body and the empty note, so the list can turn empty
+  and full again; the summary does not depend on the filters.
+- The page keeps one refresh region (`data-refresh`, web-app "Form
+  dialogs") holding the section links' counts, the summary, the unused
+  count and the rows, so a term saved in a dialog updates them with the
+  filters in force.
 - The summary reads `<n> Begriffe · <u> verwendet · <z> ungenutzt`
   (`<n> terms · <u> in use · <z> unused`) for the whole vocabulary.
 
@@ -104,6 +112,5 @@ which records use a term (variant B), any model change.
 
 - A second navigation column beside the sidebar narrows the table; the
   vocabularies have at most five columns, so it fits at 1280px.
-- The select needs the script on narrow screens; without it the rail is
-  hidden there. The navigation still reaches every vocabulary through
-  `Stammdaten` and the page is usable; accepted for an internal app.
+- The links are rendered twice (rail and disclosure); tests that count
+  links per vocabulary must allow for both navs.

@@ -118,7 +118,7 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 ### Requirement: Navigation
 The application SHALL show one navigation on every page with the shell, defined once in the package `orgsyndb_web`, which alone decides its entries, their labels, their order, their grouping and the section each link stands for. The navigation is a `nav` labelled `Website` (`Site`), listing groups in order, each as its label followed by a list of its links. A link has a URL and may list the path prefixes of its section; without them its URL is its sole prefix, and an empty list confines its section to its own page. Every page whose path begins with one of a link's prefixes lies in that link's section.
 
-The navigation reaches the overview, every main list (Main lists), the lab notebooks, the substances, the procedures, the sequences, every vocabulary and the maintenance page (Maintenance page): each is a link's page, or a page that a link's page links as one of its section's pages, such as a tab of its tab band or a vocabulary among the vocabulary pages' links (lab-registry "Vocabulary pages"). Every page of the lab with the shell, the account pages excepted, lies in exactly one link's section: exactly one link has the page's path as its URL or as the continuation of one of its prefixes.
+The navigation reaches the overview, every main list (Main lists), the lab notebooks, the substances, the procedures, the sequences, every vocabulary and the maintenance page (Maintenance page): each is a link's page, or a page that a link of a section navigation on a link's page leads to. A section navigation is a `nav` element inside the page's `main`; the vocabulary pages' links (lab-registry "Vocabulary pages") are one. Every page of the lab with the shell, the account pages excepted, lies in exactly one link's section: exactly one link has the page's path as its URL or as the continuation of one of its prefixes.
 
 The link whose URL is the page's own path carries `aria-current="page"`. Otherwise the link whose section the page lies in carries `aria-current="true"`. No other link carries `aria-current`.
 
@@ -127,7 +127,7 @@ The link whose URL is the page's own path carries `aria-current="page"`. Otherwi
 - **THEN** each answers 200, and each page's header holds one `nav` labelled `Website` listing groups, each a label followed by a list of links, and no link to `/help/`, `/collection/` or a path under `/lab/`
 
 #### Scenario: Everything is reachable
-- **WHEN** the demo data set is written and a test client requests every page the navigation links, and every page those pages link as their section's pages
+- **WHEN** the demo data set is written and a test client requests every page the navigation links, and every page a link of a section navigation on those pages leads to
 - **THEN** the pages requested include the overview, every main list, the notebook list, the substance list, the procedure list, the sequence list, every vocabulary's page and the maintenance page
 
 #### Scenario: Every lab page lies in a section
