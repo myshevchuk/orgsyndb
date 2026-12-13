@@ -229,6 +229,12 @@ leaves this file then.
   they were written with, since they will be printed; a correction
   then changes a printed note, which has to be retracted and printed
   again. Open: how a retracted print is recorded, and when.
+- **`Nacharbeit` as a stage, before the beta** (owner, 2026-12-13).
+  The owner's model makes `Nacharbeit` a special stage of an order.
+  Today the order-level tasks form the follow-up group, shown last
+  under `Nacharbeit`, and no stage row stands for it. A special
+  stage would have to be left out of every stage rule: the current
+  stage, progress, replanning and `done`.
 - **A task system, after 1.0.** Which task states may make a flask,
   how starting materials are reclaimed from a cancelled task, and
   which corrections and bookings a closed task's flasks take (owner,
