@@ -971,24 +971,51 @@ and save again.
 
 Choose **Stammdaten** (**Master data**) under **Einstellungen**
 (**Settings**) to find the eight **vocabularies**, or lists of terms you
-can reuse. Each has a tab that shows its term count. The tabs are
-**Stoffklassen** (**Chemical classes**), **Reaktionstypen** (**Reaction
-types**), **Bestandsgruppen** (**Inventory groups**), **Projekte**
-(**Projects**), **Empfänger** (**Recipients**), **Lieferanten**
-(**Suppliers**), **Lagerorte** (**Storage places**) and
-**Artikelkategorien** (**Article categories**).
+can reuse. The grouped list beside the table highlights the current
+vocabulary and shows the term count next to each link. On a narrow
+screen, expand **Vokabular** (**Vocabulary**) above the table to see
+the same links.
+
+- **Bibliothek** (**Library**) contains **Stoffklassen** (**Chemical
+  classes**), **Reaktionstypen** (**Reaction types**), **Bestandsgruppen**
+  (**Inventory groups**) and **Projekte** (**Projects**).
+- **Bestand** (**Stock**) contains **Lagerorte** (**Storage places**)
+  and **Artikelkategorien** (**Article categories**).
+- **Partner** (**Partners**) contains **Lieferanten** (**Suppliers**)
+  and **Empfänger** (**Recipients**).
+
 Chemical classes, inventory groups, projects and storage places form
 trees, where a term can sit under a parent. The storage tree has at most
-three levels.
-Each page shows labels in both languages, parents where
-applicable and how many records use each term. It counts substances
-for chemical classes and inventory groups, procedures including
-withdrawn ones for projects and reaction types, articles
-for article categories, delivery notes and deliveries for recipients,
-batches for suppliers, and items and vessels for storage places.
-The database assigns each term a numeric ID. Parents appear before their
-children. The page sorts the terms under each parent and at the top level
-by the label for the site's language, then by ID.
+three levels. The database assigns each term a numeric ID. Parents
+appear before their children. The page sorts the terms under each parent
+and at the top level by the label for the site's language, then by ID.
+
+The table shows the label in the site's language first and the other
+language second. The German site uses **Bezeichnung (DE)** and
+**Bezeichnung (EN)**. The English site uses **Label (EN)** and
+**Label (DE)**. In a tree, **Oberbegriff** (**Parent**) shows the
+parent's label. **Verwendet** (**In use**) shows how many records use
+each term. It counts substances for chemical classes and inventory
+groups, procedures including withdrawn ones for projects and reaction
+types, articles for article categories, delivery notes and deliveries
+for recipients, batches for suppliers, and items and vessels for storage
+places. When you sign in, the table also shows **Aktion** (**Action**)
+with a **Bearbeiten** (**Edit**) link for each term.
+
+The line above the table counts all terms in the vocabulary, how many
+are in use and how many are unused. For example, it reads
+**3 Begriffe · 1 verwendet · 2 ungenutzt** (**3 terms · 1 in use · 2
+unused**). The counts cover the whole vocabulary even when you filter
+the table.
+
+Enter part of a label in **Begriffe suchen** (**Search terms**) to search
+both languages. The search ignores case and surrounding spaces. Choose
+**Nur ungenutzte** (**Unused only**) to show terms that no record uses.
+The number beside this filter shows how many unused terms the vocabulary
+has. In a tree, choose **Nur Oberbegriffe** (**Top-level only**) to show
+terms with no parent. The search and filters work together and update
+the table as you use them. In a tree, the full chain of parent terms
+stays visible for each match so you can see where the term belongs.
 
 Open **Lagerorte** (**Storage places**) at `/registry/storage-places/`
 to manage the places where you keep containers and vessels. A top-level
@@ -1009,10 +1036,11 @@ among terms that share a parent or among terms with no parent. It ignores
 case and surrounding spaces. On the German site, a term with no German
 label uses its English label.
 
-When signed in, choose a term's English label to open its edit dialog and
-change its labels or parent. Changes to substances and terms keep a history.
-Staff can delete them in `/admin/` only while no record uses them
-and no term is filed under them; the registry pages offer no deletion.
+When signed in, choose **Bearbeiten** (**Edit**) in the term's row to
+open its edit dialog and change its labels or parent. Changes to
+substances and terms keep a history. Staff can delete them in `/admin/`
+only while no record uses them and no term is filed under them. The
+registry pages offer no deletion.
 
 ### Procedures and synthesis sequences
 
@@ -1408,7 +1436,7 @@ article number. The article, size and unit cannot change after creation.
 
 To record where to find the containers, search by any part of the path
 in **Lagerort** (**Storage place**) on **New item** and choose a place.
-Add a missing place on the **Lagerorte** (**Storage places**) tab in
+Add a missing place on the **Lagerorte** (**Storage places**) page in
 **Stammdaten** (**Master data**) first.
 You can leave the field empty. When you move the containers, change
 their place on **Edit** or in the admin. The item page shows the path
@@ -1742,7 +1770,7 @@ needed. These fields apply to every row in the booking.
 
 Enter an **Empfänger** (**Recipient**) or tick **Eigener Bedarf**
 (**Own use**). This choice applies to every row. You pick the recipient
-from the list maintained on the **Empfänger** (**Recipients**) tab in
+from the list maintained on the **Empfänger** (**Recipients**) page in
 **Stammdaten** (**Master data**). If the recipient is missing, choose
 **Neuer Empfänger** (**New recipient**) beside the field. A small dialog
 opens over the form. Saving there adds the
@@ -2049,7 +2077,7 @@ A run's batch form always records made stock and has no source choice.
   and regardless of case. You can also enter a journal reference as
   `<code>/<number>`.
 - For **gekauft** (**bought**), you can pick a supplier from the list
-  maintained on the **Lieferanten** (**Suppliers**) tab in **Stammdaten**
+  maintained on the **Lieferanten** (**Suppliers**) page in **Stammdaten**
   (**Master data**) and enter the supplier's article number and batch
   number.
 
