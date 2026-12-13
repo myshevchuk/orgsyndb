@@ -319,8 +319,7 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
             self.change(order, steps_total="2")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         rows = history_rows(self.show(order))
-        removed = [r for r in rows
-                   if r.subject in ("Step 3 removed", "Stage 3 removed")]
+        removed = [r for r in rows if r.subject == "Stage 3 removed"]
         self.assertEqual(len(removed), 1, [r.subject for r in rows])
         self.assertEqual(removed[0].change, "")
 

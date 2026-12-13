@@ -487,7 +487,7 @@ class StageHistoryTests(PageCase):
         self.client.logout()
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         text = history_text(self.show(order))
-        self.assertRegex(text, r"(Step|Stage) 3 removed")
+        self.assertIn("Stage 3 removed", text)
         self.assertIn("Stage 1", text)
 
     def test_the_stages_of_a_sequence_are_in_the_history(self) -> None:

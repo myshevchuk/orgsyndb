@@ -148,8 +148,8 @@ def eight_events(**over: Any) -> Any:
 def is_event_model(model: Any) -> bool:
     """Whether ``model`` is the demand-event model rather than the
     quarterly one (production-planning "Demand models")."""
-    from planning.forecast import QuarterlyModel
-    return not isinstance(model, QuarterlyModel)
+    from planning.forecast import DemandEventModel
+    return isinstance(model, DemandEventModel)
 
 
 def closed_form(m: float, v: float, stock: float, certainty: float
