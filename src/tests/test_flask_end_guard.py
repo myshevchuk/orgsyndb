@@ -19,8 +19,8 @@ from orgsyndb_web.lab_settings import set_setting
 from tasks.models import Order, State
 
 from . import (berlin, context_form, frozen, make_batch, make_order,
-               make_place, make_vessel, order_url, page, past, sent_messages,
-               substance_for)
+               make_place, make_vessel, order_url, page, past, run_of,
+               sent_messages, substance_for)
 from .inventory_support import TODAY, InventoryCase, fresh, has_amount
 from .order_support import OrderCase, make_product_batch
 from .test_form_dialogs import HTMX
@@ -57,13 +57,13 @@ class ClosingServiceTests(InventoryCase):
             location=make_place("Shelf"))
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            number="K-INT", stage=self.step1, yield_amount="300",
+            number="K-INT", run=run_of(self.step1), yield_amount="300",
             yield_unit="mg")
         flask2 = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
         empty_batch = make_batch(
             self.kl, substance=substance_for("Probe"), number="K-EMPTY",
-            stage=self.step1, yield_amount="100", yield_unit="mg")
+            run=run_of(self.step1), yield_amount="100", yield_unit="mg")
         empty_flask = make_vessel(
             self.kl, empty_batch, unit="mg", amount="100", flask=True)
         correct_vessel(self.kl, empty_flask, amount=Decimal("0"), note="leer")
@@ -115,13 +115,13 @@ class ClosingServiceTests(InventoryCase):
         correct_vessel(self.kl, small, amount=Decimal("0.04"), note="Rest")
         large_a = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            number="K-LARGE-A", stage=self.step1, yield_amount="300",
+            number="K-LARGE-A", run=run_of(self.step1), yield_amount="300",
             yield_unit="mg")
         flask_a = make_vessel(
             self.kl, large_a, unit="mg", amount="300", flask=True)
         large_b = make_batch(
             self.kl, substance=substance_for("Probe"),
-            number="K-LARGE-B", stage=self.step1, yield_amount="500",
+            number="K-LARGE-B", run=run_of(self.step1), yield_amount="500",
             yield_unit="mg")
         flask_b = make_vessel(
             self.kl, large_b, unit="mg", amount="200", flask=True)
@@ -194,7 +194,7 @@ class ClosingServiceTests(InventoryCase):
                                    started=past(1))
                 batch = make_batch(
                     self.kl, substance=substance_for("Acetophenone"),
-                    stage=order.stages.get(), yield_amount="300",
+                    run=run_of(order.stages.get()), yield_amount="300",
                     yield_unit="mg")
                 # Even a small rest (10 mg of 300 mg) requires confirmation.
                 flask = make_vessel(
@@ -226,7 +226,7 @@ class ClosingServiceTests(InventoryCase):
 
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=self.step1, yield_amount="300", yield_unit="mg")
+            run=run_of(self.step1), yield_amount="300", yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
         rests = flask_rests(self.order)
@@ -254,7 +254,7 @@ class ClosingServiceTests(InventoryCase):
 
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=self.step1, yield_amount="300", yield_unit="mg")
+            run=run_of(self.step1), yield_amount="300", yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
         correct_vessel(self.kl, flask, amount=Decimal("0"), note="leer")
@@ -359,7 +359,7 @@ class OrderActionGuardTests(OrderCase):
 
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -385,7 +385,7 @@ class OrderActionGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -437,7 +437,7 @@ class OrderActionGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="100",
+            run=run_of(order.stages.get(position=1)), yield_amount="100",
             yield_unit="mg")
         make_vessel(self.kl, inter, unit="mg", amount="100", flask=True)
         url = order_url(order, "fail/confirm")
@@ -463,7 +463,7 @@ class OrderActionGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -501,7 +501,7 @@ class OrderActionGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -583,7 +583,7 @@ class OrderFormGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -620,7 +620,7 @@ class OrderFormGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -650,7 +650,7 @@ class OrderFormGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -674,7 +674,7 @@ class OrderFormGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -705,7 +705,7 @@ class OrderFormGuardTests(OrderCase):
         order = self.running()
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
@@ -752,7 +752,7 @@ class AdminGuardTests(AdminBase):
         order = self.running("CH-0012")
         batch = record_batch(
             self.kl, substance=order.substance, number="KL0412",
-            stage=order.stages.get(position=2),
+            run=run_of(order.stages.get(position=2)),
             amount=Decimal("2"), unit="g")
         flask = batch.vessels.get()
         transfer(self.kl, flask, amount=Decimal("1.95"),
@@ -793,7 +793,7 @@ class AdminGuardTests(AdminBase):
         order = self.running("Aspirin")
         inter = make_batch(
             self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="10", flask=True)
@@ -817,7 +817,7 @@ class AdminGuardTests(AdminBase):
         order = self.running("Aspirin")
         inter = make_batch(
             self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            stage=order.stages.get(position=1), yield_amount="300",
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
             yield_unit="mg")
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="10", flask=True)

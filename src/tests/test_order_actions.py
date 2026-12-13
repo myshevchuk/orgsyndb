@@ -9,11 +9,13 @@ from django.test import override_settings
 from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
 
-from . import (berlin, done_days, frozen, make_batch, make_order, make_place,
-               make_vessel, order_stages, order_url, page, past, sent_messages,
-               substance_for)
+from . import (add_run, berlin, done_days, done_run, frozen, make_batch,
+               make_order, make_place, make_vessel, order_stages, order_url,
+               page, past, run_of, sent_messages, substance_for)
 from .inventory_support import has_amount
-from .order_support import OrderCase, history_text, make_product_batch
+from .journal_support import run_journal_url
+from .order_support import (OrderCase, history_text, make_product_batch,
+                            stages_of)
 
 ACTIONS = ("start", "step", "end", "fail")
 LABELS_DE = {"start": "Beginnen", "step": "Stufe erledigt",
@@ -104,11 +106,13 @@ class StageTests(ActionCase):
         """Requirement: Order actions (`stage` marks its first stage not
         done as done today)."""
         order = make_order(self.kl, started=past(1), stages=3)
+        done_run(stages_of(order)[0])
         done = self.act(order, "step")
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
         self.assertEqual(done_days(order), [TODAY, None, None])
         self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        done_run(stages_of(order)[1])
         self.act(order, "step", berlin(2026, 11, 5))
         self.assertEqual(done_days(order),
                          [TODAY, date(2026, 11, 5), None])
@@ -119,6 +123,7 @@ class StageTests(ActionCase):
         order = make_order(self.kl, started=past(1), stages=3)
         stage1 = order.stages.get(position=1)
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/skip/")
+        done_run(stages_of(order)[1])
         self.act(order, "step")
         self.assertEqual(done_days(order), [None, TODAY, None])
         self.assertEqual(
@@ -129,6 +134,7 @@ class StageTests(ActionCase):
         """Requirement: Order actions (records the change in its
         history)."""
         order = make_order(self.kl, started=past(1), stages=2)
+        done_run(stages_of(order)[0])
         self.act(order, "step")
         first = order.stages.get(position=1)
         newest = first.history.first()
@@ -180,10 +186,75 @@ class StageTests(ActionCase):
         """Requirement: Order actions (the steps of a sequence)."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
         order = self.only_order()
+        done_run(stages_of(order)[0])
         self.act(order, "step")
         self.assertEqual(order_stages(order), [
             (("OSDB-0004", 1), TODAY),
             (("OSDB-0009", 1), None)])
+
+    def test_stage_waits_for_a_run(self) -> None:
+        """Scenario: A stage waits for a run."""
+        order = make_order(self.kl, started=past(1), stages=2)
+        first = stages_of(order)[0]
+        run = run_of(first)
+        done = self.act(order, "step")
+        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        run_of(first, journal_entry="AE-1/9", status="done")
+        done = self.act(order, "step")
+        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.assertEqual(done_days(order), [None, None])
+        make_batch(self.kl, substance=order.substance, run=run)
+        done = self.act(order, "step")
+        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.assertEqual(done_days(order), [TODAY, None])
+
+    def test_stage_needs_a_run_that_is_done_and_made_a_batch(self) -> None:
+        """Requirement: Order actions (a current stage that may be marked
+        done: one of its runs is done and made a batch)."""
+        order = make_order(self.kl, started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        done = self.act(order, "step")
+        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        failed = add_run(stage, status="failed", journal_entry="AE-1/1")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        open_run = add_run(stage)
+        make_batch(self.kl, substance=order.substance, run=open_run)
+        batchless = add_run(stage, status="done", journal_entry="AE-1/2")
+        done = self.act(order, "step")
+        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.assertEqual(done_days(order), [None])
+        make_batch(self.kl, substance=order.substance, run=batchless)
+        done = self.act(order, "step")
+        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.assertEqual(done_days(order), [TODAY])
+
+    def test_stage_may_be_done_after_a_failed_run(self) -> None:
+        """Requirement: Tasks of an order (a failed or partial run followed
+        by another)."""
+        order = make_order(self.kl, started=past(1), stages=2)
+        first = stages_of(order)[0]
+        failed = add_run(first, status="failed", journal_entry="AE-1/9")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        done_run(first)
+        done = self.act(order, "step")
+        self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+        self.assertEqual(done_days(order), [TODAY, None])
+
+    def test_stage_leaves_the_runs_as_they_are(self) -> None:
+        """Requirement: Actions on tasks (the stage actions leave runs,
+        batches, withdrawals and journal entries as they are)."""
+        order = make_order(self.kl, started=past(1), stages=1)
+        run = done_run(stages_of(order)[0])
+        spare = add_run(stages_of(order)[0])
+        before = {r.pk: (r.status, r.done_on, r.journal_entry_id)
+                  for r in (run, spare)}
+        self.act(order, "step")
+        for task in (run, spare):
+            task.refresh_from_db()
+            self.assertEqual(
+                (task.status, task.done_on, task.journal_entry_id),
+                before[task.pk])
+        self.assertEqual(run.batches.count(), 1)
 
 
 class EndTests(ActionCase):
@@ -252,17 +323,26 @@ class EndTests(ActionCase):
                 self.assertEqual((newest.history_type, newest.history_user),
                                  ("~", self.kl))
 
-    def test_stages_through_actions(self) -> None:
-        """Scenario: Stages through actions."""
+    def test_steps_through_actions(self) -> None:
+        """Scenario: Steps through actions."""
         with frozen(berlin(2026, 11, 3)):
             self.create(steps_total="2")
         order = self.only_order()
+        first_run, second_run = (stage.tasks.get(kind="run")
+                                 for stage in stages_of(order))
         self.act(order, "start", berlin(2026, 11, 4))
+        with frozen(berlin(2026, 11, 4, 12)):
+            record_batch(self.kl, substance=order.substance, number="KL0",
+                         run=first_run, amount=Decimal("2"), unit="g",
+                         location=make_place("Shelf"))
+            self.client.post(run_journal_url(first_run),
+                             {"journal_entry": "AE-1/9"})
+            self.client.post(
+                f"/orders/{order.number}/tasks/{first_run.pk}/done/")
         self.act(order, "step", berlin(2026, 11, 5, 15))
         with frozen(berlin(2026, 11, 5, 16)):
             record_batch(self.kl, substance=order.substance, number="KL1",
-                         stage=order.stages.get(position=2),
-                         amount=Decimal("2"), unit="g",
+                         run=second_run, amount=Decimal("2"), unit="g",
                          location=make_place("Shelf"))
         self.act(order, "end", berlin(2026, 11, 6))
         order.refresh_from_db()
@@ -309,7 +389,7 @@ class ProductBatchTests(ActionCase):
         self.assertEqual([m.level for m in sent_messages(done)],
                          [messages.ERROR])
         batch = record_batch(self.kl, substance=order.substance, number="KL1",
-                             stage=order.stages.get(position=2),
+                             run=run_of(order.stages.get(position=2)),
                              amount=Decimal("2"), unit="g")
         transfer(self.kl, batch.vessels.get(), amount=Decimal("2"),
                  location=make_place("Shelf"))
@@ -318,37 +398,81 @@ class ProductBatchTests(ActionCase):
         self.assertEqual(order.ended, TODAY)
         self.assertEqual(order.state, "ended")
 
-    def test_only_a_batch_of_the_substance_made_by_a_stage_of_the_order_counts(
+    def test_only_a_batch_of_the_substance_made_by_a_run_of_the_order_counts(
             self) -> None:
         """Requirement: Order record (its product batches those of the
-        batches its stages made whose substance is the order's)."""
+        batches its runs made whose substance is the order's)."""
         order = self.running()
         other = self.running()
         make_batch(self.kl, substance=substance_for("Probe"),
-                   stage=order.stages.get(position=1))
+                   run=run_of(order.stages.get(position=1)))
         make_batch(self.kl, substance=order.substance)
         make_batch(self.kl, substance=order.substance, source="bought",
                    supplier="sigma")
         make_batch(self.kl, substance=order.substance,
-                   stage=other.stages.get(position=1))
+                   run=run_of(other.stages.get(position=1)))
         done = self.act(order, "end")
         order.refresh_from_db()
         self.assertIsNone(order.ended)
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
 
-    def test_a_batch_of_any_stage_of_the_order_counts(self) -> None:
+    def test_a_batch_of_any_run_of_the_order_counts(self) -> None:
         order = self.running()
         make_batch(self.kl, substance=order.substance,
-                   stage=order.stages.get(position=1))
+                   run=run_of(order.stages.get(position=1)))
         self.act(order, "end")
         order.refresh_from_db()
         self.assertEqual(order.ended, TODAY)
+
+    def test_a_batch_of_a_failed_run_is_no_product_batch(self) -> None:
+        """Requirement: Order record (product batches: made by a run that
+        has not failed)."""
+        order = self.running()
+        failed = add_run(order.stages.get(position=1), status="failed",
+                         journal_entry="AE-1/9")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        self.assertFalse(order.has_product_batch)
+        done = self.act(order, "end")
+        order.refresh_from_db()
+        self.assertIsNone(order.ended)
+        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+
+    def test_a_batch_of_a_failed_run_does_not_stop_a_failure(self) -> None:
+        order = self.running()
+        failed = add_run(order.stages.get(position=1), status="failed",
+                         journal_entry="AE-1/9")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        self.act(order, "fail")
+        order.refresh_from_db()
+        self.assertTrue(order.failed)
+
+    def test_a_batch_of_a_second_run_counts_after_a_failed_one(self) -> None:
+        order = self.running()
+        stage = order.stages.get(position=1)
+        failed = add_run(stage, status="failed", journal_entry="AE-1/9")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        make_batch(self.kl, substance=order.substance,
+                   run=add_run(stage, status="done",
+                               journal_entry="AE-1/10"))
+        self.assertEqual(order.product_batches().count(), 1)
+        self.act(order, "end")
+        order.refresh_from_db()
+        self.assertEqual(order.ended, TODAY)
+
+    def test_a_run_that_fails_later_takes_its_batch_out(self) -> None:
+        order = self.running()
+        run = run_of(order.stages.get(position=1),
+                     journal_entry="AE-1/9", status="in_progress")
+        make_batch(self.kl, substance=order.substance, run=run)
+        self.assertTrue(order.has_product_batch)
+        run_of(order.stages.get(position=1), status="failed")
+        self.assertFalse(order.has_product_batch)
 
     def test_a_refused_end_writes_nothing_off(self) -> None:
         order = self.running()
         flask = make_vessel(
             self.kl, substance=substance_for("Probe"), unit="mg",
-            amount="300", flask=True, stage=order.stages.get(position=1))
+            amount="300", flask=True, run=run_of(order.stages.get(position=1)))
         self.act(order, "end")
         self.assertEqual(Vessel.objects.get(pk=flask.pk).amount,
                          Decimal("300"))
@@ -402,7 +526,7 @@ class WriteOffTests(ActionCase):
                  location=make_place("Shelf"))
         second = make_batch(self.kl, substance=substance_for("Probe"),
                             number="K-B",
-                            stage=order.stages.get(position=1))
+                            run=run_of(order.stages.get(position=1)))
         second_flask = make_vessel(self.kl, second, unit="mg", amount="300",
                                    flask=True)
         transfer(self.kl, second_flask, amount=Decimal("290"),
@@ -427,7 +551,7 @@ class WriteOffTests(ActionCase):
         order = self.running()
         intermediate = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
-            stage=order.stages.get(position=1))
+            run=run_of(order.stages.get(position=1)))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
         confirm_url = order_url(order, "fail/confirm")
@@ -533,7 +657,7 @@ class FailTests(ActionCase):
             self) -> None:
         order = self.running()
         make_batch(self.kl, substance=substance_for("Probe"),
-                   stage=order.stages.get(position=1))
+                   run=run_of(order.stages.get(position=1)))
         self.act(order, "fail")
         order.refresh_from_db()
         self.assertTrue(order.failed)
@@ -588,11 +712,14 @@ class ButtonTests(ActionCase):
     def test_the_actions_that_apply_are_offered(self) -> None:
         cases = [
             ({}, {"start"}),
-            ({"started": past(1), "stages": 2}, {"step", "fail"}),
+            ({"started": past(1), "stages": 2}, {"fail"}),
+            ({"started": past(1), "stages": 2, "run": True},
+             {"step", "fail"}),
             ({"started": past(1), "stages": 2, "done": 2}, {"fail"}),
             ({"started": past(1)}, {"fail"}),
-            ({"started": past(1), "stages": 2, "batch": True},
-             {"step", "end"}),
+            ({"started": past(1), "stages": 2, "batch": True}, {"end"}),
+            ({"started": past(1), "stages": 2, "batch": True,
+              "run": True}, {"step", "end"}),
             ({"started": past(1), "stages": 2, "done": 2, "batch": True},
              {"end"}),
             ({"started": past(1), "ended": past(2)}, set()),
@@ -605,19 +732,25 @@ class ButtonTests(ActionCase):
             with self.subTest(fields=fields):
                 fields = dict(fields)
                 batch = fields.pop("batch", False)
+                run = fields.pop("run", False)
                 order = make_order(self.kl, **fields)
+                if run:
+                    done_run(stages_of(order)[0])
                 if batch:
                     make_product_batch(order)
                 self.assertEqual(set(self.offered(order)), expected)
 
     def stocked(self):
-        """A running order with a product batch."""
+        """A running order with a product batch, whose current stage may
+        be marked done."""
         order = make_order(self.kl, started=past(1), stages=2)
         make_product_batch(order)
+        done_run(stages_of(order)[0])
         return order
 
     def test_buttons_are_labelled(self) -> None:
         order = make_order(self.kl, started=past(1), stages=2)
+        done_run(stages_of(order)[0])
         planned = make_order(self.kl)
         for shown in (self.offered(order), self.offered(planned),
                       self.offered(self.stocked())):
@@ -629,6 +762,7 @@ class ButtonTests(ActionCase):
     def test_buttons_are_labelled_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         order = make_order(self.kl, started=past(1), stages=2)
+        done_run(stages_of(order)[0])
         shown = {**self.offered(order),
                  **self.offered(make_order(self.kl)),
                  **self.offered(self.stocked())}

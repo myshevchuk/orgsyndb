@@ -159,8 +159,8 @@ class DayChecks:
         from inventory.models import Vessel
         from tasks.models import State
         for flask in Vessel.objects.filter(flask=True).select_related(
-                "batch__stage__order"):
-            order = flask.batch.stage.order
+                "batch__run__order"):
+            order = flask.batch.run.order
             if order.state in (State.ENDED, State.FAILED, State.CANCELLED):
                 self.assertEqual(flask.amount, 0, (flask.pk, order.number))
 

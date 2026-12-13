@@ -412,29 +412,63 @@ class NotebookTests(SeededCase):
 
     def test_only_the_named_entries_exist(self) -> None:
         """Requirement: Notebooks and entries: those the procedures name
-        and those the order steps name."""
+        and those the order runs name."""
         from journal.models import Entry
-        from tasks.models import Stage
+        from tasks.models import Task
         named = {procedure["notebook"]
                  for procedure in demo_procedures()["procedures"]
                  if procedure["notebook"]}
-        named |= {str(step.journal_entry) for step in
-                  Stage.objects.exclude(journal_entry=None)}
+        named |= {str(run.journal_entry) for run in
+                  Task.objects.exclude(journal_entry=None)}
         self.assertEqual({str(entry) for entry in Entry.objects.all()},
                          named)
 
-    def test_the_done_step_names_the_entry(self) -> None:
-        """Requirement: Demo notebooks (the done first step of the
-        running order of `SEQ-0002` names the entry `CE-3/2`)."""
+    def test_the_done_run_names_the_entry(self) -> None:
+        """Requirement: Demo notebooks (the done run of the first stage
+        of the running order of `SEQ-0002` names the entry `CE-3/2`)."""
         from tasks.models import Stage
         step = Stage.objects.get(order=self.running(), position=1)
         self.assertIsNotNone(step.done_on)
-        self.assertEqual(str(step.journal_entry), "CE-3/2")
-        others = Stage.objects.exclude(pk=step.pk).filter(
-            journal_entry__isnull=False)
-        for other in others:
-            with self.subTest(stage=str(other)):
-                self.assertIsNotNone(other.done_on)
+        (done,) = step.tasks.filter(kind="run", status="done")
+        self.assertEqual(str(done.journal_entry), "CE-3/2")
+
+    def test_every_run_naming_an_entry_has_worked(self) -> None:
+        from tasks.models import Task
+        for run in Task.objects.filter(kind="run",
+                                       journal_entry__isnull=False):
+            with self.subTest(run=str(run)):
+                self.assertIn(run.status,
+                              ("in_progress", "done", "failed"))
+
+    def test_a_failed_run_precedes_the_done_run(self) -> None:
+        """Requirement: Demo orders and parameters (the first stage of
+        the running order of `SEQ-0002` holds a `failed` run, with its
+        own journal entry and a small batch, before a `done` run);
+        Scenario: A failed run in the demo."""
+        from tasks.models import Stage
+        step = Stage.objects.get(order=self.running(), position=1)
+        runs = list(step.tasks.filter(kind="run").order_by("position"))
+        self.assertEqual([run.status for run in runs][:2],
+                         ["failed", "done"])
+        failed, done = runs[:2]
+        self.assertIsNotNone(failed.journal_entry)
+        self.assertNotEqual(failed.journal_entry, done.journal_entry)
+        self.assertTrue(failed.batches.exists())
+        self.assertTrue(done.batches.exists())
+        self.assertLess(
+            sum(batch.yield_amount or 0 for batch in failed.batches.all()),
+            sum(batch.yield_amount or 0 for batch in done.batches.all()))
+        for run in (failed, done):
+            for batch in run.batches.all():
+                self.assertEqual(batch.journal_entry, run.journal_entry)
+
+    def test_the_failed_run_is_no_product_batch(self) -> None:
+        from tasks.models import Stage
+        step = Stage.objects.get(order=self.running(), position=1)
+        failed = step.tasks.get(kind="run", status="failed")
+        self.assertTrue(failed.batches.exists())
+        self.assertIn(step.order.number, self.get(
+            f"/inventory/batches/{failed.batches.first().pk}/").text())
 
 
 class InventoryTests(SeededCase):
@@ -739,12 +773,12 @@ class InventoryTests(SeededCase):
             batch__substance=demo_substance("New compound 7"),
             unit="umol").exists())
 
-    def test_batches_made_without_a_step(self) -> None:
+    def test_batches_made_without_a_run(self) -> None:
         """Requirement: Demo inventory (made batches recorded without a
-        step, some each with its number, the date it was made and a
+        run, some each with its number, the date it was made and a
         stored vessel with a location)."""
         from inventory.models import Batch
-        loose = Batch.objects.filter(source="made", stage=None,
+        loose = Batch.objects.filter(source="made", run=None,
                                      vessels__isnull=False).distinct()
         self.assertTrue(loose.exists())
         for batch in loose:
@@ -757,12 +791,12 @@ class InventoryTests(SeededCase):
 
     def test_batches_recorded_by_number_alone(self) -> None:
         """Requirement: Demo inventory (made batches recorded without a
-        step, others with their number alone and no vessel, among them
+        run, others with their number alone and no vessel, among them
         one of every substance with delivered items that no order
         makes)."""
         from inventory.models import Batch, DeliveryLine
         from tasks.models import Order
-        bare = Batch.objects.filter(source="made", stage=None,
+        bare = Batch.objects.filter(source="made", run=None,
                                     vessels=None)
         self.assertTrue(bare.exists())
         for batch in bare:
@@ -776,7 +810,7 @@ class InventoryTests(SeededCase):
         unmade = [substance for substance in delivered
                   if not Order.objects.filter(substance=substance).exists()
                   and not Batch.objects.filter(
-                      substance=substance, stage__isnull=False
+                      substance=substance, run__isnull=False
                   ).exists()]
         for substance in unmade:
             with self.subTest(substance=substance.name):
@@ -897,21 +931,21 @@ class InventoryTests(SeededCase):
                         ).find_all("tr")
         self.assertTrue(any("Zuordnung" in row.text() for row in rows))
 
-    def test_batches_made_by_a_step_name_its_entry(self) -> None:
+    def test_batches_made_by_a_run_name_its_entry(self) -> None:
         """Requirement: Demo inventory (made batches recorded from order
-        steps, each naming its step's journal entry where the step names
+        runs, each naming its run's journal entry where the run names
         one, two of them naming one entry)."""
         from django.db.models import Count
 
         from inventory.models import Batch
-        made = Batch.objects.exclude(stage=None)
+        made = Batch.objects.exclude(run=None)
         self.assertTrue(made.exists())
-        for batch in made.select_related("stage"):
+        for batch in made.select_related("run"):
             with self.subTest(batch=str(batch)):
                 self.assertEqual(batch.source, "made")
-                if batch.stage.journal_entry_id is not None:
+                if batch.run.journal_entry_id is not None:
                     self.assertEqual(batch.journal_entry_id,
-                                     batch.stage.journal_entry_id)
+                                     batch.run.journal_entry_id)
         shared = Batch.objects.exclude(journal_entry=None).values(
             "journal_entry").annotate(n=Count("pk")).filter(n__gte=2)
         self.assertTrue(shared)
@@ -926,7 +960,7 @@ class InventoryTests(SeededCase):
             with self.subTest(batch=str(batch)):
                 self.assertIsNotNone(batch.supplier)
                 self.assertEqual(batch.number, "")
-                self.assertIsNone(batch.stage)
+                self.assertIsNone(batch.run)
         self.assertTrue(bought.exclude(supplier_article_number="")
                         .exclude(supplier_batch="").exists())
 
@@ -1342,8 +1376,10 @@ class OrderTests(SeededCase):
                 self.assertEqual(len(steps), order.sequence.steps.count())
                 for step in steps[:2]:
                     self.assertIsNotNone(step.done_on)
-                    self.assertIsNotNone(step.journal_entry)
-                    batches = Batch.objects.filter(stage=step,
+                    done = step.tasks.filter(kind="run", status="done")
+                    self.assertTrue(done.exists())
+                    self.assertIsNotNone(done.first().journal_entry)
+                    batches = Batch.objects.filter(run__stage=step,
                                                    source="made")
                     self.assertTrue(batches.exists())
                     for batch in batches:
@@ -1391,7 +1427,7 @@ class OrderTests(SeededCase):
         for order in ended:
             with self.subTest(order=order.number):
                 self.assertTrue(Batch.objects.filter(
-                    stage__order=order, substance=order.substance,
+                    run__order=order, substance=order.substance,
                     source="made").exists())
 
     def test_the_position_without_a_number_is_filled_from_the_flask(
@@ -1409,7 +1445,7 @@ class OrderTests(SeededCase):
         self.assertGreater(filling.date, O)
         vessel = filling.vessel_movement.vessel
         self.assertTrue(vessel.flask)
-        order = vessel.batch.stage.order
+        order = vessel.batch.run.order
         self.assertEqual(order.substance.name, NUMBERLESS)
         self.assertEqual(vessel.batch.substance, order.substance)
         self.assertGreater(order.ended, filling.date)
@@ -1419,9 +1455,9 @@ class OrderTests(SeededCase):
         """Requirement: Demo orders and parameters (each such order lists
         its batches and each batch its order)."""
         from inventory.models import Batch
-        for batch in Batch.objects.exclude(stage=None).select_related(
-                "stage__order"):
-            order = batch.stage.order
+        for batch in Batch.objects.exclude(run=None).select_related(
+                "run__order"):
+            order = batch.run.order
             with self.subTest(batch=str(batch)):
                 self.assertIn(f"/inventory/batches/{batch.pk}/", [
                     a.get("href") for a in
@@ -1442,7 +1478,7 @@ class OrderTests(SeededCase):
             with self.subTest(order=order.number):
                 self.assertFalse(order.failed)
                 self.assertTrue(Batch.objects.filter(
-                    stage__order=order, substance=order.substance,
+                    run__order=order, substance=order.substance,
                     source="made").exists())
 
     def test_every_other_ended_order_recorded_from_its_last_step(
@@ -1459,7 +1495,7 @@ class OrderTests(SeededCase):
             last = order.stages.order_by("position").last()
             with self.subTest(order=order.number):
                 self.assertTrue(Batch.objects.filter(
-                    stage=last, substance=order.substance,
+                    run__stage=last, substance=order.substance,
                     source="made").exists())
 
     def test_one_order_failed(self) -> None:
@@ -1472,7 +1508,7 @@ class OrderTests(SeededCase):
         order = failed.get()
         self.assertEqual(order.state, State.FAILED)
         self.assertFalse(Batch.objects.filter(
-            stage__order=order, substance=order.substance).exists())
+            run__order=order, substance=order.substance).exists())
         self.assertIsNotNone(order.ended)
         self.assertFalse(order.needs_follow_up)
         self.assertIn("Fehlgeschlagen",
@@ -1485,8 +1521,8 @@ class OrderTests(SeededCase):
         from tasks.models import State
         flasks = Vessel.objects.filter(flask=True)
         self.assertTrue(flasks.exists())
-        for flask in flasks.select_related("batch__stage__order"):
-            order = flask.batch.stage.order
+        for flask in flasks.select_related("batch__run__order"):
+            order = flask.batch.run.order
             if order.state in (State.ENDED, State.FAILED, State.CANCELLED):
                 with self.subTest(vessel=flask.pk, order=order.number):
                     self.assertEqual(flask.amount, 0)
@@ -1502,20 +1538,20 @@ class OrderTests(SeededCase):
         from inventory.models import Batch, VesselMovement
         from tasks.models import State
         found = []
-        for batch in Batch.objects.exclude(stage=None):
+        for batch in Batch.objects.exclude(run=None):
             flask = batch.vessels.filter(flask=True).first()
             if flask is None:
                 continue
             taken = flask.movements.filter(
                 kind=VesselMovement.Kind.WITHDRAWAL,
-                stage__order=batch.stage.order).exclude(
-                    stage=batch.stage)
+                run__order=batch.run.order).exclude(
+                    run__stage=batch.run.stage)
             if not taken.exists():
                 continue
-            order = batch.stage.order
+            order = batch.run.order
             first, second = list(order.stages.order_by("position"))[:2]
             if (order.state == State.RUNNING and order.sequence is not None
-                    and batch.stage == first and first.done_on
+                    and batch.run.stage == first and first.done_on
                     and second.done_on is None):
                 found.append((batch, flask, order, first, second))
         self.assertTrue(found)
@@ -1526,7 +1562,7 @@ class OrderTests(SeededCase):
                     role="product", substance=batch.substance).exists())
                 taken = flask.movements.get(
                     kind=VesselMovement.Kind.WITHDRAWAL)
-                self.assertEqual(taken.stage, second)
+                self.assertEqual(taken.run.stage, second)
                 self.assertGreater(flask.amount, 0)
                 self.assertLess(
                     flask.amount,
@@ -1618,7 +1654,8 @@ class StockedStepTests(SeededCase):
         for vessel in Vessel.objects.filter(
                 batch__substance=demo_substance("Salicylic acid"),
                 amount__gt=0, batch__source="made"):
-            step = vessel.batch.stage
+            run = vessel.batch.run
+            step = None if run is None else run.stage
             if (step is not None and step.position == 1
                     and step.order.sequence is not None
                     and step.order.sequence.key == "SEQ-0001"

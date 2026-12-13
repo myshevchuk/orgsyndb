@@ -17,7 +17,8 @@ from vocabulary.models import ChemicalClass
 
 from . import (Element, context_form, edit_data, field_value, make_article,
                make_batch, make_class, make_item, make_order, make_place,
-               make_substance, make_vessel, order_form_data, order_url, page)
+               make_substance, make_vessel, order_form_data, order_url, page,
+               run_of)
 from .inventory_support import (HISTORICAL_NOTE, LIST, NEW_ARTICLE,
                                 NEW_BATCH, NEW_ITEM, NEW_OPEN,
                                 OPEN_DELIVERIES, TODAY, FormCase, batch_data,
@@ -258,7 +259,7 @@ class SearchableChoiceMarkupTests(FormCase):
             (item_url(self.stocked_item, "correct"), ("batch",), ()),
             (item_url(self.stocked_item, "edit"), (), ("status",)),
             (item_url(self.stocked_item, "consumption"), (), ("quarter",)),
-            (vessel_url(self.source_vessel, "withdraw"), ("stage",), ()),
+            (vessel_url(self.source_vessel, "withdraw"), ("run",), ()),
             (vessel_url(self.source_vessel, "transfer"), ("target",), ()),
         )
         for url, searchable, native in cases:
@@ -289,7 +290,7 @@ class SearchableChoiceMarkupTests(FormCase):
              "parent", "–"),
             (item_url(self.stocked_item, "fill"), "vessel", "–"),
             (item_url(self.stocked_item, "correct"), "batch", "unbekannt · 5"),
-            (vessel_url(self.source_vessel, "withdraw"), "stage", "–"),
+            (vessel_url(self.source_vessel, "withdraw"), "run", "–"),
             (vessel_url(self.source_vessel, "transfer"), "target", "–"),
         )
         for url, name, label in cases:
@@ -445,7 +446,7 @@ class SubstanceStepPrefillTests(StageCase):
     def test_step_prefill_on_new_batch_form(self) -> None:
         seq_order = self.follow()
         first = stages_of(seq_order)[0]
-        root = page(self.client.get(f"{NEW_BATCH}?stage={first.pk}"))
+        root = page(self.client.get(f"{NEW_BATCH}?run={run_of(first).pk}"))
         self.assertEqual(field_value(root, "substance"),
                          str(first.products()[0].pk))
 

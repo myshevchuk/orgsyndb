@@ -10,7 +10,7 @@ from typing import Any
 from inventory.bookings import transfer
 from tasks.models import Order
 
-from . import Element, make_order, make_place, make_vessel, page, past
+from . import Element, make_order, make_place, make_vessel, page, past, run_of
 from .inventory_support import (
     LEVELS,
     TODAY,
@@ -309,7 +309,7 @@ class VesselPreviewTests(FormCase):
 
     def withdraw_post(self, **over: str) -> dict[str, str]:
         data = {
-            "stage": str(self.step.pk),
+            "run": str(run_of(self.step).pk),
             "amount": "0.5",
             "date": TODAY.isoformat(),
         }
@@ -614,7 +614,7 @@ class DialogPreviewTests(FormCase):
             (
                 vessel_url(vessel, "withdraw"),
                 {
-                    "stage": str(step.pk),
+                    "run": str(run_of(step).pk),
                     "amount": "0.5",
                     "date": today,
                 },

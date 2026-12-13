@@ -11,7 +11,7 @@ from inventory.bookings import (correct, correct_vessel, reverse,
 from django.test import override_settings
 
 from . import (make_batch, make_category, make_order, make_place,
-               make_recipient, make_vessel, page, past)
+               make_recipient, make_vessel, page, past, run_of)
 from .inventory_support import (MICRO, NEW_OPEN, InventoryCase, batch_url,
                                 book_collected_note, delivery_line,
                                 has_amount, has_number, historical_line,
@@ -371,10 +371,12 @@ class VesselPageTests(PageCase):
                       [a.get("href") for a in back[0][1].find_all("a")])
         self.assertEqual(out.transferred, into)
 
-    def test_a_withdrawal_names_its_order_and_step(self) -> None:
+    def test_a_withdrawal_names_its_order_stage_and_run(self) -> None:
+        """Requirement: Inventory pages (a withdrawal names the order,
+        stage and run it was booked into)."""
         plain = make_order(self.kl, "Aspirin", stages=2, started=past(1))
         vessel = self.vessel("CH-0012", "g", "2")
-        withdraw(self.kl, vessel, stage=plain.stages.get(position=2),
+        withdraw(self.kl, vessel, run=run_of(plain.stages.get(position=2)),
                  amount=Decimal("0.5"))
         (row,) = [row for kind, row in vessel_ledger(
             self.show(vessel_url(vessel))) if kind == "withdrawal"]
@@ -382,12 +384,13 @@ class VesselPageTests(PageCase):
                       [a.get("href") for a in row.find_all("a")])
         self.assertIn(plain.number, row.text())
         self.assertIn("Stufe 2", row.text())
+        self.assertIn("Ansatz 1", row.text())
 
     def test_a_reversal_names_the_movement_it_reverses(self) -> None:
         from inventory.bookings import reverse_withdrawal
         plain = make_order(self.kl, "Aspirin", stages=1, started=past(1))
         vessel = self.vessel("CH-0012", "g", "2")
-        taken = withdraw(self.kl, vessel, stage=plain.stages.get(),
+        taken = withdraw(self.kl, vessel, run=run_of(plain.stages.get()),
                          amount=Decimal("0.5"))
         reverse_withdrawal(self.kl, taken)
         rows = vessel_ledger(self.show(vessel_url(vessel)))
@@ -461,7 +464,7 @@ class BatchPageTests(PageCase):
         step = order.stages.get(position=2)
         batch = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
-            note="Rest", stage=step, journal_entry=entry_of("AE-1/9"),
+            note="Rest", run=run_of(step), journal_entry=entry_of("AE-1/9"),
             yield_amount="2", yield_unit="g")
         root = self.show(batch_url(batch))
         self.assertIn("KL0412", root.find("h1").text())
@@ -470,7 +473,7 @@ class BatchPageTests(PageCase):
                          "30.10.2026", "Rest"):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
-        self.assertRegex(text, rf"{order.number}\W+Stufe 2")
+        self.assertRegex(text, rf"{order.number}\W+Stufe 2\W+Ansatz 1")
         self.assertTrue(has_amount(text, "2", "g"), text)
         hrefs = [a.get("href") for a in root.find_all("a")]
         for href in (f"/registry/substances/{batch.substance_id}/",
@@ -608,7 +611,7 @@ class BatchPageTests(PageCase):
         """production-planning, Batches of orders (a batch from a step)."""
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = make_batch(self.kl, "CH-0012", number="KL0412",
-                           stage=order.stages.get())
+                           run=run_of(order.stages.get()))
         self.assertIn(f"/orders/{order.number}/", [
             a.get("href") for a in self.show(batch_url(batch)).find_all("a")])
         self.assertIn(batch_url(batch), [

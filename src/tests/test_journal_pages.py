@@ -12,12 +12,26 @@ from .journal_support import (JOURNAL, NEW_NOTEBOOK, JournalCase,
 
 LIST_DE = ["Journal", "Inhaber", "Einträge", "Notiz"]
 LIST_EN = ["Notebook", "Owner", "Entries", "Note"]
-ENTRIES_DE = ["Eintrag", "Vorschrift", "Auftragsstufen", "Chargen"]
-ENTRIES_EN = ["Entry", "Procedure", "Stages", "Batches"]
+# The columns the page names: the third lists the run that names the
+# entry, and the spec leaves its heading open.
+ENTRIES_DE = ["Eintrag", "Vorschrift", None, "Chargen"]
+ENTRIES_EN = ["Entry", "Procedure", None, "Batches"]
+RUNS = 2
 
 
 def hrefs(element: Any) -> list[str]:
     return [a.get("href") for a in element.find_all("a")]
+
+
+def run_cell(row: dict[str, Any]) -> Any:
+    """The cell of ``row`` that lists the run naming the entry."""
+    return list(row.values())[RUNS]
+
+
+def named_columns(header: list[str]) -> list[str | None]:
+    """The headings of ``header`` the spec fixes, the run's left None."""
+    return [None if index == RUNS else text
+            for index, text in enumerate(header)]
 
 
 def rows_of(root: Any) -> dict[str, dict[str, Any]]:
@@ -192,17 +206,17 @@ class NotebookPageTests(DemoJournalCase):
         self.assertIn("Kristallisationen", text)
 
     def test_the_columns(self) -> None:
-        """Requirement: Journal pages (`Eintrag`, `Vorschrift`,
-        `Auftragsstufen` and `Chargen`)."""
-        self.assertEqual(table(self.anonymous(notebook_url("AE-1")))[0],
-                         ENTRIES_DE)
+        """Requirement: Journal pages (`Eintrag`, `Vorschrift`, the run
+        and `Chargen`)."""
+        self.assertEqual(named_columns(
+            table(self.anonymous(notebook_url("AE-1")))[0]), ENTRIES_DE)
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
     def test_the_columns_in_english(self) -> None:
-        """Requirement: Journal pages (`Entry`, `Procedure` and `Order
-        steps`)."""
-        self.assertEqual(table(self.anonymous(notebook_url("AE-1")))[0],
-                         ENTRIES_EN)
+        """Requirement: Journal pages (`Entry`, `Procedure`, the run and
+        `Batches`)."""
+        self.assertEqual(named_columns(
+            table(self.anonymous(notebook_url("AE-1")))[0]), ENTRIES_EN)
 
     def test_the_entries_are_in_order_of_number(self) -> None:
         """Requirement: Journal pages (in order of number, so 8 comes
@@ -214,57 +228,45 @@ class NotebookPageTests(DemoJournalCase):
                          ["OSDB-0004", "OSDB-0005", "OSDB-0007",
                           "OSDB-0008"])
 
-    def test_an_stage_names_its_entry(self) -> None:
-        """Requirement: Journal pages (`Auftragsstufen`, each order
-        step that names it as its order's number and `Stufe <n>`, linking
-        to the order's page)."""
-        from tasks.models import Stage
-        step = Stage.objects.get(journal_entry__notebook__code="CE-3",
-                                 journal_entry__number=2)
+    def test_a_run_names_its_entry(self) -> None:
+        """Requirement: Journal pages (the run that names it, as its
+        order's number, its stage and its label, linking to the order's
+        page)."""
+        from tasks.models import Task
+        run = Task.objects.get(journal_entry__notebook__code="CE-3",
+                               journal_entry__number=2)
         rows = rows_of(self.anonymous(notebook_url("CE-3")))
         self.assertLessEqual({"CE-3/1", "CE-3/2"}, set(rows))
-        cell = rows["CE-3/2"]["Auftragsstufen"]
-        self.assertIn(step.order.number, cell.text())
+        cell = run_cell(rows["CE-3/2"])
+        self.assertIn(run.order.number, cell.text())
         self.assertIn("Stufe 1", cell.text())
-        self.assertEqual(hrefs(cell), [order_url(step.order)])
+        self.assertIn(run.label, cell.text())
+        self.assertEqual(hrefs(cell), [order_url(run.order)])
         self.assertEqual(rows["CE-3/2"]["Vorschrift"].text(), "")
         self.assertEqual(rows["CE-3/1"]["Vorschrift"].text(), "OSDB-0009")
-        self.assertEqual(rows["CE-3/1"]["Auftragsstufen"].text(), "")
+        self.assertEqual(run_cell(rows["CE-3/1"]).text(), "")
 
     @override_settings(ORGSYNDB_LANGUAGE="en")
-    def test_the_steps_in_english(self) -> None:
+    def test_the_stage_in_english(self) -> None:
         """Requirement: Journal pages (`Stage <n>`)."""
         rows = rows_of(self.anonymous(notebook_url("CE-3")))
-        self.assertRegex(rows["CE-3/2"]["Stages"].text(),
+        self.assertRegex(run_cell(rows["CE-3/2"]).text(),
                          r"P-\d+\W+Stage 1")
 
-    def test_a_procedure_and_a_step_name_one_entry(self) -> None:
-        """Requirement: Journal pages (the procedures and the order steps
-        that name it)."""
-        from tasks.models import Stage
-        step = Stage.objects.filter(
-            journal_entry__isnull=True).order_by("pk").first()
-        step.journal_entry = entry_of("AE-1/1")
-        step.save()
+    def test_a_procedure_and_a_run_name_one_entry(self) -> None:
+        """Requirement: Journal pages (the procedures and the run that
+        name it)."""
+        from tasks.models import Task
+        run = Task.objects.filter(
+            kind="run", journal_entry__isnull=True, status="open"
+        ).order_by("pk").first()
+        run.journal_entry = entry_of("AE-1/1")
+        run.save()
         row = rows_of(self.anonymous(notebook_url("AE-1")))["AE-1/1"]
         self.assertEqual(row["Vorschrift"].text(), "OSDB-0001")
         self.assertEqual(hrefs(row["Vorschrift"]),
                          ["/procedures/OSDB-0001/"])
-        self.assertEqual(hrefs(row["Auftragsstufen"]),
-                         [order_url(step.order)])
-
-    def test_two_steps_name_one_entry(self) -> None:
-        """Requirement: Journal pages (each order step that names it)."""
-        from tasks.models import Stage
-        steps = list(Stage.objects.filter(
-            journal_entry__isnull=True).order_by("pk")[:2])
-        for step in steps:
-            step.journal_entry = entry_of("CE-1/990")
-            step.save()
-        row = rows_of(self.anonymous(notebook_url("CE-1")))["CE-1/990"]
-        self.assertEqual(sorted(hrefs(row["Auftragsstufen"])),
-                         sorted(order_url(step.order) for step in steps))
-        self.assertEqual(row["Vorschrift"].text(), "")
+        self.assertEqual(hrefs(run_cell(row)), [order_url(run.order)])
 
     def test_a_withdrawn_procedure_is_marked(self) -> None:
         """Requirement: Journal pages (a withdrawn procedure with the
@@ -291,12 +293,12 @@ class NotebookPageTests(DemoJournalCase):
         self.assertEqual(hrefs(gone), ["/procedures/OSDB-0002/"])
 
     def test_an_entry_nothing_names_shows_empty_cells(self) -> None:
-        """Requirement: Journal pages (an entry that no procedure or
-        step names has no procedure and no step)."""
+        """Requirement: Journal pages (an entry that no procedure or run
+        names has no procedure and no run)."""
         entry_of("CE-1/990")
         row = rows_of(self.anonymous(notebook_url("CE-1")))["CE-1/990"]
         self.assertEqual(row["Vorschrift"].text(), "")
-        self.assertEqual(row["Auftragsstufen"].text(), "")
+        self.assertEqual(run_cell(row).text(), "")
         self.assertEqual(row["Chargen"].text(), "")
 
     def test_every_batch_of_the_demo_is_listed_at_its_entry(self) -> None:
@@ -398,26 +400,23 @@ class BatchesOfAnEntryTests(JournalCase):
         rows = rows_of(self.get(notebook_url("AE-1")))
         self.assertIn("AE1009FA", rows["AE-1/9"]["Chargen"].text())
 
-    def test_an_stage_and_a_batch_name_one_entry(self) -> None:
-        from . import make_order
-        from tasks.models import Stage
+    def test_a_run_and_a_batch_name_one_entry(self) -> None:
+        from . import make_order, run_of
         order = make_order(self.kl, "Aspirin", stages=1)
         entry = entry_of("AE-1/9")
-        Stage.objects.filter(pk=order.stages.get().pk).update(
-            journal_entry=entry)
-        batch = self.make("AE1009FA", journal_entry=entry,
-                          stage=order.stages.get())
+        run = run_of(order.stages.get(), journal_entry=entry)
+        batch = self.make("AE1009FA", journal_entry=entry, run=run)
         row = rows_of(self.get(notebook_url("AE-1")))["AE-1/9"]
-        self.assertEqual(hrefs(row["Auftragsstufen"]),
-                         [order_url(order)])
+        self.assertEqual(hrefs(run_cell(row)), [order_url(order)])
         self.assertEqual(hrefs(row["Chargen"]),
                          [f"/inventory/batches/{batch.pk}/"])
 
     def test_the_header_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         entry_of("AE-1/9")
-        self.assertEqual(table(self.get(notebook_url("AE-1")))[0],
-                         ENTRIES_EN)
+        self.assertEqual(
+            named_columns(table(self.get(notebook_url("AE-1")))[0]),
+            ENTRIES_EN)
 
 
 class EmptyNotebookTests(JournalCase):

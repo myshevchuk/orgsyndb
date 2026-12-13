@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from . import make_order, make_user
+from . import make_order, make_user, run_of
 from .collection_support import (CollectionCase, accepts, make_procedure,
                                  refuses)
 from .journal_support import (JournalCase, entries_named, entry_of,
@@ -191,8 +191,8 @@ class EntryModelTests(JournalCase):
 
 
 class EntryInUseTests(CollectionCase):
-    """Requirement: Notebooks and entries (an entry that a procedure or
-    order step names cannot be deleted)."""
+    """Requirement: Notebooks and entries (an entry that a procedure, run
+    or batch names cannot be deleted)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -205,13 +205,20 @@ class EntryInUseTests(CollectionCase):
             self.entry.delete()
         self.assertTrue(Entry.objects.filter(pk=self.entry.pk).exists())
 
-    def test_an_entry_an_stage_names_stays(self) -> None:
+    def test_an_entry_a_run_names_stays(self) -> None:
         from journal.models import Entry
-        from tasks.models import Stage
 
         order = make_order(make_user("kl", "KL"), stages=1)
-        Stage.objects.filter(order=order).update(
-            journal_entry=self.entry)
+        run_of(order.stages.get(), journal_entry=self.entry)
+        with self.assertRaises(ProtectedError):
+            self.entry.delete()
+        self.assertTrue(Entry.objects.filter(pk=self.entry.pk).exists())
+
+    def test_an_entry_a_batch_names_stays(self) -> None:
+        from journal.models import Entry
+
+        from . import make_batch
+        make_batch(make_user("kl", "KL"), journal_entry=self.entry)
         with self.assertRaises(ProtectedError):
             self.entry.delete()
         self.assertTrue(Entry.objects.filter(pk=self.entry.pk).exists())

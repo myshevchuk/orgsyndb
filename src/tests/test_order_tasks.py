@@ -8,12 +8,15 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import override_settings
+from django.utils import translation
 
 from inventory.bookings import fill, record_batch, reverse
 from inventory.models import Movement
 
-from . import (add_task, berlin, frozen, make_batch, make_item, make_order,
-               make_place, order_url, page, past, substance_for)
+from . import (add_run, add_task, berlin, done_run, frozen, make_batch,
+               make_item, make_order, make_place, order_url, page, past,
+               run_of, substance_for)
+from .journal_support import entries_named, entry_of
 from .order_support import OrderCase, stages_of
 
 
@@ -147,15 +150,18 @@ class TaskModelTests(OrderCase):
         order = make_order(self.kl, cinnamic, started=past(1), stages=1)
         other_order = make_order(self.kl, cinnamic, started=past(1), stages=1)
         stage = stages_of(order)[0]
-        own_batch = make_batch(self.kl, substance=cinnamic, stage=stage)
+        own_batch = make_batch(self.kl, substance=cinnamic, run=run_of(stage))
         other_batch = make_batch(self.kl, substance=cinnamic,
-                                 stage=stages_of(other_order)[0])
+                                 run=run_of(stages_of(other_order)[0]))
         bought_batch = make_batch(self.kl, substance=cinnamic,
                                   source="bought", supplier="Sigma")
 
         good_analytics = Task(order=order, stage=stage, kind="analytics",
                               batch=own_batch, reference="NMR-1")
         good_analytics.full_clean()
+        under_run = Task(order=order, parent=run_of(stage), kind="analytics",
+                         batch=own_batch)
+        under_run.full_clean()
         for bad_batch in (other_batch, bought_batch):
             with self.subTest(batch=bad_batch.pk):
                 bad = Task(order=order, stage=stage, kind="analytics",
@@ -176,6 +182,34 @@ class TaskModelTests(OrderCase):
         with self.assertRaises(ValidationError):
             zero_count.full_clean()
 
+    def test_filling_progress_from_the_batches_of_every_run(self) -> None:
+        """Requirement: Tasks of an order (`<filled>` the containers of
+        `filling` movements into that item from batches its stage's runs
+        made)."""
+        cinnamic = substance_for("CH-0012")
+        item = make_item(self.kl, "CH-0012", substance=cinnamic,
+                         size="250", unit="mg", quantity=0)
+        order = make_order(self.kl, cinnamic, started=past(1), stages=2)
+        stage1, stage2 = stages_of(order)
+        place = make_place("Shelf")
+        with frozen(berlin(2026, 11, 2)):
+            batches = [
+                record_batch(
+                    self.kl, substance=cinnamic, number=number,
+                    run=run, amount=Decimal("5"), unit="g", location=place)
+                for number, run in (
+                    ("R1-B", run_of(stage2)),
+                    ("R2-B", add_run(stage2, status="failed",
+                                     journal_entry="AE-1/9")),
+                    ("S1-B", run_of(stage1)))]
+        with frozen(berlin(2026, 11, 4)):
+            filling = add_task(order, "filling", stage=stage2,
+                               item=item, count=10)
+            for count, batch in zip((1, 2, 4), batches):
+                fill(self.kl, item, count=count,
+                     vessel=batch.vessels.get())
+        self.assertEqual(filling.filled, 3)
+
     def test_filling_progress_from_stage_batches(self) -> None:
         """Scenario: Filling progress."""
         cinnamic = substance_for("CH-0012")
@@ -188,11 +222,11 @@ class TaskModelTests(OrderCase):
         with frozen(berlin(2026, 11, 2)):
             stage1_batch = record_batch(
                 self.kl, substance=cinnamic, number="S1-B",
-                stage=stage1, amount=Decimal("2"), unit="g",
+                run=run_of(stage1), amount=Decimal("2"), unit="g",
                 location=place)
             stage2_batch = record_batch(
                 self.kl, substance=cinnamic, number="S2-B",
-                stage=stage2, amount=Decimal("5"), unit="g",
+                run=run_of(stage2), amount=Decimal("5"), unit="g",
                 location=place)
             # Filling before task creation day is ignored.
             fill(self.kl, item, count=1, vessel=stage2_batch.vessels.get())
@@ -226,6 +260,202 @@ class TaskModelTests(OrderCase):
         sub.delete()
         self.assertFalse(Task.objects.filter(pk=child.pk).exists())
         self.assertFalse(ChecklistItem.objects.filter(pk=chk.pk).exists())
+
+
+class RunModelTests(OrderCase):
+    """Runs as a kind of task (task-tracker: Tasks of an order, Stage
+    and task states; lab-journal: Notebooks and entries)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.order = make_order(self.kl, "Aspirin", started=past(1),
+                                stages=2)
+        self.first, self.second = stages_of(self.order)
+
+    def refused(self, task) -> None:
+        with self.assertRaises(ValidationError):
+            task.full_clean()
+
+    def test_a_run_stands_only_under_a_stage(self) -> None:
+        """Requirement: Tasks of an order (a run only under a stage)."""
+        from tasks.models import Task
+        run = Task(order=self.order, stage=self.first, kind="run")
+        run.full_clean()
+        run.save()
+        parent = add_task(self.order, "report")
+        for placed in (
+                Task(order=self.order, kind="run"),
+                Task(order=self.order, parent=parent, kind="run"),
+                Task(order=self.order, parent=run, kind="run")):
+            with self.subTest(parent=placed.parent_id):
+                self.refused(placed)
+        other = make_order(self.kl, "Aspirin", stages=1)
+        self.refused(Task(order=other, stage=self.first, kind="run"))
+
+    def test_only_analytics_and_other_stand_under_a_run(self) -> None:
+        """Requirement: Tasks of an order (under a run only `Analytik` and
+        `Sonstiges`)."""
+        from tasks.models import Task
+        run = run_of(self.first)
+        for kind in ("analytics", "other"):
+            with self.subTest(kind=kind):
+                child = Task(order=self.order, parent=run, kind=kind,
+                             title="Extra")
+                child.full_clean()
+                child.save()
+                self.assertEqual(child.parent_id, run.pk)
+        for kind in ("filling", "report", "qc", "run"):
+            with self.subTest(kind=kind):
+                self.refused(Task(order=self.order, parent=run, kind=kind))
+
+    def test_a_task_under_a_run_holds_no_task(self) -> None:
+        """Requirement: Tasks of an order (only an order-level task and a
+        run hold tasks)."""
+        from tasks.models import Task
+        run = run_of(self.first)
+        child = add_task(self.order, "analytics", parent=run)
+        self.refused(Task(order=self.order, parent=child, kind="other",
+                          title="Too deep"))
+
+    def test_the_tasks_under_a_stage_may_still_be_placed(self) -> None:
+        """Scenario: Where tasks stand (the first `Analytik`, a `Sonstiges`
+        under it and the others)."""
+        from tasks.models import Task
+        analytics = Task(order=self.order, stage=self.second,
+                         kind="analytics")
+        analytics.full_clean()
+        analytics.save()
+        report = add_task(self.order, "report")
+        add_task(self.order, "other", parent=report, title="Anhang")
+        self.refused(Task(order=self.order, parent=analytics, kind="other",
+                          title="Extra"))
+        self.refused(Task(order=self.order, stage=self.first, kind="qc"))
+        self.refused(Task(order=self.order, kind="filling"))
+
+    def test_an_untitled_run_shows_its_place_among_the_runs(self) -> None:
+        """Requirement: Tasks of an order (`Ansatz <k>` and `Run <k>`)."""
+        first = run_of(self.first)
+        second = add_run(self.first)
+        elsewhere = run_of(self.second)
+        with translation.override("de"):
+            self.assertEqual(
+                [run.label for run in (first, second, elsewhere)],
+                ["Ansatz 1", "Ansatz 2", "Ansatz 1"])
+        with translation.override("en"):
+            self.assertEqual(
+                [run.label for run in (first, second, elsewhere)],
+                ["Run 1", "Run 2", "Run 1"])
+
+    def test_a_titled_run_shows_its_title(self) -> None:
+        run = add_run(self.first, title="Vorversuch")
+        self.assertEqual(run.label, "Vorversuch")
+
+    def test_a_removed_run_moves_the_others_up(self) -> None:
+        """Requirement: Tasks of an order (`<k>` its place among its
+        stage's runs)."""
+        first = run_of(self.first)
+        second = add_run(self.first)
+        first.delete()
+        second.refresh_from_db()
+        with translation.override("de"):
+            self.assertEqual(second.label, "Ansatz 1")
+
+    def test_the_page_shows_the_runs_as_numbered(self) -> None:
+        """Scenario: Where tasks stand (the second run, shown as `Ansatz
+        2`)."""
+        run_of(self.second)
+        add_run(self.second)
+        text = page(self.client.get(order_url(self.order))).text()
+        self.assertIn("Ansatz 1", text)
+        self.assertIn("Ansatz 2", text)
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        text = page(self.client.get(order_url(self.order))).text()
+        self.assertIn("Run 2", text)
+
+    def test_a_stage_may_hold_no_run(self) -> None:
+        """Requirement: Tasks of an order (a stage may hold none)."""
+        run = run_of(self.first)
+        run.delete()
+        self.assertEqual(self.first.tasks.filter(kind="run").count(), 0)
+
+    def test_a_run_names_an_entry_no_other_run_names(self) -> None:
+        """Scenario: One run per entry (lab-journal)."""
+        first = add_run(self.first, journal_entry="AE-1/9")
+        other = another_run(self)
+        other.journal_entry = first.journal_entry
+        with self.assertRaises(ValidationError):
+            other.save()
+        other.refresh_from_db()
+        self.assertIsNone(other.journal_entry)
+        self.assertEqual(first.journal_entry.run.pk, first.pk)
+
+    def test_a_run_may_let_go_of_its_entry_and_another_take_it(
+            self) -> None:
+        first = add_run(self.first, journal_entry="AE-1/9")
+        other = another_run(self)
+        first.journal_entry = None
+        first.save()
+        other.journal_entry = entry_of("AE-1/9")
+        other.save()
+        self.assertEqual(entries_named("AE-1/9"), 1)
+        self.assertEqual(str(other.journal_entry), "AE-1/9")
+
+    def test_only_a_run_names_an_entry(self) -> None:
+        """Requirement: Tasks of an order (a run may name a journal
+        entry)."""
+        from tasks.models import Task
+        entry = entry_of("AE-1/9")
+        for kind in ("analytics", "report", "other"):
+            with self.subTest(kind=kind):
+                with self.assertRaises((ValidationError, IntegrityError)):
+                    Task.objects.create(
+                        order=self.order, stage=self.first, kind=kind,
+                        title="x", journal_entry=entry)
+
+    def test_a_run_works_only_while_it_names_an_entry(self) -> None:
+        """Requirement: Stage and task states (a run is `in_progress`,
+        `done` or `failed` only while it names a journal entry)."""
+        for status in ("in_progress", "done", "failed"):
+            with self.subTest(status=status):
+                with self.assertRaises((ValidationError, IntegrityError)):
+                    add_run(self.first, status=status)
+        for status in ("open", "waiting", "skipped"):
+            with self.subTest(status=status):
+                add_run(self.first, status=status)
+
+    def test_a_run_that_works_keeps_its_entry(self) -> None:
+        run = add_run(self.first, status="done", journal_entry="AE-1/9")
+        run.journal_entry = None
+        with self.assertRaises((ValidationError, IntegrityError)):
+            run.save()
+        run.refresh_from_db()
+        self.assertEqual(str(run.journal_entry), "AE-1/9")
+
+    def test_the_entry_is_in_the_runs_history(self) -> None:
+        """Requirement: Order record (tasks keep a change history)."""
+        run = run_of(self.first)
+        entry = entry_of("AE-1/9")
+        run.journal_entry = entry
+        run._history_user = self.kl
+        run.save()
+        newest = run.history.order_by("-history_id").first()
+        self.assertEqual((newest.history_type, newest.journal_entry_id),
+                         ("~", entry.pk))
+
+    def test_an_entry_a_run_names_cannot_be_deleted(self) -> None:
+        """Requirement: Notebooks and entries (an entry that a procedure,
+        run or batch names cannot be deleted)."""
+        from django.db.models import ProtectedError
+        run = add_run(self.first, journal_entry="AE-1/9")
+        with self.assertRaises(ProtectedError):
+            run.journal_entry.delete()
+        self.assertEqual(entries_named("AE-1/9"), 1)
+
+
+def another_run(case):
+    """The run of a stage of another order than ``case``'s."""
+    other = make_order(case.kl, "Aspirin", stages=1)
+    return run_of(stages_of(other)[0])
 
 
 class ChecklistModelTests(OrderCase):
@@ -351,6 +581,7 @@ class StageAndTaskStateTests(OrderCase):
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/skip/")
         assert_waiting_labels("", "Wartet auf Stufe 2")
 
+        done_run(stage2)
         self.client.post(f"/orders/{order.number}/stages/{stage2.pk}/done/")
         assert_waiting_labels("", "")
         root = page(self.client.get(order_url(order)))

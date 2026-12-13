@@ -2,6 +2,7 @@
 history (task-tracker: Order record, Order numbers)."""
 
 from datetime import date
+from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
@@ -11,8 +12,9 @@ from tasks.models import Order, State
 
 from django.test import override_settings
 
-from . import (add_task, berlin, done_days, frozen, make_order, make_user,
-               mark_stages_done, order_stages, order_url, past, substance_for)
+from . import (add_task, berlin, done_days, done_run, fresh_entry, frozen,
+               make_order, make_user, mark_stages_done, order_stages,
+               order_url, past, run_of, substance_for)
 from .collection_support import accepts, change_entry, refuses, withdraw
 from .order_support import OrderCase
 
@@ -86,6 +88,37 @@ class FollowUpTests(TestCase):
         analytics.status = "skipped"
         analytics.save()
         self.assertFalse(order.needs_follow_up)
+
+    def ended_order(self) -> Any:
+        order = make_order(self.kl, started=past(1), ended=past(2), stages=1,
+                           done=1)
+        add_task(order, "report", status="done")
+        add_task(order, "qc", status="done")
+        return order
+
+    def test_an_unused_run_is_no_follow_up(self) -> None:
+        """Requirement: Order record (follow-up while it has an open task
+        other than a run)."""
+        order = self.ended_order()
+        self.assertFalse(order.needs_follow_up)
+        run_of(order.stages.get())
+        self.assertFalse(order.needs_follow_up)
+
+    def test_a_task_under_a_run_stays_follow_up_whatever_the_run(
+            self) -> None:
+        """Requirement: Stage and task states (a task under a run stays
+        open whatever the run's state)."""
+        for status in ("open", "done", "failed"):
+            with self.subTest(run=status):
+                order = self.ended_order()
+                run = run_of(order.stages.get(),
+                             journal_entry=fresh_entry(self.kl),
+                             status=status)
+                task = add_task(order, "analytics", parent=run)
+                self.assertTrue(order.needs_follow_up)
+                task.status = "skipped"
+                task.save()
+                self.assertFalse(order.needs_follow_up)
 
     def test_follow_up_needs_an_open_task_on_an_ended_order(self) -> None:
         ended = make_order(self.kl, started=past(1), ended=past(2), stages=1,
@@ -375,7 +408,7 @@ class StageRecordTests(OrderCase):
         from . import make_batch
         order = make_order(self.kl, "CH-0012", stages=2)
         stage = order.stages.get(position=1)
-        make_batch(self.kl, substance=order.substance, stage=stage)
+        make_batch(self.kl, substance=order.substance, run=run_of(stage))
         with self.assertRaises(ProtectedError):
             order.delete()
         self.assertTrue(Order.objects.filter(pk=order.pk).exists())
@@ -536,6 +569,7 @@ class StagesFromASequenceTests(OrderCase):
         self.create(sequence="SEQ-0002", started="2025-03-01")
         order = self.only_order()
         stage1 = order.stages.get(position=1)
+        done_run(stage1)
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
         order = self.only_order()
         before = order_stages(order)
@@ -553,6 +587,7 @@ class StagesFromASequenceTests(OrderCase):
         self.create(sequence="SEQ-0002", started="2025-03-01")
         order = self.only_order()
         stage1 = order.stages.get(position=1)
+        done_run(stage1)
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
         done = self.change(self.only_order(), note="Still the same")
         self.assertEqual(done.status_code, 302)
@@ -563,6 +598,7 @@ class StagesFromASequenceTests(OrderCase):
         self.create(steps_total="2", started="2026-11-04")
         order = self.only_order()
         stage1 = order.stages.get(position=1)
+        done_run(stage1)
         with frozen(berlin(2026, 11, 5)):
             self.client.post(
                 f"/orders/{order.number}/stages/{stage1.pk}/done/")

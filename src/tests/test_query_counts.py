@@ -11,7 +11,7 @@ from inventory.bookings import enter_consumption, transfer, withdraw
 from tasks.models import Stage
 
 from . import (make_batch, make_order, make_place, make_recipient, make_user,
-               make_vessel, order_url)
+               make_vessel, order_url, run_of)
 from .inventory_support import (DELIVERIES, LIST, InventoryCase,
                                 book_collected_note, delivery_line, item_url,
                                 vessel_url)
@@ -96,9 +96,9 @@ class ReadPathQueryCountTests(InventoryCase):
         def add_step(position: int) -> None:
             step = Stage.objects.create(order=order, position=position)
             batch = make_batch(self.kl, article="CH-0101",
-                               number=f"KL-{position}", stage=step)
+                               number=f"KL-{position}", run=run_of(step))
             make_vessel(self.kl, batch=batch, amount="10")
-            withdraw(self.kl, stock, stage=step, amount=Decimal("1"))
+            withdraw(self.kl, stock, run=run_of(step), amount=Decimal("1"))
 
         add_step(1)
         one = self._query_count(order_url(order))
@@ -139,7 +139,7 @@ class ReadPathQueryCountTests(InventoryCase):
             order = make_order(self.kl, substance=number, started=date(2026, 2, 1),
                                stages=2, done=1)
             step1, step2 = order.stages.order_by("position")
-            batch = make_batch(self.kl, article=number, stage=step1)
+            batch = make_batch(self.kl, article=number, run=run_of(step1))
             report = Task.objects.create(
                 order=order, kind="report", status="done",
                 done_on=date(2026, 2, 2), position=1)
@@ -164,7 +164,7 @@ class ReadPathQueryCountTests(InventoryCase):
                 ended=date(2026, 2, 2), stages=1, done=1,
                 done_on=date(2026, 2, 2))
             make_batch(self.kl, substance=ended.substance,
-                       stage=ended.stages.get(), date=ended.ended)
+                       run=run_of(ended.stages.get()), date=ended.ended)
             Task.objects.create(order=ended, kind="report")
 
         add_orders_with_work(ARTICLES[0])

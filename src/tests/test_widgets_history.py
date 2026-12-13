@@ -7,7 +7,8 @@ from typing import Any
 
 from django.test import override_settings
 
-from . import Element, berlin, frozen, make_order, make_place, page
+from . import (Element, berlin, done_run, frozen, make_order, make_place,
+               page)
 from .inventory_support import (FormCase, batch_url, item_url, note_url,
                                 vessel_url)
 from .order_support import OrderCase
@@ -327,6 +328,7 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
         order = self.make("2")
         self.client.force_login(self.kl)
         first = order.stages.get(position=1)
+        done_run(first)
         with frozen(berlin(2026, 11, 2)):
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
         rows = history_rows(self.show(order))
@@ -348,6 +350,7 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
         with frozen(berlin(2026, 11, 3)):
             self.change(self.only_order(), priority="high")
         first = order.stages.get(position=1)
+        done_run(first)
         with frozen(berlin(2026, 11, 4)):
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
         rows = history_rows(self.show(order))

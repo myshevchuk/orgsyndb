@@ -11,7 +11,8 @@ from registry.models import Substance
 from tasks.models import Order
 
 from . import (Element, edit_data, field_value, make_group, make_order,
-               make_place, make_substance, order_form_data, order_url, page)
+               make_place, make_substance, order_form_data, order_url, page,
+               run_of)
 from .inventory_support import (
     ARTICLES, BATCHES, DELIVERIES, HISTORICAL_NOTE, LIST, MAINTENANCE,
     NEW_ARTICLE, NEW_BATCH, NEW_ITEM, NEW_NOTE, NEW_OPEN, OPEN_DELIVERIES,
@@ -21,7 +22,7 @@ from .inventory_support import (
     item_url, note_data, note_url, open_data, still_open, vessel_url,
 )
 from .journal_support import (
-    JOURNAL, NEW_NOTEBOOK, make_notebook, notebook_url, stage_journal_url,
+    JOURNAL, NEW_NOTEBOOK, make_notebook, notebook_url, run_journal_url,
 )
 from .main_lists_support import CHEMICALS, INTERMEDIATES, MAIN_LISTS, ORDERS
 from .planning_support import NEW_ORDER
@@ -48,6 +49,7 @@ class FormDialogTests(FormCase):
         self.order = make_order(self.kl, self.cinnamic, stages=1,
                                 started=TODAY)
         self.step = self.order.stages.get()
+        self.run = run_of(self.step)
         self.notebook = make_notebook(user=self.kl)
         self.note = DeliveryNote.objects.create(
             number="LS-1", date=TODAY, historical=True, created_by=self.kl)
@@ -102,7 +104,8 @@ class FormDialogTests(FormCase):
             NEW_NOTEBOOK, notebook_url(self.notebook.code, "edit"),
             NEW_ARTICLE,
             f"/inventory/articles/{self.first.article.substance_id}/edit/",
-            NEW_ITEM, NEW_BATCH, f"{NEW_BATCH}?stage={self.step.pk}",
+            NEW_ITEM, NEW_BATCH,
+            f"{NEW_BATCH}?run={self.run.pk}",
             batch_url(self.batch_record, "edit"),
             batch_url(self.batch_record, "vessels/new"),
             HISTORICAL_NOTE, self.selected_items_url(), collect_url(),
@@ -387,9 +390,9 @@ class FormDialogTests(FormCase):
         batch_edit = batch_url(self.batch_record, "edit")
         new_vessel = batch_url(self.batch_record, "vessels/new")
         vessel_create = f"{VESSELS}new/"
-        record = f"{NEW_BATCH}?stage={self.step.pk}"
+        record = f"{NEW_BATCH}?run={self.run.pk}"
         withdraw = (f"{vessel_url(self.source, 'withdraw')}"
-                    f"?stage={self.step.pk}")
+                    f"?run={self.run.pk}")
         note_edit = note_url(self.note, "edit")
         note_reverse = note_url(self.note, "reverse")
         notebook_edit = notebook_url(self.notebook.code, "edit")
@@ -478,7 +481,7 @@ class FormDialogTests(FormCase):
                 self.assertEqual(account_dialogs, [])
                 self.assertEqual(missing, [], "form links missing data-dialog")
 
-    def test_an_order_action_and_step_journal_stay_on_the_page(self) -> None:
+    def test_an_order_action_and_run_journal_stay_on_the_page(self) -> None:
         planned = make_order(self.kl, self.cinnamic)
         root = self.get_page(order_url(planned))
         start = root.find("form", action=order_url(planned, "start"))
@@ -488,7 +491,8 @@ class FormDialogTests(FormCase):
         self.assertIsNotNone(start.find("button", type="submit"))
 
         root = self.get_page(order_url(self.order))
-        journal = root.find("form", action=stage_journal_url(self.step))
+        journal = root.find(
+            "form", action=run_journal_url(self.run))
         self.assertIsNotNone(journal)
         self.assertEqual(journal.get("method"), "post")
         self.assertNotIn("data-dialog", journal.attrs)
@@ -561,11 +565,12 @@ class FormDialogTests(FormCase):
         self.assertIsNotNone(collected, "the open delivery was not collected")
         self.assertEqual(collected.number, "LS-2")
 
-    def test_batch_from_a_step_batch_edit_and_new_vessel_answer_204(
+    def test_batch_from_a_run_batch_edit_and_new_vessel_answer_204(
             self) -> None:
         shelf = make_place("Shelf 3", label_de="Regal 3")
         posts = (
-            (f"{NEW_BATCH}?stage={self.step.pk}", batch_data(amount="5")),
+            (f"{NEW_BATCH}?run={self.run.pk}",
+             batch_data(amount="5")),
             (batch_url(self.batch_record, "edit"),
              {"number": self.batch_record.number, "note": "Geändert"}),
             (batch_url(self.batch_record, "vessels/new"),
@@ -576,7 +581,7 @@ class FormDialogTests(FormCase):
             with self.subTest(url=url):
                 self.saved_event(self.client.post(url, data, **HTMX))
         self.assertTrue(Batch.objects.filter(
-            stage=self.step, number="KL0412").exists())
+            run=self.run, number="KL0412").exists())
         self.assertEqual(fresh(self.batch_record).note, "Geändert")
         self.assertTrue(self.batch_record.vessels.filter(
             location=shelf).exists())

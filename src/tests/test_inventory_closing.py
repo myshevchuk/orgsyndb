@@ -22,7 +22,7 @@ from inventory.models import Batch, Item, Vessel, VesselMovement
 from tasks.models import Order, Stage
 
 from . import (make_item, make_order, make_place, make_user, order_url, past,
-               sent_messages, substance_for)
+               run_of, sent_messages, substance_for)
 from .inventory_support import NEW_BATCH, TODAY, InventoryCase, batch_data
 from .inventory_support import snapshot as inventory_snapshot
 from .order_support import make_product_batch
@@ -60,8 +60,8 @@ class PreparedWhileOpenTests(InventoryCase):
         """The flask as a caller read it while the order was open, its
         batch, step and order cached."""
         flask = Vessel.objects.select_related(
-            "batch__stage__order").get(pk=self.flask.pk)
-        self.assertEqual(flask.batch.stage.order.state, "running")
+            "batch__run__order").get(pk=self.flask.pk)
+        self.assertEqual(flask.batch.run.order.state, "running")
         return flask
 
     def test_a_batch_prepared_while_the_order_was_open_is_refused(
@@ -77,7 +77,7 @@ class PreparedWhileOpenTests(InventoryCase):
                 with self.refusing():
                     record_batch(
                         self.kl, substance=order.substance,
-                        number=f"K-{how}", stage=step,
+                        number=f"K-{how}", run=run_of(step),
                         amount=Decimal("1"), unit="g")
         self.assertEqual(Batch.objects.count(), 1)
 
@@ -88,13 +88,15 @@ class PreparedWhileOpenTests(InventoryCase):
         self.client.force_login(self.kl)
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         step = order.stages.get()
-        url = f"{NEW_BATCH}?stage={step.pk}"
+        run = run_of(step)
+        url = f"{NEW_BATCH}?run={run.pk}"
         root = page(self.client.get(url))
-        self.assertEqual(field_value(root, "substance"), str(order.substance_id))
+        self.assertEqual(field_value(root, "substance"),
+                         str(order.substance_id))
         close(order, "ended")
         before = inventory_snapshot()
         done = self.client.post(url, batch_data(
-            stage=str(step.pk), amount="1", unit="g", number="K-1"))
+            run=str(run.pk), amount="1", unit="g", number="K-1"))
         self.assertEqual(done.status_code, 200)
         self.assertTrue(context_form(done).errors)
         self.assertEqual(inventory_snapshot(), before)
@@ -112,7 +114,7 @@ class PreparedWhileOpenTests(InventoryCase):
                 "fill": lambda: fill(self.kl, self.stocked, count=1,
                                      vessel=flask),
                 "withdraw": lambda: withdraw(
-                    self.kl, flask, stage=self.other.stages.get(),
+                    self.kl, flask, run=run_of(self.other.stages.get()),
                     amount=Decimal("0.5")),
                 "transfer": lambda: transfer(
                     self.kl, flask, amount=Decimal("1"),
@@ -128,7 +130,7 @@ class PreparedWhileOpenTests(InventoryCase):
             self) -> None:
         filling = fill(self.kl, self.stocked, count=1, vessel=self.flask)
         taken = withdraw(self.kl, self.flask,
-                         stage=self.other.stages.get(),
+                         run=run_of(self.other.stages.get()),
                          amount=Decimal("0.5"))
         close(self.order, "ended")
         with self.refusing():
@@ -227,7 +229,7 @@ class OverlapTests(TransactionTestCase):
         held, release, booker, booked = self.holding(
             lambda: record_batch(
                 self.kl, substance=self.cinnamic, number="KL0412",
-                stage=self.step, amount=Decimal("2"), unit="g"))
+                run=run_of(self.step), amount=Decimal("2"), unit="g"))
         self.assertTrue(held.wait(self.TIMEOUT))
         closer, closed = self.run_in_thread(lambda: self.end(self.order))
         self.assertTrue(self.blocked(closed), "the closure did not wait")
@@ -304,7 +306,7 @@ class OverlapTests(TransactionTestCase):
         before = Batch.objects.count()
         booker, booked = self.run_in_thread(lambda: record_batch(
             self.kl, substance=self.cinnamic, number="KL0413",
-            stage=self.step, amount=Decimal("1"), unit="g"))
+            run=run_of(self.step), amount=Decimal("1"), unit="g"))
         self.assertTrue(self.blocked(booked), "the booking did not wait")
         release.set()
         closer.join(self.TIMEOUT)
@@ -388,7 +390,7 @@ class OverlapTests(TransactionTestCase):
         held, release, booker, booked = self.holding(
             lambda: record_batch(
                 self.kl, substance=self.cinnamic, number="KL0412",
-                stage=self.step, amount=Decimal("2"), unit="g"))
+                run=run_of(self.step), amount=Decimal("2"), unit="g"))
         self.assertTrue(held.wait(self.TIMEOUT))
         closer, closed = self.run_in_thread(lambda: self.admin_post(
             self.order, ended=TODAY.isoformat(), failed="on"))
@@ -412,7 +414,7 @@ class OverlapTests(TransactionTestCase):
         held, release, booker, booked = self.holding(
             lambda: record_batch(
                 self.kl, substance=self.cinnamic, number="KL0412",
-                stage=self.step, amount=Decimal("2"), unit="g"))
+                run=run_of(self.step), amount=Decimal("2"), unit="g"))
         self.assertTrue(held.wait(self.TIMEOUT))
         changer, changed = self.run_in_thread(lambda: self.admin_post(
             self.order, substance=other.pk))

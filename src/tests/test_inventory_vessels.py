@@ -13,10 +13,10 @@ from inventory.bookings import (correct_vessel, fill, open_vessel,
 from inventory.figures import convert
 from inventory.models import (Batch, Movement, Vessel, VesselKind,
                               VesselMovement)
-from tasks.models import Order, Stage
+from tasks.models import Order, Task
 
-from . import (berlin, make_batch, make_item, make_order, make_place,
-               make_supplier, make_vessel, make_withdrawal, past,
+from . import (add_task, berlin, make_batch, make_item, make_order, make_place,
+               make_supplier, make_vessel, make_withdrawal, past, run_of,
                substance_for, ticking)
 from .inventory_support import TODAY, InventoryCase, fresh, newest_movement
 from .order_support import StageCase, make_product_batch, stages_of
@@ -235,11 +235,11 @@ class MovementKindTests(SimpleTestCase):
     def test_the_references_of_a_movement(self) -> None:
         vessel = VesselMovement._meta.get_field("vessel")
         self.assertEqual(vessel.remote_field.related_name, "movements")
-        step = VesselMovement._meta.get_field("stage")
-        self.assertIs(step.remote_field.model, Stage)
-        self.assertEqual(step.remote_field.on_delete.__name__, "PROTECT")
-        self.assertEqual(step.remote_field.related_name, "vessel_movements")
-        self.assertTrue(step.null)
+        run = VesselMovement._meta.get_field("run")
+        self.assertIs(run.remote_field.model, Task)
+        self.assertEqual(run.remote_field.on_delete.__name__, "PROTECT")
+        self.assertEqual(run.remote_field.related_name, "withdrawals")
+        self.assertTrue(run.null)
         for name, reverse_name in (("transfer", "transferred"),
                                    ("reverses", "reversal")):
             with self.subTest(field=name):
@@ -328,7 +328,7 @@ class OpeningTests(InventoryCase):
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = record_batch(
             self.kl, substance=order.substance, number="KL1",
-            stage=order.stages.get(), amount=Decimal("2"), unit="g")
+            run=run_of(order.stages.get()), amount=Decimal("2"), unit="g")
         open_vessel(self.kl, batch, unit="g", amount=Decimal("1"))
         flask = batch.vessels.get(flask=True)
         transfer(self.kl, flask, amount=Decimal("1"),
@@ -464,7 +464,8 @@ class ClosedFlaskTests(ClosedFlaskCase):
                 self.assertEqual(fresh(self.flask).amount, 0)
 
     def test_a_withdrawal_from_it_is_not_reversed_back(self) -> None:
-        withdrawal = make_withdrawal(self.kl, self.flask, self.step, "0.5")
+        withdrawal = make_withdrawal(self.kl, self.flask, run_of(self.step),
+                                     "0.5")
         self.close()
         with self.refusing():
             reverse_withdrawal(self.kl, withdrawal)
@@ -568,7 +569,7 @@ class WriteOffTests(ClosedFlaskCase):
                  location=make_place("Close shelf"))
         second = make_batch(
             self.kl, "Acetophenone", number="K-B",
-            stage=both.stages.get(position=1))
+            run=run_of(both.stages.get(position=1)))
         other_flask = make_vessel(self.kl, second, unit="mg", amount="300",
                                   flask=True)
         correct_vessel(self.kl, other_flask, amount=Decimal("15"),
@@ -606,14 +607,14 @@ class WithdrawalTests(WithdrawalCase):
 
     def test_withdrawal_and_its_reversal(self) -> None:
         """Scenario: Withdrawal and its reversal."""
-        taken = withdraw(self.kl, self.vessel, stage=self.second,
+        taken = withdraw(self.kl, self.vessel, run=run_of(self.second),
                          amount=Decimal("0.5"))
         self.assertEqual(fresh(self.vessel).amount, Decimal("1500"))
         self.assertEqual(
-            (taken.kind, taken.amount, taken.amount_after, taken.stage,
+            (taken.kind, taken.amount, taken.amount_after, taken.run,
              taken.user, taken.reverses),
-            ("withdrawal", Decimal("500"), Decimal("1500"), self.second,
-             self.kl, None))
+            ("withdrawal", Decimal("500"), Decimal("1500"),
+             run_of(self.second), self.kl, None))
         returned = reverse_withdrawal(self.kl, taken)
         self.assertEqual(fresh(self.vessel).amount, Decimal("2000"))
         self.assertEqual(
@@ -626,42 +627,42 @@ class WithdrawalTests(WithdrawalCase):
     def test_the_amount_is_in_the_unit_of_the_vessel(self) -> None:
         small = make_vessel(self.kl, substance=self.intermediate,
                             unit="mmol", amount="1")
-        movement = withdraw(self.kl, small, stage=self.second,
+        movement = withdraw(self.kl, small, run=run_of(self.second),
                             amount=Decimal("0.25"))
         self.assertEqual(fresh(small).amount, Decimal("750"))
         self.assertEqual(movement.amount, Decimal("250"))
 
     def test_the_whole_vessel_may_be_taken(self) -> None:
-        withdraw(self.kl, self.vessel, stage=self.second,
+        withdraw(self.kl, self.vessel, run=run_of(self.second),
                  amount=Decimal("2"))
         self.assertEqual(fresh(self.vessel).amount, 0)
 
     def test_an_amount_above_the_vessel_is_refused(self) -> None:
         with self.refusing("amount"):
-            withdraw(self.kl, self.vessel, stage=self.second,
+            withdraw(self.kl, self.vessel, run=run_of(self.second),
                      amount=Decimal("2.000001"))
 
     def test_a_second_withdrawal_cannot_take_more_than_is_left(self) -> None:
-        withdraw(self.kl, self.vessel, stage=self.second,
+        withdraw(self.kl, self.vessel, run=run_of(self.second),
                  amount=Decimal("1.5"))
         with self.refusing("amount"):
-            withdraw(self.kl, self.vessel, stage=self.second,
+            withdraw(self.kl, self.vessel, run=run_of(self.second),
                      amount=Decimal("0.6"))
         self.assertEqual(fresh(self.vessel).amount, Decimal("500"))
 
     def test_an_amount_of_zero_or_less_is_refused(self) -> None:
         for amount in ("0", "-1", "0.0000004"):
             with self.subTest(amount=amount), self.refusing("amount"):
-                withdraw(self.kl, self.vessel, stage=self.second,
+                withdraw(self.kl, self.vessel, run=run_of(self.second),
                          amount=Decimal(amount))
 
     def test_a_date_in_the_future_is_refused(self) -> None:
         with self.refusing("date"):
-            withdraw(self.kl, self.vessel, stage=self.second,
+            withdraw(self.kl, self.vessel, run=run_of(self.second),
                      amount=Decimal("1"), date=date(2026, 11, 5))
 
     def test_the_date_and_the_note_are_kept(self) -> None:
-        movement = withdraw(self.kl, self.vessel, stage=self.second,
+        movement = withdraw(self.kl, self.vessel, run=run_of(self.second),
                             amount=Decimal("1"), date=date(2026, 11, 1),
                             note="Ansatz")
         self.assertEqual((movement.date, movement.note),
@@ -671,17 +672,23 @@ class WithdrawalTests(WithdrawalCase):
         empty = make_vessel(self.kl, substance=self.intermediate, unit="g",
                             amount="0")
         with self.refusing():
-            withdraw(self.kl, empty, stage=self.second,
+            withdraw(self.kl, empty, run=run_of(self.second),
                      amount=Decimal("1"))
 
-    def test_a_step_of_a_planned_order_is_taken(self) -> None:
+    def test_a_run_of_a_planned_order_is_taken(self) -> None:
         planned = make_order(self.kl, "Aspirin", stages=1)
-        step = planned.stages.get()
-        movement = withdraw(self.kl, self.vessel, stage=step,
+        run = run_of(planned.stages.get())
+        movement = withdraw(self.kl, self.vessel, run=run,
                             amount=Decimal("1"))
-        self.assertEqual(movement.stage, step)
+        self.assertEqual(movement.run, run)
+        self.assertEqual(list(run.withdrawals.all()), [movement])
 
-    def test_a_step_of_an_order_that_is_not_planned_or_running_is_refused(
+    def test_a_task_that_is_no_run_is_refused(self) -> None:
+        report = add_task(self.order, "report")
+        with self.refusing("run"):
+            withdraw(self.kl, self.vessel, run=report, amount=Decimal("1"))
+
+    def test_a_run_of_an_order_that_is_not_planned_or_running_is_refused(
             self) -> None:
         ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
                            ended=past(1))
@@ -689,27 +696,27 @@ class WithdrawalTests(WithdrawalCase):
         failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
                             ended=past(1), failed=True)
         for order in (ended, cancelled, failed):
-            with self.subTest(order=order.number), self.refusing("stage"):
-                withdraw(self.kl, self.vessel, stage=order.stages.get(),
+            with self.subTest(order=order.number), self.refusing("run"):
+                withdraw(self.kl, self.vessel, run=run_of(order.stages.get()),
                          amount=Decimal("1"))
 
     def test_the_amount_of_a_stale_vessel_is_not_trusted(self) -> None:
         """Requirement: Vessels (one atomic conditional update)."""
         stale = make_vessel(self.kl, substance=self.intermediate, unit="mg",
                             amount="50")
-        withdraw(self.kl, fresh(stale), stage=self.second,
+        withdraw(self.kl, fresh(stale), run=run_of(self.second),
                  amount=Decimal("45"))
         self.assertEqual(stale.amount, Decimal("50"))
         with self.refusing("amount"):
-            withdraw(self.kl, stale, stage=self.second,
+            withdraw(self.kl, stale, run=run_of(self.second),
                      amount=Decimal("20"))
         self.assertEqual(fresh(stale).amount, Decimal("5"))
 
     def test_a_flask_of_an_open_order_is_withdrawn_from(self) -> None:
         flask = make_vessel(self.kl, substance=self.intermediate,
                             unit="g", amount="1", flask=True,
-                            stage=self.first)
-        withdraw(self.kl, flask, stage=self.second,
+                            run=run_of(self.first))
+        withdraw(self.kl, flask, run=run_of(self.second),
                  amount=Decimal("0.4"))
         self.assertEqual(fresh(flask).amount, Decimal("600"))
 
@@ -725,10 +732,10 @@ class WithdrawalTests(WithdrawalCase):
                 location=make_place("Chem 1"))
             vessel = batch.vessels.get()
             self.assertIsNone(vessel.opened_on)
-            withdraw(self.kl, vessel, stage=self.second,
+            withdraw(self.kl, vessel, run=run_of(self.second),
                      amount=Decimal("5"), date=date(2026, 11, 20))
             self.assertEqual(fresh(vessel).opened_on, date(2026, 11, 20))
-            withdraw(self.kl, fresh(vessel), stage=self.second,
+            withdraw(self.kl, fresh(vessel), run=run_of(self.second),
                      amount=Decimal("5"), date=date(2026, 11, 22))
             self.assertEqual(fresh(vessel).opened_on, date(2026, 11, 20))
 
@@ -740,7 +747,7 @@ class WithdrawalTests(WithdrawalCase):
         correct_vessel(self.kl, sealed, amount=Decimal("1.9"),
                        note="nachgewogen", date=date(2026, 11, 1))
         self.assertIsNone(fresh(sealed).opened_on)
-        taken = withdraw(self.kl, fresh(sealed), stage=self.second,
+        taken = withdraw(self.kl, fresh(sealed), run=run_of(self.second),
                          amount=Decimal("0.5"), date=date(2026, 11, 2))
         self.assertEqual(fresh(sealed).opened_on, date(2026, 11, 2))
         reverse_withdrawal(self.kl, taken)
@@ -763,12 +770,12 @@ class WithdrawalReversalTests(WithdrawalCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.taken = withdraw(self.kl, self.vessel, stage=self.second,
+        self.taken = withdraw(self.kl, self.vessel, run=run_of(self.second),
                               amount=Decimal("0.5"))
 
     def test_a_reversal_returns_what_was_taken_whatever_came_after(
             self) -> None:
-        withdraw(self.kl, self.vessel, stage=self.second,
+        withdraw(self.kl, self.vessel, run=run_of(self.second),
                  amount=Decimal("1"))
         returned = reverse_withdrawal(self.kl, self.taken)
         self.assertEqual(fresh(self.vessel).amount, Decimal("1000"))
@@ -1282,7 +1289,7 @@ class AdminDeletionTests(InventoryCase):
 
     def test_a_batch_made_by_a_step_is_not_deleted(self) -> None:
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
-        batch = make_batch(self.kl, "CH-0012", stage=order.stages.get())
+        batch = make_batch(self.kl, "CH-0012", run=run_of(order.stages.get()))
         self.delete(batch)
         self.assertTrue(Batch.objects.filter(pk=batch.pk).exists())
 

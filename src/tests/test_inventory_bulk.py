@@ -12,7 +12,7 @@ from inventory.bookings import correct_vessel, fill
 from django.test import override_settings
 
 from . import (Element, field_value, make_batch, make_order, make_place,
-               make_substance, make_vessel, page, past, table)
+               make_substance, make_vessel, page, past, run_of, table)
 from .inventory_support import (
     ARTICLES,
     DELIVERIES,
@@ -176,7 +176,7 @@ class BulkListTests(BulkCase):
         self.item("CH-0012", size="1", unit="g")
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="KL0412",
-                          stage=order.stages.get())
+                          run=run_of(order.stages.get()))
         stored = make_vessel(
             self.kl, made, unit="g", amount="2.5",
             location=make_place("Shelf 1", label_de="Regal 1"))
@@ -203,7 +203,7 @@ class BulkListTests(BulkCase):
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
-            stage=order.stages.get())
+            run=run_of(order.stages.get()))
         vessel = make_vessel(
             self.kl, batch, unit="g", amount="2.5",
             location=make_place("Shelf 1", label_de="Regal 1"))
