@@ -174,6 +174,17 @@ class StageTests(ActionCase):
         self.assertEqual(done_days(order), [past(2), past(2)])
         self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
 
+    def test_stage_refusals_name_their_reason(self) -> None:
+        """A planned order, a running order without a stage left and a
+        stage waiting for its run are refused for different reasons."""
+        refusals = [sent_messages(self.act(order, "step"))[0].message
+                    for order in (
+                        make_order(self.kl, stages=1),
+                        make_order(self.kl, started=past(1), stages=1,
+                                   done=1),
+                        make_order(self.kl, started=past(1), stages=1))]
+        self.assertEqual(len(set(refusals)), 3)
+
     def test_stage_needs_stages(self) -> None:
         order = make_order(self.kl, started=past(1))
         done = self.act(order, "step")
