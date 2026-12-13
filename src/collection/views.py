@@ -129,7 +129,7 @@ def _list_return(request: HttpRequest) -> str | None:
     return None
 
 
-def _format_yield(value: float) -> str:
+def _format_yield(value: Decimal) -> str:
     """Format a yield percentage without trailing fractional zeros."""
     number = Decimal(str(value)).normalize()
     if number == number.to_integral():

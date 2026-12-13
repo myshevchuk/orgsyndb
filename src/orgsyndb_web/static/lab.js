@@ -690,6 +690,7 @@
       shown.remove();
     }
     document.title = fresh.title;
+    document.dispatchEvent(new CustomEvent("lab:refreshed"));
     return added;
   };
 
@@ -3103,10 +3104,18 @@
   syncExpandAll();
   openHashTarget(window.location.hash);
   setupLabTabs();
-  document.addEventListener("htmx:afterSettle", () => {
+  // A morph restores the server's markup: the print button's hidden,
+  // the tabs' unset state. Set both up again after htmx swaps and after
+  // the page's own refresh of its parts.
+  const resetupPage = () => {
     syncExpandAll();
     setupLabTabs();
-  });
+    for (const button of document.querySelectorAll("[data-print][hidden]")) {
+      button.hidden = false;
+    }
+  };
+  document.addEventListener("htmx:after:settle", resetupPage);
+  document.addEventListener("lab:refreshed", resetupPage);
 
   const schema = {
     ...Stimulus.defaultSchema,
