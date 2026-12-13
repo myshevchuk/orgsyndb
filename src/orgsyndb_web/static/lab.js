@@ -765,6 +765,16 @@
     connect() {
       this._open = false;
       this._onReposition = () => this._reposition();
+      // Name the button that opens the popover as its anchor before it
+      // shows; without a named anchor the popover sits in the corner.
+      this._onBeforeToggle = (event) => {
+        if (event.newState !== "open" || !supportsAnchor()) return;
+        const button = this._button();
+        if (!button) return;
+        const name = "--anchor-" + this.element.id;
+        button.style.setProperty("anchor-name", name);
+        this.element.style.setProperty("position-anchor", name);
+      };
       this._onToggle = (event) => {
         if (event.newState === "open") {
           if (!supportsAnchor()) {
@@ -778,10 +788,13 @@
           this._detachPositionListeners();
         }
       };
+      this.element.addEventListener("beforetoggle", this._onBeforeToggle);
       this.element.addEventListener("toggle", this._onToggle);
     }
 
     disconnect() {
+      this.element.removeEventListener(
+        "beforetoggle", this._onBeforeToggle);
       this.element.removeEventListener("toggle", this._onToggle);
       this._detachPositionListeners();
     }
@@ -793,11 +806,15 @@
       window.removeEventListener("resize", this._onReposition);
     }
 
-    _reposition() {
-      if (!this._open) return;
-      const button = [...document.querySelectorAll("[popovertarget]")]
+    _button() {
+      return [...document.querySelectorAll("[popovertarget]")]
         .find((el) => el.getAttribute("popovertarget") === this.element.id
               && !this.element.contains(el));
+    }
+
+    _reposition() {
+      if (!this._open) return;
+      const button = this._button();
       if (!button) return;
       const spot = place(
         button.getBoundingClientRect(),

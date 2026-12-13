@@ -82,6 +82,22 @@ class OrderWorkbenchBrowserTests(BrowserCase):
         expect(first_task).to_be_hidden()
         self.assert_same_document()
 
+    def test_a_stage_menu_opens_beside_its_button(self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
+        self.page.goto(order_url(order))
+        stage = order.stages.get()
+        button = self.page.locator(
+            f'[popovertarget="stage-{stage.pk}-actions"]')
+        menu = self.page.locator(f"#stage-{stage.pk}-actions")
+        button.click()
+        expect(menu).to_be_visible()
+        at = button.bounding_box()
+        box = menu.bounding_box()
+        assert at is not None and box is not None
+        near = (abs(box["y"] - (at["y"] + at["height"])) < 40
+                or abs(box["y"] + box["height"] - at["y"]) < 40)
+        self.assertTrue(near, (at, box))
+
     def test_a_link_to_a_task_selects_its_runs_tab(self) -> None:
         order = make_order(self.user, "Aspirin", started=past(1), stages=1)
         stage = order.stages.get()
