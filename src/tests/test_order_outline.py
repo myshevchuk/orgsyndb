@@ -9,9 +9,9 @@ from django.test import override_settings
 from inventory.bookings import fill, record_batch
 from tasks.models import Order
 
-from . import (Element, add_task, berlin, done_run, frozen, make_item,
-               make_order, make_place, order_url, page, past, run_of,
-               substance_for)
+from . import (Element, add_run, add_task, berlin, done_run, frozen,
+               make_item, make_order, make_place, order_url, page, past,
+               run_of, substance_for)
 from .order_support import OrderCase, make_product_batch, stages_of
 
 
@@ -106,6 +106,17 @@ class OrderOutlineSummaryTests(OrderCase):
                                cancelled=True)
         add_task(cancelled, "report")
         assert_next_work(cancelled, "–", None)
+
+    def test_next_work_links_the_current_stages_open_run(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        run_of(stage, journal_entry="AE-1/9", status="failed")
+        second = add_run(stage)
+        root = page(self.client.get(order_url(order)))
+        field = next(span.parent for span in root.find_all("span")
+                     if span.text() == "Nächster Schritt")
+        self.assertEqual([link.get("href") for link in field.find_all("a")],
+                         [f"#task-{second.pk}"])
 
     def next_work(self, order: Order) -> str:
         root = page(self.client.get(order_url(order)))

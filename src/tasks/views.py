@@ -595,6 +595,7 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
     stage_work = []
     allowed = stage_actions(order, stages) if can_edit else {}
     next_work = None
+    next_anchor = f"stage-{current.pk}" if current is not None else ""
     for stage in stages:
         waiting = current is not None and stage.position > current.position
         children = by_stage[stage.pk]
@@ -602,8 +603,11 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
         other_tasks = [child for child in children
                        if child.kind != TaskKind.RUN]
         runs = [shown_task(child) for child in run_tasks]
-        active_run = next((run for run in runs if not run["work"].finished),
-                          runs[-1] if runs else None)
+        open_run = next((run for run in runs if not run["work"].finished),
+                        None)
+        active_run = open_run or (runs[-1] if runs else None)
+        if stage == current and open_run is not None:
+            next_anchor = open_run["anchor"]
         stage_buttons = _work_buttons(allowed.get(stage.pk, []), stage=True)
         stage_work.append({
             "stage": shown_stage(stage),
@@ -631,7 +635,7 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
         })
     if current is not None:
         next_work = (current.label, current.get_status_display(),
-                     f"stage-{current.pk}")
+                     next_anchor)
     ended = order.state == State.ENDED
     open_ids = {row.pk for row in order.open_tasks
                 if not ended or row.kind != TaskKind.RUN}
