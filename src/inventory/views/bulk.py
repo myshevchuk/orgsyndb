@@ -18,7 +18,7 @@ from inventory.views.common import (BULK, BULK_COOKIE, BULK_SPLIT_COOKIE,
                                     end_products, offered_places,
                                     place_subtree_ids)
 from inventory.views.vessels import vessel_ledger
-from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
+from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -127,7 +127,7 @@ def bulk_list(request: HttpRequest) -> HttpResponse:
     location = request.GET.get("location", "").strip()
     source = clean_choice(request.GET.get("source", ""), Source.values)
     flask = request.GET.get("flask") == "1"
-    order = Order.from_query(request.GET, BULK_COLUMNS, "article")
+    order = SortOrder.from_query(request.GET, BULK_COLUMNS, "article")
     vessels = list(bulk_vessels())
     words = q.casefold()
     all_rows = bulk_rows(sorted(vessels, key=bulk_order))

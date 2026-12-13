@@ -92,7 +92,7 @@ def section(label: Any, current: str,
     return Section(label, [Tab(url, name, count, url == current)
                            for url, name, count in tabs])
 
-class Order:
+class SortOrder:
     """Resolved sort order of a main list for one request."""
 
     def __init__(
@@ -117,7 +117,7 @@ class Order:
         columns: Sequence[SortColumn],
         default_key: str,
         default_descending: bool = False,
-    ) -> "Order":
+    ) -> "SortOrder":
         """Parse ``sort`` and ``dir`` from QUERY against COLUMNS.
 
         Unknown or unsortable keys fall back to DEFAULT_KEY and

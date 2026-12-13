@@ -1,8 +1,8 @@
-"""The production plan as the database gives it: which tasks belong to
-which articles, each article's forecast, and the priority of each task.
+"""The production plan as the database gives it: which orders belong to
+which articles, each article's forecast, and the priority of each order.
 
 Planning works on the articles that have an article number, each the
-items of one substance; a task belongs to the article of its substance.
+items of one substance; an order belongs to the article of its substance.
 ``Plan`` reads the records once and keeps each article's forecast, so a
 page asks one plan for every figure it shows.
 """
@@ -25,18 +25,18 @@ from inventory.models import BASE_UNIT, Article, Item, Level, Unit, Vessel
 from planning import forecast
 from planning.forecast import Model, Rhythm
 from planning.models import Parameters
-from tasks.models import OPEN_STATES, Priority, State, Task
+from tasks.models import OPEN_STATES, Priority, State, Order
 
 # The levels of the items planning leaves out: they have no demand.
 UNPLANNED = (Level.DORMANT, Level.UNDELIVERED)
 
 
-class TaskPriority(NamedTuple):
-    """A task's priority as the application uses it.
+class OrderPriority(NamedTuple):
+    """An order's priority as the application uses it.
 
     PRIORITY is a value of ``tasks.models.Priority``. COMPUTED tells
-    whether it follows from the task's SLACK in days, which is None for
-    a task whose priority is the one entered.
+    whether it follows from the order's SLACK in days, which is None for
+    an order whose priority is the one entered.
     """
 
     priority: str
@@ -169,13 +169,13 @@ class ArticleForecast:
 
 
 @dataclass(frozen=True)
-class TaskLine:
-    """A planned or running task of an article with its expected end date.
+class OrderLine:
+    """A planned or running order of an article with its expected end date.
 
-    The task is LATE when its slack is below zero.
+    The order is LATE when its slack is below zero.
     """
 
-    task: Task
+    order: Order
     end: date
     late: bool
 
@@ -203,9 +203,9 @@ class Start(NamedTuple):
 
     @property
     def link(self) -> str:
-        """The path of the new-task form with the sequence's target and
+        """The path of the new-order form with the sequence's target and
         the sequence's ID fixed, and the step filled in."""
-        return "/tasks/new/?" + urlencode({
+        return "/orders/new/?" + urlencode({
             "substance": self.sequence.target_id,
             "sequence": self.sequence.key, "start_step": self.step,
             "fixed": 1})
@@ -213,14 +213,14 @@ class Start(NamedTuple):
 
 @dataclass(frozen=True)
 class Row:
-    """An article of the planning list with its TASKS and the actions
+    """An article of the planning list with its ORDERS and the actions
     due: the items to FILL, whether to CHECK_BULK, and whether to
     PLAN_SYNTHESIS. STARTS are the starts of the sequences that make
     the article's substance, in order of ID. LISTED tells whether the
     list shows it without ``all=1``."""
 
     forecast: ArticleForecast
-    tasks: list[TaskLine]
+    orders: list[OrderLine]
     fill: list[Item]
     check_bulk: bool
     plan_synthesis: bool
@@ -234,7 +234,7 @@ class Row:
 
 @dataclass(frozen=True)
 class ArticleLine:
-    """An article a task matches, with its forecast, None without
+    """An article an order matches, with its forecast, None without
     demand."""
 
     article_number: str
@@ -396,10 +396,10 @@ class Plan:
         ]
 
     @cached_property
-    def tasks(self) -> list[Task]:
-        """Every task in this plan's scope."""
-        queryset = Task.objects.select_related("substance").prefetch_related(
-            "subtasks")
+    def orders(self) -> list[Order]:
+        """Every order in this plan's scope."""
+        queryset = Order.objects.select_related("substance").prefetch_related(
+            "tasks")
         if self._article_number is not None:
             substances = {item.article_id for group in self.items.values()
                           for item in group}
@@ -409,22 +409,22 @@ class Plan:
         return list(queryset)
 
     @cached_property
-    def tasks_by_substance(self) -> dict[int, list[Task]]:
-        """The tasks grouped by their substance ID."""
-        grouped: dict[int, list[Task]] = {}
-        for task in self.tasks:
-            grouped.setdefault(task.substance_id, []).append(task)
+    def orders_by_substance(self) -> dict[int, list[Order]]:
+        """The orders grouped by their substance ID."""
+        grouped: dict[int, list[Order]] = {}
+        for order in self.orders:
+            grouped.setdefault(order.substance_id, []).append(order)
         return grouped
 
-    def matches(self, task: Task, article_number: str) -> bool:
-        """Whether TASK names the substance of the article
+    def matches(self, order: Order, article_number: str) -> bool:
+        """Whether ORDER names the substance of the article
         ARTICLE_NUMBER."""
-        return self.numbers.get(task.substance_id) == article_number
+        return self.numbers.get(order.substance_id) == article_number
 
-    def matching(self, task: Task) -> list[str]:
-        """Return the article numbers TASK matches: that of its
+    def matching(self, order: Order) -> list[str]:
+        """Return the article numbers ORDER matches: that of its
         substance's article, when it has a number, or none."""
-        number = self.numbers.get(task.substance_id)
+        number = self.numbers.get(order.substance_id)
         return [] if number is None else [number]
 
     def forecasts(self) -> list[ArticleForecast]:
@@ -529,108 +529,108 @@ class Plan:
             int)
         for delivery in self.consumption_batch.deliveries.get(item.pk, ()):
             if delivery.note_id is not None:
-                order_key: tuple[str, int | None] = ("note", delivery.note_id)
+                event_key: tuple[str, int | None] = ("note", delivery.note_id)
             elif delivery.own_use:
-                order_key = ("own_use", None)
+                event_key = ("own_use", None)
             else:
-                order_key = ("delivery",
+                event_key = ("delivery",
                              delivery.recipient.pk
                              if delivery.recipient is not None else None)
-            totals[delivery.day, order_key] += delivery.count
-        orders = [(day, count) for (day, _), count in totals.items()]
+            totals[delivery.day, event_key] += delivery.count
+        events = [(day, count) for (day, _), count in totals.items()]
         model = None if figures.level in UNPLANNED else forecast.demand(
-            entered, orders, self.today, self.parameters)
+            entered, events, self.today, self.parameters)
         on_hand = None if model is None else model.runway(
             item.quantity, self.parameters.certainty)
         return ItemForecast(
             item=item, model=model, runway_on_hand=on_hand,
             size=convert(item.size, item.unit, unit, mass),
             figures=figures,
-            rhythm=forecast.rhythm((day for day, _ in orders), self.today),
+            rhythm=forecast.rhythm((day for day, _ in events), self.today),
             fill=(on_hand is not None
                   and on_hand < self.parameters.buffer_days
                   and bulk(item, vessels).containers > 0))
 
     def _durations(self, article_number: str) -> list[int]:
-        """Return the durations in days of the ended tasks that match
+        """Return the durations in days of the ended orders that match
         ARTICLE_NUMBER and are neither cancelled nor failed, each at
         least 1, ordered by end date, then start date, then number."""
         items = self.items.get(article_number, [])
         if not items:
             return []
         ended = sorted(
-            (task for task in self.tasks_by_substance.get(
+            (order for order in self.orders_by_substance.get(
                 items[0].article_id, ())
-             if task.state == State.ENDED and task.started),
-            key=lambda task: (task.ended, task.started, task.serial))
-        return [max(1, (task.ended - task.started).days)
-                for task in ended]
+             if order.state == State.ENDED and order.started),
+            key=lambda order: (order.ended, order.started, order.serial))
+        return [max(1, (order.ended - order.started).days)
+                for order in ended]
 
-    def remaining(self, task: Task, found: ArticleForecast) -> int:
-        """Return the days TASK still needs of the synthesis time of
+    def remaining(self, order: Order, found: ArticleForecast) -> int:
+        """Return the days ORDER still needs of the synthesis time of
         FOUND: all of it while planned, less the days since its start
         while running, at least zero."""
-        if task.started is None:
+        if order.started is None:
             return found.synthesis_days
         return max(0, found.synthesis_days
-                   - (self.today - task.started).days)
+                   - (self.today - order.started).days)
 
-    def task_slack(self, task: Task) -> float | None:
-        """Return the slack of TASK in days, None unless it is planned or
+    def order_slack(self, order: Order) -> float | None:
+        """Return the slack of ORDER in days, None unless it is planned or
         running and matches an article with a forecast: the smallest,
         over those articles, of the runway less the buffer less its
         remaining time."""
-        if task.state not in OPEN_STATES:
+        if order.state not in OPEN_STATES:
             return None
         slacks = [found.runway - self.parameters.buffer_days
-                  - self.remaining(task, found)
-                  for found in map(self.forecast, self.matching(task))
+                  - self.remaining(order, found)
+                  for found in map(self.forecast, self.matching(order))
                   if found is not None]
         return min(slacks, default=None)
 
-    def task_priority(self, task: Task) -> TaskPriority:
-        """Return the priority of TASK: computed from its slack when it
+    def order_priority(self, order: Order) -> OrderPriority:
+        """Return the priority of ORDER: computed from its slack when it
         has one, else the one entered."""
-        slack = self.task_slack(task)
+        slack = self.order_slack(order)
         if slack is None:
-            return TaskPriority(task.priority, False, None)
-        return TaskPriority(
+            return OrderPriority(order.priority, False, None)
+        return OrderPriority(
             forecast.priority(slack, self.parameters.high_days,
                               self.parameters.medium_days), True, slack)
 
-    def task_lines(self, found: ArticleForecast) -> list[TaskLine]:
-        """Return the planned and running tasks that match the article of
+    def order_lines(self, found: ArticleForecast) -> list[OrderLine]:
+        """Return the planned and running orders that match the article of
         FOUND, running first, then by number."""
         active = sorted(
-            (task for task in self.tasks_by_substance.get(
-                found.substance.pk, ()) if task.state in OPEN_STATES),
-            key=lambda task: (task.state != State.RUNNING, task.serial))
+            (order for order in self.orders_by_substance.get(
+                found.substance.pk, ()) if order.state in OPEN_STATES),
+            key=lambda order: (order.state != State.RUNNING, order.serial))
         lines = []
-        for task in active:
-            remaining = self.remaining(task, found)
-            slack = self.task_slack(task)
-            lines.append(TaskLine(
-                task=task,
+        for order in active:
+            remaining = self.remaining(order, found)
+            slack = self.order_slack(order)
+            lines.append(OrderLine(
+                order=order,
                 end=self.today + timedelta(days=remaining),
                 late=slack is not None and slack < 0))
         return lines
 
     def row(self, found: ArticleForecast) -> Row:
         """Return the planning list's row of FOUND."""
-        tasks = self.task_lines(found)
+        orders = self.order_lines(found)
         return Row(
-            forecast=found, tasks=tasks,
+            forecast=found, orders=orders,
             fill=[entry.item for entry in found.items if entry.fill],
             check_bulk=found.unconvertible,
             plan_synthesis=(found.priority in (Priority.HIGH,
                                                Priority.MEDIUM)
-                            and not tasks and not found.unconvertible),
+                            and not orders and not found.unconvertible),
             starts=self.starts(found))
 
-    def articles_of(self, task: Task) -> list[ArticleLine]:
-        """Return the articles TASK matches, each with its forecast."""
+    def articles_of(self, order: Order) -> list[ArticleLine]:
+        """Return the articles ORDER matches, each with its forecast."""
         return [ArticleLine(number, self.forecast(number))
-                for number in self.matching(task)]
+                for number in self.matching(order)]
 
 
 def article(article_number: str, today: date) -> ArticleForecast | None:
@@ -641,8 +641,8 @@ def article(article_number: str, today: date) -> ArticleForecast | None:
         article_number)
 
 
-def task_priority(task: Task, today: date) -> TaskPriority:
-    """Return the priority of TASK as of TODAY under the current
+def order_priority(order: Order, today: date) -> OrderPriority:
+    """Return the priority of ORDER as of TODAY under the current
     parameters: computed from its slack when it is planned or running
     and matches an article with a forecast, else the one entered."""
-    return Plan(today).task_priority(task)
+    return Plan(today).order_priority(order)

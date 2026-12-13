@@ -1,4 +1,4 @@
-"""Task work forms and POST actions."""
+"""Order work forms and POST actions."""
 
 from typing import Any
 
@@ -17,56 +17,56 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from orgsyndb_web.dialogs import form_view, for_dialog, render_form, saved
 from orgsyndb_web.dialogs import saved_again
-from tasks.models import ChecklistItem, Subtask, SubtaskKind, Task, TaskStep
-from tasks.subtask_forms import SubtaskForm, checklist_formset, save_checklist
-from tasks.subtasks import (WORK_ACTIONS, add_analytics_checks, editable,
-                            stage_actions, subtask_actions)
+from tasks.models import ChecklistItem, Order, Task, TaskKind
+from tasks.task_forms import TaskForm, checklist_formset, save_checklist
+from tasks.task_kinds import (WORK_ACTIONS, add_analytics_checks, editable,
+                            stage_actions, task_actions)
 from tasks.views import outline_context
 
 WORK_FORM = "tasks/work_form.html"
 
 
-def _action_response(request: HttpRequest, task: Task,
+def _action_response(request: HttpRequest, order: Order,
                      applied: bool) -> HttpResponse:
-    """Return the refreshed outline or redirect to the task page."""
+    """Return the refreshed outline or redirect to the order page."""
     if not applied:
         messages.error(request, _("This action is unavailable for this work."))
     if request.headers.get("HX-Request") == "true":
         return render(request, "tasks/page.html#outline", {
-            **outline_context(request, task),
+            **outline_context(request, order),
             "outline_messages": True,
         })
-    return redirect("task", number=task.number)
+    return redirect("order", number=order.number)
 
 
-def _locked_task(number: str) -> Task:
-    """Return the locked task or raise Http404 for an unknown number."""
-    return get_object_or_404(Task.objects.select_for_update(), number=number)
+def _locked_order(number: str) -> Order:
+    """Return the locked order or raise Http404 for an unknown number."""
+    return get_object_or_404(Order.objects.select_for_update(), number=number)
 
 
 @login_required
 @require_POST
 def work_action(request: HttpRequest, number: str, pk: int, action: str,
                 *, stage: bool = False) -> HttpResponse:
-    """Apply a permitted stage or subtask action to a task's own record."""
+    """Apply a permitted stage or task action to an order's own record."""
     if action not in WORK_ACTIONS:
         raise Http404
     with transaction.atomic():
-        task = _locked_task(number)
+        order = _locked_order(number)
         if stage:
-            steps = list(task.steps.all())
-            work = next((step for step in steps if step.pk == pk), None)
+            stages = list(order.stages.all())
+            work = next((stage for stage in stages if stage.pk == pk), None)
             if work is None:
                 raise Http404
-            allowed = stage_actions(task, steps).get(pk, [])
+            allowed = stage_actions(order, stages).get(pk, [])
         else:
-            work = get_object_or_404(task.subtasks, pk=pk)
-            allowed = subtask_actions(task, work)
+            work = get_object_or_404(order.tasks, pk=pk)
+            allowed = task_actions(order, work)
         applied = action in allowed
         if applied:
             work.change_status(WORK_ACTIONS[action][0], timezone.localdate(),
                                request.user)
-    return _action_response(request, task, applied)
+    return _action_response(request, order, applied)
 
 
 @login_required
@@ -74,67 +74,68 @@ def work_action(request: HttpRequest, number: str, pk: int, action: str,
 def check_toggle(request: HttpRequest, number: str, pk: int) -> HttpResponse:
     """Toggle a check of NUMBER and refresh or redirect to its outline."""
     with transaction.atomic():
-        task = _locked_task(number)
-        scope = Q(step__task=task) | Q(subtask__task=task)
+        order = _locked_order(number)
+        scope = Q(stage__order=order) | Q(task__order=order)
         check = get_object_or_404(ChecklistItem.objects.filter(scope), pk=pk)
-        applied = editable(task)
+        applied = editable(order)
         if applied:
             check.toggle(timezone.localdate(), request.user)
-    return _action_response(request, task, applied)
+    return _action_response(request, order, applied)
 
 
-def _form_task(request: HttpRequest, number: str) -> Task:
-    """Return a task that permits work edits, locking it for a POST."""
-    task = (_locked_task(number) if request.method == "POST"
-            else get_object_or_404(Task, number=number))
-    if not editable(task):
+def _form_order(request: HttpRequest, number: str) -> Order:
+    """Return an order that permits work edits, locking it for a POST."""
+    order = (_locked_order(number) if request.method == "POST"
+            else get_object_or_404(Order, number=number))
+    if not editable(order):
         raise PermissionDenied
-    return task
+    return order
 
 
-def _new_subtask(task: Task, parent: str) -> Subtask:
-    """Return a new subtask for PARENT or raise Http404."""
-    if parent == "task":
-        return Subtask(task=task)
+def _new_task(order: Order, parent: str) -> Task:
+    """Return a new task for PARENT or raise Http404."""
+    if parent == "order":
+        return Task(order=order)
     kind, _, key = parent.partition("-")
     if not key.isascii() or not key.isdecimal() or len(key) > 19:
         raise Http404
-    if kind == "step":
-        return Subtask(task=task, step=get_object_or_404(task.steps, pk=key))
-    if kind == "subtask":
-        return Subtask(task=task, parent=get_object_or_404(
-            task.subtasks, pk=key, step=None, parent=None))
+    if kind == "stage":
+        return Task(order=order, stage=get_object_or_404(order.stages, pk=key))
+    if kind == "task":
+        return Task(order=order, parent=get_object_or_404(
+            order.tasks, pk=key, stage=None, parent=None))
     raise Http404
 
 
-def _dialog_context(task: Task, title: str, parent: str = ""
+def _dialog_context(order: Order, title: str, parent: str = ""
                     ) -> dict[str, Any]:
     """Return the heading, parent context and closing link for a dialog."""
     return {
         "title": title,
-        "context_line": f"{task.number} / {parent}" if parent else task.number,
-        "cancel": reverse("task", args=[task.number]),
+        "context_line": (
+            f"{order.number} / {parent}" if parent else order.number),
+        "cancel": reverse("order", args=[order.number]),
     }
 
 
 @form_view
 @require_http_methods(["GET", "POST"])
-def subtask_form(request: HttpRequest, number: str,
+def task_form(request: HttpRequest, number: str,
                  pk: int | None = None) -> HttpResponse:
-    """Show, create or edit a subtask and its checklist in one dialog."""
+    """Show, create or edit a task and its checklist in one dialog."""
     with transaction.atomic():
-        task = _form_task(request, number)
-        parent_key = request.GET.get("parent", "task")
-        instance = (_new_subtask(task, parent_key) if pk is None
-                    else get_object_or_404(task.subtasks, pk=pk))
-        parent = instance.step or instance.parent
+        order = _form_order(request, number)
+        parent_key = request.GET.get("parent", "order")
+        instance = (_new_task(order, parent_key) if pk is None
+                    else get_object_or_404(order.tasks, pk=pk))
+        parent = instance.stage or instance.parent
         context = _dialog_context(
-            task, _("New subtask") if pk is None else _("Edit"),
-            parent.label if parent else _("Task level"))
+            order, _("New task") if pk is None else _("Edit"),
+            parent.label if parent else _("Order level"))
         context["add_another"] = pk is None
-        context["subtask"] = instance
+        context["task"] = instance
         data = request.POST if request.method == "POST" else None
-        form = SubtaskForm(data, instance=instance)
+        form = TaskForm(data, instance=instance)
         checks = checklist_formset(instance, data)
         context["checks"] = checks
         if data is not None:
@@ -143,25 +144,25 @@ def subtask_form(request: HttpRequest, number: str,
             if valid_form and valid_checks:
                 instance._history_user = request.user
                 form.save()
-                if pk is None and instance.kind == SubtaskKind.ANALYTICS:
+                if pk is None and instance.kind == TaskKind.ANALYTICS:
                     add_analytics_checks(
                         instance, form.cleaned_data["analytics_checks"],
                         request.user)
                 save_checklist(checks, request.user)
-                message = _("Subtask saved.")
+                message = _("Task saved.")
                 if pk is None and data.get("again") == "1":
                     if not for_dialog(request):
                         messages.success(request, message)
                         return redirect(request.get_full_path())
-                    fresh = _new_subtask(task, parent_key)
+                    fresh = _new_task(order, parent_key)
                     fresh_context = {
-                        **context, "subtask": fresh,
+                        **context, "task": fresh,
                         "checks": checklist_formset(fresh),
                     }
                     return saved_again(
                         request, message,
                         lambda: render_form(
-                            request, SubtaskForm(instance=fresh),
+                            request, TaskForm(instance=fresh),
                             fresh_context, WORK_FORM),
                         instance, created=True)
                 return saved(request, message, context["cancel"], instance,
@@ -171,29 +172,30 @@ def subtask_form(request: HttpRequest, number: str,
 
 @form_view
 @require_http_methods(["GET", "POST"])
-def subtask_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
-    """Confirm and delete a subtask with its checks and child subtasks."""
+def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
+    """Confirm and delete a task with its checks and child tasks."""
     with transaction.atomic():
-        task = _form_task(request, number)
-        subtask = get_object_or_404(task.subtasks, pk=pk)
-        context = _dialog_context(task, _("Delete subtask"), subtask.label)
+        order = _form_order(request, number)
+        task = get_object_or_404(order.tasks, pk=pk)
+        context = _dialog_context(order, _("Delete task"), task.label)
         if request.method == "POST":
-            subtask.delete()
-            return saved(request, _("Subtask deleted."), context["cancel"])
-    context["delete_subtask"] = True
+            task.delete()
+            return saved(request, _("Task deleted."), context["cancel"])
+    context["delete_task"] = True
     return render_form(request, Form(), context, WORK_FORM)
 
 
 @form_view
 @require_http_methods(["GET", "POST"])
-def step_checklist(request: HttpRequest, number: str, pk: int) -> HttpResponse:
+def stage_checklist(request: HttpRequest, number: str,
+                    pk: int) -> HttpResponse:
     """Show or save the checklist of one of NUMBER's stages."""
     with transaction.atomic():
-        task = _form_task(request, number)
-        step = get_object_or_404(task.steps, pk=pk)
-        context = _dialog_context(task, _("Checklist"), step.label)
+        order = _form_order(request, number)
+        stage = get_object_or_404(order.stages, pk=pk)
+        context = _dialog_context(order, _("Checklist"), stage.label)
         data = request.POST if request.method == "POST" else None
-        checks = checklist_formset(step, data)
+        checks = checklist_formset(stage, data)
         if data is not None and checks.is_valid():
             save_checklist(checks, request.user)
             return saved(request, _("Checklist saved."), context["cancel"])

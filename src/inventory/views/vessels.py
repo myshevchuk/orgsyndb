@@ -31,7 +31,7 @@ from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
                                     batch_section, batch_url, vessel_url)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                  is_subdialog, render_form, safe_next, saved)
-from orgsyndb_web.lists import (Order, SortColumn, amount_sort_key,
+from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
@@ -43,8 +43,8 @@ def _vessel_amount_sort(vessel: Vessel) -> Any:
 
 
 def _vessel_source_text(batch: Batch) -> str:
-    if batch.source == "made" and batch.task_step_id is not None:
-        return batch.task_step.task.number
+    if batch.source == "made" and batch.stage_id is not None:
+        return batch.stage.order.number
     if batch.source == "bought" and batch.supplier:
         return batch.supplier.shown_label
     return ""
@@ -94,9 +94,9 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
     empty = request.GET.get("empty") == "1"
     flask = request.GET.get("flask") == "1"
     kind = clean_choice(request.GET.get("kind", ""), VesselKind.values)
-    order = Order.from_query(request.GET, VESSEL_COLUMNS, "name")
+    order = SortOrder.from_query(request.GET, VESSEL_COLUMNS, "name")
     vessels = Vessel.objects.with_substance().select_related(
-        "batch__task_step__task", "batch__supplier")
+        "batch__stage__order", "batch__supplier")
     if not empty:
         vessels = vessels.open()
     found = sorted((vessel for vessel in vessels
@@ -147,7 +147,7 @@ def vessel_detail(request: HttpRequest, pk: int) -> HttpResponse:
     naming the vessel. Answer 404 for an unknown ID."""
     vessel = get_object_or_404(
         Vessel.objects.with_substance().select_related(
-            "batch__task_step__task", "batch__supplier"), pk=pk)
+            "batch__stage__order", "batch__supplier"), pk=pk)
     return htmx_detail_or_redirect(
         request, VESSELS, vessel.pk, "inventory/vessel_list.html#detail",
         lambda: {"detail_vessel": vessel, "ledger": vessel_ledger(vessel, 5)})
@@ -158,7 +158,7 @@ def vessel_page(request: HttpRequest, pk: int) -> HttpResponse:
     answer 404 for an unknown ID."""
     vessel = get_object_or_404(
         Vessel.objects.with_substance().select_related(
-            "batch__supplier", "batch__task_step__task"), pk=pk)
+            "batch__supplier", "batch__stage__order"), pk=pk)
     return render(request, "inventory/vessel_page.html", {
         "vessel": vessel,
         "ledger": vessel_ledger(vessel),
@@ -172,8 +172,8 @@ def vessel_ledger(vessel: Vessel, limit: int | None = None
     alone when it is given, each with the item it filled, the other
     vessel of a transfer and whether it can be reversed."""
     movements = vessel.movements.select_related(
-        "user", "item_movement__item__article", "task_step__task",
-        "task_step__entry__procedure", "reverses", "reversal",
+        "user", "item_movement__item__article", "stage__order",
+        "stage__entry__procedure", "reverses", "reversal",
         "transfer__vessel__batch",
         "transferred__vessel__batch").order_by("-id")
     if limit is not None:
@@ -312,13 +312,13 @@ def _vessel_correct_preview_lines(vessel: Vessel,
 
 @form_view
 def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
-    """Book a withdrawal from the vessel PK into a task step, chosen in
-    the form or filled in from ``step`` in the query; answer 404 for an
+    """Book a withdrawal from the vessel PK into an order stage, chosen in
+    the form or filled in from ``stage`` in the query; answer 404 for an
     unknown vessel. Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.select_related("batch"),
                                pk=pk)
     form = WithdrawalForm(request.POST or None, initial={
-        "step": request.GET.get("step", "")})
+        "stage": request.GET.get("stage", "")})
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
             "preview_lines": _taking_preview_lines(vessel, form),
@@ -326,7 +326,7 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
         })
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        bookings.withdraw(request.user, vessel, task_step=data["step"],
+        bookings.withdraw(request.user, vessel, stage=data["stage"],
                           amount=data["amount"], date=data["date"])
         return saved(request, _("Withdrawal from %(vessel)s booked.")
                      % {"vessel": vessel}, vessel_url(vessel), vessel)
@@ -346,7 +346,7 @@ def vessel_dispose(request: HttpRequest, pk: int) -> HttpResponse:
     A refusal appears on the form. An unknown vessel returns 404.
     """
     vessel = get_object_or_404(
-        Vessel.objects.select_related("batch__task_step__task"), pk=pk)
+        Vessel.objects.select_related("batch__stage__order"), pk=pk)
     form = DisposalForm(
         request.POST if request.method == "POST" else None,
         initial={"amount": plain(vessel.amount / FACTOR[vessel.unit])})

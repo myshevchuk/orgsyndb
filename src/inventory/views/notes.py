@@ -31,7 +31,7 @@ from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
 from orgsyndb_web.dialogs import (for_dialog, form_page, form_view,
                                   is_subdialog, render_form, saved,
                                   saved_again, show_refusal)
-from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
+from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
 from vocabulary.models import label_order, term_id
@@ -107,7 +107,7 @@ def note_list(request: HttpRequest) -> HttpResponse:
     remembers."""
     q = request.GET.get("q", "").strip()
     chosen = request.GET.get("item", "").strip()
-    order = Order.from_query(request.GET, NOTE_COLUMNS, "date",
+    order = SortOrder.from_query(request.GET, NOTE_COLUMNS, "date",
                              default_descending=True)
     notes = DeliveryNote.objects.select_related("recipient").annotate(
         line_count=Count("lines")).order_by(*DeliveryNote._meta.ordering)

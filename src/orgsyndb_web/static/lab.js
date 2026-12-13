@@ -223,11 +223,11 @@
       },
       htmx_before_morph_attr(elt, detail) {
         if (detail?.attrName === "open"
-            && elt.matches?.("details.widget, details[data-task-fold-held]")) {
+            && elt.matches?.("details.widget, details[data-order-fold-held]")) {
           return false;
         }
-        if (detail?.attrName === "data-task-fold-held"
-            && elt.matches?.("details[data-task-fold-held]")) {
+        if (detail?.attrName === "data-order-fold-held"
+            && elt.matches?.("details[data-order-fold-held]")) {
           return false;
         }
       },
@@ -841,15 +841,15 @@
       };
       this.element.addEventListener("change", this._onChange);
       this._sync();
-      this._connectTaskRoute();
+      this._connectOrderRoute();
     }
 
     disconnect() {
       this.element.removeEventListener("change", this._onChange);
-      this._disconnectTaskRoute();
+      this._disconnectOrderRoute();
     }
 
-    _connectTaskRoute() {
+    _connectOrderRoute() {
       // A fixed sequence is a hidden input carrying its option's data.
       const sequence = this.element.querySelector('[name="sequence"]');
       if (!sequence || (sequence.tagName === "SELECT"
@@ -861,14 +861,14 @@
       const note = this.element.querySelector("[data-task-stock-note]");
       const shown = (startStep ? startStep.value.trim() : "") || "1";
       const suggested = chosenSequence(sequence)?.dataset.startStep || "1";
-      this._taskRoute = {
+      this._orderRoute = {
         sequence, substance, startStep, note,
         startEdited: shown !== suggested,
       };
       this._onSubstanceChange = () => this._narrowSequences();
       this._onSequenceChange = () => this._syncSequenceSelection();
       this._onStartStepInput = () => {
-        if (this._taskRoute) this._taskRoute.startEdited = true;
+        if (this._orderRoute) this._orderRoute.startEdited = true;
         this._syncStockNote();
       };
       substance?.addEventListener("change", this._onSubstanceChange);
@@ -879,19 +879,19 @@
       this._syncStockNote();
     }
 
-    _disconnectTaskRoute() {
-      if (!this._taskRoute) return;
-      const { sequence, substance, startStep } = this._taskRoute;
+    _disconnectOrderRoute() {
+      if (!this._orderRoute) return;
+      const { sequence, substance, startStep } = this._orderRoute;
       substance?.removeEventListener("change", this._onSubstanceChange);
       sequence.removeEventListener("change", this._onSequenceChange);
       startStep?.removeEventListener("input", this._onStartStepInput);
       startStep?.removeEventListener("change", this._onStartStepInput);
-      this._taskRoute = null;
+      this._orderRoute = null;
     }
 
     _narrowSequences() {
-      if (!this._taskRoute) return;
-      const { sequence, substance } = this._taskRoute;
+      if (!this._orderRoute) return;
+      const { sequence, substance } = this._orderRoute;
       if (sequence.tagName !== "SELECT") return;
       const sid = substance ? substance.value : "";
       let changed = false;
@@ -910,8 +910,8 @@
     }
 
     _syncSequenceSelection() {
-      if (!this._taskRoute) return;
-      const { sequence, substance, startStep } = this._taskRoute;
+      if (!this._orderRoute) return;
+      const { sequence, substance, startStep } = this._orderRoute;
       const option = chosenSequence(sequence);
       if (substance && !substance.value && option && option.value
           && option.dataset.substance) {
@@ -923,7 +923,7 @@
         }
         substance.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      if (startStep && !this._taskRoute.startEdited) {
+      if (startStep && !this._orderRoute.startEdited) {
         startStep.value = option && option.value && option.dataset.startStep
           ? option.dataset.startStep : "";
       }
@@ -931,8 +931,8 @@
     }
 
     _syncStockNote() {
-      if (!this._taskRoute || !this._taskRoute.note) return;
-      const { sequence, startStep, note } = this._taskRoute;
+      if (!this._orderRoute || !this._orderRoute.note) return;
+      const { sequence, startStep, note } = this._orderRoute;
       const option = chosenSequence(sequence);
       const rawStep = startStep ? startStep.value.trim() : "";
       const stepNum = rawStep ? Number(rawStep) : 1;
@@ -2984,18 +2984,18 @@
     if (!(event.target instanceof Element)) return;
     const add = event.target.closest("[data-add-task-check]");
     if (add?.form) appendTaskCheck(add.form);
-    const link = event.target.closest("[data-task-jump]");
+    const link = event.target.closest("[data-order-jump]");
     if (link && plain(event)) {
       const target = document.getElementById(link.hash.slice(1));
       const stage = target?.closest("details[data-task-stage]");
       if (stage) {
         stage.open = true;
-        stage.dataset.taskFoldHeld = "";
+        stage.dataset.orderFoldHeld = "";
       }
     }
     const summary = event.target.closest("details[data-task-stage] > summary");
     if (summary && !event.target.closest("a, button")) {
-      summary.parentElement.dataset.taskFoldHeld = "";
+      summary.parentElement.dataset.orderFoldHeld = "";
     }
   });
 

@@ -363,11 +363,11 @@ class Batch(models.Model):
 
     A made batch has a NUMBER, unique among made batches regardless of
     case and of their substance, and may name the JOURNAL_ENTRY it is
-    written down in, the TASK_STEP that made it, and its yield. The
+    written down in, the ORDER_STAGE that made it, and its yield. The
     yield is kept in the base unit of YIELD_UNIT, mg or µmol. A bought
     batch has the SUPPLIER, the supplier's article number and the
-    supplier's batch, and no number, entry, step or yield. The
-    substance, source and step are fixed once the batch exists. Its
+    supplier's batch, and no number, entry, stage or yield. The
+    substance, source and stage are fixed once the batch exists. Its
     amounts are held by its vessels.
 
     ``save`` sets NUMBER_KEY, the key that makes the numbers unique.
@@ -385,8 +385,8 @@ class Batch(models.Model):
         "journal.Entry", verbose_name=_("Lab notebook"),
         on_delete=models.PROTECT, null=True, blank=True,
         related_name="batches")
-    task_step = models.ForeignKey(
-        "tasks.TaskStep", verbose_name=_("Made by step"),
+    stage = models.ForeignKey(
+        "tasks.Stage", verbose_name=_("Made by stage"),
         on_delete=models.PROTECT, null=True, blank=True,
         related_name="batches")
     date = models.DateField(_("Date"), null=True, blank=True,
@@ -423,7 +423,7 @@ class Batch(models.Model):
 
     def clean(self) -> None:
         """Refuse a made batch without a number or with a supplier's
-        field, a bought batch that has a number, entry, step or yield,
+        field, a bought batch that has a number, entry, stage or yield,
         and a yield without its unit or a unit without its yield."""
         super().clean()
         errors: dict[str, str] = {}
@@ -435,7 +435,7 @@ class Batch(models.Model):
                 if getattr(self, name):
                     errors[name] = _("A made batch has none.")
         else:
-            for name in ("number", "journal_entry", "task_step",
+            for name in ("number", "journal_entry", "stage",
                          "yield_amount"):
                 if getattr(self, name) not in (None, ""):
                     errors[name] = _("A bought batch has none.")
@@ -515,7 +515,7 @@ class Vessel(models.Model):
     The amount is kept in the base unit of the vessel's UNIT, mg or
     µmol, and changes only by the vessel's movements. A vessel at zero
     is used up. FLASK tells whether it is its batch's reaction flask,
-    which holds the batch's yield until the task of its step ends; a
+    which holds the batch's yield until the order of its stage ends; a
     batch has at most one. The batch, unit and flask flag are fixed once
     the vessel exists. A vessel belongs to every item of its substance's
     article. OPENED_ON, for a vessel of a bought batch, is the day it
@@ -614,8 +614,8 @@ class Vessel(models.Model):
         """Tell whether this flask holds an amount and takes disposals."""
         if not self.flask or self.amount <= 0:
             return False
-        step = self.batch.task_step
-        return step is None or step.task.state in OPEN_STATES
+        stage = self.batch.stage
+        return stage is None or stage.order.state in OPEN_STATES
 
     @property
     def unit_label(self) -> str:
@@ -627,8 +627,8 @@ class VesselMovement(models.Model):
     """A change of a vessel's amount: AMOUNT in the vessel's base unit,
     and AMOUNT_AFTER, the vessel's amount once it was booked.
 
-    A withdrawal names the TASK_STEP the amount went into; no other kind
-    names a step. The reversal of a withdrawal names it as REVERSES, and
+    A withdrawal names the ORDER_STAGE the amount went into; no other kind
+    names a stage. The reversal of a withdrawal names it as REVERSES, and
     a withdrawal is reversed at most once; the reversal of a filling is
     named by the item's movement instead. A transfer is two movements,
     and the ``transfer_in`` names the ``transfer_out`` as TRANSFER.
@@ -659,8 +659,8 @@ class VesselMovement(models.Model):
                              verbose_name=_("User"),
                              on_delete=models.PROTECT, related_name="+")
     note = models.TextField(pgettext_lazy("inventory", "Note"), blank=True)
-    task_step = models.ForeignKey(
-        "tasks.TaskStep", verbose_name=_("task step"),
+    stage = models.ForeignKey(
+        "tasks.Stage", verbose_name=_("stage"),
         on_delete=models.PROTECT, null=True, blank=True,
         related_name="vessel_movements")
     transfer = models.OneToOneField(
@@ -676,9 +676,9 @@ class VesselMovement(models.Model):
         verbose_name_plural = _("vessel movements")
         constraints = [
             models.CheckConstraint(
-                condition=Q(kind="withdrawal", task_step__isnull=False)
-                | (~Q(kind="withdrawal") & Q(task_step__isnull=True)),
-                name="inventory_vesselmovement_withdrawal_step"),
+                condition=Q(kind="withdrawal", stage__isnull=False)
+                | (~Q(kind="withdrawal") & Q(stage__isnull=True)),
+                name="inventory_vesselmovement_withdrawal_stage"),
             models.CheckConstraint(
                 condition=Q(reverses__isnull=True) | Q(kind="reversal"),
                 name="inventory_vesselmovement_reverses"),

@@ -140,7 +140,7 @@ msgid "Containers"
 msgstr "Gebinde"
 
 msgctxt "substance"
-msgid "Tasks"
+msgid "Orders"
 msgstr "Aufträge"
 
 msgctxt "registry"
@@ -200,7 +200,7 @@ msgid "Article / size"
 msgstr "Artikel / Gebinde"
 
 msgctxt "substance"
-msgid "Task"
+msgid "Order"
 msgstr "Auftrag"
 
 msgid "Name, short name or CAS"

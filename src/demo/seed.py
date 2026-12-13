@@ -30,10 +30,10 @@ from journal.models import Entry, Notebook
 from orgsyndb_web import lock
 from planning.models import Parameters
 from registry.models import Substance, SubstanceClass
-from tasks.models import (CLOSED_STATES, Counter, State, Subtask, SubtaskKind,
-                          Task, TaskStep, WorkStatus)
-from tasks.steps import StepChange, finish_stages
-from tasks.subtasks import ANALYTICS_CHECKS, add_analytics_checks
+from tasks.models import (CLOSED_STATES, Counter, State, Task, TaskKind,
+                          Order, Stage, WorkStatus)
+from tasks.stages import StageChange, finish_stages
+from tasks.task_kinds import ANALYTICS_CHECKS, add_analytics_checks
 from vocabulary.models import (BaseTerm, BaseTreeTerm, ChemicalClass, Group,
                                Project, ReactionType)
 
@@ -48,7 +48,7 @@ class Summary:
     substances: int
     items: int
     notes: int
-    tasks: int
+    orders: int
 
 
 def histories() -> list[type]:
@@ -62,7 +62,7 @@ def holds_records() -> bool:
     """Return whether the database contains any lab records."""
     return any(model.objects.exists() for model in (
         get_user_model(), Notebook, Entry, Substance, *TERMS,
-        ArticleCategory, Recipient, Supplier, StoragePlace, Article, Task,
+        ArticleCategory, Recipient, Supplier, StoragePlace, Article, Order,
         Item, DeliveryNote, Batch,
         EnteredConsumption, Parameters, Procedure, Sequence, DemoMark,
         *histories()))
@@ -85,7 +85,7 @@ def _delete_tree(model: type[BaseTreeTerm]) -> None:
 
 def clear() -> None:
     """Delete every lab record, with its movements, lines and change
-    history, and set the task counter to zero. The caller provides the
+    history, and set the order counter to zero. The caller provides the
     transaction, in which the lock (``orgsyndb_web.lock``) is taken
     first.
 
@@ -101,10 +101,10 @@ def clear() -> None:
     VesselMovement.objects.exclude(reverses=None).delete()
     VesselMovement.objects.all().delete()
     Vessel.objects.all().delete()
-    Subtask.objects.all().delete()
-    Batch.objects.all().delete()
-    TaskStep.objects.all().delete()
     Task.objects.all().delete()
+    Batch.objects.all().delete()
+    Stage.objects.all().delete()
+    Order.objects.all().delete()
     Step.objects.all().delete()
     Sequence.objects.all().delete()
     EntrySubstance.objects.all().delete()
@@ -129,7 +129,7 @@ def clear() -> None:
     for model in histories():
         model.objects.all().delete()
     get_user_model().objects.all().delete()
-    Counter.objects.filter(name="task").update(value=0)
+    Counter.objects.filter(name="order").update(value=0)
 
 
 @contextmanager
@@ -157,7 +157,7 @@ def write(today: date, language: str) -> Summary:
     return Summary(accounts=len(writer.users),
                    substances=Substance.objects.count(),
                    items=len(writer.items), notes=len(writer.notes),
-                   tasks=len(writer.tasks))
+                   orders=len(writer.orders))
 
 
 def _reset_account_keys() -> None:
@@ -185,7 +185,7 @@ class _Writer:
         self.batches: dict[str, Batch] = {}
         self.vessels: dict[str, Vessel] = {}
         self.notes: dict[str, DeliveryNote] = {}
-        self.tasks: dict[str, Task] = {}
+        self.orders: dict[str, Order] = {}
         self.parameters: Parameters | None = None
 
     def make(self, change: data.Change) -> None:
@@ -233,10 +233,10 @@ class _Writer:
                 place.save()
                 self.places[change.key] = place
             case data.NameJournalEntry():
-                step = self.step(change.task, change.position)
-                step.journal_entry = entry_for(change.entry)
-                step._history_user = user
-                step.save(update_fields=["journal_entry"])
+                stage = self.stage(change.order, change.position)
+                stage.journal_entry = entry_for(change.entry)
+                stage._history_user = user
+                stage.save(update_fields=["journal_entry"])
             case data.WriteProcedures():
                 fixtures.write_procedures(
                     self.users, user, self.terms, self.substances)
@@ -301,7 +301,7 @@ class _Writer:
                 batch = bookings.record_batch(
                     user, substance=self.substances[change.substance],
                     source=change.source, number=change.number,
-                    task_step=self.step(*change.step) if change.step
+                    stage=self.stage(*change.stage) if change.stage
                     else None, date=change.date,
                     supplier=(self.suppliers[change.supplier]
                               if change.supplier else None),
@@ -315,7 +315,7 @@ class _Writer:
                     self.vessels[change.key] = batch.vessels.get()
             case data.Withdraw():
                 bookings.withdraw(user, self.vessels[change.vessel],
-                                  task_step=self.step(change.task,
+                                  stage=self.stage(change.order,
                                                       change.position),
                                   amount=change.amount, date=day)
             case data.Fill():
@@ -356,34 +356,35 @@ class _Writer:
                 bookings.correct_vessel(
                     user, self.vessels[change.vessel],
                     amount=change.amount, note=change.note, date=day)
-            case data.SaveTask():
-                self.save_task(user, change.key, change.fields)
-            case data.FinishTaskStages():
-                for step in self.tasks[change.key].steps.all()[:change.count]:
-                    if not step.finished:
-                        step.change_status(WorkStatus.DONE, day, user)
-            case data.TaskFollowUp():
-                task = self.tasks[change.key]
+            case data.SaveOrder():
+                self.save_order(user, change.key, change.fields)
+            case data.FinishOrderStages():
+                order = self.orders[change.key]
+                for stage in order.stages.all()[:change.count]:
+                    if not stage.finished:
+                        stage.change_status(WorkStatus.DONE, day, user)
+            case data.OrderFollowUp():
+                order = self.orders[change.key]
                 if change.complete:
-                    task.subtasks.get(kind=change.subtask_kind).change_status(
+                    order.tasks.get(kind=change.task_kind).change_status(
                         WorkStatus.DONE, day, user)
                 else:
-                    self.add_subtask(user, task, change.subtask_kind)
-            case data.RunningTaskWork():
-                task = self.tasks[change.key]
-                step = task.steps.order_by("position").last()
-                analytics = self.add_subtask(
-                    user, task, SubtaskKind.ANALYTICS, step)
+                    self.add_task(user, order, change.task_kind)
+            case data.RunningOrderWork():
+                order = self.orders[change.key]
+                stage = order.stages.order_by("position").last()
+                analytics = self.add_task(
+                    user, order, TaskKind.ANALYTICS, stage)
                 add_analytics_checks(analytics, ANALYTICS_CHECKS, user)
                 for check in analytics.checklist.all()[:2]:
                     check.toggle(day, user)
-                self.add_subtask(user, task, SubtaskKind.FILLING, step)
+                self.add_task(user, order, TaskKind.FILLING, stage)
             case _:
                 raise TypeError(f"unknown change: {change!r}")
 
-    def step(self, task: str, position: int) -> TaskStep:
-        """Return the step at POSITION of the task TASK."""
-        return self.tasks[task].steps.get(position=position)
+    def stage(self, order: str, position: int) -> Stage:
+        """Return the stage at POSITION of the order ORDER."""
+        return self.orders[order].stages.get(position=position)
 
     def account(self, change: data.CreateAccount) -> Any:
         """Create the account of CHANGE, with the password
@@ -411,52 +412,52 @@ class _Writer:
         record.save()
         self.parameters = record
 
-    def add_subtask(self, user: Any, task: Task, kind: str,
-                    step: TaskStep | None = None) -> Subtask:
-        """Create a validated subtask with a history entry by USER."""
-        subtask = Subtask(task=task, kind=kind, step=step)
-        subtask.full_clean()
-        subtask._history_user = user
-        subtask.save()
-        return subtask
+    def add_task(self, user: Any, order: Order, kind: str,
+                    stage: Stage | None = None) -> Task:
+        """Create a validated task with a history entry by USER."""
+        task = Task(order=order, kind=kind, stage=stage)
+        task.full_clean()
+        task._history_user = user
+        task.save()
+        return task
 
-    def save_task(self, user: Any, key: str, fields: dict[str, Any]
+    def save_order(self, user: Any, key: str, fields: dict[str, Any]
                   ) -> None:
-        """Create the task KEY, made by USER, or change it, after the
-        validation the task form applies, and give it its steps; its
+        """Create the order KEY, made by USER, or change it, after the
+        validation the order form applies, and give it its stages; its
         number is assigned on creation. Raise ValidationError when the
-        task, its steps or its closure is refused."""
-        stored = self.tasks.get(key)
-        task = (Task.objects.select_for_update().get(pk=stored.pk)
-                if stored is not None else Task(created_by=user))
-        was_open = task.state not in CLOSED_STATES
-        _, total = task.step_counts
-        sequence = task.sequence
+        order, its stages or its closure is refused."""
+        stored = self.orders.get(key)
+        order = (Order.objects.select_for_update().get(pk=stored.pk)
+                if stored is not None else Order(created_by=user))
+        was_open = order.state not in CLOSED_STATES
+        _, total = order.stage_counts
+        sequence = order.sequence
         for name, value in fields.items():
             if name == "assignee":
-                setattr(task, name, self.users[value] if value else None)
+                setattr(order, name, self.users[value] if value else None)
             elif name == "substance":
-                task.substance = self.substances[value]
+                order.substance = self.substances[value]
             elif name == "sequence":
                 sequence = Sequence.objects.get(key=value) if value \
                     else None
             elif name == "steps_total":
                 total = value
             else:
-                setattr(task, name, value)
-        steps = StepChange(task, sequence, total,
-                           start=task.start_step, substance=task.substance)
-        errors = steps.errors()
+                setattr(order, name, value)
+        stages = StageChange(order, sequence, total,
+                           start=order.start_step, substance=order.substance)
+        errors = stages.errors()
         if errors:
             raise ValidationError(errors)
-        task.sequence = sequence
-        task.start_step = steps.start
-        task.full_clean(exclude=["number", "sequence"])
-        task._history_user = user
-        if stored is not None and was_open and task.state in CLOSED_STATES:
-            bookings.close_flasks(user, task, task.state, None)
-        task.save()
-        steps.apply(user)
-        if stored is not None and was_open and task.state == State.ENDED:
-            finish_stages(task, timezone.localdate(), user)
-        self.tasks[key] = task
+        order.sequence = sequence
+        order.start_step = stages.start
+        order.full_clean(exclude=["number", "sequence"])
+        order._history_user = user
+        if stored is not None and was_open and order.state in CLOSED_STATES:
+            bookings.close_flasks(user, order, order.state, None)
+        order.save()
+        stages.apply(user)
+        if stored is not None and was_open and order.state == State.ENDED:
+            finish_stages(order, timezone.localdate(), user)
+        self.orders[key] = order

@@ -308,7 +308,7 @@ msgstr "Prüfen kann nur, wer nicht Autor ist."
 msgid "The procedure is withdrawn."
 msgstr "Die Vorschrift ist zurückgezogen."
 
-msgid "A task or sequence uses this entry; withdraw it and add a new one."
+msgid "An order or sequence uses this entry; withdraw it and add a new one."
 msgstr "Ein Auftrag oder Syntheseweg verwendet diesen Eintrag; ziehen Sie ihn zurück und legen Sie einen neuen an."
 
 msgid "No more IDs are available."
@@ -412,3 +412,9 @@ msgstr "Entwurf"
 
 msgid "Checked"
 msgstr "Geprüft"
+
+msgid "Step"
+msgstr "Stufe"
+
+msgid "Steps"
+msgstr "Stufen"

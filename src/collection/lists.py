@@ -26,7 +26,7 @@ from collection.views import (
     active_entries, procedure_widgets, sequences_with_steps,
 )
 from orgsyndb_web.lists import (
-    Order, SortColumn, clean_choice, htmx_detail_or_redirect,
+    SortOrder, SortColumn, clean_choice, htmx_detail_or_redirect,
     htmx_list_push_url, list_view, pick_selected, section, sort_value,
     split_major,
 )
@@ -224,7 +224,7 @@ def _list_response[R: (ProcedureRow, SequenceRow)](
     details: Callable[[R], dict[str, Any]],
 ) -> HttpResponse:
     """Render the list and push its canonical URL for HTMX requests."""
-    order = Order.from_query(request.GET, columns, "id")
+    order = SortOrder.from_query(request.GET, columns, "id")
     ordered = order.ordered(rows)
     chosen, selected = pick_selected(
         ordered, request.GET.get("selected", ""), lambda row: row.record.key)

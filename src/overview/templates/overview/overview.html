@@ -12,7 +12,7 @@
 {% if next %}<div class="table-scroll">
 <table id="overview-next" class="aux-table" data-sortable data-controller="sortable-table">
 <thead>
-<tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Priority" %}</th><th scope="col">{% translate "Latest start" %}</th><th scope="col">{% translate "Task" %}</th></tr>
+<tr><th scope="col">{% translate "Article no." %}</th><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Priority" %}</th><th scope="col">{% translate "Latest start" %}</th><th scope="col">{% translate "Order" %}</th></tr>
 </thead>
 <tbody>
 {% for entry in next %}<tr>
@@ -20,7 +20,7 @@
 <td>{% substance entry.forecast.substance %}</td>
 <td data-sort="{{ entry.forecast.priority|priority_rank }}">{{ entry.forecast.priority_label }}</td>
 <td class="nowrap"{% if entry.forecast.latest_start %} data-sort="{{ entry.forecast.latest_start|date:'Y-m-d' }}"{% endif %}>{{ entry.forecast.latest_start|default_if_none:"–" }}</td>
-<td class="nowrap">{% if entry.task %}<a href="/tasks/{{ entry.task.task.number }}/">{{ entry.task.task.number }}</a> {{ entry.state }}{% if entry.task.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+<td class="nowrap">{% if entry.order %}<a href="/orders/{{ entry.order.order.number }}/">{{ entry.order.order.number }}</a> {{ entry.state }}{% if entry.order.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

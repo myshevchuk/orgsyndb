@@ -46,7 +46,7 @@
 {% endfor %}</tbody>
 </table>
 </div></c-slot>
-<c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Tasks" as tasks_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.pk|unlocalize }}" aria-labelledby="item-detail-title">
+<c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Orders" as orders_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.pk|unlocalize }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="substance.shown_name" href="/registry/substances/{{ substance.pk|unlocalize }}/" :page_label="open_page">
 {% if user.is_authenticated %}<c-slot name="menu"><a href="/registry/substances/{{ substance.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
@@ -97,16 +97,16 @@
 </table>
 {% else %}<p class="lab-empty">{% translate "None" context "registry" %}</p>
 {% endif %}</c-widget>
-<c-widget :title="tasks_title" heading="h3" flush>
-{% if detail_tasks %}<table id="substance-detail-tasks" class="aux-table" data-sortable data-controller="sortable-table">
+<c-widget :title="orders_title" heading="h3" flush>
+{% if detail_orders %}<table id="substance-detail-orders" class="aux-table" data-sortable data-controller="sortable-table">
 <thead><tr>
 <th scope="col">{% translate "No." %}</th>
 <th scope="col">{% translate "State" %}</th>
 </tr></thead>
 <tbody>
-{% for task in detail_tasks %}<tr>
-<td><a href="/tasks/{{ task.number }}/">{{ task.number }}</a></td>
-<td>{{ task.state_label }}</td>
+{% for order in detail_orders %}<tr>
+<td><a href="/orders/{{ order.number }}/">{{ order.number }}</a></td>
+<td>{{ order.state_label }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

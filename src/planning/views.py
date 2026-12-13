@@ -11,14 +11,14 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, pgettext, pgettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
-from orgsyndb_web.lists import (Order, Section, SortColumn, clean_choice,
+from orgsyndb_web.lists import (SortOrder, Section, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, section,
                                 sort_value, split_major)
 from planning.plan import Plan, Row
 
 PLAN = "/planning/"
-TASKS = "/tasks/"
+ORDERS = "/orders/"
 PLANNING_COOKIE = "planning-list-view"
 PLANNING_SPLIT_COOKIE = "planning-list-split"
 PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
@@ -47,9 +47,9 @@ PLANNING_COLUMNS: tuple[SortColumn, ...] = (
                lambda row: sort_value(row.forecast.latest_start)),
     SortColumn("priority", gettext_lazy("Priority"),
                lambda row: PRIORITY_ORDER.get(row.forecast.priority, 3)),
-    SortColumn("tasks", gettext_lazy("Tasks"),
-               lambda row: sort_value(row.tasks[0].task.number)
-               if row.tasks else None),
+    SortColumn("orders", gettext_lazy("Orders"),
+               lambda row: sort_value(row.orders[0].order.number)
+               if row.orders else None),
     SortColumn("actions", pgettext_lazy("planning", "Actions"),
                sortable=False),
 )
@@ -61,13 +61,13 @@ PLANNING_CLASSES = {
 }
 
 
-def task_section(current: str, plan: Plan, tasks: int) -> Section:
-    """Return the section of the tasks for the menu band, marking
-    CURRENT, the path of the list shown: the task list with TASKS, the
-    number of tasks it lists without filters, and the planning list with
+def order_section(current: str, plan: Plan, orders: int) -> Section:
+    """Return the section of the orders for the menu band, marking
+    CURRENT, the path of the list shown: the order list with ORDERS, the
+    number of orders it lists without filters, and the planning list with
     the number of articles of PLAN it lists without filters."""
-    return section(_("Tasks"), current, (
-        (TASKS, pgettext("tasks", "Orders"), tasks),
+    return section(_("Orders"), current, (
+        (ORDERS, pgettext("orders", "Orders"), orders),
         (PLAN, pgettext("planning", "Demand"),
          sum(found.listed for found in plan.forecasts()))))
 
@@ -78,7 +78,7 @@ def _matches_show(row: Row, show: str) -> bool:
     if show == "action":
         return bool(row.fill or row.check_bulk or row.plan_synthesis)
     if show == "late":
-        return any(line.late for line in row.tasks)
+        return any(line.late for line in row.orders)
     return True
 
 
@@ -90,7 +90,7 @@ def planning_list(request: HttpRequest) -> HttpResponse:
     ``show`` and ordered by slack (latest start) by default."""
     every = request.GET.get("all") == "1"
     show = clean_choice(request.GET.get("show", ""), SHOW_VALUES)
-    order = Order.from_query(request.GET, PLANNING_COLUMNS, "start")
+    order = SortOrder.from_query(request.GET, PLANNING_COLUMNS, "start")
     plan = Plan(timezone.localdate())
     base_rows = sorted(
         (row for row in (plan.row(found) for found in plan.forecasts())
@@ -123,8 +123,8 @@ def planning_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, PLANNING_COOKIE, default="details"),
         "major": split_major(request, PLANNING_SPLIT_COOKIE, "first"),
         "parameters": plan.parameters,
-        "section": task_section(PLAN, plan,
-                                sum(task.active for task in plan.tasks)),
+        "section": order_section(PLAN, plan,
+                                sum(order.active for order in plan.orders)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

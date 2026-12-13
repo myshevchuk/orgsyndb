@@ -37,7 +37,7 @@ STALE = ("The draft has been changed or checked meanwhile; please open it "
          "again.")
 AUTHOR = "Only someone who is not an author can check."
 WITHDRAWN = "The procedure is withdrawn."
-ENTRY_IN_USE = ("A task or sequence uses this entry; withdraw it and add a "
+ENTRY_IN_USE = ("An order or sequence uses this entry; withdraw it and add a "
                 "new one.")
 
 

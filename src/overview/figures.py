@@ -1,4 +1,4 @@
-"""The overview's figures from deliveries, items, forecasts and tasks."""
+"""The overview's figures from deliveries, items, forecasts and orders."""
 
 from collections import Counter
 from collections.abc import Iterable
@@ -9,7 +9,7 @@ from inventory.figures import (ConsumptionBatch, CountedDelivery,
                                counted_deliveries)
 from inventory.models import DeliveryNote, Item, Level, Recipient
 from vocabulary.models import label_order
-from planning.plan import ArticleForecast, Plan, TaskLine
+from planning.plan import ArticleForecast, Plan, OrderLine
 from tasks.models import Priority, State
 
 type Month = tuple[int, int]
@@ -141,17 +141,17 @@ def stock_parts(items: list[Item], today: date,
 
 @dataclass(frozen=True)
 class NextSynthesis:
-    """An article with a forecast and its first planned or running task,
+    """An article with a forecast and its first planned or running order,
     None without one."""
 
     forecast: ArticleForecast
-    task: TaskLine | None
+    order: OrderLine | None
 
     @property
     def state(self) -> str:
-        """The state of its task as the active language names it, empty
-        without a task."""
-        return str(State(self.task.task.state).label) if self.task else ""
+        """The state of its order as the active language names it, empty
+        without an order."""
+        return str(State(self.order.order.state).label) if self.order else ""
 
 
 @dataclass(frozen=True)
@@ -159,8 +159,8 @@ class Summary:
     """The overview's summary on TODAY: the stock's PARTS and the number
     of ITEMS; the containers delivered this year and last year through
     the same day, LAST_YEAR_END; the articles whose priority is high or
-    medium, the planned and running tasks that are LATE; the RUNNING and
-    PLANNED tasks; and the open VESSELS."""
+    medium, the planned and running orders that are LATE; the RUNNING and
+    PLANNED orders; and the open VESSELS."""
 
     today: date
     parts: list[StockPart]
@@ -182,9 +182,9 @@ def summary(today: date, plan: Plan, items: list[Item],
     and of what PLAN holds; the open vessels counted are those of any
     substance."""
     end = a_year_before(today)
-    states = Counter(task.state for task in plan.tasks)
-    late = [task for task in plan.tasks
-            if (slack := plan.task_slack(task)) is not None and slack < 0]
+    states = Counter(order.state for order in plan.orders)
+    late = [order for order in plan.orders
+            if (slack := plan.order_slack(order)) is not None and slack < 0]
     return Summary(
         today=today, parts=stock_parts(items, today, batch=batch),
         items=len(items),
@@ -205,8 +205,8 @@ def next_syntheses(plan: Plan) -> list[NextSynthesis]:
                     key=lambda found: (found.slack, found.article_number))
     found = []
     for forecast in ranked[:SHOWN]:
-        tasks = plan.task_lines(forecast)
-        found.append(NextSynthesis(forecast, tasks[0] if tasks else None))
+        orders = plan.order_lines(forecast)
+        found.append(NextSynthesis(forecast, orders[0] if orders else None))
     return found
 
 

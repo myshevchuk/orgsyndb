@@ -1,4 +1,4 @@
-"""The article page: an article with its sizes, forecast, bulk, tasks and
+"""The article page: an article with its sizes, forecast, bulk, orders and
 change history."""
 
 from dataclasses import dataclass
@@ -23,7 +23,7 @@ from inventory.views.common import ARTICLES, article_url, substance_vessels
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                  is_subdialog, safe_next, saved)
 from planning.plan import Plan
-from tasks.models import State, Task
+from tasks.models import State, Order
 
 
 @dataclass(frozen=True)
@@ -37,11 +37,11 @@ class Size:
 
 
 @dataclass(frozen=True)
-class TaskRow:
-    """A task that matches an article, and whether it is LATE: planned
+class OrderRow:
+    """An order that matches an article, and whether it is LATE: planned
     or running with a slack below zero."""
 
-    task: Task
+    order: Order
     late: bool
 
 
@@ -52,25 +52,25 @@ def size_order(item: Item) -> tuple[bool, tuple[bool, Decimal]]:
     return (item.status != Status.ACTIVE, item.container_order())
 
 
-def task_order(task: Task) -> tuple[int, bool, int, int]:
-    """Return the place of TASK among the tasks of an article: running
+def order_order(order: Order) -> tuple[int, bool, int, int]:
+    """Return the place of ORDER among the orders of an article: running
     ones first, then planned ones, each by number, then the others by
     end date, newest first and those without one last, then by
     number."""
-    if task.state == State.RUNNING:
-        return (0, False, 0, task.serial)
-    if task.state == State.PLANNED:
-        return (1, False, 0, task.serial)
-    ended = task.ended
+    if order.state == State.RUNNING:
+        return (0, False, 0, order.serial)
+    if order.state == State.PLANNED:
+        return (1, False, 0, order.serial)
+    ended = order.ended
     return (2, ended is None, -ended.toordinal() if ended else 0,
-            task.serial)
+            order.serial)
 
 
 def article_parts(article: Article, today: date) -> dict[str, Any]:
     """Return the template context of the parts of ARTICLE that the
     article page and the article list's details share, as of TODAY: its
     ``article``, its ``sizes``, the ``found`` forecast, the open
-    ``vessels`` of its substance and its ``tasks``.
+    ``vessels`` of its substance and its ``orders``.
 
     The forecast is the one the planning list shows for the article,
     None for an article without an article number.
@@ -87,23 +87,23 @@ def article_parts(article: Article, today: date) -> dict[str, Any]:
                   entries[item.pk].runway_on_hand if item.pk in entries
                   else None)
              for item in items]
-    tasks = [TaskRow(task, plan is not None
-                     and (plan.task_slack(task) or 0) < 0)
-             for task in sorted(Task.objects.filter(
-                 substance=article.substance), key=task_order)]
+    orders = [OrderRow(order, plan is not None
+                     and (plan.order_slack(order) or 0) < 0)
+             for order in sorted(Order.objects.filter(
+                 substance=article.substance), key=order_order)]
     return {
         "article": article,
         "sizes": sizes,
         "found": found,
         "vessels": substance_vessels(article.pk),
-        "tasks": tasks,
+        "orders": orders,
     }
 
 
 def article_page(request: HttpRequest, substance_id: int) -> HttpResponse:
     """Show the article for SUBSTANCE_ID, or answer 404 if it has none.
 
-    Include sizes, open vessels, matching tasks and change history.
+    Include sizes, open vessels, matching orders and change history.
     A numbered article also shows its forecast. The back link selects
     the article in the article list.
     """

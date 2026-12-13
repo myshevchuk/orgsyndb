@@ -7,7 +7,7 @@ record, and deletes no movement or delivery note. It deletes an article
 only while it has no items, an item or a vessel only while its one
 movement is the opening, and an item only while no delivery note has a
 line of it. It deletes a batch only while no vessel, share, delivery
-line or movement names it and no task step made it. An item's shares
+line or movement names it and no order stage made it. An item's shares
 show on its change page, read-only.
 """
 
@@ -37,9 +37,9 @@ def deletable(record: Item | Vessel | Batch) -> bool:
     """Whether RECORD can be deleted: for an item or a vessel, that it
     has no movement but its opening and, for an item, no line of a
     delivery note; for a batch, that no vessel, share, delivery line or
-    movement names it and no task step made it."""
+    movement names it and no order stage made it."""
     if isinstance(record, Batch):
-        return record.task_step_id is None and not (
+        return record.stage_id is None and not (
             record.vessels.exists() or record.stocks.exists()
             or record.delivery_lines.exists()
             or record.item_movements.exists())
@@ -240,10 +240,10 @@ class BatchAdminForm(UniqueBatchNumber, ModelForm):
 
 @admin.register(Batch)
 class BatchAdmin(OpeningOnlyAdmin):
-    """The batches, whose substance, source and task step are fixed and
+    """The batches, whose substance, source and order stage are fixed and
     whose yield changes in the batch's form. A batch is deleted only
     while no vessel, share, delivery line or movement names it and no
-    task step made it."""
+    order stage made it."""
 
     form = BatchAdminForm
     list_display = ("__str__", "substance", "source", "number", "supplier",
@@ -254,13 +254,13 @@ class BatchAdmin(OpeningOnlyAdmin):
                      "supplier_batch", "substance__name",
                      "substance__name_de",
                      "substance__article__article_number")
-    readonly_fields = ("substance", "source", "task_step", "yield_amount",
+    readonly_fields = ("substance", "source", "stage", "yield_amount",
                        "yield_unit")
 
     def get_deleted_objects(self, objs: Any, request: HttpRequest
                             ) -> tuple[Any, ...]:
         """Return what deleting OBJS deletes, as the admin does, with
-        every batch of OBJS that a task step made named as protected."""
+        every batch of OBJS that an order stage made named as protected."""
         deleted, counts, needed, protected = admin.ModelAdmin \
             .get_deleted_objects(self, objs, request)
         blocked = [str(record) for record in objs if not deletable(record)]
@@ -322,7 +322,7 @@ class MovementAdmin(ReadOnlyAdmin, admin.ModelAdmin):
 @admin.register(VesselMovement)
 class VesselMovementAdmin(ReadOnlyAdmin, admin.ModelAdmin):
     list_display = ("vessel", "kind", "amount", "amount_after", "date",
-                    "booked_at", "user", "task_step")
+                    "booked_at", "user", "stage")
     list_filter = ("kind",)
     list_select_related = ("vessel__batch__substance", "user")
     search_fields = ("vessel__batch__substance__name",

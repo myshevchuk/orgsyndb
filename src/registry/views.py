@@ -20,13 +20,13 @@ from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
                               Supplier, Vessel)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                  safe_next, saved)
-from orgsyndb_web.lists import (Order, Section, SortColumn,
+from orgsyndb_web.lists import (SortOrder, Section, SortColumn,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major)
 from registry.forms import SubstanceForm
 from registry.models import Substance, SubstanceClass
-from tasks.models import Task
+from tasks.models import Order
 from vocabulary.forms import term_form
 from vocabulary.models import (BaseTerm, ChemicalClass, Group, Project,
                                ReactionType, filed_under, is_tree,
@@ -96,10 +96,10 @@ def _substance_detail_context(substance: Substance) -> dict[str, Any]:
             substance.chemical_classes.all())],
         "detail_items": items,
         "detail_batches": [(batch, stock[batch.pk]) for batch in batches],
-        "detail_tasks": sorted(
-            Task.objects.filter(substance=substance)
-            .prefetch_related("subtasks"),
-            key=lambda task: task.serial),
+        "detail_orders": sorted(
+            Order.objects.filter(substance=substance)
+            .prefetch_related("tasks"),
+            key=lambda order: order.serial),
     }
 
 
@@ -116,7 +116,7 @@ def substance_list(request: HttpRequest) -> HttpResponse:
     chemical_class = request.GET.get("class", "").strip()
     group_id = term_id(group)
     class_id = term_id(chemical_class)
-    order = Order.from_query(request.GET, SUBSTANCE_COLUMNS, "name")
+    order = SortOrder.from_query(request.GET, SUBSTANCE_COLUMNS, "name")
     words = query.casefold()
     every = Substance.objects.select_related("group", "article") \
         .prefetch_related("chemical_classes").defer("structure_svg")
@@ -144,7 +144,7 @@ def substance_list(request: HttpRequest) -> HttpResponse:
     detail = (_substance_detail_context(chosen) if chosen
               else {"detail_substance": None, "detail_classes": [],
                     "detail_items": [], "detail_batches": [],
-                    "detail_tasks": []})
+                    "detail_orders": []})
     response = render(request, "registry/list.html", {
         "substances": shown,
         **detail,
@@ -263,7 +263,7 @@ def substance_page(request: HttpRequest, pk: int) -> HttpResponse:
     """Show the substance with ID PK with its fields, the procedures that make
     it and that start from it, the sequences whose target it is, its
     route tree, its article's items with a link to the article's page,
-    its batches and its tasks; answer 404 for an unknown ID."""
+    its batches and its orders; answer 404 for an unknown ID."""
     substance = get_object_or_404(
         Substance.objects.select_related("group").defer("structure_svg"),
         pk=pk)
@@ -284,10 +284,10 @@ def substance_page(request: HttpRequest, pk: int) -> HttpResponse:
         "items": items,
         "has_article": Article.objects.filter(pk=substance.pk).exists(),
         "batches": [(batch, stock[batch.pk]) for batch in batches],
-        "tasks": sorted(
-            Task.objects.filter(substance=substance)
-            .prefetch_related("subtasks"),
-            key=lambda task: task.serial),
+        "orders": sorted(
+            Order.objects.filter(substance=substance)
+            .prefetch_related("tasks"),
+            key=lambda order: order.serial),
     })
 
 

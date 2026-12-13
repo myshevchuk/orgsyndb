@@ -13,7 +13,7 @@ urlpatterns = [
     path("maintenance/", maintenance, name="maintenance"),
     path("inventory/", include("inventory.urls")),
     path("planning/", include("planning.urls")),
-    path("tasks/", include("tasks.urls")),
+    path("orders/", include("tasks.urls")),
     path("", include("collection.urls")),
     path("registry/", include("registry.urls")),
     path("journal/", include("journal.urls")),

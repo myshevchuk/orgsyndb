@@ -120,30 +120,30 @@ def location_summary(vessels: Iterable[Vessel], *, show_flask: bool = False
 
 @dataclass(frozen=True)
 class SourceSummary:
-    """Summary of the task origins of an intermediate's vessels: up to
-    two TASK_NUMBERS ordered by task serial, MORE other tasks, and
-    NO_TASK when any vessel's batch was made without a task step."""
+    """Summary of the order origins of an intermediate's vessels: up to
+    two ORDER_NUMBERS ordered by order serial, MORE other orders, and
+    NO_ORDER when any vessel's batch was made without an order stage."""
 
-    task_numbers: list[str]
+    order_numbers: list[str]
     more: int
-    no_task: bool
+    no_order: bool
 
 
 def source_summary(vessels: Iterable[Vessel]) -> SourceSummary:
-    """Return the task-origin summary of VESSELS."""
-    tasks: dict[str, Any] = {}
-    no_task = False
+    """Return the order-origin summary of VESSELS."""
+    orders: dict[str, Any] = {}
+    no_order = False
     for vessel in vessels:
-        step = vessel.batch.task_step
-        if step is None:
-            no_task = True
+        stage = vessel.batch.stage
+        if stage is None:
+            no_order = True
         else:
-            tasks[step.task.number] = step.task
-    ordered = sorted(tasks.values(), key=lambda task: task.serial)
+            orders[stage.order.number] = stage.order
+    ordered = sorted(orders.values(), key=lambda order: order.serial)
     return SourceSummary(
-        task_numbers=[task.number for task in ordered[:2]],
+        order_numbers=[order.number for order in ordered[:2]],
         more=max(0, len(ordered) - 2),
-        no_task=no_task)
+        no_order=no_order)
 
 
 @dataclass(frozen=True)

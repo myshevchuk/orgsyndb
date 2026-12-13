@@ -230,8 +230,8 @@ class RecordBatch(Change):
     None for a batch known by its number alone.
 
     The batch's first vessel holds AMOUNT, in UNIT, at LOCATION; an
-    AMOUNT of None opens none. STEP, when given, is the task step that
-    made the batch, as the key of its task and its position: the amount
+    AMOUNT of None opens none. STAGE, when given, is the order stage that
+    made the batch, as the key of its order and its position: the amount
     is then the batch's yield and waits in its flask when LOCATION is
     empty."""
 
@@ -246,17 +246,17 @@ class RecordBatch(Change):
     amount: Decimal | None
     location: str
     date: date | None
-    step: tuple[str, int] | None = None
+    stage: tuple[str, int] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class Withdraw(Change):
     """Take AMOUNT, in the vessel's unit, from the first vessel of the
-    batch VESSEL into the step at POSITION of the task TASK, dated the
+    batch VESSEL into the stage at POSITION of the order ORDER, dated the
     change's day."""
 
     vessel: str
-    task: str
+    order: str
     position: int
     amount: Decimal
 
@@ -333,42 +333,42 @@ class OpenVessel(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class NameJournalEntry(Change):
-    """Make the step at POSITION of the task TASK name the lab notebook
+    """Make the stage at POSITION of the order ORDER name the lab notebook
     entry ENTRY, ``<code>/<number>``."""
 
-    task: str
+    order: str
     position: int
     entry: str
 
 
 @dataclass(frozen=True, kw_only=True)
-class SaveTask(Change):
-    """Save task KEY and its plan with the given FIELDS."""
+class SaveOrder(Change):
+    """Save order KEY and its plan with the given FIELDS."""
 
     key: str
     fields: dict[str, Any]
 
 
 @dataclass(frozen=True, kw_only=True)
-class FinishTaskStages(Change):
-    """Mark the first COUNT stages of task KEY done."""
+class FinishOrderStages(Change):
+    """Mark the first COUNT stages of order KEY done."""
 
     key: str
     count: int
 
 
 @dataclass(frozen=True, kw_only=True)
-class TaskFollowUp(Change):
-    """Create or complete a task-level subtask of SUBTASK_KIND for KEY."""
+class OrderFollowUp(Change):
+    """Create or complete an order-level task of TASK_KIND for KEY."""
 
     key: str
-    subtask_kind: str
+    task_kind: str
     complete: bool
 
 
 @dataclass(frozen=True, kw_only=True)
-class RunningTaskWork(Change):
-    """Add analytics and filling to the last stage of task KEY."""
+class RunningOrderWork(Change):
+    """Add analytics and filling to the last stage of order KEY."""
 
     key: str
 
@@ -381,12 +381,12 @@ class RunningTaskWork(Change):
 class _Size:
     """A container size of an article.
 
-    FINAL is the containers it holds on the seeding day. Orders come
+    FINAL is the containers it holds on the seeding day. Demand events come
     every GAP days, the first PHASE days after the first day of the
     history, with the counts SIZES in turn; GAP None gives none. OPENED
     is the day of its opening count, in days after the opening. RATE,
     when given, is the containers a quarter its entered consumption
-    holds instead of its orders' rate, entered for the quarters ENTERED
+    holds instead of its demand-event rate, entered for the quarters ENTERED
     counts back from the opening's quarter. A size not FILLED gets its
     containers from its opening count alone. STATUS is set on the day
     SET_ASIDE, in days after the opening.
@@ -407,7 +407,7 @@ class _Size:
 
     @property
     def per_quarter(self) -> float:
-        """The containers its orders take in a quarter, or its RATE."""
+        """The containers its demand events take in a quarter, or its RATE."""
         if self.rate is not None:
             return self.rate
         if not self.gap:
@@ -416,11 +416,11 @@ class _Size:
 
 
 @dataclass(frozen=True)
-class _StepBatch:
-    """A batch of the substance SUBSTANCE, that the step at
+class _StageBatch:
+    """A batch of the substance SUBSTANCE, that the stage at
     POSITION of a synthesis makes on the day MADE, yielding AMOUNT in
-    UNIT, and the WITHDRAWALS from its flask into the synthesis's steps,
-    each a day, a step's position and an amount in UNIT. The yield waits
+    UNIT, and the WITHDRAWALS from its flask into the synthesis's stages,
+    each a day, a stage's position and an amount in UNIT. The yield waits
     in the flask unless STORED, and the batch's number ends in SUFFIX."""
 
     substance: DemoSubstance
@@ -435,22 +435,22 @@ class _StepBatch:
 
 @dataclass(frozen=True)
 class _Synthesis:
-    """A task of a substance, its days counted from the opening.
+    """An order of a substance, its days counted from the opening.
 
     A synthesis follows the sequence SEQUENCE, by its key, or none when
-    it is empty, from its step START_STEP on. STEP_COUNT gives the
-    number of steps from there, and STEPS_DONE gives the days on which
-    a number of them is done. The steps make the STEP_BATCHES and name
-    the JOURNAL entries, each given by day, step position and entry
+    it is empty, from its step START_STEP on. STAGE_COUNT gives the
+    number of stages from there, and STAGES_DONE gives the days on which
+    a number of them is done. The stages make the STAGE_BATCHES and name
+    the JOURNAL entries, each given by day, stage position and entry
     ``<code>/<number>``. A
-    synthesis that ends has a step to end with, a plain one when it
+    synthesis that ends has a stage to end with, a plain one when it
     follows no sequence, and records its product batch from its last
-    step on the day RECORDED, the day it ends by default: its yield
+    stage on the day RECORDED, the day it ends by default: its yield
     fills its article's items on the days FILLS, keeps REST, in the
     vessel's unit, and, with MOVED, a day and an amount, passes that
     amount on that day from the flask into a stored vessel. The batch
     waits in its flask when FLASK and is stored at LOCATION otherwise.
-    A flask's REST is disposed of before its task ends. A synthesis that
+    A flask's REST is disposed of before its order ends. A synthesis that
     FAILED ends that day as failed, with no batch.
     """
 
@@ -465,9 +465,9 @@ class _Synthesis:
     failed: int | None = None
     sequence: str = ""
     start_step: int = 1
-    step_count: int = 0
-    steps_done: tuple[tuple[int, int], ...] = ()
-    step_batches: tuple[_StepBatch, ...] = ()
+    stage_count: int = 0
+    stages_done: tuple[tuple[int, int], ...] = ()
+    stage_batches: tuple[_StageBatch, ...] = ()
     journal: tuple[tuple[int, int, str], ...] = ()
     fills: tuple[int, ...] = ()
     rest: str = "0"
@@ -572,17 +572,17 @@ ARTICLES = (
                set_aside=200)),
         (_Synthesis("klehmann", 35, "jkoch", started=40,
                     ended=66, report=70, qc=74, sequence="SEQ-0001",
-                    step_count=2, steps_done=((52, 1),),
+                    stage_count=2, stages_done=((52, 1),),
                     fills=(67, 120, 180), location=DESICCATOR),
          _Synthesis("klehmann", 225, "jkoch", started=230,
                     ended=261, report=266, qc=270, sequence="SEQ-0001",
-                    step_count=2, steps_done=((245, 1),),
-                    step_batches=(_StepBatch(
+                    stage_count=2, stages_done=((245, 1),),
+                    stage_batches=(_StageBatch(
                         registry.SALICYLIC_ACID, "g", "5", 1, 245,
                         stored=True),),
                     fills=(262, 310, 350), location=DESICCATOR),
          _Synthesis("aschmidt", 380, "aschmidt",
-                    sequence="SEQ-0001", start_step=2, step_count=1,
+                    sequence="SEQ-0001", start_step=2, stage_count=1,
                     note=("Ölbad vorher prüfen.",
                           "Check the oil bath first.")))),
     _Article(
@@ -630,16 +630,16 @@ ARTICLES = (
          _Size("50", "umol", final=5, gap=35, sizes=(1, 1, 2), phase=15)),
         (_Synthesis("klehmann", 75, "jkoch", started=80,
                     ended=110, report=115, qc=121, sequence="SEQ-0002",
-                    step_count=2, steps_done=((95, 1),),
+                    stage_count=2, stages_done=((95, 1),),
                     fills=(111, 200, 300), rest="150"),
          _Synthesis("klehmann", 380, "jkoch", started=388,
-                    sequence="SEQ-0002", step_count=2,
-                    steps_done=((396, 1),), journal=((396, 1, "CE-3/2"),),
-                    step_batches=(
-                        _StepBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                    sequence="SEQ-0002", stage_count=2,
+                    stages_done=((396, 1),), journal=((396, 1, "CE-3/2"),),
+                    stage_batches=(
+                        _StageBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
                                    "g", "3", 1, 396, ((398, 2, "2"),),
                                    suffix="FA"),
-                        _StepBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
+                        _StageBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
                                    "g", "1.5", 1, 396, stored=True,
                                    suffix="FB")))),
         mass="198.26"),
@@ -683,14 +683,14 @@ ARTICLES += (
          _Size("1", "g", final=2, rate=1, filled=False)),
         (_Synthesis("jkoch", 370, "jkoch", started=375,
                     sequence="SEQ-0004",
-                    step_count=4,
-                    steps_done=((384, 1), (392, 2)),
+                    stage_count=4,
+                    stages_done=((384, 1), (392, 2)),
                     journal=((384, 1, "CE-3/40"),
                              (392, 2, "CE-3/41")),
-                    step_batches=(
-                        _StepBatch(registry.BENZOIN, "g", "8", 1, 384,
+                    stage_batches=(
+                        _StageBatch(registry.BENZOIN, "g", "8", 1, 384,
                                    stored=True),
-                        _StepBatch(registry.BENZIL, "g", "6", 2, 392,
+                        _StageBatch(registry.BENZIL, "g", "6", 2, 392,
                                    stored=True)), location=DESICCATOR),),
     ),
     _Article(
@@ -774,7 +774,7 @@ ARTICLES += (
 @dataclass(frozen=True)
 class _Intermediate:
     """A substance without an article that a synthesis
-    yields a batch of, recorded from its step the day it ends, yielding
+    yields a batch of, recorded from its stage the day it ends, yielding
     AMOUNT in UNIT. With a SUPPLIER, a batch bought from it, with its
     ARTICLE and BATCH numbers, is received that day beside the batch
     made in the lab, which then yields MADE in UNIT, and the bought one
@@ -813,7 +813,7 @@ INTERMEDIATES = (
 @dataclass(frozen=True)
 class _Loose:
     """A batch of the substance SUBSTANCE, made in the lab
-    before the application and recorded without a step on the day
+    before the application and recorded without a stage on the day
     ENTERED, in days after the opening, by BY: it was MADE that many
     days after the opening, a negative number of days before it, and its
     stored vessel holds AMOUNT in UNIT at LOCATION."""
@@ -1035,7 +1035,7 @@ FIRST_WEEKS = ("mwolf", "tbauer")
 # The variation of entered quarters around a size's rate.
 VARIATION = (0.9, 1.1, 1.0, 0.85, 1.15, 1.0, 1.0)
 # The delivery reversed: its article, the position of its size and the
-# first eligible order among the size's current orders. The size
+# first eligible event among the size's current demand events. The size
 # corrected: its article, its position and the day. The vessel corrected:
 # its article, the position of its synthesis, the day and the amount
 # found missing. The historical note entered twice, by its position.
@@ -1051,7 +1051,7 @@ FACTOR = {"mg": Decimal(1), "g": Decimal(1000), "umol": Decimal(1),
 MASS_UNITS = ("mg", "g")
 DEFAULTS = {"certainty": 0.95, "buffer_days": 28,
             "default_synthesis_days": 21, "history_quarters": 12,
-            "min_orders": 6, "high_days": 14, "medium_days": 56,
+            "min_events": 6, "high_days": 14, "medium_days": 56,
             "target_days": 365}
 
 NOTES = {
@@ -1115,9 +1115,9 @@ class _Timeline:
         return found
 
 
-# Ranks of the changes of one day: a task ends after its product batch
+# Ranks of the changes of one day: an order ends after its product batch
 # is recorded and its flask emptied.
-(ACCOUNT, REGISTRY, PARAMETERS, ITEM, TASK, BATCH, DISPOSAL, END, FILL,
+(ACCOUNT, REGISTRY, PARAMETERS, ITEM, ORDER, BATCH, DISPOSAL, END, FILL,
  WITHDRAWAL, TRANSFER, NOTE, DELIVERY, REVERSAL, CORRECTION, ENTRY,
  HISTORICAL, VESSEL_CORRECTION, STATUS) = range(19)
 
@@ -1196,11 +1196,11 @@ def changes(today: date, language: str) -> list[Change]:
              fields={**DEFAULTS, "target_days": 180})
     line.add(line.day(200), PARAMETERS, SaveParameters, user="klehmann",
              fields={"target_days": 365})
-    orders = _all_orders(line)
+    events = _all_demand_events(line)
     deliveries: list[tuple[date, str, str, int]] = []
     numbers = _numbers(line)
     for article in ARTICLES:
-        deliveries += _article(line, article, numbers, orders)
+        deliveries += _article(line, article, numbers, events)
     for intermediate in INTERMEDIATES:
         _intermediate(line, intermediate, numbers)
     _loose(line, numbers)
@@ -1253,21 +1253,21 @@ def _initials(user: str) -> str:
 
 
 def _last(synthesis: _Synthesis) -> int:
-    """The position of the last step of SYNTHESIS, a task with one
-    plain step when it follows no sequence."""
-    return synthesis.step_count or 1
+    """The position of the last stage of SYNTHESIS, an order with one
+    plain stage when it follows no sequence."""
+    return synthesis.stage_count or 1
 
 
 def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
     """The number of each made batch: of each synthesis that ends, by its
     article, or its intermediate's name, and its position; of each batch
-    a step makes, by its synthesis's key and its position among the
-    step batches; and of each loose batch, by ``loose`` and its
+    a stage makes, by its synthesis's key and its position among the
+    stage batches; and of each loose batch, by ``loose`` and its
     position.
 
     A number is the initials of the account that records the batch, the
     year of its day and a serial of three digits, numbered in the order
-    of the days the batches are made, then the suffix of a step batch.
+    of the days the batches are made, then the suffix of a stage batch.
     """
     syntheses = [(article.number, position, synthesis)
                  for article in ARTICLES
@@ -1283,7 +1283,7 @@ def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
                          _initials(synthesis.by), ""))
         made += [(line.day(batch.made), (f"{number}#{position}", index),
                   _initials(synthesis.by), batch.suffix)
-                 for index, batch in enumerate(synthesis.step_batches)]
+                 for index, batch in enumerate(synthesis.stage_batches)]
     made += [(line.day(loose.made), ("loose", index), _initials(loose.by),
               "") for index, loose in enumerate(LOOSE)]
     return {key: f"{initials}{day:%y}{serial:03d}{suffix}"
@@ -1293,20 +1293,20 @@ def _numbers(line: _Timeline) -> dict[tuple[str, Any], str]:
 
 def _article(line: _Timeline, article: _Article,
              numbers: dict[tuple[str, Any], str],
-             orders: dict[str, list[tuple[date, int]]]
+             events: dict[str, list[tuple[date, int]]]
              ) -> list[tuple[date, str, str, int]]:
     """Add the changes of ARTICLE but its delivery notes, and return its
-    order lines, each a day, an item key, a batch key and a count.
+    event lines, each a day, an item key, a batch key and a count.
 
-    The article's orders from before the opening name its batch of old
+    The article's events from before the opening name its batch of old
     stock, recorded by its number alone on the opening day; the later
     ones name the batches the items' containers are of (``_share_out``).
     """
     yields = set()
     for position, synthesis in enumerate(article.syntheses):
         key = f"{article.number}#{position}"
-        _task(line, key, article.substance, synthesis)
-        _step_batches(line, key, synthesis, numbers)
+        _order(line, key, article.substance, synthesis)
+        _stage_batches(line, key, synthesis, numbers)
         if synthesis.ended is not None:
             yields.add(position)
     opportunities = sorted(
@@ -1318,14 +1318,14 @@ def _article(line: _Timeline, article: _Article,
     legacy = f"{article.number}/legacy"
     for turn, size in enumerate(article.sizes):
         key = size_key(article.number, size)
-        own = orders[key]
-        reversed_order = (_reversed_order(line, orders, own)
+        own = events[key]
+        reversed_event = (_reversed_event(line, events, own)
                           if (article.number, turn) == REVERSED[:2]
                           else None)
         found += [(day, key, legacy, count) for day, count in own
                   if day < line.opening]
         found += _size(line, article, turn, size, key, own, opportunities,
-                       taken, legacy, reversed_order)
+                       taken, legacy, reversed_event)
     if found:
         line.add(line.opening, BATCH, RecordBatch, user="klehmann",
                  key=legacy, substance=article.substance, source="made",
@@ -1364,8 +1364,8 @@ def _article(line: _Timeline, article: _Article,
 def _product(line: _Timeline, key: str, substance: DemoSubstance, unit: str,
              amount: Decimal, synthesis: _Synthesis, number: str) -> None:
     """Record the product batch KEY of SYNTHESIS, of the substance
-    SUBSTANCE with the number NUMBER, from the last step
-    of its task, yielding AMOUNT in UNIT, on the day the synthesis
+    SUBSTANCE with the number NUMBER, from the last stage
+    of its order, yielding AMOUNT in UNIT, on the day the synthesis
     records it: in its flask, or stored at its location."""
     recorded = line.day(synthesis.recorded if synthesis.recorded
                         is not None else synthesis.ended)
@@ -1374,21 +1374,23 @@ def _product(line: _Timeline, key: str, substance: DemoSubstance, unit: str,
              supplier="", supplier_article_number="", supplier_batch="",
              unit=unit, amount=amount,
              location="" if synthesis.flask else synthesis.location,
-             date=recorded, step=(key, _last(synthesis)))
+             date=recorded, stage=(key, _last(synthesis)))
 
 
-def _all_orders(line: _Timeline) -> dict[str, list[tuple[date, int]]]:
-    """Return the orders by item, with a handout on the final day if
+def _all_demand_events(line: _Timeline) -> dict[str, list[tuple[date, int]]]:
+    """Return the events by item, with a handout on the final day if
     the week would end without open deliveries."""
     history = quarter_start(back(quarter_of(line.opening), 1))
-    orders = {size_key(article.number, size): _orders(line, size, history)
-              for article in ARTICLES for size in article.sizes}
+    events = {
+        size_key(article.number, size): _demand_events(line, size, history)
+        for article in ARTICLES for size in article.sizes
+    }
     friday = _friday(line.today)
     if friday > line.today:
         friday -= timedelta(days=7)
-    if not any(day >= friday for rows in orders.values() for day, _ in rows):
-        orders["CH-0010/1g"].append((line.today, 1))
-    return orders
+    if not any(day >= friday for rows in events.values() for day, _ in rows):
+        events["CH-0010/1g"].append((line.today, 1))
+    return events
 
 
 def _friday(day: date) -> date:
@@ -1414,15 +1416,15 @@ def _recipient(line: _Timeline, day: date) -> str:
     return RECIPIENTS[index % len(RECIPIENTS)][0]
 
 
-def _reversed_order(line: _Timeline, orders: dict[str, list[tuple[date, int]]],
+def _reversed_event(line: _Timeline, events: dict[str, list[tuple[date, int]]],
                     own: list[tuple[date, int]]) -> int:
-    """Return the position of the single-container order to reverse.
+    """Return the position of the single-container event to reverse.
 
-    The order is indexed among current orders for the item. Its Friday
-    also collects at least one other order for the same recipient.
+    The event is indexed among current events for the item. Its Friday
+    also collects at least one other event for the same recipient.
     """
     by_note = Counter((_collection_day(day), recipient)
-                      for rows in orders.values() for day, _ in rows
+                      for rows in events.values() for day, _ in rows
                       if day >= line.opening
                       and (recipient := _recipient(line, day)))
     current = [(day, count) for day, count in own if day >= line.opening]
@@ -1433,11 +1435,11 @@ def _reversed_order(line: _Timeline, orders: dict[str, list[tuple[date, int]]],
     raise ValueError("No delivery to reverse on a shared weekly note")
 
 
-def _orders(line: _Timeline, size: _Size, history: date
+def _demand_events(line: _Timeline, size: _Size, history: date
             ) -> list[tuple[date, int]]:
-    """Return the orders of SIZE from HISTORY to before the seeding day.
+    """Return the events of SIZE from HISTORY to before the seeding day.
 
-    Historical orders in the days between the last historical Friday
+    Historical events in the days between the last historical Friday
     and the opening are dated that Friday.
     """
     if not size.gap:
@@ -1456,31 +1458,31 @@ def _orders(line: _Timeline, size: _Size, history: date
 
 
 def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
-          key: str, orders: list[tuple[date, int]],
+          key: str, events: list[tuple[date, int]],
           opportunities: list[tuple[int, int]],
           taken: dict[int, Decimal], legacy: str,
-          reversed_order: int | None
+          reversed_event: int | None
           ) -> list[tuple[date, str, str, int]]:
     """Add the opening count, entered consumption, fillings and
-    corrections of the item KEY, so that its stock covers its ORDERS
+    corrections of the item KEY, so that its stock covers its EVENTS
     and leaves ``size.final`` before any seeding-day handout. Return
-    the lines of its orders from the opening on, each a day, KEY, a
+    the lines of its events from the opening on, each a day, KEY, a
     batch key and a count.
 
     The opening count is of unknown batch. LEGACY is the key of the
     article's batch of old stock, which a line names for containers of
     unknown batch.
 
-    Each filling but the last fills what the orders until the next take
-    and a cushion of the largest order; the last fills what leaves the
-    final stock. Raise ValueError when the stock would fall below zero
-    or end above its final value.
+    Each filling except the last covers demand until the next filling
+    and adds enough stock for the largest event. The last filling
+    leaves the expected final stock. Raise ValueError if stock would
+    fall below zero or end above its final value.
     """
     opened = line.day(size.opened)
-    current = [(day, count) for day, count in orders if day >= opened]
+    current = [(day, count) for day, count in events if day >= opened]
     reversal_day = None
-    if reversed_order is not None:
-        delivered_on, returned = current[reversed_order]
+    if reversed_event is not None:
+        delivered_on, returned = current[reversed_event]
         reversal_day = _collection_day(delivered_on) + timedelta(days=1)
     correction = (line.day(CORRECTED[2])
                   if (article.number, turn) == CORRECTED[:2] else None)
@@ -1533,7 +1535,7 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
     lines, corrected = _share_out(
         opening, [(day, f"{article.number}#{position}", count)
                   for day, position, count in booked],
-        current, reversed_order, reversal_day, correction, legacy, key)
+        current, reversed_event, reversal_day, correction, legacy, key)
     if corrected:
         line.add(correction, CORRECTION, Correct,
                  user=staff(CORRECTED[2]), item=key, batch=corrected[0],
@@ -1544,60 +1546,61 @@ def _size(line: _Timeline, article: _Article, turn: int, size: _Size,
         line.add(line.day(size.set_aside), STATUS, SetStatus,
                  user="klehmann", item=key, status=size.status)
     if reversal_day is not None:
-        (batch, _count), = lines[reversed_order]
+        (batch, _count), = lines[reversed_event]
         line.add(reversal_day, REVERSAL, ReverseDelivery,
                  user=staff((reversal_day - line.opening).days),
-                 item=key, batch=batch, day=current[reversed_order][0],
+                 item=key, batch=batch, day=current[reversed_event][0],
                  note=line.text(NOTES["reversed delivery"]))
-    return [(order[0], key, batch, count)
-            for order, split in zip(current, lines)
+    return [(event[0], key, batch, count)
+            for event, split in zip(current, lines)
             for batch, count in split]
 
 
 def _share_out(opening: int, fills: list[tuple[date, str, int]],
-               orders: list[tuple[date, int]], reversed_order: int | None,
+               events: list[tuple[date, int]], reversed_event: int | None,
                reversal_day: date | None, corrected: date | None,
                legacy: str, key: str
                ) -> tuple[list[list[tuple[str, int]]],
                           tuple[str | None, int] | None]:
     """Follow the shares of the item KEY through the day's changes and
-    return the batches of each of its ORDERS, and the correction.
+    return the batches of each of its EVENTS, and the correction.
 
     The item opens with OPENING containers of unknown batch. FILLS are
-    a day, a batch key and a count each; ORDERS a day and a count each.
-    An order takes from the batches filled last first; what they do not
+    a day, a batch key and a count each; EVENTS a day and a count each.
+    An event draws from the batches filled last first; what they do not
     hold it takes from the item's old stock, naming the batch LEGACY,
     which the booking fills from the containers of unknown batch. An
-    order that no single batch covers is several lines. The order
-    REVERSED_ORDER, a position or None, must come from one batch and
+    event that no single batch covers is several lines. The event
+    REVERSED_EVENT, a position or None, must come from one batch and
     returns its containers on REVERSAL_DAY. On the day
     CORRECTED, or none, one container is found missing from the share
     of unknown batch, or from the largest share when that holds none.
 
-    Return, for each order, the pairs of a batch key and a count that
+    Return, for each event, the pairs of a batch key and a count that
     its lines hold, and the correction as the batch key, None for
     unknown batch, and the count its share is set to. Raise ValueError
-    when an order is not covered.
+    when an event is not covered.
     """
-    events = [(day, FILL, n, "fill", (batch, count))
-              for n, (day, batch, count) in enumerate(fills)]
-    events += [(day, DELIVERY, n, "order", n)
-               for n, (day, _count) in enumerate(orders)]
-    if reversed_order is not None:
-        events.append((reversal_day, REVERSAL, 0, "reversal", reversed_order))
+    bookings = [(day, FILL, n, "fill", (batch, count))
+                for n, (day, batch, count) in enumerate(fills)]
+    bookings += [(day, DELIVERY, n, "event", n)
+                 for n, (day, _count) in enumerate(events)]
+    if reversed_event is not None:
+        bookings.append(
+            (reversal_day, REVERSAL, 0, "reversal", reversed_event))
     if corrected is not None:
-        events.append((corrected, CORRECTION, 0, "correction", None))
+        bookings.append((corrected, CORRECTION, 0, "correction", None))
     held: dict[str | None, int] = {None: opening}
     recency: dict[str, int] = {}
-    lines: list[list[tuple[str, int]]] = [[] for _ in orders]
+    lines: list[list[tuple[str, int]]] = [[] for _ in events]
     correction = None
     for turn, (day, _rank, _n, kind, what) in enumerate(
-            sorted(events, key=lambda event: event[:3])):
+            sorted(bookings, key=lambda booking: booking[:3])):
         if kind == "fill":
             held[what[0]] = held.get(what[0], 0) + what[1]
             recency[what[0]] = turn
-        elif kind == "order":
-            remaining = orders[what][1]
+        elif kind == "event":
+            remaining = events[what][1]
             known = sorted((batch for batch, count in held.items()
                             if batch not in (None, legacy) and count),
                            key=lambda batch: recency[batch], reverse=True)
@@ -1666,12 +1669,12 @@ def _entered(line: _Timeline, key: str, size: _Size, turn: int) -> None:
 
 def _intermediate(line: _Timeline, intermediate: _Intermediate,
                   numbers: dict[tuple[str, Any], str]) -> None:
-    """Add the task of INTERMEDIATE and the batch it yields the day it
-    ends, recorded from its step and stored; beside it, when the
+    """Add the order of INTERMEDIATE and the batch it yields the day it
+    ends, recorded from its stage and stored; beside it, when the
     intermediate has a supplier, the batch bought from it that day."""
     synthesis = intermediate.synthesis
     key = f"{intermediate.substance.name}#0"
-    _task(line, key, intermediate.substance, synthesis)
+    _order(line, key, intermediate.substance, synthesis)
     _product(line, key, intermediate.substance, intermediate.unit,
              Decimal(intermediate.made or intermediate.amount), synthesis,
              numbers[(intermediate.substance.name, 0)])
@@ -1688,7 +1691,7 @@ def _intermediate(line: _Timeline, intermediate: _Intermediate,
 
 
 def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
-    """Record the LOOSE batches, each without a step, with its stored
+    """Record the LOOSE batches, each without a stage, with its stored
     vessel."""
     for index, found in enumerate(LOOSE):
         line.add(line.day(found.entered), BATCH, RecordBatch, user=found.by,
@@ -1700,12 +1703,12 @@ def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
                  date=line.day(found.made))
 
 
-def _step_batches(line: _Timeline, key: str, synthesis: _Synthesis,
+def _stage_batches(line: _Timeline, key: str, synthesis: _Synthesis,
                numbers: dict[tuple[str, Any], str]) -> None:
-    """Record the batches the steps of the task KEY of SYNTHESIS make,
+    """Record the batches the stages of the order KEY of SYNTHESIS make,
     each the day it is made, and the withdrawals from their flasks into
-    its steps."""
-    for index, made in enumerate(synthesis.step_batches):
+    its stages."""
+    for index, made in enumerate(synthesis.stage_batches):
         vessel = f"{key}/{index}"
         line.add(line.day(made.made), BATCH, RecordBatch, user=synthesis.by,
                  key=vessel, substance=made.substance, source="made",
@@ -1713,23 +1716,23 @@ def _step_batches(line: _Timeline, key: str, synthesis: _Synthesis,
                  supplier_article_number="", supplier_batch="",
                  unit=made.unit, amount=Decimal(made.amount),
                  location=synthesis.location if made.stored else "",
-                 date=line.day(made.made), step=(key, made.position))
+                 date=line.day(made.made), stage=(key, made.position))
         for offset, position, amount in made.withdrawals:
             line.add(line.day(offset), WITHDRAWAL, Withdraw,
                      user=synthesis.assignee or synthesis.by,
-                     vessel=vessel, task=key, position=position,
+                     vessel=vessel, order=key, position=position,
                      amount=Decimal(amount))
 
 
-def _task(line: _Timeline, key: str, substance: DemoSubstance,
+def _order(line: _Timeline, key: str, substance: DemoSubstance,
           synthesis: _Synthesis) -> None:
-    """Add SYNTHESIS of SUBSTANCE to LINE as task KEY and its work.
+    """Add SYNTHESIS of SUBSTANCE to LINE as order KEY and its work.
 
-    Stage and follow-up completions use their recorded days. A task
+    Stage and follow-up completions use their recorded days. An order
     without a sequence that ends has at least one stage. An end follows
     the day's bookings and precedes any follow-up completion.
     """
-    total = synthesis.step_count or (1 if synthesis.ended is not None
+    total = synthesis.stage_count or (1 if synthesis.ended is not None
                                     else None)
     fields: dict[str, Any] = {
         "substance": substance, "assignee": synthesis.assignee,
@@ -1739,15 +1742,15 @@ def _task(line: _Timeline, key: str, substance: DemoSubstance,
     if synthesis.started is not None and \
             synthesis.started <= synthesis.created:
         fields["started"] = line.day(synthesis.started)
-    line.add(line.day(synthesis.created), TASK, SaveTask,
+    line.add(line.day(synthesis.created), ORDER, SaveOrder,
              user=synthesis.by, key=key, fields=fields)
     later: list[tuple[int, dict[str, Any]]] = []
     if synthesis.started is not None and \
             synthesis.started > synthesis.created:
         later.append((synthesis.started,
                       {"started": line.day(synthesis.started)}))
-    for offset, done in synthesis.steps_done:
-        line.add(line.day(offset), TASK, FinishTaskStages,
+    for offset, done in synthesis.stages_done:
+        line.add(line.day(offset), ORDER, FinishOrderStages,
                  user=synthesis.assignee or synthesis.by, key=key, count=done)
     if synthesis.ended is not None:
         later.append((synthesis.ended, {"ended": line.day(synthesis.ended)}))
@@ -1755,38 +1758,38 @@ def _task(line: _Timeline, key: str, substance: DemoSubstance,
             for kind, completed in (("report", synthesis.report),
                                     ("qc", synthesis.qc)):
                 user = synthesis.assignee or synthesis.by
-                line.add(line.day(synthesis.ended), END, TaskFollowUp,
-                         user=user, key=key, subtask_kind=kind, complete=False)
+                line.add(line.day(synthesis.ended), END, OrderFollowUp,
+                         user=user, key=key, task_kind=kind, complete=False)
                 if completed is not None:
-                    line.add(line.day(completed), STATUS, TaskFollowUp,
-                             user=user, key=key, subtask_kind=kind,
+                    line.add(line.day(completed), STATUS, OrderFollowUp,
+                             user=user, key=key, task_kind=kind,
                              complete=True)
     if synthesis.failed is not None:
         later.append((synthesis.failed, {
             "ended": line.day(synthesis.failed), "failed": True}))
     if synthesis.cancelled is not None:
         later.append((synthesis.cancelled, {"cancelled": True}))
-    if (synthesis.sequence == "SEQ-0002" and synthesis.step_batches
+    if (synthesis.sequence == "SEQ-0002" and synthesis.stage_batches
             and synthesis.ended is None and synthesis.failed is None
             and synthesis.cancelled is None):
-        line.add(line.day(synthesis.step_batches[0].made), STATUS,
-                 RunningTaskWork, user=synthesis.assignee or synthesis.by,
+        line.add(line.day(synthesis.stage_batches[0].made), STATUS,
+                 RunningOrderWork, user=synthesis.assignee or synthesis.by,
                  key=key)
     for offset, change in sorted(later, key=lambda entry: entry[0]):
-        line.add(line.day(offset), END if "ended" in change else TASK,
-                 SaveTask, user=synthesis.assignee or synthesis.by,
+        line.add(line.day(offset), END if "ended" in change else ORDER,
+                 SaveOrder, user=synthesis.assignee or synthesis.by,
                  key=key, fields=change)
     for offset, position, entry in synthesis.journal:
-        line.add(line.day(offset), TASK, NameJournalEntry,
-                 user=synthesis.assignee or synthesis.by, task=key,
+        line.add(line.day(offset), ORDER, NameJournalEntry,
+                 user=synthesis.assignee or synthesis.by, order=key,
                  position=position, entry=entry)
 
 
-def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
+def _notes(line: _Timeline, events: list[tuple[date, str, str, int]]
            ) -> None:
     """Add handouts and each recipient's historical and current notes.
 
-    ORDERS contains the day, item, batch and count of each delivery.
+    EVENTS contains the day, item, batch and count of each delivery.
     Notes are numbered by date and recipient and include a reversed
     historical copy.
     """
@@ -1794,7 +1797,7 @@ def _notes(line: _Timeline, orders: list[tuple[date, str, str, int]]
     historical = defaultdict(
         lambda: defaultdict(int))
     current: set[tuple[date, str]] = set()
-    for day, item, batch, count in orders:
+    for day, item, batch, count in events:
         recipient = _recipient(line, day)
         if day < line.opening:
             historical[_friday(day), recipient][item, batch] += count

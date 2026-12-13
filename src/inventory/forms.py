@@ -34,7 +34,7 @@ from journal.entries import entry_for, named
 from orgsyndb_web.lab_settings import get_setting
 from registry.forms import SubstanceField, SubstanceSelect, decimal_field
 from registry.models import substance_id
-from tasks.models import OPEN_STATES, TaskStep
+from tasks.models import OPEN_STATES, Stage
 from vocabulary.forms import TermChoiceField, TermRecordField, searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -894,10 +894,10 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
 
     The amount, in the unit chosen, opens the batch's first vessel at
     the location given. NO_VESSEL omits the vessel fields for batches
-    without a step. ARTICLES_ONLY requires a substance with an article.
-    For a batch made by the task STEP the form
-    holds the step as a hidden field and the step's journal entry, when
-    the step names one, in a field that cannot be changed, and the
+    without a stage. ARTICLES_ONLY requires a substance with an article.
+    For a batch made by the order STAGE the form
+    holds the stage as a hidden field and the stage's journal entry, when
+    the stage names one, in a field that cannot be changed, and the
     amount, its yield, is required; its source is a hidden ``made`` and
     it has no bought-only fields.
 
@@ -947,10 +947,10 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
     location = place_field(
         _("Location"),
         help_text=_("Where the first vessel is stored; left empty for a "
-                    "batch made by a step, the amount stays in its "
+                    "batch made by a stage, the amount stays in its "
                     "flask."))
 
-    def __init__(self, *args: Any, step: TaskStep | None = None,
+    def __init__(self, *args: Any, stage: Stage | None = None,
                  suggestion: str | None = None, articles_only: bool = False,
                  no_vessel: bool = False, goods_receipt: bool = False,
                  substance_subdialog_url: str = "",
@@ -962,7 +962,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
         if goods_receipt:
             for name in ("source", "number", "journal_entry"):
                 del self.fields[name]
-        elif step is not None:
+        elif stage is not None:
             self.fields["source"].widget = forms.HiddenInput()
             self.fields["number"].width_hint = "code"
             mark_suggested(self, "number", suggestion)
@@ -981,10 +981,10 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                             self.data = self.data.copy()
                             for name in names:
                                 self.data.pop(self.add_prefix(name), None)
-        self.step = step
+        self.stage = stage
         self.fields["date"].initial = timezone.localdate()
         self.fields["unit"].initial = Unit.MG
-        if step is None:
+        if stage is None:
             if no_vessel:
                 for name in ("amount", "unit", "location"):
                     del self.fields[name]
@@ -994,16 +994,16 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
             self.fields["supplier"].subdialog_url = supplier_subdialog_url
             self.fields["supplier"].subdialog_label = _("New supplier")
             return
-        self.fields["step"] = forms.IntegerField(
-            widget=forms.HiddenInput, required=False, initial=step.pk)
+        self.fields["stage"] = forms.IntegerField(
+            widget=forms.HiddenInput, required=False, initial=stage.pk)
         self.fields["amount"].help_text = _(
             "The yield. It waits in the batch's flask unless a location "
             "is given.")
-        if step.journal_entry_id is not None:
+        if stage.journal_entry_id is not None:
             field = self.fields["journal_entry"]
             field.disabled = True
-            field.initial = str(step.journal_entry)
-            field.help_text = _("The entry of the step.")
+            field.initial = str(stage.journal_entry)
+            field.help_text = _("The entry of the stage.")
 
     def clean_source(self) -> str:
         """Return the source chosen, ``made`` when none is."""
@@ -1022,32 +1022,32 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                 self.add_error("number", ValidationError(
                     _("Batch %(batch)s has this number."),
                     params={"batch": holder}))
-        if self.step is not None:
-            self._check_step(self.step, cleaned)
+        if self.stage is not None:
+            self._check_stage(self.stage, cleaned)
         self._check_amount(cleaned.get("amount"), cleaned.get("unit"))
         return cleaned
 
-    def _check_step(self, step: TaskStep, data: dict[str, Any]) -> None:
-        """Require an open task and a made batch of a product of STEP."""
+    def _check_stage(self, stage: Stage, data: dict[str, Any]) -> None:
+        """Require an open order and a made batch of a product of STAGE."""
         if data.get("source") == Source.BOUGHT:
             self.add_error("source", _(
-                "A batch made by a task step is made in the lab."))
+                "A batch made by a stage is made in the lab."))
         substance = data.get("substance")
-        if substance is not None and substance not in step.products():
+        if substance is not None and substance not in stage.products():
             self.add_error("substance", ValidationError(
-                _("Step %(position)s of task %(number)s does not make "
+                _("Stage %(position)s of order %(number)s does not make "
                   "%(substance)s."), params={
-                    "position": step.position, "number": step.task.number,
+                    "position": stage.position, "number": stage.order.number,
                     "substance": substance}))
-        if step.task.state not in OPEN_STATES:
-            self.add_error("step", ValidationError(
-                _("Task %(number)s is neither planned nor running."),
-                params={"number": step.task.number}))
+        if stage.order.state not in OPEN_STATES:
+            self.add_error("stage", ValidationError(
+                _("Order %(number)s is neither planned nor running."),
+                params={"number": stage.order.number}))
 
     def _check_amount(self, amount: Decimal | None, unit: str | None) -> None:
-        """Check the opening amount and require a positive yield for a step."""
+        """Validate the amount and require a positive yield for a stage."""
         if amount is None:
-            if self.step is not None and "amount" not in self.errors:
+            if self.stage is not None and "amount" not in self.errors:
                 self.add_error("amount", _("Enter the yield."))
             return
         if not unit:
@@ -1055,7 +1055,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                 self.add_error("unit", _("Choose the unit of the amount."))
             return
         base = to_base(amount, unit)
-        if self.step is not None and base <= 0:
+        if self.stage is not None and base <= 0:
             self.add_error("amount", _("The yield must be above zero."))
         elif base < 0:
             self.add_error("amount", _("The amount may not be negative."))
@@ -1339,31 +1339,31 @@ class VesselCreateForm(forms.Form):
         return cleaned
 
 
-class StepField(forms.ModelChoiceField):
-    """A choice among the steps of the tasks that are planned or
-    running, each shown as its task's number and product and the step's
-    label (``TaskStep.label``), marked as a searchable choice."""
+class StageField(forms.ModelChoiceField):
+    """A choice among the stages of the orders that are planned or
+    running, each shown as its order's number and product and the stage's
+    label (``Stage.label``), marked as a searchable choice."""
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(
-            queryset=TaskStep.objects.filter(
-                task__cancelled=False, task__failed=False,
-                task__ended__isnull=True).select_related(
-                    "task__substance", "entry__procedure").order_by(
-                        "task_id", "position"),
+            queryset=Stage.objects.filter(
+                order__cancelled=False, order__failed=False,
+                order__ended__isnull=True).select_related(
+                    "order__substance", "entry__procedure").order_by(
+                        "order_id", "position"),
             **kwargs)
         searchable(self.widget)
 
     def label_from_instance(self, obj: Any) -> str:
-        task = obj.task
-        return f"{task.number} {task.substance.shown_name} · {obj.label}"
+        order = obj.order
+        return f"{order.number} {order.substance.shown_name} · {obj.label}"
 
 
 class WithdrawalForm(forms.Form):
-    """An amount taken from a vessel into a step of a task that is
+    """An amount taken from a vessel into a stage of an order that is
     planned or running, in the vessel's unit."""
 
-    step = StepField(label=_("Task step"), empty_label="–")
+    stage = StageField(label=_("Stage"), empty_label="–")
     amount = decimal_field(_("Amount taken"))
     date = forms.DateField(label=_("Date"), widget=DATE,
                            validators=[not_in_future])

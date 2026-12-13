@@ -392,10 +392,10 @@ class ScopeEntry(models.Model):
 
     @property
     def in_use(self) -> bool:
-        from tasks.models import TaskStep
+        from tasks.models import Stage
 
         return (Step.objects.filter(entry=self).exists()
-                or TaskStep.objects.filter(entry=self).exists())
+                or Stage.objects.filter(entry=self).exists())
 
     @property
     def substrates(self) -> list["EntrySubstance"]:

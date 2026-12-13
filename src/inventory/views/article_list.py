@@ -17,7 +17,7 @@ from inventory.summaries import natural
 from inventory.views.articles import article_parts
 from inventory.views.common import (ARTICLE_COOKIE, ARTICLE_SPLIT_COOKIE,
                                     ARTICLES, end_products)
-from orgsyndb_web.lists import (Order, SortColumn, htmx_detail_or_redirect,
+from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major)
 from vocabulary.models import term_id
@@ -107,7 +107,7 @@ def article_list(request: HttpRequest) -> HttpResponse:
     category = request.GET.get("category", "").strip()
     category_id = term_id(category)
     unnumbered = request.GET.get("unnumbered") == "1"
-    order = Order.from_query(request.GET, ARTICLE_COLUMNS, "number")
+    order = SortOrder.from_query(request.GET, ARTICLE_COLUMNS, "number")
     everything = article_rows()
     categories = sorted(
         {row.article.category for row in everything

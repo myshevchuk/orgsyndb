@@ -1,4 +1,4 @@
-"""Tasks of the lab application."""
+"""Orders, stages and tasks."""
 
 from django.apps import AppConfig
 from django.utils.translation import gettext_lazy as _
@@ -6,4 +6,4 @@ from django.utils.translation import gettext_lazy as _
 
 class TasksConfig(AppConfig):
     name = "tasks"
-    verbose_name = _("Tasks")
+    verbose_name = _("Orders and tasks")
