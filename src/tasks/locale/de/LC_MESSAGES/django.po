@@ -625,8 +625,6 @@ msgstr "%(done)s/%(total)s Stufen"
 msgid "Runs of stage %(position)s"
 msgstr "Ansätze der Stufe %(position)s"
 
-msgid "New run"
-msgstr "Neuer Ansatz"
 
 #, python-format
 msgid "Steps of %(run)s"
