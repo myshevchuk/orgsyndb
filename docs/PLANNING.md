@@ -13,8 +13,8 @@ Diese Anleitung gibt es auch auf Deutsch: [PLANNING.de.md](PLANNING.de.md).
 
 ## Find the figures behind a priority
 
-Choose **Tasks (Aufgaben)** under **Lab (Labor)**. This opens the task
-list on the **Orders (Aufträge)** tab. Switch to **Demand (Bedarf)** to
+Choose **Orders (Aufträge)** under **Lab (Labor)**. This opens the order
+list on the tab of the same name. Switch to **Demand (Bedarf)** to
 open the planning list.
 
 The planning list shows articles with high or medium priority and
@@ -32,7 +32,7 @@ column, and click it again to reverse the order.
 An *article* groups all container sizes with the same article number. Each
 size has its own stock and demand. Follow a container size to its inventory
 page and the **Forecast (Prognose)** section for the calculation's basis.
-The task page also shows the forecast for its product.
+The order page also shows the forecast for its product.
 
 The **Planning parameters (Planungsparameter)** box below the list gives
 the parameters currently in force; it is closed when the page opens. The
@@ -48,35 +48,40 @@ does not use the current, incomplete quarter to estimate demand.
 It chooses between two *demand models*: two ways to describe how many
 containers future deliveries may need.
 
-### When there are enough individual orders
+### When there are enough demand events
 
-The **order model** uses dated delivery-note lines, each with the number of
-containers delivered. It needs at least six orders by default. Those orders
-must fall within the history period, in quarters after the latest quarter
-with a manually entered consumption total. If there is no entered total,
-the whole history period is available.
+The **Demand-event model (Bedarfsfallmodell)** counts deliveries of one
+item to the same recipient on the same day as one demand event. Own use
+counts as one event per item and day. Each historical delivery note
+counts as one event per item on the date of the note. An event's size
+is the number of containers delivered. The model needs at least six
+demand events by default. Those events must fall within the history
+period, in quarters after the latest quarter with a manually entered
+consumption total. If there is no entered total, the whole history
+period is available.
 
-The calculation uses how often orders arrive and how large they have been.
-It compares the order rate over the available period with the rate over its
+The calculation uses how often demand events occur and how large they have
+been. It compares their rate over the available period with the rate over its
 last four quarters and uses the higher one. With fewer than four quarters,
 it uses all available quarters. This lets a recent increase in demand count
 without waiting for the older history to catch up.
 
-Future orders are assumed to arrive independently at that rate. Each order
-is assumed to have a size drawn at random from the past orders. The
+The model assumes future demand events occur independently at that rate.
+It draws a size at random from the past events for each future event. The
 application calculates the chance that their combined demand fits within
 the stock. The probability calculation is exact for these assumptions.
 
-On the page, **λ** means orders per day. The **median** order size is the
-middle size after sorting the past orders, or the average of the two middle
-sizes. The page also shows the number of orders and the largest order.
+On the page, **λ** means demand events per day. The **median** event size
+is the middle size after sorting the past events, or the average of the two
+middle sizes. The page also shows the number of demand events and the
+largest event size.
 
 You can give this model more history by entering old paper delivery notes
 with **Historical delivery note (Historischer Lieferschein)** on the
 **Maintenance (Wartung)** page under **Settings (Einstellungen)**. These
 historical notes contribute to demand without changing today's stock.
 
-### When there are too few individual orders
+### When there are too few demand events
 
 The **quarterly model** uses consumption totals per quarter instead. It
 compares the average over the history period with the average over the last
@@ -88,8 +93,9 @@ the forecast. **v** measures the variation between quarters. The calculation
 sets v at least as high as m, so identical past totals do not make the
 forecast treat demand as perfectly steady.
 
-Figures from this model carry **rough (grob)**. Quarterly totals do not tell
-the application when individual orders arrived or how large they were.
+Figures from this model carry **rough (grob)**. Quarterly totals do not
+tell the application when individual demand events occurred or how large
+they were.
 The stated certainty is therefore approximate. If any size uses this
 model, the article's forecast is also marked rough.
 
@@ -108,14 +114,16 @@ the model's assumptions, the stock covers demand over that period with at
 least a 95% chance. A higher certainty calls for more stock for the same
 period and gives the existing stock a shorter runway.
 
-Large, occasional orders matter. Suppose orders take 10 containers about
-once a quarter, and you have nine containers. You cannot cover the next
-order. At 95% certainty, the order model gives a runway of **4 days**. A
-rough calculation from the quarterly totals of the same history gives
-**47 days**. Average consumption alone hides the risk of one large order.
+Large, occasional demand events matter. Suppose a demand event takes
+10 containers about once a quarter, and you have nine containers. You
+cannot cover the next event. At 95% certainty, the demand-event model
+gives a runway of **4 days**. A rough calculation from the quarterly
+totals of the same history gives **47 days**. Average consumption alone
+hides the risk of one large demand event.
 
-In the order model, even zero stock can have a short positive runway. This
-is the period during which no order arrives with the chosen certainty.
+In the demand-event model, even zero stock can have a short positive
+runway. This is the period during which no demand event occurs with the
+chosen certainty.
 It does not mean any containers are available; the inventory still shows
 the stock as used up.
 
@@ -161,7 +169,7 @@ runway.
 ## Work out when synthesis needs to start
 
 **Synthesis time (Synthesedauer)** is the longest duration of the article's
-last three completed syntheses. Cancelled tasks do not count. Until three
+last three completed syntheses. Cancelled orders do not count. Until three
 completed syntheses exist, the calculation also includes the default of
 21 days. One completed synthesis taking ten days therefore still gives a
 21-day estimate; a longer recorded synthesis can raise it.
@@ -196,37 +204,37 @@ Runway and slack are displayed as whole days rounded down. The latest
 start also uses slack rounded down. Priority comparisons use the values
 before rounding.
 
-## Check whether a running task can finish in time
+## Check whether a running order can finish in time
 
 The article's priority answers how urgently a **new synthesis** is needed.
 It continues to use the full synthesis time even when work is running. The
-planning list shows planned and running tasks beside it, and the selected
+planning list shows planned and running orders beside it, and the selected
 article's **Planning details (Planungsdetails)** give their expected end
 dates.
 
-A task's own slack answers whether **that task** can supply the product in
-time. A planned task needs the full synthesis time. A running task needs
+An order's own slack answers whether **that order** can supply the product in
+time. A planned order needs the full synthesis time. A running order needs
 only the estimated synthesis time minus the days since its start, with a
 minimum of zero. Its expected end is today plus this remaining time.
 
-The task's slack is runway minus buffer minus its remaining time. In the
-example above, a synthesis started 14 days ago has a task slack of
+The order's slack is runway minus buffer minus its remaining time. In the
+example above, a synthesis started 14 days ago has a slack of
 **25 days** and medium priority. The article still has high priority. The
 two priorities answer different questions.
 
-Below zero, the task's own slack is marked **late (verspätet)**. It means
+Below zero, the order's own slack is marked **late (verspätet)**. It means
 the estimated remaining work and buffer no longer fit within the runway.
 
-For planned and running tasks with a matching forecast, the application
-uses this priority everywhere it shows, sorts, or filters tasks. It marks
+For planned and running orders with a matching forecast, the application
+uses this priority everywhere it shows, sorts, or filters orders. It marks
 it **computed (berechnet)**; pointing at the priority shows the slack in days.
-All other tasks, including ended and cancelled tasks, keep the priority
+All other orders, including ended and cancelled orders, keep the priority
 entered in the form, marked **entered (manuell)**. You cannot override a
 computed priority by changing that field.
 
-A task matches the article of its substance, when the substance has one.
+An order matches the article of its substance, when the substance has one.
 It therefore matches at most one article. An article without an article
-number has no consumption and no forecast. Tasks that match it show their
+number has no consumption and no forecast. Orders that match it show their
 entered priority.
 
 ## Choose the next action
@@ -238,7 +246,7 @@ apply:
 | --- | --- |
 | **Fill (Abfüllen)** followed by a size | That size's filled containers last less than the buffer, and an open vessel can fill at least one container. Open the filling form for that size and select an open vessel of the same substance. |
 | **Check bulk (Bulk prüfen)** | An open vessel's amount cannot be converted because the molar mass is missing. Open the vessel list to check its amount. It may hold enough material to avoid a synthesis. |
-| **Plan synthesis (Synthese planen)** | Priority is high or medium, no matching task is planned or running, and the amounts in all open vessels of the article's substance can be converted. Open a new task with the article's substance filled in, together with the sequence and proposed start step when a sequence makes that substance. |
+| **Plan synthesis (Synthese planen)** | Priority is high or medium, no matching order is planned or running, and the amounts in all open vessels of the article's substance can be converted. Open a new order with the article's substance filled in, together with the sequence and proposed start step when a sequence makes that substance. |
 
 A *sequence* is an ordered route through synthesis steps. For each
 sequence that makes the article's substance and is not
@@ -257,13 +265,13 @@ For a later step, the action adds **from step &lt;k&gt;, &lt;name&gt; in stock
 
 Planning reserves nothing and does not check whether the vessel holds
 enough. Check the amount and confirm or change **Start at step (Beginn
-ab Stufe)** in the task form. The task's sequence must make its substance;
-its steps start at the step you choose. Skipping steps does not shorten
+ab Stufe)** in the order form. The order's sequence must make its substance;
+its stages start at the step you choose. Skipping steps does not shorten
 the forecast's synthesis time.
 
 Plan synthesis is a link when you are signed in and plain text otherwise.
-Saving the new task makes it appear beside the article and removes that
-action while the task is planned or running.
+Saving the new order makes it appear beside the article and removes that
+action while the order is planned or running.
 
 ### How much a new synthesis needs to yield
 
@@ -278,29 +286,29 @@ containers and usable bulk, then rounds the missing material up to whole
 mg or µmol. An amount in µmol is also shown in mg. If a size cannot be
 converted, its missing amount appears as a count of its own containers.
 
-While the task is planned or running, sign in and choose **Record batch
-(Charge erfassen)** under the step that made the material. Enter the batch
-number and yield. The batch uses the step's journal entry when the step
-names one. The task links to the batch and the batch links back to the task.
-To end the task successfully, record at least one batch of the task's
-substance from one of its steps.
+While the order is planned or running, sign in and choose **Record batch
+(Charge erfassen)** under the stage that made the material. Enter the batch
+number and yield. The batch uses the stage's journal entry when the stage
+names one. The order links to the batch and the batch links back to the order.
+To end the order successfully, record at least one batch of the order's
+substance from one of its stages.
 
 With a location, the yield goes straight into a stored vessel. Without
 one, it goes into a flask. You can fill containers from the flask or use
 **Transfer (Umfüllen)** to move material to a stored vessel of the same
-batch. Closing the task writes off whatever remains in its flasks.
+batch. Closing the order writes off whatever remains in its flasks.
 
 ## Read the delivery rhythm
 
 The item's **Delivery rhythm (Lieferrhythmus)** shows the last delivery and
-the number of deliveries in the past 365 days. With at least three
-delivery notes in the past 730 days, it also shows the **Usual interval
+the number of demand events in the past 365 days. With at least three
+demand events in the past 730 days, it also shows the **Usual interval
 (Übliches Intervall)**. This is the median gap between consecutive
-deliveries, rounded to whole days.
+demand events, rounded to whole days.
 
 **Next delivery expected (Nächste Lieferung erwartet)** adds that interval
 to the last delivery date. It describes the recorded rhythm; it does not
-predict a particular customer's next order. Reversed deliveries and
+predict a particular customer's next demand event. Reversed deliveries and
 reversed historical notes do not count.
 
 ## Who changes the assumptions
@@ -317,23 +325,24 @@ saved record, the defaults apply.
 | Buffer in days (Puffer in Tagen) | 28 | 0–365 |
 | Default synthesis time in days (Synthesedauer ohne Historie in Tagen) | 21 | 1–730 |
 | History in quarters (Historie in Quartalen) | 12 | 4–40 |
-| Minimum orders (Mindestzahl der Aufträge) | 6 | 3–100 |
+| **Minimum demand events (Mindestzahl der Bedarfsfälle)** | 6 | 3–100 |
 | High priority below days (Hohe Priorität unter Tagen Spielraum) | 14 | At least 0; below the medium threshold |
 | Medium priority below days (Mittlere Priorität unter Tagen Spielraum) | 56 | Above the high threshold |
 | Target coverage in days (Zielreichweite in Tagen) | 365 | 30–1095 |
 
 ## What the forecast cannot tell you
 
-The forecast depends on the entered history. The order model assumes
-independent orders at a steady rate. A trend appears only through the
-comparison with the recent rate. Neither model accounts for seasons or
-predicts individual customers' orders.
+The forecast depends on the entered history. The demand-event model
+assumes independent demand events at a steady rate. A trend appears only
+through the comparison with the recent rate. Neither model accounts for
+seasons or predicts individual customers' demand events.
 
-With few orders, the past order sizes give a limited picture of future
+With few demand events, past event sizes give a limited picture of future
 sizes. The quarterly model remains rough. Covering several sizes together
 can make the estimate generous, especially with many sizes and large,
-occasional orders. Early recorded synthesis durations can also be unusual;
-the default continues to count until three completed syntheses exist.
+occasional demand events. Early recorded synthesis durations can also be
+unusual. The default continues to count until three completed syntheses
+exist.
 
 The forecast does not schedule people or equipment or send notifications.
 It leaves the inventory's existing stock levels unchanged. Use the figures
