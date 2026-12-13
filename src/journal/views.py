@@ -12,7 +12,7 @@ from inventory.models import Batch
 from journal.forms import NotebookEditForm, NotebookForm
 from journal.models import Notebook
 from orgsyndb_web.dialogs import form_page, form_view, saved
-from tasks.models import Stage
+from tasks.models import Task
 
 JOURNAL = "/journal/"
 
@@ -31,16 +31,17 @@ def notebook_list(request: HttpRequest) -> HttpResponse:
 
 
 def notebook_page(request: HttpRequest, code: str) -> HttpResponse:
-    """Show the notebook CODE with its owner, its note and its entries by
-    number, each with the procedures and the order stages that name it and
-    the batches it made, in the order of their IDs; answer 404 for an
-    unknown code."""
+    """Show notebook CODE and its entries by number.
+
+    Each entry lists the procedures, run and batches that name it.
+    An unknown notebook answers 404.
+    """
     notebook = get_object_or_404(Notebook.objects.select_related("user"),
                                  code=code)
     entries = notebook.entries.order_by("number").prefetch_related(
+        Prefetch("run", queryset=Task.objects.with_run_numbers(
+        ).select_related("order", "stage__entry__procedure")),
         Prefetch("procedures", queryset=Procedure.objects.order_by("key")),
-        Prefetch("stages", queryset=Stage.objects.select_related(
-            "order").order_by("order__number", "position")),
         Prefetch("batches", queryset=Batch.objects.select_related(
             "substance").order_by("id")))
     return render(request, "journal/notebook.html", {

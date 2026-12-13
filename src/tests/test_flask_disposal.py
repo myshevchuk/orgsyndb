@@ -13,7 +13,7 @@ from tasks.models import Order
 from django.test import override_settings
 
 from . import (Element, field_value, make_batch, make_order, make_place,
-               make_substance, make_vessel, page, past, substance_for)
+               make_substance, make_vessel, page, past, run_of, substance_for)
 from .inventory_support import (TODAY, FormCase, InventoryCase, fresh,
                                 has_amount, snapshot, vessel_movement_url,
                                 vessel_url)
@@ -73,7 +73,7 @@ class DisposeServiceTests(InventoryCase):
         planned = make_order(self.kl, "Acetophenone", stages=1)
         mmol_flask = make_vessel(
             self.kl, substance=planned.substance, unit="mmol", amount="1",
-            flask=True, stage=planned.stages.get())
+            flask=True, run=run_of(planned.stages.get()))
         movement = dispose(
             self.kl, mmol_flask, Decimal("0.25"), TODAY, "verunreinigt")
         self.assertEqual(fresh(mmol_flask).amount, Decimal("750"))
@@ -124,7 +124,7 @@ class DisposeServiceTests(InventoryCase):
                 Order.objects.filter(pk=self.order.pk).update(
                     ended=None, failed=False, cancelled=False)
                 prepared = Vessel.objects.select_related(
-                    "batch__stage__order").get(pk=self.flask.pk)
+                    "batch__run__order").get(pk=self.flask.pk)
                 Order.objects.filter(pk=self.order.pk).update(**fields)
                 with self.refusing():
                     dispose(self.kl, prepared, Decimal("0.5"), TODAY, "x")
@@ -413,7 +413,7 @@ class DisposalLinksAndLedgerTests(FormCase):
         sub = make_substance("Acetophenone")
         order = make_order(self.kl, sub, stages=1, started=past(1))
         batch = make_batch(self.kl, substance=sub, number="INT-1",
-                           stage=order.stages.get())
+                           run=run_of(order.stages.get()))
         flask = make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         stored = make_vessel(self.kl, batch, unit="g", amount="1",
                              location=make_place("Shelf"))

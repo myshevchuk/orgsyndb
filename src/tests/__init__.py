@@ -392,9 +392,13 @@ def add_task(order: Any, kind: str = "other", *, stage: Any = None,
              done_on: date | None = None, assignee: Any = None,
              note: str = "", batch: Any = None, reference: str = "",
              item: Any = None, count: int | None = None,
-             position: int | None = None) -> Any:
-    """Create and return a ``Task`` of ``order``."""
+             position: int | None = None, journal_entry: Any = None) -> Any:
+    """Create and return a ``Task`` of ``order``. ``journal_entry`` is a
+    journal entry, or its text such as ``AE-1/9``, for a run."""
     from tasks.models import Task
+    if isinstance(journal_entry, str):
+        from journal.entries import entry_for
+        journal_entry = entry_for(journal_entry)
     if position is None:
         siblings = Task.objects.filter(order=order, stage=stage,
                                        parent=parent)
@@ -407,7 +411,76 @@ def add_task(order: Any, kind: str = "other", *, stage: Any = None,
         order=order, stage=stage, parent=parent, kind=kind, title=title,
         status=status, done_on=done_on, assignee=assignee, note=note,
         position=position, batch=batch, reference=reference, item=item,
-        count=count)
+        count=count, journal_entry=journal_entry)
+
+
+def add_run(stage: Any, *, title: str = "", status: str = "open",
+            done_on: date | None = None, journal_entry: Any = None,
+            assignee: Any = None, note: str = "") -> Any:
+    """Add a run to ``stage``, after its runs, and return it. A run that
+    is ``in_progress``, ``done`` or ``failed`` needs a ``journal_entry``,
+    an entry or its text."""
+    return add_task(stage.order, "run", stage=stage, title=title,
+                    status=status, done_on=done_on, assignee=assignee,
+                    note=note, journal_entry=journal_entry)
+
+
+def run_of(stage: Any, *, journal_entry: Any = None,
+           status: str | None = None,
+           done_on: date | None = None) -> Any:
+    """The first run of ``stage``, added empty and ``open`` when the
+    stage holds none, as a stage the order forms add does. Given a
+    ``journal_entry`` (an entry or its text), a ``status`` or a
+    ``done_on`` (2 March 2025 for a ``done`` run by default), the run
+    holds them afterwards, written as they stand."""
+    from tasks.models import Task
+    run = Task.objects.filter(stage=stage, kind="run").order_by(
+        "position", "id").first() or add_run(stage)
+    changes: dict[str, Any] = {}
+    if journal_entry is not None:
+        if isinstance(journal_entry, str):
+            from journal.entries import entry_for
+            journal_entry = entry_for(journal_entry)
+        changes["journal_entry"] = journal_entry
+    if status is not None:
+        changes["status"] = status
+        changes["done_on"] = (done_on or past(2)) if status == "done" \
+            else None
+    if changes:
+        Task.objects.filter(pk=run.pk).update(**changes)
+        run.refresh_from_db()
+    return run
+
+
+def fresh_entry(user: Any) -> Any:
+    """A journal entry no run, batch or procedure names, the next of the
+    notebook ``ZR-1``, which is created, owned by ``user``, when it does
+    not exist."""
+    from django.db.models import Max
+    from journal.models import Entry, Notebook
+    notebook = Notebook.objects.get_or_create(
+        code="ZR-1", defaults={"user": user})[0]
+    last = Entry.objects.filter(notebook=notebook).aggregate(
+        last=Max("number"))["last"]
+    return Entry.objects.create(notebook=notebook, number=(last or 0) + 1)
+
+
+def done_run(stage: Any, user: Any = None, substance: Any = None) -> Any:
+    """The first run of ``stage``, done and naming an entry of its own,
+    that made a batch of ``substance`` (the stage's first product by
+    default), so that the stage may be marked done. The batch holds no
+    vessel; ``user`` is the order's creator by default."""
+    user = user or stage.order.created_by
+    run = run_of(stage, journal_entry=fresh_entry(user), status="done")
+    make_batch(user, substance=substance or stage.products()[0], run=run,
+               journal_entry=run.journal_entry)
+    return run
+
+
+def runs_of(order: Any) -> list[Any]:
+    """The runs of ``order``, by stage and position, a run added to each
+    stage that holds none."""
+    return [run_of(stage) for stage in order.stages.order_by("position")]
 
 
 def mark_stages_done(order: Any, count: int,
@@ -509,7 +582,7 @@ def _made_number() -> str:
 
 def make_batch(user: Any, article: str = "CH-0001", number: str = "",
                source: str = "made", substance: Any = None, mw: Any = None,
-               stage: Any = None, journal_entry: Any = None,
+               run: Any = None, journal_entry: Any = None,
                date: date | None = None, supplier: Any = None,
                supplier_article_number: str = "", supplier_batch: str = "",
                note: str = "", yield_amount: str | None = None,
@@ -521,8 +594,8 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
     that article number. A made batch with no ``number`` gets a number
     of its own; a bought batch has none. ``supplier`` is a ``Supplier``,
     a supplier's label, or None. ``yield_amount`` is given in
-    ``yield_unit`` and kept in its base unit; ``stage`` is the step
-    that made the batch."""
+    ``yield_unit`` and kept in its base unit; ``run`` is the run that
+    made the batch."""
     from decimal import Decimal
     from inventory.models import Batch
     if isinstance(supplier, str):
@@ -540,7 +613,7 @@ def make_batch(user: Any, article: str = "CH-0001", number: str = "",
         substance=substance, source=source,
         number=number if made else "", date=date, note=note,
         journal_entry=journal_entry if made else None,
-        stage=stage if made else None,
+        run=run if made else None,
         supplier=supplier, supplier_article_number=supplier_article_number,
         supplier_batch=supplier_batch,
         yield_amount=(None if yield_amount is None else
@@ -557,7 +630,7 @@ def make_vessel(user: Any, batch: Any = None, unit: str = "mg",
     """A vessel of ``batch`` holding ``amount`` of ``unit``, kept in the
     base unit, with its opening movement. Without a ``batch`` one is
     made by ``make_batch`` from ``batch_fields``, such as ``article``,
-    ``substance``, ``number``, ``source`` or ``stage``."""
+    ``substance``, ``number``, ``source`` or ``run``."""
     from decimal import Decimal
     from django.utils import timezone
     from inventory.models import Vessel, VesselMovement
@@ -577,11 +650,11 @@ def make_vessel(user: Any, batch: Any = None, unit: str = "mg",
     return vessel
 
 
-def make_withdrawal(user: Any, vessel: Any, step: Any, amount: str,
+def make_withdrawal(user: Any, vessel: Any, run: Any, amount: str,
                     day: date | None = None) -> Any:
     """A withdrawal of ``amount`` in the vessel's unit from ``vessel``
-    into the order step ``step``, booked as the booking would: the
-    vessel's amount falls and the movement names the step."""
+    into the run ``run``, booked as the booking would: the vessel's
+    amount falls and the movement names the run."""
     from decimal import Decimal
     from django.utils import timezone
     from inventory.models import Vessel, VesselMovement
@@ -592,7 +665,7 @@ def make_withdrawal(user: Any, vessel: Any, step: Any, amount: str,
     return VesselMovement.objects.create(
         vessel=vessel, kind=VesselMovement.Kind.WITHDRAWAL, amount=base,
         amount_after=left, date=day or timezone.localdate(),
-        booked_at=timezone.now(), user=user, stage=step)
+        booked_at=timezone.now(), user=user, run=run)
 
 
 def load_demo_registry() -> None:
@@ -702,6 +775,15 @@ def sent_messages(response: Any) -> list[Any]:
     """The messages the request behind ``response`` queued."""
     from django.contrib.messages import get_messages
     return list(get_messages(response.wsgi_request))
+
+
+def forget_messages(client: Any) -> None:
+    """Drop the messages ``client`` still holds unread, so that the next
+    response's ``sent_messages`` are those of its own request alone."""
+    client.cookies.pop("messages", None)
+    session = client.session
+    if session.pop("_messages", None) is not None:
+        session.save()
 
 
 def context_form(response: Any) -> Any:
@@ -834,6 +916,12 @@ def parse(html: str) -> Element:
     builder.feed(html)
     builder.close()
     return builder.root
+
+
+def stage_items(root) -> list[Element]:
+    """The items of the order page's list of stages, in order."""
+    return [item for item in root.find("ol").children
+            if isinstance(item, Element) and item.tag == "li"]
 
 
 def page(response: Any) -> Element:

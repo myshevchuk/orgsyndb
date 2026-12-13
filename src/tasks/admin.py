@@ -59,8 +59,7 @@ class StageInline(NoAddInline, admin.TabularInline):
     """An order's stages, by position, with the day each was done."""
 
     model = Stage
-    fields = ("position", "entry", "status", "done_on",
-              "journal_entry")
+    fields = ("position", "entry", "status", "done_on")
     readonly_fields = fields
     ordering = ("position",)
     extra = 0
@@ -76,7 +75,7 @@ class OrderAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     list_filter = ("priority", "cancelled", "failed")
     list_select_related = ("substance", "assignee")
     search_fields = ("number", "substance__name",
-                     "substance__name_de", "stages__batches__number")
+                     "substance__name_de", "tasks__batches__number")
     ordering = ("id",)
     readonly_fields = ("number", "sequence", "start_step", "created_by",
                        "created_at")

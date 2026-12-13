@@ -101,8 +101,10 @@ def clear() -> None:
     VesselMovement.objects.exclude(reverses=None).delete()
     VesselMovement.objects.all().delete()
     Vessel.objects.all().delete()
-    Task.objects.all().delete()
+    # Analytics can name a batch that points back to its parent run.
+    Task.objects.filter(batch__isnull=False).update(batch=None)
     Batch.objects.all().delete()
+    Task.objects.all().delete()
     Stage.objects.all().delete()
     Order.objects.all().delete()
     Step.objects.all().delete()
@@ -232,11 +234,19 @@ class _Writer:
                 place._history_user = user
                 place.save()
                 self.places[change.key] = place
-            case data.NameJournalEntry():
+            case data.NameRunEntry():
                 stage = self.stage(change.order, change.position)
-                stage.journal_entry = entry_for(change.entry)
-                stage._history_user = user
-                stage.save(update_fields=["journal_entry"])
+                runs = stage.tasks.filter(kind=TaskKind.RUN)
+                if runs.count() < change.number:
+                    self.add_task(user, stage.order, TaskKind.RUN, stage)
+                run = self.run(change.order, change.position, change.number)
+                run.journal_entry = entry_for(change.entry)
+                run._history_user = user
+                run.save(update_fields=["journal_entry"])
+            case data.FinishRun():
+                run = self.run(change.order, change.position, change.number)
+                run.change_status(WorkStatus.FAILED if change.failed
+                                  else WorkStatus.DONE, day, user)
             case data.WriteProcedures():
                 fixtures.write_procedures(
                     self.users, user, self.terms, self.substances)
@@ -301,8 +311,8 @@ class _Writer:
                 batch = bookings.record_batch(
                     user, substance=self.substances[change.substance],
                     source=change.source, number=change.number,
-                    stage=self.stage(*change.stage) if change.stage
-                    else None, date=change.date,
+                    run=self.run(*change.run) if change.run else None,
+                    date=change.date,
                     supplier=(self.suppliers[change.supplier]
                               if change.supplier else None),
                     supplier_article_number=change.supplier_article_number,
@@ -315,8 +325,7 @@ class _Writer:
                     self.vessels[change.key] = batch.vessels.get()
             case data.Withdraw():
                 bookings.withdraw(user, self.vessels[change.vessel],
-                                  stage=self.stage(change.order,
-                                                   change.position),
+                                  run=self.run(change.order, change.position),
                                   amount=change.amount, date=day)
             case data.Fill():
                 bookings.fill(user, self.items[change.item],
@@ -374,7 +383,8 @@ class _Writer:
                 order = self.orders[change.key]
                 stage = order.stages.order_by("position").last()
                 analytics = self.add_task(
-                    user, order, TaskKind.ANALYTICS, stage)
+                    user, order, TaskKind.ANALYTICS,
+                    parent=stage.tasks.get(kind=TaskKind.RUN))
                 add_analytics_checks(analytics, ANALYTICS_CHECKS, user)
                 for check in analytics.checklist.all()[:2]:
                     check.toggle(day, user)
@@ -385,6 +395,11 @@ class _Writer:
     def stage(self, order: str, position: int) -> Stage:
         """Return the stage at POSITION of the order ORDER."""
         return self.orders[order].stages.get(position=position)
+
+    def run(self, order: str, position: int, number: int = 1) -> Task:
+        """Return run NUMBER of stage POSITION of ORDER."""
+        return self.stage(order, position).tasks.filter(
+            kind=TaskKind.RUN)[number - 1]
 
     def account(self, change: data.CreateAccount) -> Any:
         """Create the account of CHANGE, with the password
@@ -413,9 +428,10 @@ class _Writer:
         self.parameters = record
 
     def add_task(self, user: Any, order: Order, kind: str,
-                 stage: Stage | None = None) -> Task:
+                 stage: Stage | None = None, *,
+                 parent: Task | None = None) -> Task:
         """Create a validated task with a history entry by USER."""
-        task = Task(order=order, kind=kind, stage=stage)
+        task = Task(order=order, kind=kind, stage=stage, parent=parent)
         task.full_clean()
         task._history_user = user
         task.save()

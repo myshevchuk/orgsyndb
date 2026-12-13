@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 from urllib.parse import urlencode
 
+from django.db.models import Prefetch
 from django.http import Http404, HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import render
 from django.utils import timezone
@@ -29,6 +30,7 @@ from orgsyndb_web.lists import (SortOrder, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
                                 pick_selected, sort_value, split_major)
+from tasks.models import Task
 from vocabulary.models import (BaseTerm, ChemicalClass, Group, filed_under,
                                term_id, tree_order)
 
@@ -84,11 +86,12 @@ def category_vessels(category: str) -> Any:
     if config.is_intermediate:
         return vessels.select_related(
             "batch__substance__group",
-            "batch__stage__order",
-            "batch__stage__entry__procedure",
             "batch__journal_entry__notebook",
             "location__parent__parent",
-        ).prefetch_related("batch__substance__chemical_classes")
+        ).prefetch_related(
+            "batch__substance__chemical_classes",
+            Prefetch("batch__run", queryset=Task.objects.with_run_numbers(
+            ).select_related("order", "stage__entry__procedure")))
     return vessels.select_related(
         "batch__substance__group", "batch__supplier",
         "location__parent__parent")
@@ -180,8 +183,8 @@ def vessel_searched(vessel: Vessel, include_order: bool) -> str:
     ]
     if batch.supplier_id is not None:
         parts.extend([batch.supplier.label, batch.supplier.label_de])
-    if include_order and batch.stage_id is not None:
-        parts.append(batch.stage.order.number)
+    if include_order and batch.run_id is not None:
+        parts.append(batch.run.order.number)
     return "\n".join(parts).casefold()
 
 

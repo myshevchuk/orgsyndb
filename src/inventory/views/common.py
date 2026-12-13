@@ -46,8 +46,8 @@ def batch_source_text(batch: Batch) -> str:
     """Return the visible source text of BATCH as ``batch_source.html``
     shows it."""
     text = str(batch.get_source_display())
-    if batch.source == "made" and batch.stage_id is not None:
-        return f"{text} · {batch.stage.order.number}"
+    if batch.source == "made" and batch.run_id is not None:
+        return f"{text} · {batch.run.order.number}"
     if batch.supplier:
         return f"{text} · {batch.supplier.shown_label}"
     return text
@@ -55,12 +55,12 @@ def batch_source_text(batch: Batch) -> str:
 
 def bulk_vessels() -> Any:
     """Return the open vessels of the substances that have an article,
-    with their batch, its stage's order, its supplier, the substance and
+    with their batch, its run's order, its supplier, the substance and
     its article read."""
     return Vessel.objects.open().filter(
         batch__substance__article__isnull=False
     ).with_substance().select_related(
-        "batch__stage__order", "batch__supplier")
+        "batch__run__order", "batch__supplier")
 
 
 def end_products(current: str) -> Section:

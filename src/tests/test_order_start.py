@@ -10,12 +10,13 @@ from django.test import override_settings
 
 from tasks.models import Order
 
-from . import (NOT_IN_COLLECTION, context_form, demo_substance, field_value,
-               make_order, make_user, make_vessel, make_withdrawal,
-               order_form_data, order_stages, order_url, page, substance_for)
+from . import (NOT_IN_COLLECTION, context_form, demo_substance, done_run,
+               field_value, make_order, make_user, make_vessel,
+               make_withdrawal, order_form_data, order_stages, order_url, page,
+               run_of, stage_items, substance_for)
 from .collection_support import (add_longer_sequences, retarget_seq_0993,
                                  shorten_seq_0993, withdraw)
-from .journal_support import stage_journal_url
+from .journal_support import run_journal_url
 from .order_support import NEW, OrderCase, stages_of
 
 ASA = "Acetylsalicylic acid"
@@ -121,6 +122,7 @@ class RecordTests(StartCase):
         start)."""
         order = self.followed(start_step="2", started="2025-03-01")
         first = stages_of(order)[0]
+        done_run(first)
         done = self.client.post(
             f"/orders/{order.number}/stages/{first.pk}/done/")
         self.assertEqual(done.status_code, 302)
@@ -240,7 +242,7 @@ class ChangingTheStartTests(StartCase):
         """The first stage of ORDER, with a batch it made."""
         first = stages_of(order)[0]
         make_vessel(self.kl, substance=first.products()[0], source="made",
-                    stage=first, unit="g", amount="2", flask=True)
+                    run=run_of(first), unit="g", amount="2", flask=True)
         return first
 
     def test_changing_the_start_step_replaces_the_stages(self) -> None:
@@ -306,6 +308,7 @@ class ChangingTheStartTests(StartCase):
         a stage done)."""
         order = self.followed(started="2025-03-01")
         first = stages_of(order)[0]
+        done_run(first)
         self.assertEqual(
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/"
                              ).status_code, 302)
@@ -331,15 +334,15 @@ class ChangingTheStartTests(StartCase):
         vessel = make_vessel(
             self.kl, substance=stages_of(order)[1].substrates()[0],
             unit="g", amount="5")
-        make_withdrawal(self.kl, vessel, stages_of(order)[1], "1")
+        make_withdrawal(self.kl, vessel, run_of(stages_of(order)[1]), "1")
         self.refused(self.change(order, start_step="2"), "start_step")
         self.assertEqual(self.only_order().start_step, 1)
 
     def test_no_change_with_a_journal_entry_named(self) -> None:
         """Requirement: Order forms (a start step changed on an order with
-        a stage naming a journal entry)."""
+        a run naming a journal entry)."""
         order = self.followed()
-        done = self.client.post(stage_journal_url(stages_of(order)[0]),
+        done = self.client.post(run_journal_url(run_of(stages_of(order)[0])),
                                 {"journal_entry": "AE-1/9"})
         self.assertEqual(done.status_code, 302)
         self.refused(self.change(order, start_step="2"), "start_step")
@@ -350,6 +353,7 @@ class ChangingTheStartTests(StartCase):
         `start_step` as they were leaves the stages)."""
         order = self.followed(start_step="2", started="2025-03-01")
         first = stages_of(order)[0]
+        done_run(first)
         self.assertEqual(
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/"
                              ).status_code, 302)
@@ -488,7 +492,7 @@ class PageTests(StartCase):
         """Requirement: Order page (an order with stages lists them in
         order)."""
         order = self.followed(start_step="2")
-        items = self.show(order).find("ol").find_all("li")
+        items = stage_items(self.show(order))
         self.assertEqual(
             [[a.get("href") for a in item.find_all("a")] for item in items],
             [["/procedures/OSDB-0007/"], ["/procedures/OSDB-0008/"]])
@@ -709,7 +713,7 @@ class AdminClosingTests(AdminBase):
         order = self.running()
         intermediate = make_batch(
             self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            stage=order.stages.get(position=1))
+            run=run_of(order.stages.get(position=1)))
         flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
                             flask=True)
         done = self.post(order, ended="2025-03-04")
@@ -740,7 +744,7 @@ class AdminClosingTests(AdminBase):
         from . import make_batch
         order = self.running()
         make_batch(self.kl, substance=order.substance,
-                   stage=order.stages.get(position=1))
+                   run=run_of(order.stages.get(position=1)))
         done = self.post(order, substance=Substance.objects.get(
             name=CINNAMIC).pk)
         self.assertEqual(done.status_code, 200)

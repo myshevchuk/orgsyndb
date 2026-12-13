@@ -31,7 +31,7 @@ from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
                                 sort_value, split_major)
-from tasks.models import Order, Stage
+from tasks.models import Order, Task, TaskKind
 
 
 def _yield_sort(batch: Batch) -> Any:
@@ -98,7 +98,7 @@ def batch_list(request: HttpRequest) -> HttpResponse:
     words = q.casefold()
     found = []
     for batch in Batch.objects.select_related(
-            "substance__article", "stage__order",
+            "substance__article", "run__order",
             "journal_entry__notebook", "supplier"):
         substance = batch.substance
         text = "\n".join([
@@ -144,7 +144,7 @@ def batch_detail(request: HttpRequest, pk: int) -> HttpResponse:
     naming the batch. Answer 404 for an unknown ID."""
     batch = get_object_or_404(Batch.objects.select_related(
         "substance__article", "journal_entry__notebook",
-        "stage__order", "supplier"), pk=pk)
+        "run__order", "supplier"), pk=pk)
     return htmx_detail_or_redirect(
         request, BATCHES, batch.pk, "inventory/batch_list.html#detail",
         lambda: _batch_detail_context(batch))
@@ -155,7 +155,7 @@ def batch_page(request: HttpRequest, pk: int) -> HttpResponse:
     deliveries and history; answer 404 for an unknown ID."""
     batch = get_object_or_404(Batch.objects.select_related(
         "substance__article", "journal_entry__notebook",
-        "stage__order", "stage__entry__procedure", "supplier"), pk=pk)
+        "run__order", "run__stage__entry__procedure", "supplier"), pk=pk)
     vessels = sorted(batch.vessels.with_substance(),
                      key=lambda vessel: (not vessel.amount > 0, vessel.pk))
     fillings = VesselMovement.objects.filter(
@@ -185,24 +185,25 @@ def batch_page(request: HttpRequest, pk: int) -> HttpResponse:
     })
 
 
-def chosen_stage(request: HttpRequest) -> Stage | None:
-    """Return the order stage whose ID the query's ``stage`` names, or, when
-    the query has none, the posted ``stage``; None when neither names one.
+def chosen_run(request: HttpRequest) -> Task | None:
+    """Return the order run whose ID the query's ``run`` names, or, when
+    the query has none, the posted ``run``; None when neither names one.
     Answer 404 for an unknown or malformed ID."""
-    value = request.GET.get("stage", "") or request.POST.get("stage", "")
+    value = request.GET.get("run", "") or request.POST.get("run", "")
     if not value:
         return None
-    if not value.isdigit():
+    if not value.isascii() or not value.isdecimal() or len(value) > 19:
         raise Http404
-    return get_object_or_404(Stage.objects.select_related(
-        "order__substance", "entry__procedure", "journal_entry__notebook"),
-        pk=int(value))
+    return get_object_or_404(Task.objects.select_related(
+        "order__substance", "stage__entry__procedure",
+        "journal_entry__notebook"),
+        pk=int(value), kind=TaskKind.RUN)
 
 
-def stage_initial(stage: Stage) -> dict[str, Any]:
-    """Return the values the new-batch form takes from STAGE: the first
-    substance the stage makes, made in the lab, today."""
-    products = stage.products()
+def run_initial(run: Task) -> dict[str, Any]:
+    """Return the values the new-batch form takes from RUN: the first
+    product of the run's stage, made in the lab, today."""
+    products = run.stage.products()
     return {"substance": products[0].pk if products else "",
             "source": Source.MADE, "date": timezone.localdate()}
 
@@ -213,33 +214,33 @@ def batch_new(request: HttpRequest) -> HttpResponse:
     """Record a batch, booked by the signed-in user; ``substance`` in the
     query fills in the substance's ID.
 
-    The query ``source=bought`` with no query stage opens a goods receipt
-    for a bought batch. Otherwise, ``stage`` in the query or posted makes
-    the batch one made by that order stage and fills in the form from it
-    (``stage_initial``). The amount is then its yield. An unknown stage
+    The query ``source=bought`` with no query run opens a goods receipt
+    for a bought batch. Otherwise, ``run`` in the query or posted makes
+    the batch one made by that order run and fills in the form from it
+    (``run_initial``). The amount is then its yield. An unknown run
     answers 404.
 
     Scope bulk requires an article for the substance. The query
-    ``no_vessel=1`` omits the opening vessel outside order stages. A safe
-    local ``next`` path sets the page return URL. Outside order stages,
+    ``no_vessel=1`` omits the opening vessel outside order runs. A safe
+    local ``next`` path sets the page return URL. Outside order runs,
     ``fixed=1`` fixes the substance the query names.
     """
     goods_receipt = (request.GET.get("source") == Source.BOUGHT
-                     and not request.GET.get("stage"))
-    stage = None if goods_receipt else chosen_stage(request)
+                     and not request.GET.get("run"))
+    run = None if goods_receipt else chosen_run(request)
     return_to = safe_next(request)
 
     def book(data: dict[str, Any]) -> HttpResponse:
         amount = data.get("amount")
         with transaction.atomic():
-            if stage is not None:
-                Order.objects.select_for_update().get(pk=stage.order_id)
+            if run is not None:
+                Order.objects.select_for_update().get(pk=run.order_id)
             text = data.get("journal_entry")
             batch = bookings.record_batch(
                 request.user, substance=data["substance"],
                 source=data["source"], number=data.get("number", ""),
                 journal_entry=entry_for(text) if text else None,
-                stage=stage, date=data["date"],
+                run=run, date=data["date"],
                 supplier=data.get("supplier"),
                 supplier_article_number=data.get(
                     "supplier_article_number", ""),
@@ -255,21 +256,21 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                    "substance": str(batch.substance_id),
                    "substance_label": batch.substance.shown_name})
 
-    if stage is not None:
-        initial = stage_initial(stage)
+    if run is not None:
+        initial = run_initial(run)
     else:
         initial = {"substance": request.GET.get("substance", "")}
     posted = request.method == "POST"
-    if stage is not None:
-        title = _("New batch of %(order)s, %(stage)s") % {
-            "order": stage.order.number, "stage": stage.label}
+    if run is not None:
+        title = _("New batch of %(order)s, %(run)s") % {
+            "order": run.order.number, "run": run.run_context}
     elif goods_receipt:
         title = _("Goods receipt")
     else:
         title = _("New batch")
     articles_only = request.GET.get("scope") == "bulk"
     subdialogs = {}
-    if stage is None and not is_subdialog(request):
+    if run is None and not is_subdialog(request):
         query = urlencode({"next": request.get_full_path()})
         subdialogs = {
             "supplier_subdialog_url": f"/registry/suppliers/new/?{query}",
@@ -281,7 +282,7 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                   if not posted and not goods_receipt
                   else None)
     form = BatchForm(request.POST if posted else None, initial=initial,
-                     stage=stage, auto_id=dialog_auto_id(request),
+                     run=run, auto_id=dialog_auto_id(request),
                      suggestion=suggestion, user=request.user,
                      articles_only=articles_only,
                      goods_receipt=goods_receipt,
@@ -289,7 +290,7 @@ def batch_new(request: HttpRequest) -> HttpResponse:
                      **subdialogs)
     context = {"title": title, "cancel": return_to or BATCHES,
                "width": "wide"}
-    substance = (not request.GET.get("stage") and fixes_choices(request)
+    substance = (not request.GET.get("run") and fixes_choices(request)
                  and fix_choice(
                      form, "substance", request.GET.get("substance", "")))
     if substance:

@@ -15,13 +15,13 @@
 {% if entries %}<div class="table-scroll">
 <table id="notebook-entries" class="aux-table registry-table" data-sortable data-controller="sortable-table">
 <thead>
-<tr><th scope="col">{% translate "Entry" %}</th><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Stages" context "journal" %}</th><th scope="col">{% translate "Batches" %}</th></tr>
+<tr><th scope="col">{% translate "Entry" %}</th><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Runs" context "journal" %}</th><th scope="col">{% translate "Batches" %}</th></tr>
 </thead>
 <tbody>
 {% for entry in entries %}<tr>
 <td class="nowrap">{{ notebook.code }}/{{ entry.number }}</td>
 <td class="nowrap">{% for found in entry.procedures.all %}<a href="{{ found.get_absolute_url }}">{{ found.key }}</a>{% if found.withdrawn %} {% withdrawn_mark %}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-<td>{% for stage in entry.stages.all %}<a href="/orders/{{ stage.order.number }}/">{{ stage.order.number }} · {% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+<td>{% with run=entry.run %}{% if run %}<a href="/orders/{{ run.order.number }}/">{{ run.order.number }} · {{ run.run_context }}</a>{% endif %}{% endwith %}</td>
 <td>{% for batch in entry.batches.all %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a> {{ batch.substance.shown_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 </tr>
 {% endfor %}</tbody>

@@ -9,7 +9,7 @@ from inventory.bookings import reverse, reverse_historical
 from django.test import override_settings
 
 from . import (field_value, frozen, make_category, make_place, make_recipient,
-               make_substance, make_supplier, page, table)
+               make_substance, make_supplier, page, run_of, table)
 from . import navigation_support as ns
 from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 LIST, MICRO, NEW_BATCH, NEW_ITEM, NEW_NOTE,
@@ -487,7 +487,7 @@ class BatchListTests(InventoryCase):
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(
             self.kl, "CH-0012", number="KL0412", date=date(2026, 10, 30),
-            stage=order.stages.get(), journal_entry=entry_of("AE-1/9"),
+            run=run_of(order.stages.get()), journal_entry=entry_of("AE-1/9"),
             yield_amount="2", yield_unit="g")
         make_vessel(self.kl, made, unit="g", amount="2")
         bought = make_batch(
@@ -722,7 +722,7 @@ class VesselListTests(InventoryCase):
         self.item("CH-0012", name="Zimtsäure")
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="B-T",
-                          stage=order.stages.get())
+                          run=run_of(order.stages.get()))
         make_vessel(self.kl, made, unit="g", amount="2")
         self.vessel("X-1", number="B-M", source="made")
         self.vessel("X-1", source="bought", supplier_batch="B-B")
@@ -754,7 +754,7 @@ class VesselListTests(InventoryCase):
         self.item("CH-0012", name="Zimtsäure")
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         made = make_batch(self.kl, "CH-0012", number="B-T",
-                          stage=order.stages.get())
+                          run=run_of(order.stages.get()))
         make_vessel(self.kl, made, unit="g", amount="2")
         self.vessel("X-1", source="bought", supplier="Zeta",
                     supplier_batch="B-S")

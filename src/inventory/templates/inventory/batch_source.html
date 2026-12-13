@@ -1,1 +1,1 @@
-{% load i18n %}{{ batch.get_source_display }}{% if batch.source == "made" and batch.stage %} · <a href="/orders/{{ batch.stage.order.number }}/">{{ batch.stage.order.number }}</a>{% elif batch.supplier %} · {{ batch.supplier.shown_label }}{% endif %}
+{% load i18n %}{{ batch.get_source_display }}{% if batch.source == "made" and batch.run %} · <a href="/orders/{{ batch.run.order.number }}/">{{ batch.run.order.number }}</a>{% elif batch.supplier %} · {{ batch.supplier.shown_label }}{% endif %}

@@ -17,7 +17,7 @@ from django.test import override_settings
 
 from . import (PASSWORD, Element, berlin, field_value, frozen, make_batch,
                make_class, make_group, make_item, make_order, make_place,
-               make_substance, make_supplier, make_vessel, page, past,
+               make_substance, make_supplier, make_vessel, page, past, run_of,
                substance_for, table, ticking)
 from .inventory_support import (
     LIST,
@@ -211,9 +211,9 @@ class IntermediateListTests(InventoryCase):
         t8 = make_order(self.kl, sub, stages=1, started=past(1),
                         number="P-008")
         b21 = make_batch(self.kl, substance=sub, number="B-21",
-                         stage=t21.stages.get())
+                         run=run_of(t21.stages.get()))
         b8 = make_batch(self.kl, substance=sub, number="B-8",
-                        stage=t8.stages.get())
+                        run=run_of(t8.stages.get()))
         make_vessel(self.kl, b21, unit="g", amount="1", flask=True)
         chem3 = make_place("Chemical cupboard 3",
                            label_de="Chemikalienschrank 3")
@@ -434,7 +434,7 @@ class IntermediateListTests(InventoryCase):
                         number="P-008")
         for order in (t1000, t21, t8):
             make_vessel(self.kl, substance=sub_many,
-                        stage=order.stages.get())
+                        run=run_of(order.stages.get()))
         make_vessel(self.kl, substance=sub_many)
 
         sub_none = make_substance("B None")
@@ -527,11 +527,11 @@ class IntermediateListTests(InventoryCase):
         shelf1 = make_place("Shelf 1", label_de="Regal 1")
         make_vessel(
             self.kl, substance=sub, number="KL0412", unit="g", amount="2",
-            stage=t8.stages.get(), location=shelf1,
+            run=run_of(t8.stages.get()), location=shelf1,
             date=date(2025, 1, 1))
         make_vessel(
             self.kl, substance=sub, number="KL0413", unit="g", amount="3",
-            stage=t21.stages.get(), flask=True, location=shelf1,
+            run=run_of(t21.stages.get()), flask=True, location=shelf1,
             date=date(2026, 10, 1))
 
         for q, want in (
@@ -1029,9 +1029,9 @@ class CategoryViewAndDetailsTests(InventoryCase):
         t8 = make_order(self.kl, sub, stages=1, started=past(1),
                         number="P-008")
         b21 = make_batch(self.kl, substance=sub, number="B-21",
-                         stage=t21.stages.get())
+                         run=run_of(t21.stages.get()))
         b8 = make_batch(self.kl, substance=sub, number="B-8",
-                        stage=t8.stages.get())
+                        run=run_of(t8.stages.get()))
         flask = make_vessel(self.kl, b21, unit="g", amount="1", flask=True)
         chem3 = make_place("Chemical cupboard 3",
                            label_de="Chemikalienschrank 3")
@@ -1080,9 +1080,9 @@ class CategoryViewAndDetailsTests(InventoryCase):
                              supplier_batch="B-1")
         order = make_order(self.kl, sub, stages=1, started=past(1))
         step = order.stages.get()
-        withdraw(self.kl, vessel, stage=step, amount=Decimal("10"),
+        withdraw(self.kl, vessel, run=run_of(step), amount=Decimal("10"),
                  date=date(2026, 10, 1))
-        withdraw(self.kl, vessel, stage=step, amount=Decimal("15"),
+        withdraw(self.kl, vessel, run=run_of(step), amount=Decimal("15"),
                  date=date(2026, 10, 2))
 
         self.client.cookies[CHEMICAL_COOKIE] = "details"
@@ -1180,7 +1180,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
         step = order.stages.get(position=2)
         b_old = make_batch(
             self.kl, substance=sub, number="B-OLD", date=date(2026, 1, 5),
-            stage=step, journal_entry=entry)
+            run=run_of(step), journal_entry=entry)
         b_none = make_batch(
             self.kl, substance=sub, number="B-NODATE", date=None,
             journal_entry=entry)
@@ -1228,6 +1228,7 @@ class CategoryViewAndDetailsTests(InventoryCase):
             r_old["Charge"].find("a").get("href"), batch_url(b_old))
         self.assertIn("P-007", r_old["Herkunft"].text())
         self.assertIn("Stufe 2", r_old["Herkunft"].text())
+        self.assertIn("Ansatz 1", r_old["Herkunft"].text())
         self.assertIn("AE-1/9", r_old["Herkunft"].text())
         self.assertEqual(
             [a.get("href") for a in r_old["Herkunft"].find_all("a")],
@@ -1326,7 +1327,7 @@ class VesselDialogTests(FormCase):
 
     def valid_posts(self) -> dict[str, dict[str, str]]:
         return {
-            "withdraw": {"stage": str(self.step.pk), "amount": "2",
+            "withdraw": {"run": str(run_of(self.step).pk), "amount": "2",
                          "date": TODAY.isoformat()},
             "transfer": {"amount": "1", "target": "",
                          "location": str(self.shelf2.pk),
@@ -1373,7 +1374,8 @@ class VesselDialogTests(FormCase):
 
     def test_vessel_dialog_errors_and_saves(self) -> None:
         bad = {
-            "withdraw": ("amount", {"stage": str(self.step.pk), "amount": "x",
+            "withdraw": ("amount", {"run": str(run_of(self.step).pk),
+                                    "amount": "x",
                                     "date": TODAY.isoformat()}),
             "transfer": ("amount", {"amount": "x", "target": "",
                                     "location": str(self.shelf2.pk),
@@ -1453,7 +1455,7 @@ class VesselDialogTests(FormCase):
         self.assertEqual(
             self.client.get(withdraw_url, **HTMX).status_code, 200)
         done = self.client.post(withdraw_url, {
-            "stage": str(self.step.pk), "amount": "2",
+            "run": str(run_of(self.step).pk), "amount": "2",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done.status_code, 204)
         self.assertIn("lab-saved", json.loads(done["HX-Trigger"]))
@@ -1493,7 +1495,7 @@ class VesselDialogTests(FormCase):
             pane_of(first_root).get("data-item"), benz_id)
 
         done1 = self.client.post(vessel_url(v_benz, "withdraw"), {
-            "stage": str(self.step.pk), "amount": "1",
+            "run": str(run_of(self.step).pk), "amount": "1",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done1.status_code, 204)
 
@@ -1505,7 +1507,7 @@ class VesselDialogTests(FormCase):
         self.assertEqual(field_value(second_root, "selected"), tol_id)
 
         done2 = self.client.post(vessel_url(v_tol, "withdraw"), {
-            "stage": str(self.step.pk), "amount": "1",
+            "run": str(run_of(self.step).pk), "amount": "1",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done2.status_code, 204)
 
@@ -2009,7 +2011,7 @@ class LotDialogTests(FormCase):
         self.assertEqual(lot_marked(before), [str(self.second.pk)])
 
         done = self.client.post(vessel_url(self.second, "withdraw"), {
-            "stage": str(self.step.pk), "amount": "1",
+            "run": str(run_of(self.step).pk), "amount": "1",
             "date": TODAY.isoformat()}, **HTMX)
         self.assertEqual(done.status_code, 204)
 

@@ -7,11 +7,11 @@ from unittest import mock
 from django.core.exceptions import ValidationError
 from django.db import connection
 
-from tasks.models import Order
+from tasks.models import Task
 
 from .demo_support import SeededCase
 from .journal_support import (JournalCase, entries_named, entry_of,
-                              stage_journal_url)
+                              run_journal_url)
 
 HOLD = "orgsyndb_web.lock.hold"
 
@@ -20,7 +20,7 @@ class EntryForTests(JournalCase):
 
     def test_a_new_entry_is_created(self) -> None:
         """Requirement: Notebooks and entries (an entry is created when
-        an order step or an import first names it)."""
+        a run or an import first names it)."""
         from journal.models import Entry
         found = entry_of("AE-1/9")
         self.assertIsInstance(found, Entry)
@@ -106,24 +106,42 @@ class EntryForTests(JournalCase):
 class NamedTwiceTests(SeededCase):
     """Scenario: An entry named twice is one entry."""
 
-    def test_an_entry_named_twice_is_one_entry(self) -> None:
-        orders = Order.objects.filter(stages__isnull=False).distinct(
-            ).order_by("number")[:2]
-        steps = [order.stages.order_by("position").first() for order in orders]
-        self.assertEqual(len({step.order_id for step in steps}), 2)
+    def test_a_run_and_a_batch_name_one_entry(self) -> None:
+        from inventory.models import Batch
+
+        from .inventory_support import NEW_BATCH, batch_data
+        run = Task.objects.filter(
+            kind="run", journal_entry__isnull=True, status="open"
+        ).order_by("pk").first()
         self.client.force_login(self.account("klehmann"))
-        for step in steps:
-            done = self.client.post(stage_journal_url(step),
-                                    {"journal_entry": "AE-1/9"})
-            self.assertEqual(done.status_code, 302)
+        done = self.client.post(run_journal_url(run),
+                                {"journal_entry": "AE-1/9"})
+        self.assertEqual(done.status_code, 302)
+        done = self.client.post(NEW_BATCH, batch_data(
+            number="AE1009ZZ", journal_entry="AE-1/9",
+            confirm_number="AE1009ZZ"))
+        self.assertEqual(done.status_code, 302)
         self.assertEqual(entries_named("AE-1/9"), 1)
-        for step in steps:
-            step.refresh_from_db()
-            self.assertEqual(str(step.journal_entry), "AE-1/9")
-        self.assertEqual(steps[0].journal_entry_id,
-                         steps[1].journal_entry_id)
-        self.assertEqual(Order.objects.filter(
-            stages__journal_entry__number=9).distinct().count(), 2)
+        run.refresh_from_db()
+        self.assertEqual(str(run.journal_entry), "AE-1/9")
+        self.assertEqual(
+            str(Batch.objects.get(number="AE1009ZZ").journal_entry),
+            "AE-1/9")
+
+    def test_two_runs_do_not_name_one_entry(self) -> None:
+        runs = Task.objects.filter(
+            kind="run", journal_entry__isnull=True, status="open"
+        ).order_by("pk")[:2]
+        self.assertEqual(len(runs), 2)
+        self.client.force_login(self.account("klehmann"))
+        for run in runs:
+            self.client.post(run_journal_url(run),
+                             {"journal_entry": "AE-1/9"})
+        self.assertEqual(entries_named("AE-1/9"), 1)
+        self.assertEqual(
+            Task.objects.filter(journal_entry__number=9,
+                                journal_entry__notebook__code="AE-1"
+                                ).count(), 1)
 
 
 class BatchEntryTests(JournalCase):
@@ -157,10 +175,10 @@ class BatchEntryTests(JournalCase):
         self.assertEqual(
             Batch.objects.filter(journal_entry__number=9).count(), 2)
 
-    def test_a_batch_and_a_step_name_one_entry(self) -> None:
-        from . import make_order
-        step = make_order(self.kl, "Aspirin", stages=1).stages.get()
-        done = self.client.post(stage_journal_url(step),
+    def test_a_batch_and_a_run_name_one_entry(self) -> None:
+        from . import make_order, run_of
+        run = run_of(make_order(self.kl, "Aspirin", stages=1).stages.get())
+        done = self.client.post(run_journal_url(run),
                                 {"journal_entry": "AE-1/9"})
         self.assertEqual(done.status_code, 302)
         self.record("AE1009FA", "AE-1/9")

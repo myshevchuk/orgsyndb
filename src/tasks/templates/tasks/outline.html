@@ -54,7 +54,6 @@
     <span class="order-stage__counts">{% include "tasks/work_count.html" with counts=row.task_counts %} {% include "tasks/work_count.html" with counts=row.check_counts %}</span>
   </summary>
   <div class="order-stage__body">
-    {% include "tasks/stage_batches.html" %}
     {% if work_editable %}
     <div class="order-work-actions">
       <a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=stage-{{ stage.id }}" data-dialog>{% translate "Task" %}</a>

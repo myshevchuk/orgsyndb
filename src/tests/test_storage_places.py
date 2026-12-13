@@ -27,7 +27,7 @@ from vocabulary.models import ChemicalClass, Group, Project, Term
 
 from . import (field_value, frozen, make_article, make_category, make_order,
                make_place, make_recipient, make_substance, make_supplier,
-               make_user, page, table)
+               make_user, page, run_of, table)
 from . import navigation_support as ns
 from .demo_support import DAY, lab_records, noon, run, seed_once
 from .inventory_support import (
@@ -597,7 +597,7 @@ class FormPickerTests(FormCase):
         room, shelf, box = tree
         order = make_order(self.kl, self.cinnamic, stages=1, started=TODAY)
         step = order.stages.get()
-        for url in (NEW_BATCH, f"{NEW_BATCH}?stage={step.pk}"):
+        for url in (NEW_BATCH, f"{NEW_BATCH}?run={run_of(step).pk}"):
             with self.subTest(url=url):
                 self.assert_place_picker(url, "location", tree)
 

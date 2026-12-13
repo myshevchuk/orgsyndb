@@ -750,12 +750,6 @@ msgstr "Entnahme"
 msgid "Withdraw"
 msgstr "Entnahme"
 
-msgid "Made by stage"
-msgstr "Hergestellt in"
-
-msgid "Stage"
-msgstr "Stufe"
-
 msgid "Stage %(position)s of order %(number)s does not make %(substance)s."
 msgstr ""
 "Stufe %(position)s des Auftrags %(number)s stellt %(substance)s nicht her."
@@ -807,9 +801,6 @@ msgstr "Die Ausbeute muss größer als null sein."
 msgid "The source is made or bought."
 msgstr "Die Herkunft ist hergestellt oder gekauft."
 
-msgid "A batch made by a stage is made in the lab."
-msgstr "Eine Charge aus einer Stufe ist im Labor hergestellt."
-
 msgid "Another made batch has this number."
 msgstr "Eine andere hergestellte Charge hat diese Nummer."
 
@@ -843,16 +834,8 @@ msgstr "Charge des Lieferanten"
 msgid "Opens the batch's first vessel."
 msgstr "Öffnet das erste Gefäß der Charge."
 
-msgid ""
-"Where the first vessel is stored; left empty for a batch made by a stage, "
-"the amount stays in its flask."
-msgstr "Wo das erste Gefäß gelagert wird; bei einer Charge aus einer Stufe bleibt die Menge, wenn das Feld leer ist, im Kolben."
-
 msgid "The yield. It waits in the batch's flask unless a location is given."
 msgstr "Die Ausbeute. Sie bleibt im Kolben der Charge, solange kein Ort angegeben ist."
-
-msgid "The entry of the stage."
-msgstr "Der Eintrag der Stufe."
 
 msgid "Choose the unit of the amount."
 msgstr "Bitte die Einheit der Menge wählen."
@@ -997,10 +980,6 @@ msgstr "Gebinde, Auftrag oder Gefäß"
 #, python-format
 msgid "Batch %(batch)s recorded."
 msgstr "Charge %(batch)s erfasst."
-
-#, python-format
-msgid "New batch of %(order)s, %(stage)s"
-msgstr "Neue Charge aus %(order)s, %(stage)s"
 
 #, python-format
 msgid "Batch %(batch)s saved."
@@ -1430,5 +1409,27 @@ msgstr "Historische Lieferscheine"
 msgid "No historical delivery note."
 msgstr "Kein historischer Lieferschein."
 
-msgid "stage"
-msgstr "Stufe"
+msgid "Made by run"
+msgstr "Hergestellt in"
+
+msgid "Run"
+msgstr "Ansatz"
+
+msgid "run"
+msgstr "Ansatz"
+
+msgid "Choose a run."
+msgstr "Wählen Sie einen Ansatz."
+
+msgid "A batch made by a run is made in the lab."
+msgstr "Eine Charge aus einem Ansatz ist im Labor hergestellt."
+
+msgid "Where the first vessel is stored; left empty for a batch made by a run, the amount stays in its flask."
+msgstr "Wo das erste Gefäß gelagert wird. Bleibt das Feld bei einer Charge aus einem Ansatz leer, bleibt die Menge im Kolben."
+
+msgid "The entry of the run."
+msgstr "Der Eintrag des Ansatzes."
+
+#, python-format
+msgid "New batch of %(order)s, %(run)s"
+msgstr "Neue Charge aus %(order)s, %(run)s"

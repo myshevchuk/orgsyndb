@@ -6,7 +6,7 @@ from django.test import TestCase
 from tasks.models import Order
 
 from . import (add_stages, make_batch, make_order, make_substance, make_user,
-               page)
+               page, run_of)
 
 ADMIN = "/admin/"
 ORDERS = "/admin/tasks/order/"
@@ -23,7 +23,7 @@ class AdminCase(TestCase):
         cls.second = make_order(cls.worker, substance="Zimtsäure", stages=2)
         cls.batch = make_batch(
             cls.worker, substance=cls.second.substance, number="B-77",
-            stage=cls.second.stages.get(position=2))
+            run=run_of(cls.second.stages.get(position=2)))
         cls.third = make_order(cls.worker, substance="Ferrocen")
 
     def setUp(self) -> None:
@@ -99,7 +99,7 @@ class OrderListTests(AdminCase):
             self) -> None:
         add_stages(self.first, 1)
         make_batch(self.worker, substance=make_substance("Acetophenone"),
-                   number="ZW-1", stage=self.first.stages.get())
+                   number="ZW-1", run=run_of(self.first.stages.get()))
         text = self.client.get(f"{ORDERS}?q=zw-1").content.decode()
         self.assertIn(self.first.number, text)
         self.assertNotIn(self.second.number, text)

@@ -9,7 +9,7 @@ from inventory.models import (Article, Batch, DeliveryNote, Item, Movement,
                               Vessel, VesselMovement)
 
 from . import (make_article, make_batch, make_item, make_order, make_substance,
-               make_user, make_vessel, page, past)
+               make_user, make_vessel, page, past, run_of)
 from .inventory_support import (InventoryCase, book_collected_note,
                                 count_after, delivery_line, historical_line,
                                 historical_note, set_shares, shares)
@@ -238,10 +238,10 @@ class ReadOnlyTests(AdminCase):
     def test_the_fixed_fields_of_a_batch_are_read_only(self) -> None:
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
         batch = self.batch("CH-0012", number="B-1",
-                           stage=order.stages.get())
+                           run=run_of(order.stages.get()))
         names = editable(self.client.get(f"{BATCHES}{batch.pk}/change/"))
         self.assertIn("number", names)
-        for fixed in ("substance", "source", "stage", "number_key"):
+        for fixed in ("substance", "source", "run", "number_key"):
             with self.subTest(field=fixed):
                 self.assertNotIn(fixed, names)
 
@@ -400,13 +400,13 @@ class DeletionTests(AdminCase):
 
     def test_a_batch_a_step_made_stays(self) -> None:
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
-        batch = self.batch("CH-0012", stage=order.stages.get())
+        batch = self.batch("CH-0012", run=run_of(order.stages.get()))
         self.delete(BATCHES, batch)
         self.assertTrue(Batch.objects.filter(pk=batch.pk).exists())
 
     def test_the_bulk_action_does_not_delete_such_batches(self) -> None:
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
-        made = self.batch("CH-0012", stage=order.stages.get())
+        made = self.batch("CH-0012", run=run_of(order.stages.get()))
         stored = self.vessel("CH-0012").batch
         self.client.post(BATCHES, {
             "action": "delete_selected",

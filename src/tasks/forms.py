@@ -436,8 +436,11 @@ class OrderForm(OrderBaseForm):
                                       TaskKind.FILLING)
                 if kind not in selected or (stage_work and last is None):
                     continue
-                task = Task(order=order, kind=kind,
-                            stage=last if stage_work else None)
+                task = Task(
+                    order=order, kind=kind,
+                    stage=last if kind == TaskKind.FILLING else None,
+                    parent=last.tasks.get(kind=TaskKind.RUN)
+                    if kind == TaskKind.ANALYTICS else None)
                 task._history_user = self.user
                 task.save()
                 if kind == TaskKind.ANALYTICS:

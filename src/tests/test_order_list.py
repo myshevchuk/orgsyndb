@@ -6,7 +6,7 @@ from urllib.parse import quote
 from django.test import TestCase, override_settings
 
 from . import (add_task, field_value, make_batch, make_order, make_user,
-               numbers, order_url, page, past, substance_for, table)
+               numbers, order_url, page, past, run_of, substance_for, table)
 from . import navigation_support as ns
 from .main_lists_support import (band_controls, band_part, band_state,
                                  filter_name, unframed_controls)
@@ -187,7 +187,7 @@ class ColumnTests(ListCase):
         make_product_batch(order, number="B-17")
         make_product_batch(order, number="B-18")
         make_batch(self.kl, substance=substance_for("Acetophenone"),
-                   number="B-IM", stage=order.stages.get(position=1))
+                   number="B-IM", run=run_of(order.stages.get(position=1)))
         _, rows = table(self.listing())
         self.assertEqual(rows[0]["Charge"].text(), "B-17, B-18")
 
@@ -470,7 +470,7 @@ class FilterTests(ListCase):
                       cancelled=True),
         ]
         make_batch(self.kl, substance=found[4].substance, number="ZIMT-7",
-                   stage=found[4].stages.get())
+                   run=run_of(found[4].stages.get()))
         self.make(self.kl, substance="Aspirin")
         self.make(self.ae, substance="CH-0012")
         self.make(None, substance="CH-0012")
@@ -521,10 +521,10 @@ class FilterTests(ListCase):
         by_product = self.make(None, substance="Ferrocen")
         by_batch = self.make(None, substance="A", stages=1)
         make_batch(self.kl, substance=by_batch.substance, number="FC-0815",
-                   stage=by_batch.stages.get())
+                   run=run_of(by_batch.stages.get()))
         by_intermediate = self.make(None, substance="D", stages=1)
         make_batch(self.kl, substance=substance_for("Acetophenone"),
-                   number="FC-0816", stage=by_intermediate.stages.get())
+                   number="FC-0816", run=run_of(by_intermediate.stages.get()))
         by_note = self.make(None, substance="B", note="mit Ferrocen-Rest")
         self.make(None, substance="C")
         self.assertEqual(self.shown("?q=ferrocen"),

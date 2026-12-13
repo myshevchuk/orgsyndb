@@ -218,15 +218,14 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(
             {c.name for c in self.table("tasks_stage").columns},
             {"id", "order_id", "position", "status", "entry_id",
-             "done_on", "journal_entry_id"})
+             "done_on"})
         status_notes = " ".join(self.column("tasks_stage", "status").notes)
         for value in ("open", "in_progress", "waiting", "done", "failed",
                       "skipped"):
             self.assertIn(value, status_notes)
         for column, ref, nullable in (
                 ("order_id", "tasks_order", False),
-                ("entry_id", "collection_scopeentry", True),
-                ("journal_entry_id", "journal_entry", True)):
+                ("entry_id", "collection_scopeentry", True)):
             with self.subTest(column=column):
                 found = self.column("tasks_stage", column)
                 self.assertEqual((found.key, found.ref, found.nullable),
@@ -240,7 +239,8 @@ class CollectionTests(unittest.TestCase):
         self.assertLessEqual(
             {"id", "order_id", "stage_id", "parent_id", "kind", "title",
              "status", "done_on", "assignee_id", "note", "position",
-             "created_at", "batch_id", "reference", "item_id", "count"},
+             "created_at", "batch_id", "reference", "item_id", "count",
+             "journal_entry_id"},
             set(sub_cols))
         for column, ref, nullable in (
                 ("order_id", "tasks_order", False),
@@ -253,6 +253,10 @@ class CollectionTests(unittest.TestCase):
                 found = sub_cols[column]
                 self.assertEqual((found.key, found.ref, found.nullable),
                                  ("FK", ref, nullable))
+        entry = sub_cols["journal_entry_id"]
+        self.assertEqual((entry.key, entry.ref, entry.nullable,
+                          entry.on_delete),
+                         ("1:1", "journal_entry", True, "PROTECT"))
         chk_cols = {c.name: c
                     for c in self.table("tasks_checklistitem").columns}
         self.assertLessEqual(
@@ -324,7 +328,7 @@ class CollectionTests(unittest.TestCase):
         found = {c.name: c for c in self.table("inventory_batch").columns}
         self.assertLessEqual(
             {"id", "substance_id", "source", "number", "number_key",
-             "journal_entry_id", "stage_id", "date", "yield_amount",
+             "journal_entry_id", "run_id", "date", "yield_amount",
              "yield_unit", "supplier_id", "supplier_article_number",
              "supplier_batch", "note"}, set(found))
         self.assertEqual(found["id"].key, "PK")
@@ -339,7 +343,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual((found["date"].type, found["date"].nullable),
                          ("date", True))
         for column, ref in (("journal_entry_id", "journal_entry"),
-                            ("stage_id", "tasks_stage"),
+                            ("run_id", "tasks_task"),
                             ("supplier_id", "inventory_supplier")):
             with self.subTest(column=column):
                 self.assertEqual(
@@ -373,7 +377,7 @@ class CollectionTests(unittest.TestCase):
                  in self.table("inventory_vesselmovement").columns}
         self.assertLessEqual(
             {"id", "vessel_id", "kind", "amount", "amount_after", "date",
-             "booked_at", "user_id", "note", "stage_id", "transfer_id",
+             "booked_at", "user_id", "note", "run_id", "transfer_id",
              "reverses_id"}, set(found))
         self.assertEqual(
             (found["vessel_id"].key, found["vessel_id"].ref,
@@ -386,9 +390,9 @@ class CollectionTests(unittest.TestCase):
                     (found[column].key, found[column].ref,
                      found[column].nullable), ("1:1", ref, True))
         self.assertEqual(
-            (found["stage_id"].key, found["stage_id"].ref,
-             found["stage_id"].nullable),
-            ("FK", "tasks_stage", True))
+            (found["run_id"].key, found["run_id"].ref,
+             found["run_id"].nullable, found["run_id"].on_delete),
+            ("FK", "tasks_task", True, "PROTECT"))
         notes = " ".join(found["kind"].notes)
         for kind in ("opening", "filling", "withdrawal", "transfer_out",
                      "transfer_in", "correction", "remainder", "reversal"):
@@ -930,12 +934,11 @@ class PageTests(unittest.TestCase):
         """Requirement: Links between tables (the new foreign keys)."""
         for source, column, target in (
                 ("inventory_batch", "journal_entry_id", "journal_entry"),
-                ("inventory_batch", "stage_id", "tasks_stage"),
+                ("inventory_batch", "run_id", "tasks_task"),
                 ("inventory_vessel", "batch_id", "inventory_batch"),
                 ("inventory_vesselmovement", "vessel_id",
                  "inventory_vessel"),
-                ("inventory_vesselmovement", "stage_id",
-                 "tasks_stage"),
+                ("inventory_vesselmovement", "run_id", "tasks_task"),
                 ("inventory_vesselmovement", "transfer_id",
                  "inventory_vesselmovement"),
                 ("inventory_vesselmovement", "reverses_id",
@@ -993,7 +996,7 @@ class PageTests(unittest.TestCase):
                 ("journal_entry", "notebook_id", "journal_notebook"),
                 ("collection_procedure", "journal_entry_id",
                  "journal_entry"),
-                ("tasks_stage", "journal_entry_id", "journal_entry"),
+                ("tasks_task", "journal_entry_id", "journal_entry"),
                 ("collection_procedure", "project_id",
                  "vocabulary_project")):
             with self.subTest(column=f"{source}.{column}"):

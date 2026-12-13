@@ -9,9 +9,9 @@ from django.http import HttpResponse
 from inventory.models import Batch, Vessel, VesselMovement
 from tasks.models import Stage
 
-from . import (context_form, field_value, make_batch, make_item, make_order,
-               make_place, make_substance, make_supplier, make_vessel, page,
-               past, substance_for)
+from . import (add_run, add_task, context_form, field_value, make_batch,
+               make_item, make_order, make_place, make_substance,
+               make_supplier, make_vessel, page, past, run_of, substance_for)
 from .inventory_support import (NEW_BATCH, batch_data, batch_url,
                                 fresh, snapshot, vessel_url)
 from .journal_support import entries_named, entry_of
@@ -75,7 +75,7 @@ class NewBatchFormTests(BatchFormCase):
     def test_the_form_holds_the_fields_of_the_spec(self) -> None:
         names = names_of(page(self.client.get(NEW_BATCH)), "substance")
         self.assertLessEqual(FORM_FIELDS, names)
-        self.assertNotIn("stage", names)
+        self.assertNotIn("run", names)
 
     def test_the_substance_comes_from_the_url(self) -> None:
         root = page(self.client.get(
@@ -140,7 +140,7 @@ class NewBatchFormTests(BatchFormCase):
                              fetch_redirect_response=False)
         self.assertEqual(
             (batch.substance_id, batch.source, batch.number, batch.date,
-             batch.note, batch.stage, batch.journal_entry),
+             batch.note, batch.run, batch.journal_entry),
             (self.cinnamic.pk, "made", "KL0412", date(2026, 10, 30),
              "Rest", None, None))
         self.assertFalse(batch.vessels.exists())
@@ -354,8 +354,8 @@ class NewBatchFormTests(BatchFormCase):
         self.assertEqual(field_value(page(done), "number"), "KL-9")
 
 
-class FromStepFormTests(BatchFormCase):
-    """The new-batch form requested and posted with ``?stage=<id>``."""
+class FromRunFormTests(BatchFormCase):
+    """The new-batch form requested and posted with ``?run=<id>``."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -363,12 +363,13 @@ class FromStepFormTests(BatchFormCase):
         self.first, self.second = stages_of(self.order)
 
     def url(self, step: Stage) -> str:
-        return f"{NEW_BATCH}?stage={step.pk}"
+        return f"{NEW_BATCH}?run={run_of(step).pk}"
 
     def post(self, step: Stage, **data: str):
         return self.client.post(self.url(step), batch_data(**{
-            "substance": str(step.products()[0].pk), "stage": str(step.pk),
-            "amount": "2", "unit": "g", **data}))
+            "substance": str(step.products()[0].pk),
+            "run": str(run_of(step).pk), "amount": "2", "unit": "g",
+            **data}))
 
     def test_a_posted_step_keeps_a_fixed_substance(self) -> None:
         other = make_substance("Benzol")
@@ -376,23 +377,22 @@ class FromStepFormTests(BatchFormCase):
         before = Batch.objects.count()
         response = self.client.post(
             f"{NEW_BATCH}?substance={other.pk}&fixed=1", batch_data(
-                substance=str(product.pk), stage=str(self.first.pk),
+                substance=str(product.pk), run=str(run_of(self.first).pk),
                 amount="2", unit="g"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Batch.objects.count(), before)
 
     def test_the_form_is_filled_in_from_the_step(self) -> None:
-        """Scenario: A batch from a step."""
+        """Scenario: A batch from a step (from a run)."""
         entry = entry_of("AE-1/9")
-        Stage.objects.filter(pk=self.second.pk).update(
-            journal_entry=entry)
+        run = run_of(self.second, journal_entry=entry)
         response = self.client.get(self.url(self.second))
         root = page(response)
         self.assertEqual(
             (field_value(root, "substance"), field_value(root, "source"),
              field_value(root, "date")),
             (str(self.second.products()[0].pk), "made", TODAY_ISO))
-        self.assertEqual(field_value(root, "stage"), str(self.second.pk))
+        self.assertEqual(field_value(root, "run"), str(run.pk))
         self.assertIn("AE-1/9", response.content.decode())
         for control in root.find_all(("input", "select", "textarea"),
                                      name="journal_entry"):
@@ -426,9 +426,9 @@ class FromStepFormTests(BatchFormCase):
         self.assertRedirects(done, batch_url(batch),
                              fetch_redirect_response=False)
         self.assertEqual(
-            (batch.stage, batch.source, batch.yield_amount,
+            (batch.run, batch.source, batch.yield_amount,
              batch.yield_unit, batch.substance_id),
-            (self.first, "made", Decimal("2000"), "g",
+            (run_of(self.first), "made", Decimal("2000"), "g",
              self.first.products()[0].pk))
         vessel = batch.vessels.get()
         self.assertEqual((vessel.flask, vessel.amount, vessel.location),
@@ -445,10 +445,11 @@ class FromStepFormTests(BatchFormCase):
                          (False, fridge, Decimal("2000")))
         self.assertEqual(batch.yield_amount, Decimal("2000"))
 
-    def test_the_steps_entry_is_the_batchs(self) -> None:
+    def test_the_runs_entry_is_the_batchs(self) -> None:
+        """Requirement: Batches (a batch recorded from a run copies the
+        run's journal entry)."""
         entry = entry_of("CE-3/2")
-        Stage.objects.filter(pk=self.first.pk).update(
-            journal_entry=entry)
+        run_of(self.first, journal_entry=entry)
         self.post(self.first, journal_entry="AE-1/9")
         self.assertEqual(Batch.objects.get().journal_entry, entry)
         self.assertEqual(entries_named("AE-1/9"), 0)
@@ -467,13 +468,12 @@ class FromStepFormTests(BatchFormCase):
             self.second, substance=str(self.first.products()[0].pk)),
             "substance")
         self.assertEqual(self.post(self.second).status_code, 302)
-        self.assertEqual(Batch.objects.get().stage, self.second)
+        self.assertEqual(Batch.objects.get().run, run_of(self.second))
 
     def test_fractions_of_one_entry(self) -> None:
         """Scenario: Fractions of one entry."""
         entry = entry_of("CE-3/2")
-        Stage.objects.filter(pk=self.first.pk).update(
-            journal_entry=entry)
+        run_of(self.first, journal_entry=entry)
         for number in ("KL3002", "KL3003"):
             self.assertEqual(self.post(self.first, number=number).status_code,
                              302)
@@ -490,20 +490,47 @@ class FromStepFormTests(BatchFormCase):
         step = ended.stages.get()
         before = snapshot()
         response = self.client.post(self.url(step), batch_data(
-            substance=str(ended.substance_id), stage=str(step.pk), amount="2",
-            unit="g", number="CUSTOM-1"))
-        self.refused(response, "stage")
+            substance=str(ended.substance_id), run=str(run_of(step).pk),
+            amount="2", unit="g", number="CUSTOM-1"))
+        self.refused(response, "run")
         self.assert_no_number_warning(response)
         self.assertEqual(snapshot(), before)
 
-    def test_the_step_comes_from_the_query_and_the_form_alike(self) -> None:
+    def test_the_run_comes_from_the_query_and_the_form_alike(self) -> None:
         self.post(self.first)
-        self.assertEqual(Batch.objects.get().stage, self.first)
+        self.assertEqual(Batch.objects.get().run, run_of(self.first))
 
-    def test_a_step_may_make_several_batches(self) -> None:
+    def test_the_run_asked_for_is_the_one_recorded_from(self) -> None:
+        """Scenario: A batch from a step (the run named by the link)."""
+        run_of(self.first)
+        second = add_run(self.first)
+        response = self.client.post(
+            f"{NEW_BATCH}?run={second.pk}", batch_data(
+                substance=str(self.first.products()[0].pk),
+                run=str(second.pk), amount="2", unit="g"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Batch.objects.get().run, second)
+
+    def test_an_id_naming_no_run_is_a_404(self) -> None:
+        """Requirement: Inventory forms (`?run=<id>` of no run)."""
+        report = add_task(self.order, "report")
+        for value in (str(report.pk), str(self.first.pk + 10 ** 6)):
+            with self.subTest(run=value):
+                self.assertEqual(
+                    self.client.get(f"{NEW_BATCH}?run={value}").status_code,
+                    404)
+
+    def test_a_bought_source_is_fixed_to_made_from_a_run(self) -> None:
+        run = run_of(self.first)
+        root = page(self.client.get(
+            f"{NEW_BATCH}?run={run.pk}&source=bought"))
+        self.assertEqual(field_value(root, "source"), "made")
+
+    def test_a_run_may_make_several_batches(self) -> None:
         self.post(self.first, number="KL1")
         self.post(self.first, number="KL2")
-        self.assertEqual(self.first.batches.count(), 2)
+        self.assertEqual(
+            Batch.objects.filter(run__stage=self.first).count(), 2)
 
 
 class BatchEditFormTests(BatchFormCase):
@@ -532,7 +559,7 @@ class BatchEditFormTests(BatchFormCase):
         names = names_of(root, "number")
         self.assertLessEqual({"number", "journal_entry", "date", "note"},
                              names)
-        for fixed in ("substance", "source", "stage", "supplier",
+        for fixed in ("substance", "source", "run", "supplier",
                       "supplier_article_number", "supplier_batch"):
             self.assertNotIn(fixed, names)
         self.assertEqual(field_value(root, "number"), "KL0412")
@@ -624,18 +651,18 @@ class BatchEditFormTests(BatchFormCase):
     def test_substance_source_and_step_are_fixed(self) -> None:
         other_sub = make_substance("other")
         order = make_order(self.kl, "CH-0012", stages=1, started=past(1))
-        step = order.stages.get()
-        made = make_batch(self.kl, "CH-0012", number="KL77",
-                          stage=step)
-        other = make_order(self.kl, "Aspirin", stages=1).stages.get()
+        run = run_of(order.stages.get())
+        made = make_batch(self.kl, "CH-0012", number="KL77", run=run)
+        other = run_of(make_order(self.kl, "Aspirin", stages=1
+                                  ).stages.get())
         self.client.post(batch_url(made, "edit"), {
             "number": "KL78", "journal_entry": "", "date": "", "note": "",
             "substance": str(other_sub.pk), "source": "bought",
-            "stage": str(other.pk)})
+            "run": str(other.pk)})
         batch = fresh(made)
         self.assertEqual(
             (batch.number, batch.substance_id, batch.source,
-             batch.stage), ("KL78", self.cinnamic.pk, "made", step))
+             batch.run), ("KL78", self.cinnamic.pk, "made", run))
 
     def test_a_number_another_batch_has_is_refused_regardless_of_case(
             self) -> None:

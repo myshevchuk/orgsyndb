@@ -307,19 +307,24 @@ die fehlende Materialmenge auf ganze mg oder µmol auf. Eine Menge in µmol
 erscheint zusätzlich in mg. Lässt sich eine Größe nicht umrechnen, erscheint
 ihre fehlende Menge als Anzahl ihrer eigenen Gebinde.
 
-Melden Sie sich an, solange der Auftrag geplant ist oder läuft, und
-wählen Sie **Charge erfassen** bei der Stufe, die das Material hergestellt
-hat. Tragen Sie die Chargennummer und die Ausbeute ein. Die Charge
-übernimmt den Laborjournaleintrag der Stufe, wenn diese einen nennt.
-Die Auftragsseite und die Chargenseite verlinken aufeinander. Um den
-Auftrag erfolgreich abzuschließen, erfassen Sie bei einer seiner Stufen
-mindestens eine Charge der Substanz des Auftrags.
+Jede Stufe beginnt mit einem **Ansatz**. Melden Sie sich an, solange der
+Auftrag geplant ist oder läuft, und wählen Sie **Charge erfassen** bei
+dem Ansatz, der das Material hergestellt hat. Tragen Sie die Chargennummer
+und die Ausbeute ein. Wenn der Ansatz einen Laborjournaleintrag nennt,
+übernimmt ihn die Charge. Die Auftragsseite und die Chargenseite verlinken
+aufeinander. Um den Auftrag erfolgreich abzuschließen, erfassen Sie
+mindestens eine Charge der Substanz des Auftrags aus einem Ansatz, der
+nicht fehlgeschlagen ist.
 
 Wenn Sie einen Ort angeben, kommt die Ausbeute direkt in ein gelagertes
 Gefäß. Ohne Ortsangabe kommt sie in einen Kolben. Sie können Gebinde aus
 dem Kolben abfüllen oder Material mit **Umfüllen** in ein gelagertes
-Gefäß derselben Charge überführen. Beim Schließen des Auftrags bucht die
-Anwendung die Reste in seinen Kolben aus.
+Gefäß derselben Charge überführen. Die Einstellung
+`flask_remainder_percent` legt die Grenze für jeden Kolben als Prozentsatz
+seiner Anfangsmenge fest. Die Anwendung verweigert den Abschluss, solange
+der Rest in einem Kolben über seiner Grenze liegt. Beim Abschluss bucht
+die Anwendung alle Reste aus, die höchstens so groß sind wie die jeweilige
+Grenze.
 
 ## Den Lieferrhythmus lesen
 

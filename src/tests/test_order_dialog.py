@@ -366,8 +366,11 @@ class DefaultTasksTests(OrderCase):
         self.assertEqual(done.status_code, 302)
         first = Order.objects.latest("pk")
         stage1, stage2 = first.stages.order_by("position")
-        self.assertFalse(Task.objects.filter(order=first, stage=stage1).exists())
-        analytics = Task.objects.get(order=first, stage=stage2,
+        self.assertEqual(
+            list(Task.objects.filter(order=first, stage=stage1)
+                 .values_list("kind", flat=True)), ["run"])
+        run2 = Task.objects.get(order=first, stage=stage2, kind="run")
+        analytics = Task.objects.get(order=first, parent=run2,
                                      kind="analytics")
         self.assertEqual(
             list(ChecklistItem.objects.filter(task=analytics)
@@ -398,7 +401,24 @@ class DefaultTasksTests(OrderCase):
         self.assertEqual(
             set(Task.objects.filter(order=second).values_list(
                 "kind", flat=True)),
-            {"analytics", "report"})
+            {"run", "analytics", "report"})
+
+    def test_the_analytics_goes_under_the_run_of_the_last_stage(
+            self) -> None:
+        """Requirement: Order forms (`Analytik` under the run of the last
+        stage)."""
+        from tasks.models import Task
+        done = self.client.post(NEW, {
+            **order_form_data(sequence="SEQ-0002", route="sequence"),
+            "defaults": ["analytics"],
+        })
+        self.assertEqual(done.status_code, 302)
+        order = Order.objects.latest("pk")
+        first, last = order.stages.order_by("position")
+        analytics = Task.objects.get(order=order, kind="analytics")
+        self.assertEqual(analytics.parent, last.tasks.get(kind="run"))
+        self.assertEqual(
+            Task.objects.filter(parent__stage=first).count(), 0)
 
     def test_order_without_stages_gets_no_stage_defaults(self) -> None:
         from tasks.models import Task

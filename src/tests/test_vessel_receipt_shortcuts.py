@@ -20,7 +20,7 @@ from django.test import override_settings
 
 from . import (Element, context_form, field_value, make_article, make_group,
                make_order, make_place, make_substance, order_form_data,
-               order_url, page, sent_messages)
+               order_url, page, run_of, sent_messages)
 from .collection_support import (
     make_entry, make_entry_substance, make_procedure,
 )
@@ -428,9 +428,8 @@ class ReceiptFormTests(ShortcutFormCase):
         order = make_order(self.kl, self.cinnamic, stages=1, started=TODAY)
         step = order.stages.get()
         make_notebook(user=self.ae)
-        step.journal_entry = entry_of("AE-1/9")
-        step.save()
-        url = f"{NEW_BATCH}?stage={step.pk}&no_vessel=1"
+        run = run_of(step, journal_entry=entry_of("AE-1/9"))
+        url = f"{NEW_BATCH}?run={run.pk}&no_vessel=1"
         form = self.get_form(url)
         source = form.find("input", name="source", type="hidden")
         self.assertIsNotNone(source)

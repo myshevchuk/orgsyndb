@@ -7,7 +7,7 @@ from typing import Any
 from inventory.models import Vessel
 
 from . import (Element, make_order, make_place, make_supplier, make_vessel,
-               make_withdrawal, page)
+               make_withdrawal, page, run_of)
 from .inventory_support import (VESSELS, InventoryCase, batch_url,
                                 vessel_url)
 from .main_lists_support import (body_of, cells, has_ancestor_class,
@@ -43,17 +43,18 @@ class VesselDetailsCase(InventoryCase):
     def bought(self) -> Any:
         """A bought vessel of ``benzaldehyde`` from ``Sigma-Aldrich``
         holding 41 g in ``Kühlschrank 1``, opened on 2026-03-05, with two
-        withdrawals booked into one step."""
+        withdrawals booked into one run."""
         vessel = make_vessel(
             self.kl, unit="g", amount="50", article="Benzaldehyde",
             source="bought",
             supplier=make_supplier("Sigma-Aldrich"),
             location=make_place("Fridge 1", label_de="Kühlschrank 1"),
             date=date(2026, 2, 1))
-        step = make_order(self.kl, "Benzaldehyde", stages=1).stages.get()
-        self.first = make_withdrawal(self.kl, vessel, step, "4",
+        run = run_of(make_order(self.kl, "Benzaldehyde", stages=1
+                                ).stages.get())
+        self.first = make_withdrawal(self.kl, vessel, run, "4",
                                      date(2026, 3, 5))
-        self.second = make_withdrawal(self.kl, vessel, step, "5",
+        self.second = make_withdrawal(self.kl, vessel, run, "5",
                                       date(2026, 3, 6))
         Vessel.objects.filter(pk=vessel.pk).update(
             opened_on=date(2026, 3, 5))
@@ -225,9 +226,10 @@ class DetailsOfAVesselTests(VesselDetailsCase):
     def test_the_five_newest_movements(self) -> None:
         vessel = make_vessel(self.kl, unit="g", amount="100",
                              article="Benzaldehyde", source="bought")
-        step = make_order(self.kl, "Benzaldehyde", stages=1).stages.get()
+        run = run_of(make_order(self.kl, "Benzaldehyde", stages=1
+                                ).stages.get())
         for amount in range(1, 7):
-            make_withdrawal(self.kl, vessel, step, str(amount),
+            make_withdrawal(self.kl, vessel, run, str(amount),
                             date(2026, 3, amount))
         rows = [[cell.text() for cell in cells(row)]
                 for row in body_of(self.movements(self.details(vessel)))]
@@ -258,7 +260,7 @@ class DetailsOfAVesselTests(VesselDetailsCase):
         order = make_order(self.kl, "CH-0012", stages=1,
                            started=date(2026, 3, 1))
         flask = make_vessel(self.kl, article="CH-0012", unit="g", amount="2",
-                            flask=True, stage=order.stages.get())
+                            flask=True, run=run_of(order.stages.get()))
         stored = self.bought()
         flask_links = {a.text(): a for a in self.details(
             flask, signed_in=True).find_all("a")}

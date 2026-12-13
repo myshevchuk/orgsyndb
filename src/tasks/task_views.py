@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from orgsyndb_web.dialogs import form_view, for_dialog, render_form, saved
 from orgsyndb_web.dialogs import saved_again
-from tasks.models import ChecklistItem, Order, Task, TaskKind
+from tasks.models import TASK_PARENTS, ChecklistItem, Order, Task, TaskKind
 from tasks.task_forms import TaskForm, checklist_formset, save_checklist
 from tasks.task_kinds import (WORK_ACTIONS, add_analytics_checks, editable,
                               stage_actions, task_actions)
@@ -103,7 +103,7 @@ def _new_task(order: Order, parent: str) -> Task:
         return Task(order=order, stage=get_object_or_404(order.stages, pk=key))
     if kind == "task":
         return Task(order=order, parent=get_object_or_404(
-            order.tasks, pk=key, stage=None, parent=None))
+            order.tasks, TASK_PARENTS, pk=key))
     raise Http404
 
 
@@ -173,11 +173,18 @@ def task_form(request: HttpRequest, number: str,
 @form_view
 @require_http_methods(["GET", "POST"])
 def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
-    """Confirm and delete a task with its checks and child tasks."""
+    """Delete a task and its children, or refuse a run with recorded work."""
     with transaction.atomic():
         order = _form_order(request, number)
         task = get_object_or_404(order.tasks, pk=pk)
         context = _dialog_context(order, _("Delete task"), task.label)
+        if (task.kind == TaskKind.RUN
+                and (task.journal_entry_id or task.batches.exists()
+                     or task.withdrawals.exists())):
+            context["refusal"] = _("A run with recorded work cannot be "
+                                   "deleted.")
+            return render_form(request, Form(), context,
+                               "tasks/closing_form.html")
         if request.method == "POST":
             task.delete()
             return saved(request, _("Task deleted."), context["cancel"])

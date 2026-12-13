@@ -13,7 +13,7 @@ from django.test import TestCase
 
 from . import (add_stages, berlin, edit_data, load_demo_registry, make_batch,
                make_demo_accounts, make_demo_notebooks, make_user, make_vessel,
-               order_form_data, order_url, substance_for, ticking)
+               order_form_data, order_url, run_of, substance_for, ticking)
 from .collection_support import seed_base_collection
 from .inventory_support import Refusals
 
@@ -68,19 +68,19 @@ def history_text(root) -> str:
 
 def make_product_batch(order: Any, amount: str = "5", unit: str = "g",
                        flask: bool = False, **extra: Any) -> Any:
-    """A made batch of ``order``'s substance recorded from the order's
-    last stage, which is added when it has none, so that it is a product
-    batch of the order (task-tracker "Order record"), with one vessel
-    holding ``amount`` of ``unit``, a flask when ``flask`` is true and a
-    stored vessel otherwise; return the batch. The rows are written as
-    they stand, so the order may be in any state. ``extra`` replaces
-    what ``make_batch`` takes."""
+    """A made batch of ``order``'s substance recorded from the first run
+    of the order's last stage, which is added when it has none, so that
+    it is a product batch of the order (task-tracker "Order record"),
+    with one vessel holding ``amount`` of ``unit``, a flask when
+    ``flask`` is true and a stored vessel otherwise; return the batch.
+    The rows are written as they stand, so the order may be in any
+    state. ``extra`` replaces what ``make_batch`` takes."""
     if not order.stages.exists():
         add_stages(order, 1)
-    stage = order.stages.order_by("position").last()
+    run = run_of(order.stages.order_by("position").last())
     batch = make_batch(order.created_by, **{
-        "substance": order.substance, "stage": stage,
-        "journal_entry": stage.journal_entry, "source": "made",
+        "substance": order.substance, "run": run,
+        "journal_entry": run.journal_entry, "source": "made",
         "yield_amount": amount, "yield_unit": unit, **extra})
     make_vessel(order.created_by, batch, unit=unit, amount=amount,
                 flask=flask)
@@ -94,7 +94,7 @@ def stages_of(order: Any) -> list[Any]:
 
 class StageCase(Refusals, OrderCase):
     """The order case with a clock that stands at 2026-11-04 and ticks,
-    for the tests of batches made by a stage and of withdrawals into one;
+    for the tests of batches made by a run and of withdrawals into one;
     sequence ``SEQ-0002`` has the stages ``OSDB-0004``, making
     ``4-acetylbiphenyl``, and entry 1 of ``OSDB-0009``, which takes it
     and makes ``1-biphenyl-4-yl-ethanol``."""

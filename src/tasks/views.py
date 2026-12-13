@@ -48,9 +48,9 @@ from tasks.closing import amounts, disposal_warning
 from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, OrderBaseForm,
                          OrderEditForm, OrderForm)
 from tasks.history import history_entries
-from tasks.models import (FINISHED, OPEN_STATES, ORDER_LEVEL_ONCE,
+from tasks.models import (OPEN_STATES, ORDER_LEVEL_ONCE, RUN_ENTRY_STATES,
                           ChecklistItem, Priority, State, Task, Order,
-                          Stage, WorkStatus)
+                          Stage, TaskKind, WorkStatus)
 from tasks.stages import current_stage, finish_stages
 from tasks.task_kinds import (WORK_ACTIONS, editable, stage_actions,
                               task_actions, waiting_for)
@@ -169,35 +169,33 @@ class Filters:
 def searched_text(order: Order) -> str:
     """The text the list's search looks in, folded for a comparison
     regardless of case: the number, the substance's names, the
-    numbers of its batches and the note. The order's stages and their
-    batches are read as prefetched."""
+    numbers of its batches and the note."""
     substance = order.substance
     parts = [order.number, substance.name, substance.name_de,
              *(batch.number for batch in made_batches(order)), order.note]
     return "\n".join(parts).casefold()
 
 
-def made_batches(order: Order) -> list[Batch]:
-    """Return the batches the stages of ORDER made, in the order of their
-    IDs, as prefetched with the stages (``stages__batches``)."""
-    return sorted((batch for stage in order.stages.all()
-                   for batch in stage.batches.all()),
-                  key=lambda batch: batch.pk)
+def made_batches(order: Order, *, product: bool = False) -> list[Batch]:
+    """Return ORDER's prefetched batches by ID, only products if PRODUCT."""
+    return sorted(
+        (batch for run in order.tasks.all() if run.kind == TaskKind.RUN
+         for batch in run.batches.all()
+         if not product or (batch.substance_id == order.substance_id
+                            and run.status != WorkStatus.FAILED)),
+        key=lambda batch: batch.pk)
 
 
 def product_numbers(order: Order) -> str:
-    """Return the numbers of the product batches of ORDER, the made
-    batches of its substance, in the order of their IDs, joined by
-    ``, ``; the stages and their batches are read as prefetched."""
-    return ", ".join(batch.number for batch in made_batches(order)
-                     if batch.substance_id == order.substance_id)
+    """Return the product batch numbers of ORDER, comma-separated by ID."""
+    return ", ".join(batch.number for batch in
+                     made_batches(order, product=True))
 
 
 def _first_product_number(order: Order) -> str:
-    """Return the number of the first product batch of ORDER, as
-    ``product_numbers`` orders them, or ``""`` when it has none."""
-    return next((batch.number for batch in made_batches(order)
-                 if batch.substance_id == order.substance_id), "")
+    """Return ORDER's first product batch number or an empty string."""
+    return next((batch.number for batch in
+                 made_batches(order, product=True)), "")
 
 
 def selected(orders: list[Order], filters: Filters,
@@ -249,7 +247,7 @@ def order_list(request: HttpRequest) -> HttpResponse:
                                  {user.initials for user in accounts})
     sort_order = SortOrder.from_query(request.GET, ORDER_COLUMNS, "priority")
     orders = list(Order.objects.select_related("assignee", "substance")
-                  .prefetch_related("stages__batches", "tasks"))
+                  .prefetch_related("stages", "tasks__batches"))
     plan = Plan(timezone.localdate())
     priorities = {order.pk: plan.order_priority(order) for order in orders}
     counted = selected(orders, filters, priorities)
@@ -314,7 +312,7 @@ def order_detail(request: HttpRequest, number: str) -> HttpResponse:
 
 @dataclass(frozen=True)
 class MadeBatch:
-    """A batch a stage made as the order page lists it: the BATCH, the
+    """A batch a run made as the order page lists it: the BATCH, the
     amount its FLASK holds, a pair of the amount and its unit, or None
     when it has no flask or the flask holds nothing, and the amounts
     STORED in its stored vessels, such pairs by unit."""
@@ -326,16 +324,7 @@ class MadeBatch:
 
 @dataclass(frozen=True)
 class ShownStage:
-    """A stage of an order as its page lists it: its ID and POSITION; its
-    PROCEDURE's ID, empty for a stage without an entry, and whether the
-    entry or procedure is WITHDRAWN; the NUMBER of its entry, its
-    position, for an entry of a general procedure that is not
-    withdrawn, else None; the SIGNATURE of its entry when the entry is
-    withdrawn, else empty; the day it was DONE_ON, or None; the BATCHES
-    it made and the WITHDRAWALS booked into it, in the order of their
-    IDs; the open vessels OFFERED for a withdrawal into it, empty unless
-    the page offers one; and the JOURNAL_ENTRY it is written down in, or
-    None."""
+    """The stage identity, procedure and completion shown on an order."""
 
     id: int
     position: int
@@ -344,24 +333,12 @@ class ShownStage:
     number: int | None
     signature: str
     done_on: Any
-    batches: list[MadeBatch] = field(default_factory=list)
-    withdrawals: list[VesselMovement] = field(default_factory=list)
-    offered: list[Vessel] = field(default_factory=list)
-    journal_entry: Any = None
 
 
-def made_by(stage: Stage) -> list[MadeBatch]:
-    """Return the batches STAGE made, in the order of their IDs, each
-    with the amount of its flask while that holds one and the amounts of
-    its stored vessels."""
-    batches = getattr(stage, "prefetched_batches", None)
-    if batches is None:
-        batches = list(stage.batches.select_related(
-            "substance", "journal_entry__notebook").prefetch_related(
-                Prefetch("vessels", queryset=Vessel.objects.order_by("id"))
-            ).order_by("id"))
+def made_by(run: Task) -> list[MadeBatch]:
+    """Return RUN's prefetched batches, with flask and stored amounts."""
     found = []
-    for batch in batches:
+    for batch in run.prefetched_batches:
         vessels = list(batch.vessels.all())
         flask = next((vessel for vessel in vessels
                       if vessel.flask and vessel.amount > 0), None)
@@ -374,25 +351,11 @@ def made_by(stage: Stage) -> list[MadeBatch]:
     return found
 
 
-def shown_stage(stage: Stage, offer: bool = False,
-                offered: list[Vessel] | None = None) -> ShownStage:
-    """Return STAGE, its entry and procedure read, as its order's page
-    lists it, with the batches it made and the withdrawals into it; when
-    OFFER, with the open vessels of its substrates, or of any substance
-    for a stage without an entry, as those offered for a withdrawal."""
-    withdrawals = getattr(stage, "prefetched_withdrawals", None)
-    if withdrawals is None:
-        withdrawals = list(stage.vessel_movements.filter(
-            kind=VesselMovement.Kind.WITHDRAWAL).select_related(
-                "vessel__batch", "reversal").order_by("id"))
-    records = {
-        "id": stage.pk, "position": stage.position, "done_on": stage.done_on,
-        "batches": made_by(stage),
-        "withdrawals": withdrawals,
-        "offered": (offered if offered is not None
-                    else offered_vessels(stage)) if offer else [],
-        "journal_entry": stage.journal_entry}
+def shown_stage(stage: Stage) -> ShownStage:
+    """Return STAGE's display fields, with its procedure if assigned."""
     entry = stage.entry
+    records = {"id": stage.pk, "position": stage.position,
+               "done_on": stage.done_on}
     if entry is None:
         return ShownStage(procedure="", withdrawn=False, number=None,
                           signature="", **records)
@@ -403,18 +366,6 @@ def shown_stage(stage: Stage, offer: bool = False,
         number=entry.position if procedure.general and not entry.withdrawn
         else None,
         signature=entry.signature if entry.withdrawn else "", **records)
-
-
-def offered_vessels(stage: Stage) -> list[Vessel]:
-    """Return the open vessels a withdrawal into STAGE may come from:
-    those of its substrates, or of any substance for a stage without an
-    entry, by substance name, substance ID and vessel ID."""
-    vessels = Vessel.objects.filter(amount__gt=0).select_related(
-        "batch__substance")
-    substrates = stage.substrates()
-    if substrates is not None:
-        vessels = vessels.filter(batch__substance__in=substrates)
-    return list(vessels)
 
 
 def _offered_by_stage(stages: list[Stage]) -> dict[int, list[Vessel]]:
@@ -445,8 +396,13 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
     """Return the outline's stages, tasks, actions and summary."""
     plan = Plan(timezone.localdate())
     stage_query = Stage.objects.select_related(
-        "entry__procedure", "journal_entry__notebook").prefetch_related(
-        "entry__procedure__revisions",
+        "entry__procedure").prefetch_related(
+            "entry__procedure__revisions").order_by("position")
+    task_query = Task.objects.select_related(
+        "assignee", "batch", "item__article__substance",
+        "journal_entry__notebook").prefetch_related(
+        Prefetch("checklist", queryset=(
+            ChecklistItem.objects.select_related("done_by"))),
         Prefetch(
             "batches",
             queryset=Batch.objects.select_related(
@@ -456,17 +412,12 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
             to_attr="prefetched_batches",
         ),
         Prefetch(
-            "vessel_movements",
-            queryset=VesselMovement.objects.filter(
-                kind=VesselMovement.Kind.WITHDRAWAL).select_related(
+            "withdrawals",
+            queryset=VesselMovement.objects.select_related(
                 "vessel__batch", "reversal").order_by("id"),
             to_attr="prefetched_withdrawals",
         ),
-    ).order_by("position")
-    task_query = Task.objects.select_related(
-        "assignee", "batch", "item__article__substance").prefetch_related(
-            Prefetch("checklist", queryset=(
-                ChecklistItem.objects.select_related("done_by"))))
+    )
     prefetch_related_objects(
         [order], Prefetch("stages", queryset=stage_query),
         Prefetch("tasks", queryset=task_query))
@@ -479,9 +430,13 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
     by_stage = defaultdict(list)
     by_parent = defaultdict(list)
     roots = []
+    run_numbers: dict[int, int] = defaultdict(int)
     for task in tasks:
         if task.stage_id:
             by_stage[task.stage_id].append(task)
+            if task.kind == TaskKind.RUN:
+                run_numbers[task.stage_id] += 1
+                task.run_number = run_numbers[task.stage_id]
         elif task.parent_id:
             by_parent[task.parent_id].append(task)
         else:
@@ -493,7 +448,15 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
                    and task.kind in ORDER_LEVEL_ONCE
                    and not task.finished)
         children = by_parent[task.pk]
+        records = {}
+        if task.kind == TaskKind.RUN:
+            records = {
+                "batches": made_by(task),
+                "withdrawals": task.prefetched_withdrawals,
+                "offered": offered.get(task.stage_id, []),
+            }
         return {
+            **records,
             "work": task, "anchor": f"task-{task.pk}",
             "waiting_label": waiting_for(current) if waiting else "",
             "checks": checks,
@@ -517,7 +480,7 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
         waiting = current is not None and stage.position > current.position
         children = by_stage[stage.pk]
         stage_work.append({
-            "stage": shown_stage(stage, recording, offered.get(stage.pk)),
+            "stage": shown_stage(stage),
             "record": stage, "current": stage == current,
             "procedure_title": (stage.entry.procedure.shown_title
                                 if stage.entry_id and not stage.entry.withdrawn
@@ -525,30 +488,38 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
             "waiting_label": waiting_for(current) if waiting else "",
             "actions": _work_buttons(allowed.get(stage.pk, [])),
             "tasks": [shown_task(child) for child in children],
-            "task_counts": _work_counts(children),
+            "task_counts": _work_counts([
+                *children, *(task for child in children
+                             for task in by_parent[child.pk])]),
             "checks": by_checklist[stage.pk],
             "check_counts": _check_counts(by_checklist[stage.pk]),
         })
     if current is not None:
         next_work = (current.label, current.get_status_display(),
                      f"stage-{current.pk}")
-    open_ids = {row.pk for row in order.open_tasks}
+    ended = order.state == State.ENDED
+    open_ids = {row.pk for row in order.open_tasks
+                if not ended or row.kind != TaskKind.RUN}
+    stage_tasks = [row for stage in stages for row in by_stage[stage.pk]]
+    stage_task_ids = {row.pk for row in stage_tasks}
+    stage_task_ids.update(child.pk for row in stage_tasks
+                          for child in by_parent[row.pk])
     if next_work is None and editable(order):
-        ordered = [row for stage in stages for row in by_stage[stage.pk]]
-        for root in roots:
-            ordered.append(root)
-            ordered.extend(by_parent[root.pk])
+        ordered = [row for parent in (*stage_tasks, *roots)
+                   for row in (parent, *by_parent[parent.pk])]
         first = next((row for row in ordered if row.pk in open_ids), None)
         if first is not None:
             prefix = ("followup-"
-                      if order.state == State.ENDED and first.stage_id else "")
+                      if ended and first.pk in stage_task_ids else "")
             next_work = (first.label, first.get_status_display(),
                          f"{prefix}task-{first.pk}")
-    stage_follow_up = [
-        (stage["record"].label, row)
-        for stage in stage_work for row in stage["tasks"]
-        if row["work"].pk in open_ids
-    ] if order.state == State.ENDED else []
+    stage_follow_up = []
+    if ended:
+        for stage in stages:
+            for task in by_stage[stage.pk]:
+                for work in (task, *by_parent[task.pk]):
+                    if work.pk in open_ids:
+                        stage_follow_up.append((stage.label, shown_task(work)))
     checks = [*stage_items, *(check for row in tasks
                               for check in row.checklist.all())]
     stage_counts = _work_counts(stages)
@@ -562,8 +533,9 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
         "actions": actions,
         "confirm_failure": (
             any(name == "fail" for name, _ in actions)
-            and any(batch.flask is not None for stage in stage_work
-                    for batch in stage["stage"].batches)),
+            and any(batch.flask is not None
+                    for task in stage_tasks if task.kind == TaskKind.RUN
+                    for batch in made_by(task))),
 
         "stages": stage_work,
         "stage_counts": stage_counts,
@@ -805,6 +777,23 @@ def _start(order: Order) -> str:
     return _("Order %(number)s started.")
 
 
+def _can_finish_stage(order: Order) -> bool:
+    """Return whether the running order's current stage may be done."""
+    if order.state != State.RUNNING:
+        return False
+    stage = current_stage(list(order.stages.all()))
+    return stage is not None and stage.can_finish()
+
+
+def _stage_refusal(order: Order) -> str:
+    """Return why the current stage of ORDER may not be marked done."""
+    if order.state != State.RUNNING:
+        return _("Only a running order has a stage to mark done.")
+    if current_stage(list(order.stages.all())) is None:
+        return _("The order has no stage left to mark done.")
+    return _("The current stage needs a done run with a batch.")
+
+
 def _stage(order: Order) -> str:
     stage = current_stage(list(order.stages.all()))
     stage.change_status(WorkStatus.DONE, timezone.localdate(), None)
@@ -828,7 +817,7 @@ class Action:
     """A button of the order page: its LABEL, whether it APPLIES to a
     order, the CHANGE it makes to one, which returns the message of the
     change and saves the stages it marks done, the REFUSAL shown when it
-    does not apply, and the FIELDS of the order the change sets, the
+    does not apply, or a function of the order giving it, and the FIELDS of the order the change sets, the
     only ones it saves; a change that sets none saves no order record.
     CLOSURE gives the resulting state when the action closes the order."""
 
@@ -839,6 +828,11 @@ class Action:
     fields: tuple[str, ...]
     closure: State | None = None
 
+    def refused(self, order: Order) -> Any:
+        """Return the refusal of this action for ORDER."""
+        return self.refusal(order) if callable(self.refusal) \
+            else self.refusal
+
 
 ACTIONS = {
     "start": Action(
@@ -846,16 +840,13 @@ ACTIONS = {
         gettext_lazy("Only a planned order can be started."), ("started",)),
     "step": Action(
         gettext_lazy("Stage done"),
-        lambda t: (t.state == State.RUNNING
-                   and t.stages.exclude(status__in=FINISHED).exists()), _stage,
-        gettext_lazy("Only a running order with stages left can finish a "
-                     "stage."), ()),
+        _can_finish_stage, _stage, _stage_refusal, ()),
     "end": Action(
         gettext_lazy("End"),
         lambda t: t.state == State.RUNNING and t.has_product_batch, _end,
-        gettext_lazy("Only a running order with a product batch, a batch "
-                     "of its substance made by one of its stages, can be "
-                     "ended."), ("ended",), closure=State.ENDED),
+        gettext_lazy("Only a running order with a product batch, a batch of "
+                     "its substance made by a run that has not failed, can "
+                     "be ended."), ("ended",), closure=State.ENDED),
     "fail": Action(
         gettext_lazy("Failed"),
         lambda t: t.state == State.RUNNING and not t.has_product_batch,
@@ -910,7 +901,7 @@ def order_action(request: HttpRequest, number: str, action: str
             order = get_object_or_404(Order.objects.select_for_update(),
                                       number=number)
             if not chosen.applies(order):
-                messages.error(request, chosen.refusal)
+                messages.error(request, chosen.refused(order))
                 return redirect("order", number=number)
             text = _apply_action(request.user, order, chosen)
     except FlaskRestRefused as refused:
@@ -972,34 +963,30 @@ def order_fail_confirm(request: HttpRequest, number: str) -> HttpResponse:
 
 @login_required
 @require_POST
-def stage_journal(request: HttpRequest, stage: int) -> HttpResponse:
-    """Make the order stage STAGE name the journal entry the posted
-    ``journal_entry`` gives, ``<code>/<number>``, created when it is
-    new, or none for an empty value, and return to its order's page with
-    a message; the change is recorded in the stage's history.
+def run_journal(request: HttpRequest, number: str, pk: int) -> HttpResponse:
+    """Set a run's journal entry and redirect to its order with a message.
 
-    A value that ``journal.entries.entry_for`` refuses changes nothing
-    and leaves its error as the message. The stage's order is locked for
-    the change, as an order edit locks it, so the edit's rules on stages
-    that name an entry hold. Answer 404 for an unknown stage, or one
-    removed meanwhile, and 405 for a request other than POST.
+    Accept a notebook entry code and number or an empty value. Refuse
+    invalid entries, entries another run names, and clearing an entry
+    required by the run's status. An unknown run or order answers 404.
     """
-    found = get_object_or_404(Stage.objects.select_related("order"),
-                              pk=stage)
     value = request.POST.get("journal_entry", "").strip()
     try:
         with transaction.atomic():
-            Order.objects.select_for_update().get(pk=found.order_id)
-            found = get_object_or_404(
-                Stage.objects.select_related("order"), pk=stage)
+            order = get_object_or_404(Order.objects.select_for_update(),
+                                      number=number)
+            run = get_object_or_404(order.tasks, pk=pk, kind=TaskKind.RUN)
+            if not value and run.status in RUN_ENTRY_STATES:
+                raise ValidationError(_(
+                    "This run needs a lab notebook entry."))
             entry = entry_for(value) if value else None
-            if found.journal_entry_id != (None if entry is None
-                                          else entry.pk):
-                found.journal_entry = entry
-                found.save(update_fields=["journal_entry"])
+            if run.journal_entry_id != (entry.pk if entry else None):
+                run.journal_entry = entry
+                run._history_user = request.user
+                run.save(update_fields=["journal_entry"])
     except ValidationError as refused:
         messages.error(request, " ".join(refused.messages))
     else:
-        messages.success(request, _("Lab notebook of stage %(position)s "
-                                    "saved.") % {"position": found.position})
-    return redirect("order", number=found.order.number)
+        messages.success(request, _("Lab notebook of %(run)s saved.")
+                         % {"run": run.label})
+    return redirect("order", number=number)

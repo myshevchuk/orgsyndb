@@ -8,10 +8,11 @@ from typing import Any
 from django.contrib import messages
 from django.test import override_settings
 
-from . import (add_task, berlin, context_form, field_value, frozen, make_batch,
-               make_item, make_order, make_vessel, make_withdrawal, order_url,
-               page, past, sent_messages, substance_for)
-from .journal_support import entry_of
+from . import (add_run, add_task, berlin, context_form, done_run, field_value,
+               forget_messages, fresh_entry, frozen, make_batch, make_item,
+               make_order, make_vessel, make_withdrawal, order_url, page, past,
+               run_of, sent_messages, substance_for)
+from .journal_support import entry_of, run_journal_url
 from .order_support import OrderCase, make_product_batch, stages_of
 from .test_form_dialogs import HTMX
 
@@ -56,6 +57,7 @@ class StageActionTests(OrderCase):
         """Scenario: A stage done from the page."""
         order = make_order(self.kl, "Aspirin", started=past(1), stages=3)
         stage1, stage2, stage3 = stages_of(order)
+        done_run(stage1)
 
         with frozen(berlin(2026, 11, 5)):
             done = self.client.post(self.stage_url(order, stage1, "done"))
@@ -116,23 +118,83 @@ class StageActionTests(OrderCase):
         bad_reopen = self.client.post(self.stage_url(order, stage2, "reopen"))
         self.assertEqual(sent_messages(bad_reopen)[0].level, messages.ERROR)
 
-    def test_stage_actions_leave_batches_withdrawals_and_journal_alone(
+    def test_stage_actions_leave_runs_batches_withdrawals_and_journal_alone(
             self) -> None:
+        """Requirement: Actions on tasks (the stage actions leave runs,
+        batches, withdrawals and journal entries as they are)."""
         order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
         stage = stages_of(order)[0]
         entry = entry_of("AE-1/9")
-        stage.journal_entry = entry
-        stage.save()
-        batch = make_batch(self.kl, substance=order.substance, stage=stage)
+        run = run_of(stage, journal_entry=entry, status="in_progress")
+        batch = make_batch(self.kl, substance=order.substance, run=run)
         vessel = make_vessel(self.kl, substance=order.substance, amount="5")
-        make_withdrawal(self.kl, vessel, stage, "1")
+        make_withdrawal(self.kl, vessel, run, "1")
 
         self.client.post(self.stage_url(order, stage, "skip"))
         stage.refresh_from_db()
+        run.refresh_from_db()
         self.assertEqual(stage.status, "skipped")
-        self.assertEqual(stage.journal_entry, entry)
-        self.assertTrue(stage.batches.filter(pk=batch.pk).exists())
-        self.assertEqual(stage.vessel_movements.count(), 1)
+        self.assertEqual((run.status, run.journal_entry), (
+            "in_progress", entry))
+        self.assertTrue(run.batches.filter(pk=batch.pk).exists())
+        self.assertEqual(run.withdrawals.count(), 1)
+
+    def test_a_stage_is_done_only_once_a_run_is_done_and_made_a_batch(
+            self) -> None:
+        """Requirement: Actions on tasks (`done` only once one of its
+        runs is `done` and made a batch)."""
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage1 = stages_of(order)[0]
+
+        def attempt() -> None:
+            forget_messages(self.client)
+            done = self.client.post(self.stage_url(order, stage1, "done"))
+            self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+            stage1.refresh_from_db()
+            self.assertEqual((stage1.status, stage1.done_on), ("open", None))
+
+        attempt()
+        run = run_of(stage1)
+        attempt()
+        make_batch(self.kl, substance=order.substance, run=run)
+        attempt()
+        run_of(stage1, journal_entry="AE-1/9", status="in_progress")
+        attempt()
+        run_of(stage1, status="done")
+        forget_messages(self.client)
+        done = self.client.post(self.stage_url(order, stage1, "done"))
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(done)])
+        stage1.refresh_from_db()
+        self.assertEqual(stage1.status, "done")
+
+    def test_a_stage_whose_only_batch_came_from_a_failed_run_waits(
+            self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        run_of(stage, journal_entry="AE-1/9", status="done")
+        failed = add_run(stage, status="failed", journal_entry="AE-1/10")
+        make_batch(self.kl, substance=order.substance, run=failed)
+        done = self.client.post(self.stage_url(order, stage, "done"))
+        self.assertEqual(sent_messages(done)[0].level, messages.ERROR)
+        stage.refresh_from_db()
+        self.assertEqual(stage.status, "open")
+
+    def test_the_gate_leaves_the_other_stage_actions_alone(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=3)
+        stage1, stage2, stage3 = stages_of(order)
+        for action, status in (("start", "in_progress"),
+                               ("wait", "waiting"), ("fail", "failed")):
+            with self.subTest(action=action):
+                fresh = make_order(self.kl, "Aspirin", started=past(1),
+                                   stages=1)
+                stage = stages_of(fresh)[0]
+                self.client.post(self.stage_url(fresh, stage, action))
+                stage.refresh_from_db()
+                self.assertEqual(stage.status, status)
+        self.client.post(self.stage_url(order, stage1, "skip"))
+        stage1.refresh_from_db()
+        self.assertEqual(stage1.status, "skipped")
 
     def test_stage_actions_require_running_order(self) -> None:
         for fields in ({},
@@ -163,6 +225,7 @@ class StageActionTests(OrderCase):
     def test_stage_action_from_htmx_returns_outline(self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
         stage1 = stages_of(order)[0]
+        done_run(stage1)
         with frozen(berlin(2026, 11, 5)):
             response = self.client.post(
                 self.stage_url(order, stage1, "done"), **HTMX)
@@ -287,6 +350,124 @@ class TaskAndCheckActionTests(OrderCase):
         return f"/orders/{order.number}/stages/{stage.pk}/{action}/"
 
 
+class RunActionTests(OrderCase):
+    """Tests of the state actions on runs (task-tracker: Actions on
+    tasks, Stage and task states)."""
+
+    def run_url(self, order: Any, run: Any, action: str) -> str:
+        return f"/orders/{order.number}/tasks/{run.pk}/{action}/"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.order = make_order(self.kl, "Aspirin", started=past(1),
+                                stages=1)
+        self.run = run_of(stages_of(self.order)[0])
+
+    def act(self, action: str) -> Any:
+        forget_messages(self.client)
+        with frozen(berlin(2026, 11, 5)):
+            return self.client.post(self.run_url(self.order, self.run,
+                                                 action))
+
+    def status(self) -> tuple[str, Any]:
+        self.run.refresh_from_db()
+        return self.run.status, self.run.done_on
+
+    def test_a_run_starts_with_its_entry(self) -> None:
+        """Scenario: A run starts with its entry."""
+        refused = self.act("start")
+        self.assertEqual(sent_messages(refused)[0].level, messages.ERROR)
+        self.assertEqual(self.status(), ("open", None))
+        self.client.post(f"{run_journal_url(self.run)}",
+                         {"journal_entry": "AE-1/9"})
+        started = self.act("start")
+        self.assertNotIn(
+            messages.ERROR, [m.level for m in sent_messages(started)])
+        self.assertEqual(self.status(), ("in_progress", None))
+
+    def test_start_done_and_fail_need_an_entry(self) -> None:
+        """Requirement: Actions on tasks (on a run `start`, `done` and
+        `fail` only while it names a journal entry)."""
+        for action in ("start", "done", "fail"):
+            with self.subTest(action=action):
+                refused = self.act(action)
+                self.assertEqual(sent_messages(refused)[0].level,
+                                 messages.ERROR)
+                self.assertEqual(self.status(), ("open", None))
+
+    def test_the_other_actions_need_no_entry(self) -> None:
+        for action, expected in (("wait", ("waiting", None)),
+                                 ("reopen", ("open", None)),
+                                 ("skip", ("skipped", None))):
+            with self.subTest(action=action):
+                self.act(action)
+                self.assertEqual(self.status(), expected)
+
+    def test_a_run_named_an_entry_may_start_finish_and_fail(self) -> None:
+        run_of(stages_of(self.order)[0], journal_entry="AE-1/9")
+        self.act("start")
+        self.assertEqual(self.status(), ("in_progress", None))
+        self.act("done")
+        self.assertEqual(self.status(), ("done", date(2026, 11, 5)))
+        self.act("reopen")
+        self.assertEqual(self.status(), ("open", None))
+        self.act("fail")
+        self.assertEqual(self.status(), ("failed", None))
+
+    def test_a_run_may_be_done_without_a_batch(self) -> None:
+        """Requirement: Actions on tasks (only the stage's `done` needs a
+        batch)."""
+        run_of(stages_of(self.order)[0], journal_entry="AE-1/9")
+        self.act("done")
+        self.assertEqual(self.status()[0], "done")
+        self.assertEqual(self.run.batches.count(), 0)
+
+    def test_a_run_may_be_started_on_a_planned_order(self) -> None:
+        planned = make_order(self.kl, "Aspirin", stages=1)
+        run = run_of(stages_of(planned)[0], journal_entry="AE-1/8")
+        self.client.post(self.run_url(planned, run, "start"))
+        run.refresh_from_db()
+        self.assertEqual(run.status, "in_progress")
+
+    def test_a_run_changes_are_in_its_history(self) -> None:
+        run_of(stages_of(self.order)[0], journal_entry="AE-1/9")
+        self.act("start")
+        newest = self.run.history.order_by("-history_id").first()
+        self.assertEqual((newest.history_type, newest.status,
+                          newest.history_user),
+                         ("~", "in_progress", self.kl))
+
+    def test_no_action_applies_on_a_failed_or_cancelled_order(self) -> None:
+        for fields in ({"started": past(1), "ended": past(2),
+                        "failed": True}, {"started": past(1),
+                                          "cancelled": True}):
+            with self.subTest(fields=fields):
+                order = make_order(self.kl, "Aspirin", stages=1, **fields)
+                run = run_of(stages_of(order)[0], journal_entry=fresh_entry(
+                    self.kl))
+                forget_messages(self.client)
+                refused = self.client.post(self.run_url(order, run, "start"))
+                self.assertEqual(sent_messages(refused)[0].level,
+                                 messages.ERROR)
+                run.refresh_from_db()
+                self.assertEqual(run.status, "open")
+
+
+    def test_a_run_of_an_ended_order_stays_as_it_is(self) -> None:
+        """Scenario: A run of an ended order stays as it is."""
+        order = make_order(self.kl, "Aspirin", started=past(3),
+                           ended=past(1), stages=1)
+        run = done_run(stages_of(order)[0], substance=order.substance)
+        for action in ("fail", "reopen", "start"):
+            with self.subTest(action=action):
+                forget_messages(self.client)
+                refused = self.client.post(self.run_url(order, run, action))
+                self.assertEqual(sent_messages(refused)[0].level,
+                                 messages.ERROR)
+                run.refresh_from_db()
+                self.assertEqual(run.status, "done")
+        self.assertEqual(len(order.product_batches()), 1)
+
 class TaskFormTests(OrderCase):
     """Tests of ``/orders/<number>/tasks/new/``, ``edit/``, ``delete/``,
     and ``/orders/<number>/stages/<id>/checklist/``
@@ -319,8 +500,9 @@ class TaskFormTests(OrderCase):
         root = page(shown)
         self.assertIsNone(root.find("html"))
         self.assertIn("Neue Aufgabe", root.text())
-        self.assertEqual(self.kind_values(root),
-                         {"analytics", "filling", "report", "other"})
+        self.assertEqual(
+            self.kind_values(root),
+            {"run", "analytics", "filling", "report", "other"})
         item_select = root.find("select", name="item")
         item_vals = {o.get("value") for o in item_select.find_all("option")
                      if o.get("value")}
@@ -389,6 +571,85 @@ class TaskFormTests(OrderCase):
             self.client.get(
                 self.new_url(order, f"task-{analytics.pk}")).status_code,
             (400, 404))
+
+    def test_a_run_form_offers_analytics_and_other_only(self) -> None:
+        """Requirement: Forms of tasks (the kinds allowed under a run)."""
+        from tasks.models import Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        run = run_of(stages_of(order)[0])
+        url = self.new_url(order, f"task-{run.pk}")
+        root = page(self.client.get(url, **HTMX))
+        self.assertEqual(self.kind_values(root), {"analytics", "other"})
+        posted = self.client.post(url, {
+            "kind": "other", "title": "Spektrum", **empty_checks()}, **HTMX)
+        self.assertEqual(posted.status_code, 204)
+        self.assertEqual(
+            Task.objects.get(order=order, title="Spektrum").parent, run)
+        bad = self.client.post(url, {"kind": "filling", **empty_checks()})
+        self.assertEqual(bad.status_code, 200)
+        self.assertTrue(context_form(bad).errors)
+
+    def test_a_run_is_added_under_a_stage(self) -> None:
+        """Scenario: Where tasks stand (a second run under the second
+        stage, shown as `Ansatz 2`)."""
+        from tasks.models import Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
+        first, second = stages_of(order)
+        run_of(second)
+        url = self.new_url(order, f"stage-{second.pk}")
+        posted = self.client.post(url, {"kind": "run", **empty_checks()},
+                                  **HTMX)
+        self.assertEqual(posted.status_code, 204)
+        runs = list(Task.objects.filter(stage=second, kind="run"
+                                        ).order_by("position"))
+        self.assertEqual(len(runs), 2)
+        self.assertIsNone(runs[1].parent_id)
+        text = page(self.client.get(order_url(order))).text()
+        self.assertIn("Ansatz 2", text)
+
+    def test_a_run_is_refused_at_the_order_level_and_under_a_task(
+            self) -> None:
+        from tasks.models import Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        report = add_task(order, "report")
+        for parent in ("order", f"task-{report.pk}"):
+            with self.subTest(parent=parent):
+                bad = self.client.post(self.new_url(order, parent), {
+                    "kind": "run", **empty_checks()})
+                self.assertEqual(bad.status_code, 200)
+                self.assertTrue(context_form(bad).errors)
+        self.assertFalse(Task.objects.filter(kind="run").exists())
+
+    def test_a_run_that_did_work_is_not_deleted(self) -> None:
+        """Requirement: Forms of tasks (refused for a run that names a
+        journal entry, made a batch or took a withdrawal)."""
+        from tasks.models import Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = stages_of(order)[0]
+        vessel = make_vessel(self.kl, substance=order.substance, amount="5")
+        runs = {
+            "entry": run_of(stage, journal_entry="AE-1/9"),
+            "batch": add_run(stage),
+            "withdrawal": add_run(stage),
+        }
+        make_batch(self.kl, substance=order.substance, run=runs["batch"])
+        make_withdrawal(self.kl, vessel, runs["withdrawal"], "1")
+        for name, run in runs.items():
+            with self.subTest(work=name):
+                url = f"/orders/{order.number}/tasks/{run.pk}/delete/"
+                self.client.post(url, {}, **HTMX)
+                self.assertTrue(Task.objects.filter(pk=run.pk).exists())
+
+    def test_an_empty_run_is_deleted_with_its_tasks(self) -> None:
+        from tasks.models import Task
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        run = run_of(stages_of(order)[0])
+        child = add_task(order, "analytics", parent=run)
+        url = f"/orders/{order.number}/tasks/{run.pk}/delete/"
+        deleted = self.client.post(url, {}, **HTMX)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertFalse(Task.objects.filter(
+            pk__in=[run.pk, child.pk]).exists())
 
     def test_analytics_default_checklist_boxes_can_be_unticked(self) -> None:
         from tasks.models import ChecklistItem, Task

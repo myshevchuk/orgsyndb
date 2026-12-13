@@ -7,10 +7,10 @@ from django.test import override_settings
 
 from tasks.models import Order
 
-from . import (NOT_IN_COLLECTION, Element, add_task, berlin, frozen,
-               make_article, make_batch, make_order, make_vessel,
-               make_withdrawal, order_form_data, order_url, page, past,
-               substance_for)
+from . import (NOT_IN_COLLECTION, Element, add_run, add_task, berlin, done_run,
+               frozen, make_article, make_batch, make_order, make_vessel,
+               make_withdrawal, order_form_data, order_url, page, past, run_of,
+               runs_of, stage_items, substance_for)
 from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
@@ -19,6 +19,17 @@ from .order_support import (OrderCase, history_text, make_product_batch,
 from .widget_support import kv_rows
 
 WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
+
+
+def run_item(root: Element, run) -> Element:
+    """The list item of the order page that holds ``run``: the nearest
+    one around its journal form."""
+    from .journal_support import run_journal_url
+    found = root.find("form", action=run_journal_url(run))
+    assert found is not None, "the run has no journal form"
+    while found.tag != "li":
+        found = found.parent
+    return found
 
 
 class PageCase(OrderCase):
@@ -161,7 +172,7 @@ class SequenceTests(PageCase):
         return self.only_order()
 
     def stages(self, order: Order) -> list:
-        return self.show(order).find("ol").find_all("li")
+        return stage_items(self.show(order))
 
     def test_order_with_a_sequence(self) -> None:
         """Scenario: Order with a sequence."""
@@ -436,6 +447,7 @@ class StageHistoryTests(PageCase):
         <n>`)."""
         order = self.make()
         first = stages_of(order)[0]
+        done_run(first)
         with frozen(berlin(2026, 11, 2)):
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
         self.client.logout()
@@ -448,6 +460,8 @@ class StageHistoryTests(PageCase):
         its stages' together)."""
         order = self.make()
         first, second = stages_of(order)
+        done_run(first)
+        done_run(second)
         with frozen(berlin(2026, 11, 2)):
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
         with frozen(berlin(2026, 11, 3)):
@@ -481,6 +495,7 @@ class StageHistoryTests(PageCase):
         """Requirement: Order page (`Stage <n>`, `Stage <n> removed`)."""
         order = self.make("3")
         first = stages_of(order)[0]
+        done_run(first)
         with frozen(berlin(2026, 11, 2)):
             self.change(order, steps_total="2")
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
@@ -503,15 +518,9 @@ class StageHistoryTests(PageCase):
         self.assertIn("Stufe 2", text)
 
 
-def vessel_href(vessel, action: str = "", stage=None) -> str:
+def vessel_href(vessel, action: str = "", run=None) -> str:
     path = vessel_url(vessel, action)
-    return f"{path}?stage={stage.pk}" if stage else path
-
-
-def stage_items(root) -> list[Element]:
-    """The items of the order page's list of stages, in order."""
-    return [item for item in root.find("ol").children
-            if isinstance(item, Element) and item.tag == "li"]
+    return f"{path}?run={run.pk}" if run else path
 
 
 def hrefs(item: Element) -> list[str]:
@@ -548,14 +557,15 @@ class FailedPageTests(PageCase):
             self.assertNotIn(gone, text)
 
 
-class StageBatchesPageTests(PageCase):
-    """Requirement: Order page (under each stage the batches it made and
+class RunBatchesPageTests(PageCase):
+    """Requirement: Order page (under each run the batches it made and
     the withdrawals booked into it, and the links to record either)."""
 
     def setUp(self) -> None:
         super().setUp()
         self.order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
         self.first, self.second = stages_of(self.order)
+        self.run1, self.run2 = run_of(self.first), run_of(self.second)
 
     def sequence_order(self) -> Order:
         self.client.force_login(self.kl)
@@ -563,9 +573,9 @@ class StageBatchesPageTests(PageCase):
         self.client.logout()
         return Order.objects.order_by("-pk").first()
 
-    def test_a_stage_lists_the_batches_it_made(self) -> None:
+    def test_a_run_lists_the_batches_it_made(self) -> None:
         batch = make_batch(self.kl, substance=self.order.substance,
-                           number="KL0412", stage=self.first)
+                           number="KL0412", run=self.run1)
         first, second = stage_items(self.show(self.order))
         self.assertIn(batch_url(batch), hrefs(first))
         self.assertNotIn(batch_url(batch), hrefs(second))
@@ -575,7 +585,7 @@ class StageBatchesPageTests(PageCase):
             self) -> None:
         entry = entry_of("AE-1/9")
         batch = make_batch(self.kl, substance=self.order.substance,
-                           number="KL0412", stage=self.first,
+                           number="KL0412", run=self.run1,
                            journal_entry=entry)
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="300",
@@ -588,7 +598,7 @@ class StageBatchesPageTests(PageCase):
     def test_an_empty_flask_shows_no_amount_while_stored_vessels_do(
             self) -> None:
         batch = make_batch(self.kl, substance=self.order.substance,
-                           number="KL0412", stage=self.first)
+                           number="KL0412", run=self.run1)
         make_vessel(self.kl, batch, unit="g", amount="0", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="300",
                     location="shelf")
@@ -596,9 +606,9 @@ class StageBatchesPageTests(PageCase):
         self.assertTrue(has_amount(text, "300", "mg"), text)
         self.assertFalse(has_amount(text, "0", "g"), text)
 
-    def test_a_stage_lists_the_withdrawals_into_it(self) -> None:
+    def test_a_run_lists_the_withdrawals_into_it(self) -> None:
         vessel = make_vessel(self.kl, substance=self.order.substance)
-        make_withdrawal(self.kl, vessel, self.second, "1")
+        make_withdrawal(self.kl, vessel, self.run2, "1")
         first, second = stage_items(self.show(self.order))
         self.assertIn(vessel_href(vessel), hrefs(second))
         self.assertNotIn(vessel_href(vessel), hrefs(first))
@@ -606,25 +616,70 @@ class StageBatchesPageTests(PageCase):
     def test_the_batches_of_other_orders_are_not_listed(self) -> None:
         other = make_order(self.kl, "Aspirin", started=past(1), stages=1)
         batch = make_batch(self.kl, substance=other.substance,
-                           stage=other.stages.get())
+                           run=run_of(other.stages.get()))
         for item in stage_items(self.show(self.order)):
             self.assertNotIn(batch_url(batch), hrefs(item))
 
-    def test_each_stage_of_an_open_order_offers_to_record_a_batch(
+    def test_each_run_of_a_stage_lists_its_own_batches(self) -> None:
+        """Scenario: A second run after a partial one (the stage holds
+        both runs, each with its own entry and batch)."""
+        failed = run_of(self.first, journal_entry="AE-1/9",
+                        status="failed")
+        second_run = add_run(self.first, status="done",
+                             journal_entry="AE-1/10")
+        small = make_batch(self.kl, substance=self.order.substance,
+                           number="KL1", run=failed,
+                           journal_entry=failed.journal_entry)
+        enough = make_batch(self.kl, substance=self.order.substance,
+                            number="KL2", run=second_run,
+                            journal_entry=second_run.journal_entry)
+        vessel = make_vessel(self.kl, substance=self.order.substance)
+        make_withdrawal(self.kl, vessel, failed, "1")
+        self.client.force_login(self.kl)
+        root = self.show(self.order)
+        own = {failed: ({batch_url(small), vessel_href(vessel)}, "KL1"),
+               second_run: ({batch_url(enough)}, "KL2")}
+        for run, (links, number) in own.items():
+            others = set().union(*(found for other, (found, _n) in
+                                   own.items() if other != run))
+            with self.subTest(run=run.pk):
+                item = run_item(root, run)
+                self.assertLessEqual(links, set(hrefs(item)))
+                self.assertFalse(others & set(hrefs(item)))
+                self.assertIn(number, item.text())
+                self.assertIn(str(run.journal_entry), item.text())
+        self.assertEqual(
+            sorted(self.order.batches().values_list("pk", flat=True)),
+            sorted([small.pk, enough.pk]))
+
+    def test_each_run_of_a_stage_offers_the_links_of_its_own(self) -> None:
+        """Requirement: Order page (each run offers to record a batch)."""
+        self.client.force_login(self.kl)
+        added = add_run(self.first)
+        item = stage_items(self.show(self.order))[0]
+        found = [a.get("href") for a in item.find_all("a")
+                 if a.text() == "Charge erfassen"]
+        self.assertEqual(sorted(found), sorted(
+            f"/inventory/batches/new/?run={run.pk}"
+            for run in (self.run1, added)))
+
+    def test_each_run_of_an_open_order_offers_to_record_a_batch(
             self) -> None:
         """Requirement: Order page (`Charge erfassen` to
-        `/inventory/batches/new/?stage=<id>`)."""
+        `/inventory/batches/new/?run=<id>`)."""
         self.client.force_login(self.kl)
         planned = make_order(self.kl, "Aspirin", stages=2)
+        runs = {self.order: runs_of(self.order),
+                planned: runs_of(planned)}
         for order in (self.order, planned):
             items = stage_items(self.show(order))
-            for stage, item in zip(stages_of(order), items, strict=True):
-                with self.subTest(order=order.number, stage=stage.position):
+            for run, item in zip(runs[order], items, strict=True):
+                with self.subTest(order=order.number, run=run.pk):
                     links = [a for a in item.find_all("a")
                              if a.text() == "Charge erfassen"]
                     self.assertEqual(
                         [a.get("href") for a in links],
-                        [f"/inventory/batches/new/?stage={stage.pk}"])
+                        [f"/inventory/batches/new/?run={run.pk}"])
 
     def test_the_link_in_english(self) -> None:
         self.client.force_login(self.kl)
@@ -660,9 +715,9 @@ class StageBatchesPageTests(PageCase):
     def test_a_withdrawal_comes_from_the_open_vessels_of_the_substrates(
             self) -> None:
         """Requirement: Order page (`Entnahme buchen`, listing the open
-        vessels of the stage's substrates)."""
+        vessels of the run's stage's substrates)."""
         order = self.sequence_order()
-        first, second = stages_of(order)
+        first, second = runs_of(order)
         self.client.force_login(self.kl)
         open_vessel = make_vessel(self.kl, substance=substance_for(
             "4-Acetylbiphenyl"))
@@ -683,18 +738,19 @@ class StageBatchesPageTests(PageCase):
 
     def test_a_flask_is_offered_for_a_withdrawal_too(self) -> None:
         order = self.sequence_order()
-        first, second = stages_of(order)
+        first, second = runs_of(order)
         self.client.force_login(self.kl)
         intermediate = make_batch(
             self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            stage=first)
+            run=first)
         flask = make_vessel(self.kl, intermediate, unit="g", amount="1",
                             flask=True)
         items = stage_items(self.show(order))
         self.assertIn(vessel_href(flask, "withdraw", second),
                       hrefs(items[1]))
 
-    def test_a_stage_without_an_entry_offers_every_open_vessel(self) -> None:
+    def test_a_run_of_a_stage_without_an_entry_offers_every_open_vessel(
+            self) -> None:
         self.client.force_login(self.kl)
         mine = make_vessel(self.kl, substance=self.order.substance)
         other = make_vessel(self.kl, substance=substance_for(
@@ -702,14 +758,14 @@ class StageBatchesPageTests(PageCase):
         used_up = make_vessel(self.kl, substance=self.order.substance,
                               amount="0")
         first, second = stage_items(self.show(self.order))
-        for item, stage in ((first, self.first), (second, self.second)):
-            with self.subTest(stage=stage.position):
+        for item, run in ((first, self.run1), (second, self.run2)):
+            with self.subTest(run=run.pk):
                 self.assertIn("Entnahme buchen", item.text())
-                self.assertIn(vessel_href(mine, "withdraw", stage),
+                self.assertIn(vessel_href(mine, "withdraw", run),
                               hrefs(item))
-                self.assertIn(vessel_href(other, "withdraw", stage),
+                self.assertIn(vessel_href(other, "withdraw", run),
                               hrefs(item))
-                self.assertNotIn(vessel_href(used_up, "withdraw", stage),
+                self.assertNotIn(vessel_href(used_up, "withdraw", run),
                                  hrefs(item))
 
     def test_the_withdrawal_link_in_english(self) -> None:

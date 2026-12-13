@@ -104,7 +104,7 @@ The data set SHALL open the inventory on the opening day `O`, `D` less 400 days,
 - on the day `D`, an item holding containers of two batches, and an item holding containers of unknown batch;
 - every delivery note numbered `LS-<year>-<nnn>`, where `<year>` is the year of its date and `<nnn>` counts the notes of that year in the order of their dates, then of their recipients regardless of case, from `001`;
 - one delivery reversed with a note after a note collected it, and one correction with a note;
-- batches and vessels: made batches recorded from stages, each naming its step's journal entry where the step names one, two of them naming one entry; made batches recorded without a step of two kinds: some each with its number, the date it was made and a stored vessel with a location, and others with their number alone and no vessel, the batches printed on old containers, among them one of every substance with delivered items that no order makes; a batch of `NV-0007` with a vessel in `umol`; a batch bought from a supplier, with the supplier's article number and batch; and an open vessel of a made batch of a substance that has no article;
+- batches and vessels: made batches recorded from runs, each naming its run's journal entry where the run names one; made batches recorded without a run of two kinds: some each with its number, the date it was made and a stored vessel with a location, and others with their number alone and no vessel, the batches printed on old containers, among them one of every substance with delivered items that no order makes; a batch of `NV-0007` with a vessel in `umol`; a batch bought from a supplier, with the supplier's article number and batch; and an open vessel of a made batch of a substance that has no article;
 - fillings, each from a vessel and naming its movement; one vessel used up, one corrected with a note, and one transfer from a flask into a stored vessel;
 - on `D`, an open vessel of every substance that a demo procedure starts from or that the demo procedures lists among a procedure's reagents, each reagent with its amount as the procedure states it, so that a reagent measured by volume is a liquid: of a bought batch, with its supplier, the supplier's article number and the supplier's batch, for a substance that no sample makes; of a made or a bought batch for one that a sample makes;
 - on `D`, an open vessel of a bought batch of every commercial chemical of the demo registry that no sample names, some substances with two or more vessels in different locations;
@@ -186,23 +186,23 @@ The data set's free texts and notes SHALL be written in the interface language, 
 - **THEN** both databases hold the same categories, recipients, suppliers and storage places, the places with the same parents, each category, recipient and place with an English and a German label, and neither holds `obsolete`
 
 ### Requirement: Demo notebooks
-The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, as the demo registry lists them. The procedures the demo procedures lists name the entries their notebook gives, and the done first step of the running order of `SEQ-0002` names the entry `CE-3/2`.
+The data set SHALL register the notebooks `AE-1` of `klehmann`, `AE-2` of `aschmidt`, `CE-1` of `jkoch` and `CE-3` of `mwolf`, with no note, on `O` and made by `klehmann`, as the demo registry lists them. The procedures the demo procedures lists name the entries their notebook gives, and the done run of the first stage of the running order of `SEQ-0002` names the entry `CE-3/2`.
 
 #### Scenario: Notebooks of the demo
 - **WHEN** the demo data set is written
-- **THEN** the notebooks are those the demo registry lists, and the notebook `CE-3` has the entries 1, named by `OSDB-0009`, and 2, named by that stage
+- **THEN** the notebooks are those the demo registry lists, and the notebook `CE-3` has the entries 1, named by `OSDB-0009`, and 2, named by that run
 
 ### Requirement: Demo orders and parameters
 The data set SHALL hold orders for the articles of the demo inventory and for its item without an article number, each checked by the order's own validation before every save, as a form's would be, and numbered in the order they were created:
 
 - orders in each state: planned, running, ended with a done `Bericht` and `QC-Liste`, ended needing follow-up with an open one, failed, and cancelled; on `D` the order list's default filter counts at least two planned, three running and two follow-up orders;
 - at least three ended orders matching `CH-0012`, so that its synthesis time is `längste der letzten 3 Synthesen`;
-- orders of the sequences `SEQ-0001`, of the substance of `CH-0010`, and `SEQ-0002`, of the substance of `CH-0002`, each with one step per step of its sequence from the one it starts at (task-tracker "Order record"); the first step of an ended order of `SEQ-0001` made a batch of salicylic acid, stored in a vessel, from which the planned order of `SEQ-0001` starts at its second step; one of them running with the first of its two steps done, which made a batch of its intermediate whose flask was withdrawn in part into its second step;
+- orders of the sequences `SEQ-0001`, of the substance of `CH-0010`, and `SEQ-0002`, of the substance of `CH-0002`, each with one stage per step of its sequence from the one it starts at (task-tracker "Order record"); a run of the first stage of an ended order of `SEQ-0001` made a batch of salicylic acid, stored in a vessel, from which the planned order of `SEQ-0001` starts at its second step; one of them running with the first of its two stages done, whose run made a batch of its intermediate whose flask was withdrawn in part into the run of its second stage;
 - one order without an assignee;
 - a running order with an `Analytik` whose checklist is half ticked and an `Abfüllen` under its last stage;
-- a running order following a sequence of at least three steps, with its first two steps done, each naming a journal entry and having made a batch of its intermediate stored in a vessel;
+- a running order following a sequence of at least three steps, with its first two stages done, the run of each naming a journal entry and having made a batch of its intermediate stored in a vessel, and its first stage holding before that run a `failed` run with its own journal entry and a batch too small to go on with;
 - an ended order of `1-Phenylethanol`, whose article has no article number, with its product batch;
-- every other ended order that has not failed with a product batch recorded from its last step, so that each such order lists its batches and each batch its order;
+- every other ended order that has not failed with a product batch recorded from a run of its last stage, so that each such order lists its batches and each batch its order;
 - no flask of an order that is ended, failed or cancelled holding an amount.
 
 The planning parameters are stored, created with `target_days` 180 more than a year before `D` and changed to 365 since, every other value the default.
@@ -217,9 +217,9 @@ The planning parameters are stored, created with `target_days` 180 more than a y
 
 #### Scenario: Ended orders have their batches
 - **WHEN** the data set is written as of `D`
-- **THEN** every ended order that has not failed has a product batch, one order is failed and has none, one batch was made by a stage and its flask has a withdrawal into another step of the same order, and no flask of an order that is ended, failed or cancelled holds an amount
+- **THEN** every ended order that has not failed has a product batch, one order is failed and has none, one batch was made by a run and its flask has a withdrawal into a run of another stage of the same order, one stage holds two runs, a `failed` one and a `done` one, each with its own journal entry and batch, and no flask of an order that is ended, failed or cancelled holds an amount
 
 #### Scenario: A demo order from stock
 - **WHEN** the demo data set is written and a test client requests the page of the planned order of `SEQ-0001`
-- **THEN** it shows `SEQ-0001 ab Stufe 2` and one step, of `OSDB-0002`, and an open vessel of `Salicylic acid` belongs to a batch whose page names the first step of an ended order of `SEQ-0001` as the step that made it
+- **THEN** it shows `SEQ-0001 ab Stufe 2` and one stage, of `OSDB-0002`, and an open vessel of `Salicylic acid` belongs to a batch whose page names a run of the first stage of an ended order of `SEQ-0001` as the run that made it
 

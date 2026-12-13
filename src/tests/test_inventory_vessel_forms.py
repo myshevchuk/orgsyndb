@@ -9,9 +9,10 @@ from inventory.bookings import fill, transfer
 from inventory.models import Vessel, VesselMovement
 from tasks.models import Order, Stage
 
-from . import (berlin, context_form, field_value, make_batch, make_item,
-               make_order, make_place, make_vessel, make_withdrawal, page,
-               past, sent_messages, substance_for, table, ticking)
+from . import (add_run, add_task, berlin, context_form, field_value,
+               make_batch, make_item, make_order, make_place, make_vessel,
+               make_withdrawal, page, past, run_of, sent_messages,
+               substance_for, table, ticking)
 from .inventory_support import (TODAY, VESSELS, FormCase, fresh, snapshot,
                                 vessel_movement_url, vessel_url)
 from .order_support import (TODAY_ISO, StageCase, make_product_batch,
@@ -49,13 +50,13 @@ class WithdrawalCase(StageCase):
 
     def withdraw(self, step: Stage | None = None, amount: str = "0.5",
                  vessel: Vessel | None = None, **data: str):
-        """Post the withdrawal form of ``vessel`` into ``step``, given as
-        the query and as the field ``step``."""
+        """Post the withdrawal form of ``vessel`` into the first run of
+        ``step``, given as the query and as the field ``run``."""
         vessel = vessel or self.vessel
-        step = step or self.second
+        run = run_of(step or self.second)
         return self.client.post(
-            f"{vessel_url(vessel, 'withdraw')}?stage={step.pk}",
-            {"stage": str(step.pk), "amount": amount, "date": TODAY_ISO,
+            f"{vessel_url(vessel, 'withdraw')}?run={run.pk}",
+            {"run": str(run.pk), "amount": amount, "date": TODAY_ISO,
              **data})
 
 
@@ -69,9 +70,9 @@ class WithdrawalFormTests(WithdrawalCase):
         self.assertEqual(fresh(self.vessel).amount, Decimal("1500"))
         taken = newest(self.vessel)
         self.assertEqual(
-            (taken.kind, taken.amount, taken.amount_after, taken.stage,
+            (taken.kind, taken.amount, taken.amount_after, taken.run,
              taken.user), (WITHDRAWAL, Decimal("500"), Decimal("1500"),
-                           self.second, self.kl))
+                           run_of(self.second), self.kl))
         self.assertIsNone(taken.reverses)
 
         done = self.client.post(vessel_movement_url(taken))
@@ -139,20 +140,37 @@ class WithdrawalFormTests(WithdrawalCase):
         self.assertNotEqual(done.status_code, 302)
         self.assertEqual(snapshot(), before)
 
-    def test_the_step_may_be_chosen_in_the_form(self) -> None:
+    def test_the_run_may_be_chosen_in_the_form(self) -> None:
         done = self.client.post(vessel_url(self.vessel, "withdraw"), {
-            "stage": str(self.first.pk), "amount": "1", "date": TODAY_ISO})
+            "run": str(run_of(self.first).pk), "amount": "1",
+            "date": TODAY_ISO})
         self.assertRedirects(done, vessel_url(self.vessel),
                              fetch_redirect_response=False)
-        self.assertEqual(newest(self.vessel).stage, self.first)
+        self.assertEqual(newest(self.vessel).run, run_of(self.first))
 
-    def test_a_step_of_a_planned_order_is_taken(self) -> None:
+    def test_the_second_run_of_a_stage_may_be_chosen(self) -> None:
+        """Requirement: Inventory forms (the run is one of the runs of
+        planned or running orders)."""
+        run_of(self.second)
+        other = add_run(self.second)
+        self.client.post(vessel_url(self.vessel, "withdraw"), {
+            "run": str(other.pk), "amount": "1", "date": TODAY_ISO})
+        self.assertEqual(newest(self.vessel).run, other)
+
+    def test_a_run_of_a_planned_order_is_taken(self) -> None:
         planned = make_order(self.kl, "Aspirin", stages=1)
-        step = planned.stages.get()
-        self.withdraw(step)
-        self.assertEqual(newest(self.vessel).stage, step)
+        self.withdraw(planned.stages.get())
+        self.assertEqual(newest(self.vessel).run,
+                         run_of(planned.stages.get()))
 
-    def test_a_step_of_an_order_that_is_not_planned_or_running_is_refused(
+    def test_a_task_that_is_no_run_is_refused(self) -> None:
+        report = add_task(self.order, "report")
+        before = snapshot()
+        self.refused(self.client.post(vessel_url(self.vessel, "withdraw"), {
+            "run": str(report.pk), "amount": "1", "date": TODAY_ISO}), "run")
+        self.assertEqual(snapshot(), before)
+
+    def test_a_run_of_an_order_that_is_not_planned_or_running_is_refused(
             self) -> None:
         ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
                            ended=past(1))
@@ -162,30 +180,35 @@ class WithdrawalFormTests(WithdrawalCase):
         before = snapshot()
         for order in (ended, cancelled, failed):
             with self.subTest(order=order.number):
-                self.refused(self.withdraw(order.stages.get()), "stage")
+                self.refused(self.withdraw(order.stages.get()), "run")
         self.assertEqual(snapshot(), before)
 
-    def test_the_form_offers_the_steps_of_open_orders(self) -> None:
+    def test_the_form_offers_the_runs_of_open_orders(self) -> None:
         planned = make_order(self.kl, "Aspirin", stages=1)
         ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
                            ended=past(1))
+        wanted = {str(run_of(stage).pk) for stage in (
+            self.first, self.second, planned.stages.get())}
+        unwanted = str(run_of(ended.stages.get()).pk)
+        report = add_task(self.order, "report")
         root = page(self.client.get(vessel_url(self.vessel, "withdraw")))
         offered = {option.get("value") for option in root.find(
-            "select", name="stage").find_all("option")}
-        self.assertLessEqual(
-            {str(self.first.pk), str(self.second.pk),
-             str(planned.stages.get().pk)}, offered)
-        self.assertNotIn(str(ended.stages.get().pk), offered)
+            "select", name="run").find_all("option")}
+        self.assertLessEqual(wanted, offered)
+        self.assertNotIn(unwanted, offered)
+        self.assertNotIn(str(report.pk), offered)
 
-    def test_the_step_in_the_query_is_filled_in(self) -> None:
+    def test_the_run_in_the_query_is_filled_in(self) -> None:
+        run = run_of(self.second)
         root = page(self.client.get(
-            f"{vessel_url(self.vessel, 'withdraw')}?stage={self.second.pk}"))
-        self.assertEqual(field_value(root, "stage"), str(self.second.pk))
+            f"{vessel_url(self.vessel, 'withdraw')}?run={run.pk}"))
+        self.assertEqual(field_value(root, "run"), str(run.pk))
 
     def test_the_form_needs_a_signed_in_user(self) -> None:
         self.client.logout()
         before = snapshot()
-        path = f"{vessel_url(self.vessel, 'withdraw')}?stage={self.second.pk}"
+        path = (f"{vessel_url(self.vessel, 'withdraw')}"
+                f"?run={run_of(self.second).pk}")
         for response in (self.client.get(path), self.withdraw()):
             self.assertEqual(response.status_code, 302)
             self.assertIn("/accounts/login/", response["Location"])
@@ -260,7 +283,8 @@ class ReversalViewTests(WithdrawalCase):
         order = make_order(self.kl, "CH-0012", stages=2, started=past(1))
         batch = make_product_batch(order, "2", "g", flask=True)
         flask = batch.vessels.get()
-        withdrawal = make_withdrawal(self.kl, flask, self.second, "0.5")
+        withdrawal = make_withdrawal(self.kl, flask, run_of(self.second),
+                                     "0.5")
         transfer(self.kl, flask, amount=Decimal("1.45"),
                  location=make_place("Shelf"))
         Order.objects.filter(pk=order.pk).update(ended=past(1))

@@ -12,7 +12,7 @@ from django.urls import reverse
 from inventory.bookings import withdraw
 
 from . import (edit_data, make_category, make_order, make_place,
-               make_recipient, make_supplier, order_url, sent_messages)
+               make_recipient, make_supplier, order_url, run_of, sent_messages)
 from .inventory_support import (FormCase, batch_url, delivery_line,
                                 historical_note, item_url, note_url,
                                 vessel_url)
@@ -34,7 +34,7 @@ class VesselOpeningHistoryTests(FormCase):
         self.assertIsNone(vessel.opened_on)
         before = vessel.history.count()
 
-        withdraw(self.ae, vessel, stage=step, amount=Decimal("5"),
+        withdraw(self.ae, vessel, run=run_of(step), amount=Decimal("5"),
                  date=day)
 
         vessel.refresh_from_db()
@@ -44,7 +44,7 @@ class VesselOpeningHistoryTests(FormCase):
         self.assertEqual((opening.history_type, opening.history_user,
                           opening.opened_on), ("~", self.ae, day))
 
-        withdraw(self.kl, vessel, stage=step, amount=Decimal("5"),
+        withdraw(self.kl, vessel, run=run_of(step), amount=Decimal("5"),
                  date=date(2026, 11, 3))
         self.assertEqual(vessel.history.count(), before + 1)
 

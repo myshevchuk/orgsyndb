@@ -3,12 +3,22 @@
 from datetime import date
 from typing import Any
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext as _
 
 from collection.models import Sequence
-from tasks.models import (ChecklistItem, Task, Order, Stage, WorkStatus,
-                          next_position)
+from tasks.models import (ChecklistItem, Task, Order, Stage, TaskKind,
+                          WorkStatus, next_position)
+
+EMPTY_RUN = Q(kind=TaskKind.RUN, status=WorkStatus.OPEN, title="", note="",
+              assignee__isnull=True, journal_entry__isnull=True,
+              batches__isnull=True, withdrawals__isnull=True,
+              children__isnull=True, checklist__isnull=True)
+
+
+def _runs(stages: list[Stage]) -> QuerySet[Task]:
+    """Return a queryset of the runs under STAGES."""
+    return Task.objects.filter(stage__in=stages, kind=TaskKind.RUN)
 
 
 class StageChange:
@@ -71,20 +81,22 @@ class StageChange:
                 "The sequence cannot be set, changed or cleared while a "
                 "stage is done.") if by_sequence else _(
                 "The start step cannot be changed while a stage is done.")}
-        if any(stage.batches.exists() or stage.vessel_movements.exists()
-               for stage in self.stored):
+        runs = _runs(self.stored)
+        if runs.filter(Q(batches__isnull=False)
+                       | Q(withdrawals__isnull=False)).exists():
             return {field: _(
                 "The sequence cannot be set, changed or cleared while a "
-                "stage has made a batch or taken a withdrawal.")
+                "run of a stage has made a batch or taken a withdrawal.")
                 if by_sequence else _(
-                "The start step cannot be changed while a stage has made "
-                "a batch or taken a withdrawal.")}
-        if any(stage.journal_entry_id is not None for stage in self.stored):
+                "The start step cannot be changed while a run of a stage "
+                "has made a batch or taken a withdrawal.")}
+        if runs.filter(journal_entry__isnull=False).exists():
             return {field: _(
                 "The sequence cannot be set, changed or cleared while a "
-                "stage names a lab notebook entry.") if by_sequence else _(
-                "The start step cannot be changed while a stage names a "
-                "lab notebook entry.")}
+                "run of a stage names a lab notebook entry.")
+                if by_sequence else _(
+                "The start step cannot be changed while a run of a stage "
+                "names a lab notebook entry.")}
         sequence = self.sequence
         if sequence is None:
             return {}
@@ -117,18 +129,20 @@ class StageChange:
             field = "sequence" if self.changes_sequence else "start_step"
         else:
             field = "steps_total"
-            if any(stage.batches.exists() or stage.vessel_movements.exists()
-                   for stage in removed):
+            runs = _runs(removed)
+            if runs.filter(Q(batches__isnull=False)
+                           | Q(withdrawals__isnull=False)).exists():
                 return {field: _(
-                    "A stage that made a batch or took a withdrawal cannot "
-                    "be removed.")}
-            if any(stage.journal_entry_id is not None for stage in removed):
+                    "A stage whose run made a batch or took a withdrawal "
+                    "cannot be removed.")}
+            if runs.filter(journal_entry__isnull=False).exists():
                 return {field: _(
-                    "A stage that names a lab notebook entry cannot be "
+                    "A stage whose run names a lab notebook entry cannot be "
                     "removed.")}
         if not self.stored or not (self.replaces or removed):
             return {}
-        tasks = Task.objects.filter(stage__in=self.stored)
+        tasks = Task.objects.filter(
+            Q(stage__in=self.stored) | Q(parent__stage__in=self.stored))
         checks = ChecklistItem.objects.filter(
             Q(stage__in=self.stored) | Q(task__in=tasks))
         if self.replaces and (
@@ -137,7 +151,8 @@ class StageChange:
                 or checks.filter(done_on__isnull=False).exists()):
             return {field: _(
                 "Stages with work already recorded cannot be replanned.")}
-        gone = Task.objects.filter(stage__in=removed)
+        gone = Task.objects.filter(
+            Q(stage__in=removed) | Q(parent__stage__in=removed))
         if (any(stage.status != WorkStatus.OPEN for stage in removed)
                 or gone.exclude(status=WorkStatus.OPEN).exists()
                 or ChecklistItem.objects.filter(
@@ -146,7 +161,8 @@ class StageChange:
             return {field: _(
                 "A stage that is not open or holds recorded work cannot "
                 "be removed.")}
-        if not count and (tasks.exists() or checks.exists()):
+        if not count and (tasks.exclude(EMPTY_RUN).exists()
+                          or checks.exists()):
             return {field: _(
                 "Keep at least one stage for its tasks and checklist.")}
         return {}
@@ -162,17 +178,26 @@ class StageChange:
         for position, entry in enumerate(self.planned(), start=1):
             stage = held.pop(position, None) or Stage(
                 order=self.order, position=position)
-            if stage.pk is None or stage.entry_id != entry:
+            added = stage.pk is None
+            if added or stage.entry_id != entry:
                 stage.entry_id = entry
                 if user is not None:
                     stage._history_user = user
                 stage.save()
+            if added:
+                run = Task(order=self.order, stage=stage, kind=TaskKind.RUN)
+                if user is not None:
+                    run._history_user = user
+                run.save()
             last = stage
         if last is not None and held:
             for relation in ("tasks", "checklist"):
                 position = next_position(getattr(last, relation).all())
                 for stage in held.values():
-                    for row in getattr(stage, relation).all():
+                    rows = getattr(stage, relation).all()
+                    if relation == "tasks":
+                        rows = rows.exclude(EMPTY_RUN)
+                    for row in rows:
                         row.stage = last
                         row.position = position
                         if user is not None:
