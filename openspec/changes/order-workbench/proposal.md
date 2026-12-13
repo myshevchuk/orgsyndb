@@ -16,10 +16,10 @@ the active run.
   route go; a stage is closed by its own `done` action.
 - Each run of a planned or running order shows its four steps,
   `Laborjournal`, `Entnahmen`, `Aufgaben` and `Charge erfassen`, each
-  marked done or open, and names its next step.
-- The current stage of a running order shows what closing it needs:
-  a run that names a journal entry, a batch made by a run, a run done,
-  each marked met or not.
+  marked done or open; an unfinished run names its next step as
+  `Als Nächstes`.
+- The current stage of a running order shows what closing it needs,
+  each marked met or not, all three met exactly when it may be closed.
 - **BREAKING** The `done` action reads `Stufe abschließen` (`Close
   stage`) on a stage and `Ansatz abschließen` (`Close run`) on a run;
   other tasks keep `Erledigt`.
@@ -40,8 +40,8 @@ None.
 
 ## Impact
 
-- `src/tasks/views.py` (actions, run steps, closing conditions),
-  `src/tasks/urls.py` if `step` has a route of its own, templates under
+- `src/tasks/views.py` (actions, run steps, closing conditions; the
+  generic order-action route answers 404 once `step` is gone), templates under
   `src/tasks/templates/tasks/`, `src/orgsyndb_web/static/lab.css` and
   `lab.js` (run tabs), the German catalogue of `tasks`.
 - Tests of the order page and actions.
