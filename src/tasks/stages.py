@@ -86,16 +86,17 @@ class StageChange:
                        | Q(withdrawals__isnull=False)).exists():
             return {field: _(
                 "The sequence cannot be set, changed or cleared while a "
-                "stage has made a batch or taken a withdrawal.")
+                "run of a stage has made a batch or taken a withdrawal.")
                 if by_sequence else _(
-                "The start step cannot be changed while a stage has made "
-                "a batch or taken a withdrawal.")}
+                "The start step cannot be changed while a run of a stage "
+                "has made a batch or taken a withdrawal.")}
         if runs.filter(journal_entry__isnull=False).exists():
             return {field: _(
                 "The sequence cannot be set, changed or cleared while a "
-                "stage names a lab notebook entry.") if by_sequence else _(
-                "The start step cannot be changed while a stage names a "
-                "lab notebook entry.")}
+                "run of a stage names a lab notebook entry.")
+                if by_sequence else _(
+                "The start step cannot be changed while a run of a stage "
+                "names a lab notebook entry.")}
         sequence = self.sequence
         if sequence is None:
             return {}
@@ -132,11 +133,11 @@ class StageChange:
             if runs.filter(Q(batches__isnull=False)
                            | Q(withdrawals__isnull=False)).exists():
                 return {field: _(
-                    "A stage that made a batch or took a withdrawal cannot "
-                    "be removed.")}
+                    "A stage whose run made a batch or took a withdrawal "
+                    "cannot be removed.")}
             if runs.filter(journal_entry__isnull=False).exists():
                 return {field: _(
-                    "A stage that names a lab notebook entry cannot be "
+                    "A stage whose run names a lab notebook entry cannot be "
                     "removed.")}
         if not self.stored or not (self.replaces or removed):
             return {}
