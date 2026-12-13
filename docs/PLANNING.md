@@ -286,17 +286,20 @@ containers and usable bulk, then rounds the missing material up to whole
 mg or µmol. An amount in µmol is also shown in mg. If a size cannot be
 converted, its missing amount appears as a count of its own containers.
 
-While the order is planned or running, sign in and choose **Record batch
-(Charge erfassen)** under the stage that made the material. Enter the batch
-number and yield. The batch uses the stage's journal entry when the stage
-names one. The order links to the batch and the batch links back to the order.
-To end the order successfully, record at least one batch of the order's
-substance from one of its stages.
+Each stage starts with one **Run (Ansatz)**. While the order is planned
+or running, sign in and choose **Record batch (Charge erfassen)** under
+the run that made the material. Enter the batch number and yield. If the
+run names a lab notebook entry, the batch uses it. The order and batch
+pages link to each other. To end the order successfully, record at least
+one batch of the order's substance from a run that has not failed.
 
 With a location, the yield goes straight into a stored vessel. Without
 one, it goes into a flask. You can fill containers from the flask or use
 **Transfer (Umfüllen)** to move material to a stored vessel of the same
-batch. Closing the order writes off whatever remains in its flasks.
+batch. The setting `flask_remainder_percent` sets the limit for each
+flask as a percentage of its opening amount. The app refuses to end the
+order while any flask holds more than its limit. When the order ends,
+the app writes off each remaining amount at or below its limit.
 
 ## Read the delivery rhythm
 
