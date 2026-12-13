@@ -82,6 +82,18 @@ class OrderWorkbenchBrowserTests(BrowserCase):
         expect(first_task).to_be_hidden()
         self.assert_same_document()
 
+    def test_a_link_to_a_task_selects_its_runs_tab(self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
+        stage = order.stages.get()
+        add_task(order, parent=run_of(stage), title="Erstes Spektrum")
+        second = add_run(stage)
+        task = add_task(order, parent=second, title="Zweites Spektrum")
+        self.page.goto(order_url(order) + f"#task-{task.pk}")
+        expect(self.page.get_by_text("Zweites Spektrum", exact=True)
+               ).to_be_visible()
+        expect(self.page.get_by_text("Erstes Spektrum", exact=True)
+               ).to_be_hidden()
+
 
 @pytest.mark.browser
 class OrderDialogBrowserTests(BrowserCase):
