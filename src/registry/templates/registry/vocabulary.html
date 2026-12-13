@@ -34,10 +34,10 @@
 <table class="main-table vocabulary-table">
 <colgroup>
 <col>
-<col class="w-14">
-{% if tree %}<col class="w-12">
-{% endif %}<col class="w-7">
-{% if user.is_authenticated %}<col class="w-7">
+<col class="w-12">
+{% if tree %}<col class="w-10">
+{% endif %}<col class="w-6">
+{% if user.is_authenticated %}<col class="w-6">
 {% endif %}</colgroup>
 <thead>
 <tr>
@@ -58,8 +58,9 @@
 {% endif %}</tr>
 {% endfor %}</tbody>
 </table>
+</div>
 {% if not terms %}<p class="lab-empty">{% translate "No terms." %}</p>
-{% endif %}</div>
+{% endif %}
 </div>
 </div>
 </div>

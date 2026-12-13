@@ -1825,9 +1825,9 @@ details.widget[open] > summary.widget__head h3::before {
   .order-table { --cols: 83; }
   .procedure-table { --cols: 80; }
   .sequence-table { --cols: 56; }
-  .vocabulary-table { --cols: 37; }
-  .vocabulary-table:has(col:nth-child(4)) { --cols: 46; }
-  .vocabulary-table:has(col:nth-child(5)) { --cols: 54; }
+  .vocabulary-table { --cols: 32; }
+  .vocabulary-table:has(col:nth-child(4)) { --cols: 40; }
+  .vocabulary-table:has(col:nth-child(5)) { --cols: 47; }
 
   .main-table td.col-name {
     max-width: 22rem;
@@ -3069,7 +3069,7 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   min-height: 0;
   min-width: 0;
 }
-.stamm-content .table-scroll > p.lab-empty {
+.stamm-content > p.lab-empty {
   margin: 0;
   padding: 0.75rem 0.65rem;
   font-size: 0.8125rem;
@@ -3168,4 +3168,9 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
     margin-bottom: 0;
     padding-bottom: 0.2rem;
   }
+}
+/* The vocabulary links are for the screen; the table prints alone. */
+@media print {
+  .stamm-rail, .stamm-mobile-nav { display: none; }
+  .stamm-shell { display: block; }
 }
