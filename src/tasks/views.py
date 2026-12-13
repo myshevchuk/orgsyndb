@@ -785,6 +785,15 @@ def _can_finish_stage(order: Order) -> bool:
     return stage is not None and stage.can_finish()
 
 
+def _stage_refusal(order: Order) -> str:
+    """Return why the current stage of ORDER may not be marked done."""
+    if order.state != State.RUNNING:
+        return _("Only a running order has a stage to mark done.")
+    if current_stage(list(order.stages.all())) is None:
+        return _("The order has no stage left to mark done.")
+    return _("The current stage needs a done run with a batch.")
+
+
 def _stage(order: Order) -> str:
     stage = current_stage(list(order.stages.all()))
     stage.change_status(WorkStatus.DONE, timezone.localdate(), None)
@@ -808,7 +817,7 @@ class Action:
     """A button of the order page: its LABEL, whether it APPLIES to a
     order, the CHANGE it makes to one, which returns the message of the
     change and saves the stages it marks done, the REFUSAL shown when it
-    does not apply, and the FIELDS of the order the change sets, the
+    does not apply, or a function of the order giving it, and the FIELDS of the order the change sets, the
     only ones it saves; a change that sets none saves no order record.
     CLOSURE gives the resulting state when the action closes the order."""
 
@@ -819,6 +828,11 @@ class Action:
     fields: tuple[str, ...]
     closure: State | None = None
 
+    def refused(self, order: Order) -> Any:
+        """Return the refusal of this action for ORDER."""
+        return self.refusal(order) if callable(self.refusal) \
+            else self.refusal
+
 
 ACTIONS = {
     "start": Action(
@@ -826,8 +840,7 @@ ACTIONS = {
         gettext_lazy("Only a planned order can be started."), ("started",)),
     "step": Action(
         gettext_lazy("Stage done"),
-        _can_finish_stage, _stage,
-        gettext_lazy("The current stage needs a done run with a batch."), ()),
+        _can_finish_stage, _stage, _stage_refusal, ()),
     "end": Action(
         gettext_lazy("End"),
         lambda t: t.state == State.RUNNING and t.has_product_batch, _end,
@@ -888,7 +901,7 @@ def order_action(request: HttpRequest, number: str, action: str
             order = get_object_or_404(Order.objects.select_for_update(),
                                       number=number)
             if not chosen.applies(order):
-                messages.error(request, chosen.refusal)
+                messages.error(request, chosen.refused(order))
                 return redirect("order", number=number)
             text = _apply_action(request.user, order, chosen)
     except FlaskRestRefused as refused:
