@@ -1088,9 +1088,9 @@ review the displayed revision from the pane. **Prüfen** (**Check**)
 appears in its header when you can check the draft. The **Aktionen**
 (**Actions**) menu offers **Neuen Entwurf beginnen** (**Start a new
 draft**), **Zurückziehen** (**Withdraw**) or **Wiederherstellen**
-(**Restore**) as applicable. If the app refuses a review action from the
-pane, it returns you to the list with the same filters and procedure
-selected.
+(**Restore**) as applicable. If the app refuses **Prüfen**, **Neuen Entwurf beginnen** or
+**Wiederherstellen** from the pane, it returns you to the list with the
+same filters and procedure selected.
 
 The full page opens at the latest checked revision, or the draft if no
 revision has been checked. The band at the top shows the procedure's
