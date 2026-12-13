@@ -253,6 +253,21 @@ leaves this file then.
   how starting materials are reclaimed from a cancelled task, and
   which corrections and bookings a closed task's flasks take (owner,
   2026-12-06).
+- **Task kinds as a vocabulary, after 1.0.** The kinds of tasks
+  (`Ansatz`, `Analytik`, `Abfüllen`, `Bericht`, `QC-Liste` and the
+  rest) are fixed choices in the code, and so are the default tasks
+  a new order offers. The owner wants them moved into a vocabulary
+  (owner, 2026-12-13).
+- **Independent, parallel stages, after 1.0.** An order's stages
+  follow one another. Once stages can be independent of each other,
+  a stage put together by hand may move before a stage already
+  started only when it does not depend on it (owner, 2026-12-13).
+  Until then nothing moves before a started stage.
+- **Synthetic routes at the centre of the library.** Synthesis routes
+  should become prominent: central to `Bibliothek` / `Vorschriften`,
+  with the user interface and workflows built around them, and the
+  procedures as the building blocks routes are assembled from (owner,
+  2026-12-13).
 - **Mass conservation, before 1.0.** Records leak material: on
   `Laborlager` / `Chargen`, a batch selected and `Neues Gefäß` in the
   mode `Neuer Bestand zu bestehender Charge` creates a vessel with
