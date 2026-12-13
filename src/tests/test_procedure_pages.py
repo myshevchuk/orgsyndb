@@ -1,7 +1,9 @@
 """Tests of procedure, draft and revision pages (procedures: Procedure
 pages)."""
 
+import re
 from decimal import Decimal
+from urllib.parse import unquote
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
@@ -10,15 +12,17 @@ from django.utils import timezone
 from registry.models import Substance
 from vocabulary.models import Project
 
-from . import Element, berlin, frozen, page, ticking
+from . import (Element, add_run, berlin, frozen, make_batch, make_order,
+               order_url, page, ticking)
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
                                  seen_value)
-from .journal_support import entry_of
+from .inventory_support import batch_url
+from .journal_support import entry_of, make_notebook, notebook_url
 from .registry_support import substance_url
 from .order_support import history_text
-from .widget_support import history_entries, kv, widget
+from .widget_support import history_entries, kv, title_of, widget, widgets
 
 SECTIONS_DE = [
     "Zusammenfassung", "Durchführung", "Aufarbeitung und Reinigung",
@@ -231,8 +235,8 @@ class ProcedurePageTests(CollectionCase):
 
         # All 7 sections on draft page, empty ones shown as "–"
         text = root.text()
-        positions = [text.index(name) for name in SECTIONS_DE]
-        self.assertEqual(positions, sorted(positions))
+        for name in SECTIONS_DE:
+            self.assertIn(name, text)
         # Empty section `workup` shows "–" on draft, omitted when checked
         rev1.checked_by = self.tb
         rev1.checked_at = timezone.now()
@@ -254,6 +258,30 @@ class ProcedurePageTests(CollectionCase):
             "/procedures/OSDB-0009/revisions/1/",
         ])
 
+    def test_contents_links_to_each_shown_section_in_order(self) -> None:
+        proc = make_procedure("OSDB-0001", revision=False)
+        make_revision(
+            proc, checked_by=self.tb, checked_at=timezone.now(),
+            summary="Kurzfassung.", procedure_text="Den Ansatz rühren.")
+        root = page(self.client.get("/procedures/OSDB-0001/"))
+        contents = widget(root, "Inhalt")
+        links = contents.find_all("a")
+        sections = ["Zusammenfassung", "Anwendungsbereich", "Reagenzien",
+                    "Durchführung"]
+        self.assertEqual(len(links), len(sections))
+        for link, name in zip(links, sections):
+            with self.subTest(section=name):
+                self.assertRegex(link.text(), rf"^{name}\b")
+                href = link.get("href", "")
+                self.assertTrue(href.startswith("#"), href)
+                fragment = unquote(href[1:])
+                anchor = root.find(id=fragment)
+                self.assertIsNotNone(anchor, href)
+                section = widget(root, name)
+                self.assertTrue(
+                    anchor is section or anchor in section.walk()
+                    or section in anchor.walk(), href)
+
     def test_edit_buttons_and_withdrawn_pages(self) -> None:
         """Requirement: Procedure pages (edit buttons only where draft is
         shown; none on /revisions/<n>/; withdrawn offers only
@@ -272,9 +300,8 @@ class ProcedurePageTests(CollectionCase):
                     "/procedures/OSDB-0002/draft/",
                     "/procedures/OSDB-0002/revisions/1/"):
             root = page(self.client.get(url))
-            for action in ("Abschnitt bearbeiten", "Angaben bearbeiten",
-                           "Autoren bearbeiten", "Reagenzien bearbeiten",
-                           "Einordnung bearbeiten", "Prüfen", "Zurückziehen"):
+            for action in ("Bearbeiten", "Neuer Eintrag", "Prüfen",
+                           "Zurückziehen"):
                 self.assertNotIn(action, _action_texts(root))
 
         self.client.force_login(self.tb)
@@ -422,3 +449,117 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("Acylierung", text)
         self.assertIn("Reduktion", text)
         self.assertIn("Biaryle", text)
+
+
+class ProcedureLabWorkTests(CollectionCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.kl = get_user_model().objects.get(username="klehmann")
+
+    def lab_work(self, url: str, counts: tuple[int, int, int]) -> Element:
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        lab = widget(page(response), "Im Labor")
+        tablist = lab.find(role="tablist")
+        self.assertIsNotNone(tablist, "Im Labor has no lab-work tabs")
+        tabs = tablist.find_all(role="tab")
+        self.assertEqual(len(tabs), len(counts))
+        for tab, label, count in zip(
+                tabs, ("Laborjournale", "Aufgaben", "Chargen"), counts):
+            with self.subTest(tab=label):
+                self.assertIn(label, tab.text())
+                self.assertEqual(re.findall(r"\d+", tab.text()), [str(count)])
+        return lab
+
+    def test_lab_work_of_a_procedure(self) -> None:
+        """Scenario: Lab work of a procedure."""
+        make_notebook("KL-1", self.kl)
+        proc = make_procedure("OSDB-0001", journal_entry=entry_of("AE-2/7"))
+        entry = make_entry(proc)
+        product = make_entry_substance(entry, "Salicylic acid", "product")
+        older = make_order(self.kl, product.substance, number="P-001",
+                           stages=1, done=1)
+        newer = make_order(self.kl, product.substance, number="P-002",
+                           stages=2, done=1)
+        stage1 = older.stages.get(position=1)
+        stage2 = newer.stages.get(position=2)
+        for stage in (stage1, stage2):
+            stage.entry = entry
+            stage.save()
+        # Insert journal entries out of display order.
+        add_run(stage2, journal_entry="KL-1/6")
+        add_run(stage2, journal_entry="KL-1/5", status="failed")
+        run = add_run(stage1, journal_entry="KL-1/3", status="done")
+        batch = make_batch(self.kl, number="KL0412",
+                           substance=product.substance, run=run)
+
+        unrelated_entry = make_entry(make_procedure("OSDB-0002"))
+        unrelated = make_order(self.kl, product.substance, number="P-003")
+        unrelated.stages.create(position=1, entry=unrelated_entry)
+
+        rev1 = proc.revisions.get()
+        rev1.checked_by = self.kl
+        rev1.checked_at = timezone.now()
+        rev1.save()
+        make_revision(proc, number=2, checked_by=self.kl,
+                      checked_at=timezone.now(), title="Neu")
+        make_revision(proc, number=3, title="Entwurf")
+
+        url = "/procedures/OSDB-0001/"
+        for destination in (url, url + "draft/"):
+            with self.subTest(destination=destination):
+                lab = self.lab_work(destination, (4, 2, 1))
+                self.assertEqual(
+                    [(link.text(), link.get("href"))
+                     for link in lab.find_all("a")
+                     if link.get("href", "").startswith("/journal/")],
+                    [(entry_name, notebook_url(entry_name.split("/")[0]))
+                     for entry_name in ("AE-2/7", "KL-1/3",
+                                        "KL-1/5", "KL-1/6")])
+                self.assertEqual(
+                    [href for href in _hrefs(lab)
+                     if href.startswith("/orders/")],
+                    [order_url(newer), order_url(older)])
+                self.assertLess(lab.text().index("Stufe 2 · OSDB-0001"),
+                                lab.text().index("Stufe 1 · OSDB-0001"))
+                self.assertEqual(
+                    [badge.text() for badge in lab.find_all(cls="badge")
+                     if badge.text() in ("Offen", "Erledigt")],
+                    ["Offen", "Erledigt"])
+                self.assertIn("KL0412", lab.text())
+                self.assertIn("Salicylsäure", lab.text())
+                self.assertIn(batch_url(batch), _hrefs(lab))
+
+        old_revision = self.client.get(url + "revisions/1/")
+        self.assertEqual(old_revision.status_code, 200)
+        self.assertNotIn(
+            "Im Labor", [title_of(w) for w in widgets(page(old_revision))])
+
+    def test_withdrawn_entry_stage_without_runs_and_shared_notebook(self) -> None:
+        """Scenario: Withdrawn entry, stage without runs, shared notebook
+        entry."""
+        journal = entry_of("AE-2/7")
+        proc = make_procedure("OSDB-0001", general=True,
+                              journal_entry=journal)
+        old = make_entry(proc, position=1, withdrawn=True)
+        active = make_entry(proc, "b >> c", position=2)
+        older = make_order(self.kl, number="P-001")
+        newer = make_order(self.kl, number="P-002")
+        add_run(older.stages.create(position=1, entry=old),
+                journal_entry=journal)
+        newer.stages.create(position=1, entry=active)
+
+        lab = self.lab_work("/procedures/OSDB-0001/", (1, 2, 0))
+        self.assertEqual(
+            [link.text() for link in lab.find_all(
+                "a", href=notebook_url("AE-2"))], ["AE-2/7"])
+        self.assertEqual(
+            [href for href in _hrefs(lab) if href.startswith("/orders/")],
+            [order_url(newer), order_url(older)])
+        self.assertIn("Keine", lab.text())
+
+    def test_a_procedure_without_lab_work(self) -> None:
+        """Scenario: A procedure without lab work."""
+        make_entry(make_procedure("OSDB-0001"))
+        lab = self.lab_work("/procedures/OSDB-0001/", (0, 0, 0))
+        self.assertEqual(re.findall(r"\bKeine\b", lab.text()), ["Keine"] * 3)

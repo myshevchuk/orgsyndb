@@ -418,3 +418,67 @@ msgstr "Stufe"
 
 msgid "Steps"
 msgstr "Stufen"
+
+msgid "Rev."
+msgstr "Rev."
+
+msgid "Contents"
+msgstr "Inhalt"
+
+msgid "In the lab"
+msgstr "Im Labor"
+
+msgid "Lab notebooks"
+msgstr "Laborjournale"
+
+msgid "Tasks"
+msgstr "Aufgaben"
+
+msgid "Batches"
+msgstr "Chargen"
+
+msgid "None"
+msgstr "Keine"
+
+msgid "Print"
+msgstr "Drucken"
+
+msgid "Actions"
+msgstr "Aktionen"
+
+msgid "Expand all"
+msgstr "Alle aufklappen"
+
+msgid "Collapse all"
+msgstr "Alle zuklappen"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Classification"
+msgstr "Einordnung"
+
+msgid "Procedure"
+msgstr "Vorschrift"
+
+msgid "Yield"
+msgstr "Ausbeute"
+
+msgid "Sequence data"
+msgstr "Synthesewegdaten"
+
+msgid "Usability"
+msgstr "Verwendbarkeit"
+
+msgid "Overall yield"
+msgstr "Gesamtausbeute"
+
+msgid "Orders"
+msgstr "Aufträge"
+
+#, python-format
+msgid "%(count)d item"
+msgid_plural "%(count)d items"
+msgstr[0] "%(count)d Punkt"
+msgstr[1] "%(count)d Punkte"
+

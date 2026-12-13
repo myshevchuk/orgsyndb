@@ -1,0 +1,29 @@
+{% load i18n %}
+{% translate "In the lab" as lab_work_title %}
+<c-widget :title="lab_work_title" extra_class="procedure-screen-only lab-work" flush>
+<c-slot name="before_body">
+<div class="lab-tabs" role="tablist" aria-label="{{ lab_work_title }}">
+<a id="tab-notebooks" role="tab" href="#panel-notebooks" aria-controls="panel-notebooks" aria-selected="{% if lab_work.active_tab == 'notebooks' %}true{% else %}false{% endif %}">{% translate "Lab notebooks" %} <span class="lab-tabs__count">{{ lab_work.notebooks|length }}</span></a>
+<a id="tab-tasks" role="tab" href="#panel-tasks" aria-controls="panel-tasks" aria-selected="{% if lab_work.active_tab == 'tasks' %}true{% else %}false{% endif %}">{% translate "Tasks" %} <span class="lab-tabs__count">{{ lab_work.stages|length }}</span></a>
+<a id="tab-batches" role="tab" href="#panel-batches" aria-controls="panel-batches" aria-selected="{% if lab_work.active_tab == 'batches' %}true{% else %}false{% endif %}">{% translate "Batches" %} <span class="lab-tabs__count">{{ lab_work.batches|length }}</span></a>
+</div>
+</c-slot>
+<div id="panel-notebooks" class="lab-work-panel" role="tabpanel" aria-labelledby="tab-notebooks">
+<h3 class="lab-work-panel__heading">{% translate "Lab notebooks" %}</h3>
+{% if lab_work.notebooks %}<ul class="pane-list">{% for entry in lab_work.notebooks %}
+<li><a href="/journal/{{ entry.notebook.code }}/">{{ entry }}</a></li>
+{% endfor %}</ul>{% else %}<p class="lab-empty">{% translate "None" %}</p>{% endif %}
+</div>
+<div id="panel-tasks" class="lab-work-panel" role="tabpanel" aria-labelledby="tab-tasks">
+<h3 class="lab-work-panel__heading">{% translate "Tasks" %}</h3>
+{% if lab_work.stages %}<ul class="pane-list">{% for stage in lab_work.stages %}
+<li class="lab-work-row"><span><a href="/orders/{{ stage.order.number }}/">{{ stage.order.number }}</a> · {{ stage.label }}</span> {% include "tasks/work_status.html" with work=stage %}</li>
+{% endfor %}</ul>{% else %}<p class="lab-empty">{% translate "None" %}</p>{% endif %}
+</div>
+<div id="panel-batches" class="lab-work-panel" role="tabpanel" aria-labelledby="tab-batches">
+<h3 class="lab-work-panel__heading">{% translate "Batches" %}</h3>
+{% if lab_work.batches %}<ul class="pane-list">{% for batch in lab_work.batches %}
+<li><a href="/inventory/batches/{{ batch.pk }}/">{{ batch.number }}</a> · {{ batch.substance.shown_name }}</li>
+{% endfor %}</ul>{% else %}<p class="lab-empty">{% translate "None" %}</p>{% endif %}
+</div>
+</c-widget>

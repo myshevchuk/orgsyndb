@@ -1,9 +1,10 @@
 """The lab's procedure and sequence pages and forms."""
 
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from functools import wraps
 from typing import Any
+from urllib.parse import urlsplit
 
 from django import forms
 from django.contrib import messages
@@ -14,7 +15,7 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import formats, timezone
-from django.utils.translation import gettext as _, pgettext
+from django.utils.translation import gettext as _, ngettext, pgettext
 from django.views.decorators.http import require_POST, require_safe
 from django_htmx.http import HttpResponseClientRedirect
 
@@ -27,10 +28,12 @@ from collection.forms import (
 from collection.history import history_for
 from collection.models import (
     SECTIONS, EntrySubstance, Procedure, ProcedureRevision, Reagent,
-    RevisionAuthor, Role, ScopeEntry, Sequence, Status, Step,
+    RevisionAuthor, Role, ScopeEntry, Sequence, Status, Step, intermediates,
 )
+from inventory.models import Batch
 from orgsyndb_web import dialogs, lock
 from orgsyndb_web.lists import amount_data_sort
+from tasks.models import Order, Stage, Task, TaskKind
 
 ROWS = "collection/rows_form.html"
 STALE = ("The draft has been changed or checked meanwhile; please open it "
@@ -117,6 +120,101 @@ def _matches(request: HttpRequest, revision: ProcedureRevision) -> bool:
             and request.POST.get("seen") == revision.edited_at.isoformat())
 
 
+def _list_return(request: HttpRequest) -> str | None:
+    """Return the posted ``next`` URL when it is a local procedure list."""
+    candidate = dialogs.safe_next(request)
+    if candidate and urlsplit(candidate).path == reverse(
+            "collection:catalogue"):
+        return candidate
+    return None
+
+
+def _format_yield(value: Decimal) -> str:
+    """Format a yield percentage without trailing fractional zeros."""
+    number = Decimal(str(value)).normalize()
+    if number == number.to_integral():
+        number = number.quantize(Decimal("1"))
+    return formats.number_format(number)
+
+
+def _lab_work(procedure: Procedure) -> dict[str, Any]:
+    """Return connected notebooks, stages and batches for PROCEDURE."""
+    runs = Task.objects.filter(kind=TaskKind.RUN).select_related(
+        "journal_entry__notebook"
+    ).prefetch_related(
+        Prefetch("batches", queryset=Batch.objects.select_related(
+            "substance").order_by("-pk"))
+    )
+    stages = list(
+        Stage.objects.filter(entry__procedure=procedure)
+        .select_related("order", "entry__procedure")
+        .prefetch_related(Prefetch("tasks", queryset=runs, to_attr="runs"))
+        .order_by("-order_id", "position")
+    )
+    notebooks_by_pk = {}
+    if procedure.journal_entry_id is not None:
+        notebooks_by_pk[procedure.journal_entry_id] = procedure.journal_entry
+    batches_by_pk = {}
+    for stage in stages:
+        for run in stage.runs:
+            if run.journal_entry_id is not None:
+                notebooks_by_pk[run.journal_entry_id] = run.journal_entry
+            for batch in run.batches.all():
+                batches_by_pk[batch.pk] = batch
+    notebooks = sorted(
+        notebooks_by_pk.values(),
+        key=lambda entry: (entry.notebook.code, entry.number),
+    )
+    batches = sorted(batches_by_pk.values(), key=lambda batch: batch.pk,
+                     reverse=True)
+    active_tab = (
+        "notebooks" if notebooks else
+        "tasks" if stages else
+        "batches" if batches else
+        "notebooks"
+    )
+    return {
+        "notebooks": notebooks, "stages": stages, "batches": batches,
+        "active_tab": active_tab,
+    }
+
+
+def _sequence_yields(
+    sequence: Sequence, steps: list[Step],
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Return step display rows and the formatted overall yield, or None."""
+    mids = intermediates([step.entry for step in steps])
+    rows = []
+    values: list[float] = []
+    complete = bool(steps)
+    for index, step in enumerate(steps):
+        if index < len(steps) - 1:
+            wanted = mids[index].pk if mids[index] is not None else None
+        else:
+            wanted = sequence.target_id
+        product = next(
+            (row for row in step.entry.products if row.substance_id == wanted),
+            None,
+        )
+        yield_val = product.yield_percent if product is not None else None
+        if yield_val is None:
+            complete = False
+            yield_text = "–"
+        else:
+            values.append(yield_val)
+            yield_text = f"{_format_yield(yield_val)} %"
+        rows.append({"step": step, "yield_text": yield_text})
+    if not complete:
+        return rows, None
+    ratio = Decimal(1)
+    for val in values:
+        ratio *= Decimal(str(val)) / Decimal(100)
+    overall = int((ratio * Decimal(100)).quantize(
+        Decimal("1"), rounding=ROUND_HALF_UP))
+    factors = " × ".join(f"{_format_yield(val)} %" for val in values)
+    return rows, f"{overall} % ({factors})"
+
+
 def _reagent_table(revision: ProcedureRevision) -> list[dict[str, Any]]:
     """Return the reagent rows and their displayed quantities."""
     rows = [(row, row.mmol)
@@ -188,9 +286,51 @@ def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
     showing_draft = mode != "revision" and not revision.checked
     signed_in = request.user.is_authenticated
     active = signed_in and mode != "revision" and not procedure.withdrawn
-    widgets = procedure_widgets(
-        procedure, revision, list(active_entries().filter(
-            procedure=procedure)), active)
+    entries = list(active_entries().filter(procedure=procedure))
+    widgets = procedure_widgets(procedure, revision, entries, active)
+    summary_html = (markdown.render_section(revision.summary).html
+                    if revision.summary else "")
+    show_summary = bool(summary_html) or showing_draft
+    body_sections = []
+    for slug, heading in SECTIONS.items():
+        if slug == "summary":
+            continue
+        value = getattr(revision, section_field(slug))
+        if not value and not showing_draft:
+            continue
+        html = markdown.render_section(value).html if value else ""
+        items = html.count("<li>") if html else 0
+        hint = (ngettext("%(count)d item", "%(count)d items", items)
+                % {"count": items}) if items else ""
+        body_sections.append({
+            "slug": slug, "heading": heading, "html": html,
+            "open": slug == "procedure", "hint": hint,
+        })
+    scope_hint = ""
+    if not procedure.general and len(entries) == 1:
+        products = entries[0].products
+        if len(products) == 1 and products[0].yield_percent is not None:
+            scope_hint = f"{_format_yield(products[0].yield_percent)} %"
+    elif procedure.general and entries:
+        scope_hint = str(len(entries))
+    contents: list[dict[str, Any]] = []
+    if show_summary:
+        contents.append({
+            "id": "sec-summary", "label": SECTIONS["summary"], "hint": "",
+        })
+    contents.append({
+        "id": "sec-scope", "label": _("Scope"), "hint": scope_hint,
+    })
+    reagent_count = len(widgets["reagents"])
+    contents.append({
+        "id": "sec-reagents", "label": _("Reagents"),
+        "hint": str(reagent_count) if reagent_count else "",
+    })
+    for section in body_sections:
+        contents.append({
+            "id": f"sec-{section['slug']}", "label": section["heading"],
+            "hint": section["hint"],
+        })
     return render(request, "collection/procedure.html", {
         **widgets,
         "mode": mode, "draft": draft, "active": active,
@@ -200,10 +340,9 @@ def procedure_page(request: HttpRequest, key: str, mode: str = "shown",
         "is_author": any(row.user_id == request.user.pk
                          for row in widgets["authors"]),
         "seen": revision.edited_at.isoformat(),
-        "sections": [(slug, heading, markdown.render_section(value).html
-                      if value else "") for slug, heading in SECTIONS.items()
-                     if (value := getattr(revision, section_field(slug)))
-                     or showing_draft],
+        "show_summary": show_summary, "summary_html": summary_html,
+        "sections": body_sections, "contents": contents,
+        "lab_work": _lab_work(procedure) if mode != "revision" else None,
         "history": history_for(revision if mode == "draft" else procedure),
     })
 
@@ -325,8 +464,10 @@ def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
         messages.success(request, _("%(key)s revision %(number)s checked.")
                          % {"key": key, "number": number})
         return redirect(target)
-    return redirect(_draft_url(procedure) if from_draft and procedure.draft
-                    else target)
+    return redirect(
+        _list_return(request)
+        or (_draft_url(procedure) if from_draft and procedure.draft
+            else target))
 
 
 @write_view
@@ -354,7 +495,7 @@ def draft_new(request: HttpRequest, key: str) -> HttpResponse:
             for row in manager.values(*names):
                 _save(model(revision=revision, **row), request)
         return redirect(_draft_url(procedure))
-    return redirect(procedure)
+    return redirect(_list_return(request) or procedure)
 
 
 @write_view
@@ -436,14 +577,22 @@ def sequences_with_steps() -> QuerySet[Sequence]:
 
 @require_safe
 def sequence_page(request: HttpRequest, key: str) -> HttpResponse:
-    """Show sequence KEY and its history, or raise 404 for an unknown key."""
+    """Show sequence KEY, its yields, orders and history, or raise 404."""
     sequence = get_object_or_404(
         sequences_with_steps().prefetch_related(
             "steps__entry__procedure__revisions"),
         key=key)
+    steps = list(sequence.steps.all())
+    step_rows, overall_yield = _sequence_yields(sequence, steps)
+    orders = list(
+        Order.objects.filter(sequence=sequence)
+        .prefetch_related("tasks")
+        .order_by("-pk")
+    )
     return render(request, "collection/sequence.html", {
         "sequence": sequence, "reason": sequence.unusable_reason,
-        "history": history_for(sequence),
+        "step_rows": step_rows, "overall_yield": overall_yield,
+        "orders": orders, "history": history_for(sequence),
     })
 
 
@@ -532,6 +681,7 @@ def restore(request: HttpRequest, key: str, kind: str) -> HttpResponse:
             .exclude(pk=record.pk).exists()):
         messages.error(request, _(
             "Another procedure names this lab notebook entry."))
+        return redirect(_list_return(request) or record)
     elif record.withdrawn:
         _save(record, request, {"withdrawn": False})
     return redirect(record)

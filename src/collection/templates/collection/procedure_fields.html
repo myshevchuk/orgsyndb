@@ -1,13 +1,18 @@
 {% load i18n inventory lab %}
 {% translate "Details" context "procedure" as details %}
 <c-widget :title="details" :heading="widget_heading" flush>
-{% if active %}<c-slot name="head_extra">
+{% if active %}<c-slot name="head_extra"><span class="widget__actions">
 {% if edit_draft %}
-<a class="lab-button" href="{% url 'collection:details' procedure.key revision.number %}" data-dialog>{% translate "Edit details" %}</a>
-<a class="lab-button" href="{% url 'collection:authors' procedure.key revision.number %}" data-dialog>{% translate "Edit authors" %}</a>
+<button type="button" class="pane-head__btn lab-menu-button" popovertarget="details-edit-menu">{% translate "Edit" %}</button>
+<div id="details-edit-menu" class="lab-popup pane-actions" popover data-controller="popover-anchor">
+<a href="{% url 'collection:details' procedure.key revision.number %}" data-dialog>{% translate "Details" context "procedure" %}</a>
+<a href="{% url 'collection:authors' procedure.key revision.number %}" data-dialog>{% translate "Authors" %}</a>
+<a href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Classification" %}</a>
+</div>
+{% else %}
+<a class="pane-head__btn" href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Edit" %}</a>
 {% endif %}
-<a class="lab-button" href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Edit classification" %}</a>
-</c-slot>{% endif %}
+</span></c-slot>{% endif %}
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Reaction type" %}</th><td>{{ procedure.reaction_type.shown_label }}</td></tr>
 <tr><th scope="row">{% translate "General procedure" %}</th><td>{{ procedure.general|yes_no }}</td></tr>

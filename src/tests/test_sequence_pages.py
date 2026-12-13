@@ -8,8 +8,8 @@ from django.test import override_settings
 
 from registry.models import Substance
 
-from . import (berlin, context_form, make_item, order_form_data, order_stages,
-               page, ticking)
+from . import (Element, berlin, context_form, make_item, make_order,
+               order_form_data, order_stages, order_url, page, ticking)
 from .collection_support import (CollectionCase, make_entry,
                                  make_entry_substance, make_procedure,
                                  make_sequence, make_step, option_value,
@@ -17,6 +17,7 @@ from .collection_support import (CollectionCase, make_entry,
 from .registry_support import substance_url
 from .order_support import history_text
 from .test_inventory_dialogs import HTMX, errors_at
+from .widget_support import widget, widget_grid
 
 
 class SequencePageCase(CollectionCase):
@@ -78,6 +79,93 @@ class SequencePageTests(SequencePageCase):
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_root = page(self.client.get(f"/sequences/{empty.key}/"))
         self.assertIn("Not usable", en_root.text())
+
+    def assert_step_yields(self, root: Element, *expected: str) -> None:
+        headers, rows = widget_grid(widget(root, "Stufen"))
+        self.assertIn("Ausbeute", headers)
+        self.assertEqual([row["Ausbeute"].text() for row in rows],
+                         list(expected))
+
+    def test_yields_and_orders_of_a_sequence(self) -> None:
+        """Scenario: Yields and orders of a sequence."""
+        from collection.models import Sequence
+        sequence = Sequence.objects.get(key="SEQ-0001")
+        revision = sequence.steps.get(position=2).entry.procedure.revisions.get()
+        revision.checked_by = self.kl
+        revision.checked_at = berlin(2026, 11, 5, 10)
+        revision.save()
+        older = make_order(self.kl, sequence.target, number="P-024",
+                           sequence=sequence)
+        newer = make_order(self.kl, sequence.target, number="P-025",
+                           sequence=sequence, started=berlin(2026, 11, 5).date())
+        make_order(self.kl, sequence.target, number="P-026")
+
+        root = page(self.client.get("/sequences/SEQ-0001/"))
+        self.assert_step_yields(root, "80 %", "75 %")
+        _, rows = widget_grid(widget(root, "Stufen"))
+        self.assertEqual(
+            [[badge.text() for cell in row.values()
+              for badge in cell.find_all(cls="badge")] for row in rows],
+            [["Entwurf"], ["Geprüft"]])
+        data = widget(root, "Synthesewegdaten").text()
+        self.assertRegex(data, r"\b2\b")
+        self.assertIn("60 % (80 % × 75 %)", data)
+
+        orders = widget(root, "Aufträge")
+        self.assertEqual(
+            [(link.text(), link.get("href")) for link in orders.find_all("a")],
+            [("P-025", order_url(newer)), ("P-024", order_url(older))])
+        self.assertEqual(
+            [badge.text() for badge in orders.find_all(cls="badge")],
+            ["In Arbeit", "Geplant"])
+        plan = root.find("a", href="/orders/new/?sequence=SEQ-0001&fixed=1")
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan.text(), "Synthese planen")
+
+    def test_a_step_with_two_products_uses_the_intermediate_yield(self) -> None:
+        """Scenario: A step with two products."""
+        from collection.models import Sequence
+        sequence = Sequence.objects.get(key="SEQ-0001")
+        first = sequence.steps.get(position=1).entry
+        second = sequence.steps.get(position=2).entry
+        first.substances.filter(role="product").update(
+            position=2, yield_percent=90)
+        make_entry_substance(first, "Acetone", "product", 1)
+        second.substances.filter(role="product").update(yield_percent=50)
+
+        self.client.logout()
+        root = page(self.client.get("/sequences/SEQ-0001/"))
+        self.assert_step_yields(root, "90 %", "50 %")
+        self.assertIn("45 % (90 % × 50 %)",
+                      widget(root, "Synthesewegdaten").text())
+
+    def test_a_step_without_yield(self) -> None:
+        """Scenario: A step without yield."""
+        from collection.models import Sequence
+        sequence = Sequence.objects.get(key="SEQ-0001")
+        first = sequence.steps.get(position=1).entry
+        first.substances.filter(role="product").update(yield_percent=None)
+
+        self.client.logout()
+        root = page(self.client.get("/sequences/SEQ-0001/"))
+        self.assert_step_yields(root, "–", "75 %")
+        data = widget(root, "Synthesewegdaten")
+        self.assertIn("–", [node.text() for node in data.walk()])
+        self.assertIn("Keine", widget(root, "Aufträge").text())
+        self.assertNotIn("Synthese planen",
+                         [link.text() for link in root.find_all("a")])
+
+    def test_zero_step_yield_counts_in_the_overall_yield(self) -> None:
+        """A zero yield is a known value."""
+        from collection.models import Sequence
+        sequence = Sequence.objects.get(key="SEQ-0001")
+        first = sequence.steps.get(position=1).entry
+        first.substances.filter(role="product").update(yield_percent=0)
+
+        root = page(self.client.get("/sequences/SEQ-0001/"))
+        self.assert_step_yields(root, "0 %", "75 %")
+        self.assertIn("0 % (0 % × 75 %)",
+                      widget(root, "Synthesewegdaten").text())
 
 
 class SequenceFormsTests(SequencePageCase):

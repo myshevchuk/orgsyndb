@@ -1065,8 +1065,9 @@ In **Vorschriften suchen** (**Search procedures**), enter an ID, title or
 substance. The search covers starting materials and products in current
 scope entries, as well as reagents in the displayed revision. For a
 substance, enter its English or German name, short name or CAS number.
-The table shows the products, revision number and **Stand** (**As of**),
-the date the displayed revision was checked or, for a draft, last edited.
+The table shows the products, the revision number under **Rev.** and
+**Stand** (**As of**), the date the displayed revision was checked or,
+for a draft, last edited.
 
 Use the filters together to narrow the results.
 
@@ -1082,8 +1083,46 @@ Use the filters together to narrow the results.
 The details pane shows the revision and its **Angaben** (**Details**),
 **Anwendungsbereich** (**Scope**), **Reagenzien** (**Reagents**) and
 **Zusammenfassung** (**Summary**). Choose **Vorschrift öffnen**
-(**Open procedure**) for the full text. The page opens at the latest
-checked revision, or the draft if no revision has been checked.
+(**Open procedure**) for the full text. When you sign in, you can also
+review the displayed revision from the pane. **Prüfen** (**Check**)
+appears in its header when you can check the draft. The **Aktionen**
+(**Actions**) menu offers **Neuen Entwurf beginnen** (**Start a new
+draft**), **Zurückziehen** (**Withdraw**) or **Wiederherstellen**
+(**Restore**) as applicable. If the app refuses **Prüfen**, **Neuen Entwurf beginnen** or
+**Wiederherstellen** from the pane, it returns you to the list with the
+same filters and procedure selected.
+
+The full page opens at the latest checked revision, or the draft if no
+revision has been checked. The band at the top shows the procedure's
+ID, title, status and revision. For an active procedure, it offers
+**Drucken** (**Print**) and, when available, **Prüfen** (**Check**) and the
+**Aktionen** (**Actions**) menu for starting a draft or withdrawing the
+procedure. A withdrawn procedure offers only **Wiederherstellen**
+(**Restore**) there.
+
+Look below **Angaben** (**Details**) in the side column for the
+**Zusammenfassung** (**Summary**). Every procedure page has **Inhalt**
+(**Contents**). Choose a link there to jump to a section and open it if
+it is closed. **Durchführung** (**Procedure**) starts open. The other
+text sections in the main column start closed. Choose **Alle aufklappen**
+(**Expand all**) in the band to open them together when the button
+appears.
+
+Use **Im Labor** (**In the lab**) on the procedure or draft page to
+find work tied to its scope entries across revisions. Each tab shows
+its count.
+
+- **Laborjournale** (**Lab notebooks**) lists the procedure's notebook
+  entry and the entries from runs of the connected stages. Each entry
+  appears once and links to its notebook.
+- **Aufgaben** (**Tasks**) lists the order stages that use the procedure's
+  scope entries. It includes stages that use a withdrawn entry or have
+  no runs. Each row shows the order number, stage label and stage
+  status. Choose the order number to open the order.
+- **Chargen** (**Batches**) lists the batches made by those runs, with
+  the batch number and substance name. Choose the batch number to open
+  the batch.
+
 Under **Revisionen** (**Revisions**), choose a revision number to read
 that version and see who checked it and when.
 
@@ -1105,12 +1144,34 @@ For a sequence marked **Nicht verwendbar**, the pane also gives the
 reason. Choose **Syntheseweg öffnen** (**Open sequence**) for the full
 page. Choose a step's procedure ID to read its method.
 
+On the full page, **Stufen** (**Steps**) shows each procedure's status
+and **Ausbeute** (**Yield**) for the step. The yield comes from the first
+product that the next step uses as a starting material. For the last
+step, it comes from the target product. A dash means the product or its
+yield is missing.
+
+The app multiplies the step yields and rounds the result once to a
+whole percent. Under **Synthesewegdaten** (**Sequence data**),
+**Gesamtausbeute** (**Overall yield**) shows the result and its factors,
+as in `60 % (80 % × 75 %)`. It shows a dash if there are no steps or any
+step has a missing yield.
+
+**Aufträge** (**Orders**) lists the orders created from the sequence,
+newest first, with their statuses. Choose an order number to open it.
+An empty list shows **Keine** (**None**).
+
 #### Print a procedure or save it as a PDF
 
-Open the full procedure page for the revision you want, then open your
-browser's print dialog. Print on A4 or select the browser's PDF option
-to save a PDF. The A4 layout contains only the procedure's heading,
-status, revision line, details, scope, reagents and text sections.
+Open the full procedure page for the revision you want. Choose
+**Drucken** (**Print**) when it appears, or open your browser's print
+dialog directly. Print on A4 or select the browser's PDF option to save
+a PDF. The A4 layout starts with the procedure's heading, status and
+revision line, followed by **Angaben** (**Details**), **Zusammenfassung**
+(**Summary**), **Anwendungsbereich** (**Scope**), **Reagenzien**
+(**Reagents**) and the other text sections in that order. Every section
+prints in full. The printout omits **Inhalt** (**Contents**), **Im Labor**
+(**In the lab**), **Revisionen** (**Revisions**), the change history,
+navigation and controls.
 
 When you view a draft revision of a procedure whose status is
 **Geprüft** (**Checked**) or **Zurückgezogen** (**Withdrawn**),
@@ -1126,11 +1187,12 @@ You can also select a project and a lab notebook entry. On saving, the
 application assigns an `OSDB-` ID and opens revision 1 as a draft with
 you as its author.
 
-On the draft, use **Angaben bearbeiten** (**Edit details**) to set the
-title, scale, working time in hours and whether you work under inert
-gas. Use **Autoren bearbeiten** (**Edit authors**) to choose the authors.
-Write the procedure in German. Each of the seven sections has its own
-**Abschnitt bearbeiten** (**Edit section**) dialog.
+On the draft, open **Bearbeiten** (**Edit**) in the **Angaben**
+(**Details**) header. Choose **Angaben** (**Details**) to set the title,
+scale, working time in hours and whether you work under inert gas.
+Set the authors under **Autoren** (**Authors**). Write the procedure in
+German. Each of the seven sections has a **Bearbeiten** (**Edit**) link
+in its header that opens the section's dialog.
 
 - **Zusammenfassung** (**Summary**)
 - **Durchführung** (**Procedure**)
@@ -1159,42 +1221,47 @@ the server and shows the rendered result in the same dialog. Choose
 
 #### Enter reagents and scope
 
-Choose **Reagenzien bearbeiten** (**Edit reagents**) and add one row per
-reagent. Select a registered substance and enter an optional amount
-with its unit and an optional note. The table shows each substance's
-CAS number and molar mass. The app computes mmol from mol or mmol, or
-from mass when the registry has a molar mass. It shows a dash for
-volumes, missing amounts and masses without a molar mass. To compute
-equivalents, the app divides each row's mmol by the mmol of the first
-row with a value. Put your reference reagent first among rows with mmol.
+In the **Reagenzien** (**Reagents**) header, choose **Bearbeiten**
+(**Edit**) and add one row per reagent. Select a registered substance
+and enter an optional amount with its unit and an optional note. The
+table shows each substance's CAS number and molar mass. The app computes
+mmol from mol or mmol, or from mass when the registry has a molar mass.
+It shows a dash for volumes, missing amounts and masses without a molar
+mass. To compute equivalents, the app divides each row's mmol by the
+mmol of the first row with a value. Put your reference reagent first
+among rows with mmol.
 
-Under **Anwendungsbereich** (**Scope**), choose **Neuer Eintrag**
+In the **Anwendungsbereich** (**Scope**) header, choose **Neuer Eintrag**
 (**New entry**) to record a combination of starting materials and
 products. Give it a signature that identifies the combination, choose
 its substrates and add one row per product. Enter a yield in percent
 where known. A specific procedure can have one entry. A general
-procedure can have several. Use **Einordnung bearbeiten** (**Edit
-classification**) to change the reaction type, project or notebook
-entry. Scope and classification can change independently of revisions.
+procedure can have several. In the **Angaben** (**Details**) header,
+choose **Bearbeiten** (**Edit**) to change the reaction type, project or
+notebook entry. If **Bearbeiten** opens a menu, choose **Einordnung**
+(**Classification**). Scope and classification can change independently
+of revisions.
 
-Use **Eintrag bearbeiten** (**Edit entry**) for an active entry that no
-order stage or sequence step uses. Once a stage or step uses the entry,
-the app keeps its signature and substances so the reference still points
-to the same chemistry. Use **Eintrag zurückziehen** (**Withdraw entry**)
-to retire it, then choose **Neuer Eintrag** (**New entry**) for its replacement;
-a specific procedure counts only its entry that is not withdrawn.
-Update any sequence that should use the replacement.
+Use **Bearbeiten** (**Edit**) on an active entry that no order stage or
+sequence step uses. Once a stage or step uses the entry, the app keeps
+its signature and substances so the reference still points to the same
+chemistry. Use **Zurückziehen** (**Withdraw**) on the entry to retire
+it. Then choose **Neuer Eintrag** (**New entry**) for its replacement.
+Only the active entry counts toward the limit of one for a specific
+procedure. Update any sequence that should use the replacement.
 
 #### Check a draft or start a new revision
 
 Ask a signed-in colleague who is outside the draft's author list to
-read it and choose **Prüfen** (**Check**). This freezes the revision,
-including its authors and reagents.
+read it and choose **Prüfen** (**Check**) at the top of the draft or in
+the list's details pane when it shows the draft. This freezes the
+revision, including its authors and reagents.
 
-On the procedure page, choose **Neuen Entwurf beginnen** (**Start a new
-draft**) to copy the latest checked revision into the next numbered
-draft. The button shows only while the procedure has no draft; older
-revisions' pages offer no actions. While you work, readers
+On the procedure page or in the list's details pane, open **Aktionen**
+(**Actions**) and choose **Neuen Entwurf beginnen** (**Start a new draft**)
+to copy the latest checked revision into the next numbered draft. The
+action appears only while the procedure has no draft. Older revisions'
+pages offer no review actions. While you work, readers
 still see the checked text. Choose **Entwurf (Revision …)** (**Draft
 (revision …)**) on the procedure page to return to the draft.
 

@@ -690,6 +690,7 @@
       shown.remove();
     }
     document.title = fresh.title;
+    document.dispatchEvent(new CustomEvent("lab:refreshed"));
     return added;
   };
 
@@ -2980,8 +2981,109 @@
     input?.focus();
   };
 
+  const syncExpandAll = () => {
+    const button = document.querySelector("[data-expand-all]");
+    if (!button) return;
+    const widgets = document.querySelectorAll("main details.widget");
+    const allOpen = widgets.length > 0
+      && Array.from(widgets).every((el) => el.open);
+    button.textContent = allOpen
+      ? (button.dataset.collapseLabel || button.textContent)
+      : (button.dataset.expandLabel || button.textContent);
+  };
+
+  const openHashTarget = (hash) => {
+    if (!hash || hash.length < 2) return;
+    let id;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      id = hash.slice(1);
+    }
+    const target = document.getElementById(id);
+    const details = target?.closest("details.widget");
+    if (details) {
+      details.open = true;
+      syncExpandAll();
+    }
+  };
+
+  const activateLabTab = (tablist, selected) => {
+    for (const tab of tablist.querySelectorAll('[role="tab"]')) {
+      const active = tab === selected;
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.tabIndex = active ? 0 : -1;
+      const panelId = tab.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (panel) panel.hidden = !active;
+    }
+  };
+
+  const setupLabTabs = (root = document) => {
+    for (const widget of root.querySelectorAll(".lab-work")) {
+      const tablist = widget.querySelector('[role="tablist"]');
+      if (!tablist) continue;
+      widget.dataset.tabsReady = "";
+      const selected = tablist.querySelector('[role="tab"][aria-selected="true"]')
+        || tablist.querySelector('[role="tab"]');
+      if (selected) activateLabTab(tablist, selected);
+    }
+  };
+
+  document.addEventListener("toggle", (event) => {
+    if (event.target instanceof HTMLElement
+        && event.target.matches("main details.widget")) {
+      syncExpandAll();
+    }
+  }, true);
+
+  window.addEventListener("hashchange", () => {
+    openHashTarget(window.location.hash);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const tab = event.target.closest('.lab-work [role="tab"]');
+    if (!tab) return;
+    const tablist = tab.closest('[role="tablist"]');
+    if (!tablist) return;
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const index = tabs.indexOf(tab);
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    activateLabTab(tablist, tabs[next]);
+    tabs[next].focus();
+  });
+
   document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
+    const expand = event.target.closest("[data-expand-all]");
+    if (expand) {
+      const widgets = Array.from(
+        document.querySelectorAll("main details.widget"));
+      const shouldOpen = widgets.some((el) => !el.open);
+      for (const el of widgets) el.open = shouldOpen;
+      syncExpandAll();
+      return;
+    }
+    const tocLink = event.target.closest('.toc-list a[href^="#"]');
+    if (tocLink && plain(event)) {
+      openHashTarget(tocLink.hash);
+    }
+    const tab = event.target.closest('.lab-work [role="tab"]');
+    if (tab && plain(event)) {
+      const tablist = tab.closest('[role="tablist"]');
+      if (tablist) {
+        event.preventDefault();
+        activateLabTab(tablist, tab);
+      }
+      return;
+    }
     const add = event.target.closest("[data-add-task-check]");
     if (add?.form) appendTaskCheck(add.form);
     const link = event.target.closest("[data-order-jump]");
@@ -2998,6 +3100,22 @@
       summary.parentElement.dataset.orderFoldHeld = "";
     }
   });
+
+  syncExpandAll();
+  openHashTarget(window.location.hash);
+  setupLabTabs();
+  // A morph restores the server's markup: the print button's hidden,
+  // the tabs' unset state. Set both up again after htmx swaps and after
+  // the page's own refresh of its parts.
+  const resetupPage = () => {
+    syncExpandAll();
+    setupLabTabs();
+    for (const button of document.querySelectorAll("[data-print][hidden]")) {
+      button.hidden = false;
+    }
+  };
+  document.addEventListener("htmx:after:settle", resetupPage);
+  document.addEventListener("lab:refreshed", resetupPage);
 
   const schema = {
     ...Stimulus.defaultSchema,
