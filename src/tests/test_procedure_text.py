@@ -30,7 +30,8 @@ def _summary_node(root: Element) -> Element:
     """The rendered body of the `Zusammenfassung` / `Summary` section."""
     for heading in root.find_all(("h2", "h3")):
         if heading.text() in ("Zusammenfassung", "Summary"):
-            node = heading.parent
+            widget = heading.parent and heading.parent.parent
+            node = widget and widget.find(cls="widget__body")
             assert node is not None
             return node
     raise AssertionError("page has no Zusammenfassung/Summary heading")
