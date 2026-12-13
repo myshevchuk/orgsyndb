@@ -150,6 +150,29 @@ class ProcedureBrowserTests(BrowserCase):
                 (2, self.ethanol.pk, Decimal("40"), "mL", "nach Bedarf"),
             ])
 
+    def test_print_and_tabs_survive_a_saved_dialog(self) -> None:
+        """A section saved in a dialog keeps Drucken and the tabs of
+        Im Labor working."""
+        self.page.goto(f"/procedures/{self.procedure.key}/")
+        self.mark_document()
+        print_button = self.page.get_by_role(
+            "button", name="Drucken", exact=True)
+        expect(print_button).to_be_visible()
+        self.page.locator(
+            f'a[href="/procedures/{self.procedure.key}'
+            '/revisions/1/sections/summary/"]').click()
+        dialog = self.page.locator("#lab-dialog")
+        dialog.locator("textarea").fill("Neu gefasst.")
+        save(dialog).click()
+        expect(dialog).to_be_hidden()
+        self.assert_same_document()
+        expect(self.page.locator("main").get_by_text("Neu gefasst.")
+               ).to_be_visible()
+        expect(print_button).to_be_visible()
+        self.page.locator("#tab-batches").click()
+        expect(self.page.locator("#panel-batches")).to_be_visible()
+        expect(self.page.locator("#panel-notebooks")).to_be_hidden()
+
     def test_following_contents_link_opens_a_closed_section(self) -> None:
         revision = self.procedure.revisions.get()
         revision.notes = "Den Ansatz vor Licht schützen."

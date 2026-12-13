@@ -300,9 +300,8 @@ class ProcedurePageTests(CollectionCase):
                     "/procedures/OSDB-0002/draft/",
                     "/procedures/OSDB-0002/revisions/1/"):
             root = page(self.client.get(url))
-            for action in ("Abschnitt bearbeiten", "Angaben bearbeiten",
-                           "Autoren bearbeiten", "Reagenzien bearbeiten",
-                           "Einordnung bearbeiten", "Prüfen", "Zurückziehen"):
+            for action in ("Bearbeiten", "Neuer Eintrag", "Prüfen",
+                           "Zurückziehen"):
                 self.assertNotIn(action, _action_texts(root))
 
         self.client.force_login(self.tb)

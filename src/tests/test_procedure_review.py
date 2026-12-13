@@ -154,6 +154,20 @@ class ProcedureReviewTests(CollectionCase):
         self.assertEqual(self.rev.checked_by, reviewer)
         self.assertIsNotNone(self.rev.checked_at)
 
+    def test_the_details_return_to_the_filtered_list(self) -> None:
+        """Requirement: Procedure details (a refusal keeps the filters)."""
+        reviewer = make_user("aeckert", "AE", "Anna", "Eckert")
+        list_url = "/procedures/?state=all&q=Aspirin&selected=OSDB-0031"
+        self.client.force_login(reviewer)
+        pane = must_pane(page(self.client.get(
+            "/procedures/OSDB-0031/detail/", **current(list_url))))
+        form = pane.find("form", action="/procedures/OSDB-0031/revisions/1/"
+                                        "check/")
+        self.assertIsNotNone(form)
+        returned = field_value(form, "next")
+        self.assertEqual(path_of(returned), "/procedures/")
+        self.assertEqual(query_of(returned), query_of(list_url))
+
     def test_a_stale_check_from_the_list(self) -> None:
         """Scenario: A stale check from the list."""
         self.proc.general = True
