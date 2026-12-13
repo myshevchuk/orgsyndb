@@ -445,12 +445,28 @@ class RunActionTests(OrderCase):
                 order = make_order(self.kl, "Aspirin", stages=1, **fields)
                 run = run_of(stages_of(order)[0], journal_entry=fresh_entry(
                     self.kl))
+                forget_messages(self.client)
                 refused = self.client.post(self.run_url(order, run, "start"))
                 self.assertEqual(sent_messages(refused)[0].level,
                                  messages.ERROR)
                 run.refresh_from_db()
                 self.assertEqual(run.status, "open")
 
+
+    def test_a_run_of_an_ended_order_stays_as_it_is(self) -> None:
+        """Scenario: A run of an ended order stays as it is."""
+        order = make_order(self.kl, "Aspirin", started=past(3),
+                           ended=past(1), stages=1)
+        run = done_run(stages_of(order)[0], substance=order.substance)
+        for action in ("fail", "reopen", "start"):
+            with self.subTest(action=action):
+                forget_messages(self.client)
+                refused = self.client.post(self.run_url(order, run, action))
+                self.assertEqual(sent_messages(refused)[0].level,
+                                 messages.ERROR)
+                run.refresh_from_db()
+                self.assertEqual(run.status, "done")
+        self.assertEqual(len(order.product_batches()), 1)
 
 class TaskFormTests(OrderCase):
     """Tests of ``/orders/<number>/tasks/new/``, ``edit/``, ``delete/``,
