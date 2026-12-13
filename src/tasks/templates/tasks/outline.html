@@ -63,7 +63,7 @@
       {% endif %}
       {% if work_editable %}
       <div class="run-tabs-bar__right">
-        <a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=stage-{{ stage.id }}" data-dialog>+ {% translate "Task" %}</a>
+        <a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=stage-{{ stage.id }}" data-dialog>{% translate "Task" %}</a>
         <a class="lab-button lab-button--sm" href="{% url 'stage_checklist' order.number stage.id %}" data-dialog>{% translate "Checklist" %}</a>
         {% if row.menu_actions %}
         <button type="button" class="lab-button lab-button--sm" popovertarget="stage-{{ stage.id }}-actions" aria-label="{% translate 'Actions' %}">⋯</button>

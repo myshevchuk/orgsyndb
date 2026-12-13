@@ -18,7 +18,7 @@
     <div class="run-col">
       <div class="run-col__head">
         <span class="run-col__title">{% translate "Tasks & checklists" %}</span>
-        {% if work_editable %}<a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>+ {% translate "Task" %}</a>{% endif %}
+        {% if work_editable %}<a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
       </div>
       {% include "tasks/checklist.html" with checks=row.checks %}
       {% if row.children %}
