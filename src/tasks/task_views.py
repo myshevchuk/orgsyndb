@@ -20,7 +20,7 @@ from orgsyndb_web.dialogs import saved_again
 from tasks.models import ChecklistItem, Order, Task, TaskKind
 from tasks.task_forms import TaskForm, checklist_formset, save_checklist
 from tasks.task_kinds import (WORK_ACTIONS, add_analytics_checks, editable,
-                            stage_actions, task_actions)
+                              stage_actions, task_actions)
 from tasks.views import outline_context
 
 WORK_FORM = "tasks/work_form.html"
@@ -86,7 +86,7 @@ def check_toggle(request: HttpRequest, number: str, pk: int) -> HttpResponse:
 def _form_order(request: HttpRequest, number: str) -> Order:
     """Return an order that permits work edits, locking it for a POST."""
     order = (_locked_order(number) if request.method == "POST"
-            else get_object_or_404(Order, number=number))
+             else get_object_or_404(Order, number=number))
     if not editable(order):
         raise PermissionDenied
     return order
@@ -121,7 +121,7 @@ def _dialog_context(order: Order, title: str, parent: str = ""
 @form_view
 @require_http_methods(["GET", "POST"])
 def task_form(request: HttpRequest, number: str,
-                 pk: int | None = None) -> HttpResponse:
+              pk: int | None = None) -> HttpResponse:
     """Show, create or edit a task and its checklist in one dialog."""
     with transaction.atomic():
         order = _form_order(request, number)

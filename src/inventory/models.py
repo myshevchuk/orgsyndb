@@ -363,7 +363,7 @@ class Batch(models.Model):
 
     A made batch has a NUMBER, unique among made batches regardless of
     case and of their substance, and may name the JOURNAL_ENTRY it is
-    written down in, the ORDER_STAGE that made it, and its yield. The
+    written down in, the STAGE that made it, and its yield. The
     yield is kept in the base unit of YIELD_UNIT, mg or µmol. A bought
     batch has the SUPPLIER, the supplier's article number and the
     supplier's batch, and no number, entry, stage or yield. The
@@ -627,7 +627,7 @@ class VesselMovement(models.Model):
     """A change of a vessel's amount: AMOUNT in the vessel's base unit,
     and AMOUNT_AFTER, the vessel's amount once it was booked.
 
-    A withdrawal names the ORDER_STAGE the amount went into; no other kind
+    A withdrawal names the STAGE the amount went into; no other kind
     names a stage. The reversal of a withdrawal names it as REVERSES, and
     a withdrawal is reversed at most once; the reversal of a filling is
     named by the item's movement instead. A transfer is two movements,

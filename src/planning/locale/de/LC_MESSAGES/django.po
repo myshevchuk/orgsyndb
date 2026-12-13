@@ -313,8 +313,8 @@ msgstr "Bedarfsfallmodell"
 
 msgid "from %(count)s demand event"
 msgid_plural "from %(count)s demand events"
-msgstr[0] "aus %(count)s Bedarfsfall"
-msgstr[1] "aus %(count)s Bedarfsfällen"
+msgstr[0] "ab %(count)s Bedarfsfall"
+msgstr[1] "ab %(count)s Bedarfsfällen"
 
 msgid "Priority bands"
 msgstr "Prioritätsschwellen"

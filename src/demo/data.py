@@ -637,11 +637,11 @@ ARTICLES = (
                     stages_done=((396, 1),), journal=((396, 1, "CE-3/2"),),
                     stage_batches=(
                         _StageBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
-                                   "g", "3", 1, 396, ((398, 2, "2"),),
-                                   suffix="FA"),
+                                    "g", "3", 1, 396, ((398, 2, "2"),),
+                                    suffix="FA"),
                         _StageBatch(registry.SUBSTANCE_4_ACETYLBIPHENYL,
-                                   "g", "1.5", 1, 396, stored=True,
-                                   suffix="FB")))),
+                                    "g", "1.5", 1, 396, stored=True,
+                                    suffix="FB")))),
         mass="198.26"),
     _Article(
         registry.SUBSTANCE_1_PHENYLETHANOL.name,
@@ -689,9 +689,9 @@ ARTICLES += (
                              (392, 2, "CE-3/41")),
                     stage_batches=(
                         _StageBatch(registry.BENZOIN, "g", "8", 1, 384,
-                                   stored=True),
+                                    stored=True),
                         _StageBatch(registry.BENZIL, "g", "6", 2, 392,
-                                   stored=True)), location=DESICCATOR),),
+                                    stored=True)), location=DESICCATOR),),
     ),
     _Article(
         "CH-0023", registry.BIPHENYL_4_YLMETHANOL,
@@ -1704,7 +1704,7 @@ def _loose(line: _Timeline, numbers: dict[tuple[str, Any], str]) -> None:
 
 
 def _stage_batches(line: _Timeline, key: str, synthesis: _Synthesis,
-               numbers: dict[tuple[str, Any], str]) -> None:
+                   numbers: dict[tuple[str, Any], str]) -> None:
     """Record the batches the stages of the order KEY of SYNTHESIS make,
     each the day it is made, and the withdrawals from their flasks into
     its stages."""
@@ -1725,7 +1725,7 @@ def _stage_batches(line: _Timeline, key: str, synthesis: _Synthesis,
 
 
 def _order(line: _Timeline, key: str, substance: DemoSubstance,
-          synthesis: _Synthesis) -> None:
+           synthesis: _Synthesis) -> None:
     """Add SYNTHESIS of SUBSTANCE to LINE as order KEY and its work.
 
     Stage and follow-up completions use their recorded days. An order
@@ -1733,7 +1733,7 @@ def _order(line: _Timeline, key: str, substance: DemoSubstance,
     the day's bookings and precedes any follow-up completion.
     """
     total = synthesis.stage_count or (1 if synthesis.ended is not None
-                                    else None)
+                                      else None)
     fields: dict[str, Any] = {
         "substance": substance, "assignee": synthesis.assignee,
         "priority": synthesis.priority, "note": line.text(synthesis.note),

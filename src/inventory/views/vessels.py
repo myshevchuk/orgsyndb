@@ -30,7 +30,7 @@ from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
                                     VESSEL_SPLIT_COOKIE, VESSELS,
                                     batch_section, batch_url, vessel_url)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 is_subdialog, render_form, safe_next, saved)
+                                  is_subdialog, render_form, safe_next, saved)
 from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 clean_choice, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,

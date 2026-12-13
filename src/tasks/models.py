@@ -363,7 +363,7 @@ class Stage(Work):
     """
 
     order = models.ForeignKey(Order, verbose_name=_("order"),
-                             on_delete=models.CASCADE, related_name="stages")
+                              on_delete=models.CASCADE, related_name="stages")
     position = models.PositiveIntegerField(
         _("Position"), validators=[MinValueValidator(1)])
     entry = models.ForeignKey(
@@ -428,9 +428,9 @@ class Task(Work):
     """Work belonging to an order, one of its stages or a root task."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE,
-                             related_name="tasks")
+                              related_name="tasks")
     stage = models.ForeignKey(Stage, on_delete=models.CASCADE,
-                             related_name="tasks", null=True, blank=True)
+                              related_name="tasks", null=True, blank=True)
     parent = models.ForeignKey("self", on_delete=models.CASCADE,
                                related_name="children", null=True, blank=True)
     kind = models.CharField(_("Task kind"), max_length=9,
@@ -564,9 +564,9 @@ class ChecklistItem(models.Model):
     """An ordered check on a stage or task, with its tick and account."""
 
     stage = models.ForeignKey(Stage, on_delete=models.CASCADE, null=True,
-                             blank=True, related_name="checklist")
+                              blank=True, related_name="checklist")
     task = models.ForeignKey(Task, on_delete=models.CASCADE, null=True,
-                                blank=True, related_name="checklist")
+                             blank=True, related_name="checklist")
     text = models.CharField(_("Checklist item"), max_length=255)
     position = models.PositiveIntegerField(
         _("Position"), validators=[MinValueValidator(1)])

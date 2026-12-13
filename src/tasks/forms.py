@@ -24,7 +24,7 @@ from registry.models import Substance, substance_id
 from tasks.models import CLOSED_STATES, State, Task, TaskKind, Order
 from tasks.stages import StageChange, finish_stages
 from tasks.task_kinds import (ANALYTICS_CHECKS, DEFAULT_TASKS,
-                            add_analytics_checks)
+                              add_analytics_checks)
 from vocabulary.forms import searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")

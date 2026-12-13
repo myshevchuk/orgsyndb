@@ -108,7 +108,7 @@ def note_list(request: HttpRequest) -> HttpResponse:
     q = request.GET.get("q", "").strip()
     chosen = request.GET.get("item", "").strip()
     order = SortOrder.from_query(request.GET, NOTE_COLUMNS, "date",
-                             default_descending=True)
+                                 default_descending=True)
     notes = DeliveryNote.objects.select_related("recipient").annotate(
         line_count=Count("lines")).order_by(*DeliveryNote._meta.ordering)
     if chosen.isdigit():

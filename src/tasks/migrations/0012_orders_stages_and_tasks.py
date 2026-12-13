@@ -5,6 +5,48 @@ from django.db import migrations, models
 from django.db.models import Q
 
 
+RENAME_LEFTOVERS = r"""
+DO $$
+DECLARE
+    item record;
+BEGIN
+    FOR item IN
+        SELECT c.conrelid::regclass::text AS tab, c.conname AS name
+        FROM pg_constraint c
+        WHERE c.conrelid IN ('tasks_<table>'::regclass,
+                             'tasks_historical<table>'::regclass)
+          AND c.conname ~ '^tasks_(historical)?<old>_'
+    LOOP
+        EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I',
+                       item.tab, item.name,
+                       regexp_replace(item.name,
+                                      '^tasks_(historical)?<old>_',
+                                      'tasks_\1<new>_'));
+    END LOOP;
+    FOR item IN
+        SELECT i.indexrelid::regclass::text AS name
+        FROM pg_index i
+        WHERE i.indrelid IN ('tasks_<table>'::regclass,
+                             'tasks_historical<table>'::regclass)
+          AND i.indexrelid::regclass::text ~ '^tasks_(historical)?<old>_'
+    LOOP
+        EXECUTE format('ALTER INDEX %I RENAME TO %I', item.name,
+                       regexp_replace(item.name,
+                                      '^tasks_(historical)?<old>_',
+                                      'tasks_\1<new>_'));
+    END LOOP;
+END $$;
+"""
+
+
+def leftovers(table: str, old: str, new: str) -> str:
+    """SQL renaming the constraint and index names of ``tasks_<table>``
+    and ``tasks_historical<table>`` that begin with ``tasks_<old>_`` or
+    ``tasks_historical<old>_`` to begin with ``tasks_<new>_`` or
+    ``tasks_historical<new>_``."""
+    return (RENAME_LEFTOVERS.replace("<table>", table)
+            .replace("<old>", old).replace("<new>", new))
+
 class Migration(migrations.Migration):
     dependencies = [
         ("tasks", "0011_checklistitem_historicalchecklistitem_and_more"),
@@ -333,4 +375,6 @@ class Migration(migrations.Migration):
                 ),
             ],
         ),
+        migrations.RunSQL(leftovers("order", "task", "order"),
+                          leftovers("order", "order", "task")),
     ]

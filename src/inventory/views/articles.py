@@ -21,7 +21,7 @@ from inventory.models import Article, Item, Status
 from inventory.numbering import next_article_number
 from inventory.views.common import ARTICLES, article_url, substance_vessels
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 is_subdialog, safe_next, saved)
+                                  is_subdialog, safe_next, saved)
 from planning.plan import Plan
 from tasks.models import State, Order
 
@@ -88,8 +88,8 @@ def article_parts(article: Article, today: date) -> dict[str, Any]:
                   else None)
              for item in items]
     orders = [OrderRow(order, plan is not None
-                     and (plan.order_slack(order) or 0) < 0)
-             for order in sorted(Order.objects.filter(
+                       and (plan.order_slack(order) or 0) < 0)
+              for order in sorted(Order.objects.filter(
                  substance=article.substance), key=order_order)]
     return {
         "article": article,

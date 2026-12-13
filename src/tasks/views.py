@@ -53,7 +53,7 @@ from tasks.models import (FINISHED, OPEN_STATES, ORDER_LEVEL_ONCE,
                           Stage, WorkStatus)
 from tasks.stages import current_stage, finish_stages
 from tasks.task_kinds import (WORK_ACTIONS, editable, stage_actions,
-                            task_actions, waiting_for)
+                              task_actions, waiting_for)
 
 ORDERS_URL = "/orders/"
 ORDER_COOKIE = "order-list-view"
@@ -219,7 +219,7 @@ def selected(orders: list[Order], filters: Filters,
 
 
 def _order_detail_context(order: Order,
-                         shown_priority: OrderPriority | None = None
+                          shown_priority: OrderPriority | None = None
                          ) -> dict[str, Any]:
     """Return the details-pane context for ORDER."""
     if shown_priority is None:
@@ -249,7 +249,7 @@ def order_list(request: HttpRequest) -> HttpResponse:
                                  {user.initials for user in accounts})
     sort_order = SortOrder.from_query(request.GET, ORDER_COLUMNS, "priority")
     orders = list(Order.objects.select_related("assignee", "substance")
-                 .prefetch_related("stages__batches", "tasks"))
+                  .prefetch_related("stages__batches", "tasks"))
     plan = Plan(timezone.localdate())
     priorities = {order.pk: plan.order_priority(order) for order in orders}
     counted = selected(orders, filters, priorities)
@@ -287,7 +287,7 @@ def order_list(request: HttpRequest) -> HttpResponse:
             "followup": sum(t.needs_follow_up for t in counted),
         },
         "section": order_section(ORDERS_URL, plan,
-                                sum(order.active for order in orders)),
+                                 sum(order.active for order in orders)),
     })
     pairs = [*filter_pairs, *sort_order.pairs()]
     if selected_key:
@@ -375,7 +375,7 @@ def made_by(stage: Stage) -> list[MadeBatch]:
 
 
 def shown_stage(stage: Stage, offer: bool = False,
-               offered: list[Vessel] | None = None) -> ShownStage:
+                offered: list[Vessel] | None = None) -> ShownStage:
     """Return STAGE, its entry and procedure read, as its order's page
     lists it, with the batches it made and the withdrawals into it; when
     OFFER, with the open vessels of its substrates, or of any substance
@@ -395,7 +395,7 @@ def shown_stage(stage: Stage, offer: bool = False,
     entry = stage.entry
     if entry is None:
         return ShownStage(procedure="", withdrawn=False, number=None,
-                    signature="", **records)
+                          signature="", **records)
     procedure = entry.procedure
     return ShownStage(
         procedure=procedure.key,
@@ -437,7 +437,7 @@ def _offered_by_stage(stages: list[Stage]) -> dict[int, list[Vessel]]:
         else:
             needed = substrates.get(stage.entry_id, set())
             offered[stage.pk] = [vessel for vessel in all_open
-                                if vessel.batch.substance_id in needed]
+                                 if vessel.batch.substance_id in needed]
     return offered
 
 
@@ -695,9 +695,9 @@ def _new_order_context(
 
 
 def order_form(request: HttpRequest, form_class: type[OrderBaseForm],
-              order: Order, title: str, initial: dict[str, Any] | None = None,
-              *, context_line: str | None = None, width: str | None = None,
-              form_kwargs: dict[str, Any] | None = None) -> HttpResponse:
+               order: Order, title: str, initial: dict[str, Any] | None = None,
+               *, context_line: str | None = None, width: str | None = None,
+               form_kwargs: dict[str, Any] | None = None) -> HttpResponse:
     """Show FORM_CLASS for ORDER headed TITLE, with the INITIAL values
     given, or save the posted form and answer the save with a message
     (see ``saved``); a form with errors shows again.
@@ -797,7 +797,7 @@ def order_new(request: HttpRequest) -> HttpResponse:
 def order_edit(request: HttpRequest, number: str) -> HttpResponse:
     """Change the order NUMBER; answer 404 for an unknown number."""
     return order_form(request, OrderEditForm,
-                     get_object_or_404(Order, number=number), _("Edit"))
+                      get_object_or_404(Order, number=number), _("Edit"))
 
 
 def _start(order: Order) -> str:
@@ -908,7 +908,7 @@ def order_action(request: HttpRequest, number: str, action: str
     try:
         with transaction.atomic():
             order = get_object_or_404(Order.objects.select_for_update(),
-                                     number=number)
+                                      number=number)
             if not chosen.applies(order):
                 messages.error(request, chosen.refusal)
                 return redirect("order", number=number)
@@ -947,7 +947,7 @@ def order_fail_confirm(request: HttpRequest, number: str) -> HttpResponse:
         try:
             with transaction.atomic():
                 order = get_object_or_404(Order.objects.select_for_update(),
-                                         number=number)
+                                          number=number)
                 if action.applies(order):
                     success = _apply_action(
                         request.user, order, action,

@@ -124,7 +124,7 @@ def planning_list(request: HttpRequest) -> HttpResponse:
         "major": split_major(request, PLANNING_SPLIT_COOKIE, "first"),
         "parameters": plan.parameters,
         "section": order_section(PLAN, plan,
-                                sum(order.active for order in plan.orders)),
+                                 sum(order.active for order in plan.orders)),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

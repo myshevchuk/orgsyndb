@@ -21,7 +21,7 @@ FIELDS = ["substance", "priority", "assignee", "started", "ended",
           "cancelled", "failed", "note"]
 STAGE_FIELDS = ["position", "entry", "status", "done_on", "journal_entry"]
 TASK_FIELDS = ["stage", "parent", "kind", "title", "status", "done_on",
-                  "assignee", "note", "batch", "reference", "item", "count"]
+               "assignee", "note", "batch", "reference", "item", "count"]
 CHECK_FIELDS = ["stage", "task", "text", "done_on", "done_by"]
 
 
@@ -103,9 +103,9 @@ def history_entries(order: Order) -> list[Entry]:
     records = list(order.history.select_related("history_user")
                    .order_by("history_id"))
     stages = list(Stage.history.filter(order_id=order.pk)
-                 .select_related("history_user").order_by("history_id"))
+                  .select_related("history_user").order_by("history_id"))
     tasks = list(Task.history.filter(order_id=order.pk)
-                    .select_related("history_user").order_by("history_id"))
+                 .select_related("history_user").order_by("history_id"))
     stage_ids = {row.id for row in stages}
     task_ids = {row.id for row in tasks}
     checks = list(ChecklistItem.history.filter(
@@ -123,7 +123,7 @@ def history_entries(order: Order) -> list[Entry]:
     ).values_list("pk", "number"))
     names["item"] = {item.pk: str(item) for item in
                      Item.objects.filter(pk__in={row.item_id for row in
-                                                  tasks if row.item_id})
+                                                 tasks if row.item_id})
                      .select_related("article__substance")}
     names["stage"] = {row.id: _("Stage %(position)s") % {
         "position": row.position} for row in stages}

@@ -19,7 +19,7 @@ from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
                               Item, Movement, Recipient, StoragePlace,
                               Supplier, Vessel)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
-                                 safe_next, saved)
+                                  safe_next, saved)
 from orgsyndb_web.lists import (SortOrder, Section, SortColumn,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,

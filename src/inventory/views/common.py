@@ -134,7 +134,7 @@ def substance_vessels(substance_id: int | None = None) -> list[Vessel]:
 def item_url(item: Item, action: str = "") -> str:
     """Return the path of ITEM's page, or of its form ACTION."""
     return f"/inventory/items/{item.pk}/" + (f"{action}/" if action
-                                                 else "")
+                                             else "")
 
 
 def article_url(article: Article) -> str:

@@ -316,7 +316,7 @@ class _Writer:
             case data.Withdraw():
                 bookings.withdraw(user, self.vessels[change.vessel],
                                   stage=self.stage(change.order,
-                                                      change.position),
+                                                   change.position),
                                   amount=change.amount, date=day)
             case data.Fill():
                 bookings.fill(user, self.items[change.item],
@@ -413,7 +413,7 @@ class _Writer:
         self.parameters = record
 
     def add_task(self, user: Any, order: Order, kind: str,
-                    stage: Stage | None = None) -> Task:
+                 stage: Stage | None = None) -> Task:
         """Create a validated task with a history entry by USER."""
         task = Task(order=order, kind=kind, stage=stage)
         task.full_clean()
@@ -429,7 +429,7 @@ class _Writer:
         order, its stages or its closure is refused."""
         stored = self.orders.get(key)
         order = (Order.objects.select_for_update().get(pk=stored.pk)
-                if stored is not None else Order(created_by=user))
+                 if stored is not None else Order(created_by=user))
         was_open = order.state not in CLOSED_STATES
         _, total = order.stage_counts
         sequence = order.sequence
@@ -446,7 +446,7 @@ class _Writer:
             else:
                 setattr(order, name, value)
         stages = StageChange(order, sequence, total,
-                           start=order.start_step, substance=order.substance)
+                             start=order.start_step, substance=order.substance)
         errors = stages.errors()
         if errors:
             raise ValidationError(errors)

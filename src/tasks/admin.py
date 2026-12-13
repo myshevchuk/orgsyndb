@@ -37,8 +37,8 @@ class OrderAdminForm(ModelForm):
         if (self.instance.pk is not None
                 and self.instance.state not in CLOSED_STATES):
             outcome = Order(ended=cleaned.get("ended"),
-                           failed=cleaned.get("failed", False),
-                           cancelled=cleaned.get("cancelled", False)).state
+                            failed=cleaned.get("failed", False),
+                            cancelled=cleaned.get("cancelled", False)).state
             if outcome == State.ENDED:
                 self.closing_rests = check_flask_closure(
                     self.instance, outcome, None)

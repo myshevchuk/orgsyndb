@@ -242,7 +242,7 @@ Unter null ist der eigene Spielraum des Auftrags als **verspätet**
 gekennzeichnet. Die geschätzte Restarbeit und der Puffer passen dann nicht
 mehr in die Reichweite.
 
-Bei geplanten und laufenden Aufträge mit passender Prognose verwendet die
+Bei geplanten und laufenden Aufträgen mit passender Prognose verwendet die
 Anwendung diese Priorität überall, wo sie Aufträge anzeigt, sortiert oder
 filtert. Sie kennzeichnet sie als **berechnet**; wenn Sie auf die
 Priorität zeigen, sehen Sie den Spielraum in Tagen. Alle anderen

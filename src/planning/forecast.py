@@ -285,7 +285,7 @@ def demand(entered: Mapping[Quarter, int], events: Iterable[DemandEvent],
                if quarter_of(day) in inside]
     if event_window and len(counted) >= settings.min_events:
         return DemandEventModel(rate=event_rate(counted, event_window),
-                          sizes=tuple(count for _, count in counted))
+                                sizes=tuple(count for _, count in counted))
     values = [totals[quarter] for quarter in window]
     recent = values[-4:]
     m = max(sum(values) / len(values), sum(recent) / len(recent))

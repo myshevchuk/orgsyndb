@@ -1137,7 +1137,7 @@ def withdraw(user: Any, vessel: Vessel, *, stage: Stage,
     with transaction.atomic():
         flask = _flask_order(vessel)
         orders = _lock_orders([stage.order_id,
-                             *([] if flask is None else [flask])])
+                               *([] if flask is None else [flask])])
         order = orders[stage.order_id]
         if order.state not in OPEN_STATES:
             raise Refused({"stage": _(

@@ -643,7 +643,7 @@ Grund. `X`, `Y` und `…` sind in den Mustersätzen Platzhalter.
 |Die Veresterung ist eine Gleichgewichtsreaktion; der Überschuss an Essigsäure verschiebt sie zum Ester.|The esterification is an equilibrium; the excess of acetic acid shifts it towards the ester.|Anmerkung im Präsens|
 |Wasser verbraucht das Acetanhydrid; die Salicylsäure muss deshalb trocken sein.|Water consumes the acetic anhydride, so the salicylic acid must be dry.|Anmerkung im Präsens|
 |Bei höherer Temperatur entstehen merkliche Mengen des Dialkylierungsprodukts.|At higher temperature, appreciable amounts of the dialkylation product form.|Anmerkung im Präsens|
-|Das Rohprodukt ist für die nächste Stufe rein genug.|The crude product is pure enough for the next stage.|Anmerkung im Präsens|
+|Das Rohprodukt ist für die nächste Stufe rein genug.|The crude product is pure enough for the next step.|Anmerkung im Präsens|
 |Die Ausbeute sinkt, wenn das THF nicht trocken ist.|The yield drops if the THF is not dry.|Anmerkung im Präsens|
 |Statt Natriumsulfat eignet sich auch Magnesiumsulfat.|Magnesium sulfate can be used instead of sodium sulfate.|Anmerkung im Präsens|
 |Im Abzug arbeiten; Schutzbrille, Laborkittel und Schutzhandschuhe tragen.|Work in a fume hood; wear safety goggles, a lab coat and protective gloves.|Sicherheitshinweis im Infinitiv|

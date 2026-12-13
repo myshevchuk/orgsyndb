@@ -25,8 +25,8 @@ from inventory.views.common import (BATCH_COOKIE, BATCH_SPLIT_COOKIE, BATCHES,
                                     batch_url)
 from journal.entries import entry_for
 from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
-                                 form_page, form_view, is_subdialog,
-                                 safe_next, saved)
+                                  form_page, form_view, is_subdialog,
+                                  safe_next, saved)
 from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, pick_selected,
@@ -94,7 +94,7 @@ def batch_list(request: HttpRequest) -> HttpResponse:
     the text is found regardless of case."""
     q = request.GET.get("q", "").strip()
     order = SortOrder.from_query(request.GET, BATCH_COLUMNS, "date",
-                             default_descending=True)
+                                 default_descending=True)
     words = q.casefold()
     found = []
     for batch in Batch.objects.select_related(
