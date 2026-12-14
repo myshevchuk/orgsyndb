@@ -241,7 +241,7 @@ class SearchableChoiceMarkupTests(FormCase):
         cases = (
             (NEW_ORDER, ("substance", "assignee", "sequence"), ("priority",)),
             (order_url(self.order, "edit"),
-             ("substance", "assignee", "sequence"), ("priority",)),
+             ("substance", "assignee"), ("priority",)),
             (NEW_NOTEBOOK, ("user",), ()),
             (notebook_url(self.notebook.code, "edit"), ("user",), ()),
             (NEW_SUBSTANCE, ("chemical_classes", "group"), ()),
@@ -278,7 +278,6 @@ class SearchableChoiceMarkupTests(FormCase):
             (NEW_ORDER, "assignee", "–"),
             (NEW_ORDER, "sequence", "–"),
             (order_url(self.order, "edit"), "assignee", "–"),
-            (order_url(self.order, "edit"), "sequence", "–"),
             (NEW_NOTEBOOK, "user", "–"),
             (notebook_url(self.notebook.code, "edit"), "user", "–"),
             (NEW_SUBSTANCE, "group", "–"),
@@ -687,13 +686,14 @@ class OptionalRecordChoicePostTests(StageCase):
     def test_edit_order_with_empty_optional_choices_clears_them(self) -> None:
         order = self.follow(assignee=str(self.ae.pk))
         self.assertEqual(order.assignee, self.ae)
-        self.assertIsNotNone(order.sequence)
+        sequence = order.sequence
+        self.assertIsNotNone(sequence)
         done = self.change(order, assignee="", sequence="")
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
         saved = fresh(order)
         self.assertIsNone(saved.assignee)
-        self.assertIsNone(saved.sequence)
+        self.assertEqual(saved.sequence, sequence)
 
     def test_new_term_with_empty_parent_saves(self) -> None:
         done = self.client.post(term_url("chemical-classes", "new"), {

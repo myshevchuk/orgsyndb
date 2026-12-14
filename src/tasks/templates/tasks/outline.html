@@ -38,7 +38,6 @@
 <div class="record-grid">
 <div class="record-main">
 {% if order.state == "ended" %}{% partial follow_up %}{% endif %}
-{% if order.sequence or stages %}
 {% translate "Stages" as stage_title %}
 <c-widget :title="stage_title" count="{% if stage_counts.1 %}[{{ stage_counts.0 }}/{{ stage_counts.1 }}]{% endif %}" flush>
 {% if stages %}<ol class="order-stages">
@@ -46,10 +45,16 @@
 <li><details class="order-stage{% if row.current %} order-stage--current{% endif %}" id="stage-{{ stage.id }}" data-task-stage{% if row.current %} open{% endif %}>
   <summary class="order-stage__head">
     <span class="order-stage__caret" aria-hidden="true"></span>
-    <span class="order-stage__identity">{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %} · {% endif %}<strong>{% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}</strong>{% if row.procedure_title %} <span class="muted">{{ row.procedure_title }}</span>{% endif %}</span>
+    <span class="order-stage__identity">{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %} · {% endif %}<strong>{% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}{% if stage.name %} · {{ stage.name }}{% endif %}</strong>{% if row.procedure_title %} <span class="muted">{{ row.procedure_title }}</span>{% endif %}</span>
     {% include "tasks/work_status.html" with work=row.record waiting_label=row.waiting_label %}
     {% if stage.done_on %}<span class="muted">{% blocktranslate with day=stage.done_on|date %}done on {{ day }}{% endblocktranslate %}</span>{% endif %}
     <span class="order-stage__counts">{% include "tasks/work_count.html" with counts=row.task_counts %} {% include "tasks/work_count.html" with counts=row.check_counts %}</span>
+    {% if row.composition_actions %}<span class="order-stage__arrange">
+      {% for action in row.composition_actions %}
+      {% if action == "up" %}{% translate "Move up" as label %}{% elif action == "down" %}{% translate "Move down" as label %}{% else %}{% translate "Remove" as label %}{% endif %}
+      <button type="submit" class="lab-button lab-button--sm" form="stage-{{ stage.id }}-{{ action }}" aria-label="{{ label }}" title="{{ label }}"><span aria-hidden="true">{% if action == "up" %}↑{% elif action == "down" %}↓{% else %}×{% endif %}</span></button>
+      {% endfor %}
+    </span>{% endif %}
   </summary>
   <div class="order-stage__body">
     {% if row.runs or work_editable %}
@@ -92,11 +97,17 @@
     </div>
     {% endif %}
   </div>
-</details></li>
+</details>
+{% for action in row.composition_actions %}
+{% with route="stage_"|add:action %}{% url route order.number stage.id as url %}
+<form hidden id="stage-{{ stage.id }}-{{ action }}" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">{% csrf_token %}</form>
+{% endwith %}
+{% endfor %}
+</li>
 {% endwith %}{% endfor %}
-</ol>{% endif %}
+</ol>{% else %}<p class="order-stages__empty muted">{% translate "This order has no stages yet." %}</p>{% endif %}
+{% if composer %}{% include "tasks/stage_composer.html" with form=composer %}{% endif %}
 </c-widget>
-{% endif %}
 {% if order.state != "ended" %}{% partial follow_up %}{% endif %}
 {% if order.note %}{% translate "Note" as note_title %}<c-widget :title="note_title">
   <div class="lab-note">{{ order.note|linebreaks }}</div>

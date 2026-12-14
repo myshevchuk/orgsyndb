@@ -732,7 +732,7 @@ def order_form_data(**over: Any) -> dict[str, str]:
     steps mode and Aspirin."""
     data = {"substance": "", "priority": "medium", "assignee": "",
             "started": "", "sequence": "", "start_step": "",
-            "steps_total": "", "note": "",
+            "note": "",
             "route": "sequence" if over.get("sequence") else "steps"}
     data.update(over)
     if "substance" not in over:
@@ -748,26 +748,23 @@ def order_form_data(**over: Any) -> dict[str, str]:
 
 
 def edit_data(order: Any, **over: Any) -> dict[str, Any]:
-    """The edit form's fields as the order stands, with ``over`` applied;
-    a sequence given without a substance brings its target."""
+    """The edit form's fields as the order stands, with ``over``
+    applied."""
     data: dict[str, Any] = order_form_data(
         substance=str(order.substance_id), priority=order.priority or "",
         assignee=str(order.assignee_id or ""),
         started=order.started.isoformat() if order.started else "",
         ended=order.ended.isoformat() if order.ended else "",
-        sequence=order.sequence.key if order.sequence_id else "",
-        # The attribute exists once the order records where it starts.
-        start_step=str(getattr(order, "start_step", 1)),
-        steps_total=str(order.stages.count() or ""),
         note=order.note or "")
-    del data["route"]
+    del data["route"], data["sequence"]
+    if order.sequence_id:
+        data["start_step"] = str(getattr(order, "start_step", 1))
+    else:
+        del data["start_step"]
     for flag in ("cancelled", "failed"):
         if getattr(order, flag, False):
             data[flag] = "on"
     data.update(over)
-    if over.get("sequence") and "substance" not in over:
-        data["substance"] = sequence_target(over["sequence"],
-                                            data["substance"])
     return data
 
 

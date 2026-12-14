@@ -75,7 +75,7 @@
 <tbody>
 {% for stage in detail_stages %}<tr>
 <td>{{ stage.position }}</td>
-<td>{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %}{% endif %}</td>
+<td>{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %}{% else %}{{ stage.name }}{% endif %}</td>
 <td{% if stage.done_on %} data-sort="{{ stage.done_on|date:'Y-m-d' }}"{% endif %}>{{ stage.done_on|default_if_none:"" }}</td>
 </tr>
 {% endfor %}</tbody>

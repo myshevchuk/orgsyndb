@@ -356,10 +356,11 @@ class FinishRun(Change):
 
 @dataclass(frozen=True, kw_only=True)
 class SaveOrder(Change):
-    """Save order KEY and its plan with the given FIELDS."""
+    """Save order KEY with FIELDS and append FREE_STAGES to a new order."""
 
     key: str
     fields: dict[str, Any]
+    free_stages: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1781,20 +1782,23 @@ def _order(line: _Timeline, key: str, substance: DemoSubstance,
     without a sequence that ends has at least one stage. An end follows
     the day's bookings and precedes any follow-up completion.
     """
-    total = synthesis.stage_count or (1 if synthesis.ended is not None
-                                      else None)
+    free_stages = 0
+    if not synthesis.sequence:
+        free_stages = synthesis.stage_count or int(
+            synthesis.ended is not None)
     fields: dict[str, Any] = {
         "substance": substance, "assignee": synthesis.assignee,
         "priority": synthesis.priority, "note": line.text(synthesis.note),
         "sequence": synthesis.sequence,
-        "start_step": synthesis.start_step, "steps_total": total}
+        "start_step": synthesis.start_step}
     if synthesis.planned_start is not None:
         fields["planned_start"] = line.day(synthesis.planned_start)
     if synthesis.started is not None and \
             synthesis.started <= synthesis.created:
         fields["started"] = line.day(synthesis.started)
     line.add(line.day(synthesis.created), ORDER, SaveOrder,
-             user=synthesis.by, key=key, fields=fields)
+             user=synthesis.by, key=key, fields=fields,
+             free_stages=free_stages)
     later: list[tuple[int, dict[str, Any]]] = []
     if synthesis.started is not None and \
             synthesis.started > synthesis.created:

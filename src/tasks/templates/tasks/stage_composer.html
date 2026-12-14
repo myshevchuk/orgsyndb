@@ -1,0 +1,27 @@
+{% load i18n %}
+{% url 'stage_add' order.number as add_url %}
+<form class="lab-form stage-composer" method="post" action="{{ add_url }}" hx-post="{{ add_url }}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all" data-controller="conditional-fields" data-follow-markup aria-labelledby="stage-composer-heading">
+  {% csrf_token %}
+  <h3 id="stage-composer-heading">{% translate "Add stage" %}</h3>
+  <div data-mode-field="mode">
+    <fieldset class="lab-mode-switch">
+      <legend class="visually-hidden">{% translate "Stage type" %}</legend>
+      <div class="lab-mode-tabs">
+        {% for choice in form.mode %}<label class="lab-mode-tab"><input class="visually-hidden" type="radio" name="{{ choice.data.name }}" value="{{ choice.data.value }}"{% if choice.data.selected %} checked{% endif %}><span>{{ choice.choice_label }}</span></label>{% endfor %}
+      </div>
+      {{ form.mode.errors }}
+    </fieldset>
+    <div class="lab-mode-branch stage-composer__fields" data-mode-branch="procedure"{% if form.mode.value == "free" %} inert aria-hidden="true"{% endif %}>
+      <div class="lab-field">{{ form.procedure.as_field_group }}</div>
+      {% partial entry %}
+    </div>
+    <div class="lab-mode-branch stage-composer__fields" data-mode-branch="free"{% if form.mode.value != "free" %} inert aria-hidden="true"{% endif %}>
+      <div class="lab-field">{{ form.name.as_field_group }}</div>
+    </div>
+  </div>
+  <button type="submit" class="lab-button lab-button--sm lab-button--primary">{% translate "Append stage" %}</button>
+</form>
+
+{% partialdef entry %}
+<div class="lab-field" id="stage-composer-entry-field">{{ form.entry.as_field_group }}</div>
+{% endpartialdef %}

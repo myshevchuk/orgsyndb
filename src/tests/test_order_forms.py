@@ -4,32 +4,33 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.contrib.messages import constants
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from collection.models import Sequence
 from inventory.bookings import record_batch, transfer
 from inventory.models import Vessel
-from tasks.models import Order
+from tasks.models import ChecklistItem, Order, Task
 
-from . import (add_task, berlin, context_form, done_days, done_run,
-               edit_data, field_value, frozen, make_article, make_batch,
-               make_group, make_item, make_order, make_place, make_substance,
-               make_user, make_vessel, make_withdrawal, order_form_data,
-               order_stages, order_url, page, past, run_of, sent_messages,
-               substance_for)
+from . import (add_run, add_task, berlin, context_form, done_days, done_run,
+               edit_data, field_value, forget_messages, frozen, make_article,
+               make_batch, make_group, make_item, make_order, make_place,
+               make_substance, make_user, make_vessel, make_withdrawal,
+               order_form_data, order_stages, order_url, page, past, run_of,
+               sent_messages, substance_for)
 from .collection_support import (change_entry, make_entry,
                                  make_entry_substance, make_procedure,
                                  withdraw, withdraw_entry)
 from .test_inventory_dialogs import errors_at
-from .order_support import (NEW, OrderCase, history_text, make_product_batch,
+from .order_support import (NEW, OrderCase, add_free_stage, add_free_stages,
+                            history_text, make_product_batch, stage_remove_url,
                             stages_of)
 
 NEW_FIELDS = {"substance", "show_all", "route", "sequence", "start_step",
               "priority", "assignee", "planned_start", "note", "defaults"}
 EDIT_BASE = {"substance", "show_all", "priority", "assignee",
-             "sequence", "start_step", "steps_total", "ended",
-             "cancelled", "failed", "note"}
+             "ended", "cancelled", "failed", "note"}
 
 
 class FormCase(OrderCase):
@@ -103,7 +104,8 @@ class CreateTests(FormCase):
         self.assertEqual(order.stages.count(), 0)
         self.assertIn("Zeile zwei", order.note)
         self.assertEqual(order.state, "planned")
-        done = self.change(order, steps_total="5", note="Geändert")
+        add_free_stages(self.client, order, 5)
+        done = self.change(order, note="Geändert")
         self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertEqual(done_days(order), [None] * 5)
@@ -113,7 +115,7 @@ class CreateTests(FormCase):
     def test_stages_start_open_without_done_on(self) -> None:
         self.client.post(NEW, order_form_data())
         order = self.only_order()
-        self.change(order, steps_total="4")
+        add_free_stages(self.client, order, 4)
         self.assertEqual(done_days(order), [None] * 4)
         self.assertEqual([s.status for s in order.stages.all()], ["open"] * 4)
 
@@ -138,10 +140,14 @@ class CreateTests(FormCase):
     def test_the_edit_form_keeps_its_fields(self) -> None:
         planned = make_order(self.kl)
         running = make_order(self.kl, started=past(1))
+        self.create(sequence="SEQ-0001")
+        sequenced = Order.objects.get(sequence__key="SEQ-0001")
         for order, expected in (
                 (planned, EDIT_BASE | {"planned_start"}),
-                (running, EDIT_BASE | {"started"})):
-            with self.subTest(state=order.state):
+                (running, EDIT_BASE | {"started"}),
+                (sequenced, EDIT_BASE | {"planned_start", "start_step"})):
+            with self.subTest(state=order.state,
+                              seq=bool(order.sequence_id)):
                 root = page(self.client.get(order_url(order, "edit")))
                 substance = root.find("select", name="substance")
                 self.assertIsNotNone(substance)
@@ -150,9 +156,11 @@ class CreateTests(FormCase):
                          form.find_all(("input", "select", "textarea"))}
                 names.discard("csrfmiddlewaretoken")
                 self.assertEqual(names, expected)
-                for gone in ("steps_done", "report", "qc_list",
-                             "defaults", "route"):
+                for gone in ("sequence", "steps_total", "steps_done",
+                             "report", "qc_list", "defaults", "route"):
                     self.assertNotIn(gone, names)
+                if order.sequence_id:
+                    self.assertIn("SEQ-0001", root.text())
 
     def test_priority_choices_and_default(self) -> None:
         root = page(self.client.get(NEW))
@@ -225,12 +233,12 @@ class ValidationTests(FormCase):
         self.assertEqual(order.started, past(4))
         self.assertIsNone(order.ended)
 
-    def test_steps_total_is_at_least_one(self) -> None:
+    def test_posted_steps_total_is_ignored_on_edit(self) -> None:
         order = make_order(self.kl)
-        for value in ("-1", "two"):
+        for value in ("-1", "two", "3"):
             with self.subTest(value=value):
                 done = self.change(order, steps_total=value)
-                self.refused(done, "steps_total")
+                self.assertEqual(done.status_code, 302)
         self.assertEqual(order.stages.count(), 0)
 
     def test_the_substance_is_required(self) -> None:
@@ -284,7 +292,9 @@ class EditTests(FormCase):
                          str(order.substance_id))
         self.assertEqual(field_value(root, "priority"), "low")
         self.assertEqual(field_value(root, "assignee"), str(self.ae.pk))
-        self.assertEqual(field_value(root, "steps_total"), "5")
+        self.assertIsNone(field_value(root, "steps_total"))
+        self.assertIsNone(field_value(root, "sequence"))
+        self.assertIsNone(field_value(root, "start_step"))
         self.assertIsNone(field_value(root, "steps_done"))
         self.assertIsNone(field_value(root, "report"))
         self.assertIsNone(field_value(root, "qc_list"))
@@ -345,12 +355,20 @@ class StagePlanningTests(FormCase):
                 f"/orders/{order.number}/stages/{stage.pk}/done/")
         self.assertEqual(done.status_code, 302)
 
+    def remove(self, stage: Any) -> Any:
+        forget_messages(self.client)
+        return self.client.post(stage_remove_url(stage))
+
+    def assertErrorMessage(self, response: Any) -> None:
+        self.assertEqual([m.level for m in sent_messages(response)],
+                         [constants.ERROR])
+
     def test_steps_by_hand(self) -> None:
         """Scenario: Steps by hand."""
         self.assertEqual(self.create().status_code, 302)
         order = self.only_order()
         self.assertEqual(order.stages.count(), 0)
-        self.assertEqual(self.change(order, steps_total="3").status_code, 302)
+        add_free_stages(self.client, order, 3)
         self.client.post(order_url(order, "start"))
         first = order.stages.get(position=1)
         with frozen(berlin(2026, 11, 5)):
@@ -379,12 +397,13 @@ class StagePlanningTests(FormCase):
         self.assertEqual(done_days(self.only_order()),
                          [date(2026, 11, 5), date(2026, 11, 5), None])
 
-    def test_the_steps_total_adds_stages_at_the_end(self) -> None:
-        """Requirement: Order forms (stages are added, not done)."""
+    def test_composer_adds_stages_at_the_end(self) -> None:
+        """Requirement: Stages put together by hand (appending keeps
+        earlier stages as they are)."""
         order = make_order(self.kl, started=past(1), stages=2)
         self.mark_done(order, 1, berlin(2026, 11, 5))
         first = [s.pk for s in order.stages.order_by("position")]
-        self.change(order, steps_total="4")
+        add_free_stages(self.client, order, 2)
         order = self.only_order()
         stages = list(order.stages.order_by("position"))
         self.assertEqual([s.position for s in stages], [1, 2, 3, 4])
@@ -392,19 +411,23 @@ class StagePlanningTests(FormCase):
         self.assertEqual(done_days(order),
                          [date(2026, 11, 5), None, None, None])
 
-    def test_the_steps_total_removes_the_last_stages(self) -> None:
-        """Requirement: Order forms (the last ones removed)."""
+    def test_composer_removes_untouched_last_stages(self) -> None:
+        """Requirement: Stages put together by hand (removing untouched
+        last stages)."""
         order = make_order(self.kl, started=past(1), stages=4)
         self.mark_done(order, 1)
         first = [s.pk for s in order.stages.order_by("position")]
-        self.change(order, steps_total="2")
+        for stage in reversed(stages_of(order)[2:]):
+            self.remove(stage)
         stages = list(self.only_order().stages.order_by("position"))
         self.assertEqual([s.pk for s in stages], first[:2])
 
-    def test_an_empty_total_removes_every_stage(self) -> None:
-        """Requirement: Order forms (an empty total removes them all)."""
+    def test_composer_removes_every_stage_when_planned(self) -> None:
+        """Requirement: Stages put together by hand (planned order may
+        drop back to none)."""
         order = make_order(self.kl, stages=3)
-        self.change(order, steps_total="")
+        for stage in reversed(stages_of(order)):
+            self.remove(stage)
         self.assertEqual(self.only_order().stages.count(), 0)
 
     def test_a_removed_stage_is_recorded_in_its_history(self) -> None:
@@ -412,23 +435,24 @@ class StagePlanningTests(FormCase):
         from tasks.models import Stage
         order = make_order(self.kl, stages=3)
         removed = order.stages.get(position=3)
-        self.change(order, steps_total="2")
+        self.remove(removed)
         self.assertEqual(
             Stage.history.filter(id=removed.pk).first().history_type,
             "-")
 
-    def test_the_total_cannot_remove_a_stage_done(self) -> None:
-        """Requirement: Order forms (the last ones removed, not non-open
-        ones)."""
+    def test_composer_cannot_remove_a_stage_done(self) -> None:
+        """Requirement: Stages put together by hand (not a stage that is
+        not untouched)."""
         order = make_order(self.kl, started=past(1), stages=3)
         self.mark_done(order, 1)
-        self.refused(self.change(order, steps_total=""))
+        self.assertErrorMessage(self.remove(stages_of(order)[0]))
         self.assertEqual(self.only_order().stages.count(), 3)
 
-    def test_the_edit_form_shows_the_steps_total(self) -> None:
+    def test_the_edit_form_has_no_steps_total(self) -> None:
         order = make_order(self.kl, stages=5, done=2)
         root = page(self.client.get(order_url(order, "edit")))
-        self.assertEqual(field_value(root, "steps_total"), "5")
+        self.assertIsNone(field_value(root, "steps_total"))
+        self.assertIsNone(field_value(root, "sequence"))
         self.assertIsNone(field_value(root, "steps_done"))
 
 
@@ -522,16 +546,17 @@ class SequenceFieldTests(FormCase):
 
     def test_existing_order_keeps_a_sequence_that_became_unusable(
             self) -> None:
-        """Requirement: Order forms (keeping a sequence the order already
-        has that is no longer usable)."""
+        """Requirement: Order forms (names the sequence without offering to
+        change it; save keeps an unusable sequence)."""
         self.create(sequence="SEQ-0001")
         order = self.only_order()
         self.client.post(order_url(order, "start"))
         order.refresh_from_db()
         before = order_stages(order)
         withdraw("OSDB-0001")
-        choices = set(self.options(order_url(order, "edit")))
-        self.assertIn("SEQ-0001", choices)
+        root = page(self.client.get(order_url(order, "edit")))
+        self.assertIsNone(root.find("select", name="sequence"))
+        self.assertIn("SEQ-0001", root.text())
         done = self.change(order, note="Bleibt")
         self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
@@ -548,32 +573,21 @@ class SequenceFieldTests(FormCase):
         self.assertNotIn("SEQ-0001", choices)
         self.assertIn("SEQ-0002", choices)
 
-    def test_the_choice_keeps_a_withdrawn_sequence_of_the_order(
-            self) -> None:
-        """Requirement: Order forms (keeping a withdrawn sequence the
-        order already has)."""
-        self.create(sequence="SEQ-0001")
-        order = self.only_order()
-        withdraw("SEQ-0001")
-        path = order_url(order, "edit")
-        choices = set(self.options(path))
-        self.assertEqual(choices, self.expected_choices(order))
-        self.assertIn("SEQ-0001", choices)
-        self.assertIn("SEQ-0002", choices)
-        self.assertEqual(field_value(page(self.client.get(path)),
-                                     "sequence"), "SEQ-0001")
-        other = make_order(self.kl)
-        other_choices = set(self.options(order_url(other, "edit")))
-        self.assertEqual(other_choices, self.expected_choices(other))
-        self.assertNotIn("SEQ-0001", other_choices)
-        self.assertIn("SEQ-0002", other_choices)
-
-    def test_the_edit_form_shows_the_sequence(self) -> None:
+    def test_the_edit_form_names_the_sequence_without_a_choice(self) -> None:
+        """Requirement: Order forms (edit form names the order's sequence
+        without offering to change it, holds no steps total)."""
         self.create(sequence="SEQ-0002")
         order = self.only_order()
         root = page(self.client.get(order_url(order, "edit")))
-        self.assertEqual(field_value(root, "sequence"), "SEQ-0002")
-        self.assertEqual(field_value(root, "steps_total"), "2")
+        self.assertIsNone(root.find("select", name="sequence"))
+        self.assertIsNone(root.find("input", name="sequence"))
+        self.assertIsNone(field_value(root, "steps_total"))
+        self.assertIn("SEQ-0002", root.text())
+
+        withdraw("SEQ-0002")
+        w_root = page(self.client.get(order_url(order, "edit")))
+        self.assertIsNone(w_root.find("select", name="sequence"))
+        self.assertIn("SEQ-0002", w_root.text())
 
     def test_the_total_is_ignored_with_a_sequence(self) -> None:
         """Requirement: Order forms (with a sequence the field is
@@ -599,15 +613,16 @@ class SequenceFieldTests(FormCase):
         self.assertEqual(Order.objects.count(), 0)
 
     def test_a_withdrawn_sequence_is_refused_when_new(self) -> None:
-        """Requirement: Order forms (a withdrawn sequence the order did
-        not have)."""
+        """Requirement: Order forms (a withdrawn sequence is refused when
+        new, and ignored when posted on edit)."""
         withdraw("SEQ-0001")
         self.refused(self.create(sequence="SEQ-0001"), "sequence")
         self.assertEqual(Order.objects.count(), 0)
         order = make_order(self.kl, stages=2)
         before = order_stages(order)
         self.assertEqual(len(before), 2)
-        self.refused(self.change(order, sequence="SEQ-0001"), "sequence")
+        done = self.change(order, sequence="SEQ-0001")
+        self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertIsNone(order.sequence)
         self.assertEqual(order_stages(order), before)
@@ -629,49 +644,37 @@ class SequenceFieldTests(FormCase):
             (("OSDB-0001", 1), None),
             (("OSDB-0002", 1), None)])
 
-    def test_a_sequence_with_work_done(self) -> None:
-        """Scenario: A sequence with work done."""
+    def test_the_route_stays(self) -> None:
+        """Scenario: The route stays."""
         self.create(sequence="SEQ-0002")
         order = self.only_order()
-        self.client.post(order_url(order, "start"))
-        order.refresh_from_db()
-        stage1 = order.stages.get(position=1)
-        done_run(stage1)
-        self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
+        before = order_stages(order)
+        done = self.change(order, sequence="SEQ-0001", note="Neu")
+        self.assertEqual(done.status_code, 302)
+        order = self.only_order()
+        self.assertEqual(order.sequence.key, "SEQ-0002")
+        self.assertEqual(order.note, "Neu")
+        self.assertEqual(order_stages(order), before)
+
+    def test_clearing_sequence_and_steps_total_ignored_on_edit(self) -> None:
+        """Requirement: Order forms (ignores a posted sequence or steps
+        total)."""
+        self.create(sequence="SEQ-0002")
         order = self.only_order()
         before = order_stages(order)
-        done = self.change(order, sequence="SEQ-0001")
-        self.refused(done, "sequence")
+        done = self.change(order, sequence="", steps_total="1", note="Bleibt")
+        self.assertEqual(done.status_code, 302)
         order = self.only_order()
         self.assertEqual(order.sequence.key, "SEQ-0002")
         self.assertEqual(order_stages(order), before)
 
-    def test_clearing_a_sequence_with_work_done(self) -> None:
-        """Requirement: Order forms (a sequence cleared on an order with a
-        stage done)."""
-        self.create(sequence="SEQ-0002")
-        order = self.only_order()
-        self.client.post(order_url(order, "start"))
-        order.refresh_from_db()
-        stage1 = order.stages.get(position=1)
-        done_run(stage1)
-        self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
-        order = self.only_order()
-        before = order_stages(order)
-        self.refused(self.change(order, sequence="", steps_total="2"),
-                     "sequence")
-        self.assertEqual(order_stages(self.only_order()), before)
-
-    def test_an_edit_can_set_a_sequence_and_then_mark_its_first_stage_done(
-            self) -> None:
-        order = make_order(self.kl, started=past(1))
-        done = self.change(order, sequence="SEQ-0001")
-        self.assertEqual(done.status_code, 302)
-        stage1 = order.stages.get(position=1)
-        done_run(stage1)
-        self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
-        self.assertEqual([d is not None for d in done_days(order)],
-                         [True, False])
+        plain = make_order(self.kl, started=past(1))
+        self.assertEqual(
+            self.change(plain, sequence="SEQ-0001", steps_total="3"
+                        ).status_code, 302)
+        plain.refresh_from_db()
+        self.assertIsNone(plain.sequence)
+        self.assertEqual(plain.stages.count(), 0)
 
     def test_a_save_that_leaves_the_sequence_changes_no_stage(self) -> None:
         """Requirement: Order record (a save that leaves the sequence as
@@ -715,6 +718,7 @@ class ConsistencyTests(FormCase):
         self.assertNotIn('name="sequence"', html)
         self.assertNotIn('name="stages-0-done_on"', html)
         self.assertNotIn('name="stages-0-position"', html)
+        self.assertNotIn('name="stages-0-name"', html)
 
     def test_a_position_change_shows_in_the_history(self) -> None:
         """Requirement: Order page (the history lists the stages'
@@ -920,51 +924,42 @@ class BatchBoundStages(FormCase):
         self.assertEqual(order.substance, aspirin)
         self.assertEqual(self.change(order, note="Notiz").status_code, 302)
 
-    def test_the_total_cannot_remove_a_stage_whose_run_made_a_batch(
+    def remove(self, stage: Any) -> Any:
+        forget_messages(self.client)
+        return self.client.post(stage_remove_url(stage))
+
+    def test_composer_cannot_remove_a_stage_whose_run_made_a_batch(
             self) -> None:
         order = make_order(self.kl, "Probe", started=past(1), stages=3)
         make_batch(self.kl, substance=order.substance,
                    run=run_of(order.stages.get(position=3)))
-        self.refused(self.change(order, steps_total="2"), "steps_total")
+        res = self.remove(order.stages.get(position=3))
+        self.assertEqual([m.level for m in sent_messages(res)],
+                         [constants.ERROR])
         self.assertEqual(Order.objects.get(pk=order.pk).stages.count(), 3)
 
-    def test_the_total_cannot_remove_a_stage_whose_run_took_a_withdrawal(
+    def test_composer_cannot_remove_a_stage_whose_run_took_a_withdrawal(
             self) -> None:
         order = make_order(self.kl, "Probe", started=past(1), stages=3)
         vessel = make_vessel(self.kl, article="CH-0012", unit="g",
                              amount="2")
         make_withdrawal(self.kl, vessel,
                         run_of(order.stages.get(position=3)), "0.5")
-        self.refused(self.change(order, steps_total="2"), "steps_total")
+        res = self.remove(order.stages.get(position=3))
+        self.assertEqual([m.level for m in sent_messages(res)],
+                         [constants.ERROR])
         self.assertEqual(Order.objects.get(pk=order.pk).stages.count(), 3)
 
-    def test_the_total_may_remove_stages_whose_runs_did_nothing(
+    def test_composer_may_remove_stages_whose_runs_did_nothing(
             self) -> None:
         order = make_order(self.kl, "Probe", started=past(1), stages=3)
         make_batch(self.kl, substance=order.substance,
                    run=run_of(order.stages.get(position=1)))
-        done = self.change(order, steps_total="1")
-        self.assertEqual(done.status_code, 302)
+        for pos in (3, 2):
+            res = self.remove(order.stages.get(position=pos))
+            self.assertNotIn(constants.ERROR,
+                             [m.level for m in sent_messages(res)])
         self.assertEqual(Order.objects.get(pk=order.pk).stages.count(), 1)
-
-    def test_the_sequence_is_fixed_once_a_stage_made_a_batch(self) -> None:
-        """Requirement: Order record (a sequence changes only while no
-        stage has made a batch or taken a withdrawal)."""
-        self.create(sequence="SEQ-0002")
-        order = self.only_order()
-        self.client.post(order_url(order, "start"))
-        order.refresh_from_db()
-        first = order.stages.get(position=1)
-        make_batch(self.kl, substance=first.products()[0],
-                   run=run_of(first))
-        before = order_stages(order)
-        for fields in ({"sequence": "SEQ-0001"},
-                       {"sequence": "", "steps_total": "2"}):
-            with self.subTest(**fields):
-                self.refused(self.change(self.only_order(), **fields),
-                             "sequence")
-                self.assertEqual(order_stages(self.only_order()), before)
-        self.assertEqual(self.only_order().sequence.key, "SEQ-0002")
 
     def test_the_start_step_is_fixed_once_a_stage_made_a_batch(self) -> None:
         self.create(sequence="SEQ-0001")
@@ -978,18 +973,6 @@ class BatchBoundStages(FormCase):
         done = self.change(self.only_order(), start_step="2")
         self.assertEqual(done.status_code, 200)
         self.assertEqual(self.only_order().start_step, 1)
-
-    def test_a_sequence_is_fixed_once_a_stage_took_a_withdrawal(self) -> None:
-        self.create(sequence="SEQ-0002")
-        order = self.only_order()
-        self.client.post(order_url(order, "start"))
-        order.refresh_from_db()
-        vessel = make_vessel(self.kl, article="CH-0012", unit="g",
-                             amount="2")
-        make_withdrawal(self.kl, vessel,
-                        run_of(order.stages.get(position=2)), "0.5")
-        self.refused(self.change(order, sequence="SEQ-0001"), "sequence")
-        self.assertEqual(self.only_order().sequence.key, "SEQ-0002")
 
     def test_a_save_that_leaves_the_plan_may_follow_a_batch(self) -> None:
         self.create(sequence="SEQ-0002")
@@ -1130,14 +1113,17 @@ class ReplanningTests(FormCase):
     """Replanning guards and stage-work preservation (task-tracker: Order
     record, Order forms)."""
 
-    def test_stages_added_to_an_ended_order_are_finished(self) -> None:
+    def remove(self, stage: Any) -> Any:
+        forget_messages(self.client)
+        return self.client.post(stage_remove_url(stage))
+
+    def test_ending_finishes_a_stage_added_by_hand(self) -> None:
         """Requirement: Order record (a save that leaves an order ended
         finishes its stages)."""
         order = make_order(self.kl, started=past(2), stages=2, done=2)
         make_product_batch(order)
-        self.assertEqual(self.change(order, ended=str(past(3))).status_code,
-                         302)
-        done = self.change(self.only_order(), steps_total="3")
+        add_free_stages(self.client, order, 1)
+        done = self.change(self.only_order(), ended=str(past(3)))
         self.assertEqual(done.status_code, 302)
         self.assertEqual(
             [stage.status for stage in
@@ -1182,8 +1168,10 @@ class ReplanningTests(FormCase):
         item.done_on = None
         item.done_by = None
         item.save()
-        self.refused(self.change(order, sequence="", steps_total=""))
+        self.assertEqual(
+            self.change(order, sequence="", steps_total="").status_code, 302)
         order.refresh_from_db()
+        self.assertEqual(order.sequence.key, "SEQ-0001")
         self.assertEqual(order.stages.count(), 1)
         self.assertEqual(Task.objects.get(pk=analytics.pk).stage, new_stage)
 
@@ -1202,19 +1190,48 @@ class ReplanningTests(FormCase):
                     stage.done_on = past(2)
                 stage.save()
                 self.refused(self.change(order, start_step="2"))
-                self.refused(self.change(order, sequence="", steps_total="1"))
                 self.assertEqual(order.stages.count(), 2)
                 self.assertEqual(Stage.objects.get(pk=stage.pk).status,
                                  status)
 
+    def test_replanning_moves_checklist_and_run_with_work_from_removed_stage(
+            self) -> None:
+        make_vessel(self.kl, substance=substance_for("Salicylic acid"),
+                    amount="1")
+        self.assertEqual(self.create(sequence="SEQ-0001").status_code, 302)
+        order = self.only_order()
+        first, removed = stages_of(order)
+        item = ChecklistItem.objects.create(
+            stage=removed, text="Spektrum prüfen", position=1)
+        empty_runs = [run_of(removed).pk, add_run(removed).pk]
+        run = add_run(removed)
+        child = add_task(order, parent=run, title="Probe vorbereiten")
+
+        self.assertEqual(self.change(order, start_step="2").status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.start_step, 2)
+        self.assertEqual(stages_of(order), [first])
+        item.refresh_from_db()
+        self.assertEqual(item.stage, first)
+        self.assertIsNone(item.task_id)
+        self.assertIsNone(item.done_on)
+        self.assertIsNone(item.done_by_id)
+        run.refresh_from_db()
+        self.assertEqual(run.stage, first)
+        child.refresh_from_db()
+        self.assertEqual(child.parent, run)
+        self.assertFalse(Task.objects.filter(pk__in=empty_runs).exists())
+
     def test_replanning_refused_for_non_open_task_or_ticked_stage_item(
             self) -> None:
         from tasks.models import ChecklistItem
-        order = make_order(self.kl, "Acetylsalicylic acid", stages=2)
+        make_vessel(self.kl, substance=substance_for("Salicylic acid"),
+                    amount="1")
+        self.create(sequence="SEQ-0001")
+        order = self.only_order()
         stage1, stage2 = order.stages.order_by("position")
         sub = add_task(order, "analytics", stage=stage2, status="in_progress")
-        self.refused(self.change(order, steps_total="1"))
-        self.refused(self.change(order, sequence="SEQ-0001"))
+        self.refused(self.change(order, start_step="2"))
         self.assertEqual(order.stages.count(), 2)
 
         sub.status = "open"
@@ -1222,34 +1239,36 @@ class ReplanningTests(FormCase):
         chk = ChecklistItem.objects.create(
             stage=stage2, text="Check", position=1,
             done_on=past(2), done_by=self.kl)
-        self.refused(self.change(order, steps_total="1"))
-        self.refused(self.change(order, sequence="SEQ-0001"))
+        self.refused(self.change(order, start_step="2"))
         self.assertEqual(order.stages.count(), 2)
         chk.done_on = None
         chk.done_by = None
         chk.save()
-        self.assertEqual(self.change(order, steps_total="1").status_code, 302)
+        self.assertEqual(self.change(order, start_step="2").status_code, 302)
         sub.refresh_from_db()
         self.assertEqual(sub.stage, stage1)
 
-    def test_removing_trailing_stages_moves_work_to_new_last_stage(
+    def test_composer_refuses_removing_stage_with_task_or_checklist_item(
             self) -> None:
+        """Requirement: Stages put together by hand (removal only takes
+        untouched stages, so nothing moves)."""
         from tasks.models import ChecklistItem
         order = make_order(self.kl, "Probe", stages=3)
-        stage1, stage2, stage3 = order.stages.order_by("position")
-        kept = add_task(order, "report", stage=stage2)
-        moved_sub = add_task(order, "analytics", stage=stage3)
-        moved_chk = ChecklistItem.objects.create(
+        _stage1, stage2, stage3 = order.stages.order_by("position")
+        sub = add_task(order, "analytics", stage=stage3)
+        res1 = self.remove(stage3)
+        self.assertEqual([m.level for m in sent_messages(res1)],
+                         [constants.ERROR])
+        self.assertEqual(order.stages.count(), 3)
+        sub.delete()
+
+        ChecklistItem.objects.create(
             stage=stage3, text="Stage 3 check", position=1)
-        done = self.change(order, steps_total="2")
-        self.assertEqual(done.status_code, 302)
-        self.assertEqual(order.stages.count(), 2)
-        kept.refresh_from_db()
-        moved_sub.refresh_from_db()
-        moved_chk.refresh_from_db()
-        self.assertEqual(kept.stage, stage2)
-        self.assertEqual(moved_sub.stage, stage2)
-        self.assertEqual(moved_chk.stage, stage2)
+        res2 = self.remove(stage3)
+        self.assertEqual([m.level for m in sent_messages(res2)],
+                         [constants.ERROR])
+        self.assertEqual(order.stages.count(), 3)
+        self.assertEqual(stage2.tasks.filter(kind="analytics").count(), 0)
 
     def test_removing_every_stage_is_refused_with_stage_checklist_item(
             self) -> None:
@@ -1258,7 +1277,9 @@ class ReplanningTests(FormCase):
         stage1 = order.stages.get()
         ChecklistItem.objects.create(stage=stage1, text="Open check",
                                      position=1)
-        self.refused(self.change(order, steps_total=""), "steps_total")
+        res = self.remove(stage1)
+        self.assertEqual([m.level for m in sent_messages(res)],
+                         [constants.ERROR])
         self.assertEqual(order.stages.count(), 1)
 
 
@@ -1279,11 +1300,18 @@ class RunPlanningTests(FormCase):
         self.assertEqual(run.children.count(), 0)
         self.assertEqual(run.checklist.count(), 0)
 
-    def test_every_stage_a_save_adds_gets_one_open_run(self) -> None:
-        """Requirement: Order record (every stage a save adds gets one
-        run)."""
+    def remove(self, stage: Any) -> Any:
+        forget_messages(self.client)
+        return self.client.post(stage_remove_url(stage))
+
+    def assertErrorMessage(self, response: Any) -> None:
+        self.assertEqual([m.level for m in sent_messages(response)],
+                         [constants.ERROR])
+
+    def test_every_stage_added_by_hand_gets_one_open_run(self) -> None:
+        """Requirement: Order record (every stage added gets one run)."""
         order = make_order(self.kl)
-        self.change(order, steps_total="3")
+        add_free_stages(self.client, order, 3)
         order = self.only_order()
         for stage in order.stages.order_by("position"):
             with self.subTest(position=stage.position):
@@ -1304,11 +1332,11 @@ class RunPlanningTests(FormCase):
     def test_a_stage_added_later_gets_a_run_the_others_keep_theirs(
             self) -> None:
         order = make_order(self.kl)
-        self.change(order, steps_total="2")
+        add_free_stages(self.client, order, 2)
         order = self.only_order()
         before = {stage.position: [r.pk for r in self.runs(stage)]
                   for stage in order.stages.all()}
-        self.change(order, steps_total="4")
+        add_free_stages(self.client, order, 2)
         after = {stage.position: [r.pk for r in self.runs(stage)]
                  for stage in self.only_order().stages.all()}
         self.assertEqual({k: v for k, v in after.items() if k <= 2}, before)
@@ -1317,61 +1345,51 @@ class RunPlanningTests(FormCase):
     def test_a_save_adds_no_run_to_a_stage_that_holds_none(self) -> None:
         """Requirement: Tasks of an order (a stage may hold none)."""
         order = make_order(self.kl)
-        self.change(order, steps_total="2")
+        add_free_stages(self.client, order, 2)
         order = self.only_order()
         for run in self.runs(order.stages.get(position=1)):
             run.delete()
         self.change(order, note="Notiz")
-        self.change(self.only_order(), steps_total="3")
+        self.assertEqual(add_free_stage(self.client, order).status_code, 302)
         order = self.only_order()
         self.assertEqual(
             [len(self.runs(stage))
              for stage in order.stages.order_by("position")], [0, 1, 1])
 
-    def test_setting_a_sequence_gives_each_stage_a_run(self) -> None:
-        order = make_order(self.kl, "Acetylsalicylic acid", started=past(1))
-        self.assertEqual(
-            self.change(order, sequence="SEQ-0001").status_code, 302)
-        stages = list(self.only_order().stages.order_by("position"))
-        self.assertEqual(len(stages), 2)
-        for stage in stages:
-            (run,) = self.runs(stage)
-            self.assertEmptyRun(run)
-
     def test_empty_runs_go_with_their_stage(self) -> None:
         """Scenario: Empty runs go with their stage."""
         from tasks.models import Task
         order = make_order(self.kl)
-        self.change(order, steps_total="3")
+        add_free_stages(self.client, order, 3)
         order = self.only_order()
         first, second, third = order.stages.order_by("position")
         run_of(second, journal_entry="AE-1/9")
         gone = self.runs(third)[0]
-        done = self.change(order, steps_total="2")
-        self.assertEqual(done.status_code, 302)
+        done = self.remove(third)
+        self.assertNotIn(constants.ERROR,
+                         [m.level for m in sent_messages(done)])
         self.assertEqual(self.only_order().stages.count(), 2)
         self.assertFalse(Task.objects.filter(pk=gone.pk).exists())
         self.assertEqual(
             Task.objects.filter(order=order, kind="run").count(), 2)
-        self.refused(self.change(self.only_order(), steps_total="1"),
-                     "steps_total")
+        self.assertErrorMessage(self.remove(second))
         self.assertEqual(self.only_order().stages.count(), 2)
 
-    def test_empty_runs_do_not_keep_the_total_from_reaching_zero(
+    def test_empty_runs_do_not_keep_a_planned_order_from_zero(
             self) -> None:
-        """Requirement: Order record (an empty run is not a task that keeps
-        the stages total from reaching zero)."""
+        """Requirement: Order record, Stages put together by hand (an empty
+        run goes with its stage)."""
         from tasks.models import Task
         order = make_order(self.kl)
-        self.change(order, steps_total="2")
-        order = self.only_order()
-        done = self.change(order, steps_total="")
-        self.assertEqual(done.status_code, 302)
+        add_free_stages(self.client, order, 2)
+        for stage in reversed(stages_of(self.only_order())):
+            self.assertNotIn(constants.ERROR,
+                             [m.level for m in sent_messages(
+                                 self.remove(stage))])
         self.assertEqual(self.only_order().stages.count(), 0)
         self.assertEqual(Task.objects.filter(order=order).count(), 0)
 
-    def test_a_run_with_content_keeps_the_total_from_reaching_zero(
-            self) -> None:
+    def test_a_run_with_content_blocks_stage_removal(self) -> None:
         """Requirement: Order record (an empty run is an `open` run
         without title, assignee or note, entry, batch, withdrawal, task or
         checklist item)."""
@@ -1397,46 +1415,25 @@ class RunPlanningTests(FormCase):
         for name, give in contents.items():
             with self.subTest(content=name):
                 order = make_order(self.kl)
-                self.change(order, steps_total="1")
-                run = self.runs(order.stages.get())[0]
+                add_free_stages(self.client, order, 1)
+                stage = order.stages.get()
+                run = self.runs(stage)[0]
                 give(run)
-                self.refused(self.change(order, steps_total=""),
-                             "steps_total")
+                self.assertErrorMessage(self.remove(stage))
                 self.assertEqual(order.stages.count(), 1)
-
-    def test_a_run_with_content_goes_to_the_new_last_stage(self) -> None:
-        """Requirement: Order record (the tasks of a stage that no longer
-        exists go to the new last stage, except its empty runs)."""
-        from tasks.models import Task
-        order = make_order(self.kl)
-        self.change(order, steps_total="3")
-        order = self.only_order()
-        first, second, third = order.stages.order_by("position")
-        titled = self.runs(third)[0]
-        Task.objects.filter(pk=titled.pk).update(title="Vorversuch")
-        child = add_task(order, "analytics", parent=titled)
-        plain = self.runs(second)[0]
-        done = self.change(order, steps_total="2")
-        self.assertEqual(done.status_code, 302)
-        titled.refresh_from_db()
-        child.refresh_from_db()
-        self.assertEqual((titled.stage, titled.title), (second, "Vorversuch"))
-        self.assertEqual(child.parent, titled)
-        self.assertEqual(
-            sorted(r.pk for r in self.runs(second)),
-            sorted([plain.pk, titled.pk]))
 
     def test_a_stage_with_a_run_that_is_not_open_cannot_be_removed(
             self) -> None:
-        """Requirement: Order record (a save that would remove a stage is
-        refused while a task under it is not `open`)."""
+        """Requirement: Stages put together by hand (every task under it
+        is an empty run)."""
         from tasks.models import Task
         order = make_order(self.kl)
-        self.change(order, steps_total="2")
+        add_free_stages(self.client, order, 2)
         order = self.only_order()
-        run = self.runs(order.stages.get(position=2))[0]
+        stage2 = order.stages.get(position=2)
+        run = self.runs(stage2)[0]
         Task.objects.filter(pk=run.pk).update(status="waiting")
-        self.refused(self.change(order, steps_total="1"), "steps_total")
+        self.assertErrorMessage(self.remove(stage2))
         self.assertEqual(self.only_order().stages.count(), 2)
 
     def test_a_run_that_is_not_open_blocks_replanning(self) -> None:
@@ -1450,14 +1447,13 @@ class RunPlanningTests(FormCase):
         run = self.runs(order.stages.get(position=1))[0]
         Task.objects.filter(pk=run.pk).update(status="waiting")
         self.refused(self.change(order, start_step="2"))
-        self.refused(self.change(order, sequence="", steps_total="1"))
         self.assertEqual(self.only_order().stages.count(), 2)
 
     def test_a_task_of_a_run_that_is_not_open_blocks_replanning(
             self) -> None:
         """Requirement: Order record (a save that would plan the stages
-        anew, or remove a stage, is refused while a task under it holds
-        a task that is not `open`)."""
+        anew is refused while a task under it holds a task that is not
+        `open`)."""
         make_vessel(self.kl, substance=substance_for("Salicylic acid"),
                     amount="1")
         self.create(sequence="SEQ-0001")
@@ -1465,7 +1461,6 @@ class RunPlanningTests(FormCase):
         run = self.runs(order.stages.get(position=2))[0]
         add_task(order, "analytics", parent=run, status="in_progress")
         self.refused(self.change(order, start_step="2"))
-        self.refused(self.change(order, sequence="", steps_total="1"))
         self.assertEqual(self.only_order().stages.count(), 2)
 
     def test_replanning_removes_the_empty_runs_of_stages_that_go(
@@ -1486,14 +1481,13 @@ class RunPlanningTests(FormCase):
         """Requirement: Order record (a stage one of whose runs has taken
         a withdrawal is never removed)."""
         order = make_order(self.kl)
-        self.change(order, steps_total="2")
+        add_free_stages(self.client, order, 2)
         order = self.only_order()
         vessel = make_vessel(self.kl, article="CH-0012", unit="g",
                              amount="2")
-        make_withdrawal(self.kl, vessel, self.runs(
-            order.stages.get(position=2))[0], "0.5")
-        self.refused(self.change(order, steps_total="1"), "steps_total")
-        self.refused(self.change(order, steps_total=""), "steps_total")
+        stage2 = order.stages.get(position=2)
+        make_withdrawal(self.kl, vessel, self.runs(stage2)[0], "0.5")
+        self.assertErrorMessage(self.remove(stage2))
         self.assertEqual(self.only_order().stages.count(), 2)
 
 

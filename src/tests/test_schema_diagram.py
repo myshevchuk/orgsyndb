@@ -218,7 +218,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(
             {c.name for c in self.table("tasks_stage").columns},
             {"id", "order_id", "position", "status", "entry_id",
-             "done_on"})
+             "name", "done_on"})
         status_notes = " ".join(self.column("tasks_stage", "status").notes)
         for value in ("open", "in_progress", "waiting", "done", "failed",
                       "skipped"):

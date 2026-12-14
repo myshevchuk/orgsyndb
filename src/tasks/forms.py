@@ -167,9 +167,8 @@ class OrderBaseForm(forms.ModelForm):
 
     The substance is named by its ID. When lab-made substances exist,
     the picker starts with them and offers a toggle to show all choices.
-    The sequence is one of the collection's usable sequences or the one
-    the order already has. ``start_step`` is the sequence's step the order
-    starts at, 1 when left empty, and is stored as 1 without a sequence.
+    ``start_step`` is the sequence's step the order starts at, 1 when
+    left empty or when the order has no sequence.
     The rules of the stages are those of
     ``tasks.stages.StageChange``, whose errors the form shows at their
     fields.
@@ -181,11 +180,6 @@ class OrderBaseForm(forms.ModelForm):
     assignee = AssigneeField(
         queryset=get_user_model().objects.order_by("initials"),
         required=False, label=_("Assignee"), empty_label="–")
-    sequence = SequenceField(
-        queryset=Sequence.objects.none(), to_field_name="key",
-        required=False, label=_("Sequence"), empty_label="–",
-        help_text=_("A synthesis sequence of the collection; its steps "
-                    "become the order's stages."))
     start_step = forms.IntegerField(
         label=_("Start at step"), required=False, min_value=1,
         widget=NUMERIC,
@@ -195,7 +189,7 @@ class OrderBaseForm(forms.ModelForm):
     class Meta:
         model = Order
         fields = ["substance", "priority", "assignee", "started", "ended",
-                  "sequence", "start_step", "note"]
+                  "start_step", "note"]
         widgets = {
             "planned_start": DATE,
             "started": DATE,
@@ -207,8 +201,7 @@ class OrderBaseForm(forms.ModelForm):
                           "takes precedence."),
         }
 
-    def __init__(self, *args: Any, user: Any = None,
-                 usable: list[Sequence] | None = None, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, user: Any = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["priority"].choices = [("", _("automatic")),
                                             *Priority.choices]
@@ -221,20 +214,6 @@ class OrderBaseForm(forms.ModelForm):
         lab_made = lab_made_substance_ids()
         if lab_made:
             self._set_up_substance_filter(lab_made)
-        self._usable = list(usable_sequences()) if usable is None else usable
-        usable_pks = [sequence.pk for sequence in self._usable]
-        # Any sequence is accepted, so that an unusable one is refused
-        # with its reason; only the usable ones and the order's own are
-        # offered.
-        field = self.fields["sequence"]
-        field.queryset = Sequence.objects.order_by("key")
-        shown = copy.copy(field)
-        shown.queryset = Sequence.objects.filter(
-            Q(pk__in=usable_pks) | Q(pk=order.sequence_id)
-        ).select_related("target").order_by("key")
-        field.widget.choices = shown.choices
-        if order.sequence_id is not None:
-            self.initial["sequence"] = order.sequence.key
         self.stages: StageChange | None = None
 
     def _prepare_bound_data(self) -> None:
@@ -262,15 +241,16 @@ class OrderBaseForm(forms.ModelForm):
         errors at their fields; a start step left empty or given without
         a sequence becomes 1."""
         cleaned = super().clean()
-        if any(name in self.errors for name in (
-                "sequence", "start_step", "steps_total")):
+        if "sequence" in self.errors or "start_step" in self.errors:
             return cleaned
-        if cleaned.get("sequence") is None \
-                or cleaned.get("start_step") is None:
-            cleaned["start_step"] = 1
+        sequence = (self.instance.sequence if self.instance.pk
+                    else cleaned.get("sequence"))
+        start = (cleaned.get("start_step") or 1) if sequence else 1
+        if "start_step" in self.fields:
+            cleaned["start_step"] = start
         self.stages = StageChange(
-            self.instance, cleaned.get("sequence"), cleaned.get("steps_total"),
-            start=cleaned["start_step"], substance=cleaned.get("substance"))
+            self.instance, sequence, start=start,
+            substance=cleaned.get("substance"))
         for field, error in self.stages.errors().items():
             self.add_error(field, error)
         return cleaned
@@ -322,6 +302,10 @@ class OrderForm(OrderBaseForm):
         label=_("Synthesis planning"), choices=ROUTE_CHOICES,
         initial=ROUTE_SEQUENCE, widget=forms.RadioSelect)
 
+    sequence = SequenceField(
+        queryset=Sequence.objects.order_by("key"), to_field_name="key",
+        required=False, label=_("Sequence"), empty_label="–")
+
     defaults = forms.MultipleChoiceField(
         label=_("Default tasks"), required=False,
         choices=DEFAULT_TASKS, widget=forms.CheckboxSelectMultiple)
@@ -338,13 +322,14 @@ class OrderForm(OrderBaseForm):
     def __init__(self, *args: Any,
                  plan: Plan | None = None,
                  fixed: dict[str, str] | None = None,
+                 usable: list[Sequence] | None = None,
                  **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.plan = plan
+        self._usable = list(usable_sequences()) if usable is None else usable
         self.fields["substance"].subdialog_url = "/registry/substances/new/"
         self.fields["substance"].subdialog_label = _("New substance")
         self.fields["priority"].width_hint = "priority"
-        self.fields["sequence"].help_text = ""
         self.fields["start_step"].layout_template = "tasks/start_step.html"
         self.fields["defaults"].layout_template = "tasks/default_tasks.html"
         planned_start = self.fields["planned_start"]
@@ -391,6 +376,7 @@ class OrderForm(OrderBaseForm):
         if substance is not None and sequence is None:
             self._offered_sequences = [
                 seq for seq in self._usable if seq.target_id == substance.pk]
+        if sequence is None:
             field = self.fields["sequence"]
             shown = copy.copy(field)
             shown.queryset = Sequence.objects.filter(
@@ -525,28 +511,20 @@ class OrderForm(OrderBaseForm):
 
 
 class OrderEditForm(OrderBaseForm):
-    """Edit an order's fields, its plan and its closing flags.
+    """Edit an order's fields, start step and closing flags.
 
-    ``steps_total`` sets the number of plain stages of an order without a
-    sequence. A planned order shows its planned start, any other its
-    actual start.
+    A planned order shows its planned start and any other order its
+    actual start. Only an order with a sequence has a start step field.
     """
-
-    steps_total = forms.IntegerField(
-        label=_("Stages total"), required=False, min_value=1,
-        widget=NUMERIC,
-        help_text=_("The number of stages of an order without a sequence."))
 
     class Meta(OrderBaseForm.Meta):
         fields = ["substance", "priority", "assignee", "planned_start",
-                  "started", "ended",
-                  "sequence", "start_step", "steps_total",
+                  "started", "ended", "start_step",
                   "cancelled", "failed", "note"]
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        if self.instance.pk:
-            _done, total = self.instance.stage_counts
-            self.initial.setdefault("steps_total", total or None)
+        if self.instance.sequence_id is None:
+            self.fields.pop("start_step")
         self.fields.pop("started" if self.instance.state == State.PLANNED
                         else "planned_start")

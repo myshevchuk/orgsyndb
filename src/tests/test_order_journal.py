@@ -16,7 +16,8 @@ from . import (add_run, add_task, context_form, field_value, forget_messages,
 from .demo_support import SeededCase
 from .journal_support import (entries_named, entry_of, make_notebook,
                               run_journal_url)
-from .order_support import OrderCase, history_text, stages_of
+from .order_support import (OrderCase, add_free_stage, history_text,
+                            stage_remove_url, stages_of)
 
 
 def journal_links(root: Any) -> list[Any]:
@@ -424,36 +425,35 @@ class RunFormOnThePageTests(RunJournalCase):
 
 class RunSequenceTests(RunJournalCase):
     """Requirement: Order record (a stage one of whose runs names a journal
-    entry is never removed, and the order's `sequence` is not set,
-    changed or cleared while one of the runs of its stages names one),
-    Order forms."""
+    entry is never removed), Stages put together by hand, Order forms."""
 
-    def refused(self, response: Any, field: str) -> None:
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(field, context_form(response).errors)
+    def remove(self, stage: Any) -> Any:
+        forget_messages(self.client)
+        return self.client.post(stage_remove_url(stage))
 
-    def test_a_journal_entry_holds_the_stages(self) -> None:
-        """Scenario: A journal entry holds the stages."""
+    def test_a_journal_entry_holds_the_stage(self) -> None:
+        """Scenario: Empty runs go with their stage (a journal entry holds
+        its stage)."""
         self.post(self.second, "AE-1/9")
-        done = self.change(self.order, steps_total="1")
-        self.refused(done, "steps_total")
+        done = self.remove(stages_of(self.order)[1])
+        self.assertEqual(levels(done), [constants.ERROR])
         self.assertEqual(Order.objects.get(pk=self.order.pk).stages.count(),
                          2)
 
     def test_a_stage_without_an_entry_can_still_go(self) -> None:
-        """Requirement: Order forms (a steps total that would remove a stage
-        one of whose runs names a journal entry is refused; one that
-        removes others is not)."""
+        """Requirement: Stages put together by hand (a stage whose runs
+        name no entry can be removed, even when an earlier stage names
+        one)."""
         self.post(self.first, "AE-1/9")
-        done = self.change(self.order, steps_total="1")
-        self.assertEqual(done.status_code, 302)
+        done = self.remove(stages_of(self.order)[1])
+        self.assertNotIn(constants.ERROR, levels(done))
         self.assertEqual(Order.objects.get(pk=self.order.pk).stages.count(),
                          1)
         self.assertEqual(self.named(self.first), "AE-1/9")
 
-    def test_the_steps_total_may_grow(self) -> None:
+    def test_a_stage_may_be_added_after_one_with_a_journal_entry(self) -> None:
         self.post(self.second, "AE-1/9")
-        done = self.change(self.order, steps_total="3")
+        done = add_free_stage(self.client, self.order)
         self.assertEqual(done.status_code, 302)
         self.assertEqual(Order.objects.get(pk=self.order.pk).stages.count(),
                          3)
@@ -461,12 +461,11 @@ class RunSequenceTests(RunJournalCase):
 
     def test_a_stage_whose_run_let_go_can_be_removed(self) -> None:
         """Requirement: Order record (a stage one of whose runs names a
-        journal entry is never removed: one whose runs name none
-        is)."""
+        journal entry is never removed: one whose runs name none is)."""
         self.post(self.second, "AE-1/9")
         self.post(self.second, "")
-        done = self.change(self.order, steps_total="1")
-        self.assertEqual(done.status_code, 302)
+        done = self.remove(stages_of(self.order)[1])
+        self.assertNotIn(constants.ERROR, levels(done))
         self.assertEqual(Order.objects.get(pk=self.order.pk).stages.count(),
                          1)
         self.assertFalse(Task.objects.filter(pk=self.second.pk).exists())
@@ -474,16 +473,18 @@ class RunSequenceTests(RunJournalCase):
     def test_a_second_run_that_names_an_entry_holds_its_stage(self) -> None:
         added = add_run(stages_of(self.order)[1])
         self.post(added, "AE-1/9")
-        self.refused(self.change(self.order, steps_total="1"), "steps_total")
-
-    def test_no_steps_total_removes_every_stage(self) -> None:
-        """Requirement: Order forms (an empty total removes them all,
-        unless a run names a journal entry)."""
-        self.post(self.first, "AE-1/9")
-        self.refused(self.change(self.order, steps_total=""),
-                     "steps_total")
+        self.assertEqual(levels(self.remove(stages_of(self.order)[1])),
+                         [constants.ERROR])
         self.assertEqual(Order.objects.get(pk=self.order.pk).stages.count(),
                          2)
+
+    def test_only_stages_without_entries_can_be_removed(self) -> None:
+        planned = make_order(self.kl, "Aspirin", stages=2)
+        s1, s2 = stages_of(planned)
+        self.post(run_of(s1), "AE-1/9")
+        self.assertNotIn(constants.ERROR, levels(self.remove(s2)))
+        self.assertEqual(levels(self.remove(s1)), [constants.ERROR])
+        self.assertEqual(Order.objects.get(pk=planned.pk).stages.count(), 1)
 
     def test_a_save_keeps_the_entries(self) -> None:
         """Requirement: Order record (a save that leaves the stages leaves
@@ -496,30 +497,27 @@ class RunSequenceTests(RunJournalCase):
         self.assertEqual(self.named(self.second), "AE-1/9")
         self.assertEqual(self.named(self.first), None)
 
-    def test_a_sequence_cannot_be_set(self) -> None:
-        """Requirement: Order forms (a sequence set on an order with a run
-        naming a journal entry is refused)."""
+    def test_a_posted_sequence_is_ignored_with_or_without_entries(
+            self) -> None:
+        """Requirement: Order forms (edit form ignores a posted sequence)."""
         self.post(self.first, "AE-1/9")
         done = self.change(self.order, sequence="SEQ-0001")
-        self.refused(done, "sequence")
+        self.assertEqual(done.status_code, 302)
         order = Order.objects.get(pk=self.order.pk)
         self.assertIsNone(order.sequence)
         self.assertEqual(order.stages.count(), 2)
 
-    def test_a_sequence_cannot_be_changed_or_cleared(self) -> None:
-        """Requirement: Order forms (a sequence set, changed or cleared
-        while a run names a journal entry)."""
         self.create(sequence="SEQ-0002", started="2025-03-01")
-        order = Order.objects.exclude(pk=self.order.pk).get()
-        second = run_of(stages_of(order)[1])
-        self.post(second, "AE-1/9")
+        seq_order = Order.objects.exclude(pk=self.order.pk).get()
+        second = run_of(stages_of(seq_order)[1])
+        self.post(second, "CE-3/5")
         for sequence in ("SEQ-0001", ""):
             with self.subTest(sequence=sequence):
-                self.refused(self.change(order, sequence=sequence),
-                             "sequence")
-        order = Order.objects.get(pk=order.pk)
-        self.assertEqual(order.sequence.key, "SEQ-0002")
-        self.assertEqual(self.named(second), "AE-1/9")
+                res = self.change(seq_order, sequence=sequence)
+                self.assertEqual(res.status_code, 302)
+        seq_order = Order.objects.get(pk=seq_order.pk)
+        self.assertEqual(seq_order.sequence.key, "SEQ-0002")
+        self.assertEqual(self.named(second), "CE-3/5")
 
     def test_a_sequence_kept_is_no_change(self) -> None:
         """Requirement: Order record (a save that leaves `sequence` as it
@@ -532,14 +530,6 @@ class RunSequenceTests(RunJournalCase):
         self.assertEqual(done.status_code, 302)
         self.assertEqual(self.named(second), "AE-1/9")
         self.assertEqual(Order.objects.get(pk=order.pk).stages.count(), 2)
-
-    def test_a_sequence_can_be_set_once_the_entry_is_let_go(self) -> None:
-        self.post(self.first, "AE-1/9")
-        self.post(self.first, "")
-        done = self.change(self.order, sequence="SEQ-0001")
-        self.assertEqual(done.status_code, 302)
-        self.assertEqual(
-            Order.objects.get(pk=self.order.pk).sequence.key, "SEQ-0001")
 
 
 class DemoRunTests(SeededCase):

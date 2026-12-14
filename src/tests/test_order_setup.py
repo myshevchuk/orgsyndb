@@ -354,23 +354,6 @@ class FeasibleStartTests(OrderCase):
         order.refresh_from_db()
         self.assertEqual((order.start_step, order.stages.count()), (1, 2))
 
-        plain = make_order(self.kl, substance=demo_substance(ASA), stages=2)
-        refused_set = self._post_edit(plain, sequence="SEQ-0001",
-                                      start_step="2")
-        self.assertEqual(refused_set.status_code, 200)
-        self.assertIn("start_step", context_form(refused_set).errors)
-
-        cinnamic_order = make_order(
-            self.kl, substance=demo_substance(CINNAMIC))
-        self.assertEqual(
-            self._post_edit(cinnamic_order, sequence="SEQ-0993",
-                            start_step="1").status_code, 302)
-        cinnamic_order.refresh_from_db()
-        refused_switch = self._post_edit(
-            cinnamic_order, sequence="SEQ-0994", start_step="2")
-        self.assertEqual(refused_switch.status_code, 200)
-        self.assertIn("start_step", context_form(refused_switch).errors)
-
     def test_feasible_starts_are_a_set_not_a_maximum(self) -> None:
         make_vessel(self.kl, substance=demo_substance("Ethyl (E)-cinnamate"),
                     amount="1")
@@ -440,7 +423,7 @@ class FeasibleStartTests(OrderCase):
         self.assertTrue(errors)
         self.assertNotIn("nicht vorrätig", errors[0])
 
-    def test_clearing_sequence_and_resizing_plain_stages_not_checked(
+    def test_clearing_sequence_and_resizing_plain_stages_ignored(
             self) -> None:
         vessel = make_vessel(
             self.kl, substance=demo_substance("Salicylic acid"), amount="1")
@@ -449,17 +432,22 @@ class FeasibleStartTests(OrderCase):
         vessel.amount = 0
         vessel.save(update_fields=["amount"])
 
-        cleared = self._post_edit(order, sequence="", steps_total="2",
-                                  start_step="2")
-        self.assertEqual(cleared.status_code, 302)
+        kept = self._post_edit(order, sequence="", steps_total="2",
+                               start_step="2", note="Bleibt")
+        self.assertEqual(kept.status_code, 302)
         order.refresh_from_db()
-        self.assertIsNone(order.sequence_id)
-        self.assertEqual(order.start_step, 1)
-        self.assertEqual(order.stages.count(), 2)
+        self.assertEqual(order.sequence.key, "SEQ-0001")
+        self.assertEqual(order.start_step, 2)
+        self.assertEqual(order.stages.count(), 1)
 
-        resized = self._post_edit(order, steps_total="3", start_step="2")
-        self.assertEqual(resized.status_code, 302)
-        self.assertEqual(order.stages.count(), 3)
+        plain = make_order(self.kl, substance=demo_substance(ASA))
+        plain_edit = self._post_edit(plain, steps_total="3", start_step="2",
+                                     sequence="SEQ-0001", note="Ohne")
+        self.assertEqual(plain_edit.status_code, 302)
+        plain.refresh_from_db()
+        self.assertIsNone(plain.sequence_id)
+        self.assertEqual(plain.start_step, 1)
+        self.assertEqual(plain.stages.count(), 0)
 
     def test_step_list_labels_and_procedure_titles(self) -> None:
         root = page(self.client.get(f"{NEW}?sequence=SEQ-0993"))

@@ -14,7 +14,8 @@ from django.test import TestCase
 
 from . import (add_stages, berlin, edit_data, load_demo_registry, make_batch,
                make_demo_accounts, make_demo_notebooks, make_user, make_vessel,
-               order_form_data, order_url, run_of, substance_for, ticking)
+               order_form_data, order_url, page, run_of, substance_for,
+               ticking)
 from .collection_support import seed_base_collection
 from .inventory_support import Refusals
 
@@ -104,6 +105,171 @@ def radio_value(root: Any, name: str) -> str | None:
 def stages_of(order: Any) -> list[Any]:
     """The stages of ``order``, in order."""
     return list(order.stages.order_by("position"))
+
+
+def stage_add_url(order: Any) -> str:
+    return order_url(order, "stages/add")
+
+
+def stage_up_url(stage: Any) -> str:
+    return order_url(stage.order, f"stages/{stage.pk}/up")
+
+
+def stage_down_url(stage: Any) -> str:
+    return order_url(stage.order, f"stages/{stage.pk}/down")
+
+
+def stage_remove_url(stage: Any) -> str:
+    return order_url(stage.order, f"stages/{stage.pk}/remove")
+
+
+def composer_form(root: Any, order: Any) -> Any:
+    """The stage-composer form on ``root``, or None."""
+    return root.find("form", action=stage_add_url(order))
+
+
+def _label_text(form: Any, control: Any) -> str:
+    """The text of the label belonging to ``control`` inside ``form``."""
+    parts = []
+    cid = control.get("id")
+    if cid:
+        for lbl in form.find_all("label", attrs={"for": cid}):
+            parts.append(lbl.text())
+    parent_lbl = control.closest("label")
+    if parent_lbl is not None:
+        parts.append(parent_lbl.text())
+    return " ".join(parts)
+
+
+def _match_option(select: Any, *needles: str) -> str | None:
+    for opt in select.find_all("option"):
+        val = opt.get("value", "")
+        if not val:
+            continue
+        text = opt.text()
+        if any(needle in text or val == needle for needle in needles):
+            return val
+    return None
+
+
+def _composer_mode(form: Any, entry: Any) -> tuple[str | None, str | None]:
+    """The mode field name and value for free or procedure stages."""
+    labels = (("Aus Vorschrift", "From procedure") if entry is not None
+              else ("Freie Stufe", "Free stage"))
+    for radio in form.find_all("input", type="radio"):
+        text = _label_text(form, radio)
+        if any(label in text for label in labels):
+            return radio.get("name"), radio.get("value")
+    for select in form.find_all("select"):
+        val = _match_option(select, *labels)
+        if val is not None:
+            return select.get("name"), val
+    return None, None
+
+
+def _composer_selects(form: Any, mode_name: str | None) -> tuple[Any, Any]:
+    """The procedure and entry selects inside ``form``."""
+    selects = [s for s in form.find_all("select")
+               if s.get("name") and s.get("name") != mode_name]
+    proc_select = next(
+        (s for s in selects
+         if any(w in _label_text(form, s)
+                for w in ("Vorschrift", "Procedure"))
+         or any("OSDB-" in o.text() for o in s.find_all("option"))),
+        selects[0] if selects else None,
+    )
+    entry_select = next(
+        (s for s in selects if s is not proc_select), None)
+    return proc_select, entry_select
+
+
+def composer_data(root: Any, order: Any, *, entry: Any = None,
+                  name: str = "", client: Any = None) -> dict[str, str]:
+    """POST payload for ``/orders/<number>/stages/add/``, discovered from
+    the rendered composer form on ``root`` when present."""
+    form = composer_form(root, order)
+    if form is None:
+        if entry is None:
+            return {"mode": "free", "name": name}
+        return {"mode": "procedure", "procedure": entry.procedure.key,
+                "entry": str(entry.pk)}
+    data: dict[str, str] = {}
+    mode_name, mode_val = _composer_mode(form, entry)
+    if mode_name is not None and mode_val is not None:
+        data[mode_name] = mode_val
+    if entry is None:
+        name_input = next(
+            (inp for inp in form.find_all("input")
+             if inp.get("type", "text") in ("text", "")
+             and (any(w in _label_text(form, inp)
+                      for w in ("Bezeichnung", "Name"))
+                  or inp.get("name") == "name"
+                  or inp.get("maxlength") == "60")),
+            None,
+        )
+        data[name_input.get("name") if name_input is not None
+             else "name"] = name
+        return data
+    proc_select, entry_select = _composer_selects(form, mode_name)
+    proc_val = None
+    if proc_select is not None:
+        proc_name = proc_select.get("name")
+        proc_val = _match_option(
+            proc_select, entry.procedure.key, str(entry.procedure_id))
+        if proc_val is None:
+            sample = next((o.get("value", "") for o in
+                           proc_select.find_all("option") if o.get("value")),
+                          "")
+            proc_val = (str(entry.procedure_id) if sample.isdigit()
+                        else entry.procedure.key)
+        data[proc_name] = proc_val
+    if entry_select is not None:
+        entry_name = entry_select.get("name")
+        entry_val = _match_option(
+            entry_select, str(entry.pk), f"Eintrag {entry.position}",
+            f"Entry {entry.position}")
+        if (entry_val is None and client is not None
+                and proc_select is not None):
+            hx_url = proc_select.get("hx-get") or entry_select.get("hx-get")
+            if hx_url:
+                frag = page(client.get(
+                    hx_url, {proc_select.get("name"): proc_val},
+                    HTTP_HX_REQUEST="true"))
+                frag_select = frag.find("select") or frag
+                entry_val = _match_option(
+                    frag_select, str(entry.pk), f"Eintrag {entry.position}",
+                    f"Entry {entry.position}")
+        data[entry_name] = entry_val if entry_val is not None else str(
+            entry.pk)
+    return data
+
+
+def add_free_stage(client: Any, order: Any, name: str = "", *,
+                   htmx: bool = False) -> Any:
+    """Post a free stage to ``order`` via the composer endpoint."""
+    root = page(client.get(order_url(order)))
+    data = composer_data(root, order, name=name)
+    headers = {"HTTP_HX_REQUEST": "true"} if htmx else {}
+    return client.post(stage_add_url(order), data, **headers)
+
+
+def add_entry_stage(client: Any, order: Any, entry: Any, *,
+                    htmx: bool = False) -> Any:
+    """Post a procedure scope-entry stage to ``order`` via the composer."""
+    root = page(client.get(order_url(order)))
+    data = composer_data(root, order, entry=entry, client=client)
+    headers = {"HTTP_HX_REQUEST": "true"} if htmx else {}
+    return client.post(stage_add_url(order), data, **headers)
+
+
+def add_free_stages(client: Any, order: Any, count: int,
+                    *names: str) -> None:
+    """Append ``count`` free stages to ``order`` via the composer view."""
+    for index in range(count):
+        name = names[index] if index < len(names) else ""
+        response = add_free_stage(client, order, name=name)
+        assert response.status_code == 302, (
+            f"adding free stage {index + 1} gave {response.status_code}")
 
 
 class StageCase(Refusals, OrderCase):

@@ -64,9 +64,6 @@ msgstr "Ende"
 msgid "Sequence"
 msgstr "Syntheseweg"
 
-msgid "Stages total"
-msgstr "Stufen gesamt"
-
 msgid "Batch"
 msgstr "Charge"
 
@@ -193,18 +190,6 @@ msgctxt "priority"
 msgid "default"
 msgstr "Standard"
 
-msgid ""
-"A synthesis sequence of the collection; its steps become the order's "
-"stages."
-msgstr ""
-"Ein Syntheseweg der Sammlung; seine Stufen werden die Stufen des Auftrags."
-
-msgid "The number of stages of an order without a sequence."
-msgstr "Die Zahl der Stufen eines Auftrags ohne Syntheseweg."
-
-msgid "The sequence cannot be set, changed or cleared while a stage is done."
-msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange eine Stufe erledigt ist."
-
 msgid "The sequence %(key)s is not usable."
 msgstr "Der Syntheseweg %(key)s ist nicht verwendbar."
 
@@ -244,12 +229,6 @@ msgstr "Entnahme buchen"
 msgid "Lab notebook"
 msgstr "Laborjournal"
 
-msgid "The sequence cannot be set, changed or cleared while a run of a stage names a lab notebook entry."
-msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange ein Ansatz einer Stufe einen Eintrag im Laborjournal nennt."
-
-msgid "A stage whose run names a lab notebook entry cannot be removed."
-msgstr "Eine Stufe, deren Ansatz einen Eintrag im Laborjournal nennt, lässt sich nicht entfernen."
-
 msgid "Start at step"
 msgstr "Beginn ab Stufe"
 
@@ -282,14 +261,8 @@ msgstr "Ein Auftrag des Synthesewegs %(key)s ergibt dessen Ziel, %(name)s."
 msgid "An order with a product batch has not failed."
 msgstr "Ein Auftrag mit einer Produktcharge ist nicht fehlgeschlagen."
 
-msgid "The sequence cannot be set, changed or cleared while a run of a stage has made a batch or taken a withdrawal."
-msgstr "Der Syntheseweg kann nicht gesetzt, geändert oder entfernt werden, solange ein Ansatz einer Stufe eine Charge hergestellt oder eine Entnahme erhalten hat."
-
 msgid "The start step cannot be changed while a run of a stage has made a batch or taken a withdrawal."
 msgstr "Die Anfangsstufe kann nicht geändert werden, solange ein Ansatz einer Stufe eine Charge hergestellt oder eine Entnahme erhalten hat."
-
-msgid "A stage whose run made a batch or took a withdrawal cannot be removed."
-msgstr "Eine Stufe, deren Ansatz eine Charge hergestellt oder eine Entnahme erhalten hat, lässt sich nicht entfernen."
 
 msgid "Flask"
 msgstr "Kolben"
@@ -576,15 +549,6 @@ msgstr ""
 msgid "Stages with work already recorded cannot be replanned."
 msgstr "Stufen mit erfasster Arbeit können nicht neu geplant werden."
 
-msgid ""
-"A stage that is not open or holds recorded work cannot be removed."
-msgstr ""
-"Eine Stufe, die nicht offen ist oder erfasste Arbeit enthält, kann nicht "
-"entfernt werden."
-
-msgid "Keep at least one stage for its tasks and checklist."
-msgstr "Behalten Sie mindestens eine Stufe für ihre Aufgaben und Prüfpunkte."
-
 msgid "The checklist changed. Open the form again."
 msgstr "Die Checkliste wurde geändert. Öffnen Sie das Formular erneut."
 
@@ -696,3 +660,49 @@ msgstr "Keine Aufgaben"
 #, python-format
 msgid "Actions for %(run)s"
 msgstr "Aktionen für %(run)s"
+
+msgid "Stage name"
+msgstr "Bezeichnung"
+
+msgctxt "stage composer"
+msgid "Name"
+msgstr "Bezeichnung"
+
+msgid "Stage type"
+msgstr "Stufenart"
+
+msgid "Add stage"
+msgstr "Stufe hinzufügen"
+
+msgid "From procedure"
+msgstr "Aus Vorschrift"
+
+msgid "Free stage"
+msgstr "Freie Stufe"
+
+msgid "Append stage"
+msgstr "Stufe anhängen"
+
+msgid "This order has no stages yet."
+msgstr "Dieser Auftrag hat noch keine Stufen."
+
+msgid "Move up"
+msgstr "Nach oben"
+
+msgid "Move down"
+msgstr "Nach unten"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Choose an active procedure."
+msgstr "Wählen Sie eine Vorschrift, die nicht zurückgezogen ist."
+
+msgid "Choose an active entry of the procedure."
+msgstr "Wählen Sie einen Eintrag dieser Vorschrift, der nicht zurückgezogen ist."
+
+msgid "This order's stages cannot change."
+msgstr "Die Stufen dieses Auftrags können nicht geändert werden."
+
+msgid "A running order needs at least one stage."
+msgstr "Ein Auftrag in Arbeit muss mindestens eine Stufe behalten."

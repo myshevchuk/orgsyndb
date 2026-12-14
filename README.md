@@ -272,7 +272,7 @@ stock. It gets one stage per sequence step from your starting point,
 in the same order.
 For an order without a sequence, the app stores the start step as 1.
 To add stages to an order created with **Ohne Syntheseweg**, use
-**Stufen gesamt** (**Stages total**) in the edit form after saving.
+**Stufe hinzufügen** (**Add stage**) on the order page after saving.
 
 Open **Standard-Aufgaben** (**Default tasks**) and keep the boxes
 ticked for the work you want to add. When the order has stages,
@@ -306,19 +306,26 @@ that kind.
 
 Each stage from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
-procedure. In the edit form, enter a whole number from 1 in
-**Beginn ab Stufe** or leave it empty for step 1. Setting or changing the
-sequence or the start step plans the stages anew. At that save, the
-sequence must be usable, make the order's substance and have at least
-that many steps. On every save that plans stages anew with a sequence,
-the app checks stock again. If the chosen step needs an intermediate
-that is now out of stock, the save is refused.
-To set, change or clear the sequence, or change the start step, every
-stage and every task under a stage must be **Offen** (**Open**).
+procedure. You choose the sequence only when you create the order. The
+edit form shows the sequence ID and lets you change **Beginn ab Stufe**
+(**Start at step**). Enter a whole number from 1 or leave it empty for
+step 1.
+
+Changing the start step plans the stages anew. The sequence must still
+be usable, make the order's substance and have at least that many steps.
+The app checks stock again when you save. If the chosen step needs an
+intermediate that is now out of stock, the app refuses the save.
+To change the start step, every stage and every task under a stage must
+be **Offen** (**Open**).
 The app also blocks replanning if any run has made a batch, received a
 withdrawal or names a journal entry, or if any stage or task under it has
 a ticked checklist item. A withdrawal records material taken from a
 vessel into a run. A **vessel** holds a weighed amount of one batch.
+
+When the start step changes, tasks and checklist items stay with the
+stage at the same position. If the new plan removes a stage, the app
+deletes its empty runs and moves its other tasks and checklist items to
+the new last stage.
 
 The order's substance is fixed once any run makes a batch or while an
 **Abfüllen** task names an item. An order with a sequence must keep the
@@ -328,22 +335,33 @@ Other saves, such as a note, flag or date change, keep the sequence,
 start step, stages and entries even if the sequence is later shortened,
 retargeted or withdrawn.
 
-When editing an order without a sequence, **Stages total** sets the number
-of plain stages, which have no scope entry. Increasing the total adds
-stages at the end. Decreasing it removes the last stages. Each stage you
-remove must meet the same conditions for state, batches, withdrawals,
-journal entries and checklists as when replanning. An empty total
-requests removal of every stage. Keep at least one stage if any stage
-has work beyond its empty runs, such as a task or checklist item, even
-if all tasks are still open and all checks unticked.
+To put stages together by hand, sign in and look for **Stufe hinzufügen**
+(**Add stage**) below the stages on the order page. Orders with a
+sequence and orders that are ended, failed or cancelled have no controls
+for adding, moving or removing stages.
 
-When you replan or shorten an order, tasks and checklist items stay with
-the stage at the same position. Empty runs go with a removed stage. Its
-other tasks and checklist items move to the new last stage. With a
-sequence, the edit form shows the order's stage count and ignores changes
-to **Stages total**.
-Clearing the sequence gives you as many plain stages as **Stages total**
-specifies.
+- With **Aus Vorschrift** (**From procedure**), choose a procedure, then
+  one of its scope entries. The entry list shows the substrates and
+  products for each entry. Withdrawn procedures and entries are excluded.
+- With **Freie Stufe** (**Free stage**), you can enter a **Bezeichnung**
+  (**Name**) of up to 60 characters. A named stage appears as
+  **Stufe &lt;n&gt; · &lt;name&gt;** (**Stage &lt;n&gt; · &lt;name&gt;**).
+
+Choose **Stufe anhängen** (**Append stage**) to add the stage at the end
+with one empty run.
+
+A stage is untouched if it has always been **Offen** (**Open**), all its
+tasks are empty runs, and neither the stage nor any of its tasks has a
+checklist item. An empty run is open and has no title, assignee, note,
+journal entry, batch, withdrawal, task or checklist item. A stage that
+fails any of these checks counts as a stage with work. This includes a
+reopened stage, which stays in place.
+
+Use **Nach oben** (**Move up**) and **Nach unten** (**Move down**) to swap
+neighbouring untouched stages after the last stage with work. That stage
+and all stages before it stay in place. Use **Entfernen** (**Remove**) on
+an untouched stage in the same part of the list to delete it with its
+empty runs. A running order must keep at least one stage.
 
 Use **Geplanter Beginn** (**Planned start**) in the new-order form to
 record when you expect work to begin. This optional date is for reference

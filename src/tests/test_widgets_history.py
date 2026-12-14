@@ -12,7 +12,8 @@ from . import (Element, berlin, done_run, frozen, make_order, make_place,
                page)
 from .inventory_support import (FormCase, batch_url, item_url, note_url,
                                 vessel_url)
-from .order_support import OrderCase
+from .order_support import (OrderCase, add_free_stages, stage_remove_url,
+                            stages_of)
 from .widget_support import (count_of, history_entries, history_rows,
                              history_widget, title_of, widgets)
 
@@ -276,7 +277,7 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
     def make(self, steps: str = "3") -> Any:
         with frozen(berlin(2026, 11, 1)):
             order = make_order(self.kl, started=date(2026, 11, 1))
-            self.change(order, steps_total=steps)
+            add_free_stages(self.client, order, int(steps))
         return self.only_order()
 
     def show(self, order: Any) -> Element:
@@ -303,7 +304,7 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
         order = self.make("3")
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 2)):
-            self.change(order, steps_total="2")
+            self.client.post(stage_remove_url(stages_of(order)[2]))
         root = self.show(order)
         rows = history_rows(root)
         removed = [r for r in rows if r.subject == "Stufe 3 entfernt"]
@@ -319,7 +320,7 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
         order = self.make("3")
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 2)):
-            self.change(order, steps_total="2")
+            self.client.post(stage_remove_url(stages_of(order)[2]))
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         rows = history_rows(self.show(order))
         removed = [r for r in rows if r.subject == "Stage 3 removed"]

@@ -14,8 +14,8 @@ from . import (add_run, berlin, done_days, done_run, forget_messages, frozen,
                order_url, page, past, run_of, sent_messages, substance_for)
 from .inventory_support import has_amount
 from .journal_support import run_journal_url
-from .order_support import (OrderCase, history_text, make_product_batch,
-                            stages_of)
+from .order_support import (OrderCase, add_free_stages, history_text,
+                            make_product_batch, stages_of)
 
 ACTIONS = ("start", "end", "fail")
 LABELS_DE = {"start": "Beginnen", "end": "Abschließen",
@@ -358,7 +358,7 @@ class EndTests(ActionCase):
         with frozen(berlin(2026, 11, 3)):
             self.create()
             order = self.only_order()
-            self.change(order, steps_total="2")
+            add_free_stages(self.client, order, 2)
         first, second = stages_of(order)
         first_run, second_run = (stage.tasks.get(kind="run")
                                  for stage in (first, second))

@@ -217,6 +217,18 @@ class DetailsOfAOrderTests(OrderDetailsCase):
         self.assertEqual(self.stages(self.details(order)),
                          [["1", "", "02.03.2025"], ["2", "", ""]])
 
+    def test_a_free_stage_with_a_name_shows_its_name(self) -> None:
+        """Requirement: Order details (a step without an entry shows its
+        name, or empty without one)."""
+        from tasks.models import Stage
+        order = make_order(self.kl, "Aspirin")
+        Stage.objects.create(order=order, position=1, status="done",
+                             done_on=past(2), name="Umkristallisation")
+        Stage.objects.create(order=order, position=2)
+        self.assertEqual(
+            self.stages(self.details(order)),
+            [["1", "Umkristallisation", "02.03.2025"], ["2", "", ""]])
+
     def test_the_stages_sort_in_the_browser(self) -> None:
         order = self.sequenced()
         found = self.details(order)

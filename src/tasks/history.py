@@ -19,7 +19,7 @@ from tasks.models import (ChecklistItem, Priority, Task, TaskKind, Order,
 
 FIELDS = ["substance", "priority", "assignee", "planned_start", "started",
           "ended", "sequence", "start_step", "cancelled", "failed", "note"]
-STAGE_FIELDS = ["position", "entry", "status", "done_on"]
+STAGE_FIELDS = ["position", "entry", "name", "status", "done_on"]
 TASK_FIELDS = ["stage", "parent", "kind", "title", "status", "done_on",
                "assignee", "note", "batch", "reference", "item", "count",
                "journal_entry"]

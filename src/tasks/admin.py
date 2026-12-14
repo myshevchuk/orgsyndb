@@ -59,7 +59,7 @@ class StageInline(NoAddInline, admin.TabularInline):
     """An order's stages, by position, with the day each was done."""
 
     model = Stage
-    fields = ("position", "entry", "status", "done_on")
+    fields = ("position", "entry", "name", "status", "done_on")
     readonly_fields = fields
     ordering = ("position",)
     extra = 0

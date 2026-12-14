@@ -29,6 +29,7 @@ class OrderOutlineSummaryTests(OrderCase):
         bare = make_order(self.kl, "Aspirin")
         bare_text = page(self.client.get(order_url(bare))).text()
         self.assertNotIn("[0/0]", bare_text)
+        self.assertIn("Dieser Auftrag hat noch keine Stufen.", bare_text)
 
         order = make_order(self.kl, "Aspirin", started=past(1), stages=3,
                            done=1)
@@ -228,6 +229,13 @@ class NacharbeitAndLinksTests(OrderCase):
         self.assertIn("Stage 1 NMR", after_nacharbeit_ended)
         self.assertIn("Stufe 1", after_nacharbeit_ended)
         self.assertNotIn("Stage 2 Done", after_nacharbeit_ended)
+
+        # A named free stage shows its full label in Nacharbeit.
+        stage1.name = "Umkristallisation"
+        stage1.save(update_fields=["name"])
+        named_ended = page(self.client.get(order_url(order))).find(
+            id="task-follow-up").text()
+        self.assertIn("Stufe 1 · Umkristallisation", named_ended)
 
     def test_links_offered_for_signed_in_user_vs_visitor_and_closed(
             self) -> None:

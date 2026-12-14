@@ -203,6 +203,28 @@
     && CSS.supports("top", "anchor(bottom)")
     && CSS.supports("position-try-fallbacks", "flip-block");
 
+  // A morph leaves a control's live state alone where its markup did
+  // not change: make every control show what the response says.
+  const followMarkup = (form, typing = null) => {
+    for (const control of form.elements ?? []) {
+      if (control === typing || control.type === "hidden"
+          || control.tagName === "BUTTON") {
+        continue;
+      }
+      if (control.type === "checkbox" || control.type === "radio") {
+        control.checked = control.hasAttribute("checked");
+      } else if (control.tagName === "SELECT") {
+        const options = [...(control.options ?? [])];
+        const chosen = options.find((o) => o.hasAttribute("selected"))
+          ?? options[0];
+        if (chosen && !chosen.selected) chosen.selected = true;
+      } else {
+        const value = control.getAttribute("value") ?? "";
+        if (control.value !== value) control.value = value;
+      }
+    }
+  };
+
   let htmxMorph = null;
 
   // Registers the lab htmx 4 extension: keeps htmx's morph function for
@@ -360,27 +382,6 @@
         resetFilters = true;
       }
     });
-    // A morph leaves a control's live state alone where its markup did
-    // not change: make every control show what the response says.
-    const followMarkup = (form, typing = null) => {
-      for (const control of form.elements ?? []) {
-        if (control === typing || control.type === "hidden"
-            || control.tagName === "BUTTON") {
-          continue;
-        }
-        if (control.type === "checkbox" || control.type === "radio") {
-          control.checked = control.hasAttribute("checked");
-        } else if (control.tagName === "SELECT") {
-          const options = [...(control.options ?? [])];
-          const chosen = options.find((o) => o.hasAttribute("selected"))
-            ?? options[0];
-          if (chosen && !chosen.selected) chosen.selected = true;
-        } else {
-          const value = control.getAttribute("value") ?? "";
-          if (control.value !== value) control.value = value;
-        }
-      }
-    };
     document.addEventListener("htmx:after:settle", (event) => {
       const target = event.detail?.task?.target;
       if (!target || target.id !== "filters") return;
@@ -902,6 +903,7 @@
 
   // The element carrying the chosen sequence's data: the chosen option
   // of a sequence choice, or a fixed sequence's own input.
+
   const chosenSequence = (control) => (
     control.tagName === "SELECT" ? control.selectedOptions[0] : control);
 
@@ -941,12 +943,31 @@
         }
       };
       this.element.addEventListener("change", this._onChange);
+      // A form marked data-follow-markup shows what a morph brought.
+      this._onSettle = (event) => {
+        const target = event.detail?.task?.target ?? event.target;
+        if (target instanceof Element && target.contains(this.element)) {
+          followMarkup(this.element);
+          this._sync();
+        }
+      };
+      this._onRefreshed = () => {
+        if (!this.element.isConnected) return;
+        followMarkup(this.element);
+        this._sync();
+      };
+      if (this.element.hasAttribute("data-follow-markup")) {
+        document.addEventListener("htmx:after:settle", this._onSettle);
+        document.addEventListener("lab:refreshed", this._onRefreshed);
+      }
       this._sync();
       this._connectOrderRoute();
     }
 
     disconnect() {
       this.element.removeEventListener("change", this._onChange);
+      document.removeEventListener("htmx:after:settle", this._onSettle);
+      document.removeEventListener("lab:refreshed", this._onRefreshed);
       this._disconnectOrderRoute();
     }
 

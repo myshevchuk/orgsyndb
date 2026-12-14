@@ -289,9 +289,8 @@ class Order(models.Model):
         substance differs from the stored one has the sequence's target
         as its substance, and a saved order one of whose runs made a
         batch keeps its substance. Raise ValidationError with the errors
-        by field. The rules of the stages, among them the target of a
-        sequence set or changed, are ``tasks.stages.StageChange``'s. An
-        item named by a filling task also fixes the substance.
+        by field. StageChange validates a new sequence plan or a changed
+        start step. An item named by a filling task also fixes the substance.
         """
         errors: dict[str, str] = {}
         today = timezone.localdate()
@@ -371,7 +370,7 @@ class Stage(Work):
     """A stage of an order, at its ``position`` from 1.
 
     ``entry`` is the scope entry the stage carries out, or None for a
-    stage without a scope entry.
+    free stage, which can have a ``name``.
     ``done_on`` is the day it was done, or None while it is not.
     """
 
@@ -382,6 +381,7 @@ class Stage(Work):
     entry = models.ForeignKey(
         "collection.ScopeEntry", verbose_name=_("scope entry"),
         on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    name = models.CharField(_("Stage name"), max_length=60, blank=True)
 
     history = RecordedHistory()
 
@@ -402,11 +402,11 @@ class Stage(Work):
     @property
     def label(self) -> str:
         """The stage in the active language as ``Stage <n>``, its position,
-        followed for a stage with an entry by its procedure's ID."""
+        followed by its procedure's ID, or by its name when it has no
+        entry and a name."""
         shown = gettext("Stage %(position)s") % {"position": self.position}
-        if self.entry_id is None:
-            return shown
-        return f"{shown} · {self.entry.procedure.key}"
+        suffix = self.entry.procedure.key if self.entry_id else self.name
+        return f"{shown} · {suffix}" if suffix else shown
 
     def products(self) -> list[Any]:
         """Return the substances the stage makes: its entry's products in

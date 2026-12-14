@@ -7,16 +7,15 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.test import SimpleTestCase, TestCase
+from django.utils import translation
 
 from tasks.models import Order, State
-
-from django.test import override_settings
 
 from . import (add_task, berlin, done_days, done_run, fresh_entry, frozen,
                make_order, make_user, mark_stages_done, order_stages,
                order_url, past, run_of, substance_for)
 from .collection_support import accepts, change_entry, refuses, withdraw
-from .order_support import OrderCase
+from .order_support import OrderCase, add_free_stages
 
 
 class StateTests(SimpleTestCase):
@@ -367,7 +366,27 @@ class StageRecordTests(OrderCase):
         made.full_clean()
         made.save()
         found = Stage.objects.get(pk=made.pk)
-        self.assertEqual((found.entry, found.done_on), (None, None))
+        self.assertEqual((found.entry, found.done_on, found.name),
+                         (None, None, ""))
+
+    def test_stage_name_and_label(self) -> None:
+        """Requirement: Order record (`name`, optional, at most 60 chars);
+        Order page (`Stufe <n> · <name>`)."""
+        from tasks.models import Stage
+        order = make_order(self.kl)
+        field = Stage._meta.get_field("name")
+        self.assertEqual(field.max_length, 60)
+        self.assertTrue(field.blank)
+        unnamed = accepts(self, lambda: Stage(order=order, position=1))
+        self.assertEqual(unnamed.label, "Stufe 1")
+        named = accepts(self, lambda: Stage(
+            order=order, position=2, name="Umkristallisation"))
+        self.assertEqual(named.label, "Stufe 2 · Umkristallisation")
+        with translation.override("en"):
+            self.assertEqual(unnamed.label, "Stage 1")
+            self.assertEqual(named.label, "Stage 2 · Umkristallisation")
+        accepts(self, lambda: Stage(order=order, position=3, name="X" * 60))
+        refuses(self, lambda: Stage(order=order, position=4, name="X" * 61))
 
     def test_the_stages_come_in_order_of_their_position(self) -> None:
         """Requirement: Order record (its stages, in order)."""
@@ -522,70 +541,52 @@ class StagesFromASequenceTests(OrderCase):
         self.assertEqual(Order.objects.count(), 0)
 
     def test_without_a_sequence_the_stages_carry_no_entry(self) -> None:
-        """Requirement: Order record (without a sequence the stages carry
-        no entry)."""
+        """Requirement: Order record (without a sequence the stages are put
+        together by hand and carry no entry when free)."""
         order = make_order(self.kl)
-        self.change(order, steps_total="3")
+        add_free_stages(self.client, order, 3)
         order = self.only_order()
         self.assertIsNone(order.sequence)
         self.assertEqual(order_stages(order), [(None, None)] * 3)
         self.assertEqual([s.position for s in order.stages.all()],
                          [1, 2, 3])
 
-    def test_clearing_the_sequence_gives_plain_stages(self) -> None:
-        """Requirement: Order record (when it clears the sequence the
-        stages become plain stages, as many as the form's stages
-        total)."""
+    def test_clearing_the_sequence_is_ignored_on_edit(self) -> None:
+        """Requirement: Order record (`sequence` chosen at creation and not
+        changed afterwards); Order forms."""
         self.create(sequence="SEQ-0001")
         order = self.only_order()
-        self.change(order, sequence="", steps_total="3")
+        done = self.change(order, sequence="", steps_total="3", note="Bleibt")
+        self.assertEqual(done.status_code, 302)
         order = self.only_order()
-        self.assertIsNone(order.sequence)
-        self.assertEqual(order_stages(order), [(None, None)] * 3)
-
-    def test_changing_the_sequence_replaces_the_stages(self) -> None:
-        """Requirement: Order record (when it sets or changes the
-        sequence, the stages become one per step of the sequence)."""
-        self.create(sequence="SEQ-0001")
-        order = self.only_order()
-        self.change(order, sequence="SEQ-0002")
-        order = self.only_order()
-        self.assertEqual(order.sequence.key, "SEQ-0002")
-        self.assertEqual(order_stages(order), [
-            (("OSDB-0004", 1), None),
-            (("OSDB-0009", 1), None)])
-        self.assertEqual([s.position for s in order.stages.all()], [1, 2])
-
-    def test_setting_a_sequence_on_an_order_with_plain_stages(self) -> None:
-        """Requirement: Order record (a sequence set replaces the
-        stages)."""
-        order = make_order(self.kl, stages=5)
-        self.change(order, sequence="SEQ-0001")
-        self.assertEqual(self.entries(self.only_order()),
+        self.assertEqual(order.sequence.key, "SEQ-0001")
+        self.assertEqual(order.note, "Bleibt")
+        self.assertEqual(self.entries(order),
                          [("OSDB-0001", 1), ("OSDB-0002", 1)])
 
-    def test_no_change_of_sequence_with_a_stage_done(self) -> None:
-        """Requirement: Order record (a save may set, change or clear the
-        sequence only while none of the stages is done)."""
-        self.create(sequence="SEQ-0002")
+    def test_changing_the_sequence_is_ignored_on_edit(self) -> None:
+        """Requirement: Order record (`sequence` not changed afterwards)."""
+        self.create(sequence="SEQ-0001")
         order = self.only_order()
-        self.client.post(order_url(order, "start"))
-        stage1 = order.stages.get(position=1)
-        done_run(stage1)
-        self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
+        done = self.change(order, sequence="SEQ-0002")
+        self.assertEqual(done.status_code, 302)
         order = self.only_order()
-        before = order_stages(order)
-        self.assertIsNotNone(before[0][1])
-        for sequence in ("SEQ-0001", ""):
-            with self.subTest(sequence=sequence):
-                self.change(order, sequence=sequence)
-                order = self.only_order()
-                self.assertEqual(order.sequence.key, "SEQ-0002")
-                self.assertEqual(order_stages(order), before)
+        self.assertEqual(order.sequence.key, "SEQ-0001")
+        self.assertEqual(self.entries(order),
+                         [("OSDB-0001", 1), ("OSDB-0002", 1)])
+
+    def test_setting_a_sequence_on_an_order_with_plain_stages_is_ignored(
+            self) -> None:
+        """Requirement: Order record (`sequence` not changed afterwards)."""
+        order = make_order(self.kl, stages=5)
+        done = self.change(order, sequence="SEQ-0001")
+        self.assertEqual(done.status_code, 302)
+        order = self.only_order()
+        self.assertIsNone(order.sequence)
+        self.assertEqual(order_stages(order), [(None, None)] * 5)
 
     def test_an_order_with_stages_done_may_keep_its_sequence(self) -> None:
-        """Requirement: Order record (only a set, change or clear is
-        refused)."""
+        """Requirement: Order record."""
         self.create(sequence="SEQ-0002")
         order = self.only_order()
         self.client.post(order_url(order, "start"))
@@ -612,7 +613,7 @@ class StagesFromASequenceTests(OrderCase):
         change history)."""
         from tasks.models import Stage
         order = make_order(self.kl)
-        self.change(order, steps_total="2")
+        add_free_stages(self.client, order, 2)
         order = self.only_order()
         self.assertEqual(
             Stage.history.filter(order_id=order.pk).count(), 2)

@@ -44,13 +44,15 @@ from planning.plan import OrderPriority, Plan
 from planning.views import order_section
 from registry.models import Substance, substance_id
 from tasks.closing import amounts, disposal_warning
+from tasks.composer import PROCEDURE, StageComposerForm
 from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, OrderBaseForm,
                          OrderEditForm, OrderForm)
 from tasks.history import history_entries
 from tasks.models import (OPEN_STATES, ORDER_LEVEL_ONCE, RUN_ENTRY_STATES,
                           ChecklistItem, Priority, State, Task, Order,
                           Stage, TaskKind, WorkStatus)
-from tasks.stages import current_stage, finish_stages
+from tasks.stages import (append_stage, can_compose, change_stage_order,
+                          composition_actions, current_stage, finish_stages)
 from tasks.task_kinds import (editable, stage_actions, task_actions,
                               waiting_for, work_action_label)
 
@@ -332,6 +334,7 @@ class ShownStage:
     number: int | None
     signature: str
     done_on: Any
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -444,7 +447,7 @@ def shown_stage(stage: Stage) -> ShownStage:
                "done_on": stage.done_on}
     if entry is None:
         return ShownStage(procedure="", withdrawn=False, number=None,
-                          signature="", **records)
+                          signature="", name=stage.name, **records)
     procedure = entry.procedure
     return ShownStage(
         procedure=procedure.key,
@@ -493,7 +496,9 @@ def _offered_by_stage(stages: list[Stage]) -> dict[int, OfferedVessels]:
     return offered
 
 
-def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
+def outline_context(
+        request: HttpRequest, order: Order,
+        composer: StageComposerForm | None = None) -> dict[str, Any]:
     """Return the outline's stages, tasks, actions and summary."""
     plan = Plan(timezone.localdate())
     stage_query = Stage.objects.select_related(
@@ -526,6 +531,8 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
     tasks = list(order.tasks.all())
     recording = request.user.is_authenticated and order.state in OPEN_STATES
     can_edit = request.user.is_authenticated and editable(order)
+    composing = request.user.is_authenticated and can_compose(order)
+    arrangement = composition_actions(order, stages) if composing else {}
     offered = _offered_by_stage(stages) if recording else {}
     current = current_stage(stages) if order.state in OPEN_STATES else None
     by_stage = defaultdict(list)
@@ -626,6 +633,7 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
         stage_work.append({
             "stage": shown_stage(stage),
             "record": stage, "current": stage == current,
+            "composition_actions": arrangement.get(stage.pk, []),
             "procedure_title": (stage.entry.procedure.shown_title
                                 if stage.entry_id and not stage.entry.withdrawn
                                 else ""),
@@ -691,6 +699,8 @@ def outline_context(request: HttpRequest, order: Order) -> dict[str, Any]:
                     for batch in made_by(task))),
 
         "stages": stage_work,
+        "composer": (composer if composer is not None
+                     else StageComposerForm(order) if composing else None),
         "stage_counts": stage_counts,
         "task_counts": _work_counts(tasks),
         "check_counts": _check_counts(checks),
@@ -727,6 +737,85 @@ def order_page(request: HttpRequest, number: str) -> HttpResponse:
     order = get_object_or_404(Order.objects.select_related(
         "assignee", "created_by", "substance", "sequence"), number=number)
     return render(request, "tasks/page.html", outline_context(request, order))
+
+
+def _composition_response(request: HttpRequest, order: Order,
+                          form: StageComposerForm | None = None
+                          ) -> HttpResponse:
+    """Return the outline on htmx, the page with field errors, or a
+    redirect."""
+    htmx = request.headers.get("HX-Request") == "true"
+    if htmx or form is not None:
+        context = outline_context(request, order, form)
+        context["outline_messages"] = htmx
+        template = "tasks/page.html#outline" if htmx else "tasks/page.html"
+        return render(request, template, context)
+    return redirect("order", number=order.number)
+
+
+@login_required
+@require_GET
+def stage_entries(request: HttpRequest, number: str) -> HttpResponse:
+    """Return the entry field for order NUMBER's selected procedure.
+
+    Answer 404 if NUMBER is unknown or its stages cannot be edited.
+    """
+    order = get_object_or_404(Order, number=number)
+    if not can_compose(order):
+        raise Http404
+    form = StageComposerForm(order, procedure=request.GET.get("procedure"))
+    return render(request, "tasks/stage_composer.html#entry", {"form": form})
+
+
+@login_required
+@require_POST
+def stage_add(request: HttpRequest, number: str) -> HttpResponse:
+    """Append a stage to order NUMBER or show why the request was refused."""
+    form = None
+    with transaction.atomic():
+        if request.POST.get("mode") == PROCEDURE:
+            lock.hold()
+        order = get_object_or_404(Order.objects.select_for_update(),
+                                  number=number)
+        if not can_compose(order):
+            messages.error(request, _("This order's stages cannot change."))
+        else:
+            posted = StageComposerForm(order, request.POST)
+            if posted.is_valid():
+                append_stage(order, request.user,
+                             entry=posted.cleaned_data["entry"],
+                             name=posted.cleaned_data["name"])
+                if request.headers.get("HX-Request") == "true":
+                    form = StageComposerForm(
+                        order, mode=posted.cleaned_data["mode"])
+            elif "name" in posted.errors:
+                form = posted
+            else:
+                messages.error(request, " ".join(dict.fromkeys(
+                    error for errors in posted.errors.values()
+                    for error in errors)))
+                if request.headers.get("HX-Request") == "true":
+                    form = posted
+    return _composition_response(request, order, form)
+
+
+@login_required
+@require_POST
+def stage_arrange(request: HttpRequest, number: str, pk: int, action: str
+                  ) -> HttpResponse:
+    """Apply a move or removal to an order's own stage, or report a refusal."""
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(),
+                                  number=number)
+        stages = list(order.stages.all())
+        stage = next((stage for stage in stages if stage.pk == pk), None)
+        if stage is None:
+            raise Http404
+        try:
+            change_stage_order(order, stages, stage, action, request.user)
+        except ValidationError as refused:
+            messages.error(request, " ".join(refused.messages))
+    return _composition_response(request, order)
 
 
 def _article_context_line(substance: Substance, plan: Plan) -> str:
@@ -906,8 +995,12 @@ def order_new(request: HttpRequest) -> HttpResponse:
 @form_view
 def order_edit(request: HttpRequest, number: str) -> HttpResponse:
     """Change the order NUMBER; answer 404 for an unknown number."""
-    return order_form(request, OrderEditForm,
-                      get_object_or_404(Order, number=number), _("Edit"))
+    order = get_object_or_404(Order.objects.select_related("sequence"),
+                              number=number)
+    context_line = (f"{order.number} · {order.sequence.key}"
+                    if order.sequence_id else order.number)
+    return order_form(request, OrderEditForm, order, _("Edit"),
+                      context_line=context_line)
 
 
 def _start(order: Order) -> str:

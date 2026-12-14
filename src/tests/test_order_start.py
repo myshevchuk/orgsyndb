@@ -17,7 +17,8 @@ from . import (NOT_IN_COLLECTION, context_form, demo_substance, done_run,
 from .collection_support import (add_longer_sequences, retarget_seq_0993,
                                  shorten_seq_0993, withdraw)
 from .journal_support import run_journal_url
-from .order_support import NEW, OrderCase, radio_value, stages_of
+from .order_support import (NEW, OrderCase, add_free_stages, radio_value,
+                            stages_of)
 
 ASA = "Acetylsalicylic acid"
 CINNAMIC = "(E)-Cinnamic acid"
@@ -126,9 +127,9 @@ class RecordTests(StartCase):
         order = self.only_order()
         self.assertEqual(order.start_step, 1)
         self.assertEqual(order_stages(order), [])
+        add_free_stages(self.client, order, 2)
         self.assertEqual(
-            self.change(order, start_step="3", steps_total="2").status_code,
-            302)
+            self.change(order, start_step="3", note="x").status_code, 302)
         order = self.only_order()
         self.assertEqual(order.start_step, 1)
         self.assertEqual(order_stages(order), [(None, None)] * 2)
@@ -202,27 +203,26 @@ class StartStepRuleTests(StartCase):
                 self.assertEqual(done.status_code, 302)
         self.assertEqual(Order.objects.count(), 4)
 
-    def test_a_sequence_set_on_an_order_of_another_substance(self) -> None:
-        """Requirement: Order forms (on a save that plans the stages anew a
-        sequence whose target is not the order's substance)."""
+    def test_a_sequence_posted_on_edit_of_plain_order_is_ignored(
+            self) -> None:
+        """Requirement: Order record (`sequence` chosen when created and not
+        changed afterwards); Order forms (ignores a posted sequence)."""
         order = make_order(self.kl, "Aspirin", stages=2)
-        self.refused(self.change(order, sequence="SEQ-0001",
-                                 substance=sid("Aspirin")), "sequence")
+        done = self.change(order, sequence="SEQ-0001", note="Bleibt")
+        self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertIsNone(order.sequence)
+        self.assertEqual(order.note, "Bleibt")
         self.assertEqual(order.stages.count(), 2)
-        done = self.change(order, sequence="SEQ-0001", substance=sid(ASA))
-        self.assertEqual(done.status_code, 302)
-        self.assertEqual(self.only_order().sequence.key, "SEQ-0001")
 
-    def test_a_sequence_changed_to_one_of_another_target(self) -> None:
-        """Requirement: Order forms (on a save that plans the stages anew
-        a sequence whose target is not the order's substance)."""
+    def test_posting_another_sequence_on_edit_is_ignored(self) -> None:
+        """Requirement: Order forms (ignores a posted sequence)."""
         order = self.followed()
-        done = self.change(order, sequence="SEQ-0001", substance=sid(CINNAMIC))
-        self.refused(done, "sequence")
+        done = self.change(order, sequence="SEQ-0001", note="Neu")
+        self.assertEqual(done.status_code, 302)
         order = self.only_order()
         self.assertEqual(order.sequence.key, "SEQ-0993")
+        self.assertEqual(order.note, "Neu")
         self.assertEqual(self.entries(order), THREE)
 
     def test_a_substance_changed_away_from_the_target(self) -> None:
@@ -252,8 +252,7 @@ class StartStepRuleTests(StartCase):
         order = self.only_order()
         self.assertEqual(order.start_step, 1)
         self.assertEqual(
-            self.change(order, start_step="99", steps_total="1").status_code,
-            302)
+            self.change(order, start_step="99", note="x").status_code, 302)
         self.assertEqual(self.only_order().start_step, 1)
 
 
@@ -286,41 +285,17 @@ class ChangingTheStartTests(StartCase):
         self.assertEqual((order.start_step, self.entries(order)),
                          (1, THREE))
 
-    def test_changing_the_sequence_keeps_the_posted_start(self) -> None:
-        """Requirement: Order record (when it sets or changes either,
-        the stages become one per step of the sequence from
-        `start_step`)."""
-        self.stock("Benzaldehyde")
-        self.stock("Ethyl (E)-cinnamate")
-        order = self.followed(start_step="2")
-        done = self.change(order, sequence="SEQ-0994")
-        self.assertEqual(done.status_code, 302)
-        order = self.only_order()
-        self.assertEqual((order.sequence.key, order.start_step), (
-            "SEQ-0994", 2))
-        self.assertEqual(self.entries(order), [("OSDB-0008", 1)])
-
-    def test_setting_a_sequence_with_a_start_step(self) -> None:
-        """Requirement: Order record (a sequence set replaces the stages
-        from `start_step` on)."""
-        self.stock("Benzaldehyde")
-        order = make_order(self.kl, CINNAMIC, stages=5)
-        done = self.change(order, sequence="SEQ-0993", start_step="2")
-        self.assertEqual(done.status_code, 302)
-        order = self.only_order()
-        self.assertEqual(order.start_step, 2)
-        self.assertEqual(self.entries(order), THREE[1:])
-
-    def test_clearing_the_sequence_gives_plain_stages_from_1(self) -> None:
-        """Requirement: Order record (1 for an order without a sequence;
-        when it clears the sequence the stages become plain)."""
+    def test_clearing_the_sequence_on_edit_is_ignored(self) -> None:
+        """Requirement: Order record (`sequence` not changed afterwards);
+        Order forms (ignores a posted sequence or steps total)."""
         self.stock("Benzaldehyde")
         order = self.followed(start_step="2")
         done = self.change(order, sequence="", steps_total="3")
         self.assertEqual(done.status_code, 302)
         order = self.only_order()
-        self.assertEqual(order.start_step, 1)
-        self.assertEqual(order_stages(order), [(None, None)] * 3)
+        self.assertEqual(order.sequence.key, "SEQ-0993")
+        self.assertEqual(order.start_step, 2)
+        self.assertEqual(self.entries(order), THREE[1:])
 
     def test_a_start_step_changed_beyond_a_shorter_sequence(self) -> None:
         """Requirement: Order forms (a start step above the sequence's
@@ -482,13 +457,15 @@ class FormTests(StartCase):
                       page(self.client.get(f"{NEW}?sequence=SEQ-0001")).text())
 
     def test_the_edit_form_shows_the_start_step(self) -> None:
-        """Requirement: Order forms (start step)."""
+        """Requirement: Order forms (start step, names sequence without
+        offering to change it, no steps total)."""
         self.stock("Benzaldehyde")
         order = self.followed(start_step="2")
         root = page(self.client.get(order_url(order, "edit")))
         self.assertEqual(field_value(root, "start_step"), "2")
-        self.assertEqual(field_value(root, "sequence"), "SEQ-0993")
-        self.assertEqual(field_value(root, "steps_total"), "2")
+        self.assertIsNone(field_value(root, "sequence"))
+        self.assertIsNone(field_value(root, "steps_total"))
+        self.assertIn("SEQ-0993", root.text())
 
 
 class PageTests(StartCase):

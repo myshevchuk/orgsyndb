@@ -115,6 +115,17 @@ class HistoryTests(AdminCase):
         self.assertEqual(done.status_code, 200)
         self.assertIn("lab-worker-kl", done.content.decode("utf-8"))
 
+    def test_stage_inline_shows_name_read_only(self) -> None:
+        """Requirement: Order forms / task 1.4 (stage inline shows `name`,
+        read-only)."""
+        from tasks.models import Stage
+        Stage.objects.create(order=self.first, position=1,
+                             name="Umkristallisation")
+        html = self.client.get(
+            f"{ORDERS}{self.first.pk}/change/").content.decode("utf-8")
+        self.assertIn("Umkristallisation", html)
+        self.assertNotIn('name="stages-0-name"', html)
+
     def test_deleting_an_order_does_not_free_its_number(self) -> None:
         done = self.client.post(f"{ORDERS}{self.third.pk}/delete/",
                                 {"post": "yes"})

@@ -18,8 +18,8 @@ from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
 from .registry_support import substance_url
-from .order_support import (OrderCase, history_text, make_product_batch,
-                            stages_of)
+from .order_support import (OrderCase, add_free_stages, history_text,
+                            make_product_batch, stage_remove_url, stages_of)
 from .widget_support import kv_rows
 
 WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
@@ -213,6 +213,10 @@ class SequenceTests(PageCase):
         root = self.show(make_order(self.kl))
         self.assertEqual(sequence_links(root), [])
         self.assertIsNone(root.find("ol"))
+        self.assertIn("Dieser Auftrag hat noch keine Stufen.", root.text())
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            self.assertIn("This order has no stages yet.",
+                          self.show(self.only_order()).text())
 
     def test_entry_numbers_only_for_general_procedures(self) -> None:
         """Requirement: Order page (`Eintrag <n>` appears only for an
@@ -241,12 +245,15 @@ class SequenceTests(PageCase):
 
     def test_a_stage_without_an_entry_shows_its_position(self) -> None:
         """Requirement: Order page (a stage without an entry as `Stufe
-        <n>`)."""
+        <n>`, followed by ` · <name>` when it has a name)."""
+        from tasks.models import Stage
         order = make_order(self.kl, stages=3, done=1)
+        Stage.objects.filter(order=order, position=2).update(
+            name="Umkristallisation")
         first, second, third = self.stages(order)
         self.assertIn("Stufe 1", first.text())
         self.assertIn("erledigt am 02.03.2025", first.text())
-        self.assertIn("Stufe 2", second.text())
+        self.assertIn("Stufe 2 · Umkristallisation", second.text())
         self.assertIn("Stufe 3", third.text())
         self.assertNotIn("erledigt", second.text() + third.text())
         for item in (first, second, third):
@@ -444,7 +451,7 @@ class StageHistoryTests(PageCase):
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 1)):
             order = make_order(self.kl, started=date(2026, 11, 1))
-            self.change(order, steps_total=stages)
+            add_free_stages(self.client, order, int(stages))
         return self.only_order()
 
     def test_a_stages_change_is_headed_with_its_position(self) -> None:
@@ -489,7 +496,7 @@ class StageHistoryTests(PageCase):
         entfernt`)."""
         order = self.make("3")
         with frozen(berlin(2026, 11, 2)):
-            self.change(order, steps_total="2")
+            self.client.post(stage_remove_url(stages_of(order)[2]))
         self.client.logout()
         text = history_text(self.show(order))
         newest = text[text.index("02.11.2026"):text.index("01.11.2026")]
@@ -502,7 +509,7 @@ class StageHistoryTests(PageCase):
         first = stages_of(order)[0]
         done_run(first)
         with frozen(berlin(2026, 11, 2)):
-            self.change(order, steps_total="2")
+            self.client.post(stage_remove_url(stages_of(order)[2]))
             self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/")
         self.client.logout()
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))

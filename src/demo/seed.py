@@ -32,7 +32,7 @@ from planning.models import Parameters
 from registry.models import Substance, SubstanceClass
 from tasks.models import (CLOSED_STATES, Counter, State, Task, TaskKind,
                           Order, Stage, WorkStatus)
-from tasks.stages import StageChange, finish_stages
+from tasks.stages import StageChange, append_stage, finish_stages
 from tasks.task_kinds import ANALYTICS_CHECKS, add_analytics_checks
 from vocabulary.models import (BaseTerm, BaseTreeTerm, ChemicalClass, Group,
                                Project, ReactionType)
@@ -366,7 +366,8 @@ class _Writer:
                     user, self.vessels[change.vessel],
                     amount=change.amount, note=change.note, date=day)
             case data.SaveOrder():
-                self.save_order(user, change.key, change.fields)
+                self.save_order(user, change.key, change.fields,
+                                change.free_stages)
             case data.FinishOrderStages():
                 order = self.orders[change.key]
                 for stage in order.stages.all()[:change.count]:
@@ -437,17 +438,19 @@ class _Writer:
         task.save()
         return task
 
-    def save_order(self, user: Any, key: str, fields: dict[str, Any]
-                  ) -> None:
+    def save_order(self, user: Any, key: str, fields: dict[str, Any],
+                   free_stages: int = 0) -> None:
         """Create the order KEY, made by USER, or change it, after the
-        validation the order form applies, and give it its stages; its
-        number is assigned on creation. Raise ValidationError when the
-        order, its stages or its closure is refused."""
+        validation the order form applies, and give it its stages: those
+        of its sequence, or FREE_STAGES free stages appended to a new
+        order without one; its number is assigned on creation. Raise
+        ValidationError when the order, its stages or its closure is
+        refused."""
         stored = self.orders.get(key)
         order = (Order.objects.select_for_update().get(pk=stored.pk)
                  if stored is not None else Order(created_by=user))
         was_open = order.state not in CLOSED_STATES
-        _, total = order.stage_counts
+        creating = stored is None
         sequence = order.sequence
         for name, value in fields.items():
             if name == "assignee":
@@ -457,12 +460,10 @@ class _Writer:
             elif name == "sequence":
                 sequence = Sequence.objects.get(key=value) if value \
                     else None
-            elif name == "steps_total":
-                total = value
             else:
                 setattr(order, name, value)
-        stages = StageChange(order, sequence, total,
-                             start=order.start_step, substance=order.substance)
+        stages = StageChange(order, sequence, start=order.start_step,
+                             substance=order.substance)
         errors = stages.errors()
         if errors:
             raise ValidationError(errors)
@@ -474,6 +475,9 @@ class _Writer:
             bookings.close_flasks(user, order, order.state, None)
         order.save()
         stages.apply(user)
+        if creating and sequence is None:
+            for _ in range(free_stages):
+                append_stage(order, user)
         if stored is not None and was_open and order.state == State.ENDED:
             finish_stages(order, timezone.localdate(), user)
         self.orders[key] = order
