@@ -13,8 +13,8 @@ from .planning_support import (PLAN, PlanningCase, article_links, count_days,
                                has_date, has_days, metadata, titles)
 
 NEW = "/orders/new/"
-HELP_DE = "Gilt, solange keine Prognose die Priorität berechnet."
-HELP_EN = "Applies while no forecast computes the priority."
+HELP_DE = "Automatisch folgt der Prognose; eine Wahl hat Vorrang."
+HELP_EN = "Automatic follows the forecast; a choice takes precedence."
 NO_FORECAST_DE = "Kein Verbrauch, keine Prognose."
 NO_FORECAST_EN = "No consumption, no forecast."
 
@@ -42,7 +42,7 @@ class ListPriorityTests(OrdersCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.computed = make_order(self.kl, substance="NV-1", priority="low")
+        self.computed = make_order(self.kl, substance="NV-1")
         self.running_entered = make_order(
             self.kl, substance="Aspirin", priority="high",
             started=TODAY - timedelta(days=3))
@@ -91,7 +91,7 @@ class ListPriorityTests(OrdersCase):
         self.assertIn("manuell", cell.text())
 
     def test_a_running_order_has_the_priority_of_its_own_slack(self) -> None:
-        running = self.running("NV-1", 14, priority="low")
+        running = self.running("NV-1", 14)
         cell = self.rows()[running.number]["Priorität"]
         self.assertIn("mittel", cell.text())
         self.assertIn("berechnet", cell.text())
@@ -120,14 +120,14 @@ class ListPriorityTests(OrdersCase):
 class PriorityFilterTests(OrdersCase):
 
     def test_the_filter_compares_the_computed_priority(self) -> None:
-        computed = make_order(self.kl, substance="NV-1", priority="low")
+        computed = make_order(self.kl, substance="NV-1")
         entered_low = make_order(self.kl, substance="Aspirin", priority="low")
         self.assertEqual(self.shown("?priority=high"), [computed.number])
         self.assertEqual(self.shown("?priority=low"), [entered_low.number])
         self.assertEqual(self.shown("?priority=medium"), [])
 
     def test_a_computed_medium_is_found_under_medium(self) -> None:
-        running = self.running("NV-1", 14, priority="high")
+        running = self.running("NV-1", 14)
         self.assertEqual(self.shown("?priority=medium"), [running.number])
         self.assertEqual(self.shown("?priority=high"), [])
 
@@ -163,8 +163,8 @@ class ListOrderTests(PlanningCase):
 
     def test_an_order_without_a_slack_comes_after_those_with_one(self) -> None:
         entered = make_order(self.kl, substance="Aspirin", priority="high")
-        ten = make_order(self.kl, substance="NV-10", priority="low")
-        five = make_order(self.kl, substance="NV-5", priority="low")
+        ten = make_order(self.kl, substance="NV-10")
+        five = make_order(self.kl, substance="NV-5")
         self.assertEqual(self.shown(),
                          [five.number, ten.number, entered.number])
 
@@ -178,7 +178,7 @@ class ListOrderTests(PlanningCase):
 
     def test_a_computed_low_comes_after_an_entered_medium(self) -> None:
         self.planned_item("NV-25", quantity=25)
-        low = make_order(self.kl, substance="NV-25", priority="high")
+        low = make_order(self.kl, substance="NV-25")
         medium = make_order(self.kl, substance="Aspirin", priority="medium")
         self.assertEqual(self.shown(), [medium.number, low.number])
 
@@ -226,7 +226,7 @@ class ListOrderTests(PlanningCase):
 class PagePriorityTests(OrdersCase):
 
     def test_computed_priority_on_the_page(self) -> None:
-        order = make_order(self.kl, substance="NV-1", priority="low")
+        order = make_order(self.kl, substance="NV-1")
         cell = metadata(self.get(order_url(order)))["Priorität"]
         self.assertIn("hoch", cell.text())
         self.assertIn("berechnet", cell.text())
@@ -248,7 +248,7 @@ class PagePriorityTests(OrdersCase):
 
     def test_the_english_page(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        order = make_order(self.kl, substance="NV-1", priority="low")
+        order = make_order(self.kl, substance="NV-1")
         cell = metadata(self.get(order_url(order)))["Priority"]
         self.assertIn("computed", cell.text())
         self.assertIn("11 days", titles(cell))
@@ -375,4 +375,4 @@ class FormTests(OrdersCase):
     def test_other_fields_keep_their_defaults(self) -> None:
         cinnamic = substance_for("(E)-Cinnamic acid")
         root = self.get(NEW + f"?substance={cinnamic.pk}")
-        self.assertEqual(field_value(root, "priority"), "medium")
+        self.assertEqual(field_value(root, "priority"), "")

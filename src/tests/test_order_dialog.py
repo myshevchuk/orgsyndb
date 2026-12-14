@@ -2,6 +2,8 @@
 
 from math import floor
 
+from urllib.parse import urlencode
+
 from collection.models import Sequence
 from inventory.models import Article
 from tasks.models import Order
@@ -15,10 +17,9 @@ from .collection_support import (
 from .inventory_support import item_url
 from .planning_support import HTMX, PlanningCase, has_date
 from .registry_support import NEW_SUBSTANCE, substance_url
-from .order_support import NEW, OrderCase
+from .order_support import NEW, OrderCase, radio_value
 
 SEQUENCE = "SEQ-0001"
-STOCK_NOTE = "Beginn ab Stufe 2: Salicylsäure vorrätig"
 ASA = "Acetylsalicylic acid"
 CINNAMIC = "(E)-Cinnamic acid"
 
@@ -48,26 +49,17 @@ class OrderDialogTests(OrderCase):
         self.assertEqual(response.status_code, 200)
         return page(response)
 
-    def assert_stock_note(self, root: Element,
-                          expected: str | None = None) -> None:
-        note = root.find(attrs={"data-task-stock-note": True})
-        if expected is None:
-            if note is not None:
-                self.assertIn("hidden", note.attrs)
-        else:
-            self.assertIsNotNone(note)
-            self.assertNotIn("hidden", note.attrs)
-            self.assertEqual(note.text(), expected)
-
     def test_only_what_a_new_order_needs(self) -> None:
         root = self.get_form()
         self.assertIn("Mit Syntheseweg", root.text())
         self.assertIn("Ohne Syntheseweg", root.text())
         self.assertEqual(route_value(root), "sequence")
-        for gone in ("ended", "cancelled", "failed", "steps_done",
-                     "report", "qc_list"):
+        self.assertIsNotNone(root.find("input", name="planned_start"))
+        for gone in ("started", "steps_total", "ended", "cancelled",
+                     "failed", "steps_done", "report", "qc_list"):
             self.assertIsNone(root.find(("input", "select", "textarea"),
                                         name=gone))
+        self.assertIsNone(root.find(attrs={"data-task-stock-note": True}))
         boxes = root.find_all("input", type="checkbox", name="defaults")
         self.assertEqual({b.get("value") for b in boxes},
                          {"analytics", "filling", "report", "qc"})
@@ -103,7 +95,7 @@ class OrderDialogTests(OrderCase):
                 self.assertFalse(Order.objects.exists())
 
     def test_sequence_mode_requires_a_sequence(self) -> None:
-        response = self.create(route="sequence", steps_total="2")
+        response = self.create(route="sequence")
         self.assertEqual(response.status_code, 200)
         self.assertIn("sequence", context_form(response).errors)
         self.assertFalse(Order.objects.exists())
@@ -113,12 +105,12 @@ class OrderDialogTests(OrderCase):
             with self.subTest(sequence=key, start_step=start):
                 response = self.create(
                     substance=str(demo_substance(ASA).pk), route="steps",
-                    steps_total="2", sequence=key, start_step=start)
+                    sequence=key, start_step=start)
                 self.assertEqual(response.status_code, 302)
                 order = Order.objects.latest("pk")
                 self.assertIsNone(order.sequence_id)
                 self.assertEqual(order.start_step, 1)
-                self.assertEqual(order_stages(order), [(None, None)] * 2)
+                self.assertEqual(order_stages(order), [])
 
     def test_sequence_mode_ignores_steps_total(self) -> None:
         for total in ("5", "not a total"):
@@ -163,13 +155,15 @@ class OrderDialogTests(OrderCase):
 
     def test_form_prefills_the_planning_lists_choice(self) -> None:
         asa = demo_substance(ASA)
+        make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
+                    amount="1")
         root = self.get_form(substance=asa.pk, sequence=SEQUENCE,
                              start_step="2")
         self.assertEqual(route_value(root), "sequence")
         self.assertEqual(field_value(root, "substance"), str(asa.pk))
         self.assertEqual(field_value(root, "sequence"), SEQUENCE)
-        self.assertEqual(field_value(root, "start_step"), "2")
-        self.assert_stock_note(root)
+        self.assertEqual(radio_value(root, "start_step"), "2")
+        self.assertIsNone(root.find(attrs={"data-task-stock-note": True}))
 
     def test_a_valid_queried_sequence_takes_precedence_over_the_default(
             self) -> None:
@@ -198,18 +192,30 @@ class OrderDialogTests(OrderCase):
                                   route_value(root)), (substance, "", route))
 
     def test_start_from_stock_without_a_target_article(self) -> None:
+        """Scenario: Start from stock."""
         asa = demo_substance(ASA)
-        Article.objects.filter(substance=asa).delete()
+        salicylic = demo_substance("Salicylic acid")
+        Article.objects.filter(substance__in=(asa, salicylic)).delete()
         title = Sequence.objects.get(key=SEQUENCE).title
-        make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
-                    source="bought", supplier="Sigma", amount="1")
+        make_vessel(self.kl, substance=salicylic, source="made",
+                    unit="g", amount="6")
+        expected_link = "/inventory/intermediates/?" + urlencode({
+            "q": salicylic.shown_name, "selected": salicylic.pk})
         for query in ({"sequence": SEQUENCE}, {"substance": asa.pk}):
             with self.subTest(query=query):
                 root = self.get_form(**query)
                 self.assertEqual(field_value(root, "substance"), str(asa.pk))
                 self.assertEqual(field_value(root, "sequence"), SEQUENCE)
-                self.assertEqual(field_value(root, "start_step"), "2")
-                self.assert_stock_note(root, STOCK_NOTE)
+                self.assertEqual(radio_value(root, "start_step"), "2")
+                text = root.text()
+                self.assertIn("Zwischenprodukt vorrätig:", text)
+                self.assertIn("6 g", text)
+                self.assertIn("1 Charge", text)
+                self.assertNotIn("Beginn ab Stufe 2:", text)
+                link = root.find("a", href=expected_link)
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), salicylic.shown_name)
+                self.assertEqual(link.get("target"), "_blank")
                 context = heading_context(root)
                 if "sequence" in query:
                     self.assertIsNotNone(context)
@@ -218,11 +224,9 @@ class OrderDialogTests(OrderCase):
                     self.assertIsNone(context)
 
         explicit = self.get_form(sequence=SEQUENCE, start_step="1")
-        self.assertEqual(field_value(explicit, "start_step"), "1")
-        self.assert_stock_note(explicit)
+        self.assertEqual(radio_value(explicit, "start_step"), "1")
 
-    def test_a_stock_note_uses_the_preceding_product_of_the_shown_stage(
-            self) -> None:
+    def test_step_list_reflects_feasible_starts(self) -> None:
         add_longer_sequences()
         make_vessel(self.kl, substance=demo_substance("Ethyl (E)-cinnamate"),
                     flask=True, amount="1")
@@ -230,35 +234,39 @@ class OrderDialogTests(OrderCase):
         make_vessel(self.kl, substance=benzaldehyde, amount="0")
 
         root = self.get_form(sequence="SEQ-0993", start_step="2")
-        self.assertEqual(field_value(root, "start_step"), "2")
-        self.assert_stock_note(root)
-        make_vessel(self.kl, substance=benzaldehyde, amount="1")
+        self.assertEqual(radio_value(root, "start_step"), "3")
+        radios = {r.get("value"): r
+                  for r in root.find_all("input", name="start_step",
+                                         type="radio")}
+        self.assertNotIn("disabled", radios["1"].attrs)
+        self.assertIn("disabled", radios["2"].attrs)
+        self.assertNotIn("disabled", radios["3"].attrs)
+        self.assertIn("Benötigt Benzaldehyd – nicht vorrätig", root.text())
+        self.assertIn("(E)-Zimtsäureethylester", root.text())
 
+        make_vessel(self.kl, substance=benzaldehyde, amount="1")
         root = self.get_form(sequence="SEQ-0993", start_step="2")
-        self.assertEqual(field_value(root, "start_step"), "2")
-        self.assert_stock_note(root, "Beginn ab Stufe 2: Benzaldehyd vorrätig")
+        self.assertEqual(radio_value(root, "start_step"), "2")
+        radios = {r.get("value"): r
+                  for r in root.find_all("input", name="start_step",
+                                         type="radio")}
+        self.assertNotIn("disabled", radios["2"].attrs)
+        self.assertIn("Benzaldehyd", root.text())
 
         root = self.get_form(sequence="SEQ-0993")
-        self.assertEqual(field_value(root, "start_step"), "3")
-        self.assert_stock_note(
-            root, "Beginn ab Stufe 3: (E)-Zimtsäureethylester vorrätig")
+        self.assertEqual(radio_value(root, "start_step"), "3")
 
-    def test_sequence_options_expose_target_and_stock_suggestion(self) -> None:
-        make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
-                    amount="1")
+    def test_sequence_options_expose_target(self) -> None:
         select = self.get_form().find("select", name="sequence")
         self.assertIsNotNone(select)
         options = {opt.get("value"): opt for opt in select.find_all("option")
                    if opt.get("value")}
         self.assertEqual(set(options), {"SEQ-0001", "SEQ-0002"})
-        for key, stage, name in ((SEQUENCE, "2", "Salicylsäure"),
-                                 ("SEQ-0002", "1", "")):
+        for key in ("SEQ-0001", "SEQ-0002"):
             with self.subTest(sequence=key):
-                option = options[key]
                 target = Sequence.objects.get(key=key).target_id
-                self.assertEqual(option.get("data-substance"), str(target))
-                self.assertEqual(option.get("data-start-step"), stage)
-                self.assertEqual(option.get("data-intermediate", ""), name)
+                self.assertEqual(options[key].get("data-substance"),
+                                 str(target))
 
     def test_sequence_named_alone_is_the_context_even_with_an_article(
             self) -> None:
@@ -359,45 +367,46 @@ class DefaultTasksTests(OrderCase):
             {"analytics": True, "filling": True, "report": True, "qc": True})
 
         done = self.client.post(NEW, {
-            **order_form_data(substance=str(cinnamic.pk), route="steps",
-                              steps_total="2"),
+            **order_form_data(substance=str(cinnamic.pk), route="steps"),
             "defaults": ["analytics", "filling", "report", "qc"],
         })
         self.assertEqual(done.status_code, 302)
         first = Order.objects.latest("pk")
-        stage1, stage2 = first.stages.order_by("position")
+        self.assertEqual(first.stages.count(), 0)
         self.assertEqual(
-            list(Task.objects.filter(order=first, stage=stage1)
-                 .values_list("kind", flat=True)), ["run"])
-        run2 = Task.objects.get(order=first, stage=stage2, kind="run")
-        analytics = Task.objects.get(order=first, parent=run2,
-                                     kind="analytics")
-        self.assertEqual(
-            list(ChecklistItem.objects.filter(task=analytics)
-                 .order_by("position").values_list("text", flat=True)),
-            ["1H-NMR", "13C-NMR", "LC-MS / HPLC", "Reinheit bestätigt"])
-        filling = Task.objects.get(order=first, stage=stage2, kind="filling")
-        self.assertIsNone(filling.item_id)
-        self.assertIsNone(filling.count)
+            set(Task.objects.filter(order=first).values_list(
+                "kind", flat=True)),
+            {"report", "qc"})
         self.assertTrue(Task.objects.filter(
             order=first, stage=None, parent=None, kind="report").exists())
         self.assertTrue(Task.objects.filter(
             order=first, stage=None, parent=None, kind="qc").exists())
 
-        benz = demo_substance("Benzaldehyde")
-        Article.objects.filter(substance=benz).delete()
-        boxes = self.default_boxes(substance=benz.pk)
+        asa = demo_substance(ASA)
+        Article.objects.filter(substance=asa).delete()
+        boxes = self.default_boxes(substance=asa.pk)
         self.assertEqual(
             boxes,
             {"analytics": True, "filling": False, "report": True, "qc": False})
         ticked = [k for k, v in boxes.items() if v]
         done2 = self.client.post(NEW, {
-            **order_form_data(substance=str(benz.pk), route="steps",
-                              steps_total="1"),
+            **order_form_data(substance=str(asa.pk), route="sequence",
+                              sequence=SEQUENCE, start_step="1"),
             "defaults": ticked,
         })
         self.assertEqual(done2.status_code, 302)
         second = Order.objects.latest("pk")
+        stage1, stage2 = second.stages.order_by("position")
+        self.assertEqual(
+            list(Task.objects.filter(order=second, stage=stage1)
+                 .values_list("kind", flat=True)), ["run"])
+        run2 = Task.objects.get(order=second, stage=stage2, kind="run")
+        analytics = Task.objects.get(order=second, parent=run2,
+                                     kind="analytics")
+        self.assertEqual(
+            list(ChecklistItem.objects.filter(task=analytics)
+                 .order_by("position").values_list("text", flat=True)),
+            ["1H-NMR", "13C-NMR", "LC-MS / HPLC", "Reinheit bestätigt"])
         self.assertEqual(
             set(Task.objects.filter(order=second).values_list(
                 "kind", flat=True)),
@@ -420,13 +429,32 @@ class DefaultTasksTests(OrderCase):
         self.assertEqual(
             Task.objects.filter(parent__stage=first).count(), 0)
 
+    def test_routed_order_with_article_gets_both_stage_defaults(self) -> None:
+        from tasks.models import Task
+        asa = demo_substance(ASA)
+        make_article(asa)
+        done = self.client.post(NEW, {
+            **order_form_data(substance=str(asa.pk), route="sequence",
+                              sequence=SEQUENCE, start_step="1"),
+            "defaults": ["analytics", "filling", "report", "qc"],
+        })
+        self.assertEqual(done.status_code, 302)
+        order = self.only_order()
+        _, last = order.stages.order_by("position")
+        filling = Task.objects.get(order=order, kind="filling")
+        self.assertEqual(filling.stage, last)
+        self.assertIsNone(filling.parent_id)
+        self.assertIsNone(filling.item_id)
+
+        analytics = Task.objects.get(order=order, kind="analytics")
+        self.assertEqual(analytics.parent, last.tasks.get(kind="run"))
+
     def test_order_without_stages_gets_no_stage_defaults(self) -> None:
         from tasks.models import Task
         cinnamic = demo_substance(CINNAMIC)
         make_article(cinnamic, "CH-0012")
         done = self.client.post(NEW, {
-            **order_form_data(substance=str(cinnamic.pk), route="steps",
-                              steps_total=""),
+            **order_form_data(substance=str(cinnamic.pk), route="steps"),
             "defaults": ["analytics", "filling", "report", "qc"],
         })
         self.assertEqual(done.status_code, 302)

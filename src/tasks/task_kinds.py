@@ -13,6 +13,7 @@ DEFAULT_TASKS = [(kind, kind.label) for kind in (
     TaskKind.ANALYTICS, TaskKind.FILLING, TaskKind.REPORT,
     TaskKind.QC,
 )]
+STAGE_DEFAULT_TASKS = frozenset((TaskKind.ANALYTICS, TaskKind.FILLING))
 ANALYTICS_CHECKS = (
     "1H-NMR", "13C-NMR", "LC-MS / HPLC", _("Purity confirmed"),
 )

@@ -175,8 +175,11 @@ msgstr "Nur ein geplanter Auftrag kann begonnen werden."
 msgid "End"
 msgstr "Abschließen"
 
-msgid "Applies while no forecast computes the priority."
-msgstr "Gilt, solange keine Prognose die Priorität berechnet."
+msgid "Automatic follows the forecast; a choice takes precedence."
+msgstr "Automatisch folgt der Prognose; eine Wahl hat Vorrang."
+
+msgid "automatic"
+msgstr "automatisch"
 
 msgctxt "priority"
 msgid "computed"
@@ -185,6 +188,10 @@ msgstr "berechnet"
 msgctxt "priority"
 msgid "entered"
 msgstr "manuell"
+
+msgctxt "priority"
+msgid "default"
+msgstr "Standard"
 
 msgid ""
 "A synthesis sequence of the collection; its steps become the order's "
@@ -339,8 +346,43 @@ msgstr "Mit Syntheseweg"
 msgid "Without a route"
 msgstr "Ohne Syntheseweg"
 
-msgid "Start at step {step}: {name} in stock"
-msgstr "Beginn ab Stufe {step}: {name} vorrätig"
+msgid "Planned start"
+msgstr "Geplanter Beginn"
+
+#, python-format
+msgid "Latest start by the forecast: %(date)s"
+msgstr "Spätester Start laut Prognose: %(date)s"
+
+#, python-format
+msgid "Stage %(step)s cannot be chosen: %(name)s is not in stock."
+msgstr "Stufe %(step)s ist nicht wählbar: %(name)s ist nicht vorrätig."
+
+#, python-format
+msgid "Stage %(number)s · %(key)s"
+msgstr "Stufe %(number)s · %(key)s"
+
+msgid "Intermediate in stock:"
+msgstr "Zwischenprodukt vorrätig:"
+
+#, python-format
+msgid "Needs %(name)s – not in stock"
+msgstr "Benötigt %(name)s – nicht vorrätig"
+
+#, python-format
+msgid "%(count)s batch"
+msgid_plural "%(count)s batches"
+msgstr[0] "%(count)s Charge"
+msgstr[1] "%(count)s Chargen"
+
+msgid "from stock"
+msgstr "aus Bestand"
+
+msgid ""
+"Analytik and Abfüllen belong to a stage and can only be added once "
+"the order has stages."
+msgstr ""
+"Analytik und Abfüllen gehören zu einer Stufe und können erst angelegt "
+"werden, wenn der Auftrag Stufen hat."
 
 msgid "New substance"
 msgstr "Neue Substanz"

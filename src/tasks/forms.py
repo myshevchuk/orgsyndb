@@ -1,30 +1,38 @@
 """The forms that create and change orders."""
 
 import copy
-import json
+from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, prefetch_related_objects
+from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format, number_format
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from accounts.forms import AssigneeField
-from collection.models import (EntrySubstance, Role, Sequence,
-                               usable_sequences)
+from collection.models import (EntrySubstance, Procedure, Role, Sequence,
+                               intermediates, usable_sequences)
 from inventory.bookings import close_flasks
-from inventory.models import Article, Source
+from inventory.figures import vessels_by_substance
+from inventory.models import Article, Source, StockCategory, Vessel
+from inventory.summaries import amounts_by_unit
 from orgsyndb_web.dialogs import fix_choice
-from planning.plan import (Start, stocked_intermediates,
-                           stocked_substance_ids)
+from planning.plan import Plan
 from registry.forms import SubstanceField
 from registry.models import Substance, substance_id
-from tasks.models import CLOSED_STATES, State, Task, TaskKind, Order
+from tasks.models import CLOSED_STATES, Order, Priority, State, Task, TaskKind
 from tasks.stages import StageChange, finish_stages
 from tasks.task_kinds import (ANALYTICS_CHECKS, DEFAULT_TASKS,
-                              add_analytics_checks)
+                              STAGE_DEFAULT_TASKS, add_analytics_checks)
 from vocabulary.forms import searchable
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -35,11 +43,78 @@ ROUTE_CHOICES = (
     (ROUTE_SEQUENCE, _("With a route")),
     (ROUTE_STEPS, _("Without a route")),
 )
-ROUTE_FIELDS = {
-    ROUTE_SEQUENCE: ("sequence", "start_step"),
-    ROUTE_STEPS: ("steps_total",),
-}
-STOCK_NOTE_TEMPLATE = _("Start at step {step}: {name} in stock")
+START_RADIOS = "tasks/start_radios.html"
+
+
+@dataclass(frozen=True)
+class IntermediateStock:
+    """The stock link, amounts by unit and batch count for an intermediate."""
+
+    url: str
+    amounts: str
+    batches: str
+
+
+@dataclass(frozen=True)
+class StartOption:
+    """A sequence step and the stock status of its preceding intermediate."""
+
+    number: int
+    procedure: Procedure
+    intermediate: Substance | None
+    stock: IntermediateStock | None
+
+    @property
+    def feasible(self) -> bool:
+        """Return whether the order can start at this step."""
+        return self.number == 1 or self.stock is not None
+
+
+def _intermediate_stock(substance: Substance, vessels: list[Vessel]
+                        ) -> IntermediateStock:
+    """Describe the open VESSELS of SUBSTANCE for a start-step choice."""
+    if any(vessel.category == StockCategory.INTERMEDIATES
+           for vessel in vessels):
+        query = urlencode({"q": substance.shown_name,
+                           "selected": substance.pk})
+        url = f"{reverse('intermediate_list')}?{query}"
+    else:
+        url = reverse("substance", args=[substance.pk])
+    amounts = " + ".join(f"{number_format(amount)} {unit}"
+                         for amount, unit in amounts_by_unit(vessels))
+    count = len({vessel.batch_id for vessel in vessels})
+    batches = ngettext("%(count)s batch", "%(count)s batches", count)
+    return IntermediateStock(url, amounts, batches % {"count": count})
+
+
+def _start_options(sequences: list[Sequence]) -> dict[str, list[StartOption]]:
+    """Return each of the usable SEQUENCES' steps and their stock status."""
+    entries = {seq.key: [step.entry for step in seq.steps.all()]
+               for seq in sequences}
+    preceding = {key: [None, *intermediates(steps)]
+                 for key, steps in entries.items()}
+    substances = {sub.pk: sub for route in preceding.values()
+                  for sub in route if sub is not None}
+    vessels = Vessel.objects.open().filter(
+        batch__substance_id__in=substances
+    ).select_related("batch__substance__article")
+    stock = {pk: _intermediate_stock(substances[pk], group)
+             for pk, group in vessels_by_substance(vessels).items()}
+    prefetch_related_objects(
+        [entry.procedure for steps in entries.values() for entry in steps],
+        "revisions")
+    return {
+        key: [StartOption(number, entry.procedure, sub,
+                          stock.get(sub.pk) if sub is not None else None)
+              for number, (entry, sub) in enumerate(
+                  zip(steps, preceding[key]), start=1)]
+        for key, steps in entries.items()
+    }
+
+
+def _stock_start(steps: list[StartOption]) -> int | None:
+    """Return the last feasible start in STEPS, or None without steps."""
+    return max((step.number for step in steps if step.feasible), default=None)
 
 
 def lab_made_substance_ids() -> set[str]:
@@ -58,38 +133,18 @@ def lab_made_substance_ids() -> set[str]:
 
 
 class SequenceSelect(forms.Select):
-    """A sequence drop-down whose options carry target and stock data.
-
-    Each option carries ``data-substance`` (its target substance ID) and,
-    when ``starts`` is populated, ``data-start-step``, optional
-    ``data-intermediate`` and optional ``data-stocked-steps`` JSON.
-    """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.starts: dict[str, Start] = {}
-        self.stocked_steps: dict[str, dict[str, str]] = {}
+    """A sequence drop-down whose options carry the target's ID."""
 
     def create_option(self, name: str, value: Any, label: Any,
                       selected: bool, index: int, subindex: int | None = None,
                       attrs: dict[str, Any] | None = None
                       ) -> dict[str, Any]:
-        """Return the option dict with target and stock-start attributes."""
+        """Return the option dict with its target's ID in data-substance."""
         option = super().create_option(name, value, label, selected, index,
                                        subindex, attrs)
         instance = getattr(value, "instance", None)
         if instance is not None:
             option["attrs"]["data-substance"] = str(instance.target_id)
-            if instance.key in self.starts:
-                start = self.starts[instance.key]
-                option["attrs"]["data-start-step"] = str(start.step)
-                if start.intermediate is not None:
-                    option["attrs"]["data-intermediate"] = (
-                        start.intermediate.shown_name)
-            stocked = self.stocked_steps.get(instance.key)
-            if stocked:
-                option["attrs"]["data-stocked-steps"] = json.dumps(
-                    stocked, ensure_ascii=False)
         return option
 
 
@@ -115,8 +170,7 @@ class OrderBaseForm(forms.ModelForm):
     The sequence is one of the collection's usable sequences or the one
     the order already has. ``start_step`` is the sequence's step the order
     starts at, 1 when left empty, and is stored as 1 without a sequence.
-    ``steps_total`` sets the number of plain stages of an order without a
-    sequence. The rules of the stages are those of
+    The rules of the stages are those of
     ``tasks.stages.StageChange``, whose errors the form shows at their
     fields.
 
@@ -137,28 +191,27 @@ class OrderBaseForm(forms.ModelForm):
         widget=NUMERIC,
         help_text=_("The step of the sequence the order starts at; the "
                     "steps before it are taken from stock."))
-    steps_total = forms.IntegerField(
-        label=_("Stages total"), required=False, min_value=1,
-        widget=NUMERIC,
-        help_text=_("The number of stages of an order without a sequence."))
 
     class Meta:
         model = Order
         fields = ["substance", "priority", "assignee", "started", "ended",
-                  "sequence", "start_step", "steps_total", "note"]
+                  "sequence", "start_step", "note"]
         widgets = {
+            "planned_start": DATE,
             "started": DATE,
             "ended": DATE,
             "note": forms.Textarea(attrs={"rows": 4}),
         }
         help_texts = {
-            "priority": _("Applies while no forecast computes the "
-                          "priority."),
+            "priority": _("Automatic follows the forecast; a choice "
+                          "takes precedence."),
         }
 
     def __init__(self, *args: Any, user: Any = None,
                  usable: list[Sequence] | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self.fields["priority"].choices = [("", _("automatic")),
+                                            *Priority.choices]
         self._posted = self.data
         self._prepare_bound_data()
         self.user = user
@@ -182,9 +235,6 @@ class OrderBaseForm(forms.ModelForm):
         field.widget.choices = shown.choices
         if order.sequence_id is not None:
             self.initial["sequence"] = order.sequence.key
-        if order.pk:
-            _, total = order.stage_counts
-            self.initial.setdefault("steps_total", total or None)
         self.stages: StageChange | None = None
 
     def _prepare_bound_data(self) -> None:
@@ -249,30 +299,24 @@ class OrderBaseForm(forms.ModelForm):
 
 
 class OrderForm(OrderBaseForm):
-    """The context-aware new-order form with route mode selection.
+    """Create an order with a sequence or without stages.
 
-    Chooses via ``route`` between ``sequence`` (sequence and start step;
-    ``steps_total`` ignored) and ``steps`` (``steps_total``; sequence
-    and start step ignored). In ``sequence`` mode an empty substance
-    takes the chosen sequence's target, and a missing sequence is an
-    error. Sequence options carry target and start-from-stock data
-    attributes for client-side narrowing and stock notes.
+    In sequence mode, an empty substance takes the chosen sequence's
+    target. A missing sequence or an infeasible start gives a field error.
+    In steps mode, the sequence, start step and stage defaults are ignored.
     """
 
     mode_field = "route"
     mode_branches = (
         (ROUTE_SEQUENCE, ("sequence", "start_step")),
-        (ROUTE_STEPS, ("steps_total",)),
+        (ROUTE_STEPS, ()),
     )
     sections = (
-        (_("Organisation"), ("priority", "assignee", "started", "note")),
+        (_("Organisation"), ("priority", "assignee", "planned_start", "note")),
         (None, ("defaults",)),
     )
-    rows = (
-        ("sequence", "start_step"),
-        ("priority", "assignee", "started"),
-    )
-    branch_note_template = "tasks/stock_note.html"
+    rows = (("priority", "assignee", "planned_start"),)
+    stage_defaults = STAGE_DEFAULT_TASKS
 
     route = forms.ChoiceField(
         label=_("Synthesis planning"), choices=ROUTE_CHOICES,
@@ -284,50 +328,35 @@ class OrderForm(OrderBaseForm):
 
     class Meta(OrderBaseForm.Meta):
         fields = ["substance", "route", "sequence", "start_step",
-                  "steps_total", "priority", "assignee", "started", "note",
+                  "priority", "assignee", "planned_start", "note",
                   "defaults"]
         widgets = {
-            "started": DATE,
+            "planned_start": DATE,
             "note": forms.Textarea(attrs={"rows": 2}),
         }
 
     def __init__(self, *args: Any,
-                 starts: dict[str, Start] | None = None,
-                 stocked_steps: dict[str, dict[int, Any]] | None = None,
+                 plan: Plan | None = None,
                  fixed: dict[str, str] | None = None,
                  **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self.plan = plan
         self.fields["substance"].subdialog_url = "/registry/substances/new/"
         self.fields["substance"].subdialog_label = _("New substance")
         self.fields["priority"].width_hint = "priority"
-        for name in ("sequence", "start_step", "steps_total"):
-            self.fields[name].help_text = ""
-
-        if stocked_steps is None:
-            stocked = stocked_substance_ids()
-            stocked_steps = {
-                seq.key: stocked_intermediates(seq, stocked=stocked)
-                for seq in self._usable
-            }
-        if starts is None:
-            starts = {
-                seq.key: (
-                    Start(seq, max(by_step), by_step[max(by_step)])
-                    if (by_step := stocked_steps[seq.key])
-                    else Start(seq, 1, None)
-                )
-                for seq in self._usable
-            }
-        widget = self.fields["sequence"].widget
-        widget.starts = starts
-        widget.stocked_steps = {
-            key: {str(step): sub.shown_name for step, sub in by_step.items()}
-            for key, by_step in stocked_steps.items() if by_step
-        }
-        self._fix(fixed or {}, widget)
-        self.stock_note_template = str(STOCK_NOTE_TEMPLATE)
-        self.stock_note = self._stock_note(stocked_steps)
+        self.fields["sequence"].help_text = ""
+        self.fields["start_step"].layout_template = "tasks/start_step.html"
+        self.fields["defaults"].layout_template = "tasks/default_tasks.html"
+        planned_start = self.fields["planned_start"]
+        planned_start.layout_template = "tasks/planned_start.html"
+        # Django then describes the field by its help and, on an error,
+        # by the error list.
+        planned_start.help_text = self.planned_start_help
+        self._fix(fixed or {})
         if not self.is_bound:
+            requested = (kwargs.get("initial") or {}).get("start_step")
+            self.initial["start_step"] = (self._feasible_start(requested)
+                                          or _stock_start(self.start_steps))
             pk = substance_id(self["substance"].value() or "")
             has_article = pk is not None and Article.objects.filter(
                 substance_id=pk).exists()
@@ -337,15 +366,13 @@ class OrderForm(OrderBaseForm):
                     TaskKind.FILLING, TaskKind.QC)
             ])
 
-    def _fix(self, fixed: dict[str, str], choices: SequenceSelect) -> None:
+    def _fix(self, fixed: dict[str, str]) -> None:
         """Fix the substance and sequence FIXED names.
 
-        A fixed sequence fixes the route to ``sequence`` and keeps the
-        start-from-stock data of CHOICES, its former widget, for the
-        stock note; a fixed substance drops the toggle that shows all
-        substances and, without a fixed sequence, narrows the offered
-        sequences to those making it.
+        A fixed sequence fixes the route to ``sequence``. A fixed substance
+        limits the offered sequences to those that make it.
         """
+        self._offered_sequences = self._usable
         sequence = None
         if "sequence" in fixed:
             sequence = fix_choice(self, "sequence", fixed["sequence"])
@@ -353,13 +380,8 @@ class OrderForm(OrderBaseForm):
             fix_choice(self, "route", ROUTE_SEQUENCE)
             self.data = self._posted
             self._prepare_bound_data(ROUTE_SEQUENCE)
-            attrs = self.fields["sequence"].widget.attrs
-            if sequence.key in choices.starts:
-                attrs["data-start-step"] = str(
-                    choices.starts[sequence.key].step)
-            if sequence.key in choices.stocked_steps:
-                attrs["data-stocked-steps"] = json.dumps(
-                    choices.stocked_steps[sequence.key], ensure_ascii=False)
+            self._offered_sequences = [seq for seq in self._usable
+                                       if seq.pk == sequence.pk]
         substance = None
         if "substance" in fixed:
             substance = fix_choice(self, "substance", fixed["substance"])
@@ -367,28 +389,25 @@ class OrderForm(OrderBaseForm):
             self.fields.pop("show_all", None)
             self.has_substance_filter = False
         if substance is not None and sequence is None:
-            shown = copy.copy(self.fields["sequence"])
+            self._offered_sequences = [
+                seq for seq in self._usable if seq.target_id == substance.pk]
+            field = self.fields["sequence"]
+            shown = copy.copy(field)
             shown.queryset = Sequence.objects.filter(
-                pk__in=[seq.pk for seq in self._usable
-                        if seq.target_id == substance.pk]
+                pk__in=[seq.pk for seq in self._offered_sequences]
             ).select_related("target").order_by("key")
-            choices.choices = shown.choices
+            field.widget.choices = shown.choices
 
     def _prepare_bound_data(self, route: str | None = None) -> None:
-        """Drop the fields of routes other than ROUTE, or the posted
-        route without one, and fill an empty substance from the chosen
-        sequence's target in sequence mode."""
+        """Normalize the POST for ROUTE or for the posted route."""
         if not self.is_bound:
             return
         active = route or self.data.get(self.add_prefix("route"))
-        if active not in ROUTE_FIELDS:
-            return
-        self.data = self.data.copy()
-        for choice, names in ROUTE_FIELDS.items():
-            if choice != active:
-                for name in names:
-                    self.data.pop(self.add_prefix(name), None)
-        if active == ROUTE_SEQUENCE and not (
+        if active == ROUTE_STEPS:
+            self.data = self.data.copy()
+            for name in ("sequence", "start_step"):
+                self.data.pop(self.add_prefix(name), None)
+        elif active == ROUTE_SEQUENCE and not (
                 self.data.get(self.add_prefix("substance")) or "").strip():
             seq_key = (
                 self.data.get(self.add_prefix("sequence")) or "").strip()
@@ -396,23 +415,81 @@ class OrderForm(OrderBaseForm):
                 target_id = Sequence.objects.filter(
                     key=seq_key).values_list("target_id", flat=True).first()
                 if target_id is not None:
+                    self.data = self.data.copy()
                     self.data[self.add_prefix("substance")] = str(target_id)
 
-    def _stock_note(self, stocked_steps: dict[str, dict[int, Any]]) -> str:
-        """Return the stock note for the shown sequence and start step."""
-        seq_key = self["sequence"].value() or ""
-        raw_step = self["start_step"].value()
+    @cached_property
+    def _start_routes(self) -> dict[str, list[StartOption]]:
+        """Return the start choices of every sequence offered by the form."""
+        return _start_options(self._offered_sequences)
+
+    @property
+    def start_steps(self) -> list[StartOption]:
+        """Return the chosen sequence's steps, or an empty list."""
+        return self._start_routes.get(self["sequence"].value(), [])
+
+    @property
+    def chosen_start(self) -> int | None:
+        """Return the selected step when it is a feasible start, else the
+        shown sequence's start from stock, or None without steps."""
+        chosen = self._feasible_start(self["start_step"].value() or 1)
+        if chosen is None and self.start_steps:
+            return _stock_start(self.start_steps)
+        return chosen
+
+    def _feasible_start(self, value: str | int | None) -> int | None:
+        """Return VALUE as a step number when it is a feasible start."""
         try:
-            step_num = int(raw_step) if raw_step not in (None, "") else 1
-        except (TypeError, ValueError):
-            return ""
-        if step_num <= 1:
-            return ""
-        intermediate = stocked_steps.get(seq_key, {}).get(step_num)
-        if intermediate is None:
-            return ""
-        return self.stock_note_template.format(
-            step=step_num, name=intermediate.shown_name)
+            number = self.fields["start_step"].to_python(value)
+        except ValidationError:
+            return None
+        return number if any(step.feasible and step.number == number
+                             for step in self.start_steps) else None
+
+    @property
+    def start_radios_by_sequence(self) -> dict[str, str]:
+        """Return radio rows with each sequence's stock start checked."""
+        if self.fields["sequence"].disabled:
+            return {}
+        return {
+            key: render_to_string(START_RADIOS, {
+                "field": self["start_step"], "steps": steps,
+                "chosen": _stock_start(steps), "alternate": True,
+            })
+            for key, steps in self._start_routes.items()
+        }
+
+    @property
+    def without_route(self) -> bool:
+        """Return whether the form shows the mode that creates no stages."""
+        return self["route"].value() == ROUTE_STEPS
+
+    @property
+    def default_task_summary(self) -> str:
+        """Return the labels of the defaults selected in the current mode."""
+        selected = self["defaults"].value() or []
+        return ", ".join(str(label) for kind, label in DEFAULT_TASKS
+                         if kind in selected and not (
+                             self.without_route
+                             and kind in self.stage_defaults))
+
+    @cached_property
+    def forecast_start_help(self) -> dict[str, str]:
+        """Return the localized latest-start help by substance ID."""
+        plan = self.plan or Plan(timezone.localdate())
+        help_by_substance = {}
+        for found in plan.forecasts():
+            if found.latest_start is not None:
+                date = date_format(found.latest_start)
+                help_by_substance[str(found.substance.pk)] = _(
+                    "Latest start by the forecast: %(date)s") % {"date": date}
+        return help_by_substance
+
+    @property
+    def planned_start_help(self) -> str:
+        """Return the current substance's latest start help, if available."""
+        return self.forecast_start_help.get(
+            str(self["substance"].value()), "")
 
     def clean(self) -> dict[str, Any]:
         """Require a sequence in sequence mode and validate the stages."""
@@ -432,9 +509,8 @@ class OrderForm(OrderBaseForm):
             last = order.stages.order_by("position").last()
             selected = self.cleaned_data["defaults"]
             for kind, _label in DEFAULT_TASKS:
-                stage_work = kind in (TaskKind.ANALYTICS,
-                                      TaskKind.FILLING)
-                if kind not in selected or (stage_work and last is None):
+                if kind not in selected or (
+                        kind in self.stage_defaults and last is None):
                     continue
                 task = Task(
                     order=order, kind=kind,
@@ -449,9 +525,28 @@ class OrderForm(OrderBaseForm):
 
 
 class OrderEditForm(OrderBaseForm):
-    """Edit an order's fields, dates and closing flags."""
+    """Edit an order's fields, its plan and its closing flags.
+
+    ``steps_total`` sets the number of plain stages of an order without a
+    sequence. A planned order shows its planned start, any other its
+    actual start.
+    """
+
+    steps_total = forms.IntegerField(
+        label=_("Stages total"), required=False, min_value=1,
+        widget=NUMERIC,
+        help_text=_("The number of stages of an order without a sequence."))
 
     class Meta(OrderBaseForm.Meta):
-        fields = ["substance", "priority", "assignee", "started", "ended",
+        fields = ["substance", "priority", "assignee", "planned_start",
+                  "started", "ended",
                   "sequence", "start_step", "steps_total",
                   "cancelled", "failed", "note"]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            _done, total = self.instance.stage_counts
+            self.initial.setdefault("steps_total", total or None)
+        self.fields.pop("started" if self.instance.state == State.PLANNED
+                        else "planned_start")

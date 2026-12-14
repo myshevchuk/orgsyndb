@@ -6,7 +6,8 @@ from typing import Any
 from django.db.models import Q, QuerySet
 from django.utils.translation import gettext as _
 
-from collection.models import Sequence
+from collection.models import Sequence, intermediates
+from planning.plan import stocked_intermediates
 from tasks.models import (ChecklistItem, Task, Order, Stage, TaskKind,
                           WorkStatus, next_position)
 
@@ -70,10 +71,12 @@ class StageChange:
         return [None] * (self.total or 0)
 
     def _plan_errors(self) -> dict[str, str]:
-        """Return the errors that refuse planning the stages anew, at the
-        field the save changes: ``sequence`` when it sets, changes or
-        clears the sequence, else ``start_step``; an error of the
-        sequence's target is always at ``sequence``."""
+        """Return any field error that prevents replanning the stages.
+
+        A target error belongs to ``sequence``. An out-of-range or unstocked
+        start belongs to ``start_step``. Other errors belong to the changed
+        field, with ``sequence`` taking precedence.
+        """
         by_sequence = self.changes_sequence
         field = "sequence" if by_sequence else "start_step"
         if any(stage.status == WorkStatus.DONE for stage in self.stored):
@@ -110,12 +113,21 @@ class StageChange:
                 "The sequence %(key)s makes %(name)s, not the order's "
                 "substance.") % {"key": sequence.key,
                                  "name": sequence.target.shown_name}}
-        count = sequence.steps.count()
+        entries = [step.entry for step in sequence.steps.all()]
+        count = len(entries)
         if self.start > count:
             return {"start_step": _(
                 "The start step may not exceed the %(count)s steps of the "
                 "sequence %(key)s.") % {"key": sequence.key,
                                         "count": count}}
+        if self.start > 1:
+            transitions = intermediates(entries)
+            if self.start not in stocked_intermediates(sequence, transitions):
+                return {"start_step": _(
+                    "Stage %(step)s cannot be chosen: %(name)s is not "
+                    "in stock.") % {
+                        "step": self.start,
+                        "name": transitions[self.start - 2].shown_name}}
         return {}
 
     def errors(self) -> dict[str, str]:

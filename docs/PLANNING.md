@@ -219,23 +219,35 @@ minimum of zero. Its expected end is today plus this remaining time.
 
 The order's slack is runway minus buffer minus its remaining time. In the
 example above, a synthesis started 14 days ago has a slack of
-**25 days** and medium priority. The article still has high priority. The
-two priorities answer different questions.
+**25 days** and a computed priority of medium. The article still has high
+priority. The two priorities answer different questions.
 
-Below zero, the order's own slack is marked **late (verspätet)**. It means
-the estimated remaining work and buffer no longer fit within the runway.
+When the forecast gives an order a slack value, the order page shows it
+whatever the priority. If slack falls below zero, the page marks the order
+**verspätet (late)**. The estimated remaining work and buffer no longer fit
+within the runway.
 
-For planned and running orders with a matching forecast, the application
-uses this priority everywhere it shows, sorts, or filters orders. It marks
-it **computed (berechnet)**; pointing at the priority shows the slack in days.
-All other orders, including ended and cancelled orders, keep the priority
-entered in the form, marked **entered (manuell)**. You cannot override a
-computed priority by changing that field.
+You decide how urgent an order is, and you can use information from
+outside the application. The forecast suggests a priority. In
+**Priorität (Priority)**, choose **hoch (high)**, **mittel (medium)** or
+**niedrig (low)** to set the order's priority. Your choice takes precedence
+over the forecast and is marked **manuell (entered)**.
+
+The default choice, **automatisch (automatic)**, uses the forecast's
+priority for planned and running orders with a matching forecast. The
+priority is marked **berechnet (computed)**. Point at it to see the slack
+in days. Without a computed priority, **automatisch** shows **mittel**
+marked **Standard (default)**. This also applies to ended and cancelled
+orders.
+
+The application displays the same priority across the lab pages and uses
+it to sort and filter orders. In the admin, the priority column and filter
+use the entered priority, with `–` for **automatisch**.
 
 An order matches the article of its substance, when the substance has one.
 It therefore matches at most one article. An article without an article
-number has no consumption and no forecast. Orders that match it show their
-entered priority.
+number has no consumption and no forecast. With **automatisch**, orders
+that match it show **mittel** marked **Standard**.
 
 ## Choose the next action
 
@@ -255,19 +267,21 @@ withdrawn, the action reads **Plan synthesis via &lt;ID&gt; (Synthese planen
 makes the substance, the action remains **Plan synthesis (Synthese
 planen)** and fills in only the substance.
 
-To skip work whose product is already in stock, planning proposes the
-latest step whose preceding step's *intermediate* has an open vessel.
-The intermediate is the first product of one step that the next step
-takes as a substrate. Any open vessel counts, including a flask or a
-vessel of a bought batch. If none is in stock, planning proposes step 1.
-For a later step, the action adds **from step &lt;k&gt;, &lt;name&gt; in stock
-(ab Stufe &lt;k&gt;, &lt;name&gt; vorrätig)**, naming that intermediate.
+To skip work whose product is already in stock, you can start at step 1
+or at any step whose preceding step's *intermediate* has an open vessel.
+The intermediate is the first product of one step that the next step takes
+as a substrate. Any open vessel counts, including a flask or a vessel of a
+bought batch. Planning proposes the last of the available steps. If none
+of the intermediates is in stock, it proposes step 1. For a later step,
+the action adds **ab Stufe &lt;k&gt;, &lt;name&gt; vorrätig (from step
+&lt;k&gt;, &lt;name&gt; in stock)**, naming that intermediate.
 
 Planning reserves nothing and does not check whether the vessel holds
-enough. Check the amount and confirm or change **Start at step (Beginn
-ab Stufe)** in the order form. The order's sequence must make its substance;
-its stages start at the step you choose. Skipping steps does not shorten
-the forecast's synthesis time.
+enough. Check the amount and confirm or change **Beginn ab Stufe (Start
+at step)** in the order form. The form checks stock again when you save.
+The order's sequence must make its substance. Its stages start at the
+step you choose. Skipping steps does not shorten the forecast's synthesis
+time.
 
 Plan synthesis is a link when you are signed in and plain text otherwise.
 Saving the new order makes it appear beside the article and removes that

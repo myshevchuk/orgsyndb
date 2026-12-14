@@ -187,10 +187,10 @@ visible. If the selected record lies outside the visible rows, the list
 scrolls it into view without moving the page.
 
 Each order has a number such as `P-001`, the substance it makes, priority,
-assignee, start and end dates, calculated progress, and a note. Its stages
-follow the order of the synthesis. A stage is carried out in one or more
-runs, each a separate attempt. Use tasks to track work such as analytics,
-filling and reporting for the order, a stage or a run.
+assignee, planned and actual start dates, an end date, calculated progress,
+and a note. Its stages follow the order of the synthesis. A stage is carried
+out in one or more runs, each a separate attempt. Use tasks to track work
+such as analytics, filling and reporting for the order, a stage or a run.
 
 An order is **Verworfen** (**Cancelled**) when its cancelled flag is set.
 Otherwise, a set failed flag makes it **Fehlgeschlagen** (**Failed**).
@@ -217,9 +217,8 @@ usable sequences that make the fixed substance.
 
 On the page of a usable synthesis sequence, **Synthese planen** fixes the
 sequence, the substance it makes and the route. The dialog hides the
-sequence field, the route switch and **Stufen gesamt** (**Stages total**).
-You can still edit **Beginn ab Stufe** (**Start at step**). The stock
-note follows the start step you choose.
+sequence field and the route switch. You can still choose
+**Beginn ab Stufe** (**Start at step**).
 
 When the link names a substance that has an article, the line under the
 heading shows the substance name and the article number, if it has one.
@@ -246,7 +245,8 @@ If you can choose a substance and the one you need is missing, choose
 sub-dialog to select it in the order form.
 
 Choose **Mit Syntheseweg** (**With a route**) to use a synthesis sequence
-or **Ohne Syntheseweg** (**Without a route**) to plan the stages yourself.
+or **Ohne Syntheseweg** (**Without a route**) to create an order without
+stages.
 The dialog starts in **Mit Syntheseweg** by default. When it opens with
 only a substance, it selects the usable sequence with the lowest ID
 that makes the substance. If there is no match, it starts in **Ohne
@@ -259,34 +259,32 @@ offers sequences that make it. If you choose a sequence with
 See [Procedures and synthesis sequences](#procedures-and-synthesis-sequences)
 for what makes a sequence usable.
 
-The dialog suggests the latest step you can start from stock, the one
-whose preceding step makes an intermediate held in an open vessel. If
-none of the sequence's intermediates is in stock, it suggests step 1.
-For a start step after step 1 with its intermediate in stock, the dialog
-shows `Beginn ab Stufe <n>: <intermediate> vorrätig`
-(`Start at step <n>: <intermediate> in stock`). Choosing another
-sequence updates the suggested step unless you have edited it.
+**Beginn ab Stufe** lists the chosen sequence's steps in order, with each
+step's procedure ID and title. You can choose step 1 or any step whose
+preceding step makes an intermediate held in an open vessel. For each
+intermediate in stock, the dialog links its name to its stock and shows
+the amount and number of batches. The dialog suggests the last step you
+can choose, or step 1 if none of the intermediates is in stock. Choosing
+another sequence updates the list and its suggested start step.
 
-Use **Start at step** (**Beginn ab Stufe**) to change where you begin.
-Enter a whole number from 1, or leave it empty for step 1. The order
-skips the earlier steps so you can use their product from stock. It gets
-one stage per sequence step from your starting point, in the same order.
+The order skips the earlier steps so you can use their product from
+stock. It gets one stage per sequence step from your starting point,
+in the same order.
 For an order without a sequence, the app stores the start step as 1.
+To add stages to an order created with **Ohne Syntheseweg**, use
+**Stufen gesamt** (**Stages total**) in the edit form after saving.
 
-In **Ohne Syntheseweg**, use **Stages total** (**Stufen gesamt**) to set
-how many stages to plan yourself. Leave it empty to create an order with
-zero stages.
-
-Under **Standard-Aufgaben** (**Default tasks**), keep the boxes
+Open **Standard-Aufgaben** (**Default tasks**) and keep the boxes
 ticked for the work you want to add. When the order has stages,
 **Analytik** (**Analytics**) goes under the run of the last stage, and
 **Abfüllen** (**Filling**) goes directly under that stage.
+For an order without stages, these two boxes are disabled.
 **Bericht** (**Report**) and **QC-Liste** (**QC list**, for quality control)
-go directly under the order. All four boxes start ticked when the form
-opens with a substance that has an article. Otherwise, the **Abfüllen**
-and **QC-Liste** boxes start clear. The default **Analytik** comes with
-its standard checklist. You can set the item and container count for
-the default **Abfüllen** after saving the order.
+go directly under the order. When the form opens with a substance that
+has an article, all available boxes start ticked. Otherwise, the
+**Abfüllen** and **QC-Liste** boxes start clear. The default **Analytik**
+comes with its standard checklist. You can set the item and container
+count for the default **Abfüllen** after saving the order.
 
 To link directly to the new-order form, use `/orders/new/?substance=<id>`
 with the numeric ID shown on the substance's page. You can also use
@@ -295,8 +293,9 @@ target substance. To specify all three fields, use
 `/orders/new/?substance=<id>&sequence=SEQ-0001&start_step=2` with the
 sequence's target substance ID for `<id>`. If you supply both IDs, the
 dialog uses the sequence from the link only if it is usable and makes
-that substance. The dialog keeps the supplied start step. If you omit
-`start_step`, it suggests a start from stock when it selects a sequence.
+that substance. The dialog keeps the supplied start step if it can be
+chosen. If you omit `start_step` or supply an unavailable step, the
+dialog suggests a start from stock when it selects a sequence.
 
 Search the order list by order number, the substance's name in either
 language, the number of a batch its runs recorded, or the order's note.
@@ -307,9 +306,13 @@ that kind.
 
 Each stage from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
-procedure. Setting or changing the sequence or the start step plans the
-stages anew. At that save, the sequence must be usable, make the order's
-substance and have at least that many steps.
+procedure. In the edit form, enter a whole number from 1 in
+**Beginn ab Stufe** or leave it empty for step 1. Setting or changing the
+sequence or the start step plans the stages anew. At that save, the
+sequence must be usable, make the order's substance and have at least
+that many steps. On every save that plans stages anew with a sequence,
+the app checks stock again. If the chosen step needs an intermediate
+that is now out of stock, the save is refused.
 To set, change or clear the sequence, or change the start step, every
 stage and every task under a stage must be **Offen** (**Open**).
 The app also blocks replanning if any run has made a batch, received a
@@ -342,7 +345,12 @@ to **Stages total**.
 Clearing the sequence gives you as many plain stages as **Stages total**
 specifies.
 
-Only the edit form includes the end date.
+Use **Geplanter Beginn** (**Planned start**) in the new-order form to
+record when you expect work to begin. This optional date is for reference
+only and may be in the future. The edit form shows **Geplanter Beginn**
+while the order is **Geplant** (**Planned**). The actual start field,
+**Beginn** (**Started**), appears only in the edit form once the order
+leaves that state. Only the edit form includes the end date.
 
 Use **Beginnen** (**Start**) on the order page to start a planned order.
 Stages and tasks start **Offen** (**Open**). Their other states are
@@ -533,18 +541,26 @@ The sequence, start step and stages are read-only there. Use the order
 form to plan stages. The same rules for changing the substance apply in
 the admin.
 
-Planned and running orders use a computed priority when their substance's
-inventory article has a forecast. An article is one substance with its
-article number and category, shared by all its container sizes. An article
-without a number has no forecast, so its orders keep their entered
-priority. The computed priority is marked **berechnet**
-(**computed**); hovering over it shows the order's slack in days, the time
-left after allowing for delivery preparation and the remaining synthesis.
-All other orders keep the entered priority, marked **manuell** (**entered**).
-The list, its ordering and its priority filter use this displayed priority.
-You cannot override a computed priority; the form's priority applies while
-no forecast computes one. See [Production planning](#production-planning)
-for the calculation and its parameters.
+You decide how urgent an order is, and you can use information from
+outside the application. The forecast suggests a priority. In
+**Priorität** (**Priority**), choose **hoch** (**high**), **mittel**
+(**medium**) or **niedrig** (**low**) to set the order's priority. Your
+choice takes precedence over the forecast and is marked **manuell**
+(**entered**).
+
+The default choice, **automatisch** (**automatic**), uses the forecast's
+priority for a planned or running order with a matching forecast. The
+priority is marked **berechnet** (**computed**). Hover over it to see the
+order's slack in days, the time left after allowing for delivery
+preparation and the remaining synthesis. If there is no computed priority,
+**automatisch** shows **mittel** marked **Standard** (**default**).
+
+An article is one substance with its article number and category, shared
+by all its container sizes. An article without a number has no forecast.
+The order list uses the displayed priority for sorting and filtering.
+The admin shows and filters by the entered priority, with `–` for
+**automatisch**. See [Production planning](#production-planning) for the
+calculation and its parameters.
 
 The order page shows the matching article's runway (how many days the
 stock lasts at the chosen certainty), synthesis time, slack and latest
@@ -553,10 +569,11 @@ An article without use shows **Kein Verbrauch, keine Prognose.**
 (**No consumption, no forecast.**). The same applies when all its items
 are dormant or never delivered; see
 [Stock levels](#enter-past-consumption-and-read-stock-levels).
-A planned or running order also shows its own slack and is marked
-**verspätet** (**late**) below zero. A running
-order counts only its remaining synthesis time, so its priority can differ
-from the article's priority for starting a new synthesis.
+When a planned or running order has a forecast, its page shows its own
+slack and marks it **verspätet** (**late**) below zero, whatever its
+priority. A running order counts only its remaining synthesis time, so
+its computed priority can differ from the article's priority for starting
+a new synthesis.
 
 #### Track tasks and checklists
 
@@ -1581,9 +1598,11 @@ not count towards this date.
 
 An item without an article number shows its container and name; its page
 heading is the name alone. It links to its substance and shows that
-substance's open vessels. Its article has no forecast; orders of the
-same substance keep their entered priority. You can fill containers
-from an open vessel of the same substance and correct their count.
+substance's open vessels. Its article has no forecast. Orders of the
+same substance show their entered priority or, with **automatisch**
+(**automatic**), **mittel** (**medium**) marked **Standard** (**default**).
+You can fill containers from an open vessel of the same substance and
+correct their count.
 Booking deliveries or entering past consumption, even zero, requires
 an article number.
 Its page has no **Book delivery**, **Enter consumption** or **New
@@ -2485,8 +2504,8 @@ Use the actions offered for each article:
   it offers **Synthese planen über &lt;ID&gt;**
   (**Plan synthesis via &lt;ID&gt;**), in sequence-ID order.
   The link uses the substance and sequence IDs to fix both choices
-  and the route. The dialog fills in the proposed start step, which
-  you can change.
+  and the route. The dialog selects the proposed start step if it is
+  still available. You can choose any available start step.
   When no usable sequence makes the substance, **Synthese planen**
   (**Plan synthesis**) uses the substance ID to fix the substance alone.
   You can still choose **Mit Syntheseweg** or **Ohne Syntheseweg**.

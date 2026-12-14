@@ -1,0 +1,14 @@
+{% load i18n %}<div class="lab-field lab-order-defaults{% if field.errors %} lab-field--error{% endif %}">
+<details data-order-defaults{% if field.errors %} open{% endif %}>
+<summary id="{{ field.auto_id }}">{{ field.label }}<span class="muted" data-order-default-summary{% if not form.default_task_summary %} hidden{% endif %}> · <span>{{ form.default_task_summary }}</span></span></summary>
+<fieldset aria-labelledby="{{ field.auto_id }}">
+{% for choice in field %}<label>
+<input type="checkbox" name="{{ field.html_name }}" id="{{ choice.id_for_label }}" value="{{ choice.data.value }}"{% if choice.data.value in form.stage_defaults %} data-order-stage-default{% endif %}
+       {% if form.without_route and choice.data.value in form.stage_defaults %}disabled{% endif %}{% if choice.data.selected %} checked{% endif %}>
+{{ choice.choice_label }}</label>
+{% endfor %}
+{{ field.errors }}
+</fieldset>
+</details>
+<p class="lab-help" data-order-default-note{% if not form.without_route %} hidden{% endif %}>{% translate "Analytik and Abfüllen belong to a stage and can only be added once the order has stages." %}</p>
+</div>

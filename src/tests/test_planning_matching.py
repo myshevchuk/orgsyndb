@@ -85,15 +85,16 @@ class ArticleTests(PlanningCase):
         """Scenario: A position without an article number."""
         self.item(None, "1-Phenylethanol", size="100", unit="mg",
                   quantity=8)
-        order = make_order(self.kl, substance="1-Phenylethanol",
-                           priority="low")
+        order = make_order(self.kl, substance="1-Phenylethanol")
         self.assertNotIn("1-Phenylethanol",
                          page(self.client.get(PLAN + "?all=1"))
                          .find("main").text())
         self.assertFalse(plan.order_priority(order, TODAY).computed)
         response = self.client.get(f"/orders/{order.number}/")
         self.assertEqual(article_links(page(response)), [])
-        self.assertIn("niedrig", page(response).text())
+        text = page(response).text()
+        self.assertIn("mittel", text)
+        self.assertIn("Standard", text)
 
     def test_a_substance_without_an_article_matches_none(self) -> None:
         make_order(self.kl, substance="Acetophenone")

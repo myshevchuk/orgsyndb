@@ -235,25 +235,39 @@ voraussichtliches Ende ist heute plus diese Restzeit.
 
 Der Spielraum des Auftrags ist Reichweite minus Puffer minus seine Restzeit.
 Im Beispiel oben hat eine vor 14 Tagen begonnene Synthese einen eigenen
-Spielraum von **25 Tagen** und mittlere Priorität. Der Artikel behält die
-hohe Priorität. Die beiden Prioritäten beantworten unterschiedliche Fragen.
+Spielraum von **25 Tagen** und eine berechnete mittlere Priorität. Der
+Artikel behält die hohe Priorität. Die beiden Prioritäten beantworten
+unterschiedliche Fragen.
 
-Unter null ist der eigene Spielraum des Auftrags als **verspätet**
-gekennzeichnet. Die geschätzte Restarbeit und der Puffer passen dann nicht
-mehr in die Reichweite.
+Wenn sich für einen Auftrag ein eigener Spielraum berechnen lässt, zeigt
+die Auftragsseite ihn unabhängig von der Priorität. Bei einem Spielraum
+unter null kennzeichnet sie den Auftrag als **verspätet**. Die geschätzte
+Restarbeit und der Puffer passen dann nicht mehr in die Reichweite.
 
-Bei geplanten und laufenden Aufträgen mit passender Prognose verwendet die
-Anwendung diese Priorität überall, wo sie Aufträge anzeigt, sortiert oder
-filtert. Sie kennzeichnet sie als **berechnet**; wenn Sie auf die
-Priorität zeigen, sehen Sie den Spielraum in Tagen. Alle anderen
-Aufträge, auch abgeschlossene und verworfene, behalten die im Formular
-eingetragene Priorität mit der Kennzeichnung **manuell**. Sie können eine
-berechnete Priorität nicht durch Ändern dieses Feldes überschreiben.
+Sie entscheiden, wie dringend ein Auftrag ist. Dabei können Sie auch
+Informationen aus anderen Quellen berücksichtigen. Die Prognose schlägt
+eine Priorität vor. Wählen Sie unter **Priorität** den Wert **hoch**,
+**mittel** oder **niedrig**, um die Priorität des Auftrags festzulegen.
+Ihre Wahl hat Vorrang vor der Prognose und ist als **manuell**
+gekennzeichnet.
+
+Die Vorgabe **automatisch** übernimmt bei geplanten und laufenden
+Aufträgen mit passender Prognose deren Priorität. Sie ist als
+**berechnet** gekennzeichnet. Wenn Sie darauf zeigen, sehen Sie den
+Spielraum in Tagen. Gibt es keine berechnete Priorität, zeigt
+**automatisch** den Wert **mittel** mit der Kennzeichnung **Standard**.
+Das gilt auch für abgeschlossene und verworfene Aufträge.
+
+Die Anwendung zeigt auf den Laborseiten dieselbe Priorität an und
+verwendet sie zum Sortieren und Filtern der Aufträge. Die Admin-Oberfläche
+zeigt die eingetragene Priorität und filtert danach. Bei **automatisch**
+steht dort `–`.
 
 Ein Auftrag passt zum Artikel seiner Substanz, sofern die Substanz einen
 Artikel hat. Er passt damit zu höchstens einem Artikel. Ein Artikel ohne
 Artikelnummer hat keinen Verbrauch und keine Prognose. Aufträge, die zu
-ihm passen, zeigen ihre eingetragene Priorität.
+ihm passen, zeigen bei **automatisch** den Wert **mittel** mit der
+Kennzeichnung **Standard**.
 
 ## Die nächste Maßnahme wählen
 
@@ -273,21 +287,23 @@ nicht zurückgezogen ist, heißt die Maßnahme **Synthese planen über
 kein Syntheseweg die Substanz herstellt, bleibt es bei **Synthese planen**;
 dann ist nur die Substanz ausgefüllt.
 
-Um Arbeit zu überspringen, deren Produkt bereits vorrätig ist, schlägt
-die Planung die späteste Stufe vor, für deren vorangehende Stufe das
-*Zwischenprodukt* in einem offenen Gefäß vorliegt. Das Zwischenprodukt
-ist das erste Produkt einer Stufe, das die nächste Stufe als Substrat
-einsetzt. Jedes offene Gefäß zählt, auch ein Kolben oder ein Gefäß einer
-gekauften Charge. Ist keines dieser Zwischenprodukte vorrätig, schlägt
-die Planung Stufe 1 vor. Bei einer späteren Stufe ergänzt
-die Maßnahme **ab Stufe &lt;k&gt;, &lt;name&gt; vorrätig** und nennt damit
-das Zwischenprodukt.
+Um Arbeit zu überspringen, deren Produkt bereits vorrätig ist, können
+Sie bei Stufe 1 oder bei jeder Stufe beginnen, für die das
+*Zwischenprodukt* der vorangehenden Stufe in einem offenen Gefäß
+vorliegt. Das Zwischenprodukt ist das erste Produkt einer Stufe, das die
+nächste Stufe als Substrat einsetzt. Jedes offene Gefäß zählt, auch ein
+Kolben oder ein Gefäß einer gekauften Charge. Die Planung schlägt die
+letzte der wählbaren Stufen vor. Ist keines dieser Zwischenprodukte
+vorrätig, schlägt sie Stufe 1 vor. Bei einer späteren Stufe ergänzt die
+Maßnahme **ab Stufe &lt;k&gt;, &lt;name&gt; vorrätig** und nennt damit das
+Zwischenprodukt.
 
 Die Planung reserviert nichts und prüft nicht, ob die Menge im Gefäß
 ausreicht. Prüfen Sie die Menge und bestätigen oder ändern Sie
-**Beginn ab Stufe** im Auftragsformular. Der Syntheseweg des Auftrags muss
-dessen Substanz herstellen. Der Auftrag beginnt bei der gewählten Stufe.
-Das Überspringen von Stufen verkürzt die Synthesedauer der Prognose nicht.
+**Beginn ab Stufe** im Auftragsformular. Beim Speichern prüft das Formular
+den Bestand erneut. Der Syntheseweg des Auftrags muss dessen Substanz
+herstellen. Der Auftrag beginnt bei der gewählten Stufe. Das Überspringen
+von Stufen verkürzt die Synthesedauer der Prognose nicht.
 
 Synthese planen ist ein Link, wenn Sie angemeldet sind, sonst reiner Text.
 Nach dem Speichern erscheint der neue Auftrag beim Artikel. Solange der

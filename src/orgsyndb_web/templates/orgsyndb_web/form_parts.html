@@ -20,7 +20,7 @@ an amount.
 {% if form.pending_molfile %}<input type="hidden" name="pending_molfile" value="{{ form.pending_molfile }}">
 {% endif %}{% elif form.number_warning %}<div class="lab-warning" role="alert"><p>{{ form.number_warning }}</p></div>
 <input type="hidden" name="confirm_number" value="{{ form.confirm_number_value }}">
-{% endif %}{% endpartialdef %}{% partialdef condition %}{% if field.field.show_when %} data-show-when-field="{{ field.field.show_when.0 }}" data-show-when-value="{{ field.field.show_when.1 }}"{% if field|hidden_by_mode:form %} hidden{% endif %}{% endif %}{% endpartialdef %}{% partialdef field_cell %}{% if partner %}<div class="lab-field-group">
+{% endif %}{% endpartialdef %}{% partialdef condition %}{% if field.field.show_when %} data-show-when-field="{{ field.field.show_when.0 }}" data-show-when-value="{{ field.field.show_when.1 }}"{% if field|hidden_by_mode:form %} hidden{% endif %}{% endif %}{% endpartialdef %}{% partialdef field_cell %}{% if field.field.layout_template %}{% include field.field.layout_template %}{% elif partner %}<div class="lab-field-group">
 <div class="lab-field{% with w=field|field_width_class %}{% if w %} {{ w }}{% endif %}{% endwith %}{% if field.errors %} lab-field--error{% endif %}"{% partial condition %}>
 {% field_label field %}
 {% if form.has_vessel_unit and field.name == "amount" %}<div class="lab-input-unit">{{ field }}<span{% if form.mode_value == "transfer" %} class="lab-input-unit__unit"{% else %} hidden{% endif %} data-show-when-field="mode" data-show-when-value="transfer" data-vessel-unit-target="unit">{{ form.transfer_unit_label }}</span></div>{% else %}{{ field }}{% endif %}
@@ -63,7 +63,7 @@ an amount.
 {% endif %}<div class="lab-mode-body">
 <div class="lab-mode-stack">
 {% for branch in block.branches %}<div class="lab-mode-branch" data-mode-branch="{{ branch.value }}"{% if not branch.active %} inert aria-hidden="true"{% endif %}>
-{% with items=branch.items %}{% partial items %}{% endwith %}{% if form.branch_note_template %}{% include form.branch_note_template %}{% endif %}</div>
+{% with items=branch.items %}{% partial items %}{% endwith %}</div>
 {% endfor %}</div>
 </div>
 </div>

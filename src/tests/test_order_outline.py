@@ -349,8 +349,9 @@ class OutlineHistoryTests(OrderCase):
         """Scenario: A half-ticked checklist and its history."""
         with frozen(berlin(2026, 11, 1)):
             self.assertEqual(self.create(
-                started="2026-11-01", steps_total="1",
-                defaults="analytics").status_code, 302)
+                sequence="SEQ-0001", defaults="analytics").status_code, 302)
+            order = self.only_order()
+            self.client.post(order_url(order, "start"))
         order = self.only_order()
         analytics = order.tasks.get(kind="analytics")
         self.assertCountEqual(

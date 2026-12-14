@@ -30,7 +30,7 @@
       {% if line.forecast %}{% with found=line.forecast %}
       <span class="figure-tile__value">{{ found.slack|days }} <small>{% translate "Slack" %}</small></span>
       <span class="order-summary-counts">{% translate "Runway" %} {{ found.runway|days }}{{ found.rough|rough }} · {% translate "Synthesis time" %} {{ found.synthesis_days|days }} · {% translate "Latest start" %} {{ found.latest_start|default_if_none:"–" }}</span>
-      {% if shown.computed %}<span class="order-summary-counts order-slack">{% blocktranslate with slack=shown.slack|days %}Slack of this order: {{ slack }}{% endblocktranslate %}{% if shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</span>{% endif %}
+      {% if shown.slack is not None %}<span class="order-summary-counts order-slack">{% blocktranslate with slack=shown.slack|days %}Slack of this order: {{ slack }}{% endblocktranslate %}{% if shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</span>{% endif %}
       {% endwith %}{% else %}<span class="order-summary-counts">{% translate "No consumption, no forecast." %}</span>{% endif %}
     {% empty %}<span class="figure-tile__value">–</span>{% endfor %}
   </div>

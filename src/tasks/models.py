@@ -143,12 +143,14 @@ class Order(models.Model):
         "registry.Substance", verbose_name=_("Substance"),
         on_delete=models.PROTECT, related_name="orders")
     priority = models.CharField(_("Priority"), max_length=6,
-                                choices=Priority.choices,
-                                default=Priority.MEDIUM)
+                                choices=Priority.choices, null=True,
+                                blank=True)
     assignee = models.ForeignKey(
         settings.AUTH_USER_MODEL, verbose_name=_("Assignee"),
         on_delete=models.PROTECT, null=True, blank=True,
         related_name="assigned_orders")
+    planned_start = models.DateField(_("Planned start"), null=True,
+                                     blank=True)
     started = models.DateField(_("Started"), null=True, blank=True)
     ended = models.DateField(pgettext_lazy("date", "Ended"), null=True,
                              blank=True)

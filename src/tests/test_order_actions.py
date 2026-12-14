@@ -206,8 +206,9 @@ class StageTests(ActionCase):
 
     def test_stage_on_an_order_with_a_sequence(self) -> None:
         """Requirement: Actions on tasks (done on a sequence's stage)."""
-        self.create(sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002")
         order = self.only_order()
+        self.act(order, "start")
         first = stages_of(order)[0]
         done_run(first)
         self.close_stage(first)
@@ -355,8 +356,9 @@ class EndTests(ActionCase):
     def test_steps_through_actions(self) -> None:
         """Scenario: Steps through actions."""
         with frozen(berlin(2026, 11, 3)):
-            self.create(steps_total="2")
-        order = self.only_order()
+            self.create()
+            order = self.only_order()
+            self.change(order, steps_total="2")
         first, second = stages_of(order)
         first_run, second_run = (stage.tasks.get(kind="run")
                                  for stage in (first, second))

@@ -90,6 +90,7 @@
 <table class="aux-table kv-table"><tbody>
 <tr><th scope="row">{% translate "Priority" %}</th> <td>{% include "tasks/priority.html" %}</td></tr>
 <tr><th scope="row">{% translate "Assignee" %}</th> <td>{% if order.assignee %}{% person order.assignee %}{% else %}–{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Planned start" %}</th> <td>{{ order.planned_start|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Started" %}</th> <td>{{ order.started|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Ended" context "date" %}</th> <td>{{ order.ended|default_if_none:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Progress" %}</th> <td>{% with counts=order.stage_counts %}{% if counts.1 %}{{ counts.0 }}/{{ counts.1 }}{% else %}–{% endif %}{% endwith %}</td></tr>

@@ -17,7 +17,7 @@ from inventory.bookings import (FlaskRestRefused, Rest, book_flask_closure,
                                 check_flask_closure)
 from orgsyndb_web.admin import NoAddInline, NoRevertHistoryAdmin
 from tasks.closing import amounts
-from tasks.models import (CLOSED_STATES, State, Order, Stage,
+from tasks.models import (CLOSED_STATES, Priority, State, Order, Stage,
                           WorkStatus)
 from tasks.stages import finish_stages
 
@@ -66,13 +66,33 @@ class StageInline(NoAddInline, admin.TabularInline):
     can_delete = False
 
 
+class EnteredPriorityFilter(admin.SimpleListFilter):
+    """Filter orders by their stored priority, including unset values."""
+
+    title = _("Priority")
+    parameter_name = "priority"
+
+    def lookups(self, request: HttpRequest,
+                model_admin: admin.ModelAdmin) -> list[tuple[str, Any]]:
+        return [*Priority.choices, ("none", "–")]
+
+    def queryset(self, request: HttpRequest,
+                 queryset: QuerySet[Order]) -> QuerySet[Order]:
+        value = self.value()
+        if value == "none":
+            return queryset.filter(priority__isnull=True)
+        if value in Priority.values:
+            return queryset.filter(priority=value)
+        return queryset
+
+
 @admin.register(Order)
 class OrderAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     form = OrderAdminForm
-    list_display = ("number", "substance", "priority", "assignee", "started",
-                    "ended", "progress_shown",
+    list_display = ("number", "substance", "entered_priority", "assignee",
+                    "started", "ended", "progress_shown",
                     "cancelled", "failed")
-    list_filter = ("priority", "cancelled", "failed")
+    list_filter = (EnteredPriorityFilter, "cancelled", "failed")
     list_select_related = ("substance", "assignee")
     search_fields = ("number", "substance__name",
                      "substance__name_de", "tasks__batches__number")
@@ -80,6 +100,12 @@ class OrderAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     readonly_fields = ("number", "sequence", "start_step", "created_by",
                        "created_at")
     inlines = (StageInline,)
+
+    @admin.display(description=_("Priority"), ordering="priority",
+                   empty_value="–")
+    def entered_priority(self, order: Order) -> str | None:
+        """Return the entered priority label of ORDER, or None if unset."""
+        return str(Priority(order.priority).label) if order.priority else None
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Order]:
         return super().get_queryset(request).annotate(

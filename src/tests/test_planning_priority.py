@@ -132,7 +132,7 @@ class OrderPriorityTests(PlanningCase):
 
     def test_computed_priority(self) -> None:
         """Scenario: Computed priority."""
-        order = make_order(self.kl, substance="NV-1", priority="low")
+        order = make_order(self.kl, substance="NV-1")
         shown, computed, slack = self.priority(order)
         self.assertEqual(shown, "high")
         self.assertTrue(computed)
@@ -167,7 +167,7 @@ class OrderPriorityTests(PlanningCase):
 
     def test_a_running_synthesis(self) -> None:
         """Scenario: A running synthesis."""
-        order = self.running("NV-1", 14, priority="low")
+        order = self.running("NV-1", 14)
         shown, computed, slack = self.priority(order)
         self.assertEqual(math.floor(slack), 25)
         self.assertEqual(shown, "medium")
@@ -191,11 +191,10 @@ class OrderPriorityTests(PlanningCase):
 
     def test_an_order_of_the_substance_of_the_article_is_computed(
             self) -> None:
-        order = make_order(self.kl, substance=substance_for("NV-1"),
-                           priority="low")
+        order = make_order(self.kl, substance=substance_for("NV-1"))
         self.assertEqual(self.priority(order)[0], "high")
 
     def test_the_bands_are_parameters(self) -> None:
         self.parameters(high_days=5, medium_days=20)
-        order = make_order(self.kl, substance="NV-1", priority="low")
+        order = make_order(self.kl, substance="NV-1")
         self.assertEqual(self.priority(order)[0], "medium")

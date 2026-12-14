@@ -2,6 +2,7 @@
 batch, vessel, delivery note and order pages (web-app: Widgets, Change
 history)."""
 
+from datetime import date
 import re
 from typing import Any
 
@@ -274,7 +275,8 @@ class OrderHistoryTests(HistoryAssertions, OrderCase):
 
     def make(self, steps: str = "3") -> Any:
         with frozen(berlin(2026, 11, 1)):
-            self.create(steps_total=steps, started="2026-11-01")
+            order = make_order(self.kl, started=date(2026, 11, 1))
+            self.change(order, steps_total=steps)
         return self.only_order()
 
     def show(self, order: Any) -> Element:

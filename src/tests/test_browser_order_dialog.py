@@ -1,11 +1,12 @@
 """The new-order dialog and the order page in the browser."""
 
 import re
-from datetime import timedelta
 
 import pytest
 from collection.models import ScopeEntry
-from django.utils import timezone
+from inventory.bookings import enter_consumption
+from inventory.models import Vessel
+from planning import plan
 from playwright.sync_api import Locator, expect
 from tasks.models import ChecklistItem, Order
 
@@ -16,11 +17,13 @@ from . import (
     load_demo_registry,
     make_demo_accounts,
     make_demo_notebooks,
+    make_item,
     make_order,
     make_vessel,
     order_url,
     past,
     run_of,
+    ticking,
 )
 from .browser_support import BrowserCase, choice, choose, picker_options, save
 from .collection_support import (
@@ -29,7 +32,9 @@ from .collection_support import (
     make_step,
     seed_base_collection,
 )
-from .order_support import NEW
+from .inventory_support import TODAY
+from .order_support import NEW, NOW
+from .planning_support import WINDOW
 
 CINNAMIC_SEQUENCES = ("SEQ-0993", "SEQ-0994", "SEQ-0995")
 STOCKED_INTERMEDIATE = "(E)-Zimtsäureethylester"
@@ -166,16 +171,26 @@ class OrderDialogBrowserTests(BrowserCase):
         labels = [re.compile(rf"^{key}\b") for key in keys]
         expect(options).to_have_text(labels)
 
+    def choose_start(self, form: Locator, stage: str) -> None:
+        form.locator(f'input[name="start_step"][value="{stage}"]').check()
+
     def assert_start(self, form: Locator, stage: str,
                      intermediate: str | None = None) -> None:
-        expect(form.locator("#id_start_step")).to_have_value(stage)
-        note = form.locator("[data-task-stock-note]")
-        if intermediate is None:
-            expect(note).to_be_hidden()
-        else:
-            expect(note).to_be_visible()
-            expect(note).to_have_text(
-                f"Beginn ab Stufe {stage}: {intermediate} vorrätig")
+        """The step STAGE is chosen, the steps before it are marked
+        `aus Bestand`, and the chosen step names INTERMEDIATE as in
+        stock when given."""
+        expect(form.locator('input[name="start_step"]:checked')
+               ).to_have_value(stage)
+        steps = form.locator("[data-order-step]:visible")
+        chosen = steps.filter(
+            has=self.page.locator(f'input[value="{stage}"]'))
+        if intermediate is not None:
+            expect(chosen).to_contain_text("Zwischenprodukt vorrätig:")
+            expect(chosen).to_contain_text(intermediate)
+        for step in range(1, int(stage)):
+            before = steps.filter(
+                has=self.page.locator(f'input[value="{step}"]'))
+            expect(before.get_by_text("aus Bestand")).to_be_visible()
 
     def test_substance_filters_sequences_until_cleared(self) -> None:
         form = self.open_order()
@@ -197,6 +212,61 @@ class OrderDialogBrowserTests(BrowserCase):
         self.choose_sequence(form, "SEQ-0993")
         expect(substance).to_have_value(str(self.cinnamic.pk))
 
+    def test_substance_selection_updates_planned_start_forecast(self) -> None:
+        self.enterContext(ticking(NOW))
+        item = make_item(self.user, "CH-0012", quantity=10)
+        for year, quarter in WINDOW:
+            enter_consumption(self.user, item, year=year, quarter=quarter,
+                              count=9)
+        forecast = plan.article("CH-0012", TODAY)
+        self.assertIsNotNone(forecast)
+        self.assertIsNotNone(forecast.latest_start)
+
+        form = self.open_order()
+        substance = choice(form, "id_substance")
+        selected = form.locator("#id_substance")
+        help_text = form.locator("#id_planned_start_helptext")
+        expect(selected).to_have_value("")
+        expect(help_text).to_be_hidden()
+
+        choose(substance, re.compile(r"^\(E\)-Zimtsäure ·"))
+        expect(selected).to_have_value(str(self.cinnamic.pk))
+        expect(help_text).to_be_visible()
+        expect(help_text).to_have_text(
+            f"Spätester Start laut Prognose: {forecast.latest_start:%d.%m.%Y}")
+
+        choose(substance, re.compile(r"^Acetylsalicylsäure\b"))
+        expect(selected).to_have_value(
+            str(demo_substance("Acetylsalicylic acid").pk))
+        expect(help_text).to_be_hidden()
+
+    def test_stage_defaults_follow_route_changes_in_the_dialog(self) -> None:
+        form = self.open_order()
+        self.choose_sequence(form, "SEQ-0993")
+        form.locator("[data-order-defaults] summary").click()
+        analytics = form.get_by_role("checkbox", name="Analytik", exact=True)
+        filling = form.get_by_role("checkbox", name="Abfüllen", exact=True)
+        note = form.get_by_text(
+            "Analytik und Abfüllen gehören zu einer Stufe und können erst "
+            "angelegt werden, wenn der Auftrag Stufen hat.", exact=True)
+        expect(analytics).to_be_enabled()
+        expect(filling).to_be_enabled()
+        expect(note).to_be_hidden()
+
+        form.get_by_text("Ohne Syntheseweg", exact=True).click()
+        expect(form.get_by_role("radio", name="Ohne Syntheseweg")
+               ).to_be_checked()
+        expect(analytics).to_be_disabled()
+        expect(filling).to_be_disabled()
+        expect(note).to_be_visible()
+
+        form.get_by_text("Mit Syntheseweg", exact=True).click()
+        expect(form.get_by_role("radio", name="Mit Syntheseweg")
+               ).to_be_checked()
+        expect(analytics).to_be_enabled()
+        expect(filling).to_be_enabled()
+        expect(note).to_be_hidden()
+
     def test_sequence_changes_update_the_suggested_start(self) -> None:
         form = self.open_order_with_sequence("SEQ-0993")
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
@@ -212,33 +282,35 @@ class OrderDialogBrowserTests(BrowserCase):
         self.choose_sequence(form, "SEQ-0994")
         self.assert_start(form, "2", STOCKED_INTERMEDIATE)
 
-    def test_sequence_changes_keep_the_typed_stage_and_update_its_note(
+    def test_sequence_changes_start_at_the_new_sequences_stock(
             self) -> None:
         make_vessel(self.user, substance=demo_substance("Benzaldehyde"),
                     amount="1")
         form = self.open_order_with_sequence("SEQ-0993")
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
-        form.locator("#id_start_step").fill("2")
+        self.choose_start(form, "2")
         self.assert_start(form, "2", "Benzaldehyd")
+        for step in (2, 3):
+            row = form.locator(f'[data-order-step="{step}"]')
+            expect(row).to_be_visible()
+            expect(row.get_by_text("aus Bestand", exact=True)).to_be_hidden()
         self.choose_sequence(form, "SEQ-0994")
         self.assert_start(form, "2", STOCKED_INTERMEDIATE)
         self.choose_sequence(form, "SEQ-0995")
-        self.assert_start(form, "2")
+        self.assert_start(form, "1")
         self.choose_sequence(form, "SEQ-0993")
-        self.assert_start(form, "2", "Benzaldehyd")
+        self.assert_start(form, "3", STOCKED_INTERMEDIATE)
 
     def test_sequence_changes_keep_the_start_after_a_validation_error(
             self) -> None:
         form = self.open_order_with_sequence("SEQ-0994")
         self.assert_start(form, "2", STOCKED_INTERMEDIATE)
-        form.locator("#id_start_step").fill("1")
-        tomorrow = timezone.localdate() + timedelta(days=1)
-        form.locator("#id_started").fill(tomorrow.isoformat())
+        Vessel.objects.update(amount=0)
         save(form).click()
         summary = form.get_by_role("alert")
         expect(summary).to_contain_text(
-            "Der Beginn darf nicht in der Zukunft liegen.")
-        expect(summary.locator('a[href="#id_started"]')).to_be_visible()
+            "Stufe 2 ist nicht wählbar: "
+            f"{STOCKED_INTERMEDIATE} ist nicht vorrätig.")
         self.assertFalse(Order.objects.exists())
         expect(form.locator("#id_sequence")).to_have_value("SEQ-0994")
         self.assert_start(form, "1")
@@ -266,7 +338,7 @@ class OrderDialogBrowserTests(BrowserCase):
         expect(form.get_by_text("Ohne Syntheseweg")).to_have_count(0)
         expect(form.locator("#id_start_step")).to_be_focused()
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
-        form.locator("#id_start_step").fill("2")
+        self.choose_start(form, "2")
         self.assert_start(form, "2", "Benzaldehyd")
         save(form).click()
         expect(form).to_be_hidden()
@@ -285,11 +357,12 @@ class OrderDialogBrowserTests(BrowserCase):
         picker.press("ArrowDown")
         expect(picker).to_have_attribute("aria-expanded", "true")
 
-    def test_sequence_changes_keep_the_start_from_the_query(self) -> None:
+    def test_a_queried_start_holds_until_the_sequence_changes(
+            self) -> None:
         self.page.goto(f"{NEW}?sequence=SEQ-0994&start_step=1")
         form = self.page.locator("form").filter(
             has=self.page.locator("#id_start_step"))
         expect(form.locator("#id_sequence")).to_have_value("SEQ-0994")
         self.assert_start(form, "1")
         self.choose_sequence(form, "SEQ-0993")
-        self.assert_start(form, "1")
+        self.assert_start(form, "3", STOCKED_INTERMEDIATE)

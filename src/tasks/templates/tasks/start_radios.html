@@ -1,0 +1,18 @@
+{% load i18n %}{% for step in steps %}<li class="lab-start-steps__item" data-order-step="{{ step.number }}">
+<div class="lab-start-steps__choice">
+<input type="radio" name="{{ field.html_name }}" id="{{ field.auto_id }}_{{ step.number }}" value="{{ step.number }}"
+       {% if not step.feasible %}disabled data-start-unavailable{% elif step.number == chosen %}checked{% endif %}
+       {% if not alternate and field.errors %}aria-invalid="true" aria-describedby="{{ field.auto_id }}_error"{% endif %}>
+<label for="{{ field.auto_id }}_{{ step.number }}">
+<strong>{% blocktranslate with number=step.number key=step.procedure.key %}Stage {{ number }} · {{ key }}{% endblocktranslate %}</strong>
+<span>{{ step.procedure.shown_title }}</span>
+</label>
+<span class="lab-mark" data-order-from-stock{% if chosen is None or step.number >= chosen %} hidden{% endif %}>{% translate "from stock" %}</span>
+</div>
+{% if step.stock %}<p class="lab-start-steps__stock">
+{% translate "Intermediate in stock:" %} <a href="{{ step.stock.url }}" target="_blank" rel="noopener">{{ step.intermediate.shown_name }}</a> ({{ step.stock.amounts }} · {{ step.stock.batches }})
+</p>
+{% elif step.intermediate %}<p class="lab-start-steps__stock muted">{% blocktranslate with name=step.intermediate.shown_name %}Needs {{ name }} – not in stock{% endblocktranslate %}</p>
+{% endif %}
+</li>
+{% endfor %}

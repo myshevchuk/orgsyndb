@@ -15,6 +15,7 @@ from . import (demo_substance, field_value, load_demo_registry,
 from .collection_support import (add_longer_sequences, reorder_osdb_0001,
                                  seed_base_collection, withdraw, withdraw_entry)
 from .inventory_support import TODAY
+from .order_support import radio_value
 from .planning_support import NEW_ORDER, PLAN, PlanningCase, rows_by_article
 
 ASA = "Acetylsalicylic acid"
@@ -347,8 +348,11 @@ class FormFromListTests(StockCase):
         self.stock("Salicylic acid")
         (link,) = self.new_order_links()
         form = self.get(link, signed_in=True)
-        data = {name: field_value(form, name) for name in (
-            "substance", "sequence", "start_step")}
+        data = {
+            "substance": field_value(form, "substance"),
+            "sequence": field_value(form, "sequence"),
+            "start_step": radio_value(form, "start_step"),
+        }
         self.assertEqual(data, {"substance": sid(ASA),
                                 "sequence": "SEQ-0001", "start_step": "2"})
         done = self.client.post(NEW_ORDER, order_form_data(**data))

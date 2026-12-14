@@ -40,9 +40,7 @@ from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
                                 split_major)
-from planning.plan import (Plan, Start, OrderPriority,
-                           article as planning_article, stocked_intermediates,
-                           stocked_substance_ids)
+from planning.plan import OrderPriority, Plan
 from planning.views import order_section
 from registry.models import Substance, substance_id
 from tasks.closing import amounts, disposal_warning
@@ -731,7 +729,7 @@ def order_page(request: HttpRequest, number: str) -> HttpResponse:
     return render(request, "tasks/page.html", outline_context(request, order))
 
 
-def _article_context_line(substance: Substance) -> str:
+def _article_context_line(substance: Substance, plan: Plan) -> str:
     """Return the context line for SUBSTANCE when it has an article,
     including forecast runway and latest start when available."""
     article_obj = Article.objects.filter(substance_id=substance.pk).first()
@@ -740,7 +738,7 @@ def _article_context_line(substance: Substance) -> str:
     if not article_obj.article_number:
         return substance.shown_name
     parts = [f"{article_obj.article_number} · {substance.shown_name}"]
-    found = planning_article(article_obj.article_number, timezone.localdate())
+    found = plan.forecast(article_obj.article_number)
     if found is not None:
         if found.runway is not None:
             count = math.floor(found.runway)
@@ -757,7 +755,7 @@ def _article_context_line(substance: Substance) -> str:
 def _new_order_context(
     query: Any,
     usable: list[Sequence],
-    starts_by_key: dict[str, Start],
+    plan: Plan,
 ) -> tuple[dict[str, Any], str]:
     """Return initial form values and the heading context line from QUERY."""
     raw_substance = query.get("substance", "").strip()
@@ -810,14 +808,11 @@ def _new_order_context(
 
     if chosen_sequence is not None:
         initial["sequence"] = chosen_sequence.key
-    if raw_start:
-        initial["start_step"] = raw_start
-    elif chosen_sequence is not None:
-        initial["start_step"] = starts_by_key[chosen_sequence.key].step
+        initial["start_step"] = raw_start or None
 
     context_line = ""
     if queried_substance is not None:
-        context_line = _article_context_line(queried_substance)
+        context_line = _article_context_line(queried_substance, plan)
     elif not raw_substance and counted_sequence is not None:
         context_line = f"{counted_sequence.key} · {counted_sequence.title}"
     return initial, context_line
@@ -885,21 +880,8 @@ def order_new(request: HttpRequest) -> HttpResponse:
     With ``fixed=1`` the substance filled in, and the sequence when the
     query's counts, are fixed."""
     usable = usable_sequences()
-    stocked = stocked_substance_ids()
-    stocked_by_key = {
-        seq.key: stocked_intermediates(seq, stocked=stocked)
-        for seq in usable
-    }
-    starts_by_key = {
-        seq.key: (
-            Start(seq, max(by_step), by_step[max(by_step)])
-            if (by_step := stocked_by_key[seq.key])
-            else Start(seq, 1, None)
-        )
-        for seq in usable
-    }
-    initial, context_line = _new_order_context(
-        request.GET, usable, starts_by_key)
+    plan = Plan(timezone.localdate())
+    initial, context_line = _new_order_context(request.GET, usable, plan)
     fixed = {}
     if fixes_choices(request):
         if "substance" in initial:
@@ -916,8 +898,7 @@ def order_new(request: HttpRequest) -> HttpResponse:
         initial, context_line=context_line, width="wide",
         form_kwargs={
             "usable": usable,
-            "starts": starts_by_key,
-            "stocked_steps": stocked_by_key,
+            "plan": plan,
             "fixed": fixed,
         })
 

@@ -751,7 +751,7 @@ def edit_data(order: Any, **over: Any) -> dict[str, Any]:
     """The edit form's fields as the order stands, with ``over`` applied;
     a sequence given without a substance brings its target."""
     data: dict[str, Any] = order_form_data(
-        substance=str(order.substance_id), priority=order.priority,
+        substance=str(order.substance_id), priority=order.priority or "",
         assignee=str(order.assignee_id or ""),
         started=order.started.isoformat() if order.started else "",
         ended=order.ended.isoformat() if order.ended else "",

@@ -5,10 +5,10 @@ by the opener)."""
 from tasks.models import Order
 
 from . import (Element, context_form, demo_substance, field_value,
-               make_substance, page)
+               make_substance, make_vessel, page)
 from .planning_support import HTMX
 from .registry_support import NEW_SUBSTANCE
-from .order_support import NEW, OrderCase
+from .order_support import NEW, OrderCase, radio_value
 
 ASA = "Acetylsalicylic acid"
 CINNAMIC = "(E)-Cinnamic acid"
@@ -22,7 +22,7 @@ def control(root: Element, tag: str, name: str) -> Element | None:
 def posted(**over: str) -> dict[str, str]:
     """What a browser posts from a form whose fixed fields are disabled,
     with the given additions."""
-    data = {"priority": "medium", "assignee": "", "started": "",
+    data = {"priority": "", "assignee": "", "planned_start": "",
             "start_step": "", "note": ""}
     data.update(over)
     return data
@@ -74,14 +74,18 @@ class FixedOrderChoiceTests(OrderCase):
         other = demo_substance(ASA)
         response = self.client.post(
             f"{NEW}?substance={cinnamic.pk}&fixed=1",
-            posted(substance=str(other.pk), route="steps", steps_total="1"))
+            posted(substance=str(other.pk), route="steps"))
         self.assertEqual(response.status_code, 302,
                          response.status_code == 200
                          and context_form(response).errors)
-        self.assertEqual(Order.objects.get().substance_id, cinnamic.pk)
+        order = Order.objects.get()
+        self.assertEqual(order.substance_id, cinnamic.pk)
+        self.assertEqual(order.stages.count(), 0)
 
     def test_fixed_sequence_fixes_target_and_route(self) -> None:
         """Scenario: Planned from a sequence."""
+        make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
+                    amount="1")
         root = self.get_form(f"sequence={SEQUENCE}&fixed=1")
         for name in ("substance", "sequence"):
             self.assertIsNone(control(root, "select", name), name)
@@ -101,6 +105,8 @@ class FixedOrderChoiceTests(OrderCase):
             (SEQUENCE, 2, demo_substance(ASA).pk))
 
     def test_fixed_sequence_ignores_a_posted_route(self) -> None:
+        make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
+                    amount="1")
         response = self.client.post(
             f"{NEW}?sequence={SEQUENCE}&fixed=1",
             posted(route="steps", steps_total="9", start_step="2"))
@@ -119,12 +125,14 @@ class FixedOrderChoiceTests(OrderCase):
     def test_planning_link_fixes_substance_and_sequence(self) -> None:
         """Scenario: Planned from the planning list."""
         asa = demo_substance(ASA)
+        make_vessel(self.kl, substance=demo_substance("Salicylic acid"),
+                    amount="1")
         root = self.get_form(
             f"substance={asa.pk}&sequence={SEQUENCE}&start_step=2&fixed=1")
         for name in ("substance", "sequence"):
             self.assertIsNone(control(root, "select", name), name)
         self.assertEqual(field_value(root, "sequence"), SEQUENCE)
-        self.assertEqual(field_value(root, "start_step"), "2")
+        self.assertEqual(radio_value(root, "start_step"), "2")
 
     def test_unknown_records_fix_nothing(self) -> None:
         for query in ("substance=0&fixed=1", "sequence=SEQ-9999&fixed=1"):

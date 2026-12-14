@@ -7,6 +7,7 @@ Nothing here imports the ``orders`` or ``collection`` package at module
 level.
 """
 
+from datetime import date
 from typing import Any
 
 from django.test import TestCase
@@ -49,8 +50,13 @@ class OrderCase(TestCase):
     def change(self, order: Any, **fields: str) -> Any:
         """Post the edit form of ``order`` as it stands with ``fields``
         replacing values; return the response."""
-        return self.client.post(order_url(order, "edit"),
-                                edit_data(order, **fields))
+        data = edit_data(order, **fields)
+        if data.get("priority") is None:
+            data["priority"] = ""
+        if "planned_start" not in fields:
+            planned = getattr(order, "planned_start", None)
+            data["planned_start"] = planned.isoformat() if planned else ""
+        return self.client.post(order_url(order, "edit"), data)
 
     def only_order(self) -> Any:
         from tasks.models import Order
@@ -87,6 +93,14 @@ def make_product_batch(order: Any, amount: str = "5", unit: str = "g",
     return batch
 
 
+def radio_value(root: Any, name: str) -> str | None:
+    """The value of the checked radio input named ``name``, or None."""
+    scope = root.find("main") or root
+    radios = scope.find_all("input", name=name, type="radio")
+    return next((r.get("value") for r in radios if "checked" in r.attrs),
+                None)
+
+
 def stages_of(order: Any) -> list[Any]:
     """The stages of ``order``, in order."""
     return list(order.stages.order_by("position"))
@@ -110,6 +124,10 @@ class StageCase(Refusals, OrderCase):
         from collection.models import Sequence
         from tasks.models import Order
         target = str(Sequence.objects.get(key=sequence).target_id)
-        self.create(**{"substance": target, "sequence": sequence,
-                       "started": "2025-03-01", **fields})
-        return Order.objects.get()
+        started = fields.pop("started", "2025-03-01")
+        self.create(**{"substance": target, "sequence": sequence, **fields})
+        order = Order.objects.get()
+        if started:
+            order.started = date.fromisoformat(started)
+            order.save(update_fields=["started"])
+        return order

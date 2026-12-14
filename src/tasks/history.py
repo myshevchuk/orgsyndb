@@ -17,9 +17,8 @@ from registry.models import Substance
 from tasks.models import (ChecklistItem, Priority, Task, TaskKind, Order,
                           Stage, WorkStatus)
 
-FIELDS = ["substance", "priority", "assignee", "started", "ended",
-          "sequence", "start_step",
-          "cancelled", "failed", "note"]
+FIELDS = ["substance", "priority", "assignee", "planned_start", "started",
+          "ended", "sequence", "start_step", "cancelled", "failed", "note"]
 STAGE_FIELDS = ["position", "entry", "status", "done_on"]
 TASK_FIELDS = ["stage", "parent", "kind", "title", "status", "done_on",
                "assignee", "note", "batch", "reference", "item", "count",

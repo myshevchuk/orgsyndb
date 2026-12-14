@@ -167,9 +167,14 @@ class SequenceTests(PageCase):
     def follow(self, sequence: str, **fields: str) -> Order:
         """An order of ``sequence``, saved through the form."""
         self.client.force_login(self.kl)
+        started = fields.pop("started", "")
         self.create(sequence=sequence, **fields)
+        order = self.only_order()
+        if started:
+            order.started = date.fromisoformat(started)
+            order.save(update_fields=["started"])
         self.client.logout()
-        return self.only_order()
+        return order
 
     def stages(self, order: Order) -> list:
         return stage_items(self.show(order))
@@ -438,9 +443,9 @@ class StageHistoryTests(PageCase):
     def make(self, stages: str = "2") -> Order:
         self.client.force_login(self.kl)
         with frozen(berlin(2026, 11, 1)):
-            self.create(steps_total=stages, started="2026-11-01")
-        order = self.only_order()
-        return order
+            order = make_order(self.kl, started=date(2026, 11, 1))
+            self.change(order, steps_total=stages)
+        return self.only_order()
 
     def test_a_stages_change_is_headed_with_its_position(self) -> None:
         """Requirement: Order page (a stage's change is headed `Stufe
@@ -706,9 +711,12 @@ class RunBatchesPageTests(PageCase):
 
     def sequence_order(self) -> Order:
         self.client.force_login(self.kl)
-        self.create(sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002")
+        order = Order.objects.order_by("-pk").first()
+        order.started = past(1)
+        order.save(update_fields=["started"])
         self.client.logout()
-        return Order.objects.order_by("-pk").first()
+        return order
 
     def test_a_run_lists_the_batches_it_made(self) -> None:
         batch = make_batch(self.kl, substance=self.order.substance,

@@ -159,8 +159,9 @@ class DefaultTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.number, "P-001")
         self.assertEqual(order.substance, self.substance)
-        self.assertEqual(order.priority, "medium")
+        self.assertIsNone(order.priority)
         self.assertIsNone(order.assignee)
+        self.assertIsNone(order.planned_start)
         self.assertIsNone(order.started)
         self.assertIsNone(order.ended)
         self.assertIsNone(order.sequence)
@@ -175,7 +176,7 @@ class DefaultTests(TestCase):
         self.assertIsNone(order.progress)
 
     def test_priority_values(self) -> None:
-        for priority in ("high", "medium", "low"):
+        for priority in (None, "high", "medium", "low"):
             with self.subTest(priority=priority):
                 self.assertNotIn("priority", self.errors(priority=priority))
         self.assertIn("priority", self.errors(priority="urgent"))
@@ -523,7 +524,8 @@ class StagesFromASequenceTests(OrderCase):
     def test_without_a_sequence_the_stages_carry_no_entry(self) -> None:
         """Requirement: Order record (without a sequence the stages carry
         no entry)."""
-        self.create(steps_total="3")
+        order = make_order(self.kl)
+        self.change(order, steps_total="3")
         order = self.only_order()
         self.assertIsNone(order.sequence)
         self.assertEqual(order_stages(order), [(None, None)] * 3)
@@ -557,8 +559,7 @@ class StagesFromASequenceTests(OrderCase):
     def test_setting_a_sequence_on_an_order_with_plain_stages(self) -> None:
         """Requirement: Order record (a sequence set replaces the
         stages)."""
-        self.create(steps_total="5")
-        order = self.only_order()
+        order = make_order(self.kl, stages=5)
         self.change(order, sequence="SEQ-0001")
         self.assertEqual(self.entries(self.only_order()),
                          [("OSDB-0001", 1), ("OSDB-0002", 1)])
@@ -566,8 +567,9 @@ class StagesFromASequenceTests(OrderCase):
     def test_no_change_of_sequence_with_a_stage_done(self) -> None:
         """Requirement: Order record (a save may set, change or clear the
         sequence only while none of the stages is done)."""
-        self.create(sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002")
         order = self.only_order()
+        self.client.post(order_url(order, "start"))
         stage1 = order.stages.get(position=1)
         done_run(stage1)
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
@@ -584,8 +586,9 @@ class StagesFromASequenceTests(OrderCase):
     def test_an_order_with_stages_done_may_keep_its_sequence(self) -> None:
         """Requirement: Order record (only a set, change or clear is
         refused)."""
-        self.create(sequence="SEQ-0002", started="2025-03-01")
+        self.create(sequence="SEQ-0002")
         order = self.only_order()
+        self.client.post(order_url(order, "start"))
         stage1 = order.stages.get(position=1)
         done_run(stage1)
         self.client.post(f"/orders/{order.number}/stages/{stage1.pk}/done/")
@@ -595,8 +598,7 @@ class StagesFromASequenceTests(OrderCase):
 
     def test_the_stages_are_recorded_with_the_save_day(self) -> None:
         """Requirement: Order record (`done_on`)."""
-        self.create(steps_total="2", started="2026-11-04")
-        order = self.only_order()
+        order = make_order(self.kl, stages=2, started=date(2026, 11, 4))
         stage1 = order.stages.get(position=1)
         done_run(stage1)
         with frozen(berlin(2026, 11, 5)):
@@ -609,7 +611,8 @@ class StagesFromASequenceTests(OrderCase):
         """Requirement: Order record (orders and their stages keep a
         change history)."""
         from tasks.models import Stage
-        self.create(steps_total="2")
+        order = make_order(self.kl)
+        self.change(order, steps_total="2")
         order = self.only_order()
         self.assertEqual(
             Stage.history.filter(order_id=order.pk).count(), 2)

@@ -34,9 +34,9 @@ UNPLANNED = (Level.DORMANT, Level.UNDELIVERED)
 class OrderPriority(NamedTuple):
     """An order's priority as the application uses it.
 
-    PRIORITY is a value of ``tasks.models.Priority``. COMPUTED tells
-    whether it follows from the order's SLACK in days, which is None for
-    an order whose priority is the one entered.
+    PRIORITY is a value of ``tasks.models.Priority``. COMPUTED tells whether
+    the forecast sets the priority. SLACK is the order's slack in days,
+    or None without a forecast for the active order.
     """
 
     priority: str
@@ -589,11 +589,12 @@ class Plan:
         return min(slacks, default=None)
 
     def order_priority(self, order: Order) -> OrderPriority:
-        """Return the priority of ORDER: computed from its slack when it
-        has one, else the one entered."""
+        """Return ORDER's entered, computed or default priority and slack."""
         slack = self.order_slack(order)
+        if order.priority:
+            return OrderPriority(order.priority, False, slack)
         if slack is None:
-            return OrderPriority(order.priority, False, None)
+            return OrderPriority(Priority.MEDIUM, False, None)
         return OrderPriority(
             forecast.priority(slack, self.parameters.high_days,
                               self.parameters.medium_days), True, slack)

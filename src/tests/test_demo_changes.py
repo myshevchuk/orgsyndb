@@ -20,14 +20,17 @@ def changes(day: date, language: str = "de") -> list:
 
 
 def named_dates(change) -> list[date]:
+    """The dates CHANGE names, except a planned start, which looks ahead
+    (task-tracker "Order record")."""
     found = []
     for field in dataclasses.fields(change):
         value = getattr(change, field.name)
         if isinstance(value, date) and not isinstance(value, datetime):
             found.append(value)
         if isinstance(value, dict):
-            found += [v for v in value.values()
-                      if isinstance(v, date) and not isinstance(v, datetime)]
+            found += [v for k, v in value.items()
+                      if k != "planned_start" and isinstance(v, date)
+                      and not isinstance(v, datetime)]
     return found
 
 

@@ -933,6 +933,12 @@
             && this._drivers.has(event.target.name)) {
           this._sync();
         }
+        if (this._orderRoute) {
+          if (event.target.name === "start_step") this._markStockSteps();
+          if (event.target.name === "route" || event.target.name === "defaults") {
+            this._syncOrderDefaults();
+          }
+        }
       };
       this.element.addEventListener("change", this._onChange);
       this._sync();
@@ -945,42 +951,35 @@
     }
 
     _connectOrderRoute() {
-      // A fixed sequence is a hidden input carrying its option's data.
+      const steps = this.element.querySelector("[data-order-starts]");
+      if (!steps) return;
       const sequence = this.element.querySelector('[name="sequence"]');
-      if (!sequence || (sequence.tagName === "SELECT"
-          && !sequence.querySelector("option[data-substance]"))) {
-        return;
-      }
-      const substance = this.element.querySelector('select[name="substance"]');
-      const startStep = this.element.querySelector('input[name="start_step"]');
-      const note = this.element.querySelector("[data-task-stock-note]");
-      const shown = (startStep ? startStep.value.trim() : "") || "1";
-      const suggested = chosenSequence(sequence)?.dataset.startStep || "1";
+      const substance = this.element.querySelector('[name="substance"]');
+      const plannedStart = this.element.querySelector("[data-order-planned-start]");
       this._orderRoute = {
-        sequence, substance, startStep, note,
-        startEdited: shown !== suggested,
+        sequence, substance, steps, plannedStart,
+        shownSequence: sequence.value,
+        stepRows: JSON.parse(steps.parentElement.nextElementSibling.textContent),
+        startHelp: JSON.parse(plannedStart.nextElementSibling.textContent),
       };
-      this._onSubstanceChange = () => this._narrowSequences();
+      this._onSubstanceChange = () => {
+        this._narrowSequences();
+        const { startHelp } = this._orderRoute;
+        plannedStart.textContent = startHelp[substance.value] || "";
+        plannedStart.hidden = !plannedStart.textContent;
+      };
       this._onSequenceChange = () => this._syncSequenceSelection();
-      this._onStartStepInput = () => {
-        if (this._orderRoute) this._orderRoute.startEdited = true;
-        this._syncStockNote();
-      };
-      substance?.addEventListener("change", this._onSubstanceChange);
+      substance.addEventListener("change", this._onSubstanceChange);
       sequence.addEventListener("change", this._onSequenceChange);
-      startStep?.addEventListener("input", this._onStartStepInput);
-      startStep?.addEventListener("change", this._onStartStepInput);
       this._narrowSequences();
-      this._syncStockNote();
+      this._syncOrderDefaults();
     }
 
     _disconnectOrderRoute() {
       if (!this._orderRoute) return;
-      const { sequence, substance, startStep } = this._orderRoute;
-      substance?.removeEventListener("change", this._onSubstanceChange);
+      const { sequence, substance } = this._orderRoute;
+      substance.removeEventListener("change", this._onSubstanceChange);
       sequence.removeEventListener("change", this._onSequenceChange);
-      startStep?.removeEventListener("input", this._onStartStepInput);
-      startStep?.removeEventListener("change", this._onStartStepInput);
       this._orderRoute = null;
     }
 
@@ -988,7 +987,7 @@
       if (!this._orderRoute) return;
       const { sequence, substance } = this._orderRoute;
       if (sequence.tagName !== "SELECT") return;
-      const sid = substance ? substance.value : "";
+      const sid = substance.value;
       let changed = false;
       for (const option of sequence.options) {
         if (!option.value) continue;
@@ -1005,10 +1004,9 @@
     }
 
     _syncSequenceSelection() {
-      if (!this._orderRoute) return;
-      const { sequence, substance, startStep } = this._orderRoute;
+      const { sequence, substance, steps, stepRows } = this._orderRoute;
       const option = chosenSequence(sequence);
-      if (substance && !substance.value && option && option.value
+      if (!substance.value && option?.value
           && option.dataset.substance) {
         const target = option.dataset.substance;
         if (substance.tomselect) {
@@ -1018,43 +1016,36 @@
         }
         substance.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      if (startStep && !this._orderRoute.startEdited) {
-        startStep.value = option && option.value && option.dataset.startStep
-          ? option.dataset.startStep : "";
-      }
-      this._syncStockNote();
+      if (this._orderRoute.shownSequence === sequence.value) return;
+      this._orderRoute.shownSequence = sequence.value;
+      // These rows are rendered and escaped by the same template as the
+      // initial radio list.
+      steps.innerHTML = stepRows[sequence.value] || "";
+      steps.parentElement.hidden = !steps.children.length;
+      this._sync();
     }
 
-    _syncStockNote() {
-      if (!this._orderRoute || !this._orderRoute.note) return;
-      const { sequence, startStep, note } = this._orderRoute;
-      const option = chosenSequence(sequence);
-      const rawStep = startStep ? startStep.value.trim() : "";
-      const stepNum = rawStep ? Number(rawStep) : 1;
-      let intermediate = "";
-      if (option && option.value && Number.isInteger(stepNum) && stepNum > 1) {
-        const key = String(stepNum);
-        if (option.dataset.stockedSteps) {
-          try {
-            const map = JSON.parse(option.dataset.stockedSteps);
-            intermediate = map[key] || "";
-          } catch {
-            intermediate = "";
-          }
-        } else if (option.dataset.startStep === key
-                   && option.dataset.intermediate) {
-          intermediate = option.dataset.intermediate;
-        }
+    _markStockSteps() {
+      const { steps } = this._orderRoute;
+      const start = Number(steps.querySelector("input:checked")?.value);
+      for (const step of steps.children) {
+        step.querySelector("[data-order-from-stock]").hidden =
+          !(Number(step.dataset.orderStep) < start);
       }
-      if (intermediate && note.dataset.template) {
-        note.textContent = note.dataset.template
-          .replace("{step}", String(stepNum))
-          .replace("{name}", intermediate);
-        note.hidden = false;
-      } else {
-        note.textContent = "";
-        note.hidden = true;
+    }
+
+    _syncOrderDefaults() {
+      const defaults = this.element.querySelector("[data-order-defaults]");
+      const summary = defaults.querySelector("[data-order-default-summary]");
+      const withoutRoute = this._value("route") === "steps";
+      for (const box of defaults.querySelectorAll("[data-order-stage-default]")) {
+        box.disabled = withoutRoute;
       }
+      const chosen = [...defaults.querySelectorAll("input:checked:enabled")]
+        .map((box) => box.closest("label").textContent.trim());
+      summary.firstElementChild.textContent = chosen.join(", ");
+      summary.hidden = !chosen.length;
+      this.element.querySelector("[data-order-default-note]").hidden = !withoutRoute;
     }
 
     _controls(container) {
@@ -1068,7 +1059,8 @@
 
     _toggleControls(container, active) {
       for (const control of this._controls(container)) {
-        if (this._initiallyDisabled.has(control)) continue;
+        if (this._initiallyDisabled.has(control)
+            || control.hasAttribute("data-start-unavailable")) continue;
         control.disabled = !active;
         if (active) control.tomselect?.enable();
         else control.tomselect?.disable();

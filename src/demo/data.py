@@ -477,12 +477,15 @@ class _Synthesis:
     waits in its flask when FLASK and is stored at LOCATION otherwise.
     A flask's REST is disposed of before its order ends. A synthesis that
     FAILED ends that day as failed, with no batch.
+    PLANNED_START is the date recorded as the order's planned start.
+    PRIORITY is an entered priority, or None for automatic priority.
     """
 
     by: str
     created: int
     assignee: str | None = None
     started: int | None = None
+    planned_start: int | None = None
     ended: int | None = None
     report: int | None = None
     qc: int | None = None
@@ -500,7 +503,7 @@ class _Synthesis:
     flask: bool = False
     moved: tuple[int, str] | None = None
     location: str = "chemicals-cabinet-3"
-    priority: str = "medium"
+    priority: str | None = None
     note: Text = ("", "")
 
 
@@ -611,7 +614,7 @@ ARTICLES = (
                         registry.SALICYLIC_ACID, "g", "5", 1, 245,
                         stored=True),),
                     fills=(262, 310, 350), location=DESICCATOR),
-         _Synthesis("aschmidt", 380, "aschmidt",
+         _Synthesis("aschmidt", 380, "aschmidt", planned_start=405,
                     sequence="SEQ-0001", start_step=2, stage_count=1,
                     note=("Ölbad vorher prüfen.",
                           "Check the oil bath first.")))),
@@ -651,7 +654,7 @@ ARTICLES = (
         (_Size("50", "mg", final=6, gap=200, sizes=(3,), phase=60),
          _Size("250", "mg", final=3, rate=2, entered=(8, 7, 6, 5),
                filled=False)),
-        (_Synthesis("klehmann", 385, "jkoch",
+        (_Synthesis("klehmann", 385, "jkoch", planned_start=410,
                     priority="low"),)),
     _Article(
         "CH-0002", registry.SUBSTANCE_1_BIPHENYL_4_YL_ETHANOL,
@@ -1785,6 +1788,8 @@ def _order(line: _Timeline, key: str, substance: DemoSubstance,
         "priority": synthesis.priority, "note": line.text(synthesis.note),
         "sequence": synthesis.sequence,
         "start_step": synthesis.start_step, "steps_total": total}
+    if synthesis.planned_start is not None:
+        fields["planned_start"] = line.day(synthesis.planned_start)
     if synthesis.started is not None and \
             synthesis.started <= synthesis.created:
         fields["started"] = line.day(synthesis.started)
