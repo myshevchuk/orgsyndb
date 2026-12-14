@@ -1779,13 +1779,13 @@ def _order(line: _Timeline, key: str, substance: DemoSubstance,
     """Add SYNTHESIS of SUBSTANCE to LINE as order KEY and its work.
 
     Stage and follow-up completions use their recorded days. An order
-    without a sequence that ends has at least one stage. An end follows
+    without a sequence that starts has at least one stage. An end follows
     the day's bookings and precedes any follow-up completion.
     """
     free_stages = 0
     if not synthesis.sequence:
         free_stages = synthesis.stage_count or int(
-            synthesis.ended is not None)
+            synthesis.started is not None)
     fields: dict[str, Any] = {
         "substance": substance, "assignee": synthesis.assignee,
         "priority": synthesis.priority, "note": line.text(synthesis.note),

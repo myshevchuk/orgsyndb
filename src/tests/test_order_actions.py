@@ -17,10 +17,9 @@ from .journal_support import run_journal_url
 from .order_support import (OrderCase, add_free_stages, history_text,
                             make_product_batch, stages_of)
 
-ACTIONS = ("start", "end", "fail")
-LABELS_DE = {"start": "Beginnen", "end": "Abschließen",
-             "fail": "Fehlgeschlagen"}
-LABELS_EN = {"start": "Start", "end": "End", "fail": "Failed"}
+ACTIONS = ("start", "end")
+LABELS_DE = {"start": "Beginnen", "end": "Abschließen"}
+LABELS_EN = {"start": "Start", "end": "End"}
 TODAY = date(2026, 11, 4)
 
 
@@ -67,7 +66,7 @@ class ActionCase(OrderCase):
 class StartTests(ActionCase):
 
     def test_start_sets_today(self) -> None:
-        order = make_order(self.kl)
+        order = make_order(self.kl, stages=1)
         done = self.act(order, "start")
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
@@ -78,26 +77,60 @@ class StartTests(ActionCase):
         self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
 
     def test_the_message_shows_on_the_page(self) -> None:
-        order = make_order(self.kl)
+        order = make_order(self.kl, stages=1)
         done = self.act(order, "start")
         text = sent_messages(done)[0].message
         shown = self.client.get(order_url(order))
         self.assertIn(text, page(shown).text())
 
     def test_today_is_the_date_in_berlin(self) -> None:
-        order = make_order(self.kl)
+        order = make_order(self.kl, stages=1)
         late = datetime(2026, 11, 3, 23, 30, tzinfo=timezone.utc)
         self.act(order, "start", late)
         order.refresh_from_db()
         self.assertEqual(order.started, TODAY)
 
     def test_the_change_is_recorded(self) -> None:
-        order = make_order(self.kl)
+        order = make_order(self.kl, stages=1)
         self.act(order, "start")
         newest = order.history.first()
         self.assertEqual(newest.history_type, "~")
         self.assertEqual(newest.history_user, self.kl)
         self.assertEqual(newest.started, TODAY)
+
+    def test_starting_needs_a_stage(self) -> None:
+        """Scenario: Starting needs a stage."""
+        order = make_order(self.kl)
+        self.assertEqual(self.offered(order), {})
+        self.assertNotIn("Beginnen", page(
+            self.client.get(order_url(order))).text())
+        refused = self.act(order, "start")
+        self.assertRedirects(refused, order_url(order),
+                             fetch_redirect_response=False)
+        order.refresh_from_db()
+        self.assertIsNone(order.started)
+        self.assertEqual(order.state, "planned")
+        self.assertEqual(order.history.count(), 1)
+        msgs = sent_messages(refused)
+        self.assertEqual([m.level for m in msgs], [messages.ERROR])
+        self.assertEqual(
+            msgs[0].message,
+            "Ein Auftrag ohne Stufen kann nicht beginnen.")
+
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_refused = self.act(order, "start")
+        self.assertEqual(
+            sent_messages(en_refused)[0].message,
+            "An order without stages cannot start.")
+
+        add_free_stages(self.client, order, 1)
+        self.assertEqual(set(self.offered(order)), {"start"})
+        started = self.act(order, "start")
+        self.assertRedirects(started, order_url(order),
+                             fetch_redirect_response=False)
+        order.refresh_from_db()
+        self.assertEqual(order.started, TODAY)
+        self.assertEqual(order.state, "running")
 
     def test_start_does_not_apply_to_other_states(self) -> None:
         for state, fields in (
@@ -105,7 +138,7 @@ class StartTests(ActionCase):
                 ("ended", {"started": past(1), "ended": past(2)}),
                 ("cancelled", {"cancelled": True})):
             with self.subTest(state=state):
-                order = make_order(self.kl, **fields)
+                order = make_order(self.kl, stages=1, **fields)
                 before = (order.started, order.ended, order.history.count())
                 done = self.act(order, "start")
                 self.assertRedirects(done, order_url(order),
@@ -340,6 +373,21 @@ class EndTests(ActionCase):
                 self.assertEqual((order.ended, done_days(order)), before)
                 self.assertEqual(sent_messages(done)[0].level,
                                  messages.ERROR)
+
+    def test_end_finishes_a_stage_added_by_hand(self) -> None:
+        """Requirement: Order record (a save or action that leaves an
+        order ended finishes its unfinished stages)."""
+        order = make_order(self.kl, "CH-0012", started=past(2), stages=2,
+                           done=2)
+        make_product_batch(order)
+        add_free_stages(self.client, order, 1)
+        done = self.act(order, "end", berlin(2026, 11, 4))
+        self.assertEqual(done.status_code, 302)
+        stages = stages_of(self.only_order())
+        self.assertEqual([s.status for s in stages],
+                         ["done", "done", "done"])
+        self.assertEqual([s.done_on for s in stages],
+                         [past(2), past(2), date(2026, 11, 4)])
 
     def test_the_stages_changes_are_recorded(self) -> None:
         """Requirement: Order actions (records the change in its
@@ -722,7 +770,7 @@ class FailTests(ActionCase):
     def test_no_action_applies_to_a_failed_order(self) -> None:
         order = self.running()
         self.act(order, "fail")
-        for action in ACTIONS:
+        for action in ("start", "end", "fail", "cancel"):
             with self.subTest(action=action):
                 done = self.act(order, action)
                 self.assertEqual(sent_messages(done)[-1].level,
@@ -743,14 +791,14 @@ class ButtonTests(ActionCase):
 
     def test_the_actions_that_apply_are_offered(self) -> None:
         cases = [
-            ({}, {"start"}),
-            ({"started": past(1), "stages": 2}, {"fail"}),
-            ({"started": past(1), "stages": 2, "run": True},
-             {"fail"}),
+            ({}, set()),
+            ({"stages": 1}, {"start"}),
+            ({"started": past(1), "stages": 2}, set()),
+            ({"started": past(1), "stages": 2, "run": True}, set()),
             ({"started": past(1), "stages": 2, "run": "product"},
              {"end"}),
-            ({"started": past(1), "stages": 2, "done": 2}, {"fail"}),
-            ({"started": past(1)}, {"fail"}),
+            ({"started": past(1), "stages": 2, "done": 2}, set()),
+            ({"started": past(1)}, set()),
             ({"started": past(1), "stages": 2, "batch": True}, {"end"}),
             ({"started": past(1), "stages": 2, "batch": True,
               "run": True}, {"end"}),
@@ -776,6 +824,25 @@ class ButtonTests(ActionCase):
                     make_product_batch(order)
                 self.assertEqual(set(self.offered(order)), expected)
 
+    def test_page_header_offers_no_fail_or_cancel(self) -> None:
+        """Requirement: Order actions (`Fehlgeschlagen` leaves the page
+        header; `cancel` and `fail` are offered only in the edit
+        dialog)."""
+        planned = make_order(self.kl, stages=1)
+        running = make_order(self.kl, started=past(1), stages=1)
+        for order in (planned, running):
+            with self.subTest(state=order.state):
+                root = page(self.client.get(order_url(order)))
+                header = root.find(cls="lab-actions")
+                self.assertIsNotNone(header)
+                for action in ("fail", "cancel"):
+                    self.assertIsNone(
+                        header.find("form", action=order_url(order, action)))
+                    self.assertIsNone(header.find(
+                        "a", href=order_url(order, f"{action}/confirm")))
+                self.assertNotIn("Fehlgeschlagen", header.text())
+                self.assertNotIn("Verwerfen", header.text())
+
     def stocked(self):
         """A running order with a product batch, whose current stage may
         be marked done."""
@@ -785,11 +852,8 @@ class ButtonTests(ActionCase):
         return order
 
     def test_buttons_are_labelled(self) -> None:
-        order = make_order(self.kl, started=past(1), stages=2)
-        intermediate_run(stages_of(order)[0])
-        planned = make_order(self.kl)
-        for shown in (self.offered(order), self.offered(planned),
-                      self.offered(self.stocked())):
+        planned = make_order(self.kl, stages=1)
+        for shown in (self.offered(planned), self.offered(self.stocked())):
             for action, form in shown.items():
                 with self.subTest(action=action):
                     self.assertEqual(form.find("button").text(),
@@ -797,10 +861,7 @@ class ButtonTests(ActionCase):
 
     def test_buttons_are_labelled_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        order = make_order(self.kl, started=past(1), stages=2)
-        intermediate_run(stages_of(order)[0])
-        shown = {**self.offered(order),
-                 **self.offered(make_order(self.kl)),
+        shown = {**self.offered(make_order(self.kl, stages=1)),
                  **self.offered(self.stocked())}
         self.assertEqual(set(shown), set(ACTIONS))
         for action, form in shown.items():
@@ -809,7 +870,8 @@ class ButtonTests(ActionCase):
                                  LABELS_EN[action])
 
     def test_nothing_is_offered_without_a_sign_in(self) -> None:
-        orders = [make_order(self.kl), make_order(self.kl, started=past(1)),
+        orders = [make_order(self.kl, stages=1),
+                  make_order(self.kl, started=past(1)),
                   make_order(self.kl, started=past(1), ended=past(2))]
         self.client.logout()
         for order in orders:
@@ -827,7 +889,7 @@ class ConcurrencyTests(ActionCase):
 
         from tasks import views
         from tasks.models import Order
-        order = make_order(self.kl)
+        order = make_order(self.kl, stages=1)
         start = views.ACTIONS["start"]
 
         def meanwhile(current):

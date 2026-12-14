@@ -54,9 +54,6 @@ class OrderCase(TestCase):
         data = edit_data(order, **fields)
         if data.get("priority") is None:
             data["priority"] = ""
-        if "planned_start" not in fields:
-            planned = getattr(order, "planned_start", None)
-            data["planned_start"] = planned.isoformat() if planned else ""
         return self.client.post(order_url(order, "edit"), data)
 
     def only_order(self) -> Any:

@@ -706,3 +706,41 @@ msgstr "Die Stufen dieses Auftrags können nicht geändert werden."
 
 msgid "A running order needs at least one stage."
 msgstr "Ein Auftrag in Arbeit muss mindestens eine Stufe behalten."
+
+msgid "An order without stages cannot start."
+msgstr "Ein Auftrag ohne Stufen kann nicht beginnen."
+
+msgctxt "order action"
+msgid "Cancel"
+msgstr "Verwerfen"
+
+msgid "Close order"
+msgstr "Auftrag beenden"
+
+msgid "Only a planned or running order can be cancelled."
+msgstr "Nur ein geplanter Auftrag oder ein Auftrag in Arbeit kann verworfen werden."
+
+#, python-format
+msgid "Order %(number)s cancelled."
+msgstr "Auftrag %(number)s verworfen."
+
+#, python-format
+msgid "Cancel order %(number)s?"
+msgstr "Auftrag %(number)s verwerfen?"
+
+#, python-format
+msgid "Mark order %(number)s failed?"
+msgstr "Auftrag %(number)s als fehlgeschlagen markieren?"
+
+msgid "Dispose and cancel"
+msgstr "Entsorgen und verwerfen"
+
+msgid "Mark failed"
+msgstr "Als fehlgeschlagen markieren"
+
+msgid "The start step can only change while the order is planned."
+msgstr "Die Anfangsstufe kann nur bei einem geplanten Auftrag geändert werden."
+
+#, python-format
+msgid "Stage %(number)s"
+msgstr "Stufe %(number)s"

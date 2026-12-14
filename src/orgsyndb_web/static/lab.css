@@ -747,6 +747,20 @@
   gap: var(--space-2);
   margin: 0 0 0 auto;
 }
+.order-edit-closure {
+  border-top: 1px solid var(--border);
+  margin: var(--space-2) 0 var(--space-4);
+  padding-top: var(--space-3);
+}
+.order-edit-closure h3 {
+  margin: 0 0 var(--space-2);
+  font-size: inherit;
+}
+.order-edit-closure__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 .lab-required { color: var(--link); }
 fieldset.lab-field { min-width: 0; padding: 0; border: 0; }
 fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }

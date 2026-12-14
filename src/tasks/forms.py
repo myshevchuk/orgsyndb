@@ -1,14 +1,15 @@
 """The forms that create and change orders."""
 
 import copy
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any
 from urllib.parse import urlencode
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import transaction
 from django.db.models import Q, prefetch_related_objects
 from django.template.loader import render_to_string
@@ -21,7 +22,6 @@ from django.utils.translation import ngettext
 from accounts.forms import AssigneeField
 from collection.models import (EntrySubstance, Procedure, Role, Sequence,
                                intermediates, usable_sequences)
-from inventory.bookings import close_flasks
 from inventory.figures import vessels_by_substance
 from inventory.models import Article, Source, StockCategory, Vessel
 from inventory.summaries import amounts_by_unit
@@ -29,7 +29,7 @@ from orgsyndb_web.dialogs import fix_choice
 from planning.plan import Plan
 from registry.forms import SubstanceField
 from registry.models import Substance, substance_id
-from tasks.models import CLOSED_STATES, Order, Priority, State, Task, TaskKind
+from tasks.models import Order, Priority, State, Task, TaskKind
 from tasks.stages import StageChange, finish_stages
 from tasks.task_kinds import (ANALYTICS_CHECKS, DEFAULT_TASKS,
                               STAGE_DEFAULT_TASKS, add_analytics_checks)
@@ -60,14 +60,20 @@ class StartOption:
     """A sequence step and the stock status of its preceding intermediate."""
 
     number: int
-    procedure: Procedure
+    procedure: Procedure | None
     intermediate: Substance | None
     stock: IntermediateStock | None
+    retained: bool = False
 
     @property
     def feasible(self) -> bool:
-        """Return whether the order can start at this step."""
+        """Return whether this step qualifies as a new start."""
         return self.number == 1 or self.stock is not None
+
+    @property
+    def choosable(self) -> bool:
+        """Return whether this step can be chosen or kept."""
+        return self.feasible or self.retained
 
 
 def _intermediate_stock(substance: Substance, vessels: list[Vessel]
@@ -88,7 +94,7 @@ def _intermediate_stock(substance: Substance, vessels: list[Vessel]
 
 
 def _start_options(sequences: list[Sequence]) -> dict[str, list[StartOption]]:
-    """Return each of the usable SEQUENCES' steps and their stock status."""
+    """Return each sequence's steps and their intermediate stock status."""
     entries = {seq.key: [step.entry for step in seq.steps.all()]
                for seq in sequences}
     preceding = {key: [None, *intermediates(steps)]
@@ -167,13 +173,13 @@ class OrderBaseForm(forms.ModelForm):
 
     The substance is named by its ID. When lab-made substances exist,
     the picker starts with them and offers a toggle to show all choices.
-    ``start_step`` is the sequence's step the order starts at, 1 when
-    left empty or when the order has no sequence.
+    ``start_step`` is the sequence's step the order starts at, or 1 for
+    an order without a sequence.
     The rules of the stages are those of
     ``tasks.stages.StageChange``, whose errors the form shows at their
     fields.
 
-    USER is the account that makes the save and books any flask rests.
+    USER is recorded in the history of the stage changes.
     """
 
     substance = SubstanceField()
@@ -188,12 +194,11 @@ class OrderBaseForm(forms.ModelForm):
 
     class Meta:
         model = Order
-        fields = ["substance", "priority", "assignee", "started", "ended",
-                  "start_step", "note"]
+        fields = ["substance", "priority", "assignee", "planned_start",
+                  "started", "start_step", "note"]
         widgets = {
             "planned_start": DATE,
             "started": DATE,
-            "ended": DATE,
             "note": forms.Textarea(attrs={"rows": 4}),
         }
         help_texts = {
@@ -205,16 +210,20 @@ class OrderBaseForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["priority"].choices = [("", _("automatic")),
                                             *Priority.choices]
+        self._set_up_fields()
         self._posted = self.data
         self._prepare_bound_data()
         self.user = user
-        order = self.instance
-        self._was_open = (order.pk is not None
-                          and order.state not in CLOSED_STATES)
-        lab_made = lab_made_substance_ids()
-        if lab_made:
-            self._set_up_substance_filter(lab_made)
+        if "substance" in self.fields:
+            lab_made = lab_made_substance_ids()
+            if lab_made:
+                self._set_up_substance_filter(lab_made)
         self.stages: StageChange | None = None
+
+    def _set_up_fields(self) -> None:
+        """Set up fields before configuring bound data and choices."""
+        if "start_step" in self.fields:
+            self.fields["start_step"].layout_template = "tasks/start_step.html"
 
     def _prepare_bound_data(self) -> None:
         """Adjust bound POST data before field cleaning, if needed."""
@@ -237,40 +246,49 @@ class OrderBaseForm(forms.ModelForm):
                 self.initial["show_all"] = True
 
     def clean(self) -> dict[str, Any]:
-        """Check the change of the stages the form makes, adding its
-        errors at their fields; a start step left empty or given without
-        a sequence becomes 1."""
+        """Validate the proposed stage plan and attach its field errors.
+
+        A blank start keeps the stored step on edit and takes step 1 on
+        creation.
+        """
         cleaned = super().clean()
         if "sequence" in self.errors or "start_step" in self.errors:
             return cleaned
-        sequence = (self.instance.sequence if self.instance.pk
+        order = self.instance
+        sequence = (order.sequence if order.pk
                     else cleaned.get("sequence"))
-        start = (cleaned.get("start_step") or 1) if sequence else 1
+        start = ((cleaned.get("start_step") or order.start_step)
+                 if sequence else 1)
         if "start_step" in self.fields:
             cleaned["start_step"] = start
         self.stages = StageChange(
-            self.instance, sequence, start=start,
-            substance=cleaned.get("substance"))
+            order, sequence, start=start,
+            substance=(order.substance if order.pk and sequence
+                       else cleaned.get("substance")))
         for field, error in self.stages.errors().items():
             self.add_error(field, error)
         return cleaned
 
+    def _choosable_start(self, value: str | int | None) -> int | None:
+        """Return VALUE as a step number when the form offers it."""
+        try:
+            number = self.fields["start_step"].to_python(value)
+        except ValidationError:
+            return None
+        return number if any(step.choosable and step.number == number
+                             for step in self.start_steps) else None
+
     def save(self, commit: bool = True) -> Order:
         """Save the order with its plan when COMMIT is true.
 
-        The caller locks an existing order before validation. A closure
-        books the flask rests or raises FlaskRestRefused without saving.
-        Replanning moves the work of removed stages to the new last
-        stage, and an order saved as ended has its unfinished stages
-        marked done today.
+        The caller holds the lock on an existing order from validation
+        through the save. Replanning moves the work of removed stages to
+        the new last stage. An ended order's unfinished stages are marked
+        done today.
         """
         if not commit:
             return super().save(commit=False)
         with transaction.atomic():
-            if self._was_open and self.instance.state in CLOSED_STATES:
-                close_flasks(
-                    self.user, self.instance, self.instance.state,
-                    self.data.get(self.add_prefix("confirm_flasks")))
             order = super().save()
             self.stages.apply(self.user)
             if order.state == State.ENDED:
@@ -330,7 +348,6 @@ class OrderForm(OrderBaseForm):
         self.fields["substance"].subdialog_url = "/registry/substances/new/"
         self.fields["substance"].subdialog_label = _("New substance")
         self.fields["priority"].width_hint = "priority"
-        self.fields["start_step"].layout_template = "tasks/start_step.html"
         self.fields["defaults"].layout_template = "tasks/default_tasks.html"
         planned_start = self.fields["planned_start"]
         planned_start.layout_template = "tasks/planned_start.html"
@@ -340,7 +357,7 @@ class OrderForm(OrderBaseForm):
         self._fix(fixed or {})
         if not self.is_bound:
             requested = (kwargs.get("initial") or {}).get("start_step")
-            self.initial["start_step"] = (self._feasible_start(requested)
+            self.initial["start_step"] = (self._choosable_start(requested)
                                           or _stock_start(self.start_steps))
             pk = substance_id(self["substance"].value() or "")
             has_article = pk is not None and Article.objects.filter(
@@ -418,19 +435,10 @@ class OrderForm(OrderBaseForm):
     def chosen_start(self) -> int | None:
         """Return the selected step when it is a feasible start, else the
         shown sequence's start from stock, or None without steps."""
-        chosen = self._feasible_start(self["start_step"].value() or 1)
+        chosen = self._choosable_start(self["start_step"].value() or 1)
         if chosen is None and self.start_steps:
             return _stock_start(self.start_steps)
         return chosen
-
-    def _feasible_start(self, value: str | int | None) -> int | None:
-        """Return VALUE as a step number when it is a feasible start."""
-        try:
-            number = self.fields["start_step"].to_python(value)
-        except ValidationError:
-            return None
-        return number if any(step.feasible and step.number == number
-                             for step in self.start_steps) else None
 
     @property
     def start_radios_by_sequence(self) -> dict[str, str]:
@@ -511,20 +519,70 @@ class OrderForm(OrderBaseForm):
 
 
 class OrderEditForm(OrderBaseForm):
-    """Edit an order's fields, start step and closing flags.
+    """Edit the fields available for the order's current state.
 
-    A planned order shows its planned start and any other order its
-    actual start. Only an order with a sequence has a start step field.
+    A planned order keeps its planned start and, with a sequence, can
+    choose a start step. An order outside planning can correct its actual
+    start and must keep it once set. Substance is editable on an order
+    without a sequence until a run makes a batch or a filling task names
+    an item.
     """
 
-    class Meta(OrderBaseForm.Meta):
-        fields = ["substance", "priority", "assignee", "planned_start",
-                  "started", "ended", "start_step",
-                  "cancelled", "failed", "note"]
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        if self.instance.sequence_id is None:
+    def _set_up_fields(self) -> None:
+        """Keep the fields the stored order allows the user to edit."""
+        order = self.instance
+        planned = order.state == State.PLANNED
+        if not planned or order.sequence_id is None:
             self.fields.pop("start_step")
-        self.fields.pop("started" if self.instance.state == State.PLANNED
-                        else "planned_start")
+        if (order.sequence_id or order.batches().exists()
+                or order.has_filling_item):
+            self.fields.pop("substance")
+        self.fields.pop("started" if planned else "planned_start")
+        if not planned:
+            self.fields["started"].required = order.started is not None
+        super()._set_up_fields()
+
+    def _prepare_bound_data(self) -> None:
+        """Keep the saved start date when the post omits that field."""
+        name = self.add_prefix("started")
+        if (self.is_bound and "started" in self.fields
+                and name not in self.data and self.instance.started):
+            self.data = self.data.copy()
+            self.data[name] = self.instance.started.isoformat()
+
+    @cached_property
+    def start_steps(self) -> list[StartOption]:
+        """Return the sequence's current steps and retain the saved start."""
+        order = self.instance
+        sequence = order.sequence
+        steps = _start_options([sequence])[sequence.key]
+        index = order.start_step - 1
+        if index < len(steps):
+            steps[index] = replace(steps[index], retained=True)
+        else:
+            stage = order.stages.select_related(
+                "entry__procedure").order_by("position").first()
+            procedure = (stage.entry.procedure
+                         if stage is not None and stage.entry_id else None)
+            steps.append(StartOption(order.start_step, procedure, None, None,
+                                     retained=True))
+        return steps
+
+    @property
+    def chosen_start(self) -> int:
+        """Return the posted choice if offered, or the stored step."""
+        return (self._choosable_start(self["start_step"].value())
+                or self.initial["start_step"])
+
+    def _update_errors(self, errors: ValidationError) -> None:
+        """Attach model errors to visible fields or to the form as a whole."""
+        if hasattr(errors, "error_dict"):
+            visible = defaultdict(list)
+            for name, problems in errors.error_dict.items():
+                for problem in problems:
+                    field = ("started" if problem.code == "end_before_start"
+                             else name)
+                    visible[field if field in self.fields else NON_FIELD_ERRORS
+                            ].append(problem)
+            errors = ValidationError(visible)
+        super()._update_errors(errors)

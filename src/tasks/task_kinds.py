@@ -68,9 +68,12 @@ def stage_actions(order: Order, stages: list[Stage]) -> dict[int, list[str]]:
     actions = {}
     if current is not None:
         can_finish = current.can_finish()
+        routine = (order.sequence_id is not None
+                   and hasattr(order.substance, "article"))
         actions[current.pk] = [
             name for name, (status, _label) in WORK_ACTIONS.items()
             if name != "reopen" and status != current.status
+            and (name != "fail" or not routine)
             and (name != "done" or can_finish)
         ]
     if last_finished is not None:

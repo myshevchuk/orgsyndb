@@ -72,6 +72,6 @@ an amount.
 {% endif %}{% with items=block.items %}{% partial items %}{% endwith %}</div>
 {% else %}{% with items=block.items %}{% partial items %}{% endwith %}{% endif %}{% endfor %}{% endpartialdef %}{% partialdef foot %}<div class="lab-dialog-foot">
 {% if form|has_required %}<p class="lab-required-note">* {% translate "Required field" %}</p>
-{% endif %}<p class="lab-buttons"><button type="submit" class="lab-button lab-button--primary">{{ submit }}</button>
+{% endif %}<p class="lab-buttons"><button type="submit" class="lab-button {{ submit_class|default:"lab-button--primary" }}">{{ submit }}</button>
 <a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
 </div>{% endpartialdef %}

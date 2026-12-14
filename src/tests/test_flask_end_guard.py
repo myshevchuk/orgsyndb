@@ -13,18 +13,20 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.test import override_settings
 
-from inventory.bookings import correct_vessel, record_batch, transfer
+from inventory.bookings import (confirmation, correct_vessel, flask_rests,
+                                record_batch, transfer)
 from inventory.models import Batch, VesselMovement
 from orgsyndb_web.lab_settings import set_setting
 from tasks.models import Order, State
 
-from . import (berlin, context_form, frozen, make_batch, make_order,
+from . import (berlin, frozen, make_batch, make_order,
                make_place, make_vessel, order_url, page, past, run_of,
                sent_messages, substance_for)
 from .inventory_support import TODAY, InventoryCase, fresh, has_amount
 from .order_support import OrderCase, make_product_batch
 from .test_form_dialogs import HTMX
 from .test_inventory_vessel_forms import newest
+from .test_order_cancel import post_order_confirmation_with_lock_check
 from .test_order_start import AdminBase
 
 
@@ -348,37 +350,30 @@ class OrderActionGuardTests(OrderCase):
         self.assertEqual((newest(flask).kind, newest(flask).amount),
                          ("remainder", Decimal("40")))
 
-    def test_fail_button_versus_confirm_dialog_link_on_order_page(
+    def test_page_offers_no_fail_while_edit_dialog_links_to_confirm(
             self) -> None:
         order = self.running()
-        no_flask = page(self.client.get(order_url(order)))
-        self.assertIsNotNone(
-            no_flask.find("form", action=order_url(order, "fail")))
-        self.assertIsNone(
-            no_flask.find("a", href=order_url(order, "fail/confirm")))
-
-        inter = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)), yield_amount="300",
-            yield_unit="mg")
-        flask = make_vessel(
-            self.kl, inter, unit="mg", amount="300", flask=True)
-
-        with_flask = page(self.client.get(order_url(order)))
-        self.assertIsNone(
-            with_flask.find("form", action=order_url(order, "fail")))
-        link = with_flask.find("a", href=order_url(order, "fail/confirm"))
-        self.assertIsNotNone(link)
-        self.assertEqual(link.text(), "Fehlgeschlagen")
-        self.assertIn("data-dialog", link.attrs)
-
-        transfer(self.kl, flask, amount=Decimal("300"),
-                 location=make_place("Shelf"))
-        emptied = page(self.client.get(order_url(order)))
-        self.assertIsNotNone(
-            emptied.find("form", action=order_url(order, "fail")))
-        self.assertIsNone(
-            emptied.find("a", href=order_url(order, "fail/confirm")))
+        for has_flask in (False, True):
+            if has_flask:
+                inter = make_batch(
+                    self.kl, substance=substance_for("Acetophenone"),
+                    run=run_of(order.stages.get(position=1)),
+                    yield_amount="300", yield_unit="mg")
+                make_vessel(self.kl, inter, unit="mg", amount="300",
+                            flask=True)
+            with self.subTest(has_flask=has_flask):
+                page_root = page(self.client.get(order_url(order)))
+                self.assertIsNone(
+                    page_root.find("form", action=order_url(order, "fail")))
+                self.assertIsNone(
+                    page_root.find("a", href=order_url(order,
+                                                       "fail/confirm")))
+                edit_root = page(self.client.get(order_url(order, "edit")))
+                link = edit_root.find(
+                    "a", href=order_url(order, "fail/confirm"))
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), "Fehlgeschlagen")
+                self.assertIn("data-dialog", link.attrs)
 
     def test_failing_disposes_after_a_confirmation(self) -> None:
         """Scenario: Failing disposes after a confirmation."""
@@ -406,7 +401,9 @@ class OrderActionGuardTests(OrderCase):
         shown = self.client.get(url)
         self.assertEqual(shown.status_code, 200)
         root = page(shown)
-        self.assertIn(order.number, root.text())
+        self.assertIn(
+            f"Auftrag {order.number} als fehlgeschlagen markieren?",
+            root.text())
         self.assertIn(str(flask), root.text())
         self.assertTrue(has_amount(root.text(), "300", "mg"), root.text())
         button = root.find("form", cls="lab-form").find(
@@ -435,18 +432,25 @@ class OrderActionGuardTests(OrderCase):
 
     def test_fail_confirm_dialog_post_and_english_button(self) -> None:
         order = self.running()
+        url = order_url(order, "fail/confirm")
+
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        empty_en = page(self.client.get(url, **HTMX))
+        self.assertIn(f"Mark order {order.number} failed?", empty_en.text())
+        self.assertEqual(empty_en.find("button", type="submit").text(),
+                         "Mark failed")
+
         inter = make_batch(
             self.kl, substance=substance_for("Acetophenone"),
             run=run_of(order.stages.get(position=1)), yield_amount="100",
             yield_unit="mg")
         make_vessel(self.kl, inter, unit="mg", amount="100", flask=True)
-        url = order_url(order, "fail/confirm")
 
-        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         shown_en = self.client.get(url, **HTMX)
         self.assertEqual(shown_en.status_code, 200)
         root_en = page(shown_en)
         self.assertIsNone(root_en.find("html"))
+        self.assertIn(f"Mark order {order.number} failed?", root_en.text())
         self.assertEqual(root_en.find("button", type="submit").text(),
                          "Dispose and mark failed")
         token = confirm_value(shown_en)
@@ -475,7 +479,8 @@ class OrderActionGuardTests(OrderCase):
 
         for post_data in ({"confirm_flasks": stale}, {}):
             with self.subTest(post_data=post_data):
-                re_shown = self.client.post(url, post_data)
+                re_shown = post_order_confirmation_with_lock_check(
+                    self, order, url, post_data)
                 self.assertEqual(re_shown.status_code, 200)
                 text = page(re_shown).text()
                 self.assertIn(str(flask), text)
@@ -506,11 +511,26 @@ class OrderActionGuardTests(OrderCase):
         flask = make_vessel(
             self.kl, inter, unit="mg", amount="300", flask=True)
         url = order_url(order, "fail/confirm")
-        token = confirm_value(self.client.get(url))
+        stale = confirm_value(self.client.get(url))
         transfer(self.kl, flask, amount=Decimal("300"),
                  location=make_place("Shelf"))
 
-        done = self.client.post(url, {"confirm_flasks": token})
+        for post_data in ({"confirm_flasks": stale}, {}):
+            with self.subTest(post_data=post_data):
+                re_shown = self.client.post(url, post_data)
+                self.assertEqual(re_shown.status_code, 200)
+                root = page(re_shown)
+                self.assertIsNone(root.find(cls="lab-warning"))
+                self.assertEqual(
+                    root.find("form", cls="lab-form").find(
+                        "button", type="submit").text(),
+                    "Als fehlgeschlagen markieren")
+                fresh_token = confirm_value(re_shown)
+                self.assertNotEqual(fresh_token, stale)
+                order.refresh_from_db()
+                self.assertEqual(order.state, "running")
+
+        done = self.client.post(url, {"confirm_flasks": fresh_token})
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
         order.refresh_from_db()
@@ -518,6 +538,27 @@ class OrderActionGuardTests(OrderCase):
         self.assertFalse(
             VesselMovement.objects.filter(
                 vessel=flask, kind="disposal").exists())
+
+    def test_fail_confirm_checks_under_order_lock_even_when_empty(
+            self) -> None:
+        """Task 1.6: missing or stale confirmation is refused under the
+        order lock even when no flask holds anything."""
+        order = self.running()
+        other = self.running()
+        url = order_url(order, "fail/confirm")
+        expected = confirm_value(self.client.get(url))
+        wrong_state = confirmation(order, State.CANCELLED, flask_rests(order))
+        other_order = confirmation(other, State.FAILED, flask_rests(other))
+        for payload in ({}, {"confirm_flasks": ""},
+                        {"confirm_flasks": wrong_state},
+                        {"confirm_flasks": other_order}):
+            with self.subTest(payload=payload):
+                res = post_order_confirmation_with_lock_check(
+                    self, order, url, payload)
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(confirm_value(res), expected)
+                order.refresh_from_db()
+                self.assertEqual(order.state, "running")
 
     def test_fail_confirm_on_order_where_fail_does_not_apply_and_auth(
             self) -> None:
@@ -552,187 +593,37 @@ class OrderActionGuardTests(OrderCase):
 
 
 class OrderFormGuardTests(OrderCase):
-    """Tests of the order edit form's closing guard and confirmation."""
+    """The order edit form holds no closing fields and ignores them if
+    posted."""
 
     def running(self, **fields: Any) -> Order:
         return make_order(self.kl, "CH-0012", started=past(1), stages=2,
                           **fields)
 
-    def test_an_end_date_blocked_by_a_large_rest(self) -> None:
-        """Scenario: An end date blocked by a large rest."""
-        order = self.running()
-        flask = make_product_batch(
-            order, "2", "g", flask=True).vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.5"),
-                 location=make_place("Shelf"))
-
-        done = self.change(order, ended="2025-03-04")
-        self.assertEqual(done.status_code, 200)
-        errors = context_form(done).errors
-        self.assertIn("ended", errors)
-        error_text = " ".join(errors["ended"])
-        self.assertIn(str(flask), error_text)
-        self.assertTrue(has_amount(error_text, "0,5", "g"), error_text)
-        order.refresh_from_db()
-        self.assertEqual(order.state, "running")
-        self.assertIsNone(order.ended)
-        self.assertEqual(fresh(flask).amount, Decimal("500"))
-
-    def test_cancelling_disposes_after_a_confirmation(self) -> None:
-        """Scenario: Cancelling disposes after a confirmation."""
-        order = self.running()
-        inter = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)), yield_amount="300",
-            yield_unit="mg")
-        flask = make_vessel(
-            self.kl, inter, unit="mg", amount="300", flask=True)
-
-        warned = self.change(order, cancelled="on")
-        self.assertEqual(warned.status_code, 200)
-        self.assertFalse(context_form(warned).errors)
-        warning = page(warned).find(cls="lab-warning")
-        self.assertIsNotNone(warning)
-        self.assertIn(str(flask), warning.text())
-        self.assertTrue(has_amount(warning.text(), "300", "mg"),
-                        warning.text())
-        token = confirm_value(warned)
-        order.refresh_from_db()
-        self.assertEqual(order.state, "running")
-        self.assertEqual(fresh(flask).amount, Decimal("300"))
-
-        with frozen(berlin(2026, 11, 4)):
-            done = self.change(order, cancelled="on", confirm_flasks=token)
-        self.assertRedirects(done, order_url(order),
-                             fetch_redirect_response=False)
-        order.refresh_from_db()
-        self.assertEqual(order.state, "cancelled")
-        self.assertEqual(fresh(flask).amount, 0)
-        latest = newest(flask)
-        self.assertEqual(
-            (latest.kind, latest.amount, latest.date, latest.note),
-            ("disposal", Decimal("300"), TODAY,
-             f"Auftrag {order.number} verworfen"),
-        )
-
-    def test_both_flags_at_once(self) -> None:
-        """Scenario: Both flags at once."""
-        order = self.running()
-        inter = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)), yield_amount="300",
-            yield_unit="mg")
-        flask = make_vessel(
-            self.kl, inter, unit="mg", amount="300", flask=True)
-
-        warned = self.change(
-            order, cancelled="on", failed="on", ended="2025-03-04")
-        self.assertEqual(warned.status_code, 200)
-        warning = page(warned).find(cls="lab-warning")
-        self.assertIsNotNone(warning)
-        self.assertIn("Verworfen", warning.text())
-        token = confirm_value(warned)
-
-        done = self.change(
-            order, cancelled="on", failed="on", ended="2025-03-04",
-            confirm_flasks=token)
-        self.assertRedirects(done, order_url(order),
-                             fetch_redirect_response=False)
-        order.refresh_from_db()
-        self.assertEqual(order.state, "cancelled")
-        latest = newest(flask)
-        self.assertEqual((latest.kind, latest.amount, latest.note),
-                         ("disposal", Decimal("300"),
-                          f"Auftrag {order.number} verworfen"))
-
-    def test_a_stale_confirmation_on_the_form(self) -> None:
-        """Scenario: A stale confirmation on the form."""
-        order = self.running()
-        inter = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)), yield_amount="300",
-            yield_unit="mg")
-        flask = make_vessel(
-            self.kl, inter, unit="mg", amount="300", flask=True)
-
-        warned = self.change(order, cancelled="on")
-        token = confirm_value(warned)
-        transfer(self.kl, flask, amount=Decimal("300"),
-                 location=make_place("Shelf"))
-
-        done = self.change(order, cancelled="on", confirm_flasks=token)
-        self.assertRedirects(done, order_url(order),
-                             fetch_redirect_response=False)
-        order.refresh_from_db()
-        self.assertEqual(order.state, "cancelled")
-        self.assertFalse(
-            VesselMovement.objects.filter(
-                vessel=flask, kind="disposal").exists())
-
-    def test_changed_rest_re_warns_and_field_errors_precede_warning(
+    def test_edit_form_ignores_posted_closing_fields_and_keeps_flasks(
             self) -> None:
-        order = self.running()
-        inter = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)), yield_amount="300",
-            yield_unit="mg")
-        flask = make_vessel(
-            self.kl, inter, unit="mg", amount="300", flask=True)
-
-        warned = self.change(order, cancelled="on")
-        stale = confirm_value(warned)
-        transfer(self.kl, flask, amount=Decimal("100"),
-                 location=make_place("Shelf"))
-        re_warned = self.change(order, cancelled="on", confirm_flasks=stale)
-        self.assertEqual(re_warned.status_code, 200)
-        warning = page(re_warned).find(cls="lab-warning")
-        self.assertIsNotNone(warning)
-        self.assertTrue(has_amount(warning.text(), "200", "mg"),
-                        warning.text())
-        self.assertNotEqual(confirm_value(re_warned), stale)
-        order.refresh_from_db()
-        self.assertEqual(order.state, "running")
-
-        # Field error takes precedence over flask warning.
-        invalid = self.change(order, cancelled="on", ended="2020-01-01")
-        self.assertEqual(invalid.status_code, 200)
-        self.assertIn("ended", context_form(invalid).errors)
-        invalid_root = page(invalid)
-        self.assertIsNone(invalid_root.find(cls="lab-warning"))
-        self.assertIsNone(invalid_root.find("input", name="confirm_flasks"))
-
-    def test_failing_on_the_edit_form_dialog(self) -> None:
-        order = self.running()
-        inter = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)), yield_amount="300",
-            yield_unit="mg")
-        flask = make_vessel(
-            self.kl, inter, unit="mg", amount="300", flask=True)
-
         from . import edit_data
-        url = order_url(order, "edit")
-        warned = self.client.post(
-            url, edit_data(order, ended="2025-03-04", failed="on"), **HTMX)
-        self.assertEqual(warned.status_code, 200)
-        warning = page(warned).find(cls="lab-warning")
-        self.assertIsNotNone(warning)
-        self.assertIn("Fehlgeschlagen", warning.text())
-        token = confirm_value(warned)
+        order = self.running()
+        make_product_batch(order, "2", "g", flask=True)
+        inter = make_batch(
+            self.kl, substance=substance_for("Acetophenone"),
+            run=run_of(order.stages.get(position=1)), yield_amount="300",
+            yield_unit="mg")
+        flask = make_vessel(
+            self.kl, inter, unit="mg", amount="300", flask=True)
 
-        done = self.client.post(
-            url,
-            edit_data(order, ended="2025-03-04", failed="on",
-                      confirm_flasks=token),
-            **HTMX)
-        self.assertEqual(done.status_code, 204)
-        self.assertIn("lab-saved", done.headers.get("HX-Trigger", ""))
+        token = confirmation(order, State.CANCELLED, flask_rests(order))
+        done = self.client.post(order_url(order, "edit"), edit_data(
+            order, ended="2025-03-04", cancelled="on", failed="on",
+            confirm_flasks=token, note="Nur Notiz"))
+        self.assertRedirects(done, order_url(order),
+                             fetch_redirect_response=False)
         order.refresh_from_db()
-        self.assertEqual(order.state, "failed")
-        self.assertEqual(fresh(flask).amount, 0)
-        self.assertEqual(
-            (newest(flask).kind, newest(flask).note),
-            ("disposal", f"Auftrag {order.number} fehlgeschlagen"))
+        self.assertEqual((order.state, order.ended, order.cancelled,
+                          order.failed, order.note),
+                         ("running", None, False, False, "Nur Notiz"))
+        self.assertEqual(fresh(flask).amount, Decimal("300"))
+        self.assertEqual(flask.movements.count(), 1)
 
 
 class AdminGuardTests(AdminBase):
@@ -832,3 +723,37 @@ class AdminGuardTests(AdminBase):
         self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.state, "cancelled")
+
+    def test_the_admin_still_edits_and_clears_dates_and_flags(self) -> None:
+        """Requirement: Orders in the admin (the admin may set, correct
+        or clear the dates and flags of an order)."""
+        from datetime import date
+        planned = make_order(self.kl, "Aspirin")
+        self.assertEqual(
+            self.post(planned, started="2025-03-01").status_code, 302)
+        planned.refresh_from_db()
+        self.assertEqual((planned.state, planned.started),
+                         ("running", date(2025, 3, 1)))
+
+        self.assertEqual(
+            self.post(planned, ended="2025-03-04", failed="on").status_code,
+            302)
+        planned.refresh_from_db()
+        self.assertEqual((planned.state, planned.ended),
+                         ("failed", date(2025, 3, 4)))
+
+        self.assertEqual(
+            self.post(planned, ended="", failed="").status_code, 302)
+        planned.refresh_from_db()
+        self.assertEqual((planned.state, planned.failed, planned.ended),
+                         ("running", False, None))
+
+        self.assertEqual(self.post(planned, cancelled="on").status_code, 302)
+        planned.refresh_from_db()
+        self.assertEqual(planned.state, "cancelled")
+
+        self.assertEqual(
+            self.post(planned, cancelled="", started="").status_code, 302)
+        planned.refresh_from_db()
+        self.assertEqual((planned.state, planned.cancelled, planned.started),
+                         ("planned", False, None))

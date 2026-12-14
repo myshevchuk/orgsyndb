@@ -196,6 +196,18 @@ class DefaultTests(TestCase):
         self.assertNotIn("substance", self.errors())
         self.assertIn("substance", self.errors(substance=None))
 
+    def test_ended_and_future_date_validation(self) -> None:
+        with translation.override("en"):
+            self.assertEqual(self.errors(ended=past(2))["ended"],
+                             ["An end needs a start."])
+            self.assertEqual(
+                self.errors(started=past(4), ended=past(3))["ended"],
+                ["The end may not precede the start."])
+            self.assertIn("started", self.errors(started=date(2999, 1, 1)))
+            self.assertEqual(
+                self.errors(started=past(4), ended=date(2999, 1, 1))["ended"],
+                ["The end may not lie in the future."])
+
     def test_an_order_has_no_batch_field(self) -> None:
         """Requirement: Order record (`Order.batch` is gone; an order's
         batches are those its stages made)."""

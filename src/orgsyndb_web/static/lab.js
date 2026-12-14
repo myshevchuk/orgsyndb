@@ -930,16 +930,17 @@
           if (control.disabled) this._initiallyDisabled.add(control);
         }
       }
+      const startSteps = this.element.querySelector("[data-order-starts]");
       this._onChange = (event) => {
         if (event.target instanceof Element
             && this._drivers.has(event.target.name)) {
           this._sync();
         }
-        if (this._orderRoute) {
-          if (event.target.name === "start_step") this._markStockSteps();
-          if (event.target.name === "route" || event.target.name === "defaults") {
-            this._syncOrderDefaults();
-          }
+        if (startSteps && event.target.name === "start_step") {
+          this._markStockSteps(startSteps);
+        }
+        if (this._orderRoute && ["route", "defaults"].includes(event.target.name)) {
+          this._syncOrderDefaults();
         }
       };
       this.element.addEventListener("change", this._onChange);
@@ -961,7 +962,7 @@
         document.addEventListener("lab:refreshed", this._onRefreshed);
       }
       this._sync();
-      this._connectOrderRoute();
+      this._connectOrderRoute(startSteps);
     }
 
     disconnect() {
@@ -971,10 +972,10 @@
       this._disconnectOrderRoute();
     }
 
-    _connectOrderRoute() {
-      const steps = this.element.querySelector("[data-order-starts]");
+    _connectOrderRoute(steps) {
       if (!steps) return;
       const sequence = this.element.querySelector('[name="sequence"]');
+      if (!sequence) return;
       const substance = this.element.querySelector('[name="substance"]');
       const plannedStart = this.element.querySelector("[data-order-planned-start]");
       this._orderRoute = {
@@ -1046,8 +1047,7 @@
       this._sync();
     }
 
-    _markStockSteps() {
-      const { steps } = this._orderRoute;
+    _markStockSteps(steps) {
       const start = Number(steps.querySelector("input:checked")?.value);
       for (const step of steps.children) {
         step.querySelector("[data-order-from-stock]").hidden =
@@ -2437,6 +2437,7 @@
         this._loading = null;
         this._resetInput();
         if (!this.element.open && opening) this.element.showModal();
+        else if (this.element.open) this._focusFirstField();
       };
 
       this._onUnopened = (event) => {
@@ -2604,7 +2605,15 @@
     // Opens the form at HREF in the dialog for OPENER, the link or
     // button that asked for it.
     _open(opener, href) {
-      if (this._loading !== null || this.element.open) return;
+      if (this._loading !== null || this._posting || this._saving) return;
+      if (this.element.open) {
+        if (this._body.contains(opener)) {
+          htmx.ajax("GET", href, {
+            source: opener, target: this._body, swap: "innerHTML",
+          });
+        }
+        return;
+      }
       this._opener = opener;
       this._openerHref = opener.getAttribute("href");
       this._openerInPopover = Boolean(opener.closest("[popover]"));
@@ -2649,14 +2658,14 @@
 
     _focusFirstField() {
       const form = this._body.querySelector("form");
-      if (!form) return;
-      for (const field of form.querySelectorAll("input, select, textarea")) {
+      for (const field of form?.querySelectorAll("input, select, textarea") || []) {
         if (field.closest("template")) continue;
         if (field.type === "hidden" || field.disabled) continue;
         if (field.tomselect) field.tomselect.focus();
         else field.focus();
         return;
       }
+      this._body.querySelector(".lab-dialog-foot a")?.focus();
     }
 
     _focusAfterSave() {

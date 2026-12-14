@@ -1386,6 +1386,11 @@ msgstr ""
 "Bestätigen Sie die Entsorgung von %(amounts)s, bevor Sie den Auftrag "
 "schließen."
 
+msgid "Confirm the current details before closing the order."
+msgstr ""
+"Bitte bestätigen Sie die aktuellen Angaben, bevor Sie den Auftrag "
+"beenden."
+
 #, python-format
 msgid "Order %(number)s failed"
 msgstr "Auftrag %(number)s fehlgeschlagen"

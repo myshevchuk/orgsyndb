@@ -1287,12 +1287,14 @@ def confirmation(order: Order, state: str, rests: Iterable[Rest]) -> str:
 
 
 def check_flask_closure(order: Order, state: str,
-                        confirmed: str | None) -> list[Rest]:
-    """Return the rests of ORDER approved for its closure to STATE; the
-    caller holds the order's lock in the closing transaction.
+                        confirmed: str | None, *,
+                        require_confirmation: bool = False) -> list[Rest]:
+    """Return the rests approved for ORDER's closure to STATE.
 
-    Raise FlaskRestRefused for a large rest on ending or for unconfirmed
-    rests on failing or cancelling.
+    The caller holds the order lock. Raise FlaskRestRefused for a large
+    rest on ending, or when CONFIRMED fails to match the rests on failure
+    or cancellation. With REQUIRE_CONFIRMATION an empty list also needs
+    a matching confirmation.
     """
     rests = flask_rests(order)
     if state == State.ENDED:
@@ -1301,10 +1303,12 @@ def check_flask_closure(order: Order, state: str,
             raise FlaskRestRefused(
                 _("The order cannot end while these flasks hold large "
                   "rests: %(amounts)s.") % {"amounts": amounts(large)}, large)
-    elif rests and confirmed != confirmation(order, state, rests):
-        raise FlaskRestRefused(
-            _("Confirm disposal of %(amounts)s before closing the order.")
-            % {"amounts": amounts(rests)}, rests)
+    elif (rests or require_confirmation) and confirmed != confirmation(
+            order, state, rests):
+        message = (_("Confirm disposal of %(amounts)s before closing the "
+                     "order.") % {"amounts": amounts(rests)} if rests else
+                   _("Confirm the current details before closing the order."))
+        raise FlaskRestRefused(message, rests)
     return rests
 
 
@@ -1331,14 +1335,18 @@ def book_flask_closure(user: Any, order: Order, state: str,
 
 @transaction.atomic
 def close_flasks(user: Any, order: Order, state: str,
-                 confirmed: str | None) -> list[VesselMovement]:
+                 confirmed: str | None, *,
+                 require_confirmation: bool = False) -> list[VesselMovement]:
     """Book the flask rests for ORDER's closure and return the movements.
 
     The caller holds the ORDER lock in the closing transaction. An end
     writes off small rests and refuses large ones. A failure or
-    cancellation disposes of rests with matching CONFIRMED. A refusal
-    raises FlaskRestRefused and books nothing.
+    cancellation disposes of rests with matching CONFIRMED. With
+    REQUIRE_CONFIRMATION, failure and cancellation also need a match
+    when all flasks are empty. A refusal raises FlaskRestRefused and
+    books nothing.
     """
     _lock_orders([order.pk])
-    rests = check_flask_closure(order, state, confirmed)
+    rests = check_flask_closure(
+        order, state, confirmed, require_confirmation=require_confirmation)
     return book_flask_closure(user, order, state, rests)

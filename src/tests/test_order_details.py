@@ -306,7 +306,7 @@ class EndpointTests(OrderDetailsCase):
                 self.assertEqual(response.status_code, 405)
 
     def test_an_action_still_reaches_the_order_action(self) -> None:
-        order = make_order(self.kl, "Aspirin")
+        order = make_order(self.kl, "Aspirin", stages=1)
         self.client.force_login(self.kl)
         self.assertEqual(
             self.client.post(f"{ORDERS}{order.number}/start/").status_code,

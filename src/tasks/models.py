@@ -278,6 +278,12 @@ class Order(models.Model):
         """Return whether the order has a product batch."""
         return self.pk is not None and self.product_batches().exists()
 
+    @property
+    def has_filling_item(self) -> bool:
+        """Return whether a filling task names an item for this order."""
+        return self.pk is not None and self.tasks.filter(
+            kind=TaskKind.FILLING, item__isnull=False).exists()
+
     def clean(self) -> None:
         """Check the rules that tie the dates, the batches and the
         substance together.
@@ -292,7 +298,7 @@ class Order(models.Model):
         by field. StageChange validates a new sequence plan or a changed
         start step. An item named by a filling task also fixes the substance.
         """
-        errors: dict[str, str] = {}
+        errors: dict[str, str | ValidationError] = {}
         today = timezone.localdate()
         if self.started and self.started > today:
             errors["started"] = _("The start may not lie in the future.")
@@ -302,7 +308,9 @@ class Order(models.Model):
             elif not self.started:
                 errors["ended"] = _("An end needs a start.")
             elif self.ended < self.started:
-                errors["ended"] = _("The end may not precede the start.")
+                errors["ended"] = ValidationError(
+                    _("The end may not precede the start."),
+                    code="end_before_start")
         if self.substance_id is not None:
             if self.failed and self.has_product_batch:
                 errors["failed"] = _(
@@ -327,8 +335,7 @@ class Order(models.Model):
                     errors["substance"] = _(
                         "The substance cannot change once a run has made a "
                         "batch.")
-                elif self.tasks.filter(
-                        kind=TaskKind.FILLING, item__isnull=False).exists():
+                elif self.has_filling_item:
                     errors["substance"] = _(
                         "The substance cannot change while a filling task "
                         "names an item.")

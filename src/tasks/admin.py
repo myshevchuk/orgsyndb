@@ -153,7 +153,7 @@ class OrderAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
-        if form.closing_rests is not None and obj.state == State.ENDED:
+        if obj.state == State.ENDED:
             finish_stages(obj, timezone.localdate(), request.user)
         if form.closing_rests:
             book_flask_closure(request.user, obj, obj.state,

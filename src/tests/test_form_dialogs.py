@@ -482,7 +482,7 @@ class FormDialogTests(FormCase):
                 self.assertEqual(missing, [], "form links missing data-dialog")
 
     def test_an_order_action_and_run_journal_stay_on_the_page(self) -> None:
-        planned = make_order(self.kl, self.cinnamic)
+        planned = make_order(self.kl, self.cinnamic, stages=1)
         root = self.get_page(order_url(planned))
         start = root.find("form", action=order_url(planned, "start"))
         self.assertIsNotNone(start)

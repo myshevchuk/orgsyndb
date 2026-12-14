@@ -9,9 +9,10 @@ from django.contrib import messages
 from django.test import override_settings
 
 from . import (add_run, add_task, berlin, context_form, done_run, field_value,
-               forget_messages, fresh_entry, frozen, make_batch, make_item,
-               make_order, make_vessel, make_withdrawal, order_url, page, past,
-               run_of, sent_messages, substance_for)
+               forget_messages, fresh_entry, frozen, make_article, make_batch,
+               make_item, make_order, make_vessel, make_withdrawal, order_url,
+               page, past, run_of, sent_messages, substance_for)
+from .collection_support import add_longer_sequences
 from .journal_support import entry_of, run_journal_url
 from .order_support import OrderCase, make_product_batch, stages_of
 from .test_form_dialogs import HTMX
@@ -266,6 +267,107 @@ class StageActionTests(OrderCase):
         self.assertIsNone(root.find("html"))
         self.assertIn("[1/2]", root.text())
         self.assertIn("erledigt am 05.11.2026", root.text())
+
+    def test_no_failed_stage_in_a_routine_order(self) -> None:
+        """Scenario: No failed stage in a routine order."""
+        add_longer_sequences()
+        cinnamic = substance_for("CH-0012")
+        self.client.post("/orders/new/", {
+            "substance": str(cinnamic.pk),
+            "route": "sequence",
+            "sequence": "SEQ-0993",
+            "start_step": "1",
+            "priority": "",
+            "assignee": "",
+            "planned_start": "",
+            "note": "",
+        })
+        from tasks.models import Order
+        order = Order.objects.latest("pk")
+        self.client.post(order_url(order, "start"))
+        stage = stages_of(order)[0]
+        run = run_of(stage)
+
+        shown = page(self.client.get(order_url(order)))
+        skip_form = shown.find("form", action=self.stage_url(order, stage,
+                                                             "skip"))
+        self.assertIsNotNone(skip_form)
+        self.assertEqual(skip_form.find("button").text(), "Überspringen")
+        self.assertIsNone(
+            shown.find("form", action=self.stage_url(order, stage, "fail")))
+
+        refused = self.client.post(self.stage_url(order, stage, "fail"))
+        self.assertEqual(sent_messages(refused)[0].level, messages.ERROR)
+        stage.refresh_from_db()
+        self.assertEqual(stage.status, "open")
+
+        self.client.post(run_journal_url(run), {"journal_entry": "AE-1/9"})
+        self.client.post(order_url(order, f"tasks/{run.pk}/fail"))
+        run.refresh_from_db()
+        self.assertEqual(run.status, "failed")
+
+    def test_stage_fail_offered_and_accepted_unless_routine(self) -> None:
+        """Requirement: Actions on tasks (routine order: a sequence whose
+        substance has an article)."""
+        from inventory.models import Article
+        from tasks.models import Order
+        # Sequenced order without an article keeps stage fail.
+        asa = substance_for("Acetylsalicylic acid")
+        Article.objects.filter(substance=asa).delete()
+        self.client.post("/orders/new/", {
+            "substance": str(asa.pk),
+            "route": "sequence",
+            "sequence": "SEQ-0001",
+            "start_step": "1",
+            "priority": "",
+            "assignee": "",
+            "planned_start": "",
+            "note": "",
+        })
+        no_article = Order.objects.latest("pk")
+        self.client.post(order_url(no_article, "start"))
+        stage_a = stages_of(no_article)[0]
+        self.assertIsNotNone(page(self.client.get(order_url(no_article))).find(
+            "form", action=self.stage_url(no_article, stage_a, "fail")))
+        self.client.post(self.stage_url(no_article, stage_a, "fail"))
+        stage_a.refresh_from_db()
+        self.assertEqual(stage_a.status, "failed")
+
+        # Unnumbered article on a sequenced order makes it routine.
+        asa = substance_for("Acetylsalicylic acid")
+        make_article(asa)
+        self.client.post("/orders/new/", {
+            "substance": str(asa.pk),
+            "route": "sequence",
+            "sequence": "SEQ-0001",
+            "start_step": "1",
+            "priority": "",
+            "assignee": "",
+            "planned_start": "",
+            "note": "",
+        })
+        unnumbered = Order.objects.latest("pk")
+        self.client.post(order_url(unnumbered, "start"))
+        stage_u = stages_of(unnumbered)[0]
+        self.assertIsNone(page(self.client.get(order_url(unnumbered))).find(
+            "form", action=self.stage_url(unnumbered, stage_u, "fail")))
+        refused = self.client.post(
+            self.stage_url(unnumbered, stage_u, "fail"))
+        self.assertEqual(sent_messages(refused)[0].level, messages.ERROR)
+        stage_u.refresh_from_db()
+        self.assertEqual(stage_u.status, "open")
+
+        # Non-sequenced order with an article keeps stage fail.
+        plain_article = make_order(
+            self.kl, "CH-0012", started=past(1), stages=1)
+        stage_p = stages_of(plain_article)[0]
+        self.assertIsNotNone(
+            page(self.client.get(order_url(plain_article))).find(
+                "form", action=self.stage_url(
+                    plain_article, stage_p, "fail")))
+        self.client.post(self.stage_url(plain_article, stage_p, "fail"))
+        stage_p.refresh_from_db()
+        self.assertEqual(stage_p.status, "failed")
 
 
 class TaskAndCheckActionTests(OrderCase):

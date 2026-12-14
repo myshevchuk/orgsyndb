@@ -5,4 +5,4 @@
 </ol>
 {{ field.errors }}
 </fieldset>
-{{ form.start_radios_by_sequence|json_script }}
+{% if form.sequence %}{{ form.start_radios_by_sequence|json_script }}{% endif %}

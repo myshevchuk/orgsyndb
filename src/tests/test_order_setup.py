@@ -307,9 +307,6 @@ class FeasibleStartTests(OrderCase):
         data = edit_data(order, **over)
         if data.get("priority") is None:
             data["priority"] = ""
-        if "planned_start" not in over:
-            planned = getattr(order, "planned_start", None)
-            data["planned_start"] = planned.isoformat() if planned else ""
         return self.client.post(order_url(order, "edit"), data)
 
     def test_new_order_refuses_infeasible_start_step(self) -> None:
@@ -402,6 +399,34 @@ class FeasibleStartTests(OrderCase):
         self.assertEqual(order.note, "Bestand aufgebraucht")
         self.assertEqual(order.start_step, 2)
         self.assertEqual(list(stages.all()), original_stages)
+
+    def test_stored_start_step_stays_choosable_when_stock_ran_out(
+            self) -> None:
+        """Scenario: The stored start step stays."""
+        vessel = make_vessel(
+            self.kl, substance=demo_substance("Salicylic acid"), amount="2")
+        created = self.create(sequence="SEQ-0001", start_step="2")
+        self.assertEqual(created.status_code, 302)
+        order = self.only_order()
+        original_stages = list(order.stages.order_by("position").values_list(
+            "pk", "position", "entry_id"))
+
+        vessel.amount = 0
+        vessel.save(update_fields=["amount"])
+
+        root = page(self.client.get(order_url(order, "edit")))
+        self.assertEqual(radio_value(root, "start_step"), "2")
+        radios = {r.get("value"): r for r in root.find_all(
+            "input", name="start_step", type="radio")}
+        self.assertEqual(set(radios), {"1", "2"})
+        self.assertNotIn("disabled", radios["2"].attrs)
+
+        edited = self._post_edit(order, note="Nur Notiz")
+        self.assertEqual(edited.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual((order.start_step, order.note), (2, "Nur Notiz"))
+        self.assertEqual(list(order.stages.order_by("position").values_list(
+            "pk", "position", "entry_id")), original_stages)
 
     def test_usability_and_bounds_checked_before_feasible_start(self) -> None:
         empty = make_sequence("SEQ-0901", target=ASA, title="Leer")

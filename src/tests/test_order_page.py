@@ -154,6 +154,19 @@ class DetailTests(PageCase):
             [a.text() for a in self.show(order).find_all(
                 "a", href=order_url(order, "edit"))], ["Edit"])
 
+    def test_header_has_no_start_without_stages_and_no_fail(self) -> None:
+        self.client.force_login(self.kl)
+        planned = make_order(self.kl)
+        planned_root = self.show(planned)
+        self.assertIsNone(
+            planned_root.find("form", action=order_url(planned, "start")))
+        running = make_order(self.kl, started=past(1), stages=1)
+        running_root = self.show(running)
+        self.assertIsNone(
+            running_root.find("form", action=order_url(running, "fail")))
+        self.assertIsNone(
+            running_root.find("a", href=order_url(running, "fail/confirm")))
+
 
 def sequence_links(root) -> list[str]:
     return [a.get("href") for a in root.find_all("a")

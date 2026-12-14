@@ -27,7 +27,7 @@ from django.views.decorators.http import (require_GET, require_POST,
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from collection.models import EntrySubstance, Sequence, usable_sequences
-from inventory.bookings import (FlaskRestRefused, Rest, close_flasks,
+from inventory.bookings import (FlaskRestRefused, close_flasks,
                                 confirmation, flask_rests)
 from inventory.figures import stock_of
 from inventory.forms import vessel_label
@@ -684,20 +684,14 @@ def outline_context(
     checks = [*stage_items, *(check for row in tasks
                               for check in row.checklist.all())]
     stage_counts = _work_counts(stages)
-    actions = ([(name, action.label) for name, action in ACTIONS.items()
-                if action.applies(order)] if request.user.is_authenticated
-               else [])
+    actions = ([(name, ACTIONS[name].label) for name in ("start", "end")
+                if ACTIONS[name].applies(order)]
+               if request.user.is_authenticated else [])
     return {
         "order": order,
         "recording": recording,
         "work_editable": can_edit,
         "actions": actions,
-        "confirm_failure": (
-            any(name == "fail" for name, _ in actions)
-            and any(batch.flask is not None
-                    for task in stage_tasks if task.kind == TaskKind.RUN
-                    for batch in made_by(task))),
-
         "stages": stage_work,
         "composer": (composer if composer is not None
                      else StageComposerForm(order) if composing else None),
@@ -930,32 +924,27 @@ def order_form(request: HttpRequest, form_class: type[OrderBaseForm],
     }
     if width:
         context["width"] = width
-    template = FORM_TEMPLATE
+    template = FORM_TEMPLATE if created else "tasks/edit_form.html"
     if request.method == "POST":
         with transaction.atomic():
             lock.hold()
             if not created:
                 order = Order.objects.select_for_update().get(pk=order.pk)
+                context["closing_actions"] = _closing_actions(order)
             form = form_class(request.POST, instance=order,
                               user=request.user, **extra)
             stored = None
             if form.is_valid():
                 changed = set(form.changed_data) - {"show_all"}
-                try:
-                    stored = form.save() if created or changed else order
-                except FlaskRestRefused as refused:
-                    if order.state == State.ENDED:
-                        form.add_error("ended", refused)
-                    else:
-                        context.update(_flask_warning(
-                            order, order.state, refused.rests))
-                        template = "tasks/closing_form.html"
+                stored = form.save() if created or changed else order
         if stored is not None:
             return saved(request, _("Order %(number)s saved.")
                          % {"number": stored.number},
                          reverse("order", kwargs={"number": stored.number}),
                          stored, created=created)
     else:
+        if not created:
+            context["closing_actions"] = _closing_actions(order)
         form = form_class(instance=order, initial=initial, user=request.user,
                           **extra)
     return render_form(request, form, context, template)
@@ -1020,13 +1009,20 @@ def _fail(order: Order) -> str:
     return _("Order %(number)s failed.")
 
 
+def _cancel(order: Order) -> str:
+    """Cancel ORDER and return the success message pattern."""
+    order.cancelled = True
+    return _("Order %(number)s cancelled.")
+
+
 @dataclass(frozen=True)
 class Action:
-    """A button of the order page: its LABEL, whether it APPLIES to an
-    order, the CHANGE it makes to one, which returns the message of the
-    change, the REFUSAL shown when it does not apply, and the FIELDS of
-    the order the change sets. CLOSURE gives the resulting state when
-    the action closes the order."""
+    """A state change offered on the order page or its edit dialog.
+
+    LABEL names the action. APPLIES tests eligibility and REFUSAL
+    explains ineligibility. CHANGE updates FIELDS and returns a success
+    message pattern. CLOSURE gives the resulting state for flask booking.
+    """
 
     label: Any
     applies: Callable[[Order], bool]
@@ -1038,7 +1034,8 @@ class Action:
 
 ACTIONS = {
     "start": Action(
-        gettext_lazy("Start"), lambda t: t.state == State.PLANNED, _start,
+        gettext_lazy("Start"),
+        lambda t: t.state == State.PLANNED and t.stages.exists(), _start,
         gettext_lazy("Only a planned order can be started."), ("started",)),
     "end": Action(
         gettext_lazy("End"),
@@ -1052,17 +1049,46 @@ ACTIONS = {
         _fail,
         gettext_lazy("Only a running order without a product batch can "
                      "fail."), ("failed", "ended"), closure=State.FAILED),
+    "cancel": Action(
+        pgettext_lazy("order action", "Cancel"),
+        lambda t: t.state in OPEN_STATES, _cancel,
+        gettext_lazy("Only a planned or running order can be cancelled."),
+        ("cancelled",), closure=State.CANCELLED),
+}
+
+ORDER_CONFIRMATIONS = {
+    "cancel": (
+        gettext_lazy("Cancel order %(number)s?"),
+        pgettext_lazy("order action", "Cancel"),
+        gettext_lazy("Dispose and cancel"),
+    ),
+    "fail": (
+        gettext_lazy("Mark order %(number)s failed?"),
+        gettext_lazy("Mark failed"),
+        gettext_lazy("Dispose and mark failed"),
+    ),
 }
 
 
+def _closing_actions(order: Order) -> list[tuple[str, Any]]:
+    """Return confirmation links and labels for actions that apply to ORDER."""
+    return [(reverse(f"order_{name}_confirm", args=[order.number]),
+             ACTIONS[name].label)
+            for name in ORDER_CONFIRMATIONS if ACTIONS[name].applies(order)]
+
+
 def _apply_action(user: Any, order: Order, action: Action,
-                  confirmed: str | None = None) -> str:
+                  confirmed: str | None = None, *,
+                  require_confirmation: bool = False) -> str:
     """Apply ACTION to the locked ORDER and return its success message.
 
     Raise FlaskRestRefused, changing nothing, when the closure ACTION
-    makes is refused for the rests of the order's flasks (CONFIRMED being
-    the posted ``confirm_flasks``)."""
-    movements = (close_flasks(user, order, action.closure, confirmed)
+    makes is refused for the rests of the order's flasks. CONFIRMED is
+    the posted token. REQUIRE_CONFIRMATION also checks it for empty flasks.
+    """
+    movements = (close_flasks(
+        user, order, action.closure, confirmed,
+        require_confirmation=require_confirmation)
                  if action.closure is not None else [])
     text = action.change(order)
     order.save(update_fields=action.fields)
@@ -1097,7 +1123,11 @@ def order_action(request: HttpRequest, number: str, action: str
             order = get_object_or_404(Order.objects.select_for_update(),
                                       number=number)
             if not chosen.applies(order):
-                messages.error(request, chosen.refusal)
+                stageless = (action == "start"
+                             and order.state == State.PLANNED)
+                refusal = (_("An order without stages cannot start.")
+                           if stageless else chosen.refusal)
+                messages.error(request, refusal)
                 return redirect("order", number=number)
             text = _apply_action(request.user, order, chosen)
     except FlaskRestRefused as refused:
@@ -1107,53 +1137,51 @@ def order_action(request: HttpRequest, number: str, action: str
     return redirect("order", number=number)
 
 
-def _flask_warning(order: Order, state: str, rests: list[Rest]
-                   ) -> dict[str, str]:
-    """Return the warning and confirmation value for the displayed rests."""
-    return {
-        "flask_warning": disposal_warning(state, rests),
-        "confirm_flasks": confirmation(order, state, rests),
-    }
-
-
 @form_view
 @require_http_methods(["GET", "POST"])
-def order_fail_confirm(request: HttpRequest, number: str) -> HttpResponse:
-    """Show or accept disposal confirmation for failure of order NUMBER.
+def order_confirm(request: HttpRequest, number: str, action: str
+                  ) -> HttpResponse:
+    """Show or accept confirmation of ACTION for order NUMBER.
 
-    A stale confirmation shows the current rests. An order ineligible for
-    failure shows a refusal without a submit button.
+    A POST checks the action and current flask amounts under the order
+    lock. A missing or stale token shows the current rests and a fresh
+    token. An ineligible order shows the refusal without a submit button.
     """
-    action = ACTIONS["fail"]
+    chosen = ACTIONS[action]
+    question, submit, dispose = ORDER_CONFIRMATIONS[action]
     target = reverse("order", kwargs={"number": number})
     context = {
-        "title": action.label, "context_line": number, "cancel": target,
-        "submit": _("Dispose and mark failed"),
+        "title": question % {"number": number},
+        "cancel": target,
     }
-    if request.method == "POST":
-        try:
-            with transaction.atomic():
-                order = get_object_or_404(Order.objects.select_for_update(),
-                                          number=number)
-                if action.applies(order):
+    with transaction.atomic():
+        posted = request.method == "POST"
+        orders = Order.objects.select_for_update() if posted else Order.objects
+        order = get_object_or_404(orders, number=number)
+        if not chosen.applies(order):
+            context["refusal"] = chosen.refusal
+        else:
+            if posted:
+                try:
                     success = _apply_action(
-                        request.user, order, action,
-                        request.POST.get("confirm_flasks"))
+                        request.user, order, chosen,
+                        request.POST.get("confirm_flasks"),
+                        require_confirmation=True)
+                except FlaskRestRefused as refused:
+                    rests = refused.rests
+                    if not rests:
+                        context["confirmation_error"] = refused.messages[0]
                 else:
-                    context["refusal"] = action.refusal
-        except FlaskRestRefused as refused:
-            context.update(_flask_warning(order, State.FAILED, refused.rests))
-        else:
-            if "refusal" not in context:
-                return saved(request, success, target, order)
-    else:
-        order = get_object_or_404(Order, number=number)
-        if not action.applies(order):
-            context["refusal"] = action.refusal
-        else:
-            rests = flask_rests(order)
+                    return saved(request, success, target, order)
+            else:
+                rests = flask_rests(order)
+            context["confirm_flasks"] = confirmation(
+                order, chosen.closure, rests)
+            context["submit"] = dispose if rests else submit
+            context["submit_class"] = "lab-button--danger"
             if rests:
-                context.update(_flask_warning(order, State.FAILED, rests))
+                context["flask_warning"] = disposal_warning(
+                    chosen.closure, rests)
     return render_form(request, Form(), context, "tasks/closing_form.html")
 
 

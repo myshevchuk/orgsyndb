@@ -6,19 +6,16 @@ from typing import Any
 
 from django.contrib.messages import constants
 from django.test import TestCase, override_settings
-from django.utils import timezone
 
 from collection.models import Sequence
-from inventory.bookings import record_batch, transfer
-from inventory.models import Vessel
 from tasks.models import ChecklistItem, Order, Task
 
 from . import (add_run, add_task, berlin, context_form, done_days, done_run,
                edit_data, field_value, forget_messages, frozen, make_article,
-               make_batch, make_group, make_item, make_order, make_place,
-               make_substance, make_user, make_vessel, make_withdrawal,
-               order_form_data, order_stages, order_url, page, past, run_of,
-               sent_messages, substance_for)
+               make_batch, make_group, make_item, make_order, make_substance,
+               make_user, make_vessel, make_withdrawal, order_form_data,
+               order_stages, order_url, page, past, run_of, sent_messages,
+               substance_for)
 from .collection_support import (change_entry, make_entry,
                                  make_entry_substance, make_procedure,
                                  withdraw, withdraw_entry)
@@ -29,8 +26,7 @@ from .order_support import (NEW, OrderCase, add_free_stage, add_free_stages,
 
 NEW_FIELDS = {"substance", "show_all", "route", "sequence", "start_step",
               "priority", "assignee", "planned_start", "note", "defaults"}
-EDIT_BASE = {"substance", "show_all", "priority", "assignee",
-             "ended", "cancelled", "failed", "note"}
+EDIT_BASE = {"priority", "assignee", "note"}
 
 
 class FormCase(OrderCase):
@@ -137,30 +133,89 @@ class CreateTests(FormCase):
         names.discard("csrfmiddlewaretoken")
         self.assertEqual(names, NEW_FIELDS)
 
-    def test_the_edit_form_keeps_its_fields(self) -> None:
+    def test_the_edit_form_keeps_its_fields_and_action_links(self) -> None:
+        """Scenario: Only what a new order needs."""
         planned = make_order(self.kl)
         running = make_order(self.kl, started=past(1))
         self.create(sequence="SEQ-0001")
-        sequenced = Order.objects.get(sequence__key="SEQ-0001")
-        for order, expected in (
-                (planned, EDIT_BASE | {"planned_start"}),
-                (running, EDIT_BASE | {"started"}),
-                (sequenced, EDIT_BASE | {"planned_start", "start_step"})):
+        planned_seq = Order.objects.get(sequence__key="SEQ-0001")
+        self.create(sequence="SEQ-0001")
+        running_seq = Order.objects.filter(sequence__key="SEQ-0001").exclude(
+            pk=planned_seq.pk).get()
+        running_seq.started = past(1)
+        running_seq.save(update_fields=["started"])
+        running_batch = make_order(self.kl, started=past(1), stages=1)
+        make_product_batch(running_batch)
+        ended = make_order(self.kl, started=past(2), ended=past(1), stages=1)
+        failed = make_order(self.kl, started=past(2), ended=past(1),
+                            failed=True, stages=1)
+        cancelled = make_order(self.kl, cancelled=True, stages=1)
+
+        cases = [
+            (planned, EDIT_BASE | {"substance", "show_all", "planned_start"},
+             {"cancel"}),
+            (running, EDIT_BASE | {"substance", "show_all", "started"},
+             {"cancel", "fail"}),
+            (planned_seq, EDIT_BASE | {"planned_start", "start_step"},
+             {"cancel"}),
+            (running_seq, EDIT_BASE | {"started"}, {"cancel", "fail"}),
+            (running_batch, EDIT_BASE | {"started"}, {"cancel"}),
+            (ended, EDIT_BASE | {"substance", "show_all", "started"}, set()),
+            (failed, EDIT_BASE | {"substance", "show_all", "started"}, set()),
+            (cancelled,
+             EDIT_BASE | {"substance", "show_all", "started"}, set()),
+        ]
+        for order, expected, links in cases:
             with self.subTest(state=order.state,
-                              seq=bool(order.sequence_id)):
+                              seq=bool(order.sequence_id),
+                              batch=order.has_product_batch):
                 root = page(self.client.get(order_url(order, "edit")))
-                substance = root.find("select", name="substance")
-                self.assertIsNotNone(substance)
-                form = substance.closest("form")
+                form = root.find("form", cls="lab-form")
+                self.assertIsNotNone(form)
                 names = {e.get("name") for e in
                          form.find_all(("input", "select", "textarea"))}
                 names.discard("csrfmiddlewaretoken")
                 self.assertEqual(names, expected)
-                for gone in ("sequence", "steps_total", "steps_done",
-                             "report", "qc_list", "defaults", "route"):
+                for gone in ("route", "sequence", "steps_total", "steps_done",
+                             "report", "qc_list", "defaults", "ended",
+                             "cancelled", "failed"):
                     self.assertNotIn(gone, names)
                 if order.sequence_id:
-                    self.assertIn("SEQ-0001", root.text())
+                    self.assertIn(order.sequence.key, root.text())
+                if "start_step" in expected:
+                    radios = form.find_all("input", type="radio",
+                                           name="start_step")
+                    self.assertTrue(radios)
+                cancel_link = root.find(
+                    "a", href=order_url(order, "cancel/confirm"))
+                fail_link = root.find(
+                    "a", href=order_url(order, "fail/confirm"))
+                self.assertEqual(cancel_link is not None, "cancel" in links)
+                self.assertEqual(fail_link is not None, "fail" in links)
+                walked = list(root.walk())
+                last_field = form.find_all(
+                    ("input", "select", "textarea"))[-1]
+                if cancel_link is not None:
+                    self.assertEqual(cancel_link.text(), "Verwerfen")
+                    self.assertIn("data-dialog", cancel_link.attrs)
+                    self.assertLess(walked.index(last_field),
+                                    walked.index(cancel_link))
+                if fail_link is not None:
+                    self.assertEqual(fail_link.text(), "Fehlgeschlagen")
+                    self.assertIn("data-dialog", fail_link.attrs)
+                    self.assertLess(walked.index(last_field),
+                                    walked.index(fail_link))
+
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            en_root = page(self.client.get(order_url(running_seq, "edit")))
+        self.assertEqual(
+            en_root.find(
+                "a", href=order_url(running_seq, "cancel/confirm")).text(),
+            "Cancel")
+        self.assertEqual(
+            en_root.find(
+                "a", href=order_url(running_seq, "fail/confirm")).text(),
+            "Failed")
 
     def test_priority_choices_and_default(self) -> None:
         root = page(self.client.get(NEW))
@@ -197,29 +252,35 @@ class CreateTests(FormCase):
 
 class ValidationTests(FormCase):
 
-    def test_end_before_start(self) -> None:
-        """Scenario: End before start."""
+    def test_start_after_end(self) -> None:
+        """Scenario: Start after end."""
         with frozen(berlin(2026, 11, 6)):
-            order = make_order(self.kl, started=date(2026, 11, 5), stages=1)
+            order = make_order(self.kl, started=date(2026, 11, 1),
+                               ended=date(2026, 11, 4), stages=1)
             make_product_batch(order)
-            self.refused(self.change(order, ended="2026-11-04"), "ended")
+            self.refused(self.change(order, started="2026-11-05"), "started")
         order.refresh_from_db()
-        self.assertEqual(order.started, date(2026, 11, 5))
-        self.assertIsNone(order.ended)
+        self.assertEqual(order.started, date(2026, 11, 1))
+        self.assertEqual(order.ended, date(2026, 11, 4))
         self.assertEqual(order.history.count(), 1)
 
-    def test_end_without_a_start(self) -> None:
-        order = make_order(self.kl)
-        self.refused(self.change(order, ended="2025-03-04"), "ended")
-        order.refresh_from_db()
-        self.assertIsNone(order.ended)
+    def test_start_date_cannot_be_cleared_on_edit(self) -> None:
+        """Requirement: Order forms (start date can be corrected, never
+        cleared)."""
+        running = make_order(self.kl, started=past(4))
+        ended = make_order(self.kl, started=past(4), ended=past(5), stages=1)
+        for order in (running, ended):
+            with self.subTest(state=order.state):
+                self.refused(self.change(order, started=""), "started")
+                order.refresh_from_db()
+                self.assertEqual(order.started, past(4))
 
     def test_same_day_is_allowed(self) -> None:
-        order = make_order(self.kl, started=past(4), stages=1)
+        order = make_order(self.kl, started=past(1), ended=past(4), stages=1)
         make_product_batch(order)
-        done = self.change(order, ended="2025-03-04")
+        done = self.change(order, started="2025-03-04")
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(self.only_order().state, "ended")
+        self.assertEqual(self.only_order().started, past(4))
 
     def test_dates_may_not_lie_in_the_future(self) -> None:
         done = self.client.post(NEW, order_form_data(
@@ -228,18 +289,25 @@ class ValidationTests(FormCase):
         Order.objects.all().delete()
         order = make_order(self.kl, started=past(4))
         self.refused(self.change(order, started="2999-01-01"), "started")
-        self.refused(self.change(order, ended="2999-01-01"), "ended")
+        self.assertEqual(
+            self.change(order, ended="2999-01-01").status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.started, past(4))
         self.assertIsNone(order.ended)
 
-    def test_posted_steps_total_is_ignored_on_edit(self) -> None:
+    def test_posted_extra_fields_are_ignored_on_edit(self) -> None:
         order = make_order(self.kl)
         for value in ("-1", "two", "3"):
             with self.subTest(value=value):
-                done = self.change(order, steps_total=value)
+                done = self.change(
+                    order, steps_total=value, ended="2025-03-04",
+                    cancelled="on", failed="on")
                 self.assertEqual(done.status_code, 302)
+        order.refresh_from_db()
         self.assertEqual(order.stages.count(), 0)
+        self.assertIsNone(order.ended)
+        self.assertFalse(order.cancelled)
+        self.assertFalse(order.failed)
 
     def test_the_substance_is_required(self) -> None:
         self.refused(self.client.post(NEW, order_form_data(substance="")),
@@ -292,25 +360,25 @@ class EditTests(FormCase):
                          str(order.substance_id))
         self.assertEqual(field_value(root, "priority"), "low")
         self.assertEqual(field_value(root, "assignee"), str(self.ae.pk))
-        self.assertIsNone(field_value(root, "steps_total"))
-        self.assertIsNone(field_value(root, "sequence"))
-        self.assertIsNone(field_value(root, "start_step"))
-        self.assertIsNone(field_value(root, "steps_done"))
-        self.assertIsNone(field_value(root, "report"))
-        self.assertIsNone(field_value(root, "qc_list"))
+        self.assertEqual(field_value(root, "started"), past(2).isoformat())
+        for gone in ("planned_start", "ended", "cancelled", "failed",
+                     "steps_total", "sequence", "start_step", "steps_done",
+                     "report", "qc_list"):
+            self.assertIsNone(field_value(root, gone), gone)
         self.assertEqual(field_value(root, "note"), "Notiz")
 
     def test_changing_an_order(self) -> None:
         order = make_order(self.kl, substance="Probe")
         self.client.force_login(self.ae)
         done = self.client.post(order_url(order, "edit"), edit_data(
-            order, priority="high", cancelled="on"))
+            order, priority="high", note="Geändert"))
         self.assertRedirects(done, order_url(order),
                              fetch_redirect_response=False)
         order.refresh_from_db()
         self.assertEqual(order.priority, "high")
-        self.assertTrue(order.cancelled)
-        self.assertEqual(order.state, "cancelled")
+        self.assertEqual(order.note, "Geändert")
+        self.assertFalse(order.cancelled)
+        self.assertEqual(order.state, "planned")
         self.assertEqual(order.created_by, self.kl)
         self.assertEqual(order.number, "P-001")
         text = page(self.client.get(order_url(order))).text()
@@ -328,20 +396,29 @@ class EditTests(FormCase):
         order = make_order(self.kl, substance="Probe", started=past(5))
         aspirin = substance_for("Aspirin")
         done = self.client.post(order_url(order, "edit"), edit_data(
-            order, ended="2025-03-04", substance=str(aspirin.pk)))
-        self.refused(done, "ended")
+            order, started="2999-01-01", substance=str(aspirin.pk)))
+        self.refused(done, "started")
         order.refresh_from_db()
         self.assertEqual(order.substance.name, "Probe")
-        self.assertIsNone(order.ended)
+        self.assertEqual(order.started, past(5))
         self.assertEqual(order.history.count(), 1)
 
-    def test_a_cancelled_order_can_be_taken_back(self) -> None:
-        order = make_order(self.kl, cancelled=True)
-        data = edit_data(order)
-        del data["cancelled"]
-        self.client.post(order_url(order, "edit"), data)
+    def test_posted_closing_flags_are_ignored_on_edit(self) -> None:
+        order = make_order(self.kl, started=past(1))
+        done = self.change(order, cancelled="on", failed="on",
+                           ended="2025-03-04", note="Bleibt offen")
+        self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
-        self.assertEqual(order.state, "planned")
+        self.assertEqual((order.state, order.cancelled, order.failed,
+                          order.ended, order.note),
+                         ("running", False, False, None, "Bleibt offen"))
+
+        cancelled = make_order(self.kl, cancelled=True)
+        self.assertEqual(
+            self.change(cancelled, note="Immer noch verworfen").status_code,
+            302)
+        cancelled.refresh_from_db()
+        self.assertEqual(cancelled.state, "cancelled")
 
 
 class StagePlanningTests(FormCase):
@@ -732,165 +809,39 @@ class ConsistencyTests(FormCase):
 
 
 class ProductBatchTests(FormCase):
-    """Requirement: Order record (an order that is ended and has not failed
-    has a product batch, and a save that would end one without it is
-    refused) and Order forms."""
+    """Requirement: Order forms (edit form ignores a posted end date
+    even when the order has a stage and product batch)."""
 
-    def running(self, **fields) -> Order:
-        return make_order(self.kl, "Aspirin", started=past(1), stages=2,
-                          **fields)
-
-    def refused_at(self, response, *fields: str) -> None:
-        """The form is shown again with an error at one of ``fields``."""
-        self.assertEqual(response.status_code, 200)
-        errors = context_form(response).errors
-        self.assertTrue(any(name in errors for name in fields),
-                        f"no error at {fields}: {sorted(errors)}")
-
-    def test_ending_needs_a_product_batch(self) -> None:
-        """Scenario: Ending needs a product batch (through the form)."""
-        order = self.running()
-        done = self.change(order, ended="2025-03-04")
-        self.refused_at(done, "ended")
-        order.refresh_from_db()
-        self.assertIsNone(order.ended)
-        self.assertEqual(order.history.count(), 1)
-        batch = record_batch(self.kl, substance=order.substance, number="KL1",
-                             run=run_of(order.stages.get(position=2)),
-                             amount=Decimal("2"), unit="g")
-        transfer(self.kl, batch.vessels.get(), amount=Decimal("2"),
-                 location=make_place("shelf"))
-        done = self.change(order, ended="2025-03-04")
-        self.assertRedirects(done, order_url(order),
-                             fetch_redirect_response=False)
-        order.refresh_from_db()
-        self.assertEqual((order.ended, order.state), (past(4), "ended"))
-
-    def test_only_a_batch_of_the_substance_made_by_a_run_of_the_order_counts(
-            self) -> None:
-        """Requirement: Order record (its product batches those of the
-        batches its runs made whose substance is the order's)."""
-        order = self.running()
-        other = self.running()
-        make_batch(self.kl, substance=substance_for("Probe"),
-                   run=run_of(order.stages.get(position=1)))
-        make_batch(self.kl, substance=order.substance)
-        make_batch(self.kl, substance=order.substance, source="bought",
-                   supplier="sigma")
-        make_batch(self.kl, substance=order.substance,
-                   run=run_of(other.stages.get(position=1)))
-        self.refused_at(self.change(order, ended="2025-03-04"), "ended")
-        order.refresh_from_db()
-        self.assertIsNone(order.ended)
-
-    def test_ending_needs_a_stage(self) -> None:
-        order = make_order(self.kl, "Aspirin", started=past(1))
-        self.refused_at(self.change(order, ended="2025-03-04"), "ended")
-        order.refresh_from_db()
-        self.assertIsNone(order.ended)
-
-    def test_an_order_not_ended_needs_no_batch(self) -> None:
-        order = self.running()
-        done = self.change(order, note="Notiz")
+    def test_posted_ended_is_ignored_even_with_product_batch(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
+        make_product_batch(order)
+        done = self.change(order, ended="2025-03-04", note="Notiz")
         self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
+        self.assertIsNone(order.ended)
+        self.assertEqual(order.state, "running")
         self.assertEqual(order.note, "Notiz")
 
 
 class WriteOffTests(FormCase):
-    """Requirement: Order record (a save that ends, fails or cancels a
-    order writes off what its flasks hold, dated the day it is booked,
-    and a refused save writes off nothing)."""
+    """Requirement: Order record (a save that does not close the order
+    keeps the flask)."""
 
     def running(self, **fields) -> Order:
         return make_order(self.kl, "CH-0012", started=past(1), stages=2,
                           **fields)
 
-    def newest(self, vessel: Vessel):
-        return vessel.movements.order_by("-pk").first()
-
-    def test_a_backdated_end_books_the_remainder_today(self) -> None:
+    def test_posted_closing_fields_do_not_touch_the_flask(self) -> None:
         order = self.running()
         flask = make_product_batch(order, "2", "g", flask=True
                                    ).vessels.get()
-        transfer(self.kl, flask, amount=Decimal("1.95"),
-                 location=make_place("shelf"))
-        done = self.change(order, ended="2025-03-04")
-        self.assertEqual(done.status_code, 302)
-        order.refresh_from_db()
-        self.assertEqual(order.ended, past(4))
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        latest = self.newest(flask)
-        self.assertEqual((latest.kind, latest.amount, latest.date),
-                         ("remainder", Decimal("50"),
-                          timezone.localdate()))
-
-    def test_a_failure_writes_off_an_intermediates_flask(self) -> None:
-        order = self.running()
-        intermediate = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)))
-        flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
-                            flask=True)
-        warned = self.change(order, ended="2025-03-04", failed="on")
-        self.assertEqual(warned.status_code, 200)
-        confirm = page(warned).find(
-            "input", name="confirm_flasks").get("value")
         done = self.change(order, ended="2025-03-04", failed="on",
-                           confirm_flasks=confirm)
+                           cancelled="on", note="Notiz")
         self.assertEqual(done.status_code, 302)
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        latest = self.newest(flask)
-        self.assertEqual((latest.kind, latest.amount, latest.date,
-                          latest.note),
-                         ("disposal", Decimal("300"),
-                          timezone.localdate(),
-                          f"Auftrag {order.number} fehlgeschlagen"))
-
-    def test_cancelling_writes_off_the_flasks(self) -> None:
-        order = self.running()
-        flask = make_product_batch(order, "2", "g", flask=True
-                                   ).vessels.get()
-        warned = self.change(order, cancelled="on")
-        self.assertEqual(warned.status_code, 200)
-        confirm = page(warned).find(
-            "input", name="confirm_flasks").get("value")
-        done = self.change(order, cancelled="on", confirm_flasks=confirm)
-        self.assertEqual(done.status_code, 302)
-        flask.refresh_from_db()
-        self.assertEqual(flask.amount, 0)
-        latest = self.newest(flask)
-        self.assertEqual((latest.kind, latest.note),
-                         ("disposal", f"Auftrag {order.number} verworfen"))
-
-    def test_stored_vessels_are_left(self) -> None:
-        order = self.running()
-        batch = make_product_batch(order, "2", "g", flask=True)
-        transfer(self.kl, batch.vessels.get(), amount=Decimal("1.95"),
-                 location=make_place("shelf"))
-        stored = make_vessel(self.kl, batch, unit="g", amount="1",
-                             location="shelf")
-        self.change(order, ended="2025-03-04")
-        stored.refresh_from_db()
-        self.assertEqual(stored.amount, Decimal("1000"))
-
-    def test_a_refused_save_keeps_the_flask(self) -> None:
-        """Scenario: A refused save keeps the flask."""
-        order = self.running()
-        intermediate = make_batch(
-            self.kl, substance=substance_for("Acetophenone"),
-            run=run_of(order.stages.get(position=1)))
-        flask = make_vessel(self.kl, intermediate, unit="mg", amount="300",
-                            flask=True)
-        done = self.change(order, ended="2025-03-04")
-        self.assertEqual(done.status_code, 200)
-        self.assertIn("ended", context_form(done).errors)
         order.refresh_from_db()
-        self.assertEqual((order.state, order.ended), ("running", None))
+        self.assertEqual(order.state, "running")
         flask.refresh_from_db()
-        self.assertEqual(flask.amount, Decimal("300"))
+        self.assertEqual(flask.amount, Decimal("2000"))
         self.assertEqual(flask.movements.count(), 1)
 
     def test_a_save_that_does_not_close_the_order_keeps_the_flask(
@@ -904,9 +855,9 @@ class WriteOffTests(FormCase):
 
 
 class BatchBoundStages(FormCase):
-    """Requirement: Order record and Order forms (the substance, the
-    sequence, the start step and the steps total of an order whose stages
-    made a batch or took a withdrawal)."""
+    """Requirement: Order record and Order forms (the substance and the
+    start step of an order whose stages made a batch or took a
+    withdrawal)."""
 
     def test_the_substance_is_fixed_once_a_stage_made_a_batch(self) -> None:
         order = make_order(self.kl, "Probe", started=past(1), stages=2)
@@ -917,12 +868,15 @@ class BatchBoundStages(FormCase):
         order.refresh_from_db()
         make_batch(self.kl, substance=order.substance,
                    run=run_of(order.stages.get(position=1)))
-        done = self.change(order, substance=str(probe.pk))
-        self.assertEqual(done.status_code, 200)
-        self.assertIn("substance", context_form(done).errors)
+        edit_root = page(self.client.get(order_url(order, "edit")))
+        self.assertIsNone(edit_root.find(("select", "input"),
+                                         name="substance"))
+        self.assertIsNone(edit_root.find("input", name="show_all"))
+        done = self.change(order, substance=str(probe.pk), note="Notiz")
+        self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.substance, aspirin)
-        self.assertEqual(self.change(order, note="Notiz").status_code, 302)
+        self.assertEqual(order.note, "Notiz")
 
     def remove(self, stage: Any) -> Any:
         forget_messages(self.client)
@@ -964,14 +918,13 @@ class BatchBoundStages(FormCase):
     def test_the_start_step_is_fixed_once_a_stage_made_a_batch(self) -> None:
         self.create(sequence="SEQ-0001")
         order = self.only_order()
-        self.client.post(order_url(order, "start"))
-        order.refresh_from_db()
         first = order.stages.get(position=1)
         batch = make_batch(self.kl, substance=first.products()[0],
                            run=run_of(first))
         make_vessel(self.kl, batch, amount="1")
         done = self.change(self.only_order(), start_step="2")
         self.assertEqual(done.status_code, 200)
+        self.assertIn("start_step", context_form(done).errors)
         self.assertEqual(self.only_order().start_step, 1)
 
     def test_a_save_that_leaves_the_plan_may_follow_a_batch(self) -> None:
@@ -987,66 +940,26 @@ class BatchBoundStages(FormCase):
 
 
 class FailedOrderTests(FormCase):
-    """Requirement: Order forms (failed, on the edit form only) and Order
-    record."""
-
-    def running(self, **fields) -> Order:
-        return make_order(self.kl, "Aspirin", started=past(1), stages=2,
-                          **fields)
-
-    def test_an_order_is_failed_through_the_form(self) -> None:
-        order = self.running()
-        done = self.change(order, ended="2025-03-04", failed="on")
-        self.assertRedirects(done, order_url(order),
-                             fetch_redirect_response=False)
-        order.refresh_from_db()
-        self.assertEqual((order.state, order.ended), ("failed", past(4)))
-        self.assertFalse(order.needs_follow_up)
-        text = page(self.client.get(order_url(order))).text()
-        self.assertIn("Fehlgeschlagen", text)
+    """Requirement: Order record and Order forms (editing a failed order;
+    posted failed ignored on edit)."""
 
     def test_a_failed_order_needs_no_product_batch(self) -> None:
-        """Requirement: Order record (an order that is ended and has not
-        failed has a product batch)."""
-        order = self.running()
-        self.change(order, ended="2025-03-04", failed="on")
-        order = Order.objects.get(pk=order.pk)
+        """Requirement: Order record (a failed order has no product
+        batch)."""
+        order = make_order(self.kl, "Aspirin", started=past(1),
+                           ended=past(2), stages=2, failed=True)
         done = self.change(order, note="Notiz")
         self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertEqual((order.note, order.state), ("Notiz", "failed"))
 
-    def test_an_order_with_a_product_batch_cannot_be_marked_failed(
-            self) -> None:
-        """Requirement: Order record (a failed order has no product
-        batch)."""
-        order = self.running()
-        make_product_batch(order)
-        done = self.change(order, ended="2025-03-04", failed="on")
-        self.assertEqual(done.status_code, 200)
-        self.assertTrue(context_form(done).errors)
-        order.refresh_from_db()
-        self.assertEqual((order.failed, order.ended), (False, None))
-        self.assertEqual(order.history.count(), 1)
-
-    def test_a_batch_of_an_intermediate_does_not_stop_a_failure(
-            self) -> None:
-        order = self.running()
-        make_batch(self.kl, substance=substance_for("Probe"),
-                   run=run_of(order.stages.get(position=1)))
+    def test_posted_failed_is_ignored_on_edit(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
         done = self.change(order, ended="2025-03-04", failed="on")
         self.assertEqual(done.status_code, 302)
-
-    def test_the_flag_can_be_turned_off(self) -> None:
-        order = self.running()
-        self.change(order, ended="2025-03-04", failed="on")
-        order = Order.objects.get(pk=order.pk)
-        data = edit_data(order, ended="")
-        del data["failed"]
-        self.assertEqual(self.client.post(
-            order_url(order, "edit"), data).status_code, 302)
         order.refresh_from_db()
-        self.assertEqual((order.failed, order.state), (False, "running"))
+        self.assertEqual((order.failed, order.ended, order.state),
+                         (False, None, "running"))
 
 
 class LabMadeTests(TestCase):
@@ -1116,19 +1029,6 @@ class ReplanningTests(FormCase):
     def remove(self, stage: Any) -> Any:
         forget_messages(self.client)
         return self.client.post(stage_remove_url(stage))
-
-    def test_ending_finishes_a_stage_added_by_hand(self) -> None:
-        """Requirement: Order record (a save that leaves an order ended
-        finishes its stages)."""
-        order = make_order(self.kl, started=past(2), stages=2, done=2)
-        make_product_batch(order)
-        add_free_stages(self.client, order, 1)
-        done = self.change(self.only_order(), ended=str(past(3)))
-        self.assertEqual(done.status_code, 302)
-        self.assertEqual(
-            [stage.status for stage in
-             self.only_order().stages.order_by("position")],
-            ["done", "done", "done"])
 
     def test_replanning_keeps_stage_work(self) -> None:
         """Scenario: Replanning keeps stage work."""
@@ -1491,28 +1391,9 @@ class RunPlanningTests(FormCase):
         self.assertEqual(self.only_order().stages.count(), 2)
 
 
-class ClosureAndFillingSubstanceTests(FormCase):
-    """Closure to ended finishes unfinished stages; substance is fixed
-    while an ``Abfüllen`` names an item (task-tracker: Order record, Order
-    forms, Orders in the admin)."""
-
-    def test_closure_to_ended_through_edit_form_finishes_unfinished_stages(
-            self) -> None:
-        order = make_order(self.kl, "CH-0012", started=past(1), stages=3)
-        stage1, stage2, stage3 = order.stages.order_by("position")
-        stage1.status = "skipped"
-        stage1.save()
-        stage2.status = "in_progress"
-        stage2.save()
-        make_product_batch(order)
-        with frozen(berlin(2026, 11, 4)):
-            done = self.change(order, ended="2026-11-04")
-        self.assertEqual(done.status_code, 302)
-        stages = list(order.stages.order_by("position"))
-        self.assertEqual([s.status for s in stages],
-                         ["skipped", "done", "done"])
-        self.assertEqual([s.done_on for s in stages],
-                         [None, date(2026, 11, 4), date(2026, 11, 4)])
+class FillingSubstanceTests(FormCase):
+    """Substance is hidden and ignored on edit while an ``Abfüllen`` names
+    an item (task-tracker: Order record, Order forms)."""
 
     def test_substance_is_fixed_while_an_abfuellen_names_an_item(self) -> None:
         cinnamic = substance_for("CH-0012")
@@ -1522,7 +1403,12 @@ class ClosureAndFillingSubstanceTests(FormCase):
         stage = order.stages.get()
         add_task(order, "filling", stage=stage, item=item, count=5)
 
-        self.refused(self.change(order, substance=str(aspirin.pk)),
-                     "substance")
+        edit_root = page(self.client.get(order_url(order, "edit")))
+        self.assertIsNone(edit_root.find(("select", "input"),
+                                         name="substance"))
+        self.assertIsNone(edit_root.find("input", name="show_all"))
+        done = self.change(order, substance=str(aspirin.pk), note="Notiz")
+        self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.substance, cinnamic)
+        self.assertEqual(order.note, "Notiz")

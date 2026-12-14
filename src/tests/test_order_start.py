@@ -226,13 +226,17 @@ class StartStepRuleTests(StartCase):
         self.assertEqual(self.entries(order), THREE)
 
     def test_a_substance_changed_away_from_the_target(self) -> None:
-        """Requirement: Order forms (a substance changed on an order with a
-        sequence to another than the sequence's target)."""
+        """Requirement: Order forms (edit form holds no substance on a
+        sequenced order and ignores a posted substance)."""
         order = self.followed()
-        self.refused(self.change(order, substance=sid("Aspirin")), "substance",
-                     "sequence")
+        edit_root = page(self.client.get(order_url(order, "edit")))
+        self.assertIsNone(edit_root.find(("select", "input"),
+                                         name="substance"))
+        done = self.change(order, substance=sid("Aspirin"), note="Neu")
+        self.assertEqual(done.status_code, 302)
         order = self.only_order()
         self.assertEqual(order.substance.name, CINNAMIC)
+        self.assertEqual(order.note, "Neu")
         self.assertEqual(self.entries(order), THREE)
 
     def test_a_substance_may_change_on_an_order_without_a_sequence(
@@ -312,16 +316,35 @@ class ChangingTheStartTests(StartCase):
         a stage done)."""
         self.stock("Benzaldehyde")
         order = self.followed()
-        self.client.post(order_url(order, "start"))
         first = stages_of(order)[0]
-        done_run(first)
-        self.assertEqual(
-            self.client.post(f"/orders/{order.number}/stages/{first.pk}/done/"
-                             ).status_code, 302)
+        first.status = "done"
+        first.done_on = date(2025, 3, 2)
+        first.save()
         before = order_stages(order)
         self.refused(self.change(order, start_step="2"), "start_step")
         order = self.only_order()
         self.assertEqual((order.start_step, order_stages(order)), (1, before))
+
+    def test_start_step_only_while_planned(self) -> None:
+        """Scenario: The start step only while planned."""
+        from . import berlin, frozen, past
+        self.stock("Salicylic acid")
+        order = self.followed("SEQ-0001", "1", substance=sid(ASA))
+        order.started = past(2)
+        order.save(update_fields=["started"])
+        before = order_stages(order)
+
+        with frozen(berlin(2026, 11, 4)):
+            yesterday = date(2026, 11, 3)
+            done = self.change(order, start_step="2",
+                               started=yesterday.isoformat())
+        self.assertEqual(done.status_code, 302)
+        order = self.only_order()
+        self.assertEqual(order.start_step, 1)
+        self.assertEqual(order_stages(order), before)
+        self.assertEqual(order.started, yesterday)
+        newest = order.history.first()
+        self.assertEqual(newest.started, yesterday)
 
     def test_no_change_with_a_batch_made(self) -> None:
         """Requirement: Order record (a save may change `start_step` only
@@ -382,6 +405,10 @@ class ChangingTheStartTests(StartCase):
         before = order_stages(order)
         self.assertEqual(self.entries(order), THREE[2:])
         shorten_seq_0993()
+        shown = self.client.get(order_url(order, "edit"))
+        self.assertEqual(shown.status_code, 200)
+        self.assertEqual(radio_value(page(shown), "start_step"), "3")
+
         done = self.change(order, note="Nur eine Notiz")
         self.assertEqual(done.status_code, 302)
         order = self.only_order()
@@ -457,15 +484,22 @@ class FormTests(StartCase):
                       page(self.client.get(f"{NEW}?sequence=SEQ-0001")).text())
 
     def test_the_edit_form_shows_the_start_step(self) -> None:
-        """Requirement: Order forms (start step, names sequence without
-        offering to change it, no steps total)."""
+        """Requirement: Order forms (start step, as the step list while
+        planned, names sequence without offering to change it, no steps
+        total)."""
         self.stock("Benzaldehyde")
         order = self.followed(start_step="2")
         root = page(self.client.get(order_url(order, "edit")))
-        self.assertEqual(field_value(root, "start_step"), "2")
+        self.assertEqual(radio_value(root, "start_step"), "2")
         self.assertIsNone(field_value(root, "sequence"))
         self.assertIsNone(field_value(root, "steps_total"))
         self.assertIn("SEQ-0993", root.text())
+
+        order.started = date(2025, 3, 1)
+        order.save(update_fields=["started"])
+        running_root = page(self.client.get(order_url(order, "edit")))
+        self.assertEqual(
+            running_root.find_all("input", name="start_step"), [])
 
 
 class PageTests(StartCase):

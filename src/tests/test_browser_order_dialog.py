@@ -20,6 +20,7 @@ from . import (
     make_item,
     make_order,
     make_vessel,
+    order_form_data,
     order_url,
     past,
     run_of,
@@ -366,3 +367,92 @@ class OrderDialogBrowserTests(BrowserCase):
         self.assert_start(form, "1")
         self.choose_sequence(form, "SEQ-0993")
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
+
+    def assert_order_closure(self, link: str, question: str, button: str,
+                             state: str) -> None:
+        order = make_order(self.user, self.cinnamic, started=past(1), stages=1)
+        self.page.goto(order_url(order))
+        self.mark_document()
+        dialog = self.open_form("Bearbeiten")
+        dialog.get_by_role("link", name=link, exact=True).click()
+        expect(dialog.get_by_role("heading", name=question.format(
+            number=order.number), exact=True)).to_be_visible()
+        self.assert_same_document()
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
+
+        dialog.get_by_role("button", name=button, exact=True).click()
+        expect(dialog).to_be_hidden()
+        order.refresh_from_db()
+        self.assertEqual(order.state, state)
+
+    def test_edit_dialog_confirms_cancellation(self) -> None:
+        self.assert_order_closure("Verwerfen", "Auftrag {number} verwerfen?",
+                                  "Verwerfen", "cancelled")
+
+    def test_edit_dialog_confirms_failure(self) -> None:
+        self.assert_order_closure(
+            "Fehlgeschlagen", "Auftrag {number} als fehlgeschlagen markieren?",
+            "Als fehlgeschlagen markieren", "failed")
+
+    def test_closure_links_ask_before_discarding_an_edit(self) -> None:
+        order = make_order(self.user, self.cinnamic, started=past(1), stages=1)
+        for label, question in (
+            ("Verwerfen", f"Auftrag {order.number} verwerfen?"),
+            ("Fehlgeschlagen",
+             f"Auftrag {order.number} als fehlgeschlagen markieren?"),
+        ):
+            with self.subTest(link=label):
+                self.page.goto(order_url(order))
+                dialog = self.open_form("Bearbeiten")
+                note = dialog.locator("#id_note")
+                note.fill("Eine ungespeicherte Notiz")
+                link = dialog.get_by_role("link", name=label, exact=True)
+                keep = dialog.get_by_role("button", name="Weiter bearbeiten")
+                discard = dialog.get_by_role("button",
+                                             name="Änderungen verwerfen")
+                heading = dialog.get_by_role("heading", name=question,
+                                             exact=True)
+
+                link.click()
+                expect(keep).to_be_focused()
+                expect(discard).to_be_visible()
+                expect(heading).to_be_hidden()
+                keep.click()
+                expect(note).to_have_value("Eine ungespeicherte Notiz")
+                expect(heading).to_be_hidden()
+
+                link.click()
+                expect(discard).to_be_visible()
+                discard.click()
+                expect(heading).to_be_visible()
+                expect(note).to_have_count(0)
+                order.refresh_from_db()
+                self.assertEqual((order.state, order.note), ("running", ""))
+
+    def test_edit_dialog_uses_saved_start_and_updates_stock_marks(self) -> None:
+        make_vessel(self.user, substance=demo_substance("Benzaldehyde"),
+                    amount="1")
+        self.client.force_login(self.user)
+        made = self.client.post(NEW, order_form_data(
+            sequence="SEQ-0993", start_step="1"))
+        self.assertEqual(made.status_code, 302)
+        order = Order.objects.get()
+        self.page.goto(order_url(order))
+        dialog = self.open_form("Bearbeiten")
+        marks = dialog.get_by_text("aus Bestand", exact=True)
+        self.assert_start(dialog, "1")
+        expect(dialog.get_by_role("radio")).to_have_count(3)
+        expect(marks.filter(visible=True)).to_have_count(0)
+
+        self.choose_start(dialog, "2")
+        self.assert_start(dialog, "2", "Benzaldehyd")
+        expect(marks.filter(visible=True)).to_have_count(1)
+
+        self.choose_start(dialog, "3")
+        self.assert_start(dialog, "3", STOCKED_INTERMEDIATE)
+        expect(marks.filter(visible=True)).to_have_count(2)
+
+        self.choose_start(dialog, "1")
+        self.assert_start(dialog, "1")
+        expect(marks.filter(visible=True)).to_have_count(0)

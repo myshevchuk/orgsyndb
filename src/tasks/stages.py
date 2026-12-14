@@ -36,10 +36,15 @@ class StageChange:
         self.substance = substance
         self.stored: list[Stage] = []
         self.field = "start_step" if order.pk else "sequence"
+        stored_order = (
+            Order.objects.only("start_step", "started", "ended", "cancelled",
+                               "failed").get(pk=order.pk)
+            if sequence is not None and order.pk is not None else None)
+        self.planned = (stored_order is None
+                        or stored_order.state == State.PLANNED)
         self.replaces = sequence is not None and (
-            order.pk is None or self.start != Order.objects.values_list(
-                "start_step", flat=True).get(pk=order.pk))
-        if self.replaces and order.pk is not None:
+            stored_order is None or self.start != stored_order.start_step)
+        if self.replaces and stored_order is not None and self.planned:
             self.stored = list(order.stages.order_by("position"))
 
     def _plan_errors(self, sequence: Sequence) -> dict[str, str]:
@@ -50,7 +55,7 @@ class StageChange:
                     "key": sequence.key}}
         if self.substance is not None \
                 and sequence.target_id != self.substance.pk:
-            return {("substance" if self.order.pk else "sequence"): _(
+            return {self.field: _(
                 "The sequence %(key)s makes %(name)s, not the order's "
                 "substance.") % {"key": sequence.key,
                                  "name": sequence.target.shown_name}}
@@ -75,6 +80,9 @@ class StageChange:
         """Return field errors for an invalid plan or protected stage work."""
         if not self.replaces:
             return {}
+        if not self.planned:
+            return {"start_step": _(
+                "The start step can only change while the order is planned.")}
         if any(stage.status == WorkStatus.DONE for stage in self.stored):
             return {"start_step": _(
                 "The start step cannot be changed while a stage is done.")}

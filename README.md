@@ -304,16 +304,25 @@ directly under the order. Each shows **ja** (**yes**) for **Erledigt**,
 **nein** (**no**) for any other state, or `–` if there is no task of
 that kind.
 
+Choose **Bearbeiten** (**Edit**) in the order's details pane or on its
+page to change **Priorität** (**Priority**), **Bearbeitung**
+(**Assignee**) or **Notiz** (**Note**). You can change **Substanz**
+(**Substance**) on an order without a sequence until a run makes a
+batch, provided no **Abfüllen** (**Filling**) task names an item. An
+order with a sequence must keep the sequence's target substance.
+
 Each stage from a sequence records the scope entry it carries out. A
 **scope entry** is one combination of substrates and products in a
 procedure. You choose the sequence only when you create the order. The
-edit form shows the sequence ID and lets you change **Beginn ab Stufe**
-(**Start at step**). Enter a whole number from 1 or leave it empty for
-step 1.
+edit form shows the sequence ID and offers **Beginn ab Stufe**
+(**Start at step**) only for a planned order with a sequence.
+The form uses the same step list as the new-order form and selects the
+saved step. You can keep that step even if its intermediate is out of
+stock.
 
 Changing the start step plans the stages anew. The sequence must still
 be usable, make the order's substance and have at least that many steps.
-The app checks stock again when you save. If the chosen step needs an
+The app checks stock again when you save. If the new step needs an
 intermediate that is now out of stock, the app refuses the save.
 To change the start step, every stage and every task under a stage must
 be **Offen** (**Open**).
@@ -327,13 +336,8 @@ stage at the same position. If the new plan removes a stage, the app
 deletes its empty runs and moves its other tasks and checklist items to
 the new last stage.
 
-The order's substance is fixed once any run makes a batch or while an
-**Abfüllen** task names an item. An order with a sequence must keep the
-sequence's target substance.
-
-Other saves, such as a note, flag or date change, keep the sequence,
-start step, stages and entries even if the sequence is later shortened,
-retargeted or withdrawn.
+Saving the same start step keeps the recorded sequence, stages and
+entries even if the sequence is later shortened, retargeted or withdrawn.
 
 To put stages together by hand, sign in and look for **Stufe hinzufügen**
 (**Add stage**) below the stages on the order page. Orders with a
@@ -365,12 +369,13 @@ empty runs. A running order must keep at least one stage.
 
 Use **Geplanter Beginn** (**Planned start**) in the new-order form to
 record when you expect work to begin. This optional date is for reference
-only and may be in the future. The edit form shows **Geplanter Beginn**
-while the order is **Geplant** (**Planned**). The actual start field,
-**Beginn** (**Started**), appears only in the edit form once the order
-leaves that state. Only the edit form includes the end date.
+only and may be in the future. You can edit **Geplanter Beginn** while
+the order is **Geplant** (**Planned**). Once the order leaves that state,
+the edit form shows **Beginn** (**Started**). You can correct a recorded
+start date by entering another date. Once recorded, the date is required.
 
-Use **Beginnen** (**Start**) on the order page to start a planned order.
+Use **Beginnen** (**Start**) on the order page to start a planned order
+today. The order needs at least one stage for **Beginnen** to appear.
 Stages and tasks start **Offen** (**Open**). Their other states are
 **In Arbeit** (**In progress**), **Wartet** (**Waiting**), **Erledigt**
 (**Done**), **Fehlgeschlagen** (**Failed**) and **Übersprungen**
@@ -402,11 +407,15 @@ condition means it is met.
 When all three conditions are met, sign in and choose
 **Stufe abschließen** (**Close stage**) to mark the stage done today.
 The current stage's **⋯** menu offers **Beginnen** (**Start**) to start it,
-**Warten** (**Wait**) to mark it waiting, **Fehlgeschlagen** (**Failed**)
-to mark it failed and **Überspringen** (**Skip**) to skip it. To undo the
-most recent stage finish, choose **Wieder öffnen** (**Reopen**) in the
-last finished stage's **⋯** menu while the order is running. This sets
-the stage to **Offen** and clears its completion date.
+**Warten** (**Wait**) to mark it waiting and **Überspringen** (**Skip**)
+to skip it. The stage menu offers **Fehlgeschlagen** (**Failed**) only
+if the order has no sequence or its substance has no article. In a
+routine order, which has both a sequence and an article for its
+substance, individual runs can still fail.
+
+To undo the most recent stage finish, choose **Wieder öffnen** (**Reopen**)
+in the last finished stage's **⋯** menu while the order is running. This
+sets the stage to **Offen** and clears its completion date.
 
 The order page summary shows separate `[n/m]` counts for finished stages,
 finished tasks and ticked checklist items. `m` is the total in each
@@ -418,10 +427,10 @@ has no stage progress value.
 
 Record at least one product batch before ending the order.
 **Abschließen** (**End**) appears on a running order once it has a product
-batch. It sets the end date to today. Whenever you end an order, whether
-with this button, the edit form or the admin, and whenever you save an
-ended order, the app marks stages in
-**Offen**, **In Arbeit** or **Wartet** as **Erledigt** on the day you save.
+batch. It sets the end date to today. When you end an order with this
+button or through the admin, or save an already ended order, the app
+marks stages in **Offen**, **In Arbeit** or **Wartet** as **Erledigt** on
+the day you save.
 
 A flask holds the run's yield when you record a batch without a storage
 location. Before ending the order, the app checks each flask of its
@@ -439,35 +448,38 @@ When the order ends, the app clears each nonzero amount at or below the
 limit and records it in the flask's ledger as **Restausbuchung**
 (**Remainder written off**).
 
-If a running synthesis fails and has no product batch, choose
-**Fehlgeschlagen** (**Failed**). If its flasks are empty or it has none,
-the button marks the order failed immediately. Otherwise it opens a
-dialog listing each flask that still holds material and its amount.
-Choose **Entsorgen und als fehlgeschlagen markieren** (**Dispose and mark
-failed**) to proceed. The action sets the end date to today and keeps
-the stages as they are.
+To cancel an order or mark it failed, open **Bearbeiten** (**Edit**) and
+look below the fields under **Auftrag beenden** (**Close order**). Each
+link opens a confirmation dialog, even if all flasks are empty or the
+order has none.
 
-Choose **Bearbeiten** (**Edit**) in the order's details pane or on its page
-to open the dialog for changing its fields, including **Verworfen**
-(**Cancelled**) and **Fehlgeschlagen** (**Failed**). The form refuses the
-**Failed** flag on an order with a product batch. Unless the order is
-cancelled or failed, saving an end date requires a product batch and
-applies the same flask limit as **Abschließen**. If saving would cancel
-the order or mark it failed while a flask holds anything, the form shows
-the proposed state and lists each flask that holds material with its
-amount. Choose **Speichern** (**Save**) again to confirm.
+- **Verwerfen** (**Cancel**) applies to planned or running orders. The
+  dialog asks **Auftrag &lt;n&gt; verwerfen?** (**Cancel order &lt;n&gt;?**).
+  Confirm with **Verwerfen** (**Cancel**) or, if any flask still holds
+  material, **Entsorgen und verwerfen** (**Dispose and cancel**).
+- **Fehlgeschlagen** (**Failed**) applies to running orders without a
+  product batch. The dialog asks **Auftrag &lt;n&gt; als fehlgeschlagen
+  markieren?** (**Mark order &lt;n&gt; failed?**). Confirm with
+  **Als fehlgeschlagen markieren** (**Mark failed**) or, if any flask
+  still holds material, **Entsorgen und als fehlgeschlagen markieren**
+  (**Dispose and mark failed**). The action sets the end date to today
+  and keeps the stages as they are.
 
-On confirmed failure or cancellation, each remaining amount is booked as
-**Entsorgt** (**Disposed**). In German, the ledger note is
+The dialog lists each flask that still holds material and its amount.
+On confirmation, the app books each remaining amount as **Entsorgt**
+(**Disposed**). In German, the ledger note is
 `Auftrag <number> fehlgeschlagen` for failure or `Auftrag <number> verworfen`
-for cancellation. If the list changes and material still remains, review
-the updated amounts and confirm again. In the admin, a flask over the
-limit blocks ending the order, and any remaining amount blocks failing or
-cancelling it. The app dates the write-offs and disposals from order
-closure on the day it books them, even if you enter an earlier end date.
+for cancellation. If the flask list or amounts change before you confirm,
+review the updated dialog and confirm again. In the admin, a flask over
+the limit blocks ending the order, and any remaining amount blocks
+failing or cancelling it. The app dates the write-offs and disposals
+from order closure on the day it books them, even if you enter an earlier
+end date.
 
-To enter a successful synthesis after the fact, save the order as running,
-record its product batch from a run, then save the end date.
+To enter a successful synthesis after the fact, start the order, correct
+**Beginn** (**Started**) in the edit form and record its product batch
+from a run. Use **Abschließen** (**End**) to end it today, or enter the
+actual end date in the admin.
 
 If the order has a sequence, choose the sequence ID on the order page to
 open it. The ID is followed by **ab Stufe &lt;k&gt;** (**from step
@@ -556,8 +568,13 @@ start-step changes, newest first. Stage changes are headed
 removals **Stufe &lt;n&gt; entfernt** (**Stage &lt;n&gt; removed**).
 Staff can also inspect an order's stages in `/admin/`.
 The sequence, start step and stages are read-only there. Use the order
-form to plan stages. The same rules for changing the substance apply in
-the admin.
+form to plan stages. In the admin, staff can set, correct or clear the
+order's dates, including the end date, and its cancellation and failure
+flags, subject to the closure checks. The admin requires a product
+batch to end a successful order and allows the failure flag only on an
+order without one. The same batch and **Abfüllen** restrictions on
+changing the substance apply in the admin. For an order with a sequence,
+staff can only change the substance to the sequence's target.
 
 You decide how urgent an order is, and you can use information from
 outside the application. The forecast suggests a priority. In
@@ -695,8 +712,10 @@ second ended `SEQ-0001` order. Every other order with a sequence starts
 at step 1.
 The demo's planning list initially shows no stock proposal because
 the articles with sequences already have a planned or running order.
-Edit the planned `SEQ-0001` order, set **Verworfen** (**Cancelled**) and
-save to see `CH-0010` offer **Synthese planen über SEQ-0001 ab Stufe 2,
+Open **Bearbeiten** (**Edit**) on the planned `SEQ-0001` order, choose
+**Verwerfen** (**Cancel**) under **Auftrag beenden** (**Close order**) and
+confirm with **Verwerfen**. The planning list then shows `CH-0010` with
+**Synthese planen über SEQ-0001 ab Stufe 2,
 Salicylsäure vorrätig** (**Plan synthesis via SEQ-0001 from step 2,
 Salicylic acid in stock**).
 

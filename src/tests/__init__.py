@@ -750,20 +750,23 @@ def order_form_data(**over: Any) -> dict[str, str]:
 def edit_data(order: Any, **over: Any) -> dict[str, Any]:
     """The edit form's fields as the order stands, with ``over``
     applied."""
-    data: dict[str, Any] = order_form_data(
-        substance=str(order.substance_id), priority=order.priority or "",
-        assignee=str(order.assignee_id or ""),
-        started=order.started.isoformat() if order.started else "",
-        ended=order.ended.isoformat() if order.ended else "",
-        note=order.note or "")
-    del data["route"], data["sequence"]
-    if order.sequence_id:
-        data["start_step"] = str(getattr(order, "start_step", 1))
+    data: dict[str, Any] = {
+        "priority": order.priority or "",
+        "assignee": str(order.assignee_id or ""),
+        "note": order.note or "",
+    }
+    if order.state == "planned":
+        planned = getattr(order, "planned_start", None)
+        data["planned_start"] = planned.isoformat() if planned else ""
     else:
-        del data["start_step"]
-    for flag in ("cancelled", "failed"):
-        if getattr(order, flag, False):
-            data[flag] = "on"
+        data["started"] = order.started.isoformat() if order.started else ""
+    if order.state == "planned" and order.sequence_id:
+        data["start_step"] = str(getattr(order, "start_step", 1))
+    if (order.sequence_id is None
+            and not (order.pk and order.batches().exists())
+            and not (order.pk and order.tasks.filter(
+                kind="filling", item__isnull=False).exists())):
+        data["substance"] = str(order.substance_id)
     data.update(over)
     return data
 
