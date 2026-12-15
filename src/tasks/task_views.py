@@ -17,6 +17,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from orgsyndb_web.dialogs import form_view, for_dialog, render_form, saved
 from orgsyndb_web.dialogs import saved_again
+from orgsyndb_web.lists import parse_positive_int
 from tasks.models import TASK_PARENTS, ChecklistItem, Order, Task, TaskKind
 from tasks.task_forms import TaskForm, checklist_formset, save_checklist
 from tasks.task_kinds import (WORK_ACTIONS, add_analytics_checks, editable,
@@ -97,13 +98,14 @@ def _new_task(order: Order, parent: str) -> Task:
     if parent == "order":
         return Task(order=order)
     kind, _, key = parent.partition("-")
-    if not key.isascii() or not key.isdecimal() or len(key) > 19:
+    ident = parse_positive_int(key)
+    if ident is None:
         raise Http404
     if kind == "stage":
-        return Task(order=order, stage=get_object_or_404(order.stages, pk=key))
+        return Task(order=order, stage=get_object_or_404(order.stages, pk=ident))
     if kind == "task":
         return Task(order=order, parent=get_object_or_404(
-            order.tasks, TASK_PARENTS, pk=key))
+            order.tasks, TASK_PARENTS, pk=ident))
     raise Http404
 
 

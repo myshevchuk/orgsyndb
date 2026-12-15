@@ -44,8 +44,8 @@ from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
                                   render_form, saved)
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
-                                list_view, pairs_sort_key, pick_selected,
-                                sort_value, split_major)
+                                list_view, pairs_sort_key, parse_positive_int,
+                                pick_selected, sort_value, split_major)
 from planning import plan
 from vocabulary.models import term_id
 
@@ -812,10 +812,10 @@ def item_fill(request: HttpRequest, pk: int) -> HttpResponse:
     """
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
     form = FillForm(request.POST or None, item=item)
-    wanted = request.GET.get("vessel", "")
-    if not form.is_bound and wanted.isdigit() and form.fields[
-            "vessel"].queryset.filter(pk=int(wanted)).exists():
-        form.initial["vessel"] = int(wanted)
+    wanted = parse_positive_int(request.GET.get("vessel", ""))
+    if not form.is_bound and wanted is not None and form.fields[
+            "vessel"].queryset.filter(pk=wanted).exists():
+        form.initial["vessel"] = wanted
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
             "preview_lines": _fill_preview_lines(item, form),

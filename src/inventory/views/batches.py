@@ -29,8 +29,8 @@ from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
                                   safe_next, saved)
 from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
-                                list_view, pairs_sort_key, pick_selected,
-                                sort_value, split_major)
+                                list_view, pairs_sort_key, parse_positive_int,
+                                pick_selected, sort_value, split_major)
 from tasks.models import Order, Task, TaskKind
 
 
@@ -192,12 +192,13 @@ def chosen_run(request: HttpRequest) -> Task | None:
     value = request.GET.get("run", "") or request.POST.get("run", "")
     if not value:
         return None
-    if not value.isascii() or not value.isdecimal() or len(value) > 19:
+    run_id = parse_positive_int(value)
+    if run_id is None:
         raise Http404
     return get_object_or_404(Task.objects.select_related(
         "order__substance", "stage__entry__procedure",
         "journal_entry__notebook"),
-        pk=int(value), kind=TaskKind.RUN)
+        pk=run_id, kind=TaskKind.RUN)
 
 
 def run_initial(run: Task) -> dict[str, Any]:

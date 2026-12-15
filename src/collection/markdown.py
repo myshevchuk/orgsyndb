@@ -12,6 +12,7 @@ from mdit_py_plugins.subscript import sub_plugin
 from mdit_py_plugins.superscript import superscript_plugin
 
 from collection.models import Procedure
+from orgsyndb_web.lists import parse_positive_int
 from registry.models import Substance
 
 RECORD = re.compile(r"(procedure|substance):([0-9]+)\Z")
@@ -91,10 +92,8 @@ def render_section(text: str) -> Rendered:
 
 
 def _record_link(kind: str, pk: str) -> tuple[str, str] | None:
-    if len(pk.lstrip("0")) > 19:
-        return None
-    ident = int(pk.lstrip("0") or "0")
-    if ident >= 2**63:
+    ident = parse_positive_int(pk)
+    if ident is None:
         return None
     if kind == "procedure":
         record = Procedure.objects.filter(pk=ident).first()

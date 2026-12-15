@@ -32,8 +32,9 @@ from orgsyndb_web.dialogs import (for_dialog, form_page, form_view,
                                   is_subdialog, render_form, saved,
                                   saved_again, show_refusal)
 from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
-                                htmx_list_push_url, list_view, pick_selected,
-                                sort_value, split_major)
+                                htmx_list_push_url, list_view,
+                                parse_positive_int, pick_selected, sort_value,
+                                split_major)
 from vocabulary.models import label_order, term_id
 
 NOTE_COLUMNS: tuple[SortColumn, ...] = (
@@ -111,9 +112,11 @@ def note_list(request: HttpRequest) -> HttpResponse:
                                  default_descending=True)
     notes = DeliveryNote.objects.select_related("recipient").annotate(
         line_count=Count("lines")).order_by(*DeliveryNote._meta.ordering)
-    if chosen.isdigit():
+    chosen_id = parse_positive_int(chosen)
+    if chosen_id is not None:
+        chosen = str(chosen_id)
         notes = notes.filter(pk__in=DeliveryNote.objects.filter(
-            lines__item_id=int(chosen)).values("pk"))
+            lines__item_id=chosen_id).values("pk"))
     else:
         chosen = ""
     words = q.casefold()
@@ -185,18 +188,6 @@ def note_detail(request: HttpRequest, pk: int) -> HttpResponse:
         lambda: note_context(note))
 
 
-def _positive_int(raw: Any) -> int | None:
-    """Return RAW parsed as a positive integer, or None."""
-    if isinstance(raw, int):
-        return raw if raw > 0 else None
-    if isinstance(raw, str):
-        text = raw.strip()
-        if text.isascii() and text.isdigit():
-            value = int(text)
-            return value if value > 0 else None
-    return None
-
-
 def _count(form: DeliveryRows, row: int) -> int | None:
     """Return the count posted in ROW of FORM as its field reads it, or
     None when it reads none above zero."""
@@ -217,17 +208,17 @@ def _row_preview(form: DeliveryRows
         for row in form.row_indices:
             raw_rows.append((
                 row,
-                _positive_int(form.data.get(f"item_{row}")),
-                _positive_int(form.data.get(f"batch_{row}")),
+                parse_positive_int(form.data.get(f"item_{row}")),
+                parse_positive_int(form.data.get(f"batch_{row}")),
                 _count(form, row),
             ))
     else:
         for row in form.row_indices:
             raw_rows.append((
                 row,
-                _positive_int(form.initial.get(f"item_{row}")),
-                _positive_int(form.initial.get(f"batch_{row}")),
-                _positive_int(form.initial.get(f"count_{row}")),
+                parse_positive_int(form.initial.get(f"item_{row}")),
+                parse_positive_int(form.initial.get(f"batch_{row}")),
+                parse_positive_int(form.initial.get(f"count_{row}")),
             ))
     item_ids = {item_id for _, item_id, _, _ in raw_rows
                 if item_id is not None}

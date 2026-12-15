@@ -365,6 +365,24 @@ def totals_sort_key(totals: Mapping[str, Decimal]) -> Any:
     return None
 
 
+def parse_positive_int(value: Any) -> int | None:
+    """Return VALUE as a positive 64-bit signed integer, or None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if 0 < value <= 2**63 - 1 else None
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    if not stripped.isascii() or not stripped.isdecimal():
+        return None
+    digits = stripped.lstrip("0")
+    if not digits or len(digits) > 19:
+        return None
+    number = int(digits)
+    return number if number <= 2**63 - 1 else None
+
+
 def totals_data_sort(totals: Mapping[str, Decimal]) -> str:
     """Return the client ``data-sort`` key for multi-unit TOTALS."""
     key = totals_sort_key(totals)

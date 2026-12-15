@@ -18,7 +18,7 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from orgsyndb_web.history import RecordedHistory
-from orgsyndb_web.lists import sort_value
+from orgsyndb_web.lists import parse_positive_int, sort_value
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites
 
 
@@ -276,13 +276,8 @@ def descendants(term: BaseTreeTerm) -> list[Any]:
 
 
 def term_id(value: str) -> int | None:
-    """Return VALUE as a decimal term ID, or None for invalid input."""
-    if not re.fullmatch(r"[0-9]+", value):
-        return None
-    try:
-        return int(value)
-    except ValueError:
-        return None
+    """Return VALUE as a positive 64-bit term ID, or None for invalid input."""
+    return parse_positive_int(value)
 
 
 def filed_under(model: type[BaseTreeTerm], pk: int | None) -> set[int]:

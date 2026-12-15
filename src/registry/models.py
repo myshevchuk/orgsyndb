@@ -16,6 +16,7 @@ from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from orgsyndb_web.history import RecordedHistory
+from orgsyndb_web.lists import parse_positive_int
 from orgsyndb_web.lock import LockedQuerySet, LockedWrites, hold
 from registry import structures
 from vocabulary.models import ChemicalClass, Group, german
@@ -25,11 +26,7 @@ CAS_PATTERN = re.compile(r"^\d{2,7}-\d{2}-\d$")
 
 def substance_id(value: str) -> int | None:
     """Parse VALUE as a positive database ID, or return None."""
-    value = value.strip()
-    if not value.isascii() or not value.isdecimal() or len(value) > 19:
-        return None
-    number = int(value)
-    return number if 0 < number <= 2**63 - 1 else None
+    return parse_positive_int(value)
 
 
 def cas_rule(value: str) -> None:

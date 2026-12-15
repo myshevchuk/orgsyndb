@@ -46,6 +46,16 @@ class ListHelpersTests(SimpleTestCase):
             [("a", 2), ("d", 2), ("c", 1), ("b", None), ("e", None)],
         )
 
+    def test_parse_positive_int_bounds_and_invalid_inputs(self) -> None:
+        self.assertEqual(lists.parse_positive_int("1"), 1)
+        self.assertEqual(lists.parse_positive_int(" 007 "), 7)
+        self.assertEqual(lists.parse_positive_int(42), 42)
+        self.assertEqual(lists.parse_positive_int(str(2**63 - 1)), 2**63 - 1)
+        for bad in ("", "0", "-1", "abc", "²", "99999999999999999999",
+                    str(2**63), 0, -5, 2**63, True, False, None):
+            with self.subTest(bad=bad):
+                self.assertIsNone(lists.parse_positive_int(bad))
+
 
 class AmountDataSortTests(SimpleTestCase):
     """Client sort keys put amounts of one kind on one scale."""
