@@ -42,4 +42,4 @@ thead { display: table-header-group; }
 .table-scroll { overflow: visible; }
 table { width: 100%; font-size: 8.5pt; }
 th, td { overflow-wrap: anywhere; border-color: #000; padding: 2pt 4pt; }
-th.num, td.num { overflow-wrap: normal; white-space: nowrap; }
+th.num, td.num, th.number, td.number { overflow-wrap: normal; white-space: nowrap; }

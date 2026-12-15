@@ -3,8 +3,9 @@
 {% block main %}
 <h1>{{ title }}</h1>
 {% partialdef form inline %}
-<div class="lab-form-root{% if dialog %} lab-dialog--sheet{% endif %}">
+<div class="lab-form-root{% if dialog %} lab-dialog--narrow{% endif %}">
 {% include "orgsyndb_web/form_parts.html#head" %}
+<div class="lab-form">
 {% if choices %}
 <ul>
 {% for recipient, count, target in choices %}
@@ -18,6 +19,7 @@
 {% endif %}
 <div class="lab-dialog-foot">
 <p class="lab-buttons"><a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p>
+</div>
 </div>
 </div>
 {% endpartialdef %}

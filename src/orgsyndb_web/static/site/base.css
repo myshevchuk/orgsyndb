@@ -134,7 +134,7 @@ th, td {
   vertical-align: top;
 }
 thead th { border-bottom: 2px solid var(--muted); }
-th.num, td.num {
+th.num, td.num, th.number, td.number {
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

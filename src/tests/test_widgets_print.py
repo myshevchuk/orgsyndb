@@ -269,6 +269,33 @@ class SplitStyleTests(SimpleTestCase):
         self.assertTrue(hidden, "no rule hides #item-detail on paper")
 
 
+class StylesheetWaveCleanupTests(SimpleTestCase):
+    """Regression checks for Wave 0.4 and 0.5 stylesheet fixes."""
+
+    def test_dark_scheme_blocks_are_screen_only(self) -> None:
+        text = stripped(CSS)
+        self.assertNotRegex(
+            text, r"@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)")
+
+    def test_record_table_scroll_resets_scrollbar_gutter(self) -> None:
+        text = stripped(CSS)
+        found = [declarations for block in screen_blocks(text)
+                 for names, declarations in rules(block)
+                 if "body.lab-frame .record-body .table-scroll" in names]
+        self.assertTrue(
+            any(d.get("scrollbar-gutter") == "auto" for d in found), found)
+
+    def test_lab_button_sm_and_menu_caret_spacing(self) -> None:
+        text = stripped(CSS)
+        parsed = rules(text)
+        sm = declared(parsed, ".lab-button--sm")
+        self.assertTrue(any("height" in d and "font-size" in d for d in sm),
+                        sm)
+        caret = declared(parsed, ".lab-menu-button::after")
+        self.assertTrue(
+            any("margin-inline-start" in d for d in caret), caret)
+
+
 WIDE = re.compile(r"@media\s+(?:screen\s+and\s+)?\(\s*min-width\s*:\s*"
                   r"56\.25rem\s*\)\s*\{")
 LENGTH = re.compile(r"(\d*\.?\d+)(px|rem|em)?")

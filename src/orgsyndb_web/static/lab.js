@@ -2385,6 +2385,7 @@
       this._postSwapped = false;
       this._savedAgain = false;
       this._replaying = null;
+      this._closingAfterSave = false;
       this._resetInput();
 
       this._onDocClick = (event) => {
@@ -2456,6 +2457,10 @@
         this._replaying = null;
         this._body.replaceChildren();
         this._resetInput();
+        if (!this._closingAfterSave) {
+          this._focusOpenerOnClose();
+          this._opener = null;
+        }
       };
       this._onCancel = (event) => this._cancel(event);
       this._onDialogKeydown = (event) => this._escape(event);
@@ -2552,8 +2557,14 @@
           if (!this._posting) this._finishAgain();
           return;
         }
-        this.element.close();
+        this._closingAfterSave = true;
+        try {
+          this.element.close();
+        } finally {
+          this._closingAfterSave = false;
+        }
         this._focusAfterSave();
+        this._opener = null;
       };
 
       document.addEventListener("click", this._onDocClick);
@@ -2666,6 +2677,22 @@
         return;
       }
       this._body.querySelector(".lab-dialog-foot a")?.focus();
+    }
+
+    _focusOpenerOnClose() {
+      if (!this._opener?.isConnected) return;
+      if (this._openerInPopover) {
+        const popover = this._opener.closest("[popover]");
+        const trigger = popover?.id
+          ? [...document.querySelectorAll("[popovertarget]")].find(
+            (el) => el.getAttribute("popovertarget") === popover.id
+              && !popover.contains(el))
+          : null;
+        const target = trigger?.isConnected ? trigger : this._opener;
+        target.focus({ preventScroll: true });
+        return;
+      }
+      this._opener.focus({ preventScroll: true });
     }
 
     _focusAfterSave() {
@@ -3225,14 +3252,19 @@
   syncExpandAll();
   openHashTarget(window.location.hash);
   setupLabTabs();
-  // A morph restores the server's markup: the print button's hidden,
-  // the tabs' unset state. Set both up again after htmx swaps and after
-  // the page's own refresh of its parts.
+  // A morph restores the server's markup: the print and copy-SMILES
+  // buttons' hidden, the tabs' unset state. Set them up again after
+  // htmx swaps and after the page's own refresh of its parts.
   const resetupPage = () => {
     syncExpandAll();
     setupLabTabs();
     for (const button of document.querySelectorAll("[data-print][hidden]")) {
       button.hidden = false;
+    }
+    for (const button of document.querySelectorAll("[data-copy-smiles][hidden]")) {
+      if (button.parentElement?.querySelector("[data-smiles]")) {
+        button.hidden = false;
+      }
     }
   };
   document.addEventListener("htmx:after:settle", resetupPage);

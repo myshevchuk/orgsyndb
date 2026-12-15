@@ -52,7 +52,8 @@ def split_schemes(text: str) -> tuple[str, str]:
     contents."""
     light, dark, position = [], [], 0
     for found in re.finditer(
-            r"@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)", text):
+            r"@media\s*(?:screen\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*dark\s*\)",
+            text):
         if found.start() < position:
             continue
         light.append(text[position:found.start()])

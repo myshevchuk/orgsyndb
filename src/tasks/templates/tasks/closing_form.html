@@ -4,8 +4,10 @@
 <h1>{{ title }}</h1>
 {% partialdef form inline %}<div class="lab-form-root lab-dialog--narrow">
 {% include "orgsyndb_web/form_parts.html#head" %}
-{% if refusal %}<div class="lab-error-summary" role="alert"><p>{{ refusal }}</p></div>
+{% if refusal %}<div class="lab-form">
+<div class="lab-error-summary" role="alert"><p>{{ refusal }}</p></div>
 <div class="lab-dialog-foot"><p class="lab-buttons"><a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p></div>
+</div>
 {% else %}<form class="lab-form" method="post"{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}>{% csrf_token %}
 {% if confirmation_error %}<div class="lab-error-summary" role="alert"><p>{{ confirmation_error }}</p></div>
 {% endif %}

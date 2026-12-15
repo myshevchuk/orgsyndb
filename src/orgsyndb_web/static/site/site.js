@@ -60,6 +60,42 @@
     selection.addRange(range);
   };
 
+  const revealButtons = () => {
+    for (const button of document.querySelectorAll("[data-print][hidden]")) {
+      button.hidden = false;
+    }
+    for (const button of document.querySelectorAll("[data-copy-smiles][hidden]")) {
+      if (button.parentElement?.querySelector("[data-smiles]")) {
+        button.hidden = false;
+      }
+    }
+  };
+
+  document.addEventListener("click", async (event) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("[data-print]")) {
+      window.print();
+      return;
+    }
+    const button = event.target.closest("[data-copy-smiles]");
+    if (!button) return;
+    const code = button.parentElement?.querySelector("[data-smiles]");
+    if (!code) return;
+    const text = code.textContent.trim();
+    try {
+      if (!navigator.clipboard || !window.isSecureContext) {
+        throw new Error("Clipboard API unavailable");
+      }
+      await navigator.clipboard.writeText(text);
+      flash(button, button.dataset.copied || "Copied");
+    } catch {
+      selectText(code);
+      flash(button, button.dataset.selected || "Selected: press Ctrl+C");
+    }
+  });
+  document.addEventListener("htmx:after:settle", revealButtons);
+  document.addEventListener("lab:refreshed", revealButtons);
+
   const enhance = () => {
     showSidebar(root.dataset.sidebar !== "collapsed");
     for (const button of document.querySelectorAll("[data-sidebar-toggle]")) {
@@ -75,29 +111,7 @@
       });
     }
 
-    for (const button of document.querySelectorAll("[data-print]")) {
-      button.addEventListener("click", () => window.print());
-      button.hidden = false;
-    }
-
-    for (const button of document.querySelectorAll("[data-copy-smiles]")) {
-      const code = button.parentElement.querySelector("[data-smiles]");
-      if (!code) continue;
-      button.addEventListener("click", async () => {
-        const text = code.textContent.trim();
-        try {
-          if (!navigator.clipboard || !window.isSecureContext) {
-            throw new Error("Clipboard API unavailable");
-          }
-          await navigator.clipboard.writeText(text);
-          flash(button, button.dataset.copied || "Copied");
-        } catch {
-          selectText(code);
-          flash(button, button.dataset.selected || "Selected: press Ctrl+C");
-        }
-      });
-      button.hidden = false;
-    }
+    revealButtons();
 
     if (location.protocol === "http:" || location.protocol === "https:") {
       for (const span of document.querySelectorAll("span.page-url")) {

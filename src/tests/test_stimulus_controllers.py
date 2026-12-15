@@ -2867,6 +2867,71 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(self.refresh_flow("outside-link")["focused"],
                          "outside-link")
 
+    def test_closing_dialog_without_saving_restores_focus(self) -> None:
+        result = run_node_test(nested_script(r"""
+const dialog = h.doc.getElementById("lab-dialog");
+const body = h.doc.getElementById("lab-dialog-body");
+const outside = h.doc.getElementById("outside-link");
+h.fire(outside, "click", { button: 0 });
+h.swapped(h.requestContext(body, body));
+dialog.close();
+const afterOutsideClose = h.doc.activeElement?.id;
+
+const popBtn = h.doc.querySelector('[popovertarget="item-actions"]');
+h.fire(h.doc.getElementById("item-edit"), "click", { button: 0 });
+h.swapped(h.requestContext(body, body));
+dialog.close();
+const afterPopoverClose = h.doc.activeElement === popBtn;
+
+h.fire(outside, "click", { button: 0 });
+h.swapped(h.requestContext(body, body));
+outside.remove();
+h.doc.body.focus();
+dialog.close();
+const afterDisconnectedClose = h.doc.activeElement === h.doc.body;
+
+process.stdout.write(JSON.stringify({
+  afterOutsideClose,
+  afterPopoverClose,
+  afterDisconnectedClose,
+}));
+"""))
+        self.assertEqual(result, {
+            "afterOutsideClose": "outside-link",
+            "afterPopoverClose": True,
+            "afterDisconnectedClose": True,
+        })
+
+    def test_resetup_unhides_copy_smiles_and_print_buttons(self) -> None:
+        result = run_node_test(r"""
+const h = createHarness({
+  bodyHtml: `
+    <div id="refresh-box" data-refresh>
+      <button id="print-btn" type="button" data-print hidden>Print</button>
+      <div class="smiles-row">
+        <code data-smiles>CCO</code>
+        <button id="copy-btn" type="button" data-copy-smiles hidden>Copy</button>
+      </div>
+      <div>
+        <button id="orphan-copy" type="button" data-copy-smiles hidden>Copy</button>
+      </div>
+    </div>
+  `,
+});
+await h.flush();
+h.fire(h.doc, "lab:refreshed");
+process.stdout.write(JSON.stringify({
+  printHidden: h.doc.getElementById("print-btn").hasAttribute("hidden"),
+  copyHidden: h.doc.getElementById("copy-btn").hasAttribute("hidden"),
+  orphanHidden: h.doc.getElementById("orphan-copy").hasAttribute("hidden"),
+}));
+""")
+        self.assertEqual(result, {
+            "printHidden": False,
+            "copyHidden": False,
+            "orphanHidden": True,
+        })
+
 
 class BackLinkScriptTests(SimpleTestCase):
     """Requirement: Back links (the link returns through history when

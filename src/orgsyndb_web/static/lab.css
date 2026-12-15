@@ -926,7 +926,7 @@ fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-we
   --heat-5-bg: #5a0a10;
   --heat-5-fg: #ffffff;
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --level-out-bg: #5a1c1c;
     --level-out-fg: #ffdada;
@@ -1045,7 +1045,7 @@ span.stock[class*="level-"] { padding: 0 var(--space-2); border-radius: 0.25rem;
   --tint-5: #138a8a;
   --tint-6: #c23d6b;
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root { --tint-mix: 9%; }
 }
 .main-table tbody tr.tint-1 > td:not(.stock, [class*="heat-"]) { background: color-mix(in srgb, var(--tint-1) var(--tint-mix), var(--bg)); }
@@ -1290,6 +1290,12 @@ body.lab-frame { max-width: none; }
   border-radius: 0.25rem;
 }
 .lab-button:hover { border-color: var(--muted); text-decoration: none; }
+.lab-button--sm {
+  height: 1.6rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  border-radius: 0.22rem;
+}
 .lab-button--primary {
   font-weight: 600;
   color: var(--bg);
@@ -1463,7 +1469,11 @@ body.lab-frame { max-width: none; }
   background: color-mix(in srgb, var(--link) 11%, var(--bg));
   border-color: color-mix(in srgb, var(--link) 55%, var(--border));
 }
-.lab-menu-button::after { content: " ▾"; content: " ▾" / ""; }
+.lab-menu-button::after {
+  content: "▾";
+  content: "▾" / "";
+  margin-inline-start: 0.3em;
+}
 
 /* The switch between the two views: a compact segmented control of two
    radio buttons, which are hidden but keep their native behaviour; the
@@ -2064,6 +2074,7 @@ details.widget[open] > summary.widget__head h3::before {
     border-radius: 0.25rem;
     background: var(--bg);
   }
+  body.lab-frame .record-body .table-scroll { scrollbar-gutter: auto; }
   body.lab-frame .table-scroll table {
     border-collapse: separate;
     border-spacing: 0;
