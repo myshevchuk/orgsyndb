@@ -106,9 +106,8 @@ How a document is written depends on its kind:
   include the generated table diagram
   `docs/database-schema.html` and any other strictly technical
   file, such as installation instructions or a command reference kept
-  in a file of its own. Whoever changes the code updates them, with no
-  Codex doc-writer pass, and they are in English only.
-- **`README.md`** gets a Codex doc-writer pass and stays in English
-  only.
-- **Every other document** a person reads is written by the Codex doc
-  writer.
+  in a file of its own. They are in English only.
+- **`README.md`**, **`CHANGELOG.md`** and similar developer-oriented documents
+  stay in English only.
+- In-app documentation and help such as user guides, tutorials, glossaries
+  and other end-user prose default to German unless stated explicitely otherwise.
