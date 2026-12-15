@@ -15,7 +15,8 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import formats, timezone
-from django.utils.translation import gettext as _, ngettext, pgettext
+from django.utils.translation import (gettext as _, gettext_lazy, ngettext,
+                                      pgettext)
 from django.views.decorators.http import require_POST, require_safe
 from django_htmx.http import HttpResponseClientRedirect
 
@@ -36,12 +37,12 @@ from orgsyndb_web.lists import amount_data_sort
 from tasks.models import Order, Stage, Task, TaskKind
 
 ROWS = "collection/rows_form.html"
-STALE = ("The draft has been changed or checked meanwhile; please open it "
-         "again.")
-AUTHOR = "Only someone who is not an author can check."
-WITHDRAWN = "The procedure is withdrawn."
-ENTRY_IN_USE = ("An order or sequence uses this entry; withdraw it and add a "
-                "new one.")
+STALE = gettext_lazy(
+    "The draft has been changed or checked meanwhile; please open it again.")
+AUTHOR = gettext_lazy("Only someone who is not an author can check.")
+WITHDRAWN = gettext_lazy("The procedure is withdrawn.")
+ENTRY_IN_USE = gettext_lazy(
+    "An order or sequence uses this entry; withdraw it and add a new one.")
 
 
 def write_view(view: Callable[..., HttpResponse]
@@ -402,7 +403,7 @@ def draft_edit(request: HttpRequest, key: str, number: int, part: str,
 
     if posted is not None:
         if not _matches(request, revision):
-            form.add_error(None, _(STALE))
+            form.add_error(None, STALE)
         elif form.is_valid():
             data = form.cleaned_data
             if part == "section":
@@ -453,11 +454,11 @@ def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
         dialogs.safe_next(request) == _draft_url(procedure))
     target = procedure.get_absolute_url()
     if procedure.withdrawn:
-        messages.error(request, _(WITHDRAWN))
+        messages.error(request, WITHDRAWN)
     elif not _matches(request, revision):
-        messages.error(request, _(STALE))
+        messages.error(request, STALE)
     elif revision.authors.filter(user=request.user).exists():
-        messages.error(request, _(AUTHOR))
+        messages.error(request, AUTHOR)
     else:
         _save(revision, request, {
             "checked_by": request.user, "checked_at": timezone.now()})
@@ -478,7 +479,7 @@ def draft_new(request: HttpRequest, key: str) -> HttpResponse:
     if source is None:
         raise Http404
     if procedure.withdrawn:
-        messages.error(request, _(WITHDRAWN))
+        messages.error(request, WITHDRAWN)
     elif procedure.draft:
         messages.error(request,
                        _("%(key)s already has a draft.") % {"key": key})
@@ -534,7 +535,7 @@ def scope_edit(request: HttpRequest, key: str,
     title = _("Edit entry") if entry else _("New entry")
     target = procedure.get_absolute_url()
     if posted is not None and entry and entry.in_use:
-        form.add_error(None, _(ENTRY_IN_USE))
+        form.add_error(None, ENTRY_IN_USE)
 
     def save(data: dict[str, Any]) -> HttpResponse:
         scope = entry
@@ -556,10 +557,12 @@ def scope_edit(request: HttpRequest, key: str,
                 if row is None:
                     row = EntrySubstance(entry=scope, role=role,
                                          substance=substance)
+                desired_yield = (None if yield_percent is None
+                                 else float(yield_percent))
                 if not row.pk or (row.position, row.yield_percent) != (
-                        position, yield_percent):
+                        position, desired_yield):
                     _save(row, request, {"position": position,
-                                         "yield_percent": yield_percent})
+                                         "yield_percent": desired_yield})
             _remove(current.values(), request)
         return dialogs.finish(request, target)
 

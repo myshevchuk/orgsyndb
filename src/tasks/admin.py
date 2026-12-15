@@ -49,7 +49,7 @@ class OrderAdminForm(ModelForm):
                 except FlaskRestRefused as refused:
                     raise ValidationError(
                         _("Dispose of what these flasks hold with "
-                          "Entsorgen before closing the order: "
+                          "Dispose before closing the order: "
                           "%(amounts)s.")
                         % {"amounts": amounts(refused.rests)}) from None
         return cleaned

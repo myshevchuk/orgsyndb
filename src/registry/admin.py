@@ -12,6 +12,7 @@ from django.db import models
 from django.http import HttpRequest
 from simple_history.admin import SimpleHistoryAdmin
 
+from orgsyndb_web.admin import NoRevertHistoryAdmin
 from registry.models import Substance, SubstanceClass
 
 
@@ -21,7 +22,7 @@ class SubstanceClassInline(admin.TabularInline):
 
 
 @admin.register(Substance)
-class SubstanceAdmin(SimpleHistoryAdmin):
+class SubstanceAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     list_display = ("id", "name", "name_de", "short_name", "group")
     list_filter = ("group",)
     search_fields = ("name", "name_de", "short_name", "cas")

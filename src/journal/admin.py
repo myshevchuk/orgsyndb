@@ -13,11 +13,11 @@ from django.http import HttpRequest
 from simple_history.admin import SimpleHistoryAdmin
 
 from journal.models import Entry, Notebook
-from orgsyndb_web.admin import ReadOnlyAdmin
+from orgsyndb_web.admin import NoRevertHistoryAdmin, ReadOnlyAdmin
 
 
 @admin.register(Notebook)
-class NotebookAdmin(SimpleHistoryAdmin):
+class NotebookAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     list_display = ("code", "user", "note")
     list_select_related = ("user",)
     search_fields = ("code",)

@@ -30,7 +30,7 @@ FIELDS = {
     "item": ["status", "stocked_on", "place", "note"],
     "batch": ["number", "journal_entry", "yield_amount", "supplier",
               "supplier_article_number", "supplier_batch", "date", "note"],
-    "vessel": ["location", "note"],
+    "vessel": ["location", "opened_on", "note"],
     "deliverynote": ["number", "recipient", "note", "reversed",
                      "reversal_note"],
 }

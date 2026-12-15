@@ -999,7 +999,7 @@ def _start(order: Order) -> str:
 
 def _end(order: Order) -> str:
     order.ended = timezone.localdate()
-    finish_stages(order, order.ended, None)
+    finish_stages(order, order.ended, getattr(order, "_history_user", None))
     return _("Order %(number)s ended.")
 
 
@@ -1090,6 +1090,7 @@ def _apply_action(user: Any, order: Order, action: Action,
         user, order, action.closure, confirmed,
         require_confirmation=require_confirmation)
                  if action.closure is not None else [])
+    order._history_user = user
     text = action.change(order)
     order.save(update_fields=action.fields)
     text = text % {"number": order.number}

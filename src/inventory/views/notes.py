@@ -6,6 +6,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
@@ -16,6 +17,7 @@ from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
+from inventory.bookings import Refused
 from inventory.figures import (DeliveryPreview, DeliveryRowInput,
                                delivery_preview, delivery_reversals,
                                item_stock_states)
@@ -499,8 +501,18 @@ def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
         DeliveryNote.objects.select_related("recipient"), pk=pk)
 
     def book(data: dict[str, Any]) -> HttpResponse:
-        if form.has_changed():
-            form.save()
+        try:
+            if form.has_changed():
+                with transaction.atomic():
+                    form.instance._history_user = request.user
+                    form.save()
+        except IntegrityError as error:
+            diag = getattr(error.__cause__, "diag", None)
+            if (getattr(diag, "constraint_name", None)
+                    == "inventory_deliverynote_number_key"):
+                raise Refused({"number": _(
+                    "Another delivery note has this number.")}) from error
+            raise
         return saved(request, _("Delivery note %(note)s saved.")
                      % {"note": note}, note_url(note), note)
 

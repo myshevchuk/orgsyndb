@@ -420,7 +420,7 @@ def rhythm(dates: Iterable[date], today: date) -> Rhythm:
     """Return the delivery rhythm as of TODAY from DATES, one date per
     event in any order."""
     found = sorted(dates)
-    recent = [day for day in found if (today - day).days < 730]
+    recent = [day for day in found if 0 <= (today - day).days < 730]
     interval = None
     if len(recent) >= 3:
         gaps = [(later - earlier).days
@@ -429,7 +429,7 @@ def rhythm(dates: Iterable[date], today: date) -> Rhythm:
     last = found[-1] if found else None
     return Rhythm(
         last=last,
-        past_year=sum((today - day).days < 365 for day in found),
+        past_year=sum(0 <= (today - day).days < 365 for day in found),
         interval=interval,
         next=last + timedelta(days=interval) if interval is not None
         else None)

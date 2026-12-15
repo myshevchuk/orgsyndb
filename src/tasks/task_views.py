@@ -188,6 +188,7 @@ def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
             return render_form(request, Form(), context,
                                "tasks/closing_form.html")
         if request.method == "POST":
+            task._history_user = request.user
             task.delete()
             return saved(request, _("Task deleted."), context["cancel"])
     context["delete_task"] = True

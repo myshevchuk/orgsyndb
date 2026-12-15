@@ -48,6 +48,14 @@ class VesselOpeningHistoryTests(FormCase):
                  date=date(2026, 11, 3))
         self.assertEqual(vessel.history.count(), before + 1)
 
+        from inventory.history import history_entries
+        entries = history_entries(vessel)
+        opened_changes = [
+            change for entry in entries for change in entry.changes
+            if "02.11.2026" in change.new
+        ]
+        self.assertTrue(opened_changes)
+
 
 class UnchangedEditHistoryTests(FormCase):
 

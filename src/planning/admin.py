@@ -10,11 +10,12 @@ from django.contrib import admin
 from django.http import HttpRequest
 from simple_history.admin import SimpleHistoryAdmin
 
+from orgsyndb_web.admin import NoRevertHistoryAdmin
 from planning.models import Parameters
 
 
 @admin.register(Parameters)
-class ParametersAdmin(SimpleHistoryAdmin):
+class ParametersAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     list_display = ("__str__", "certainty", "buffer_days",
                     "default_synthesis_days", "history_quarters",
                     "min_events", "high_days", "medium_days", "target_days")

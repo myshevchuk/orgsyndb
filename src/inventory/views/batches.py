@@ -314,8 +314,12 @@ def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
                     form.instance._history_user = request.user
                     form.save()
         except IntegrityError as error:
-            raise Refused({"number": _(
-                "Another made batch has this number.")}) from error
+            diag = getattr(error.__cause__, "diag", None)
+            if (getattr(diag, "constraint_name", None)
+                    == "inventory_batch_number_once"):
+                raise Refused({"number": _(
+                    "Another made batch has this number.")}) from error
+            raise
         return saved(request, _("Batch %(batch)s saved.")
                      % {"batch": form.instance}, batch_url(batch), batch)
 

@@ -304,7 +304,7 @@ msgid "Closing as %(state)s will dispose of %(amounts)s."
 msgstr "Beim Schließen mit Status „%(state)s“ wird entsorgt: %(amounts)s."
 
 msgid ""
-"Dispose of what these flasks hold with Entsorgen before closing the order: "
+"Dispose of what these flasks hold with Dispose before closing the order: "
 "%(amounts)s."
 msgstr ""
 "Vor dem Abschluss des Auftrags den Inhalt dieser Kolben mit Entsorgen "

@@ -89,6 +89,12 @@ def _required(note: str) -> str:
     return note
 
 
+def _constraint_name(error: IntegrityError) -> str | None:
+    """Return the PostgreSQL constraint name of ERROR, or None."""
+    diag = getattr(error.__cause__, "diag", None)
+    return getattr(diag, "constraint_name", None)
+
+
 def _checked(record: Any) -> None:
     """Refuse RECORD when a field holds a value its model does not
     allow, such as a text that is too long or an unknown unit."""
@@ -444,7 +450,9 @@ def create_item(user: Any, *, article: Article, size: Decimal, unit: str,
                 pk=batch.pk).exists():
             raise Refused({"batch": _("The batch no longer exists.")}
                           ) from error
-        raise Refused({"size": taken}) from error
+        if _constraint_name(error) == "inventory_item_identity":
+            raise Refused({"size": taken}) from error
+        raise
     return item
 
 
@@ -1028,7 +1036,9 @@ def record_batch(user: Any, *, substance: Substance,
                       flask=run is not None and location is None,
                       location=location)
     except IntegrityError as error:
-        raise Refused({"number": _taken_number(None)}) from error
+        if _constraint_name(error) == "inventory_batch_number_once":
+            raise Refused({"number": _taken_number(None)}) from error
+        raise
     return batch
 
 
@@ -1097,6 +1107,7 @@ def correct_vessel(user: Any, vessel: Vessel, *, amount: Decimal, note: str,
     if amount < 0:
         raise Refused({"amount": _("The amount may not be negative.")})
     base = to_base(amount, vessel.unit)
+    _field_checked(Vessel, amount=base)
     with transaction.atomic():
         _hold_flask(vessel)
         Vessel.objects.filter(pk=vessel.pk).update(amount=base)

@@ -7,10 +7,11 @@ term cannot be deleted.
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
+from orgsyndb_web.admin import NoRevertHistoryAdmin
 from vocabulary.models import ChemicalClass, Group, Project, ReactionType
 
 
-class TermAdmin(SimpleHistoryAdmin):
+class TermAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
     list_display = ("label", "label_de")
     search_fields = ("label", "label_de")
     ordering = ("label", "id")
