@@ -22,13 +22,15 @@ def _shown(value: Any) -> str:
 
 
 def _events(records: Any, heading: Any = lambda record: "",
-            exclude: tuple[str, ...] = ()) -> list[Entry]:
+            exclude: tuple[str, ...] = (),
+            select_related: tuple[str, ...] = ()) -> list[Entry]:
     fields = [field for field in records.model.instance_type._meta.fields
               if not field.primary_key and field.name not in exclude]
     relations = [field.name for field in fields if field.is_relation]
     before = {}
     events = []
-    for row in records.select_related("history_user", *relations).order_by(
+    for row in records.select_related(
+            "history_user", *relations, *select_related).order_by(
             "history_id"):
         label = heading(row)
         changes = []
@@ -85,5 +87,5 @@ def history_for(record: models.Model) -> list[Entry]:
             Step.history.filter(sequence_id=record.pk),
             lambda row: _("Step %(position)s · %(key)s") % {
                 "position": row.position, "key": row.entry.procedure.key},
-            ("sequence",))
+            ("sequence",), select_related=("entry__procedure",))
     return sorted(reversed(events), key=lambda entry: entry.time, reverse=True)

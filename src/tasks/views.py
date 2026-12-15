@@ -31,7 +31,8 @@ from inventory.bookings import (FlaskRestRefused, close_flasks,
                                 confirmation, flask_rests)
 from inventory.figures import stock_of
 from inventory.forms import vessel_label
-from inventory.models import Article, Batch, Vessel, VesselMovement, shown
+from inventory.models import (Article, Batch, Movement, Vessel,
+                              VesselMovement, shown)
 from journal.entries import entry_for
 from orgsyndb_web import lock
 from orgsyndb_web.dialogs import (FORM_TEMPLATE, fixes_choices, form_view,
@@ -217,12 +218,24 @@ def selected(orders: list[Order], filters: Filters,
         and (not words or words in searched_text(order))]
 
 
+def _order_plan_info(order: Order) -> tuple[OrderPriority, list[Any]]:
+    """Return ORDER's shown priority and matching articles using a scoped
+    Plan when its substance has a numbered article, else without Plan."""
+    article = (getattr(order.substance, "article", None)
+               if order.substance_id else None)
+    number = article.article_number if article is not None else None
+    if number is not None:
+        plan = Plan(timezone.localdate(), article_number=number)
+        return plan.order_priority(order), plan.articles_of(order)
+    return OrderPriority(order.priority or Priority.MEDIUM, False, None), []
+
+
 def _order_detail_context(order: Order,
                           shown_priority: OrderPriority | None = None
                          ) -> dict[str, Any]:
     """Return the details-pane context for ORDER."""
     if shown_priority is None:
-        shown_priority = Plan(timezone.localdate()).order_priority(order)
+        shown_priority, _ = _order_plan_info(order)
     stages = [
         shown_stage(stage)
         for stage in order.stages.select_related(
@@ -475,7 +488,8 @@ def _offered_by_stage(stages: list[Stage]) -> dict[int, OfferedVessels]:
     """Return the open vessels offered for withdrawal for each stage in
     STAGES, grouped by substance, loading open vessels and entry
     substrates once."""
-    all_open = list(Vessel.objects.open().with_substance())
+    if not stages:
+        return {}
     entry_ids = {stage.entry_id for stage in stages
                  if stage.entry_id is not None}
     substrates: dict[int, set[int]] = {}
@@ -484,6 +498,13 @@ def _offered_by_stage(stages: list[Stage]) -> dict[int, OfferedVessels]:
                 entry_id__in=entry_ids, role="substrate").values_list(
                     "entry_id", "substance_id"):
             substrates.setdefault(entry_id, set()).add(substance_id)
+    if any(stage.entry_id is None for stage in stages):
+        all_open = list(Vessel.objects.open().with_substance())
+    else:
+        needed_ids = set().union(*substrates.values()) if substrates else set()
+        all_open = (list(Vessel.objects.open().filter(
+            batch__substance_id__in=needed_ids).with_substance())
+            if needed_ids else [])
     offered: dict[int, OfferedVessels] = {}
     for stage in stages:
         if stage.entry_id is None:
@@ -496,11 +517,39 @@ def _offered_by_stage(stages: list[Stage]) -> dict[int, OfferedVessels]:
     return offered
 
 
+def _filled_by_task(tasks: list[Task]) -> dict[int, int]:
+    """Return filled container counts for filling tasks with a target."""
+    targets = [
+        (task.pk, task.item_id, task.stage_id,
+         timezone.localdate(task.created_at))
+        for task in tasks
+        if (task.kind == TaskKind.FILLING and task.item_id is not None
+            and task.count is not None and task.created_at is not None)
+    ]
+    if not targets:
+        return {}
+    item_ids = {item_id for _, item_id, _, _ in targets}
+    earliest = min(day for _, _, _, day in targets)
+    rows = list(Movement.objects.filter(
+        kind=Movement.Kind.FILLING, item_id__in=item_ids,
+        reversal__isnull=True, booked_at__date__gte=earliest,
+    ).values_list("item_id", "batch__run__stage_id", "booked_at", "count"))
+    totals: dict[int, int] = {}
+    for pk, item_id, stage_id, since in targets:
+        totals[pk] = sum(
+            count for m_item, m_stage, booked_at, count in rows
+            if m_item == item_id and m_stage == stage_id
+            and timezone.localdate(booked_at) >= since
+        )
+    return totals
+
+
 def outline_context(
         request: HttpRequest, order: Order,
-        composer: StageComposerForm | None = None) -> dict[str, Any]:
+        composer: StageComposerForm | None = None, *,
+        include_history: bool = True) -> dict[str, Any]:
     """Return the outline's stages, tasks, actions and summary."""
-    plan = Plan(timezone.localdate())
+    shown_priority, articles = _order_plan_info(order)
     stage_query = Stage.objects.select_related(
         "entry__procedure").prefetch_related(
             "entry__procedure__revisions").order_by("position")
@@ -529,6 +578,7 @@ def outline_context(
         Prefetch("tasks", queryset=task_query))
     stages = list(order.stages.all())
     tasks = list(order.tasks.all())
+    filled_by_task = _filled_by_task(tasks)
     recording = request.user.is_authenticated and order.state in OPEN_STATES
     can_edit = request.user.is_authenticated and editable(order)
     composing = request.user.is_authenticated and can_compose(order)
@@ -598,7 +648,7 @@ def outline_context(
             "checks": checks,
             "child_counts": _work_counts(children),
             "check_counts": _check_counts(checks),
-            "filled": task.filled,
+            "filled": filled_by_task.get(task.pk),
             "actions": buttons,
             "inline_actions": inline_actions,
             "menu_actions": menu_actions,
@@ -702,10 +752,10 @@ def outline_context(
         "follow_up_counts": _work_counts(roots),
         "stage_follow_up": stage_follow_up,
         "next_work": next_work,
-        "shown": plan.order_priority(order),
-        "articles": plan.articles_of(order),
+        "shown": shown_priority,
+        "articles": articles,
         "product_batches": list(order.product_batches().order_by("id")),
-        "history": history_entries(order),
+        "history": history_entries(order) if include_history else [],
     }
 
 
@@ -729,7 +779,8 @@ def _work_buttons(actions: list[str], *, stage: bool = False,
 def order_page(request: HttpRequest, number: str) -> HttpResponse:
     """Show order NUMBER with its outline, order data and change history."""
     order = get_object_or_404(Order.objects.select_related(
-        "assignee", "created_by", "substance", "sequence"), number=number)
+        "assignee", "created_by", "substance__article", "sequence"),
+        number=number)
     return render(request, "tasks/page.html", outline_context(request, order))
 
 
@@ -740,7 +791,8 @@ def _composition_response(request: HttpRequest, order: Order,
     redirect."""
     htmx = request.headers.get("HX-Request") == "true"
     if htmx or form is not None:
-        context = outline_context(request, order, form)
+        context = outline_context(request, order, form,
+                                  include_history=not htmx)
         context["outline_messages"] = htmx
         template = "tasks/page.html#outline" if htmx else "tasks/page.html"
         return render(request, template, context)

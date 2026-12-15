@@ -34,7 +34,7 @@ def _action_response(request: HttpRequest, order: Order,
         messages.error(request, _("This action is unavailable for this work."))
     if request.headers.get("HX-Request") == "true":
         return render(request, "tasks/page.html#outline", {
-            **outline_context(request, order),
+            **outline_context(request, order, include_history=False),
             "outline_messages": True,
         })
     return redirect("order", number=order.number)

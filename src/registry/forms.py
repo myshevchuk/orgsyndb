@@ -6,6 +6,8 @@ from typing import Any
 
 from django import forms
 from django.db import transaction
+from django.db.models import Q
+from django.db.models.functions import Lower, Trim
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
@@ -333,10 +335,29 @@ class SubstanceForm(forms.ModelForm):
         if not (names or cas or formula):
             return []
 
-        matches = []
-        others = Substance.objects.exclude(pk=record.pk).only(
+        lower_names = {
+            name.strip().lower()
+            for name, old in ((record.name, old_name),
+                              (record.name_de, old_name_de))
+            if name.strip().casefold() != old.strip().casefold()
+        } - {""}
+        condition = Q()
+        if lower_names:
+            condition |= (Q(_norm_name__in=lower_names)
+                          | Q(_norm_name_de__in=lower_names))
+        if cas:
+            condition |= Q(cas=cas)
+        if formula:
+            condition |= Q(formula=formula)
+        others = Substance.objects.exclude(pk=record.pk)
+        if lower_names:
+            others = others.annotate(
+                _norm_name=Lower(Trim("name")),
+                _norm_name_de=Lower(Trim("name_de")))
+        others = others.filter(condition).only(
             "name", "name_de", "cas", "formula")
-        for found in others.iterator():
+        matches = []
+        for found in others:
             labels = []
             if names.intersection((found.name.strip().casefold(),
                                    found.name_de.strip().casefold())):

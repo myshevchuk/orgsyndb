@@ -5,7 +5,7 @@ from typing import Any
 
 from django.http import HttpRequest
 from django.utils import translation
-from django.utils.functional import Promise
+from django.utils.functional import Promise, SimpleLazyObject
 from django.utils.translation import gettext_lazy as _
 
 from demo import data, models
@@ -82,7 +82,12 @@ def navigation(path: str, language: str) -> list[dict[str, Any]]:
 
 def shell(request: HttpRequest) -> dict[str, Any]:
     """Return the sidebar and demo sign-in information for REQUEST."""
-    return {"navigation": navigation(request.path, request.LANGUAGE_CODE),
-            "demo_mark": models.current(),
-            "demo_accounts": data.signing_in(),
-            "demo_password": data.PASSWORD}
+    mark = SimpleLazyObject(models.current)
+    return {
+        "navigation": navigation(request.path, request.LANGUAGE_CODE),
+        "demo_mark": mark,
+        "demo_accounts": SimpleLazyObject(
+            lambda: data.signing_in() if mark else ()),
+        "demo_password": SimpleLazyObject(
+            lambda: data.PASSWORD if mark else ""),
+    }

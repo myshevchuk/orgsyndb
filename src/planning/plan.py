@@ -370,7 +370,10 @@ class Plan:
     @cached_property
     def stocked_substances(self) -> set[int]:
         """The IDs of the substances that hold an open vessel."""
-        return set(self.vessels_by_substance)
+        if self._article_number is None:
+            return set(self.vessels_by_substance)
+        return set(Vessel.objects.filter(amount__gt=0).values_list(
+            "batch__substance_id", flat=True).distinct())
 
     @cached_property
     def sequences(self) -> dict[int, list[tuple[Sequence, list[Any]]]]:

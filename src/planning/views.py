@@ -139,9 +139,8 @@ def planning_detail(request: HttpRequest, number: str) -> HttpResponse:
     or redirect non-htmx requests to the planning list keeping ``all``
     and ``show`` with ``selected`` naming NUMBER. Answer 404 when NUMBER
     names no article with a forecast."""
-    plan = Plan(timezone.localdate())
-    found = next((f for f in plan.forecasts() if f.article_number == number),
-                 None)
+    plan = Plan(timezone.localdate(), article_number=number)
+    found = plan.forecast(number)
     if found is None:
         raise Http404
     return htmx_detail_or_redirect(

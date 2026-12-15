@@ -180,3 +180,40 @@ class ReadPathQueryCountTests(InventoryCase):
                     four[path], one[path],
                     f"{path}: {one[path]} queries for 2 orders vs "
                     f"{four[path]} for 8 orders")
+
+    def test_order_page_constant_query_count_with_filling_tasks(self) -> None:
+        from tasks.models import Task
+
+        order = make_order(self.kl, substance="CH-0101", stages=1)
+        stage = order.stages.get()
+        items = [self.item(number, quantity=10) for number in ARTICLES]
+        self.client.force_login(self.kl)
+
+        Task.objects.create(
+            order=order, stage=stage, kind="filling", item=items[0],
+            count=2, position=1)
+        one = self._query_count(order_url(order))
+
+        for pos, item in enumerate(items[1:], start=2):
+            Task.objects.create(
+                order=order, stage=stage, kind="filling", item=item,
+                count=2, position=pos)
+        four = self._query_count(order_url(order))
+        self.assertEqual(four, one)
+
+    def test_planning_detail_constant_query_count(self) -> None:
+        self._add_article(ARTICLES[0], date(2026, 2, 10))
+        headers = {"HTTP_HX_REQUEST": "true"}
+
+        def detail_queries() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.get(f"/planning/{ARTICLES[0]}/detail/",
+                                           **headers)
+            self.assertEqual(response.status_code, 200)
+            return len(queries)
+
+        one = detail_queries()
+        for index, number in enumerate(ARTICLES[1:], start=1):
+            self._add_article(number, date(2026, 2, 10 + index))
+        four = detail_queries()
+        self.assertEqual(four, one)

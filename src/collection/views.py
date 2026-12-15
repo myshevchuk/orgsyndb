@@ -10,7 +10,7 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Max, Prefetch, QuerySet
+from django.db.models import Exists, Max, OuterRef, Prefetch, QuerySet
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -243,7 +243,12 @@ def _reagent_table(revision: ProcedureRevision) -> list[dict[str, Any]]:
 
 def active_entries() -> QuerySet[ScopeEntry]:
     """Return current scope entries with their substances prefetched."""
-    return ScopeEntry.objects.filter(withdrawn=False).prefetch_related(
+    return ScopeEntry.objects.filter(withdrawn=False).annotate(
+        _in_use=(
+            Exists(Step.objects.filter(entry_id=OuterRef("pk")))
+            | Exists(Stage.objects.filter(entry_id=OuterRef("pk")))
+        ),
+    ).prefetch_related(
         Prefetch("substances", queryset=EntrySubstance.objects.select_related(
             "substance")))
 
@@ -259,7 +264,12 @@ def procedure_widgets(
     return {
         "procedure": procedure, "revision": revision,
         "authors": list(revision.authors.select_related("user")),
-        "entries": [(entry, active and not entry.in_use) for entry in entries],
+        "entries": [
+            (entry, active and not (
+                entry._in_use if hasattr(entry, "_in_use")
+                else entry.in_use))
+            for entry in entries
+        ],
         "can_add_entry": active and (procedure.general or not entries),
         "reagents": _reagent_table(revision),
     }
