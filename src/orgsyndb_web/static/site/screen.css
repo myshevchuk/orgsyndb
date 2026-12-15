@@ -180,7 +180,7 @@ h1 { font-size: 2.25rem; }
   border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   min-height: 1.95rem;
 }
-.widget__head h2 {
+.widget__head :is(h2, h3) {
   margin: 0;
   font-size: 0.71875rem;
   font-weight: 700;
@@ -235,7 +235,7 @@ details.widget > summary.widget__head {
   user-select: none;
 }
 details.widget > summary.widget__head::-webkit-details-marker { display: none; }
-details.widget > summary.widget__head h2::before {
+details.widget > summary.widget__head :is(h2, h3)::before {
   content: "▸";
   content: "▸" / "";
   font-size: 0.6875rem;
@@ -243,7 +243,7 @@ details.widget > summary.widget__head h2::before {
   width: 0.7rem;
   display: inline-block;
 }
-details.widget[open] > summary.widget__head h2::before {
+details.widget[open] > summary.widget__head :is(h2, h3)::before {
   content: "▾";
   content: "▾" / "";
 }

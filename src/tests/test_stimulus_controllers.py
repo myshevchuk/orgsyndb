@@ -1580,18 +1580,13 @@ class AnchorPositioningCSSTests(SimpleTestCase):
             r"position-try-fallbacks:[^;]*flip-block[^;]*"
             r"--popover-below-inset[^;]*--popover-above-inset[^;]*"
             r"--popover-fit")
-        for popover_id in ("#stock-menu",):
-            with self.subTest(popover=popover_id):
-                self.assertIn(popover_id, css)
-                self.assertRegex(
+        for removed_id in ("#stock-menu", "#item-actions", "#lot-actions",
+                           "#procedure-actions", "#details-edit-menu"):
+            with self.subTest(removed=removed_id):
+                self.assertNotRegex(
                     css,
-                    rf"{re.escape(popover_id)}[^{{]*\{{[^}}]*"
-                    r"position-anchor:\s*--")
-                target = popover_id.lstrip("#")
-                self.assertRegex(
-                    css,
-                    rf'popovertarget="{re.escape(target)}"[^{{]*\{{[^}}]*'
-                    r"anchor-name:\s*--")
+                    rf"{re.escape(removed_id)}[^{{]*\{{[^}}]*"
+                    r"position-anchor:")
         self.assertFalse("more-filters" in css,
                          "lab.css still names the popover more-filters")
 

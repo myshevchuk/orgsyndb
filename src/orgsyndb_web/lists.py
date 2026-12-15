@@ -383,14 +383,6 @@ def parse_positive_int(value: Any) -> int | None:
     return number if number <= 2**63 - 1 else None
 
 
-def totals_data_sort(totals: Mapping[str, Decimal]) -> str:
-    """Return the client ``data-sort`` key for multi-unit TOTALS."""
-    key = totals_sort_key(totals)
-    if key is None:
-        return ""
-    return format_decimal_key(key[2])
-
-
 def pairs_sort_key(pairs: Sequence[tuple[Decimal, str]]) -> Any:
     """Return a ``sort_value`` key for ``(amount, unit)`` PAIRS: as
     ``totals_sort_key`` gives it for the totals per unit, and, for pairs

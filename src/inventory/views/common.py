@@ -8,9 +8,9 @@ from urllib.parse import urlencode
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext_lazy
 
-from inventory.models import (Article, Batch, DeliveryNote, Item, Source,
-                              StoragePlace, Vessel)
-from orgsyndb_web.lists import Section, section
+from inventory.models import (BASE_UNIT, Article, Batch, DeliveryNote, Item,
+                              Source, StoragePlace, Vessel)
+from orgsyndb_web.lists import Section, amount_sort_key, section
 from vocabulary.models import descendant_ids, term_id, tree_order
 
 LIST = "/inventory/end-products/"
@@ -223,3 +223,8 @@ def offered_places(places: Iterable[StoragePlace], active: str = "", *,
     if unknown:
         options.append((unknown, unknown))
     return options
+
+
+def vessel_amount_sort(vessel: Vessel) -> Any:
+    """Return the sort key for VESSEL's amount in its base unit."""
+    return amount_sort_key(vessel.amount, BASE_UNIT[vessel.unit])

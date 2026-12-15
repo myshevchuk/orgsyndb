@@ -270,11 +270,6 @@ def descendant_ids(term: BaseTreeTerm) -> set[Any]:
     return found
 
 
-def descendants(term: BaseTreeTerm) -> list[Any]:
-    """Return the terms filed under TERM, at any depth."""
-    return list(type(term).objects.filter(pk__in=descendant_ids(term)))
-
-
 def term_id(value: str) -> int | None:
     """Return VALUE as a positive 64-bit term ID, or None for invalid input."""
     return parse_positive_int(value)

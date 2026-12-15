@@ -16,12 +16,12 @@ from inventory.models import Item, Source, Vessel
 from inventory.views.common import (BULK, BULK_COOKIE, BULK_SPLIT_COOKIE,
                                     batch_source_text, bulk_vessels,
                                     end_products, offered_places,
-                                    place_subtree_ids)
+                                    place_subtree_ids, vessel_amount_sort)
 from inventory.views.vessels import vessel_ledger
-from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
-                                clean_choice, htmx_detail_or_redirect,
-                                htmx_list_push_url, list_view, pick_selected,
-                                sort_value, split_major)
+from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
+                                htmx_detail_or_redirect, htmx_list_push_url,
+                                list_view, pick_selected, sort_value,
+                                split_major)
 
 
 @dataclass(frozen=True)
@@ -60,11 +60,6 @@ def _article_sort(row: BulkRow) -> tuple[Any, ...]:
             sort_value(substance.shown_name))
 
 
-def _vessel_amount_sort(vessel: Vessel) -> Any:
-    base_unit = "mg" if vessel.unit in ("mg", "g", "kg", "ug") else "umol"
-    return amount_sort_key(vessel.amount, base_unit)
-
-
 BULK_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("article", gettext_lazy("Article"), _article_sort),
     SortColumn("vessel", gettext_lazy("Vessel"),
@@ -74,7 +69,7 @@ BULK_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("source", gettext_lazy("Source"),
                lambda row: sort_value(batch_source_text(row.vessel.batch))),
     SortColumn("amount", gettext_lazy("Amount"),
-               lambda row: _vessel_amount_sort(row.vessel)),
+               lambda row: vessel_amount_sort(row.vessel)),
     SortColumn("location", gettext_lazy("Location"),
                lambda row: sort_value(
                    _("Flask") if row.vessel.flask

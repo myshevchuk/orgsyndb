@@ -31,19 +31,15 @@ from inventory.models import (FACTOR, Batch, Item, Vessel, VesselKind,
                               VesselMovement, plain)
 from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
                                     VESSEL_SPLIT_COOKIE, VESSELS,
-                                    batch_section, batch_url, vessel_url)
+                                    batch_section, batch_url,
+                                    vessel_amount_sort, vessel_url)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                   is_subdialog, render_form, safe_next, saved)
-from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
-                                clean_choice, htmx_detail_or_redirect,
-                                htmx_list_push_url, list_view, pick_selected,
-                                sort_value, split_major)
+from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
+                                htmx_detail_or_redirect, htmx_list_push_url,
+                                list_view, pick_selected, sort_value,
+                                split_major)
 from tasks.models import Task
-
-
-def _vessel_amount_sort(vessel: Vessel) -> Any:
-    base_unit = "mg" if vessel.unit in ("mg", "g", "kg", "ug") else "umol"
-    return amount_sort_key(vessel.amount, base_unit)
 
 
 def _vessel_source_text(batch: Batch) -> str:
@@ -65,7 +61,7 @@ VESSEL_COLUMNS: tuple[SortColumn, ...] = (
                lambda v: sort_value(str(v.batch))),
     SortColumn("source", gettext_lazy("Source"),
                lambda v: sort_value(_vessel_source_text(v.batch))),
-    SortColumn("amount", gettext_lazy("Amount"), _vessel_amount_sort),
+    SortColumn("amount", gettext_lazy("Amount"), vessel_amount_sort),
     SortColumn("location", gettext_lazy("Location"),
                lambda v: sort_value(v.location.path if v.location else "")),
     SortColumn("date", gettext_lazy("Date"),
