@@ -3,11 +3,14 @@
 end-product-inventory: Articles).
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import re
 from typing import Any
+from unittest import mock
 
 from django.core.exceptions import ValidationError
-from django.db import connection, transaction
+from django.db import connection, connections, transaction
+from django.db.models.query import QuerySet
 from django.db.models.signals import post_delete, post_save
 from django.test import TransactionTestCase
 from django.test.utils import CaptureQueriesContext
@@ -132,9 +135,32 @@ class AtomicWritesTests(TransactionTestCase):
                 row = created[0]
                 save_sqls = self._capture_atomic(model, lambda: mutate(row))
                 self._assert_locks_before_write(save_sqls, table, "UPDATE")
+                row_pk = row.pk
                 del_sqls = self._capture_atomic(model, row.delete)
                 self._assert_locks_before_write(del_sqls, table, "DELETE")
-                self.assertFalse(model.objects.filter(pk=row.pk).exists())
+                self.assertFalse(model.objects.filter(pk=row_pk).exists())
+
+    def test_delete_of_already_deleted_row_is_a_noop(self) -> None:
+        """Deleting an instance whose row is already gone writes no
+        history and returns ``(0, {})``."""
+        from vocabulary.models import Project
+
+        keeper = Project.objects.create(label="Keeper")
+        gone = Project.objects.create(label="Gone")
+        gone_pk = gone.pk
+        Project.objects.filter(pk=gone_pk).delete()
+        history_before = Project.history.filter(id=gone_pk).count()
+        self.assertEqual(
+            Project.history.filter(id=gone_pk, history_type="-").count(), 1)
+
+        result = gone.delete()
+
+        self.assertEqual(result, (0, {}))
+        self.assertEqual(
+            Project.history.filter(id=gone_pk).count(), history_before)
+        self.assertEqual(
+            Project.history.filter(id=gone_pk, history_type="-").count(), 1)
+        self.assertTrue(Project.objects.filter(pk=keeper.pk).exists())
 
     def test_notebook_save_reads_stored_code_under_row_lock(self) -> None:
         from journal.models import Notebook
@@ -205,7 +231,9 @@ class AtomicWritesTests(TransactionTestCase):
         self.assertEqual(sub.formula, "C9H8O2")
 
     def test_substance_and_classes_save_in_one_transaction(self) -> None:
-        from registry.models import SubstanceClass
+        """Substance and its chemical classes commit together and roll
+        back together when saving a class fails."""
+        from registry.models import Substance, SubstanceClass
         from vocabulary.models import ChemicalClass
 
         make_group("Reagents")
@@ -216,17 +244,35 @@ class AtomicWritesTests(TransactionTestCase):
 
         events: list[str] = []
 
-        def saved(**kwargs: Any) -> None:
-            events.append("class")
-            transaction.on_commit(lambda: events.append("commit"))
+        def saved_substance(**kwargs: Any) -> None:
+            events.append("substance")
+            transaction.on_commit(lambda: events.append("substance-commit"))
 
-        post_save.connect(saved, sender=SubstanceClass, weak=False)
+        def saved_class(**kwargs: Any) -> None:
+            events.append("class")
+            transaction.on_commit(lambda: events.append("class-commit"))
+
+        post_save.connect(saved_substance, sender=Substance, weak=False)
+        post_save.connect(saved_class, sender=SubstanceClass, weak=False)
         try:
             done = self.client.post(NEW_SUBSTANCE, data)
         finally:
-            post_save.disconnect(saved, sender=SubstanceClass)
+            post_save.disconnect(saved_substance, sender=Substance)
+            post_save.disconnect(saved_class, sender=SubstanceClass)
         self.assertEqual(done.status_code, 302)
-        self.assertEqual(events, ["class", "commit"])
+        self.assertEqual(
+            events,
+            ["substance", "class", "substance-commit", "class-commit"])
+
+        rollback_data = substance_data(
+            page(self.client.get(NEW_SUBSTANCE)), name="Rollback substance")
+        rollback_data["chemical_classes"] = [str(ketones.pk)]
+        with mock.patch.object(
+                SubstanceClass, "save", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(NEW_SUBSTANCE, rollback_data)
+        self.assertFalse(
+            Substance.objects.filter(name="Rollback substance").exists())
 
 
 class QuerysetDeleteTests(TransactionTestCase):
@@ -295,6 +341,66 @@ class QuerysetDeleteTests(TransactionTestCase):
             "post": "yes",
         })
         self.assertTrue(Article.objects.filter(pk=item.article.pk).exists())
+
+    def test_project_admin_bulk_delete_locks_and_deletes(self) -> None:
+        """Confirmed delete_selected POST removes the project under its
+        row lock."""
+        from vocabulary.models import Project
+
+        spare = Project.objects.create(label="Spare")
+        self.client.force_login(self.staff)
+        with CaptureQueriesContext(connection) as queries:
+            done = self.client.post("/admin/vocabulary/project/", {
+                "action": "delete_selected",
+                "_selected_action": [str(spare.pk)],
+                "post": "yes",
+            })
+        self.assertEqual(done.status_code, 302)
+        self.assertFalse(Project.objects.filter(pk=spare.pk).exists())
+        sqls = [q["sql"] for q in queries]
+        assert_no_advisory_lock(self, sqls)
+        self.assertIn("vocabulary_project", for_update_tables(sqls))
+
+    def test_queryset_delete_reapplies_filter_after_locking(self) -> None:
+        """A row modified by another connection to stop matching the
+        queryset's filter before its lock is granted is not deleted."""
+        from inventory.models import Article
+
+        changed = make_article(make_substance("NowNumbered"))
+        matching = make_article(make_substance("StillUnnumbered"))
+        orig_sfu = QuerySet.select_for_update
+        triggered = False
+
+        def change_before_lock(qs_self: QuerySet[Any], *args: Any,
+                               **kwargs: Any) -> QuerySet[Any]:
+            nonlocal triggered
+            if not triggered and qs_self.model is Article:
+                triggered = True
+
+                def assign_number() -> None:
+                    try:
+                        other = Article.objects.get(pk=changed.pk)
+                        other.article_number = "CH-9999"
+                        other.save()
+                    finally:
+                        connections.close_all()
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pool.submit(assign_number).result(timeout=10)
+            return orig_sfu(qs_self, *args, **kwargs)
+
+        with mock.patch.object(
+                QuerySet, "select_for_update", autospec=True,
+                side_effect=change_before_lock):
+            deleted = Article.objects.filter(
+                article_number__isnull=True).delete()
+
+        self.assertTrue(triggered)
+        self.assertEqual(deleted, (1, {"inventory.Article": 1}))
+        self.assertTrue(Article.objects.filter(pk=changed.pk).exists())
+        self.assertEqual(
+            Article.objects.get(pk=changed.pk).article_number, "CH-9999")
+        self.assertFalse(Article.objects.filter(pk=matching.pk).exists())
 
     def test_tree_deletes_work_with_outer_joins_and_lock(self) -> None:
         from vocabulary.models import ChemicalClass, Group, Project

@@ -130,7 +130,8 @@ class RevisionModelTests(CollectionCase):
             ProcedureRevision.objects.get(pk=rev.pk).title, "Fest")
 
     def test_a_checked_revision_is_not_deleted(self) -> None:
-        """Scenario: A checked revision is not deleted."""
+        """Deleting a stale unchecked instance of a checked revision
+        raises and keeps the revision and its rows."""
         from collection.models import (
             ProcedureRevision, Reagent, RevisionAuthor,
         )
@@ -139,9 +140,11 @@ class RevisionModelTests(CollectionCase):
         reagent = make_reagent(
             rev, "Salicylic acid", position=1, amount=Decimal("1.0"),
             unit="g")
-        rev.checked_by = self.kl
-        rev.checked_at = timezone.now()
-        rev.save()
+        checked = ProcedureRevision.objects.get(pk=rev.pk)
+        checked.checked_by = self.kl
+        checked.checked_at = timezone.now()
+        checked.save()
+        self.assertIsNone(rev.checked_by_id)
 
         with self.assertRaises(ValidationError):
             rev.delete()
@@ -510,6 +513,35 @@ class ConcurrentIdAllocationTests(TransactionTestCase):
         from . import make_substance
         self.asa = make_substance("Acetylsalicylic acid")
 
+    def _post_pair(
+        self, form_cls: type[Any], url: str,
+        payloads: tuple[dict[str, str], dict[str, str]],
+    ) -> list[int]:
+        """Submit two concurrent POSTs synchronized after ``form_cls.clean``
+        and return their HTTP status codes."""
+        barrier = Barrier(2, timeout=5)
+        orig_clean = form_cls.clean
+
+        def wait_clean(form_self: Any) -> dict[str, Any]:
+            cleaned = orig_clean(form_self)
+            barrier.wait()
+            return cleaned
+
+        def create(payload: dict[str, str]) -> int:
+            try:
+                client = Client()
+                client.force_login(self.kl)
+                return client.post(url, payload).status_code
+            finally:
+                connections.close_all()
+
+        with mock.patch.object(
+                form_cls, "clean", autospec=True, side_effect=wait_clean):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(create, payloads[0])
+                second = pool.submit(create, payloads[1])
+                return [first.result(timeout=10), second.result(timeout=10)]
+
     def test_two_procedures_created_at_once(self) -> None:
         """Scenario: Two procedures created at once."""
         from collection.forms import NewProcedureForm
@@ -518,41 +550,40 @@ class ConcurrentIdAllocationTests(TransactionTestCase):
 
         make_procedure("OSDB-0005")
         self.assertFalse(Counter.objects.filter(name="procedure").exists())
-        barrier = Barrier(2, timeout=5)
-        orig_clean = NewProcedureForm.clean
-
-        def wait_clean(form_self: NewProcedureForm) -> dict[str, Any]:
-            cleaned = orig_clean(form_self)
-            barrier.wait()
-            return cleaned
-
-        def create(title: str) -> int:
-            try:
-                client = Client()
-                client.force_login(self.kl)
-                resp = client.post("/procedures/new/", {
-                    "title": title,
-                    "reaction_type": str(self.reaction.pk),
-                })
-                return resp.status_code
-            finally:
-                connections.close_all()
-
-        with mock.patch.object(
-                NewProcedureForm, "clean", autospec=True,
-                side_effect=wait_clean):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                first = pool.submit(create, "Gleichzeitig 1")
-                second = pool.submit(create, "Gleichzeitig 2")
-                statuses = [first.result(timeout=10),
-                            second.result(timeout=10)]
-
+        statuses = self._post_pair(
+            NewProcedureForm, "/procedures/new/",
+            ({"title": "Gleichzeitig 1",
+              "reaction_type": str(self.reaction.pk)},
+             {"title": "Gleichzeitig 2",
+              "reaction_type": str(self.reaction.pk)}))
         self.assertEqual(statuses, [302, 302])
         self.assertEqual(
             list(Procedure.objects.order_by("key")
                  .values_list("key", flat=True)),
             ["OSDB-0005", "OSDB-0006", "OSDB-0007"])
         self.assertTrue(Counter.objects.filter(name="procedure").exists())
+
+    def test_two_procedures_created_at_once_with_existing_counter(
+            self) -> None:
+        """Two concurrent procedure creates serialize on an existing
+        counter row and receive consecutive IDs."""
+        from collection.forms import NewProcedureForm
+        from collection.models import Procedure
+        from tasks.models import Counter
+
+        make_procedure("OSDB-0005")
+        Counter.objects.create(name="procedure", value=2)
+        statuses = self._post_pair(
+            NewProcedureForm, "/procedures/new/",
+            ({"title": "Vorhanden 1",
+              "reaction_type": str(self.reaction.pk)},
+             {"title": "Vorhanden 2",
+              "reaction_type": str(self.reaction.pk)}))
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(
+            list(Procedure.objects.order_by("key")
+                 .values_list("key", flat=True)),
+            ["OSDB-0005", "OSDB-0006", "OSDB-0007"])
 
     def test_two_sequences_created_at_once(self) -> None:
         """Requirement: Procedure records (two sequences created at the same
@@ -563,41 +594,36 @@ class ConcurrentIdAllocationTests(TransactionTestCase):
 
         make_sequence("SEQ-0003", target=self.asa)
         self.assertFalse(Counter.objects.filter(name="sequence").exists())
-        barrier = Barrier(2, timeout=5)
-        orig_clean = SequenceForm.clean
-
-        def wait_clean(form_self: SequenceForm) -> dict[str, Any]:
-            cleaned = orig_clean(form_self)
-            barrier.wait()
-            return cleaned
-
-        def create(title: str) -> int:
-            try:
-                client = Client()
-                client.force_login(self.kl)
-                resp = client.post("/sequences/new/", {
-                    "title": title,
-                    "target": str(self.asa.pk),
-                })
-                return resp.status_code
-            finally:
-                connections.close_all()
-
-        with mock.patch.object(
-                SequenceForm, "clean", autospec=True,
-                side_effect=wait_clean):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                first = pool.submit(create, "Weg 1")
-                second = pool.submit(create, "Weg 2")
-                statuses = [first.result(timeout=10),
-                            second.result(timeout=10)]
-
+        statuses = self._post_pair(
+            SequenceForm, "/sequences/new/",
+            ({"title": "Weg 1", "target": str(self.asa.pk)},
+             {"title": "Weg 2", "target": str(self.asa.pk)}))
         self.assertEqual(statuses, [302, 302])
         self.assertEqual(
             list(Sequence.objects.order_by("key")
                  .values_list("key", flat=True)),
             ["SEQ-0003", "SEQ-0004", "SEQ-0005"])
         self.assertTrue(Counter.objects.filter(name="sequence").exists())
+
+    def test_two_sequences_created_at_once_with_existing_counter(
+            self) -> None:
+        """Two concurrent sequence creates serialize on an existing
+        counter row and receive consecutive IDs."""
+        from collection.forms import SequenceForm
+        from collection.models import Sequence
+        from tasks.models import Counter
+
+        make_sequence("SEQ-0003", target=self.asa)
+        Counter.objects.create(name="sequence", value=1)
+        statuses = self._post_pair(
+            SequenceForm, "/sequences/new/",
+            ({"title": "Weg vorhanden 1", "target": str(self.asa.pk)},
+             {"title": "Weg vorhanden 2", "target": str(self.asa.pk)}))
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(
+            list(Sequence.objects.order_by("key")
+                 .values_list("key", flat=True)),
+            ["SEQ-0003", "SEQ-0004", "SEQ-0005"])
 
 
 class RevisionProtectionTests(CollectionCase):

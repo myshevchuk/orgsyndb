@@ -4,12 +4,14 @@ end-product-inventory: Articles).
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from decimal import Decimal
-from typing import Any
+from typing import Any, Self
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages import constants
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -17,8 +19,8 @@ from django.utils import timezone
 from registry.models import Substance
 from vocabulary.models import ReactionType
 
-from . import (make_article, make_category, make_order, make_substance,
-               make_vessel, page)
+from . import (forget_messages, make_article, make_category, make_order,
+               make_substance, make_vessel, page, sent_messages)
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry,
                                  make_entry_substance, make_procedure,
@@ -55,48 +57,107 @@ def assert_no_advisory_lock(case: Any, sqls: list[str]) -> None:
     )
 
 
+class LockedSql(str):
+    """A captured SQL string carrying any PKs returned by ``FOR UPDATE``."""
+
+    locked_ids: list[int] | None = None
+
+    def __new__(cls, sql: str, locked_ids: list[int] | None = None) -> Self:
+        obj = super().__new__(cls, sql)
+        obj.locked_ids = locked_ids
+        return obj
+
+
+@contextmanager
+def capture_queries() -> Iterator[list[LockedSql]]:
+    """Capture SQL statements along with the PKs locked by ``FOR UPDATE``."""
+    records: list[LockedSql] = []
+    probing = False
+
+    def wrapper(execute: Any, sql: str, params: Any, many: bool,
+                context: dict[str, Any]) -> Any:
+        nonlocal probing
+        if probing:
+            return execute(sql, params, many, context)
+        result = execute(sql, params, many, context)
+        rendered = context["connection"].ops.last_executed_query(
+            context["cursor"], sql, params) or sql
+        locked_ids: list[int] | None = None
+        if not many and _FOR_UPDATE.search(sql):
+            bare = re.sub(
+                r"\s+FOR\s+(?:NO\s+KEY\s+)?UPDATE\b.*$",
+                "", sql, flags=re.IGNORECASE,
+            )
+            probing = True
+            try:
+                with context["connection"].cursor() as cur:
+                    cur.execute(bare, params)
+                    locked_ids = [row[0] for row in cur.fetchall()]
+            finally:
+                probing = False
+        records.append(LockedSql(rendered, locked_ids))
+        return result
+
+    with connection.execute_wrapper(wrapper):
+        yield records
+
+
 def capture_before(fn: Any, method_name: str,
-                   action: Callable[[], Any]) -> tuple[Any, list[str]]:
+                   action: Callable[[], Any]) -> tuple[Any, list[LockedSql]]:
     """Run ACTION while capturing SQL; return ACTION's result and the
     queries executed before the first call to ``fn.<method_name>``."""
-    before: list[str] = []
+    before: list[LockedSql] = []
     orig = getattr(fn, method_name)
 
     def wrapped(*args: Any, **kwargs: Any) -> Any:
         if not before:
-            before.extend(q["sql"] for q in queries)
+            before.extend(queries)
         return orig(*args, **kwargs)
 
-    with (CaptureQueriesContext(connection) as queries,
+    with (capture_queries() as queries,
           mock.patch.object(fn, method_name, autospec=True,
                             side_effect=wrapped)):
         result = action()
     return result, before
 
 
+def _assert_locked_id_order(case: Any, sqls: list[str], table: str,
+                            expected_ids: list[int]) -> None:
+    """Assert TABLE ``FOR UPDATE`` locks cover exactly EXPECTED_IDS in
+    ascending ID order."""
+    table_sqls = [
+        sql for sql in sqls
+        if _FOR_UPDATE.search(sql) and f'"{table}"' in sql
+    ]
+    case.assertTrue(table_sqls, sqls)
+    if len(table_sqls) == 1 and len(expected_ids) > 1:
+        case.assertRegex(
+            table_sqls[0],
+            rf'ORDER\s+BY\s+"{table}"\."id"(?:\s+ASC)?\b',
+            table_sqls[0],
+        )
+    ids: list[int] = []
+    for sql in table_sqls:
+        locked = getattr(sql, "locked_ids", None)
+        if locked is not None:
+            ids.extend(locked)
+            continue
+        match = re.search(rf'"{table}"\."id"\s*=\s*(\d+)', sql)
+        if match is not None:
+            ids.append(int(match.group(1)))
+            continue
+        in_match = re.search(
+            rf'"{table}"\."id"\s+IN\s*\(([\d,\s]+)\)', sql)
+        if in_match is not None:
+            ids.extend(int(part) for part in in_match.group(1).split(","))
+    case.assertEqual(ids, sorted(expected_ids), table_sqls)
+
+
 def assert_procedure_id_order(case: Any, sqls: list[str],
                               expected_ids: list[int]) -> None:
     """Assert ``collection_procedure`` ``FOR UPDATE`` locks cover
-    EXPECTED_IDS in ascending ID order."""
-    proc_sqls = [
-        sql for sql in sqls
-        if _FOR_UPDATE.search(sql) and '"collection_procedure"' in sql
-    ]
-    case.assertTrue(proc_sqls, sqls)
-    if len(proc_sqls) == 1 and len(expected_ids) > 1:
-        case.assertRegex(
-            proc_sqls[0],
-            r'ORDER\s+BY\s+"collection_procedure"\."id"(?:\s+ASC)?\b',
-            proc_sqls[0],
-        )
-        return
-    ids = []
-    for sql in proc_sqls:
-        match = re.search(r'"collection_procedure"\."id"\s*=\s*(\d+)', sql)
-        if match is not None:
-            ids.append(int(match.group(1)))
-    if ids:
-        case.assertEqual(ids, sorted(expected_ids))
+    exactly EXPECTED_IDS in ascending ID order."""
+    _assert_locked_id_order(case, sqls, "collection_procedure", expected_ids)
 
 
 class ProcedureAndSequenceLockTests(CollectionCase):
@@ -269,6 +330,8 @@ class ProcedureAndSequenceLockTests(CollectionCase):
         p_stored = make_procedure("OSDB-0050", general=False)
         e_stored = make_entry(p_stored, "x >> y", position=1)
         make_entry_substance(e_stored, asa, "product")
+        p_unused = make_procedure("OSDB-0070", general=False)
+        make_entry(p_unused, "u >> v", position=1)
         seq = make_sequence("SEQ-0001", target=asa)
         make_step(seq, e_stored, position=1)
 
@@ -283,7 +346,7 @@ class ProcedureAndSequenceLockTests(CollectionCase):
 
         # Sequence steps locks sequence, then stored & posted procedures by ID.
         resp, before = capture_before(
-            StepsForm, "full_clean",
+            StepsForm, "__init__",
             lambda: self.client.post(f"/sequences/{seq.key}/steps/", {
                 "entry_0": str(e_high.pk),
                 "entry_1": str(e_low.pk),
@@ -300,7 +363,7 @@ class ProcedureAndSequenceLockTests(CollectionCase):
 
         # Out-of-range / invalid entry IDs are skipped safely first.
         resp, before = capture_before(
-            StepsForm, "full_clean",
+            StepsForm, "__init__",
             lambda: self.client.post(f"/sequences/{seq.key}/steps/", {
                 "entry_0": "99999999999999999999",
                 "entry_1": "bogus",
@@ -308,6 +371,8 @@ class ProcedureAndSequenceLockTests(CollectionCase):
         self.assertEqual(resp.status_code, 200)
         tables = for_update_tables(before)
         self.assertEqual(tables[0], "collection_sequence")
+        assert_procedure_id_order(
+            self, before, [p_high_key.pk, p_low_key.pk])
 
         resp, before = capture_before(
             forms.Form, "full_clean",
@@ -433,9 +498,15 @@ class OrderAndStageLockTests(OrderCase):
             for_update_tables(before),
             ["tasks_order", "collection_procedure"])
 
-        # Bogus entry IDs are skipped safely without crashing.
-        for bad in ("abc", "99999999999999999999"):
+        # Malformed and out-of-range entry IDs are skipped safely.
+        stages_before = list(order.stages.order_by("position").values_list(
+            "pk", "entry_id", "position"))
+        expected_error = str(
+            StageComposerForm.base_fields["entry"]
+            .error_messages["invalid_choice"])
+        for bad in ("abc", "-1", "0", "99999999999999999999"):
             with self.subTest(entry=bad):
+                forget_messages(self.client)
                 resp, before = capture_before(
                     StageComposerForm, "full_clean",
                     lambda val=bad: self.client.post(stage_add_url(order), {
@@ -445,6 +516,13 @@ class OrderAndStageLockTests(OrderCase):
                     }))
                 self.assertEqual(resp.status_code, 302)
                 self.assertEqual(for_update_tables(before), ["tasks_order"])
+                (message,) = sent_messages(resp)
+                self.assertEqual(message.level, constants.ERROR)
+                self.assertEqual(str(message), expected_error)
+                self.assertEqual(
+                    list(order.stages.order_by("position").values_list(
+                        "pk", "entry_id", "position")),
+                    stages_before)
 
 
 class RevisionModelLockTests(CollectionCase):
@@ -514,16 +592,15 @@ class RevisionModelLockTests(CollectionCase):
 
     def test_moving_revision_row_locks_procedures_then_revisions_by_id(
             self) -> None:
-        from collection.models import Reagent
-
+        """Moving a revision row locks both procedures then both revisions
+        in ascending ID order."""
         salicylic = Substance.objects.get(name="Salicylic acid")
         row = make_reagent(
             self.other_rev, salicylic, position=1,
             amount=Decimal("1.0"), unit="g")
         row.revision = self.rev
-        with CaptureQueriesContext(connection) as queries:
+        with capture_queries() as sqls:
             row.save()
-        sqls = [q["sql"] for q in queries]
         assert_no_advisory_lock(self, sqls)
         tables = for_update_tables(sqls)
         first_rev = tables.index("collection_procedurerevision")
@@ -535,12 +612,17 @@ class RevisionModelLockTests(CollectionCase):
                 for t in tables[first_rev:]),
             tables)
         assert_procedure_id_order(self, sqls, [self.proc.pk, self.other.pk])
+        _assert_locked_id_order(
+            self, sqls, "collection_procedurerevision",
+            [self.other_rev.pk, self.rev.pk])
 
 
 class ArticleBookingLockTests(InventoryCase):
     """Requirement: Article bookings (`set_category` locks the article)."""
 
     def test_set_category_locks_article(self) -> None:
+        """``set_category`` reads the article ``FOR UPDATE`` on both
+        changed and unchanged categories."""
         from inventory.bookings import set_category
 
         article = make_article(make_substance("CatTest"), "CH-9001")
@@ -550,4 +632,32 @@ class ArticleBookingLockTests(InventoryCase):
         self.assertEqual(updated.category, acids)
         sqls = [q["sql"] for q in queries]
         assert_no_advisory_lock(self, sqls)
+        reads = [
+            s for s in sqls
+            if s.lstrip().upper().startswith("SELECT")
+            and '"inventory_article"' in s
+        ]
+        self.assertTrue(reads, sqls)
+        self.assertRegex(reads[0], _FOR_UPDATE)
         self.assertIn("inventory_article", for_update_tables(sqls))
+
+        history_before = article.history.count()
+        with CaptureQueriesContext(connection) as queries:
+            unchanged = set_category(self.kl, article, acids)
+        self.assertEqual(unchanged.category, acids)
+        sqls = [q["sql"] for q in queries]
+        assert_no_advisory_lock(self, sqls)
+        reads = [
+            s for s in sqls
+            if s.lstrip().upper().startswith("SELECT")
+            and '"inventory_article"' in s
+        ]
+        self.assertTrue(reads, sqls)
+        self.assertRegex(reads[0], _FOR_UPDATE)
+        self.assertIn("inventory_article", for_update_tables(sqls))
+        self.assertFalse(
+            any(s.lstrip().upper().startswith("UPDATE")
+                and '"inventory_article"' in s for s in sqls),
+            sqls,
+        )
+        self.assertEqual(article.history.count(), history_before)
