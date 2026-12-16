@@ -303,7 +303,7 @@ class NacharbeitAndLinksTests(OrderCase):
 
         # Signed-in user on failed or cancelled order sees none of them either.
         self.client.force_login(self.kl)
-        for flags in ({"ended": past(1), "failed": True},
+        for flags in ({"ended": past(3), "failed": True},
                       {"cancelled": True}):
             with self.subTest(flags=flags):
                 closed = make_order(self.kl, "Aspirin", started=past(2),
