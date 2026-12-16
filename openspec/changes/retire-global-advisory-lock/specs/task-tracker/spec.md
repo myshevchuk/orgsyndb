@@ -87,3 +87,7 @@ Its progress is the number of its steps done divided by the number of its steps,
 #### Scenario: The database keeps the order's dates and flags consistent
 - **WHEN** a test writes, bypassing validation, an order that is both cancelled and failed, one with an end date and no start, and one that ends before it starts
 - **THEN** the database refuses each write and the stored order is unchanged
+
+#### Scenario: The admin refuses an order both cancelled and failed
+- **WHEN** a staff user saves, in the admin, a running order with both `cancelled` and `failed` checked
+- **THEN** the admin shows an error and the stored order is unchanged

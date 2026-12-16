@@ -17,13 +17,17 @@ row lock, a counter and database constraints.
   classes, notebooks, articles, procedure revisions and rows, the
   procedure and sequence views, the order form, adding a stage, the
   article and item bookings, and the demo data command.
-- Procedure and sequence writes lock the procedure's or sequence's row;
-  a write naming a scope entry (sequence steps, a stage) also locks the
-  entry's procedure. Locks are taken in one order: order, sequence,
-  procedures by ID.
-- New procedure and sequence IDs come from `tasks.Counter` (names
-  `procedure` and `sequence`), started on first use from the highest
-  existing ID; `demo_data --replace` deletes every counter.
+- Writes take their row locks before validating, in one order: order,
+  sequence, procedures by ID, revisions by ID. Procedure and sequence
+  views lock their record; sequence steps, order creation and
+  re-planning, and adding a stage also lock the procedures of the
+  entries they name.
+- New procedure and sequence IDs are serialized by a `tasks.Counter`
+  row (`procedure`, `sequence`) and still computed as one above the
+  highest existing ID.
+- The former `LockedWrites` models keep atomic saves and deletes, now
+  under their own row lock, so a record and its history commit
+  together.
 - `Notebook.save` and the substance's partial save read the stored row
   under its row lock; deleting a checked revision raises an error, as
   saving one does.
@@ -45,7 +49,9 @@ None.
   per-record serialization, unique IDs under concurrency, and that a
   checked revision cannot be deleted.
 - `task-tracker`: Order record states that an order is never both
-  cancelled and failed.
+  cancelled and failed, enforced by the database and the admin.
+- `production-planning`: Planning parameters are one record with
+  ordered bands, enforced by the database.
 
 ## Impact
 

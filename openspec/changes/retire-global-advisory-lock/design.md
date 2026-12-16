@@ -23,68 +23,112 @@ deployments only.
 
 ## Decisions
 
-- **Per-record row locks.** A POST to a procedure or sequence view runs
-  in one transaction that first locks that procedure's or sequence's
-  row (`select_for_update`); the stale-draft check, `check`, `draft_new`,
-  scope positions and withdrawal then read a state no other write to
-  that record can change. `sequence_steps`, `stage_add` with an entry,
-  and creating an order with a sequence also lock the procedures of the
-  entries they name, so `scope_edit`'s "in use" refusal and the new use
-  cannot interleave. Lock order is order, sequence, then procedures by
-  ascending ID; collection views never lock an order. This is the order
-  the existing order code already uses (order row first).
-- **Revisions and rows.** `ProcedureRevision.save`/`delete` and
-  `RevisionRow.save`/`delete` read the frozen state with
-  `select_for_update` on the revision rows inside their transaction.
-  `ProcedureRevision.delete` refuses a checked stored row, mirroring
-  `save`; queryset deletes (`demo_data --replace`) are unaffected.
-- **ID counter, started lazily.** `_next_key` uses `tasks.Counter`
-  (`procedure`, `sequence`): when the row is missing it is created with
-  the highest existing number (`get_or_create`, so two creators race
-  safely on the primary key), then `Counter.next` increments it in the
-  caller's transaction, so a rolled-back creation leaves no gap.
-  `demo.seed.clear` deletes every counter row; the next use starts again
-  from the highest ID. `collection.views` already imports `tasks.models`.
-- **Rejected: a data migration seeding the counter.** Migrations stay
+- **Lock first, then read and validate.** Every write that the lock
+  guarded runs in one transaction that takes its row locks before it
+  binds or validates a form or reads the state it checks. The rows to
+  lock are identified from the URL or the posted input (an order
+  number, a sequence key, an entry ID); everything validated is then
+  read again under the locks, so a write that waited for another sees
+  that other's result. Data loaded before the transaction (the new-order
+  form's prefetched routes and `fixed` choices) only prefills and is
+  re-read for validation.
+- **One lock order.** Order, then sequence, then procedures by
+  ascending ID, then revisions by ascending ID. Collection views never
+  lock an order; the order code already locks the order row first.
+- **Procedure and sequence views.** A POST locks the procedure's or
+  sequence's row; the stale-draft check, `check`, `draft_new`, scope
+  positions, withdrawal and restore then read a state no other write
+  to that record can change. `sequence_steps` locks the sequence, then
+  the procedures of the entries it will name (the posted ones and the
+  stored ones).
+- **Orders and stages.** The order form's POST locks the order (when
+  it exists), then the sequence it names (posted for a new order,
+  stored for an edit), then the procedures of that sequence's step
+  entries, before validating. This covers creation and every edit
+  that re-plans stages (`start_step` changed); an edit that leaves the
+  plan alone takes the same locks, which costs nothing measurable.
+  `stage_add` locks the order, then, for an entry, its procedure, and
+  validates the entry under the lock. So `scope_edit`'s "in use"
+  refusal and a new use of the entry cannot interleave.
+- **Revisions and rows in the model layer.** `ProcedureRevision.save`/
+  `delete` lock the procedure's row, then run `clean()` and the frozen
+  check, so two revisions of one procedure cannot both pass the
+  sibling comparison. `RevisionRow.save`/`delete` read the row's stored
+  revision under `select_for_update`, then lock the procedures of the
+  stored and new revisions (ascending ID), then the revisions, before
+  the frozen check. `ProcedureRevision.delete` refuses a checked stored
+  row, mirroring `save`. Queryset deletes (`demo_data --replace`) do
+  not call it.
+- **Atomic record writes stay.** `LockedWrites` also made every save
+  and delete of its models one transaction, keeping the record and its
+  history insert together. A small mixin in `orgsyndb_web` keeps that:
+  save and delete run in `transaction.atomic()`, and an existing row is
+  locked (`select_for_update`) first, so concurrent edits of one record
+  commit, and record their history, one after the other. Its queryset
+  locks the selected rows before a queryset delete, so the admin's bulk
+  delete and a booking that locks the same article are serialized.
+  Accounts, terms, substances and their classes, notebooks and
+  articles use it. The article admin's delete then waits for an item
+  booking and refuses it through the normal protected-delete path.
+- **IDs serialized by a counter row, computed from the highest key.**
+  `_next_key` locks the `tasks.Counter` row `procedure` or `sequence`
+  (created on first use with `get_or_create`, so two first uses race
+  safely on the primary key), then computes one above the highest
+  existing key, as today, and keeps the `9999` exhaustion error. The
+  counter's value is set to the number issued but never decides it. So
+  an ID inserted outside the form, by the demo data or a test, is
+  honoured; a rolled-back creation issues nothing; and
+  `demo_data --replace` needs no counter reset beyond today's order
+  counter.
+- **Rejected: a counter that decides the number.** It breaks "one
+  above the highest" once a key is inserted without it, and needs a
+  reset on replacement and a rollback boundary around every refusal.
+- **Rejected: a data migration seeding a counter.** Migrations stay
   schema-only before 1.0 (operator, 2026-12-16).
-- **Rejected: `MAX + 1` with a retry on the unique key.** It needs a
-  savepoint and retry loop at every creation site, and a retry inside
-  a form view re-renders state; the counter is one call.
-- **Rejected: moving `Counter` to `orgsyndb_web`.** A model move recreates
-  the table empty and, without a data migration, restarts order numbers.
-- **Constraint races answer like validation.** Two procedures restored
-  or classified at once onto the same journal entry hit
-  `collection_procedure_entry_once`, and so do two new procedures or
-  classifications naming one entry. The views catch that
-  `IntegrityError` and answer with the constraint's message, "Another
-  procedure names this lab notebook entry.": `restore` as its error
-  message, the new-procedure and classification forms as an error at
-  `journal_entry`, nothing written.
+- **Rejected: moving `Counter` to `orgsyndb_web`.** A model move
+  recreates the table empty and, without a data migration, restarts
+  order numbers.
+- **Constraint races answer like validation.** Two procedures restored,
+  created or classified at once onto the same journal entry hit
+  `collection_procedure_entry_once`. The views run the write in a
+  savepoint, catch that `IntegrityError` and answer with the
+  constraint's message, "Another procedure names this lab notebook
+  entry.": `restore` as its error message, the new-procedure and
+  classification forms as an error at `journal_entry`; nothing is
+  written.
 - **Demo command.** `demo_data` takes
-  `LOCK TABLE tasks_counter IN EXCLUSIVE MODE` first in its transaction:
-  two runs (`--if-empty` on two starting containers) serialize, and the
-  second sees the first's records. It blocks only order and ID creation
-  for the run's duration.
+  `LOCK TABLE tasks_counter IN EXCLUSIVE MODE` first in its
+  transaction, so two runs (`--if-empty` on two starting containers)
+  serialize and the second sees the first's records. It assumes no
+  live writes during `--replace` (a test-deployment operation): a live
+  order POST holding a sequence row while waiting for the counter
+  table could deadlock with it, and PostgreSQL would cancel one.
 - **Notebook and substance.** `Notebook.save` and the substance's
-  partial save read the stored row with `select_for_update` in their
-  transaction, closing the check-then-write gap.
-- **Constraints.** `Order`: `NOT (cancelled AND failed)`;
-  `ended IS NULL OR (started IS NOT NULL AND ended >= started)`.
-  The order actions never set both flags (cancel needs planned or
-  running; fail needs running). `planning.Parameters`: a unique
-  constraint on a constant expression (one row) and
-  `high_days < medium_days`. Both already hold in the spec and in
-  model validation; the database now refuses a bypassing write.
+  partial save read the stored row under the mixin's row lock,
+  closing the check-then-write gap.
+- **Constraints.** `Order`: `NOT (cancelled AND failed)` and
+  `ended IS NULL OR (started IS NOT NULL AND ended >= started)`, with
+  violation messages, so the admin's order form (a ModelForm, which
+  validates constraints) shows an error instead of saving. The order
+  actions never set both flags (cancel needs planned or running; fail
+  needs running). `planning.Parameters`: a unique constraint on a
+  constant expression (one row) and `high_days < medium_days`. The
+  spec already states both rules; the database now refuses a bypassing
+  write. Test fixtures that store such orders change to valid ones.
 - **Migrations.** `journal/migrations/0001` names `LockedWrites` among
   `Notebook`'s bases; with the module gone, that base is dropped from
   the migration (a mixin base changes no schema). Otherwise
-  schema-only, generated; checked against the local
-  demo database before merging so they apply to existing demo rows.
+  schema-only and generated. Before merging, a read-only query checks
+  the local demo database for rows the constraints refuse, and the
+  migrations are applied to it.
 
 ## Risks / Trade-offs
 
 - A deadlock between two row-locking paths would now surface as a
   database error instead of a wait; the single lock order above is the
-  mitigation, and the tests exercise the paths that take two locks.
+  mitigation, and the tests check the order of the locks taken.
+- A deployed test database with rows the new constraints refuse stops
+  the migration; such a database is emptied and reseeded, as other
+  pre-1.0 schema changes required.
 - Writes the lock used to serialize across unrelated records now run in
   parallel; no invariant spans them (checked per site in tasks.md).

@@ -3,30 +3,32 @@
 - [ ] 1.1 Remove `test_lock.py` and the tests that patch or assert
   `orgsyndb_web.lock`; keep their behavioural assertions where they
   check a write's result
-- [ ] 1.2 IDs: counter starts from the highest procedure and sequence
-  ID, continues, restarts after `demo_data --replace`
-- [ ] 1.3 A checked revision cannot be deleted; its rows remain
-- [ ] 1.4 Row locks: procedure and sequence write views, `stage_add`
-  with an entry, `sequence_steps` and order creation lock the rows
-  named in design.md, in that order (assert on captured SQL
-  `FOR UPDATE` statements)
-- [ ] 1.5 `Notebook.save` and the substance's partial save lock the
-  stored row
+- [ ] 1.2 IDs: one above the highest, also after a directly stored
+  key and after `demo_data --replace`; two connections creating at once
+  both succeed with consecutive IDs; the `9999` exhaustion error stays
+- [ ] 1.3 `delete()` on a checked revision raises; its rows remain
+- [ ] 1.4 Lock order: the row locks each write in the scenario takes,
+  captured as `FOR UPDATE` statements, come before validation and in
+  the order order, sequence, procedures by ID
+- [ ] 1.5 Atomic writes: the former `LockedWrites` models save and
+  delete in a transaction under their row lock; `Notebook.save` and the
+  substance's partial save read the stored row under it
 - [ ] 1.6 Order and planning-parameter constraints refuse bypassing
-  writes; `Setting` history is a `RecordedHistory`
-- [ ] 1.7 A journal-entry clash found at write time shows the form's
-  message instead of an error page
+  writes; the order admin shows an error; fixtures storing invalid
+  orders become valid; `Setting` history is a `RecordedHistory`
+- [ ] 1.7 A journal-entry clash found at write time answers with the
+  constraint's message and writes nothing
 
 ## 2. Implementation
 
 - [ ] 2.1 Delete `orgsyndb_web/lock.py` and every import, base and
-  manager it supplied, including the base in `journal/migrations/0001`
-- [ ] 2.2 Row locks in collection views, revisions and rows, stages,
-  orders, notebook, substance, article category change
-- [ ] 2.3 Procedure and sequence IDs from `tasks.Counter`; `seed.clear`
-  deletes every counter; demo command table lock
+  manager it supplied, including the base in `journal/migrations/0001`;
+  add the atomic-writes mixin and queryset
+- [ ] 2.2 Row locks in collection views, revisions and rows, the order
+  form, stages, per design.md's lock order
+- [ ] 2.3 ID allocation under the counter row; demo command table lock
 - [ ] 2.4 Order and parameters constraints; `Setting` history; generated
-  migrations, applied to the local demo database
+  migrations, checked against and applied to the local demo database
 - [ ] 2.5 Regenerate `docs/database-schema.html` and pass `--check`
 
 ## 3. Checks

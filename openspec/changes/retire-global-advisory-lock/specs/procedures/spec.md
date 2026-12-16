@@ -49,9 +49,17 @@ Each step of a sequence after the first starts from a product of the step before
 - **THEN** its state is `Geprüft`, its shown revision is revision 1 and its shown title is revision 1's title; withdrawn, its state is `Zurückgezogen`
 
 #### Scenario: IDs continue after the highest
-- **WHEN** a test creates a procedure through its form while `OSDB-0041`, withdrawn, is the highest procedure ID, then another, and a sequence while `SEQ-0007` is the highest sequence ID; and then runs `demo_data --replace` and creates a procedure
-- **THEN** the procedures receive `OSDB-0042` and `OSDB-0043` and the sequence `SEQ-0008`, and the procedure after the replacement receives the ID one above the highest procedure ID of the demo data
+- **WHEN** a test creates a procedure through its form while `OSDB-0041`, withdrawn, is the highest procedure ID, then stores `OSDB-0050` directly and creates another through the form, and creates a sequence while `SEQ-0007` is the highest sequence ID; and then runs `demo_data --replace` and creates a procedure
+- **THEN** the procedures receive `OSDB-0042` and `OSDB-0051` and the sequence `SEQ-0008`, and the procedure after the replacement receives the ID one above the highest procedure ID of the demo data
+
+#### Scenario: Two procedures created at once
+- **WHEN** a test, on two database connections, creates a procedure on each while the other's creation is still open, on a database with no procedure yet created through the form
+- **THEN** both succeed, one receiving the ID one above the highest and the other the next
+
+#### Scenario: Writes lock in one order
+- **WHEN** a test records the row locks taken by a POST of each procedure and sequence form, of a sequence's steps, of a new order with a sequence, of an order edit changing its start step, and of adding a stage with a scope entry
+- **THEN** each takes, before validating, the lock of the order, then the sequence, then the procedures by ascending ID, as far as the write names them
 
 #### Scenario: A checked revision is not deleted
-- **WHEN** a test deletes a checked revision through the ORM
+- **WHEN** a test calls `delete()` on a checked revision
 - **THEN** the deletion raises an error and the revision, its authors and its reagents remain
