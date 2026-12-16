@@ -2,7 +2,8 @@
 
 from django.conf import settings
 from django.db import models
-from simple_history.models import HistoricalRecords
+
+from orgsyndb_web.history import RecordedHistory
 
 
 class Setting(models.Model):
@@ -13,7 +14,7 @@ class Setting(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.CASCADE, related_name="lab_settings")
     value = models.TextField(blank=True)
-    history = HistoricalRecords()
+    history = RecordedHistory()
 
     class Meta:
         constraints = [

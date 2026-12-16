@@ -5,26 +5,23 @@ from typing import Any
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.validators import RegexValidator
-from django.db import models, transaction
+from django.db import models
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
 
-from orgsyndb_web import lock
-from orgsyndb_web.lock import LockedQuerySet
+from orgsyndb_web.atomic_writes import AtomicQuerySet, AtomicWrites
 
 
 USER_NAME = r"\A[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*\Z"
 
 USERNAME_TAKEN = "username_taken"
-NAME_FIELDS = {"username", "first_name", "last_name"}
 
 
-class AccountManager(UserManager.from_queryset(LockedQuerySet)):
-    """Django's manager of users, whose bulk writes take the transaction
-    lock as ``LockedQuerySet`` states."""
+class AccountManager(UserManager.from_queryset(AtomicQuerySet)):
+    """Manage accounts with row-locked queryset deletes."""
 
 
-class User(AbstractUser):
+class User(AtomicWrites, AbstractUser):
     """A person who signs in or is named on records.
 
     The user name is unique regardless of case and is read-only in the
@@ -71,26 +68,10 @@ class User(AbstractUser):
         empty."""
         return self.get_full_name() or self.get_username()
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save the account under the lock with upper-case initials.
-
-        A partial save that leaves the names alone proceeds without
-        the lock.
-        """
+    def _save_locked(self, stored: "User | None", **kwargs: Any) -> None:
+        """Save the account with upper-case initials."""
         self.initials = (self.initials or "").upper()
-        fields = kwargs.get("update_fields")
-        if fields is not None and NAME_FIELDS.isdisjoint(fields):
-            super().save(*args, **kwargs)
-            return
-        with transaction.atomic():
-            lock.hold()
-            super().save(*args, **kwargs)
-
-    def delete(self, *args: Any, **kwargs: Any) -> Any:
-        """Delete the account under the transaction lock."""
-        with transaction.atomic():
-            lock.hold()
-            return super().delete(*args, **kwargs)
+        super()._save_locked(stored, **kwargs)
 
     def clean(self) -> None:
         """Normalize the account as ``AbstractUser.clean`` does, and

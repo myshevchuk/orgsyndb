@@ -18,9 +18,9 @@ from django.utils.text import capfirst
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
+from orgsyndb_web.atomic_writes import AtomicQuerySet, AtomicWrites
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lists import parse_positive_int, sort_value
-from orgsyndb_web.lock import LockedQuerySet, LockedWrites
 
 
 def german() -> bool:
@@ -105,11 +105,10 @@ class BaseTerm(models.Model):
             raise ValidationError(errors)
 
 
-class Term(LockedWrites, BaseTerm):
-    """A term of a registry vocabulary whose saves and deletions take the
-    transaction lock."""
+class Term(AtomicWrites, BaseTerm):
+    """A term of a registry vocabulary with atomic writes."""
 
-    objects = LockedQuerySet.as_manager()
+    objects = AtomicQuerySet.as_manager()
 
     class Meta(BaseTerm.Meta):
         abstract = True
@@ -176,7 +175,7 @@ class BaseTreeTerm(BaseTerm):
 
 class TreeTerm(Term, BaseTreeTerm):
     """A term of a registry vocabulary that may be filed under a PARENT
-    of its own vocabulary. Saves and deletions take the transaction lock."""
+    of its own vocabulary."""
 
     class Meta(BaseTreeTerm.Meta):
         abstract = True
@@ -186,7 +185,7 @@ class ChemicalClass(TreeTerm):
     """A chemical class, such as the carboxylic acids, which a substance
     belongs to."""
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta(TreeTerm.Meta):
         verbose_name = _("chemical class")
@@ -197,7 +196,7 @@ class Group(TreeTerm):
     """A group of the inventory, such as the final products, which a
     substance is filed in."""
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta(TreeTerm.Meta):
         verbose_name = _("inventory group")
@@ -207,7 +206,7 @@ class Group(TreeTerm):
 class Project(TreeTerm):
     """A project of the lab, such as a course it teaches."""
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta(TreeTerm.Meta):
         verbose_name = _("project")
@@ -217,7 +216,7 @@ class Project(TreeTerm):
 class ReactionType(Term):
     """A type of reaction, such as an esterification."""
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta(Term.Meta):
         verbose_name = _("reaction type")

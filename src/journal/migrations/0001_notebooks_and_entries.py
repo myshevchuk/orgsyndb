@@ -2,7 +2,6 @@
 
 import django.core.validators
 import django.db.models.deletion
-import orgsyndb_web.lock
 import simple_history.models
 from django.conf import settings
 from django.db import migrations, models
@@ -51,7 +50,6 @@ class Migration(migrations.Migration):
                 'verbose_name_plural': 'lab notebooks',
                 'ordering': ['code'],
             },
-            bases=(orgsyndb_web.lock.LockedWrites, models.Model),
         ),
         migrations.CreateModel(
             name='Entry',

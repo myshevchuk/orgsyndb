@@ -9,7 +9,6 @@ from django.utils.translation import gettext_lazy
 
 from inventory.bookings.common import Refused, _attributed, _checked
 from inventory.models import Article, ArticleCategory
-from orgsyndb_web import lock
 from registry.models import Substance
 
 
@@ -39,19 +38,16 @@ NUMBER_TAKEN = gettext_lazy("Another article has this article number.")
 
 
 def _numbered(user: Any, article: Article, number: str) -> None:
-    """Give ARTICLE, which has no article number, NUMBER, recorded in its
-    history as a change by USER; refuse a number another article has
-    and an article that has one by now. The lock (``orgsyndb_web.lock``)
-    is taken in the caller's transaction before anything is written."""
-    lock.hold()
+    """Assign NUMBER to ARTICLE under its row lock and credit USER."""
+    stored = (Article.objects.select_for_update().filter(pk=article.pk)
+              .order_by("pk").first())
+    _checked(Article(substance_id=article.pk, article_number=number))
     if number_taken(article, number):
         raise Refused({"article_number": str(NUMBER_TAKEN)})
-    if not Article.objects.filter(
-            pk=article.pk, article_number__isnull=True).update(
-                article_number=number):
+    if stored is None or stored.article_number is not None:
         raise Refused({"article_number": _(
             "The article already has an article number.")})
-    stored = Article.objects.get(pk=article.pk)
+    stored.article_number = number
     _attributed(stored, user).save(update_fields=["article_number"])
 
 
@@ -67,7 +63,6 @@ def assign_article_number(user: Any, article: Article,
     number = _number(article_number)
     if number is None:
         raise Refused({"article_number": _("Enter an article number.")})
-    _checked(Article(substance_id=article.pk, article_number=number))
     try:
         with transaction.atomic():
             _numbered(user, article, number)
@@ -87,9 +82,8 @@ def set_category(user: Any, article: Article,
     """
     try:
         with transaction.atomic():
-            lock.hold()
-            stored = Article.objects.select_related("substance").get(
-                pk=article.pk)
+            stored = (Article.objects.select_related("substance")
+                      .select_for_update(of=("self",)).get(pk=article.pk))
             if stored.category_id != (None if category is None
                                       else category.pk):
                 stored.category = category
@@ -122,7 +116,6 @@ def create_article(user: Any, *, substance: Substance,
                       category=category)
     try:
         with transaction.atomic():
-            lock.hold()
             Substance.objects.select_for_update().filter(
                 pk=substance.pk).first()
             if Article.objects.filter(pk=substance.pk).exists():

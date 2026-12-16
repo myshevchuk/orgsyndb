@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 class Counter(models.Model):
-    """A named counter that only counts up."""
+    """The last number issued for a named series."""
 
     name = models.CharField(max_length=30, primary_key=True)
     value = models.PositiveBigIntegerField(default=0)
@@ -176,6 +176,19 @@ class Order(models.Model):
         ordering = ["id"]
         verbose_name = _("order")
         verbose_name_plural = _("orders")
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(cancelled=True, failed=True),
+                name="tasks_order_cancelled_or_failed",
+                violation_error_message=_(
+                    "An order cannot be both cancelled and failed.")),
+            models.CheckConstraint(
+                condition=Q(ended__isnull=True)
+                | Q(started__isnull=False, ended__gte=F("started")),
+                name="tasks_order_end_after_start",
+                violation_error_message=_(
+                    "The end date requires a start date on or before it.")),
+        ]
 
     def __str__(self) -> str:
         return f"{self.number} {self.substance.shown_name}"
