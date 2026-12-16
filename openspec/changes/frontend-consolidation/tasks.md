@@ -31,7 +31,7 @@
 
 ## 5. Checks
 
-- [ ] 5.1 Area tests and browser tests pass
-- [ ] 5.2 Computed styles of the primitives unchanged at 1680×1050,
+- [x] 5.1 Area tests and browser tests pass
+- [x] 5.2 Computed styles of the primitives unchanged at 1680×1050,
   light and dark
 - [ ] 5.3 Full suite passes on CI
