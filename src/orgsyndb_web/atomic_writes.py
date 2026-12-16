@@ -23,8 +23,9 @@ class AtomicWrites:
         using = using or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
             self._save_locked(
-                self._locked_row(using), using=using, force_insert=force_insert,
-                force_update=force_update, update_fields=update_fields)
+                self._locked_row(using), using=using,
+                force_insert=force_insert, force_update=force_update,
+                update_fields=update_fields)
 
     def _save_locked(self, stored: Any, **kwargs: Any) -> None:
         """Save inside the write transaction with the locked STORED row."""
@@ -32,15 +33,18 @@ class AtomicWrites:
 
     def delete(self, using: str | None = None, keep_parents: bool = False
                ) -> tuple[int, dict[str, int]]:
-        """Delete the record and record its history under its row lock."""
+        """Delete the record and record its history under its row lock;
+        delete nothing and return ``(0, {})`` when its row is gone."""
         using = using or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
-            self._locked_row(using)
+            if self.pk is not None and self._locked_row(using) is None:
+                return 0, {}
             return super().delete(using=using, keep_parents=keep_parents)
 
 
 class AtomicQuerySet(models.QuerySet):
-    """Lock matching records in primary key order before deleting them."""
+    """Lock matching records in primary key order before deleting
+    those that still match."""
 
     def delete(self) -> tuple[int, dict[str, int]]:
         """Delete the matching rows and return Django's deletion counts."""
@@ -57,7 +61,7 @@ class AtomicQuerySet(models.QuerySet):
             locked = [row.pk for row in rows.filter(pk__in=ids).order_by("pk")
                       .select_for_update().only("pk")]
             collector = Collector(using=using, origin=self)
-            collector.collect(rows.filter(pk__in=locked).order_by())
+            collector.collect(selection.filter(pk__in=locked).order_by())
             result = collector.delete()
         self._result_cache = None
         return result
