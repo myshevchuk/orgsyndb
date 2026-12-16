@@ -592,11 +592,11 @@ class RecordFromStepTests(StageCase):
 
     def test_a_step_of_an_order_that_is_closed_is_refused(self) -> None:
         """Scenario: Not from an ended order."""
-        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                           ended=past(1))
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                           ended=past(2))
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
-        failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                            ended=past(1), failed=True)
+        failed = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                            ended=past(2), failed=True)
         for order in (ended, cancelled, failed):
             with self.subTest(order=order.number), self.refusing():
                 self.record(order.stages.get(), substance=order.substance)

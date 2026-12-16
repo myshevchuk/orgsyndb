@@ -2,6 +2,7 @@
 parameters)."""
 
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from planning.models import Parameters
@@ -75,6 +76,26 @@ class RangeTests(TestCase):
 
     def test_the_high_band_is_not_negative(self) -> None:
         self.assertTrue(errors(high_days=-1, medium_days=56))
+
+    def test_the_database_keeps_one_consistent_record(self) -> None:
+        """Scenario: The database keeps one consistent record."""
+        record = Parameters.objects.create(**DEFAULTS)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Parameters.objects.create(**DEFAULTS)
+        self.assertEqual(Parameters.objects.count(), 1)
+
+        for high, medium in ((60, 56), (56, 56)):
+            with self.subTest(high=high, medium=medium):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Parameters.objects.filter(pk=record.pk).update(
+                        high_days=high, medium_days=medium)
+        record.refresh_from_db()
+        self.assertEqual((record.high_days, record.medium_days), (14, 56))
+
+        record.delete()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Parameters.objects.create(**{**DEFAULTS, "high_days": 60,
+                                       "medium_days": 56})
 
 
 class HistoryTests(TestCase):

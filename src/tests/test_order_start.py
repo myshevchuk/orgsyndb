@@ -657,6 +657,20 @@ class AdminTests(AdminBase):
         self.assertEqual(done.status_code, 403)
         self.assertEqual(Order.objects.get(pk=order.pk).start_step, 1)
 
+    def test_the_admin_refuses_an_order_both_cancelled_and_failed(
+            self) -> None:
+        """Scenario: The admin refuses an order both cancelled and
+        failed."""
+        order = make_order(self.kl, started=past(1), stages=1)
+        response = self.change_page(order)
+        done = self.client.post(
+            f"/admin/tasks/order/{order.pk}/change/",
+            self.posted(response, cancelled="on", failed="on"))
+        self.assertEqual(done.status_code, 200)
+        self.assertTrue(done.context["adminform"].form.errors)
+        order.refresh_from_db()
+        self.assertEqual((order.cancelled, order.failed), (False, False))
+
     def test_the_admin_refuses_another_substance(self) -> None:
         """Scenario: The plan read-only in the admin."""
         from registry.models import Substance

@@ -1,11 +1,14 @@
 """Tests of ``manage.py demo_data`` (lab-demo: Demo data command)."""
 
 from decimal import Decimal
+import re
 from unittest import mock
 
 import pytest
 from django.core.management.base import CommandError
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from . import (BERLIN, frozen, make_category, make_group, make_order,
                make_substance, make_user, page, table)
@@ -284,6 +287,62 @@ class ReplaceTests(TestCase):
         self.assertEqual(dict(users.values_list("username", "pk")), expected)
         tb = make_user("tb", "TB9")
         self.assertGreater(tb.pk, 5)
+
+    def test_procedure_ids_continue_after_replace(self) -> None:
+        """Scenario: IDs continue after the highest (after
+        demo_data --replace)."""
+        from django.contrib.auth import get_user_model
+        from collection.models import Procedure
+        from vocabulary.models import ReactionType
+
+        seed_once(DAY)
+        kl = get_user_model().objects.get(username="klehmann")
+        self.client.force_login(kl)
+        acylation = ReactionType.objects.get(label="Acylation")
+        before = self.client.post("/procedures/new/", {
+            "title": "Vor Replace",
+            "reaction_type": str(acylation.pk),
+        })
+        self.assertEqual(before.status_code, 302)
+        make_procedure("OSDB-0099")
+
+        with frozen(noon(DAY)):
+            run("--replace")
+
+        kl = get_user_model().objects.get(username="klehmann")
+        self.client.force_login(kl)
+        acylation = ReactionType.objects.get(label="Acylation")
+        after = self.client.post("/procedures/new/", {
+            "title": "Nach Replace",
+            "reaction_type": str(acylation.pk),
+        })
+        self.assertEqual(after.status_code, 302)
+        expected = f"OSDB-{PROCEDURES + 1:04d}"
+        self.assertTrue(Procedure.objects.filter(key=expected).exists())
+        self.assertFalse(Procedure.objects.filter(key="OSDB-0099").exists())
+
+    def test_locks_counter_table_before_checking_records(self) -> None:
+        """Requirement: Demo data command takes an exclusive lock on the
+        counter table before checking for records."""
+        seed_once(DAY)
+        with frozen(noon(DAY)), CaptureQueriesContext(connection) as queries:
+            run("--if-empty")
+        sqls = [q["sql"] for q in queries]
+        self.assertFalse(
+            any("pg_advisory_xact_lock" in s.lower() for s in sqls))
+        lock_pat = re.compile(
+            r'LOCK\s+TABLE\s+"?tasks_counter"?\s+IN\s+EXCLUSIVE\s+MODE',
+            re.IGNORECASE)
+        lock_idx = next(
+            (i for i, s in enumerate(sqls) if lock_pat.search(s)), None)
+        self.assertIsNotNone(lock_idx, sqls[:10])
+        check_idx = next(
+            (i for i, s in enumerate(sqls)
+             if "accounts_user" in s
+             and s.lstrip().upper().startswith("SELECT")),
+            None)
+        self.assertIsNotNone(check_idx, sqls[:15])
+        self.assertLess(lock_idx, check_idx)
 
 
 class AtStartTests(TestCase):

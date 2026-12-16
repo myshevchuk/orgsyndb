@@ -589,8 +589,8 @@ class RunActionTests(OrderCase):
 
     def test_a_run_of_an_ended_order_stays_as_it_is(self) -> None:
         """Scenario: A run of an ended order stays as it is."""
-        order = make_order(self.kl, "Aspirin", started=past(3),
-                           ended=past(1), stages=1)
+        order = make_order(self.kl, "Aspirin", started=past(1),
+                           ended=past(3), stages=1)
         run = done_run(stages_of(order)[0], substance=order.substance)
         for action in ("fail", "reopen", "start"):
             with self.subTest(action=action):

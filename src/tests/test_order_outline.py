@@ -128,8 +128,8 @@ class OrderOutlineSummaryTests(OrderCase):
     def test_a_run_is_no_next_work_of_an_ended_order(self) -> None:
         """Requirement: Stage and task states (an ended order's next work
         is its first open task other than a run)."""
-        order = make_order(self.kl, "Aspirin", started=past(2),
-                           ended=past(1), stages=1, done=1)
+        order = make_order(self.kl, "Aspirin", started=past(1),
+                           ended=past(2), stages=1, done=1)
         run = run_of(stages_of(order)[0])
         self.assertEqual(self.next_work(order), "–")
         add_task(order, "analytics", parent=run, title="Spektren")
@@ -140,8 +140,8 @@ class OrderOutlineSummaryTests(OrderCase):
         """Requirement: Stage and task states (next work: tasks under
         stages in the stages' order, a run's tasks after the run, before
         those at the order level)."""
-        order = make_order(self.kl, "Aspirin", started=past(2),
-                           ended=past(1), stages=1, done=1)
+        order = make_order(self.kl, "Aspirin", started=past(1),
+                           ended=past(2), stages=1, done=1)
         stage = stages_of(order)[0]
         under_run = add_task(order, "analytics", parent=run_of(stage),
                              title="Spektren")

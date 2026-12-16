@@ -221,6 +221,28 @@ class LabSettingsTests(TestCase):
                     set_setting(key, invalid)
                 self.assertEqual(get_setting(key), "2.5")
 
+    def test_setting_history_is_recorded_history(self) -> None:
+        """Requirement: Setting keeps its history with RecordedHistory."""
+        from datetime import timedelta
+
+        from orgsyndb_web.lab_settings import set_setting
+        from orgsyndb_web.models import Setting
+
+        self.assertEqual(Setting.history.model._meta.ordering,
+                         ("-history_id",))
+        self.assertEqual(Setting.history.model._meta.get_latest_by,
+                         "history_id")
+
+        kl = make_user("kl", "KL")
+        setting = set_setting("article_number_format", "A-{n:03d}", user=kl)
+        first = setting.history.get()
+        set_setting("article_number_format", "B-{n:03d}", user=kl)
+        second = setting.history.order_by("-history_id").first()
+        Setting.history.filter(history_id=second.history_id).update(
+            history_date=first.history_date - timedelta(days=1))
+        self.assertEqual(setting.history.first().history_id,
+                         second.history_id)
+
 
 class ConcurrentSettingsTests(TransactionTestCase):
 

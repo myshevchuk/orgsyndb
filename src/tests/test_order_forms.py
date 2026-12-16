@@ -146,8 +146,8 @@ class CreateTests(FormCase):
         running_seq.save(update_fields=["started"])
         running_batch = make_order(self.kl, started=past(1), stages=1)
         make_product_batch(running_batch)
-        ended = make_order(self.kl, started=past(2), ended=past(1), stages=1)
-        failed = make_order(self.kl, started=past(2), ended=past(1),
+        ended = make_order(self.kl, started=past(1), ended=past(2), stages=1)
+        failed = make_order(self.kl, started=past(1), ended=past(2),
                             failed=True, stages=1)
         cancelled = make_order(self.kl, cancelled=True, stages=1)
 
@@ -771,16 +771,24 @@ class ConsistencyTests(FormCase):
     """The review's cases: the posted form under the locks, the admin
     and the history of a stage's position."""
 
-    def test_a_posted_form_holds_the_import_lock(self) -> None:
-        """Requirement: Order record (the steps of a sequence carry the
-        latest accepted import, read under the import lock with them)."""
-        from unittest import mock
+    def test_a_posted_form_locks_the_order(self) -> None:
+        """Requirement: Order record (an edit form locks the order's row
+        and writes without the advisory lock)."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
         order = make_order(self.kl, substance="Probe")
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
+        with CaptureQueriesContext(connection) as queries:
             done = self.client.post(order_url(order, "edit"),
                                     edit_data(order, note="locked"))
         self.assertEqual(done.status_code, 302)
-        self.assertTrue(hold.called)
+        self.assertEqual(Order.objects.get(pk=order.pk).note, "locked")
+        sqls = [q["sql"] for q in queries]
+        self.assertFalse(
+            any("pg_advisory_xact_lock" in s.lower() for s in sqls))
+        self.assertTrue(any(
+            '"tasks_order"' in s and "FOR UPDATE" in s.upper()
+            for s in sqls))
 
     def test_the_admin_shows_the_sequence_and_stages_read_only(
             self) -> None:

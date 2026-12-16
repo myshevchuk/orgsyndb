@@ -2,18 +2,13 @@
 names and creates it when it is new (lab-journal: Notebooks and
 entries)."""
 
-from unittest import mock
-
 from django.core.exceptions import ValidationError
-from django.db import connection
 
 from tasks.models import Task
 
 from .demo_support import SeededCase
 from .journal_support import (JournalCase, entries_named, entry_of,
                               run_journal_url)
-
-HOLD = "orgsyndb_web.lock.hold"
 
 
 class EntryForTests(JournalCase):
@@ -91,16 +86,6 @@ class EntryForTests(JournalCase):
                     entry_for(text)
         self.assertEqual(Entry.objects.count(), 0)
         self.assertEqual(Notebook.objects.count(), 2)
-
-    def test_the_lock_plays_no_part(self) -> None:
-        """Requirement: Notebooks and entries (entries are not in the
-        snapshot, so creating one takes no lock)."""
-        calls = []
-        with mock.patch(HOLD, side_effect=lambda: calls.append(
-                connection.in_atomic_block)):
-            entry_of("AE-1/9")
-            entry_of("AE-1/9")
-        self.assertEqual(calls, [])
 
 
 class NamedTwiceTests(SeededCase):

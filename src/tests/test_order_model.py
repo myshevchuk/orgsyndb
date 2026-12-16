@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import SimpleTestCase, TestCase
 from django.utils import translation
@@ -226,6 +227,32 @@ class DefaultTests(TestCase):
             with self.subTest(field=gone):
                 self.assertNotIn(gone, names)
                 self.assertNotIn(gone, hist_names)
+
+    def test_database_keeps_dates_and_flags_consistent(self) -> None:
+        """Scenario: The database keeps the order's dates and flags
+        consistent."""
+        order = make_order(self.kl, self.substance, started=past(2))
+        for idx, bad in enumerate((
+                {"cancelled": True, "failed": True},
+                {"started": None, "ended": past(2)},
+                {"started": past(3), "ended": past(1)},
+        ), 1):
+            with self.subTest(create=bad):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Order.objects.create(
+                        created_by=self.kl, substance=self.substance,
+                        number=f"P-BAD-{idx}", **bad)
+            with self.subTest(update=bad):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Order.objects.filter(pk=order.pk).update(**bad)
+        order.refresh_from_db()
+        self.assertEqual((order.started, order.ended, order.cancelled,
+                          order.failed),
+                         (past(2), None, False, False))
+
+        same_day = make_order(self.kl, self.substance, started=past(1),
+                              ended=past(1))
+        self.assertEqual(same_day.state, "ended")
 
 
 class NumberTests(TestCase):

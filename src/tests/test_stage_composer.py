@@ -5,11 +5,9 @@ from typing import Any
 from unittest import mock
 
 from django.contrib.messages import constants
-from django.db.models import QuerySet
 from django.test import override_settings
 
 from collection.models import ScopeEntry
-from orgsyndb_web import lock
 from tasks.composer import EntryChoice
 from tasks.models import ChecklistItem, Order, Stage, Task
 
@@ -489,44 +487,37 @@ class AccessAndScopeTests(ComposerOrderCase):
                 self.assertEqual(levels(res), [constants.ERROR])
                 self.assertEqual(order.stages.count(), 0)
 
-    def test_procedure_append_locks_collection_before_order_and_entry(
+    def test_procedure_append_locks_order_then_procedure_before_validation(
             self) -> None:
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
         order = make_order(self.kl, "Aspirin")
         entry = ScopeEntry.objects.get(procedure__key="OSDB-0009", position=1)
-        calls = []
-        hold = lock.hold
-        get = QuerySet.get
         validate_entry = EntryChoice.clean
+        before_validation: list[str] = []
 
-        def lock_collection() -> None:
-            hold()
-            calls.append("collection lock")
+        with CaptureQueriesContext(connection) as queries:
+            def clean_entry(field: EntryChoice, value: str) -> Any:
+                if not before_validation:
+                    before_validation.extend(q["sql"] for q in queries)
+                return validate_entry(field, value)
 
-        def get_row(queryset: QuerySet, *args: Any, **kwargs: Any) -> Any:
-            row = get(queryset, *args, **kwargs)
-            if queryset.model is Order and queryset.query.select_for_update:
-                calls.append("order row lock")
-            return row
-
-        def clean_entry(field: EntryChoice, value: str) -> Any:
-            calls.append("entry validation")
-            return validate_entry(field, value)
-
-        with (mock.patch.object(lock, "hold", side_effect=lock_collection),
-              mock.patch.object(QuerySet, "get", autospec=True,
-                                side_effect=get_row),
-              mock.patch.object(EntryChoice, "clean", autospec=True,
-                                side_effect=clean_entry)):
-            response = self.client.post(stage_add_url(order), {
-                "mode": "procedure", "procedure": entry.procedure.key,
-                "entry": str(entry.pk),
-            })
+            with mock.patch.object(EntryChoice, "clean", autospec=True,
+                                   side_effect=clean_entry):
+                response = self.client.post(stage_add_url(order), {
+                    "mode": "procedure", "procedure": entry.procedure.key,
+                    "entry": str(entry.pk),
+                })
 
         self.assertRedirects(response, order_url(order),
                              fetch_redirect_response=False)
-        # Saving the new run can lock the already-held row for its position.
-        self.assertEqual(calls[:3], ["collection lock", "order row lock",
-                                     "entry validation"])
+        locks = [
+            sql for sql in before_validation if "FOR UPDATE" in sql.upper()
+        ]
+        self.assertEqual(len(locks), 2, locks)
+        self.assertIn('"tasks_order"', locks[0])
+        self.assertIn('"collection_procedure"', locks[1])
         self.assertEqual(order.stages.get().entry, entry)
 
     def test_missing_procedure_reports_one_specific_error(self) -> None:

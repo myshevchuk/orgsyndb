@@ -690,11 +690,11 @@ class WithdrawalTests(WithdrawalCase):
 
     def test_a_run_of_an_order_that_is_not_planned_or_running_is_refused(
             self) -> None:
-        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                           ended=past(1))
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                           ended=past(2))
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
-        failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                            ended=past(1), failed=True)
+        failed = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                            ended=past(2), failed=True)
         for order in (ended, cancelled, failed):
             with self.subTest(order=order.number), self.refusing("run"):
                 withdraw(self.kl, self.vessel, run=run_of(order.stages.get()),

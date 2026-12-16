@@ -11,14 +11,13 @@ import re
 import unittest
 from datetime import UTC, datetime
 from typing import Any
-from unittest import mock
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import translation
 
 from inventory.models import Batch, Item, Vessel
@@ -89,15 +88,12 @@ class ModelTests(TestCase):
     ``Item.place`` and ``Vessel.location`` (order 1.1)."""
 
     def test_base_tree_term_and_tree_term_split(self) -> None:
-        from orgsyndb_web.lock import LockedWrites
         from vocabulary.models import BaseTerm, BaseTreeTerm, TreeTerm, is_tree
         StoragePlace = _place_model()
         self.assertTrue(BaseTreeTerm._meta.abstract)
         self.assertTrue(issubclass(BaseTreeTerm, BaseTerm))
-        self.assertFalse(issubclass(BaseTreeTerm, LockedWrites))
         self.assertTrue(issubclass(TreeTerm, Term))
         self.assertTrue(issubclass(TreeTerm, BaseTreeTerm))
-        self.assertTrue(issubclass(TreeTerm, LockedWrites))
         for model in (ChemicalClass, Group, Project):
             with self.subTest(model=model.__name__):
                 self.assertTrue(issubclass(model, TreeTerm))
@@ -105,7 +101,6 @@ class ModelTests(TestCase):
                 self.assertTrue(is_tree(model))
         self.assertTrue(issubclass(StoragePlace, BaseTreeTerm))
         self.assertFalse(issubclass(StoragePlace, Term))
-        self.assertFalse(issubclass(StoragePlace, LockedWrites))
         self.assertTrue(is_tree(StoragePlace))
         self.assertEqual(StoragePlace._meta.db_table,
                          "inventory_storageplace")
@@ -241,63 +236,6 @@ class ModelTests(TestCase):
         self.assertEqual([r.history_type for r in records], ["+", "~"])
         self.assertEqual(records[-1].label_de, "Schublade")
         self.assertEqual(records[-1].history_user, kl)
-
-
-class LockTests(TransactionTestCase):
-    """``StoragePlace`` writes take no snapshot lock; ``TreeTerm`` keeps
-    both instance and bulk locks (order 1.1)."""
-
-    def test_storage_place_unlocked_while_tree_term_keeps_both_locks(
-            self) -> None:
-        StoragePlace = _place_model()
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            root = StoragePlace.objects.create(label="Cupboard")
-            child = StoragePlace.objects.create(
-                label="Shelf", parent=root)
-            child.label = "Updated"
-            child.save()
-            StoragePlace.objects.filter(pk=child.pk).update(label="Bulk")
-            StoragePlace.objects.bulk_create([
-                StoragePlace(label="Drawer")])
-            drawer = StoragePlace.objects.get(label="Drawer")
-            drawer.label = "Updated drawer"
-            StoragePlace.objects.bulk_update([drawer], ["label"])
-            child.delete()
-            StoragePlace.objects.filter(pk=drawer.pk).delete()
-            root.delete()
-        hold.assert_not_called()
-
-        with self.subTest(write="create"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            group = Group.objects.create(label="Acids")
-            hold.assert_called()
-        with self.subTest(write="save"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            group.label = "Carboxylic acids"
-            group.save()
-            hold.assert_called()
-        with self.subTest(write="queryset.update"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            Group.objects.filter(pk=group.pk).update(label="Bulk")
-            hold.assert_called()
-        with self.subTest(write="bulk_create"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            Group.objects.bulk_create([Group(label="Bases")])
-            hold.assert_called()
-        bases = Group.objects.get(label="Bases")
-        with self.subTest(write="bulk_update"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            bases.label = "Strong bases"
-            Group.objects.bulk_update([bases], ["label"])
-            hold.assert_called()
-        with self.subTest(write="instance.delete"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            bases.delete()
-            hold.assert_called()
-        with self.subTest(write="queryset.delete"), \
-                mock.patch("orgsyndb_web.lock.hold") as hold:
-            Group.objects.filter(pk=group.pk).delete()
-            hold.assert_called()
 
 
 class RegistryPageAndFormTests(FormCase):
