@@ -69,21 +69,32 @@ def secure_address(address: str) -> bool:
     """Tell whether Caddy serves the site ADDRESS over HTTPS.
 
     ADDRESS lists one or more site addresses, separated by commas or
-    white space. It is served over HTTPS when every address begins
-    with ``https://``, or names a host without the scheme ``http://``
-    and with a port other than 80. An empty ADDRESS, or one that
-    names no host, such as ``:8080``, is not.
+    white space. It is served over HTTPS when every address has the
+    scheme ``https://``, or names a host without the scheme ``http://``
+    and with a port other than 80, schemes in any case and an IPv6
+    host bare or in brackets. An empty ADDRESS, or one that names no
+    host, such as ``:8080``, is not.
     """
     sites = address.replace(",", " ").split()
     if not sites:
         return False
     for site in sites:
-        if site.startswith("https://"):
+        scheme, found, rest = site.partition("://")
+        if not found:
+            scheme, rest = "", site
+        scheme = scheme.lower()
+        if scheme == "https":
             continue
-        if site.startswith("http://") or site.startswith(":"):
+        if scheme == "http" or rest.startswith(":"):
             return False
-        host, _, port = site.partition("/")[0].rpartition(":")
-        if host and port == "80":
+        authority = rest.partition("/")[0]
+        if authority.startswith("["):
+            port = authority.partition("]")[2].removeprefix(":")
+        elif authority.count(":") == 1:
+            port = authority.partition(":")[2]
+        else:
+            port = ""
+        if port.isdigit() and int(port) == 80:
             return False
     return True
 

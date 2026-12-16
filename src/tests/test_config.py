@@ -204,6 +204,17 @@ class SecureCookieTests(SimpleTestCase):
         self.assertFalse(secure_address("lab.example.org http://lab.test"))
         self.assertFalse(secure_address("   "))
 
+    def test_schemes_ports_and_ipv6_are_read_as_caddy_reads_them(self) -> None:
+        cases = {"HTTP://lab.example.org:8080": False,
+                 "HTTPS://lab.example.org": True,
+                 "lab.example.org:080": False,
+                 "lab.example.org:8443/": True,
+                 "2001:db8::80": True, "[2001:db8::1]:80": False,
+                 "[2001:db8::1]:8443": True}
+        for address, expected in cases.items():
+            with self.subTest(address=address):
+                self.assertEqual(secure_address(address), expected)
+
 
 class TrustedOriginTests(SimpleTestCase):
     """Scenario: Trusted origins."""

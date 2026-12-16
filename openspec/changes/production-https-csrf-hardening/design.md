@@ -27,7 +27,11 @@ Caddyfile changes.
   host (does not begin with `:`) and its port is not 80. Every address
   must qualify, since a cookie marked `Secure` is lost on any HTTP one.
   `ORGSYNDB_SECURE_COOKIES` overrides the result for a deployment that
-  terminates TLS elsewhere, in front of `:8080`.
+  terminates TLS elsewhere, in front of `:8080`; that also needs a
+  Caddyfile trusting the front proxy, or Django never sees HTTPS. A
+  list mixing a host name with a hostless address on one port counts
+  as plain HTTP, though Caddy may serve it over TLS: the cookies stay
+  usable, and the flag covers that case.
 - **Rejected: `SESSION_COOKIE_SECURE = not DEBUG`.** It would lock
   every default `:8080` deployment out of signing in.
 - **Rejected: an explicit flag defaulting to false.** An HTTPS

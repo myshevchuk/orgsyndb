@@ -102,10 +102,12 @@ services:
 ```
 
 With a host name, the application marks its cookies as secure, so
-browsers send them over HTTPS only. If TLS ends at another proxy in
-front of port 8080, set `ORGSYNDB_SECURE_COOKIES=true`. If people also
-reach a host name over plain HTTP, set it to `false`, or they cannot
-sign in there.
+browsers send them over HTTPS only. If people also reach a host name
+over plain HTTP, set `ORGSYNDB_SECURE_COOKIES=false`, or they cannot
+sign in there. If TLS ends at another proxy in front of port 8080,
+mount your own Caddyfile that trusts that proxy's forwarded headers
+(`trusted_proxies`), so the application sees HTTPS, and set
+`ORGSYNDB_SECURE_COOKIES=true`.
 
 Caddy keeps its certificates in the `caddy` volume. To supply your own
 Caddy configuration, mount it read-only at `/etc/caddy/Caddyfile` and
