@@ -75,6 +75,8 @@ Start with the [example settings file](deploy/orgsyndb.env.example).
 | `ORGSYNDB_DEBUG` | `false` | Shows detailed errors. Use for local development. |
 | `ORGSYNDB_LANGUAGE` | `de` | Interface language. Use `de` for German or `en` for English. It also sets the language of free text when writing demo records. |
 | `ORGSYNDB_ADDRESS` | `:8080` | Caddy's site address. A host name enables HTTPS. |
+| `ORGSYNDB_SECURE_COOKIES` | Follows `ORGSYNDB_ADDRESS` | Sends the sign-in and form cookies over HTTPS only. On by default when `ORGSYNDB_ADDRESS` is a host name served over HTTPS. |
+| `ORGSYNDB_CSRF_TRUSTED_ORIGINS` | None | Comma-separated further origins that may post forms, such as `https://lab.example.org`. The site's own address needs no entry. |
 | `ORGSYNDB_APP_UPSTREAM` | `app:8000` | Address to which Caddy forwards every request. |
 | `ORGSYNDB_ACCESS_LOG` | `discard` | Use `stdout` for the service logs or `file /data/caddy/access.log` for a file in the Caddy volume. |
 | `ORGSYNDB_DEMO` | `false` | Permits writing demo records on a test deployment. Set it to `true` to seed an empty database on startup. |
@@ -98,6 +100,14 @@ services:
       - "80:80"
       - "443:443"
 ```
+
+With a host name, the application marks its cookies as secure, so
+browsers send them over HTTPS only. If people also reach a host name
+over plain HTTP, set `ORGSYNDB_SECURE_COOKIES=false`, or they cannot
+sign in there. If TLS ends at another proxy in front of port 8080,
+mount your own Caddyfile that trusts that proxy's forwarded headers
+(`trusted_proxies`), so the application sees HTTPS, and set
+`ORGSYNDB_SECURE_COOKIES=true`.
 
 Caddy keeps its certificates in the `caddy` volume. To supply your own
 Caddy configuration, mount it read-only at `/etc/caddy/Caddyfile` and

@@ -273,6 +273,18 @@ class EnvExampleTests(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertIn(form, log_comment)
 
+    def test_env_example_names_the_https_settings(self) -> None:
+        """Scenario: HTTPS settings in the example."""
+        lines = ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
+        for line in ("#ORGSYNDB_SECURE_COOKIES=",
+                     "#ORGSYNDB_CSRF_TRUSTED_ORIGINS="):
+            with self.subTest(line=line):
+                self.assertIn(line, lines)
+        self.assertIn("secure", comment_above(ENV_EXAMPLE,
+                                              "ORGSYNDB_ADDRESS"))
+        self.assertIn("https://", comment_above(
+            ENV_EXAMPLE, "ORGSYNDB_CSRF_TRUSTED_ORIGINS"))
+
     def test_env_example_omits_removed_settings(self) -> None:
         text = ENV_EXAMPLE.read_text(encoding="utf-8")
         for removed in ("ORGSYNDB_BUILDER_TOKEN", "ORGSYNDB_WAKE_URL",

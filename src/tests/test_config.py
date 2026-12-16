@@ -5,9 +5,9 @@ environment, Paths)."""
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.test import Client, SimpleTestCase, TestCase
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 
-from orgsyndb.config import settings_from
+from orgsyndb.config import secure_address, settings_from
 
 from . import PASSWORD, field_value, make_user, page
 
@@ -171,6 +171,69 @@ class LanguageTests(SimpleTestCase):
                     "de")
 
 
+class SecureCookieTests(SimpleTestCase):
+    """Scenario: Secure cookies follow the address."""
+
+    def secure(self, **extra: str) -> tuple[bool, bool]:
+        found = settings_from({**BASE, **extra})
+        return found["SESSION_COOKIE_SECURE"], found["CSRF_COOKIE_SECURE"]
+
+    def test_secure_cookies_follow_the_address(self) -> None:
+        cases = {None: False, ":8080": False,
+                 "http://lab.example.org": False,
+                 "lab.example.org:80": False, "lab.example.org": True,
+                 "https://lab.example.org": True,
+                 "lab.example.org:8443": True}
+        for address, expected in cases.items():
+            with self.subTest(address=address):
+                extra = {} if address is None else {
+                    "ORGSYNDB_ADDRESS": address}
+                self.assertEqual(self.secure(**extra), (expected, expected))
+
+    def test_the_flag_overrides_the_address(self) -> None:
+        self.assertEqual(self.secure(ORGSYNDB_ADDRESS=":8080",
+                                     ORGSYNDB_SECURE_COOKIES="true"),
+                         (True, True))
+        self.assertEqual(self.secure(ORGSYNDB_ADDRESS="lab.example.org",
+                                     ORGSYNDB_SECURE_COOKIES="false"),
+                         (False, False))
+
+    def test_every_listed_address_must_be_https(self) -> None:
+        self.assertTrue(secure_address("lab.example.org, lab.test"))
+        self.assertFalse(secure_address("lab.example.org, :8080"))
+        self.assertFalse(secure_address("lab.example.org http://lab.test"))
+        self.assertFalse(secure_address("   "))
+
+    def test_schemes_ports_and_ipv6_are_read_as_caddy_reads_them(self) -> None:
+        cases = {"HTTP://lab.example.org:8080": False,
+                 "HTTPS://lab.example.org": True,
+                 "lab.example.org:080": False,
+                 "lab.example.org:8443/": True,
+                 "2001:db8::80": True, "[2001:db8::1]:80": False,
+                 "[2001:db8::1]:8443": True}
+        for address, expected in cases.items():
+            with self.subTest(address=address):
+                self.assertEqual(secure_address(address), expected)
+
+
+class TrustedOriginTests(SimpleTestCase):
+    """Scenario: Trusted origins."""
+
+    def test_trusted_origins(self) -> None:
+        self.assertEqual(settings_from(BASE)["CSRF_TRUSTED_ORIGINS"], [])
+        self.assertEqual(settings_from({
+            **BASE, "ORGSYNDB_CSRF_TRUSTED_ORIGINS":
+                "https://lab.example.org, http://lab.local:8080"})[
+                    "CSRF_TRUSTED_ORIGINS"],
+            ["https://lab.example.org", "http://lab.local:8080"])
+
+    def test_an_origin_without_a_scheme_names_the_variable(self) -> None:
+        with self.assertRaisesRegex(ImproperlyConfigured,
+                                    "ORGSYNDB_CSRF_TRUSTED_ORIGINS"):
+            settings_from({**BASE, "ORGSYNDB_CSRF_TRUSTED_ORIGINS":
+                           "lab.example.org"})
+
+
 class AppliedSettingsTests(SimpleTestCase):
 
     def test_settings_of_the_project(self) -> None:
@@ -204,6 +267,18 @@ class ProxyTests(TestCase):
         done = self.sign_in(Client(enforce_csrf_checks=True),
                             "lab.example.org", "https://lab.example.org")
         self.assertEqual(done.status_code, 302)
+
+    @override_settings(SESSION_COOKIE_SECURE=True, CSRF_COOKIE_SECURE=True)
+    def test_sign_in_over_https_sets_secure_cookies(self) -> None:
+        """Scenario: Sign-in over HTTPS with secure cookies."""
+        client = Client(enforce_csrf_checks=True)
+        done = self.sign_in(client, "lab.example.org",
+                            "https://lab.example.org")
+        self.assertEqual(done.status_code, 302)
+        for name in (settings.SESSION_COOKIE_NAME,
+                     settings.CSRF_COOKIE_NAME):
+            with self.subTest(cookie=name):
+                self.assertTrue(client.cookies[name]["secure"])
 
     def test_host_outside_the_list_is_refused(self) -> None:
         """Scenario: Requests through the proxy (other host)."""
