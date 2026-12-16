@@ -481,10 +481,25 @@ def draft_edit(request: HttpRequest, key: str, number: int, part: str,
 
 
 @write_view
-@require_POST
 def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
+    """Confirm the check of revision NUMBER of procedure KEY, and check it.
+
+    A GET shows the confirmation, which posts the ``seen`` of the query.
+    A POST checks the revision for a user who is not among its authors
+    when its ``edited_at`` matches the posted ``seen``, leading to the
+    procedure's page; otherwise it changes nothing and leads back with
+    the refusal. A withdrawn procedure answers 404 to a GET.
+    """
     procedure = _object(request, Procedure, key)
     revision = _revision(procedure, number)
+    if request.method != "POST":
+        if procedure.withdrawn:
+            raise Http404
+        return dialogs.render_form(request, forms.Form(), {
+            "title": _("Check revision"), "revision": revision,
+            "cancel": procedure.get_absolute_url(),
+            "context_line": f"{key} {revision.title}",
+        }, "collection/check_form.html")
     shown = procedure.shown_revision
     from_draft = (shown and shown.pk != revision.pk) or (
         dialogs.safe_next(request) == _draft_url(procedure))
@@ -500,11 +515,9 @@ def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
             "checked_by": request.user, "checked_at": timezone.now()})
         messages.success(request, _("%(key)s revision %(number)s checked.")
                          % {"key": key, "number": number})
-        return redirect(target)
-    return redirect(
-        _list_return(request)
-        or (_draft_url(procedure) if from_draft and procedure.draft
-            else target))
+        return _go(request, target)
+    return _go(request, _draft_url(procedure)
+               if from_draft and procedure.draft else target)
 
 
 @write_view

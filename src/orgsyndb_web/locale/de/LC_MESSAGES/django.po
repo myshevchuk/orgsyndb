@@ -197,9 +197,6 @@ msgstr "Markiert: Strg+C drücken"
 msgid "Orders"
 msgstr "Aufträge"
 
-msgid "Analytics"
-msgstr "Analytik"
-
 msgid "Library"
 msgstr "Bibliothek"
 

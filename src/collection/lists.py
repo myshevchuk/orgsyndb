@@ -260,18 +260,13 @@ def _procedure_detail(request: HttpRequest, row: ProcedureRow,
                                 procedure.current_scope)
     signed_in = request.user.is_authenticated
     active = signed_in and not procedure.withdrawn
-    is_author = any(author.user_id == request.user.pk
-                    for author in widgets["authors"])
     return {
         **widgets,
         "summary": markdown.render_section(row.revision.summary).html
         if row.revision.summary else "",
         "detail_active": active,
         "detail_can_restore": signed_in and procedure.withdrawn,
-        "detail_can_check": active and not row.revision.checked
-        and not is_author,
         "detail_can_new_draft": active and procedure.draft is None,
-        "detail_seen": row.revision.edited_at.isoformat(),
         "detail_next": detail_next,
     }
 

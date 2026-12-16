@@ -3,11 +3,6 @@
 <aside id="item-detail" class="item-detail" data-refresh data-item="{{ procedure.key }}" aria-labelledby="item-detail-title">
 <c-pane-head title="{{ procedure.key }} {{ revision.title }}" :href="procedure.get_absolute_url" :page_label="open_page">
 <c-slot name="meta">{% include "collection/state.html" %} {% include "collection/revision_line.html" %}</c-slot>
-{% if detail_can_check %}<c-slot name="primary">
-<form method="post" action="{% url 'collection:check' procedure.key revision.number %}">{% csrf_token %}
-<input type="hidden" name="seen" value="{{ detail_seen }}"><input type="hidden" name="next" value="{{ detail_next }}">
-<button class="pane-head__btn pane-head__btn--primary" type="submit">{% translate "Check" %}</button></form>
-</c-slot>{% endif %}
 {% if detail_active or detail_can_restore %}<c-slot name="menu">
 {% if detail_can_restore %}
 <form method="post" action="{% url 'collection:procedure_restore' procedure.key %}">{% csrf_token %}

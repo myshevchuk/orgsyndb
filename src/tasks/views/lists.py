@@ -20,8 +20,8 @@ from orgsyndb_web.lists import (SortColumn, SortOrder, clean_choice,
                                 split_major)
 from planning.plan import OrderPriority, Plan
 from planning.views import order_section
-from tasks.models import (PRIORITY_ORDER, Order, Priority, State, TaskKind,
-                          WorkStatus)
+from tasks.models import (PRIORITY_ORDER, STATE_ORDER, Order, Priority,
+                          State, TaskKind, WorkStatus)
 from tasks.views.outline import order_plan_info, shown_stage
 
 
@@ -34,14 +34,6 @@ ORDER_COOKIE = "order-list-view"
 
 
 ORDER_SPLIT_COOKIE = "order-list-split"
-
-
-STATE_ORDER = {
-    State.RUNNING: 0,
-    State.PLANNED: 1,
-    State.ENDED: 2,
-    State.CANCELLED: 3,
-}
 
 
 def _progress_sort(row: tuple[Order, OrderPriority, str]) -> Any:
@@ -73,7 +65,7 @@ ORDER_COLUMNS: tuple[SortColumn, ...] = (
                lambda row: sort_value(
                    row[0].qc_label)),
     SortColumn("state", gettext_lazy("State"),
-               lambda row: STATE_ORDER.get(row[0].state, 4)),
+               lambda row: STATE_ORDER[row[0].state]),
 )
 
 
@@ -86,6 +78,7 @@ STATE_FILTERS = [
     ("running", gettext_lazy("Running")),
     ("followup", gettext_lazy("Follow-up")),
     ("ended", pgettext_lazy("state", "Ended")),
+    ("failed", gettext_lazy("Failed")),
     ("cancelled", gettext_lazy("Cancelled")),
     ("all", gettext_lazy("All")),
 ]
@@ -97,6 +90,7 @@ STATE_TESTS: dict[str, Callable[[Order], bool]] = {
     "running": lambda order: order.state == State.RUNNING,
     "followup": lambda order: order.needs_follow_up,
     "ended": lambda order: order.state == State.ENDED,
+    "failed": lambda order: order.state == State.FAILED,
     "cancelled": lambda order: order.state == State.CANCELLED,
     "all": lambda order: True,
 }

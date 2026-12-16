@@ -68,6 +68,21 @@ class ProcedureBrowserTests(BrowserCase):
         expect(self.page.locator("main sub")).to_have_text("2")
         self.assertEqual(self.procedure.revisions.get().summary, "H~2~O")
 
+    def test_a_check_is_confirmed_in_a_dialog(self) -> None:
+        """Requirement: Procedure review (`Prüfen` after confirmation)."""
+        self.page.goto(f"/procedures/{self.procedure.key}/")
+        self.page.get_by_role("link", name="Prüfen", exact=True).click()
+        dialog = self.page.locator("#lab-dialog")
+        expect(dialog.get_by_role("heading", name="Revision prüfen")
+               ).to_be_visible()
+        expect(dialog).to_contain_text("OSDB-0001 Aspirin")
+        self.assertIsNone(self.procedure.revisions.get().checked_by)
+
+        dialog.get_by_role("button", name="Prüfen", exact=True).click()
+        expect(self.page.locator("main")).to_contain_text(
+            "OSDB-0001 Revision 1 geprüft.")
+        self.assertIsNotNone(self.procedure.revisions.get().checked_by)
+
     def test_typing_and_blurring_wait_for_an_explicit_preview(self) -> None:
         url = f"/procedures/{self.procedure.key}/"
         section_url = url + "revisions/1/sections/summary/"

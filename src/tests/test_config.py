@@ -297,6 +297,6 @@ class PathTests(TestCase):
         """Scenario: Entry and outside paths."""
         self.assertEqual(self.client.get("/").status_code, 200)
         for path in ("/summary/", "/lab", "/lab/", "/lab/tasks/",
-                     "/nowhere/", "/compounds/"):
+                     "/analytics/", "/nowhere/", "/compounds/"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)

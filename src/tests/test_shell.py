@@ -286,7 +286,7 @@ VOCABULARY_PATHS = (
     "/registry/suppliers/", "/registry/storage-places/",
 )
 REQUIRED_DESTINATIONS = (
-    "/", "/journal/", "/maintenance/", "/analytics/",
+    "/", "/journal/", "/maintenance/",
     *MAIN_LIST_PATHS, *VOCABULARY_PATHS,
 )
 

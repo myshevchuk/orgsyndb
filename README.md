@@ -207,7 +207,9 @@ Otherwise, a set failed flag makes it **Fehlgeschlagen** (**Failed**).
 For the remaining orders, dates determine whether they are planned,
 running or ended. An order in the **Abgeschlossen** (**Ended**) state shows
 **Nacharbeit** (**Follow-up**) and stays in the active list while it has
-open tasks.
+open tasks. The order list's **Status** (**State**) filter offers each
+state, **Fehlgeschlagen** (**Failed**) included, besides **Aktiv**
+(**Active**), **Nacharbeit** and **Alle** (**All**).
 
 A batch records one substance from one source. An order's batches are the
 ones its runs record. A **product batch** contains the order's own
@@ -843,8 +845,7 @@ written at seeding.
 To check stock, decide what to synthesize next and see how much the lab
 has delivered, choose **Übersicht** (**Overview**) under **Labor**
 (**Lab**) or open `/`. **Labor auf einen Blick** (**Lab at a glance**)
-is readable without signing in. The **Analytik** (**Analytics**) page
-under **Labor** is a placeholder for QC reports and raw data.
+is readable without signing in.
 
 The stock bar under **Bestand** (**Inventory**) counts items at each
 [stock level](#enter-past-consumption-and-read-stock-levels). Its segments
@@ -1197,12 +1198,13 @@ The details pane shows the revision and its **Angaben** (**Details**),
 **Anwendungsbereich** (**Scope**), **Reagenzien** (**Reagents**) and
 **Zusammenfassung** (**Summary**). Choose **Vorschrift öffnen**
 (**Open procedure**) for the full text. When you sign in, you can also
-review the displayed revision from the pane. **Prüfen** (**Check**)
-appears in its header when you can check the draft. The **Aktionen**
+review the displayed revision from the pane. The **Aktionen**
 (**Actions**) menu offers **Neuen Entwurf beginnen** (**Start a new
 draft**), **Zurückziehen** (**Withdraw**) or **Wiederherstellen**
-(**Restore**) as applicable. If the app refuses **Prüfen**, **Neuen Entwurf beginnen** or
-**Wiederherstellen** from the pane, it returns you to the list with the
+(**Restore**) as applicable. The pane does not offer **Prüfen**
+(**Check**), because it shows none of the procedure's text sections;
+check a draft on its full page. If the app refuses **Neuen Entwurf
+beginnen** or **Wiederherstellen** from the pane, it returns you to the list with the
 same filters and procedure selected.
 
 The full page opens at the latest checked revision, or the draft if no
@@ -1366,9 +1368,11 @@ procedure. Update any sequence that should use the replacement.
 #### Check a draft or start a new revision
 
 Ask a signed-in colleague who is outside the draft's author list to
-read it and choose **Prüfen** (**Check**) at the top of the draft or in
-the list's details pane when it shows the draft. This freezes the
-revision, including its authors and reagents.
+read it and choose **Prüfen** (**Check**) at the top of the draft. A
+dialog names the revision and asks for confirmation; confirming freezes
+the revision, including its authors and reagents. If the draft changed
+since the page was opened, the check is refused: reload the page and
+read it again.
 
 On the procedure page or in the list's details pane, open **Aktionen**
 (**Actions**) and choose **Neuen Entwurf beginnen** (**Start a new draft**)
