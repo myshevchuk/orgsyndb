@@ -807,12 +807,11 @@ class HeaderTests(MainListCase):
         self.assertEqual(by_name[0], "ascending")
         self.assertEqual(by_name.count(None), len(by_name) - 1)
         planning = self.fetch("/planning/?sort=actions")
-        cells = head_cells(planning)
-        self.assertEqual(cells[3].get("aria-sort"), "ascending")
-        self.assertEqual(cells[3].text(), "Spätester Start")
-        self.assertEqual(cells[6].text(), "Maßnahmen")
-        self.assertIsNone(cells[6].find("a"))
-        self.assertIsNone(cells[6].get("aria-sort"))
+        cells = {cell.text(): cell for cell in head_cells(planning)}
+        self.assertEqual(cells["Spätester Start"].get("aria-sort"),
+                         "ascending")
+        self.assertIsNone(cells["Maßnahmen"].find("a"))
+        self.assertIsNone(cells["Maßnahmen"].get("aria-sort"))
 
 
 # ---------------------------------------------------------------------------
@@ -918,6 +917,42 @@ class ViewTests(MainListCase):
                          "details")
         self.assertEqual(self.view_of(MAIN_LISTS["planning"], "table"),
                          "table")
+
+    def test_the_order_list_renders_its_share_cookie(self) -> None:
+        """Scenario: Share from the cookie."""
+        self.client.cookies["order-list-view"] = "details"
+        default = must_outer_split(self.fetch("/orders/"))
+        default_handle = default.find(cls="split__handle")
+        self.assertIsNotNone(default_handle, "the split has no handle")
+        for value in ("40", "95", "19", "40.5", "abc"):
+            with self.subTest(value=value):
+                self.client.cookies["order-list-share"] = value
+                layout = must_outer_split(self.fetch("/orders/"))
+                handle = layout.find(cls="split__handle")
+                self.assertIsNotNone(handle, "the split has no handle")
+                if value == "40":
+                    self.assertEqual(handle.get("aria-valuenow"), "40")
+                    style = layout.get("style", "")
+                    for side, share in (("first", 40), ("second", 60)):
+                        self.assertRegex(
+                            style,
+                            rf"--split-{side}:\s*{share}(?:fr)?\s*(?:;|$)")
+                else:
+                    self.assertEqual(handle.get("aria-valuenow"),
+                                     default_handle.get("aria-valuenow"))
+                    self.assertEqual(layout.get("style"), default.get("style"))
+
+    def test_the_share_cookie_belongs_to_one_list(self) -> None:
+        self.client.cookies["order-list-share"] = "40"
+        self.client.cookies["planning-list-share"] = "65"
+        for name, value in (("order", "40"), ("planning", "65")):
+            with self.subTest(name=name):
+                spec = MAIN_LISTS[name]
+                self.client.cookies[spec.cookie] = "details"
+                split = must_outer_split(self.fetch(spec.path))
+                handle = split.find(cls="split__handle")
+                self.assertIsNotNone(handle, "the split has no handle")
+                self.assertEqual(handle.get("aria-valuenow"), value)
 
     @per_list
     def test_the_picker_buttons_are_named_for_their_layouts(

@@ -264,7 +264,7 @@ class PageForecastTests(OrdersCase):
         self.assertEqual([a.text() for a in links], ["NV-1"])
         self.assertEqual([a.get("href") for a in links], [PLAN])
         text = root.text()
-        self.assertTrue(has_days(text, 60), text)
+        self.assertIn("Reichweite 60", text)
         self.assertTrue(has_days(text, 21), text)
         self.assertTrue(has_date(text, date(2026, 11, 15)), text)
         self.assertEqual(count_days(text, 11), 2, text)

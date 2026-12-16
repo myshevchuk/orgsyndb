@@ -20,6 +20,7 @@ from .journal_support import entry_of
 from .registry_support import substance_url
 from .order_support import (OrderCase, add_free_stages, history_text,
                             make_product_batch, stage_remove_url, stages_of)
+from .planning_support import PlanningCase
 from .widget_support import kv_rows
 
 WITHDRAWN = {"de": "zurückgezogen", "en": "withdrawn"}
@@ -42,6 +43,36 @@ class PageCase(OrderCase):
         response = self.client.get(order_url(order))
         self.assertEqual(response.status_code, 200)
         return page(response)
+
+
+class PlanningTileTests(PlanningCase):
+
+    def planning_tile(self, order: Order) -> Element:
+        root = self.get(order_url(order))
+        tile = root.find(cls="order-summary__planning")
+        self.assertIsNotNone(tile, "the order has no planning tile")
+        return tile
+
+    def test_the_product_forecast_shows_how_slack_was_calculated(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        order = make_order(self.kl, substance="NV-1")
+        tile = self.planning_tile(order)
+        links = [(a.text(), a.get("href")) for a in tile.find_all("a")]
+        self.assertEqual(links, [("NV-1", "/planning/")])
+        text = tile.text()
+        for expected in (r"\bPlanung\b", r"11 Tage\s+Spielraum",
+                         r"Reichweite 60(?:\s*(?:\(grob\)|grob))? − Puffer 28 − "
+                         r"Synthese 21 Tage",
+                         r"Start bis 15\.11\.2026", r"Auftrag 11 Tage"):
+            with self.subTest(expected=expected):
+                self.assertRegex(text, expected)
+        self.assertIn("grob", text)
+
+    def test_the_order_slack_marks_a_late_order(self) -> None:
+        self.planned_item("NV-5", quantity=5)
+        order = make_order(self.kl, substance="NV-5")
+        text = self.planning_tile(order).text()
+        self.assertRegex(text, r"Auftrag [-−]25 Tage\s+verspätet")
 
 
 class DetailTests(PageCase):

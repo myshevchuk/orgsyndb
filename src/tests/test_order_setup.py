@@ -184,8 +184,8 @@ class PriorityOverrideTests(PlanningCase):
         late_page = self.get(order_url(late))
         late_slack = late_page.find(cls="order-slack")
         self.assertIsNotNone(late_slack)
-        self.assertEqual(late_slack.text(),
-                         "Spielraum dieses Auftrags: -25 Tage verspätet")
+        self.assertTrue(late_slack.text().startswith(
+            "Auftrag -25 Tage verspätet"), late_slack.text())
         late_prio = metadata(late_page)["Priorität"].text()
         self.assertIn("niedrig", late_prio)
         self.assertIn("manuell", late_prio)
@@ -193,8 +193,8 @@ class PriorityOverrideTests(PlanningCase):
         in_time_page = self.get(order_url(in_time))
         in_time_slack = in_time_page.find(cls="order-slack")
         self.assertIsNotNone(in_time_slack)
-        self.assertEqual(in_time_slack.text(),
-                         "Spielraum dieses Auftrags: 11 Tage")
+        self.assertTrue(in_time_slack.text().startswith(
+            "Auftrag 11 Tage"), in_time_slack.text())
         in_time_prio = metadata(in_time_page)["Priorität"].text()
         self.assertIn("niedrig", in_time_prio)
         self.assertIn("manuell", in_time_prio)

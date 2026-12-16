@@ -22,10 +22,10 @@ from .registry_support import (REGISTRY, RegistryCase, substance_url,
 from .structure_support import ETHANOL
 from .widget_support import kv, widget, widget_grid
 
-COLUMNS_DE = ["Name", "Kurzname", "Bestandsgruppe", "Stoffklassen",
-              "Summenformel", "Molmasse"]
-COLUMNS_EN = ["Name", "Short name", "Inventory group", "Chemical classes",
-              "Formula", "Molar mass"]
+COLUMNS_DE = ["Name", "Bestandsgruppe", "Stoffklassen", "Summenformel",
+              "Molmasse"]
+COLUMNS_EN = ["Name", "Inventory group", "Chemical classes", "Formula",
+              "Molar mass"]
 
 
 def id_of(row: Any) -> str:
@@ -80,14 +80,40 @@ class ListTests(RegistryCase):
         header, rows = table(self.get(REGISTRY))
         cinnamic = self.records["cinnamic"]
         row = next(r for r in rows if id_of(r) == str(cinnamic.pk))
-        self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
-        self.assertEqual(row["Kurzname"].text(), "ZS")
+        self.assertEqual(row["Name"].text(), "(E)-Zimtsäure · ZS")
+        self.assertEqual(row["Name"].find("a").text(), "(E)-Zimtsäure")
         self.assertIn("Endprodukte", row["Bestandsgruppe"].text())
         self.assertIn("Carbonsäuren", row["Stoffklassen"].text())
         self.assertEqual(row["Summenformel"].text(), "C9H8O2")
         self.assertRegex(row["Molmasse"].text(), r"148[,.]16")
         self.assertNotIn("Schlüssel", row)
         self.assertNotIn("Artikelnr.", row)
+
+    def test_the_name_without_a_short_name_stands_alone(self) -> None:
+        _, rows = table(self.get(REGISTRY))
+        bare_id = str(self.records["bare"].pk)
+        row = next(r for r in rows if id_of(r) == bare_id)
+        self.assertEqual(row["Name"].text(), "New compound 7")
+
+    def test_formula_cells_have_subscripts_and_a_plain_sort_value(
+            self) -> None:
+        acid = make_substance("Essigsäure", short_name="AcOH",
+                              formula="C2H4O2")
+        _, rows = table(self.get(REGISTRY))
+        cell = next(r["Summenformel"] for r in rows
+                    if id_of(r) == str(acid.pk))
+        self.assertEqual(cell.text(), "C2H4O2")
+        self.assertEqual(cell.get("data-sort"), "C2H4O2")
+        self.assertEqual([sub.text() for sub in cell.find_all("sub")],
+                         ["2", "4", "2"])
+
+    def test_formula_sort_uses_plain_text(self) -> None:
+        later = make_substance("Probe Alpha", formula="C10H22")
+        earlier = make_substance("Probe Zeta", formula="C2H6")
+        bracketed = make_substance("Probe Gamma", formula="C(OH)2")
+        _, rows = table(self.get(f"{REGISTRY}?q=probe&sort=formula"))
+        self.assertEqual([id_of(row) for row in rows],
+                         [str(earlier.pk), str(later.pk), str(bracketed.pk)])
 
     def test_the_name_links_to_the_substance(self) -> None:
         header, rows = table(self.get(REGISTRY))
@@ -1072,7 +1098,7 @@ class DemoRegistryPageTests(SeededCase):
         self.assertEqual(
             [a.get("href") for a in row["Name"].find_all("a")],
             [substance_url(cinnamic)])
-        self.assertEqual(row["Name"].text(), "(E)-Zimtsäure")
+        self.assertEqual(row["Name"].find("a").text(), "(E)-Zimtsäure")
         from registry.models import Substance
         for pk_str in found:
             with self.subTest(id=pk_str):
@@ -1095,9 +1121,10 @@ class DemoRegistryPageTests(SeededCase):
         self.assertIn("/procedures/OSDB-0008/", hrefs(content))
         self.assertFalse([a for a in content.find_all("a") if a.text()
                           in ("In der Sammlung", "In the collection")])
-        compound = kv(widget(root, "Verbindung"))
-        self.assertEqual(compound["ID"].text(), str(cinnamic.pk))
-        self.assertEqual(compound["Artikelnr."].text(), "CH-0012")
+        compound = widget(root, "Verbindung")
+        self.assertIn(f"ID {cinnamic.pk}",
+                      compound.find(cls="widget__head").text())
+        self.assertEqual(kv(compound)["Artikelnr."].text(), "CH-0012")
         held = widget(root, "Gebinde")
         links = [a.get("href") for a in held.find_all("a")]
         article_href = f"/inventory/articles/{cinnamic.pk}/"

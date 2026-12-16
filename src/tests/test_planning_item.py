@@ -20,7 +20,7 @@ from .inventory_support import (MICRO, TODAY, book_collected_note,
                                 newest_movement, recipient_record)
 from .planning_support import (WINDOW, PlanningCase, details, has_date,
                                has_days, is_event_model)
-from .widget_support import widget
+from .widget_support import kv, widget
 
 D = Decimal
 NO_FORECAST_DE = "Kein Verbrauch, keine Prognose."
@@ -329,8 +329,13 @@ class ForecastPageTests(PageCase):
     def test_forecast_figures(self) -> None:
         """Scenario: Forecast figures."""
         item = self.planned_item("NV-1", quantity=10)
-        text = self.prognosis(item).text()
-        self.assertTrue(has_number(text, "9"), text)
+        prognosis = self.prognosis(item)
+        model = kv(prognosis)["Bedarfsmodell"].text()
+        for figure in (r"Mittel\s*9\b", r"Varianz\s*9\b",
+                       r"Basis\s*12 Quartale\b"):
+            with self.subTest(figure=figure):
+                self.assertRegex(model, figure)
+        text = prognosis.text()
         self.assertTrue(has_days(text, 60), text)
         self.assertGreaterEqual(rough_marks(text), 2, text)
         for shown in ("Spielraum", "Spätester Start", "Priorität"):
@@ -349,13 +354,13 @@ class ForecastPageTests(PageCase):
         """Scenario: Forecast figures (the number of demand events and
         their median size)."""
         text = self.prognosis(self.eight_events()).text()
-        self.assertRegex(text, r"8 Bedarfsfälle\s*·\s*Median")
+        self.assertRegex(text, r"Ereignisse\s*8\b")
 
     def test_the_demand_event_model_counts_demand_events_in_english(
             self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         text = self.prognosis(self.eight_events()).text()
-        self.assertRegex(text, r"8 demand events\s*·\s*median")
+        self.assertRegex(text, r"Events\s*8\b")
 
     def test_the_forecast_is_public(self) -> None:
         item = self.planned_item("NV-1", quantity=10)
@@ -376,10 +381,11 @@ class ForecastPageTests(PageCase):
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
         self.events(item, *[(date(2026, month, 10), size)
                             for month, size in enumerate(EVENT_SIZES, 1)])
-        text = self.prognosis(item).text()
-        self.assertTrue(has_number(text, "9"), text)
-        self.assertTrue(has_number(text, "17"), text)
-        self.assertTrue(has_number(text, "59"), text)
+        text = kv(self.prognosis(item))["Bedarfsmodell"].text()
+        for figure in (r"Rate\s*0,0330? je Tag\b", r"Ereignisse\s*9\b",
+                       r"Median\s*17\b", r"Max\.\s*59\b"):
+            with self.subTest(figure=figure):
+                self.assertRegex(text, figure)
         self.assertEqual(rough_marks(text), 0, text)
 
     def test_the_english_page(self) -> None:

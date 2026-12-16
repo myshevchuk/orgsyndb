@@ -9,14 +9,14 @@ from . import (add_task, field_value, make_batch, make_order, make_user,
                numbers, order_url, page, past, run_of, substance_for, table)
 from . import navigation_support as ns
 from .main_lists_support import (band_controls, band_part, band_state,
-                                 filter_name, unframed_controls)
+                                 filter_name, head_cells,
+                                 unframed_controls)
 from .order_support import make_product_batch
 
 COLUMNS_DE = ["Nr.", "Produkt", "Priorität", "Bearbeitung", "Beginn",
-              "Ende", "Fortschritt", "Charge", "Bericht", "QC-Liste",
-              "Status"]
+              "Ende", "Fortschritt", "Charge", "Status"]
 COLUMNS_EN = ["No.", "Product", "Priority", "Assignee", "Started", "Ended",
-              "Progress", "Batch", "Report", "QC list", "State"]
+              "Progress", "Batch", "State"]
 MIDDLE_DOT = "·"
 
 
@@ -187,8 +187,6 @@ class ColumnTests(ListCase):
         self.assertIn("2/5", row["Fortschritt"].text())
         self.assertIsNotNone(row["Fortschritt"].find("progress"))
         self.assertEqual(row["Charge"].text(), "B-17")
-        self.assertEqual(row["Bericht"].text(), "ja")
-        self.assertEqual(row["QC-Liste"].text(), "nein")
         self.assertIn("In Arbeit", row["Status"].text())
 
     def test_the_batch_column_joins_the_product_batches(self) -> None:
@@ -225,61 +223,25 @@ class ColumnTests(ListCase):
         self.assertEqual(row["Fortschritt"].text(), "")
         self.assertIsNone(row["Fortschritt"].find("progress"))
         self.assertEqual(row["Beginn"].text(), "")
-        self.assertEqual(row["Bericht"].text(), "–")
-        self.assertEqual(row["QC-Liste"].text(), "–")
         self.assertIn("Geplant", row["Status"].text())
 
-    def test_report_and_qc_columns_show_yes_no_or_dash(self) -> None:
-        """Requirement: Order list (`Bericht` and `QC-Liste` show `ja`,
-        `nein`, or `–` from order-level tasks)."""
-        yes_order = make_order(self.kl, substance="Yes")
-        add_task(yes_order, "report", status="done")
-        add_task(yes_order, "qc", status="done")
-        no_order = make_order(self.kl, substance="No")
-        add_task(no_order, "report", status="open")
-        add_task(no_order, "qc", status="in_progress")
-        stage_only = make_order(self.kl, substance="StageOnly", stages=1)
-        add_task(stage_only, "report", stage=stage_only.stages.get(),
-                 status="done")
-        _, rows = table(self.listing())
-        by_num = {r["Nr."].text(): r for r in rows}
-        self.assertEqual((by_num[yes_order.number]["Bericht"].text(),
-                          by_num[yes_order.number]["QC-Liste"].text()),
-                         ("ja", "ja"))
-        self.assertEqual((by_num[no_order.number]["Bericht"].text(),
-                          by_num[no_order.number]["QC-Liste"].text()),
-                         ("nein", "nein"))
-        self.assertEqual((by_num[stage_only.number]["Bericht"].text(),
-                          by_num[stage_only.number]["QC-Liste"].text()),
-                         ("–", "–"))
-
-    def test_report_and_qc_sorting_keeps_dash_last_both_ways(self) -> None:
-        """Requirement: Order list (`Bericht` and `QC-Liste` sorted by
-        that text with `–` last in either direction)."""
-        dash = make_order(self.kl, substance="Dash")
-        no = make_order(self.kl, substance="No")
-        add_task(no, "report", status="open")
-        add_task(no, "qc", status="open")
-        yes = make_order(self.kl, substance="Yes")
-        add_task(yes, "report", status="done")
-        add_task(yes, "qc", status="done")
-        for col in ("report", "qc"):
-            with self.subTest(col=col, lang="de"):
-                self.assertEqual(
-                    self.shown(f"?sort={col}"),
-                    [yes.number, no.number, dash.number])
-                self.assertEqual(
-                    self.shown(f"?sort={col}&dir=desc"),
-                    [no.number, yes.number, dash.number])
-        with override_settings(ORGSYNDB_LANGUAGE="en"):
-            for col in ("report", "qc"):
-                with self.subTest(col=col, lang="en"):
+    def test_removed_report_and_qc_sort_keys_use_the_default(self) -> None:
+        first = make_order(self.kl, substance="Ohne", priority="high")
+        second = make_order(self.kl, substance="Offen", priority="medium")
+        third = make_order(self.kl, substance="Erledigt", priority="low")
+        for key in ("report", "qc"):
+            add_task(second, key, status="open")
+            add_task(third, key, status="done")
+        for key in ("report", "qc"):
+            for direction in ("", "&dir=desc"):
+                with self.subTest(key=key, direction=direction):
+                    root = self.listing(f"?sort={key}{direction}")
                     self.assertEqual(
-                        self.shown(f"?sort={col}"),
-                        [no.number, yes.number, dash.number])
-                    self.assertEqual(
-                        self.shown(f"?sort={col}&dir=desc"),
-                        [yes.number, no.number, dash.number])
+                        numbers(root), [first.number, second.number,
+                                        third.number])
+                    marked = [(c.text(), c.get("aria-sort"))
+                              for c in head_cells(root) if c.get("aria-sort")]
+                    self.assertEqual(marked, [("Priorität", "ascending")])
 
     def test_state_badges(self) -> None:
         make_order(self.kl, substance="P")
@@ -311,8 +273,6 @@ class ColumnTests(ListCase):
         self.assertIn("high", row["Priority"].text())
         self.assertIn("entered", row["Priority"].text())
         self.assertEqual(row["Started"].text(), "2025-11-03")
-        self.assertEqual(row["Report"].text(), "yes")
-        self.assertEqual(row["QC list"].text(), "no")
         self.assertIn("Running", row["State"].text())
         self.assertIn(f"0 planned {MIDDLE_DOT} 1 running {MIDDLE_DOT} "
                       "0 follow-up", root.text())

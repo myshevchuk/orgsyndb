@@ -6,7 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import expect
 
-from . import make_article, make_category, make_substance, make_vessel
+from . import (make_article, make_category, make_order, make_substance,
+               make_vessel)
 from .browser_support import BrowserCase
 from .inventory_support import ARTICLES, VESSELS
 
@@ -122,3 +123,67 @@ class VesselListBrowserTests(BrowserCase):
         expect(self.rows.filter(has_text="KL1003")).to_contain_text(
             "aufgebraucht")
         self.assert_same_document()
+
+
+@pytest.mark.browser
+class OrderSplitBrowserTests(BrowserCase):
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.page.set_viewport_size({"width": 1680, "height": 1050})
+        make_order(self.user, substance="Probe")
+        self.page.goto("/orders/")
+        self.page.get_by_title("Details, Tabelle größer").click()
+        self.split = self.page.locator(".split--outer")
+        self.handle = self.split.locator(":scope > .split__handle").and_(
+            self.page.get_by_role("separator"))
+        expect(self.handle).to_be_visible()
+
+    def share_cookies(self) -> list[tuple[str, str]]:
+        return [(cookie["value"], cookie["path"])
+                for cookie in self.context.cookies()
+                if cookie["name"] == "order-list-share"]
+
+    def test_dragging_the_boundary_persists_until_double_click(self) -> None:
+        default = self.handle.get_attribute("aria-valuenow")
+        self.assertIsNotNone(default)
+        self.assertNotEqual(float(default), 50)
+        self.handle.scroll_into_view_if_needed()
+        split = self.split.bounding_box()
+        handle = self.handle.bounding_box()
+        self.assertIsNotNone(split)
+        self.assertIsNotNone(handle)
+        x = handle["x"] + handle["width"] / 2
+        y = handle["y"] + handle["height"] / 2
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        if self.handle.get_attribute("aria-orientation") == "horizontal":
+            y = split["y"] + split["height"] / 2
+        else:
+            x = split["x"] + split["width"] / 2
+        self.page.mouse.move(x, y, steps=8)
+        self.page.mouse.up()
+        expect(self.handle).to_have_attribute("aria-valuenow", "50")
+        self.assertEqual(self.share_cookies(), [("50", "/orders/")])
+
+        self.page.reload()
+        expect(self.handle).to_have_attribute("aria-valuenow", "50")
+        self.handle.dblclick()
+        expect(self.handle).to_have_attribute("aria-valuenow", default)
+        self.assertEqual(self.share_cookies(), [])
+
+        self.page.reload()
+        expect(self.handle).to_have_attribute("aria-valuenow", default)
+
+    def test_the_handle_moves_with_the_keyboard_and_stops_at_its_limits(
+            self) -> None:
+        self.handle.press("Home")
+        expect(self.handle).to_have_attribute("aria-valuenow", "20")
+        orientation = self.handle.get_attribute("aria-orientation")
+        increase = "ArrowDown" if orientation == "horizontal" else "ArrowRight"
+        self.handle.press(increase)
+        expect(self.handle).to_have_attribute("aria-valuenow", "22")
+        self.handle.press("End")
+        self.handle.press(increase)
+        expect(self.handle).to_have_attribute("aria-valuenow", "80")
+        self.assertEqual(self.share_cookies(), [("80", "/orders/")])

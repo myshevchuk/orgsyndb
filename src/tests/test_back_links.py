@@ -97,9 +97,12 @@ class BackLinkTests(SeededCase):
         self.assertEqual(len(found), 1)
         return found[0]
 
-    def check_links(self) -> None:
+    def check_links(self, article_label: str) -> None:
         """Assert the contract of the back links on every kind of
         record page in the language the site has now."""
+        from inventory.models import Item
+        number = Item.objects.first().article.article_number
+        self.assertTrue(number)
         for kind, root, list_url, listing in self.pages():
             with self.subTest(kind=kind):
                 back = self.back_link(root)
@@ -112,11 +115,12 @@ class BackLinkTests(SeededCase):
                     self.assertEqual(href, list_url)
                 else:
                     self.assertEqual(query_of(href).get("selected"), [key])
-                self.assertEqual(links[0].text(hidden),
-                                 listing.find("h1").text())
-                self.assertNotEqual(listing.find("h1").text(), "")
-                self.assertEqual(back.text(hidden),
-                                 listing.find("h1").text())
+                heading = listing.find("h1").text()
+                self.assertNotEqual(heading, "")
+                expected = (f"{article_label} {number}" if kind == "item"
+                            else heading)
+                self.assertEqual(links[0].text(hidden), expected)
+                self.assertEqual(back.text(hidden), expected)
                 arrows = [e for e in back.walk() if hidden(e)]
                 self.assertEqual([e.text() for e in arrows], [ARROW])
                 self.assertTrue(back.text().startswith(ARROW))
@@ -128,23 +132,18 @@ class BackLinkTests(SeededCase):
 
     def test_back_links_match_their_lists(self) -> None:
         """Scenario: Back links match their lists."""
-        self.check_links()
+        self.check_links("Artikel")
 
     def test_english_back_links(self) -> None:
         """Scenario: English back links."""
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        self.check_links()
+        self.check_links("Article")
         for kind, wanted in (("article", "End products"),
                              ("substance", "Substances")):
             with self.subTest(kind=kind):
                 root = self.get(self.url_of(kind))
                 self.assertEqual(
                     self.back_link(root).find("a").text(hidden), wanted)
-        article = self.get(self.url_of("article"))
-        item = self.get(self.url_of("item"))
-        self.assertEqual(self.back_link(item).find("a").text(hidden),
-                         article.find("h1").text())
-        self.assertRegex(article.find("h1").text(), r" · \S")
 
     def test_the_text_is_the_lists_german_heading(self) -> None:
         """Scenario: Back links match their lists (the table's German
