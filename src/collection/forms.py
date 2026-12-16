@@ -1,6 +1,5 @@
 """Forms for procedure revisions, scope entries and synthesis sequences."""
 
-import re
 from collections.abc import Callable
 from decimal import Decimal
 from functools import partial
@@ -17,6 +16,7 @@ from collection.models import (
     ScopeEntry, Sequence, intermediates, makes,
 )
 from journal.models import Entry
+from orgsyndb_web.forms import DynamicRowForm
 from registry.forms import (SubstanceField, SubstanceSelect, decimal_field,
                             substance_choices)
 from registry.models import Substance
@@ -125,34 +125,28 @@ class AuthorsForm(DraftForm):
             ",".join(map(str, selected)))
 
 
-class RowForm(forms.Form):
+class RowForm(DynamicRowForm):
     """Build ordered repeatable fields from posted indices or stored rows."""
 
-    row_placeholder = "__n__"
-    max_row_index = 999
-    max_rows = 50
     row_fields: dict[str, Callable[[], forms.Field]]
 
     def __init__(self, *args: Any, stored_rows: list[dict[str, Any]],
                  **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.stored_rows = stored_rows
-        if self.is_bound:
-            pattern = re.compile(
-                rf"(?:{'|'.join(self.row_fields)})_([0-9]{{1,3}})\Z")
-            indices = {int(match[1]) for name in self.data
-                       if (match := pattern.fullmatch(name))}
-            self.row_indices = sorted(indices) or [0]
-        else:
-            self.row_indices = list(range(len(stored_rows))) or [0]
+        self.add_rows(self.posted_row_indices() if self.is_bound
+                      else list(range(len(stored_rows))) or [0])
         for index in self.row_indices:
             values = stored_rows[index] if index < len(stored_rows) else {}
-            for name, field in self._row_fields(index).items():
-                self.fields[f"{name}_{index}"] = field
+            for name in self.row_names:
                 self.initial[f"{name}_{index}"] = values.get(name)
 
-    def _row_fields(self, index: int | str) -> dict[str, forms.Field]:
-        label = index + 1 if isinstance(index, int) else index
+    @property
+    def row_names(self) -> tuple[str, ...]:
+        return tuple(self.row_fields)
+
+    def make_row_fields(self, index: int | str) -> dict[str, forms.Field]:
+        label = self.row_label(index)
         fields = {name: make() for name, make in self.row_fields.items()}
         for field in fields.values():
             field.widget.attrs["aria-label"] = f"{field.label} {label}"
@@ -163,21 +157,6 @@ class RowForm(forms.Form):
         row_names = {f"{name}_{index}" for name in self.row_fields
                      for index in self.row_indices}
         return [self[name] for name in self.fields if name not in row_names]
-
-    @property
-    def rows(self) -> list[tuple[int, list[forms.BoundField]]]:
-        return [(index, [self[f"{name}_{index}"] for name in self.row_fields])
-                for index in self.row_indices]
-
-    @property
-    def template_row(self) -> tuple[str, list[forms.BoundField]]:
-        index = self.row_placeholder
-        return index, [forms.BoundField(self, field, f"{name}_{index}")
-                       for name, field in self._row_fields(index).items()]
-
-    @property
-    def next_row_index(self) -> int:
-        return max(self.row_indices, default=-1) + 1
 
     @property
     def column_labels(self) -> list[Any]:
@@ -336,7 +315,7 @@ class StepsForm(RowForm):
             {"entry": step.entry_id} for step in sequence.steps.all()],
             **kwargs)
 
-    def _row_fields(self, index: int | str) -> dict[str, forms.Field]:
+    def make_row_fields(self, index: int | str) -> dict[str, forms.Field]:
         current = None
         if isinstance(index, int) and index < len(self.stored_rows):
             current = self.stored_rows[index]["entry"]

@@ -296,8 +296,9 @@ def _note_form_context(request: HttpRequest, form: DeliveryRows,
         "new_batch": new_batch,
         "preview": preview,
         "row_sum": _preview_summary(preview),
-        "row_entries": [(row, cell, batch_urls.get(row[0]))
-                        for row, cell in zip(form.rows(), preview.rows)],
+        "row_entries": [((index, *fields), cell, batch_urls.get(index))
+                        for (index, fields), cell
+                        in zip(form.rows, preview.rows)],
     }
 
 

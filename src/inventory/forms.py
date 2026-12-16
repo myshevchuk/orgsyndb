@@ -9,7 +9,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-import re
 from typing import Any
 
 from django import forms
@@ -31,7 +30,7 @@ from inventory.models import (FACTOR, Article, ArticleCategory, Batch,
 from inventory.numbering import format_example, matches_number_format
 from inventory.summaries import natural
 from journal.entries import entry_for, named
-from orgsyndb_web.forms import PostedData
+from orgsyndb_web.forms import DynamicRowForm, PostedData
 from orgsyndb_web.lab_settings import get_setting
 from registry.forms import SubstanceField, SubstanceSelect, decimal_field
 from registry.models import substance_id
@@ -49,10 +48,6 @@ ARTICLE_NUMBER_HELP = _("The number of the article's delivery notes; "
                         "on the article, for every size of it.")
 CATEGORY_HELP = _("Saved on the article, for every size of it.")
 NOTE = forms.Textarea(attrs={"rows": 3})
-MAX_ROWS = 50
-MAX_ROW_INDEX = 999
-ROW_PLACEHOLDER = "__n__"
-ROW_FIELD = re.compile(r"^(?:item|batch|count)_(0|[1-9][0-9]{0,2})$")
 UNKNOWN = _("unknown")
 
 
@@ -435,31 +430,19 @@ class NoteFields(DeliveryForm):
         return number
 
 
-def _posted_row_indices(data: Any) -> list[int]:
-    """Return sorted unique row indices named in DATA, up to MAX_ROWS.
-
-    Return ``[0]`` when DATA names no row field.
-    """
-    found = sorted({int(match.group(1)) for key in data
-                    if (match := ROW_FIELD.match(key))})
-    return found[:MAX_ROWS] if found else [0]
-
-
-class DeliveryRows(DeliveryForm):
+class DeliveryRows(DynamicRowForm, DeliveryForm):
     """Delivery rows added on demand with a numbered item, batch and count.
 
     A bound form holds the rows named by its posted ``item_<n>``,
     ``batch_<n>`` and ``count_<n>`` fields in order of ``n``, up to
-    ``MAX_ROWS`` with ``0 <= n <= MAX_ROW_INDEX``, defaulting to row 0.
-    An unbound form holds one empty row, or one row per offered item ID in
-    PREFILL, deduplicated in order, up to ``MAX_ROWS``.
+    ``max_rows`` (see ``DynamicRowForm``), defaulting to row 0. An
+    unbound form holds one empty row, or one row per offered item ID in
+    PREFILL, deduplicated in order, up to ``max_rows``.
     """
 
     duplicate_row = _("The item and batch are already in the booking.")
     empty_rows = _("Enter at least one delivery.")
-    max_rows = MAX_ROWS
-    max_row_index = MAX_ROW_INDEX
-    row_placeholder = ROW_PLACEHOLDER
+    row_names = ("item", "batch", "count")
 
     def __init__(self, *args: Any, prefill: Sequence[str] = (),
                  **kwargs: Any) -> None:
@@ -470,18 +453,12 @@ class DeliveryRows(DeliveryForm):
         self._batches_queryset = Batch.objects.filter(
             substance_id__in=self._items_queryset.values("article_id"))
         if self.is_bound:
-            self.row_indices = _posted_row_indices(self.data)
+            self.add_rows(self.posted_row_indices()[:self.max_rows])
         else:
             chosen = self._prefill_ids(prefill)
-            self.row_indices = list(range(len(chosen))) if chosen else [0]
+            self.add_rows(list(range(len(chosen))) or [0])
             for row, pk in enumerate(chosen):
                 self.initial[f"item_{row}"] = pk
-        for row in self.row_indices:
-            item_f, batch_f, count_f = self._make_row_fields(
-                str(row), row + 1)
-            self.fields[f"item_{row}"] = item_f
-            self.fields[f"batch_{row}"] = batch_f
-            self.fields[f"count_{row}"] = count_f
 
     def _prefill_ids(self, prefill: Sequence[str]) -> list[int]:
         """Return offered item IDs from PREFILL in order, deduplicated."""
@@ -494,64 +471,29 @@ class DeliveryRows(DeliveryForm):
                 pk = int(value)
                 if pk in offered and pk not in chosen:
                     chosen.append(pk)
-                    if len(chosen) == MAX_ROWS:
+                    if len(chosen) == self.max_rows:
                         break
         return chosen
 
-    def _make_row_fields(self, suffix: str, label_row: int | str
-                         ) -> tuple[ItemChoiceField, BatchField,
-                                    forms.IntegerField]:
-        """Return the item, batch and count fields for row SUFFIX."""
-        return (
-            ItemChoiceField(
+    def make_row_fields(self, index: int | str) -> dict[str, forms.Field]:
+        """Return the item, batch and count fields for row INDEX."""
+        label_row = self.row_label(index)
+        return {
+            "item": ItemChoiceField(
                 queryset=self._items_queryset, required=False,
                 label=_("Item"), empty_label="", widget=ItemSelect(attrs={
                     "aria-label": _("Item %(row)s") % {"row": label_row},
                     "data-controller": "searchable-choice"})),
-            BatchField(
-                queryset=self._batches_queryset, follows=f"item_{suffix}",
+            "batch": BatchField(
+                queryset=self._batches_queryset, follows=f"item_{index}",
                 label=_("Batch"),
                 aria_label=_("Batch %(row)s") % {"row": label_row}),
-            forms.IntegerField(
+            "count": forms.IntegerField(
                 label=_("Count"), required=False, min_value=1,
                 widget=forms.NumberInput(attrs={
                     "aria-label": _("Count %(row)s") % {"row": label_row},
                     "inputmode": "numeric"})),
-        )
-
-    @property
-    def can_add_row(self) -> bool:
-        """Whether another row can be added within row and index limits."""
-        return (len(self.row_indices) < MAX_ROWS
-                and self.row_indices[-1] < MAX_ROW_INDEX)
-
-    @property
-    def can_remove_row(self) -> bool:
-        """Whether the form currently holds more than one row."""
-        return len(self.row_indices) > 1
-
-    @property
-    def next_row_index(self) -> int:
-        """The row index assigned to the next row added."""
-        return self.row_indices[-1] + 1
-
-    def rows(self) -> list[tuple[int, forms.BoundField, forms.BoundField,
-                                 forms.BoundField]]:
-        """Return each row's index and bound item, batch and count fields."""
-        return [(row, self[f"item_{row}"], self[f"batch_{row}"],
-                 self[f"count_{row}"]) for row in self.row_indices]
-
-    def template_row(self) -> tuple[forms.BoundField, forms.BoundField,
-                                    forms.BoundField]:
-        """Return unbound fields for the ``<template>`` row using
-        ``ROW_PLACEHOLDER`` as the row index."""
-        item_f, batch_f, count_f = self._make_row_fields(
-            ROW_PLACEHOLDER, ROW_PLACEHOLDER)
-        return (
-            forms.BoundField(self, item_f, f"item_{ROW_PLACEHOLDER}"),
-            forms.BoundField(self, batch_f, f"batch_{ROW_PLACEHOLDER}"),
-            forms.BoundField(self, count_f, f"count_{ROW_PLACEHOLDER}"),
-        )
+        }
 
     def clean(self) -> dict[str, Any]:
         """Collect the rows that hold a line into ``lines``, triples of
