@@ -700,7 +700,8 @@
   background: var(--level-out-bg);
   border-bottom-color: color-mix(in srgb, var(--level-out-fg) 30%, var(--border));
 }
-.lab-dialog-notice--session {
+.lab-dialog-notice--session,
+.lab-dialog-notice--preview {
   color: var(--banner-fg);
   background: var(--banner-bg);
   border-bottom-color: var(--banner-border);

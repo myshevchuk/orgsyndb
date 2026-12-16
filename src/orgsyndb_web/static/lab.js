@@ -1407,10 +1407,16 @@
   // save guards are not triggered), debounces scheduling, aborts stale
   // requests so the latest answer wins, and swaps returned [id] elements in
   // place inside FORM without disturbing focus, caret, or open pickers.
+  // Each latest answer dispatches lab:preview-answered from FORM, its
+  // detail's notice null for a preview shown, "session" for a user no
+  // longer signed in, or "preview" for any other failure.
   const createPreviewFetcher = (form) => {
     let timer = null;
     let abort = null;
     let seq = 0;
+
+    const answered = (notice) => form.dispatchEvent(new CustomEvent(
+      "lab:preview-answered", { bubbles: true, detail: { notice } }));
 
     const fetchNow = async () => {
       if (!form.isConnected) return;
@@ -1426,11 +1432,14 @@
           method: "POST",
           body,
           credentials: "same-origin",
-          headers: { Accept: "text/html" },
+          headers: { Accept: "text/html", "HX-Request": "true" },
           signal: controller.signal,
         });
         if (mySeq !== seq || !form.isConnected) return;
-        if (!response.ok || response.redirected) return;
+        if (!response.ok || response.redirected) {
+          answered(response.status === 401 ? "session" : "preview");
+          return;
+        }
         const html = await response.text();
         if (mySeq !== seq || !form.isConnected) return;
         const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -1440,8 +1449,14 @@
           next.removeAttribute("hx-swap-oob");
           current.replaceWith(document.adoptNode(next));
         }
-      } catch {
-        // Aborted or failed preview leaves the existing preview in place.
+        answered(null);
+      } catch (error) {
+        // A failed preview leaves the existing preview in place; an
+        // aborted one has a newer request behind it.
+        if (error?.name !== "AbortError" && mySeq === seq
+            && form.isConnected) {
+          answered("preview");
+        }
       }
     };
 
@@ -2176,6 +2191,7 @@
     }
 
     showNotice(kind) {
+      this._previewNotice = false;
       this._clearNotice();
       const template = document.getElementById(`lab-dialog-notice-${kind}`);
       if (!template) return;
@@ -2184,6 +2200,23 @@
       const head = this._body.querySelector(".lab-dialog-head");
       if (head) head.after(notice);
       else this._body.prepend(notice);
+    }
+
+    // Shows the notice a preview answer of the dialog's own form asks
+    // for, or removes the one an earlier preview answer showed.
+    _previewAnswered(event) {
+      if (!(event.target instanceof Element)
+          || event.target.closest("dialog") !== this.element) {
+        return;
+      }
+      const notice = event.detail?.notice;
+      if (notice) {
+        this.showNotice(notice);
+        this._previewNotice = true;
+      } else if (this._previewNotice) {
+        this._clearNotice();
+        this._previewNotice = false;
+      }
     }
 
     _noticeKind(event) {
@@ -2535,6 +2568,9 @@
       };
 
       document.addEventListener("click", this._onDocClick);
+      this._onPreviewAnswered = (event) => this._previewAnswered(event);
+      this.element.addEventListener(
+        "lab:preview-answered", this._onPreviewAnswered);
       document.addEventListener("submit", this._onDocSubmit);
       document.addEventListener("htmx:response:error", this._onUnopened);
       document.addEventListener("htmx:error", this._onUnopened);
@@ -2558,6 +2594,8 @@
     disconnect() {
       if (!this._body) return;
       document.removeEventListener("click", this._onDocClick);
+      this.element.removeEventListener(
+        "lab:preview-answered", this._onPreviewAnswered);
       document.removeEventListener("submit", this._onDocSubmit);
       document.removeEventListener("htmx:response:error", this._onUnopened);
       document.removeEventListener("htmx:error", this._onUnopened);
@@ -2854,6 +2892,8 @@
         [this.element, "close", () => this._closed()],
         [this.element, "cancel", (event) => this._cancel(event)],
         [this.element, "keydown", (event) => this._escape(event)],
+        [this.element, "lab:preview-answered",
+          (event) => this._previewAnswered(event)],
         [this._body, "input", (event) => this._markChanged(event)],
         [this._body, "change", (event) => this._markChanged(event)],
         [this._body, "htmx:after:swap", (event) => this._afterSwap(event)],

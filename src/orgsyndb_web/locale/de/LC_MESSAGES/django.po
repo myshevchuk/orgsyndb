@@ -110,6 +110,12 @@ msgstr "Speichern fehlgeschlagen"
 msgid "The server could not be reached or rejected the request. Your input is kept."
 msgstr "Der Server war nicht erreichbar oder hat die Anfrage abgewiesen. Ihre Eingaben bleiben erhalten."
 
+msgid "Preview unavailable"
+msgstr "Vorschau nicht verfügbar"
+
+msgid "The preview shown may be out of date. Your input is kept."
+msgstr "Die angezeigte Vorschau ist möglicherweise veraltet. Ihre Eingaben bleiben erhalten."
+
 msgid "Session expired"
 msgstr "Sitzung abgelaufen"
 
