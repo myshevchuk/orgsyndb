@@ -14,7 +14,7 @@ Define the container deployment under `deploy/`: the lab application's image, th
 - `backup`, from the image of `db`, running `deploy/backup/orgsyndb-backup`, mounted read-only, with `deploy/backups/` mounted at `/backups` and `orgsyndb.env` read-only at `/opt/orgsyndb/orgsyndb.env` (Backups);
 - `restore`, from the image of `db` with the same script, only in the profile `restore`, running `orgsyndb-backup restore`, with `deploy/backups/` read-only, starting once `db` is healthy.
 
-`deploy/orgsyndb.env.example` lists the settings, among them `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, the matching `ORGSYNDB_DATABASE_URL`, `ORGSYNDB_SECRET_KEY`, with how to generate a key, `ORGSYNDB_ALLOWED_HOSTS`, `ORGSYNDB_LANGUAGE`, commented out, and `ORGSYNDB_ADDRESS`, commented out, saying that a host name needs ports 80 and 443 published, and `ORGSYNDB_ACCESS_LOG`, commented out, with its three forms, its file form naming a path under `/data/caddy/`. Git ignores `deploy/orgsyndb.env` and `deploy/backups/`.
+`deploy/orgsyndb.env.example` lists the settings, among them `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, the matching `ORGSYNDB_DATABASE_URL`, `ORGSYNDB_SECRET_KEY`, with how to generate a key, `ORGSYNDB_ALLOWED_HOSTS`, `ORGSYNDB_LANGUAGE`, commented out, and `ORGSYNDB_ADDRESS`, commented out, saying that a host name needs ports 80 and 443 published and makes the cookies secure, `ORGSYNDB_SECURE_COOKIES` and `ORGSYNDB_CSRF_TRUSTED_ORIGINS`, commented out, saying when each is needed, and `ORGSYNDB_ACCESS_LOG`, commented out, with its three forms, its file form naming a path under `/data/caddy/`. Git ignores `deploy/orgsyndb.env` and `deploy/backups/`.
 
 #### Scenario: Caddyfile
 - **WHEN** a test reads the Caddyfile, and runs `caddy adapt` on it when Caddy is installed
@@ -23,6 +23,10 @@ Define the container deployment under `deploy/`: the lab application's image, th
 #### Scenario: Compose file
 - **WHEN** a test copies `deploy/` with `orgsyndb.env.example` as `orgsyndb.env` and runs `docker compose config`, skipping without Docker
 - **THEN** it succeeds, the services are `web`, `db`, `app` and `backup`, with `restore` only under the profile `restore`, `web` uses a `caddy` image, mounts the Caddyfile read-only and the volume `caddy` at `/data/caddy`, `db`'s health check runs `pg_isready`, `app` depends on `db` being healthy, `app`'s health check connects to port 8000, `app` receives the example's `ORGSYNDB_DATABASE_URL`, and the only volumes are `db` and `caddy`
+
+#### Scenario: HTTPS settings in the example
+- **WHEN** a test reads `deploy/orgsyndb.env.example`
+- **THEN** it holds the lines `#ORGSYNDB_SECURE_COOKIES=` and `#ORGSYNDB_CSRF_TRUSTED_ORIGINS=`
 
 ### Requirement: Application image
 `deploy/webapp/Dockerfile` SHALL build an image from a `fedora` base image that installs Python and uv, copies from the build context, the repository root, the project file, its lock and the application's code, and nothing else (no tests, documents, specifications or deployment files), installs the locked dependencies without the development ones, and collects the static files. It runs as the user `orgsyndb` with UID 1000 and exposes port 8000. Its command applies pending migrations, then runs `manage.py demo_data --if-empty`, which seeds an empty database when `ORGSYNDB_DEMO` is true and otherwise changes nothing (lab-demo "Demo data command"), and then serves the project's WSGI application with gunicorn on `0.0.0.0:8000`. `deploy/orgsyndb.env.example` names `ORGSYNDB_DEMO`, commented out, with a comment saying that it fills an empty database with invented records whose accounts share a password shown on the sign-in page, and is for test deployments only.
