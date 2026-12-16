@@ -16,7 +16,7 @@
   </div>
   <div class="figure-tile order-summary__next">
     <span class="figure-tile__label">{% translate "Next work" %}</span>
-    <span class="figure-tile__value">{% if next_work %}<a href="#{{ next_work.2 }}" data-order-jump>{{ next_work.0 }}</a>{% else %}–{% endif %}</span>
+    <span class="figure-tile__value">{% if next_work %}<a href="#{{ next_work.2 }}" data-lab-action="order-outline#jump">{{ next_work.0 }}</a>{% else %}–{% endif %}</span>
     {% if next_work %}<span class="order-summary-counts">{{ next_work.1 }}</span>{% endif %}
   </div>
   <div class="figure-tile">
@@ -43,7 +43,7 @@
 {% if stages %}<ol class="order-stages">
 {% for row in stages %}{% with stage=row.stage %}
 <li><details class="order-stage{% if row.current %} order-stage--current{% endif %}" id="stage-{{ stage.id }}" data-task-stage{% if row.current %} open{% endif %}>
-  <summary class="order-stage__head">
+  <summary class="order-stage__head" data-lab-action="click->order-outline#hold">
     <span class="order-stage__caret" aria-hidden="true"></span>
     <span class="order-stage__identity">{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %} · {% endif %}<strong>{% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}{% if stage.name %} · {{ stage.name }}{% endif %}</strong>{% if row.procedure_title %} <span class="muted">{{ row.procedure_title }}</span>{% endif %}</span>
     {% include "tasks/work_status.html" with work=row.record waiting_label=row.waiting_label %}
@@ -60,7 +60,7 @@
     {% if row.runs or work_editable %}
     <div class="run-tabs-bar">
       {% if row.runs %}
-      <div class="run-tabs" role="tablist" aria-label="{% blocktranslate with position=stage.position %}Runs of stage {{ position }}{% endblocktranslate %}">
+      <div class="run-tabs" role="tablist" data-controller="tabs" data-tabs-remember-value="stage-{{ stage.id }}" data-lab-action="click->tabs#select keydown->tabs#step" aria-label="{% blocktranslate with position=stage.position %}Runs of stage {{ position }}{% endblocktranslate %}">
         {% for run in row.runs %}
         <button type="button" class="run-tab{% if run.work.status == 'failed' %} run-tab--failed{% elif run.work.status == 'skipped' %} run-tab--muted{% endif %}" role="tab" id="tab-{{ run.anchor }}" aria-selected="{% if run.work.pk == row.active_run_id %}true{% else %}false{% endif %}" aria-controls="{{ run.anchor }}"><span class="run-tab__dot run-tab__dot--{{ run.work.status }}" aria-hidden="true"></span>{{ run.tab_label }}{% if run.work.journal_entry %} <span class="run-tab__meta">{{ run.work.journal_entry }}</span>{% elif run.work.status == 'failed' %} <span class="run-tab__meta">{{ run.work.get_status_display }}</span>{% endif %}</button>
         {% endfor %}
@@ -112,7 +112,7 @@
 {% if order.note %}{% translate "Note" as note_title %}<c-widget :title="note_title">
   <div class="lab-note">{{ order.note|linebreaks }}</div>
 </c-widget>{% endif %}
-{% include "inventory/history.html" %}
+{% include "orgsyndb_web/history.html" %}
 </div>
 {% include "tasks/order_data.html" %}
 </div>

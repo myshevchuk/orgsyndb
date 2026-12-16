@@ -46,6 +46,11 @@ EXPECTED_CONTROLLERS = [
     "conditional-fields",
     "vessel-unit",
     "substance-filter",
+    "back-link",
+    "task-checks",
+    "sections",
+    "tabs",
+    "order-outline",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and htmx harness
@@ -2944,9 +2949,11 @@ const h = createHarness({{
   referrer: {json.dumps(referrer)},
   historyLength: {length},
   bodyHtml: `
-    <p class="lab-back"><a id="back" href="{href}" data-back>Back</a></p>
+    <p class="lab-back"><a id="back" href="{href}" data-back
+      data-controller="back-link" data-lab-action="back-link#follow">Back</a></p>
     <a id="plain" href="/registry/?selected=acetophenone">Plain</a>
-    <a id="inner" href="{href}" data-back><span id="arrow">x</span></a>
+    <a id="inner" href="{href}" data-back data-controller="back-link"
+      data-lab-action="back-link#follow"><span id="arrow">x</span></a>
   `,
 }});
 await h.flush();

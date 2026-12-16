@@ -31,7 +31,7 @@
 <div class="record-band__meta">
 <span class="procedure-revision-line">{% include "collection/revision_line.html" %}</span>
 {% if mode == "shown" and revision.checked and draft %}<a class="procedure-screen-only" href="{% url 'collection:draft' procedure.key %}">{% blocktranslate with number=draft.number %}Draft (revision {{ number }}){% endblocktranslate %}</a>{% endif %}
-{% if not procedure.withdrawn and sections %}<button type="button" class="pane-head__btn procedure-screen-only" data-expand-all data-expand-label="{% translate "Expand all" %}" data-collapse-label="{% translate "Collapse all" %}">{% translate "Expand all" %}</button>{% endif %}
+{% if not procedure.withdrawn and sections %}<button type="button" class="pane-head__btn procedure-screen-only" data-sections-target="expandAll" data-lab-action="sections#toggleAll" data-expand-label="{% translate "Expand all" %}" data-collapse-label="{% translate "Collapse all" %}">{% translate "Expand all" %}</button>{% endif %}
 </div>
 </c-record-band>
 
@@ -59,7 +59,7 @@
 <c-widget :title="contents_title" extra_class="procedure-screen-only procedure-toc" flush>
 <nav aria-label="{{ contents_title }}">
 <ul class="toc-list">
-{% for item in contents %}<li><a href="#{{ item.id }}"><span>{{ item.label }}</span>{% if item.hint %} <span class="toc-list__hint">{{ item.hint }}</span>{% endif %}</a></li>{% endfor %}
+{% for item in contents %}<li><a href="#{{ item.id }}" data-lab-action="sections#follow"><span>{{ item.label }}</span>{% if item.hint %} <span class="toc-list__hint">{{ item.hint }}</span>{% endif %}</a></li>{% endfor %}
 </ul>
 </nav>
 </c-widget>
@@ -71,7 +71,7 @@
  · {% if revision.checked %}{% translate "checked" %} · {% include "collection/revision_line.html#checked" %}{% else %}{% translate "draft" %}{% endif %}</li>
 {% endfor %}</ul>
 </c-widget>
-{% include "inventory/history.html" %}
+{% include "orgsyndb_web/history.html" %}
 </aside>
 </div>
 </div>

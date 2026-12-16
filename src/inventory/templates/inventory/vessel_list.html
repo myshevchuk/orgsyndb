@@ -5,14 +5,14 @@
 {% translate "Vessels" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="vessel-count" class="lab-count" data-refresh>{% blocktranslate count count=vessels|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
-{% translate "Kind" as kind_label %}{% translate "Flasks only" as flask_label %}{% translate "Used-up vessels too" as empty_label %}<c-filter-bar id="filters" action="/inventory/vessels/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/vessels/" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#vessel-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% translate "Kind" as kind_label %}{% translate "Flasks only" as flask_label %}{% translate "Used-up vessels too" as empty_label %}<c-filter-bar id="filters" action="/inventory/vessels/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/vessels/" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'vessel-count' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-select name="kind" :label="kind_label">
 <option value=""{% if not kind %} selected{% endif %}>{% translate "All kinds" %}</option>
 {% for value, label in kinds %}<option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-check name="flask" :label="flask_label" :checked="flask" />
 <c-filter-check name="empty" :label="empty_label" :checked="empty" />
-<c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
+<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
 <c-split dir="rows" :major="major" cookie="vessel-list-split" outer :view="view" view_cookie="vessel-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="vessel">
@@ -28,7 +28,7 @@
 <col class="w-12">
 <col class="w-7">
 </colgroup>
-<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#vessel-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{% list_oob 'vessel-count' 'filters' %}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">

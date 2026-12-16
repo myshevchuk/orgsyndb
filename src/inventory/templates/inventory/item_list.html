@@ -1,13 +1,13 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n l10n lab inventory %}
 {% block title %}{% translate "End products" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob 'item-count' 'list-summary' 'item-cols' 'stock-filter' 'stock-entries' 'filters' as item_oob %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="item-count" class="visually-hidden" data-refresh>{% blocktranslate count count=total %}{{ count }} item{% plural %}{{ count }} items{% endblocktranslate %}</span>
-<p id="list-summary" class="list-summary" data-refresh>{% blocktranslate with shown=rows|length count total=total %}{{ shown }} of {{ total }} item{% plural %}{{ shown }} of {{ total }} items{% endblocktranslate %} · {{ order }}{% if filters.active %} · <a href="{{ reset }}" hx-get="{{ reset }}" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#item-count:outerMorph,#list-summary:outerMorph,#item-cols:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#stock-filter:outerMorph,#stock-entries:outerMorph,#filters:outerMorph" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</p></c-slot>
+<p id="list-summary" class="list-summary" data-refresh>{% blocktranslate with shown=rows|length count total=total %}{{ shown }} of {{ total }} item{% plural %}{{ shown }} of {{ total }} items{% endblocktranslate %} · {{ order }}{% if filters.active %} · <a href="{{ reset }}" hx-get="{{ reset }}" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{{ item_oob }}" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</p></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><form id="pick" class="lab-pick" method="get" data-dialog action="/inventory/deliveries/open/new/"><button type="submit" class="lab-button">{% translate "Deliver selection" %}</button></form>
 <a class="lab-button lab-button--primary" href="/inventory/end-products/new/" data-dialog data-selection="article" data-selection-rows="item-rows">{% translate "New item" %}</a></c-slot>{% endif %}
-{% translate "Search items" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Container" as container_label %}{% translate "Storage location" as location_label %}{% translate "Compartment / Box" as place_label %}<c-filter-bar id="filters" action="/inventory/end-products/" :selected="selected" hx-get="/inventory/end-products/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#item-count:outerMorph,#list-summary:outerMorph,#item-cols:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#stock-filter:outerMorph,#stock-entries:outerMorph,#filter-location-slot:outerMorph,#filter-place:outerMorph,#filter-selected:outerMorph,#filter-hidden:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% translate "Search items" as search_label %}{% translate "Name or article number" as search_placeholder %}{% translate "Category" as category_label %}{% translate "Container" as container_label %}{% translate "Storage location" as location_label %}{% translate "Compartment / Box" as place_label %}<c-filter-bar id="filters" action="/inventory/end-products/" :selected="selected" hx-get="/inventory/end-products/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'item-count' 'list-summary' 'item-cols' 'stock-filter' 'stock-entries' 'filter-location-slot' 'filter-place' 'filter-selected' 'filter-hidden' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select id="filter-category" name="category" :label="category_label" data-refresh>
 <option value=""{% if not filters.category %} selected{% endif %}>{% translate "All categories" %}</option>
@@ -33,12 +33,12 @@
 <span id="stock-filter-label" class="filter-control__name">{% translate "Stock status" %}</span>
 <button type="button" id="stock-filter" class="filter-control__value" data-refresh{% if stock_choice.level %} data-active{% endif %} popovertarget="stock-menu" aria-labelledby="stock-filter-label stock-filter">{% if stock_choice.level %}{{ stock_choice.label }}{% else %}{% translate "All" %}{% endif %} ({{ stock_choice.count }})</button>
 <div id="stock-menu" class="lab-popup stock-menu" popover data-controller="popover-anchor">
-<ul id="stock-entries" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#item-count:outerMorph,#list-summary:outerMorph,#item-cols:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#stock-filter:outerMorph,#stock-entries:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<ul id="stock-entries" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ item_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 {% for entry in stock_menu %}<li><a href="{{ entry.href }}" hx-get="{{ entry.href }}"{% if entry.current %} aria-current="true"{% endif %}><span class="swatch{% if entry.level %} level-{{ entry.level }}{% else %} swatch-all{% endif %}" aria-hidden="true"></span><span class="entry-label"><strong>{{ entry.label }}</strong>{% if entry.meaning %}<small>{{ entry.meaning }}</small>{% endif %}</span><span class="count">{{ entry.count }}</span></a></li>
 {% endfor %}</ul>
 </div>
 </div></c-slot>
-<c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
+<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
 <c-split dir="rows" :major="major" cookie="item-list-split" outer :view="view" view_cookie="item-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="item">
@@ -47,7 +47,7 @@
 <colgroup id="item-cols" data-refresh>
 {% for column in columns %}<col{% if column.spec.width %} class="w-{{ column.spec.width }}"{% endif %}>
 {% endfor %}</colgroup>
-<thead id="item-head" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#item-count:outerMorph,#list-summary:outerMorph,#item-cols:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#stock-filter:outerMorph,#stock-entries:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<thead id="item-head" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ item_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for column in columns %}<c-sort-th :label="column.label" :href="column.href" :classes="column.classes" :aria_sort="column.aria_sort" :unit="column.unit" hx-get="{{ column.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">

@@ -41,7 +41,7 @@
 {% else %}<a href="/accounts/login/?next={{ request.path|urlencode }}">{% translate "Sign in" %}</a>
 {% endif %}</div>
 </header>
-{% endblock %}<main id="main">
+{% endblock %}<main id="main" data-controller="sections">
 {% block messages %}{% if messages %}<ul class="lab-messages">
 {% for message in messages %}<li class="lab-message lab-message--{{ message.level_tag }}"{% if message.level_tag == "error" %} role="alert"{% else %} role="status"{% endif %}>{{ message }}</li>
 {% endfor %}</ul>
@@ -62,6 +62,9 @@
 </div></template>
 <template id="lab-dialog-notice-failed"><div class="lab-dialog-notice lab-dialog-notice--failed" role="alert">
 <div class="lab-dialog-notice__text"><strong>{% translate "Saving failed" %}</strong><p>{% translate "The server could not be reached or rejected the request. Your input is kept." %}</p></div>
+</div></template>
+<template id="lab-dialog-notice-preview"><div class="lab-dialog-notice lab-dialog-notice--preview" role="alert">
+<div class="lab-dialog-notice__text"><strong>{% translate "Preview unavailable" %}</strong><p>{% translate "The preview shown may be out of date. Your input is kept." %}</p></div>
 </div></template>
 <template id="lab-dialog-notice-session"><div class="lab-dialog-notice lab-dialog-notice--session" role="alert">
 <div class="lab-dialog-notice__text"><strong>{% translate "Session expired" %}</strong><p>{% translate "Your input is kept. Sign in in a new tab, then save again." %}</p></div>

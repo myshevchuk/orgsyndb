@@ -56,15 +56,15 @@
         {% include "orgsyndb_web/form_parts.html#field" with field=form.note %}
       </div>
     {% endif %}
-    <fieldset class="lab-section order-edit-checks">
+    <fieldset class="lab-section order-edit-checks" data-controller="task-checks">
       <legend class="lab-section__title">{% translate "Checklist" %}</legend>
       {{ checks.management_form }}
       {{ checks.non_form_errors }}
-      <div data-task-check-rows>
+      <div data-task-checks-target="rows">
         {% for check in checks %}{% partial check_row %}{% endfor %}
       </div>
-      <template data-task-check-template>{% with check=checks.empty_form %}{% partial check_row %}{% endwith %}</template>
-      <button type="button" class="lab-button lab-button--sm lab-button--new" data-add-task-check>{% translate "Add checklist item" %}</button>
+      <template data-task-checks-target="template">{% with check=checks.empty_form %}{% partial check_row %}{% endwith %}</template>
+      <button type="button" class="lab-button lab-button--sm lab-button--new" data-lab-action="task-checks#add">{% translate "Add checklist item" %}</button>
     </fieldset>
   {% endif %}
   <div class="lab-dialog-foot">

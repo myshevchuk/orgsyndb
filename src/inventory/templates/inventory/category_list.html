@@ -5,7 +5,7 @@
 <c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="category-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} substance{% plural %}{{ count }} substances{% endblocktranslate %} · {% blocktranslate count count=vessel_total %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions">{% if is_intermediate %}<a class="lab-button lab-button--primary" href="/inventory/batches/new/" data-dialog data-selection="substance" data-selection-rows="item-rows">{% translate "New batch" %}</a>{% else %}<a class="lab-button lab-button--primary" href="/inventory/batches/new/?source=bought" data-dialog data-selection="substance" data-selection-rows="item-rows">{% translate "Goods receipt" %}</a>{% endif %}</c-slot>{% endif %}
-{% translate "Search" as search_label %}{% if is_intermediate %}{% translate "Name, batch, order" as search_placeholder %}{% else %}{% translate "Name, CAS, supplier, batch" as search_placeholder %}{% endif %}{% translate "Group" as group_label %}{% translate "Location" as location_label %}{% translate "Chemical class" as class_label %}{% translate "Supplier" as supplier_label %}{% translate "Flasks only" as flask_label %}{% translate "Older than 1 y" as old_label %}{% translate "Sealed only" as sealed_label %}<c-filter-bar id="filters" :action="base_url" :selected="selected" :lot="lot" :sort="order.sort_field" :dir="order.dir_field" hx-get="{{ base_url }}" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#category-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-location:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% translate "Search" as search_label %}{% if is_intermediate %}{% translate "Name, batch, order" as search_placeholder %}{% else %}{% translate "Name, CAS, supplier, batch" as search_placeholder %}{% endif %}{% translate "Group" as group_label %}{% translate "Location" as location_label %}{% translate "Chemical class" as class_label %}{% translate "Supplier" as supplier_label %}{% translate "Flasks only" as flask_label %}{% translate "Older than 1 y" as old_label %}{% translate "Sealed only" as sealed_label %}<c-filter-bar id="filters" :action="base_url" :selected="selected" :lot="lot" :sort="order.sort_field" :dir="order.dir_field" hx-get="{{ base_url }}" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'category-count' 'filter-location' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
 {% if not is_intermediate %}<c-filter-select name="group" :label="group_label">
 <option value=""{% if not filters.group %} selected{% endif %}>{% translate "All" %}</option>
@@ -28,7 +28,7 @@
 {% for key, label in suppliers %}<option value="{{ key }}"{% if key == filters.supplier %} selected{% endif %}>{{ label }}</option>
 {% endfor %}</c-filter-select>
 <c-filter-check name="sealed" :label="sealed_label" :checked="filters.sealed" />
-{% endif %}<c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
+{% endif %}<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
 <c-split dir="rows" :major="major" :cookie="split_cookie" outer :view="view" :view_cookie="cookie" level="outer" rows="item-rows" pane="item-detail" param="selected">
@@ -43,7 +43,7 @@
 <col class="w-12">
 <col class="w-8">
 </colgroup>
-<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#category-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{% list_oob 'category-count' 'filters' %}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">

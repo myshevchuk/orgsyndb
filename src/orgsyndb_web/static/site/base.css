@@ -95,16 +95,23 @@ input[type="search"], select {
 main { padding: var(--space-3) 0 var(--space-5); }
 
 .actions { margin: 0; }
-.badge {
+/* A badge or pill: a short mark beside text. Every kind shares this box
+   and reads its size from the --badge-* properties, which a kind or a
+   context sets to differ. */
+.badge,
+.age-old,
+.note-lines-unbooked,
+.booking-preview-unbooked,
+.booking-preview-mark {
   display: inline-block;
-  font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.4;
-  padding: 0 0.5rem;
-  border-radius: 1rem;
-  border: 1px solid transparent;
+  font-size: var(--badge-font-size, 0.8125rem);
+  font-weight: var(--badge-font-weight, 600);
+  line-height: var(--badge-line-height, 1.4);
+  padding: var(--badge-padding, 0 0.5rem);
+  border-radius: var(--badge-radius, 1rem);
+  border: 1px solid var(--badge-border, transparent);
 }
+.badge { font-family: var(--font-ui); }
 .badge--draft { background: var(--draft-bg); color: var(--draft-fg); }
 .badge--checked { background: var(--checked-bg); color: var(--checked-fg); }
 .badge--retired { background: var(--retired-bg); color: var(--retired-fg); }

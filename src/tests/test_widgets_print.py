@@ -289,8 +289,8 @@ class StylesheetWaveCleanupTests(SimpleTestCase):
         text = stripped(CSS)
         parsed = rules(text)
         sm = declared(parsed, ".lab-button--sm")
-        self.assertTrue(any("height" in d and "font-size" in d for d in sm),
-                        sm)
+        self.assertTrue(any("--button-height" in d
+                            and "--button-font-size" in d for d in sm), sm)
         caret = declared(parsed, ".lab-menu-button::after")
         self.assertTrue(
             any("margin-inline-start" in d for d in caret), caret)

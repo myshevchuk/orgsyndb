@@ -8,9 +8,20 @@ from django.conf import settings
 from inventory.models import Article
 from playwright.sync_api import Locator, Route, expect
 
-from . import PASSWORD, make_category, make_substance
+from . import (
+    PASSWORD,
+    make_batch,
+    make_category,
+    make_item,
+    make_substance,
+)
 from .browser_support import BrowserCase, choice, choose, save
-from .inventory_support import ARTICLES, NEW_ARTICLE
+from .inventory_support import (
+    ARTICLES,
+    HISTORICAL_NOTE,
+    MAINTENANCE,
+    NEW_ARTICLE,
+)
 
 LOGIN = "/accounts/login/"
 
@@ -120,3 +131,57 @@ class FailedDialogBrowserTests(BrowserCase):
             str(self.category.pk))
         expect(self.page).to_have_url(self.address)
         self.assert_same_document()
+
+
+@pytest.mark.browser
+class FailedPreviewBrowserTests(BrowserCase):
+    """Preview answers: a live preview's error answer keeps the input
+    and the preview shown, and says so at the dialog's top."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.item = make_item(self.user, "CH-0012")
+        make_batch(self.user, number="KL0412",
+                   substance=self.item.article.substance)
+        self.page.goto(MAINTENANCE)
+        self.dialog = self.open_form("Historischer Lieferschein")
+        choose(choice(self.dialog, "id_item_0"), "CH-0012")
+        self.count = self.dialog.locator("#id_count_0")
+        self.count.click()
+        self.count.fill("2")
+        expect(self.dialog.get_by_text("1 Zeile · 2 Gebinde", exact=True)
+               ).to_be_visible()
+
+    def fail_previews(self, status: int) -> None:
+        def fail(route: Route) -> None:
+            if 'name="preview"' in (route.request.post_data or ""):
+                route.fulfill(status=status, body="")
+            else:
+                route.continue_()
+
+        self.page.route(f"**{HISTORICAL_NOTE}**", fail)
+
+    def test_session_ended_before_a_preview(self) -> None:
+        """Scenario: Session ended before a preview."""
+        self.context.clear_cookies(name=settings.SESSION_COOKIE_NAME)
+        self.count.fill("3")
+        expect(self.dialog.get_by_role("alert")).to_contain_text(
+            "Sitzung abgelaufen")
+        expect(self.count).to_have_value("3")
+        expect(self.dialog.get_by_text("1 Zeile · 2 Gebinde", exact=True)
+               ).to_be_visible()
+
+    def test_server_error_on_a_preview(self) -> None:
+        """Scenario: Server error on a preview."""
+        self.fail_previews(500)
+        self.count.fill("3")
+        notice = self.dialog.get_by_role("alert")
+        expect(notice).to_contain_text("Vorschau nicht verfügbar")
+        expect(self.count).to_have_value("3")
+        expect(self.dialog.get_by_text("1 Zeile · 2 Gebinde", exact=True)
+               ).to_be_visible()
+        self.page.unroute(f"**{HISTORICAL_NOTE}**")
+        self.count.fill("4")
+        expect(self.dialog.get_by_text("1 Zeile · 4 Gebinde", exact=True)
+               ).to_be_visible()
+        expect(notice).to_be_hidden()

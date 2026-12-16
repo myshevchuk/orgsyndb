@@ -3,6 +3,12 @@
    filters and table, state badges, forms and the history. Colours come
    from the site's tokens, so both colour schemes apply. */
 
+/* The chevron of every choice and disclosure, a mask painted in the
+   element's background colour. */
+:root {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
 /* The account sits at the foot of the sidebar, and at the end of the
    title's row once the header stacks above the page. */
 .lab-account {
@@ -156,7 +162,7 @@
     height: 0.4rem;
     margin-inline-start: auto;
     background: var(--muted);
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+    mask: var(--chevron) no-repeat center / contain;
   }
   .lab-field select:not([multiple]):open::picker-icon {
     transform: rotate(180deg);
@@ -285,6 +291,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.lab-input-unit__unit[hidden] { display: none; }
 .lab-input-unit__unit:empty::before { content: "–"; color: var(--muted); }
 .lab-field--error .lab-input-unit__unit { border-color: var(--focus); }
 .lab-input-action {
@@ -514,7 +521,7 @@
   transform: translateY(-50%);
   pointer-events: none;
   background: var(--muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: var(--chevron) no-repeat center / contain;
 }
 .ts-wrapper.dropdown-active .ts-control::after {
   transform: translateY(-50%) rotate(180deg);
@@ -693,7 +700,8 @@
   background: var(--level-out-bg);
   border-bottom-color: color-mix(in srgb, var(--level-out-fg) 30%, var(--border));
 }
-.lab-dialog-notice--session {
+.lab-dialog-notice--session,
+.lab-dialog-notice--preview {
   color: var(--banner-fg);
   background: var(--banner-bg);
   border-bottom-color: var(--banner-border);
@@ -958,8 +966,33 @@ fieldset.lab-field > legend { padding: 0; margin-bottom: var(--space-1); font-we
 .level-dormant { background: var(--level-dormant-bg); color: var(--level-dormant-fg); }
 /* An item that entered stock this year. */
 .mark-new { color: var(--link); font-family: var(--font-ui); font-size: 0.7em; font-weight: 600; margin-left: 0.15em; }
+/* A stock figure: bold, coloured by its level. Where it stands as a
+   figure of its own, a tile, a delivery row or a booking preview, it is
+   a chip, which its context sizes through the --stock-* properties. */
 .stock { font-weight: 600; }
 span.stock[class*="level-"] { padding: 0 var(--space-2); border-radius: 0.25rem; }
+.figures-strip .stock,
+.note-line-stock .stock,
+.booking-preview .stock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--stock-gap, 0.3rem);
+  padding: var(--stock-padding, 0.05rem 0.45rem);
+  border-radius: 0.25rem;
+  font-size: var(--stock-font-size, inherit);
+  line-height: var(--stock-line-height, inherit);
+}
+.note-line-stock .stock {
+  --stock-padding: 0.1rem 0.45rem;
+  --stock-font-size: 0.8125rem;
+  --stock-line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.booking-preview .stock {
+  --stock-gap: normal;
+  --stock-font-size: 0.75rem;
+  --stock-line-height: 1.35;
+}
 .level-label { font-weight: 400; font-size: 0.875em; }
 
 /* The consumption heat: five steps from a pale pink to a blackish red,
@@ -1022,9 +1055,9 @@ span.stock[class*="level-"] { padding: 0 var(--space-2); border-radius: 0.25rem;
   margin-right: 0.3rem;
 }
 .main-table .badge {
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  padding: 0 0.42rem;
+  --badge-font-size: 0.6875rem;
+  --badge-line-height: 1.35;
+  --badge-padding: 0 0.42rem;
   white-space: nowrap;
 }
 .main-table tr.category-start > td { border-top: 1px solid var(--border); }
@@ -1236,8 +1269,7 @@ body.lab-frame { max-width: none; }
   border-bottom-color: var(--link);
 }
 .menu-tabs a:focus-visible { outline-offset: -2px; }
-/* The count of a tab: a square label with a hairline border, the
-   current tab's in the link colour. */
+/* The count of a tab: small, plain and muted. */
 .menu-count {
   font-size: 0.82em;
   font-weight: 400;
@@ -1263,40 +1295,59 @@ body.lab-frame { max-width: none; }
 }
 .menu-band__actions:empty { display: none; }
 /* A primary action of a list, a link or a button alike; the filled one
-   is the list's main action. */
-.lab-button {
+   is the list's main action. The lab's buttons share this rule and read
+   their size from the --button-* properties, which a kind of button
+   sets to differ. */
+.lab-button,
+.pane-head__btn,
+.pane-head__menu-btn,
+.record-band .lab-back a,
+.menu-band__tools button[type="submit"]:not(.lab-button) {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 1.85rem;
-  padding: 0 0.72rem;
+  gap: var(--button-gap, normal);
+  height: var(--button-height, 1.85rem);
+  padding: var(--button-padding, 0 0.72rem);
   font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1;
+  font-size: var(--button-font-size, 0.8125rem);
+  font-weight: var(--button-font-weight, 500);
+  line-height: var(--button-line-height, 1);
   color: var(--fg);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--button-radius, 0.25rem);
 }
-.lab-button:hover { border-color: var(--muted); text-decoration: none; }
+.lab-button:hover,
+.pane-head__btn:hover,
+.pane-head__menu-btn:hover,
+.record-band .lab-back a:hover {
+  text-decoration: none;
+  border-color: var(--muted);
+}
+.record-band .lab-back a:hover { color: var(--fg); }
 .lab-button--sm {
-  height: 1.6rem;
-  padding: 0 0.5rem;
-  font-size: 0.75rem;
-  border-radius: 0.22rem;
+  --button-height: 1.6rem;
+  --button-padding: 0 0.5rem;
+  --button-font-size: 0.75rem;
+  --button-radius: 0.22rem;
 }
-.lab-button--primary {
+.lab-button--primary,
+.pane-head__btn--primary {
   font-weight: 600;
   color: var(--bg);
   background: var(--link);
   border-color: var(--link);
 }
-.lab-button--primary:hover { border-color: var(--link); filter: brightness(1.08); }
+.lab-button--primary:hover,
+.pane-head__btn--primary:hover {
+  border-color: var(--link);
+  filter: brightness(1.08);
+}
 .lab-button--danger {
   color: var(--level-out-fg);
   background: var(--bg);
@@ -1345,13 +1396,12 @@ body.lab-frame { max-width: none; }
   margin-left: auto;
 }
 .menu-band__tools button[type="submit"]:not(.lab-button) {
-  height: 1.9rem;
-  padding: 0 0.55rem;
-  font: inherit;
-  color: var(--fg);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  --button-height: 1.9rem;
+  --button-padding: 0 0.55rem;
+  --button-font-size: inherit;
+  --button-font-weight: inherit;
+  --button-line-height: inherit;
+  font-family: inherit;
 }
 /* The search field, wide, with its magnifier inside. */
 .filter-search {
@@ -1426,9 +1476,21 @@ body.lab-frame { max-width: none; }
   color: var(--fg);
   text-overflow: ellipsis;
   cursor: pointer;
-  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 0.5rem center / 0.6rem;
+  background: transparent;
   border: 0;
   border-radius: 0 0.25rem 0.25rem 0;
+}
+.filter-control:not(:has(.ts-wrapper))::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  right: 0.5rem;
+  width: 0.6rem;
+  height: 0.36rem;
+  margin-block: auto;
+  pointer-events: none;
+  background: var(--muted);
+  mask: var(--chevron) no-repeat center / contain;
 }
 .filter-control :is(select, .filter-control__value):focus-visible { outline: 0; }
 .filter-control:has(option:checked:not([value=""], [data-default])) select,
@@ -1524,15 +1586,12 @@ main:has(.split--outer.split--columns) .layout-icon__cols { display: inline; }
   border-color: color-mix(in srgb, var(--link) 32%, transparent);
 }
 .age-old {
-  display: inline-block;
-  padding: 0 0.42rem;
-  border-radius: 99px;
-  font-size: 0.71875rem;
-  font-weight: 600;
-  line-height: 1.4;
+  --badge-font-size: 0.71875rem;
+  --badge-padding: 0 0.42rem;
+  --badge-radius: 99px;
+  --badge-border: color-mix(in srgb, var(--draft-fg) 30%, transparent);
   background: var(--draft-bg);
   color: var(--draft-fg);
-  border: 1px solid color-mix(in srgb, var(--draft-fg) 30%, transparent);
 }
 [popovertarget]:has(+ :popover-open) { outline: 2px solid var(--link); outline-offset: 2px; }
 .lab-table-note { margin: var(--space-2) 0 0; color: var(--muted); font-family: var(--font-ui); font-size: 0.8125rem; }
@@ -1688,32 +1747,11 @@ main:has(.split--outer.split--columns) .layout-icon__cols { display: inline; }
 .pane-head__actions form { display: contents; }
 .pane-head__btn,
 .pane-head__menu-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.16rem 0.55rem;
-  font-family: var(--font-ui);
-  font-size: 0.78125rem;
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--fg);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.22rem;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.pane-head__btn:hover,
-.pane-head__menu-btn:hover { border-color: var(--muted); text-decoration: none; }
-.pane-head__btn--primary {
-  font-weight: 600;
-  color: var(--bg);
-  background: var(--link);
-  border-color: var(--link);
-}
-.pane-head__btn--primary:hover {
-  border-color: var(--link);
-  filter: brightness(1.08);
+  --button-height: auto;
+  --button-padding: 0.16rem 0.55rem;
+  --button-font-size: 0.78125rem;
+  --button-line-height: 1.3;
+  --button-radius: 0.22rem;
 }
 .pane-head__open {
   font-size: 0.78125rem;
@@ -1754,57 +1792,6 @@ main:has(.split--outer.split--columns) .layout-icon__cols { display: inline; }
 /* While a choice loads, the old details stay in view but take no click. */
 #item-detail.htmx-request,
 #lot-detail.htmx-request { opacity: 0.5; pointer-events: none; }
-
-/* Paper has no use for the list's controls or popups; the details stay
-   hidden, as `#item-detail` above leaves them. Collapsible widgets
-   print open, and sort header buttons print so column headers stay. */
-@media print {
-  .menu-band__tools, .menu-band__actions, .menu-tabs, .stamm-rail,
-  .stamm-mobile-nav, .lab-table-note,
-  .lab-heading .actions, .record-band .lab-back, .main-table input[name="item"],
-  [popover] { display: none; }
-  .record-band h1 {
-    border-bottom: 0;
-    white-space: normal;
-    font-size: 1.35rem;
-    margin: 0;
-  }
-  /* On paper the list's heading names the page in place of its tabs. */
-  .menu-band > h1.visually-hidden {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0 0 0.5rem;
-    overflow: visible;
-    clip: auto;
-    clip-path: none;
-    white-space: normal;
-  }
-  #procedure-content .record-band__tools { display: block; }
-  #procedure-content .record-band__meta { margin-left: 0; color: var(--fg); }
-  #procedure-content .record-grid { display: flex; flex-direction: column; }
-  #procedure-content .record-aside { order: -1; }
-  #procedure-content :is(.procedure-screen-only, #history, .lab-back, form,
-                        button, a[data-dialog], .widget__foot, .widget__actions,
-                        .record-head__key) {
-    display: none;
-  }
-  #procedure-content th[data-print-label]:has(> button.sort-header)::before {
-    content: attr(data-print-label);
-  }
-  details.widget::details-content { content-visibility: visible; }
-  th > button.sort-header {
-    display: inline;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-  }
-  th > button.sort-header::after { content: none; }
-  .main-table th:not(.num):not(.number),
-  .main-table td:not(.num):not(.number) { white-space: normal; }
-}
 
 /* On screen, splits arrange two panes in the golden ratio, stacked
    (rows) or side by side (columns), and nest freely. The outer split
@@ -2307,9 +2294,8 @@ main:has(.record-band) { padding-top: 0; }
   border-bottom: 2.5px solid var(--link);
 }
 .record-band .badge {
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  padding: 0.02rem 0.48rem;
+  --badge-font-size: 0.6875rem;
+  --badge-padding: 0.02rem 0.48rem;
   white-space: nowrap;
 }
 .record-band .record-head__key {
@@ -2334,28 +2320,7 @@ main:has(.record-band) { padding-top: 0; }
   margin: 0 0 0 auto;
   font-size: inherit;
 }
-.record-band .lab-back a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  height: 1.85rem;
-  padding: 0 0.72rem;
-  font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--fg);
-  white-space: nowrap;
-  text-decoration: none;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.25rem;
-}
-.record-band .lab-back a:hover {
-  color: var(--fg);
-  text-decoration: none;
-  border-color: var(--muted);
-}
+.record-band .lab-back a { --button-gap: 0.35rem; }
 .record-band .lab-back a:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -2485,7 +2450,7 @@ main:has(.record-band) { padding-top: 0; }
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.lab-work[data-tabs-ready] .lab-work-panel__heading { display: none; }
+.lab-work:has([data-tabs-ready]) .lab-work-panel__heading { display: none; }
 .lab-work-panel__heading {
   margin: 0;
   padding: 0.45rem 0.6rem 0.15rem;
@@ -2590,13 +2555,6 @@ main:has(.record-band) { padding-top: 0; }
 .figures-strip { gap: 0.6rem; margin-bottom: 0.9rem; }
 .figure-tile { padding: 0.45rem 0.7rem; gap: 0.14rem; }
 .figure-tile__label { font-weight: 500; }
-.figures-strip .stock {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3rem;
-  padding: 0.05rem 0.45rem;
-  border-radius: 0.25rem;
-}
 .history-change { font-family: var(--font-mono); font-size: 0.71875rem; }
 .item-note {
   padding: 0.45rem 0.6rem;
@@ -2788,15 +2746,12 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   font-variant-numeric: tabular-nums;
 }
 .note-lines-unbooked {
-  display: inline-block;
-  padding: 0.05rem 0.45rem;
-  font-size: 0.71875rem;
-  font-weight: 600;
-  line-height: 1.4;
+  --badge-font-size: 0.71875rem;
+  --badge-padding: 0.05rem 0.45rem;
+  --badge-radius: 0.25rem;
+  --badge-border: var(--border);
   color: var(--muted);
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.25rem;
 }
 .note-lines-add {
   margin-left: auto;
@@ -2873,16 +2828,6 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   text-align: center;
   padding-top: 0.5rem;
 }
-.note-line-stock .stock {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 0.25rem;
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-}
 .note-line-stock .stock--too-few {
   background: var(--level-out-bg);
   color: var(--level-out-fg);
@@ -2947,15 +2892,12 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   color: var(--fg);
 }
 .booking-preview-unbooked {
-  display: inline-block;
-  padding: 0.05rem 0.45rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1.4;
+  --badge-font-size: 0.6875rem;
+  --badge-padding: 0.05rem 0.45rem;
+  --badge-radius: 0.2rem;
+  --badge-border: var(--border);
   color: var(--muted);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 0.2rem;
 }
 .booking-preview-lines {
   display: grid;
@@ -2988,29 +2930,19 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
 .booking-preview-arrow {
   color: var(--muted);
 }
-.booking-preview .stock {
-  display: inline-flex;
-  align-items: baseline;
-  padding: 0.05rem 0.45rem;
-  border-radius: 0.25rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
 .booking-preview .stock--too-few {
   background: var(--level-out-bg);
   color: var(--level-out-fg);
 }
 .booking-preview-mark {
-  display: inline-block;
-  padding: 0.02rem 0.4rem;
-  font-size: 0.71875rem;
-  font-weight: 500;
-  line-height: 1.35;
+  --badge-font-size: 0.71875rem;
+  --badge-font-weight: 500;
+  --badge-line-height: 1.35;
+  --badge-padding: 0.02rem 0.4rem;
+  --badge-radius: 0.2rem;
+  --badge-border: var(--border);
   color: var(--muted);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 0.2rem;
 }
 .booking-preview-message {
   color: var(--level-out-fg);
@@ -3324,11 +3256,6 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   background: var(--bg);
   color: var(--fg);
 }
-.run-tasks {
-  margin-block-start: 0 !important;
-  padding-inline-start: 0 !important;
-  border-inline-start: 0 !important;
-}
 .run-panel__foot {
   display: flex;
   flex-wrap: wrap;
@@ -3383,7 +3310,8 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   color: var(--muted);
 }
 .order-task__kind { color: var(--link); border-color: var(--border); }
-.order-tasks:not(.order-tasks--root) {
+/* Subtasks indent under their task; a run's tasks stand on their own. */
+.order-tasks:not(.order-tasks--root, .run-tasks) {
   margin-block-start: 0.45rem;
   padding-inline-start: 0.65rem;
   border-inline-start: 1px solid var(--border);
@@ -3478,9 +3406,6 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   }
   .run-step:nth-child(2n) { border-inline-end: 0; }
   .run-step:nth-last-child(-n+2) { border-bottom: 0; }
-}
-@media print {
-  .run-panel[hidden] { display: block; }
 }
 
 .order-action-menu .lab-button {
@@ -3645,7 +3570,7 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   height: 0.4rem;
   margin-inline-start: auto;
   background: var(--muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: var(--chevron) no-repeat center / contain;
 }
 .stamm-disclosure[open] > .stamm-disclosure__summary::after {
   transform: rotate(180deg);
@@ -3676,8 +3601,58 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
     padding-bottom: 0.2rem;
   }
 }
-/* The vocabulary links are for the screen; the table prints alone. */
+/* Paper, in one section placed last so it wins over the screen rules
+   above. Paper has no use for the list's controls or popups, nor for the
+   rail's links; the details stay hidden, as `#item-detail` above leaves
+   them. Collapsible widgets and run panels print open, and sort header
+   buttons print so column headers stay. */
 @media print {
+  .menu-band__tools, .menu-band__actions, .menu-tabs, .stamm-rail,
+  .stamm-mobile-nav, .lab-table-note,
+  .lab-heading .actions, .record-band .lab-back, .main-table input[name="item"],
+  [popover] { display: none; }
+  .record-band h1 {
+    border-bottom: 0;
+    white-space: normal;
+    font-size: 1.35rem;
+    margin: 0;
+  }
+  /* On paper the list's heading names the page in place of its tabs. */
+  .menu-band > h1.visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 0.5rem;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    white-space: normal;
+  }
+  #procedure-content .record-band__tools { display: block; }
+  #procedure-content .record-band__meta { margin-left: 0; color: var(--fg); }
+  #procedure-content .record-grid { display: flex; flex-direction: column; }
+  #procedure-content .record-aside { order: -1; }
+  #procedure-content :is(.procedure-screen-only, #history, .lab-back, form,
+                        button, a[data-dialog], .widget__foot, .widget__actions,
+                        .record-head__key) {
+    display: none;
+  }
+  #procedure-content th[data-print-label]:has(> button.sort-header)::before {
+    content: attr(data-print-label);
+  }
+  details.widget::details-content { content-visibility: visible; }
+  th > button.sort-header {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+  th > button.sort-header::after { content: none; }
+  .main-table th:not(.num):not(.number),
+  .main-table td:not(.num):not(.number) { white-space: normal; }
+  .run-panel[hidden] { display: block; }
   .stamm-rail, .stamm-mobile-nav { display: none; }
   .stamm-shell { display: block; }
 }
