@@ -20,8 +20,8 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
-from inventory.figures import (PreviewLine, transfer_preview,
-                               vessel_correction_preview, withdrawal_preview)
+from inventory.previews import (PreviewLine, transfer_preview,
+                                vessel_correction_preview, withdrawal_preview)
 from inventory.forms import (DisposalForm, NewVesselForm, TransferForm,
                              VesselCorrectionForm, VesselCreateForm,
                              VesselEditForm, WithdrawalForm, preview_clean,

@@ -21,18 +21,17 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.chart import chart, quarters_shown
-from inventory.figures import (Bulk, Consumption, ConsumptionBatch,
-                               PreviewLine, bulk, consumption,
-                               containers_from, fill_preview,
-                               item_correction_preview, item_stock_states,
-                               molar_mass, proposed_amount,
-                               vessels_by_substance)
+from inventory.figures import (Bulk, Consumption, ConsumptionBatch, bulk,
+                               consumption, containers_from, molar_mass,
+                               proposed_amount, vessels_by_substance)
 from inventory.forms import (ConsumptionForm, CorrectionForm, FillForm,
                              ItemEditForm, ItemForm, ReversalForm,
                              preview_clean)
 from inventory.history import history_entries
 from inventory.models import (FACTOR, LEVEL_ORDER, ArticleCategory, Item,
                               Level, Movement, StoragePlace, Vessel, plain)
+from inventory.previews import (PreviewLine, fill_preview,
+                                item_correction_preview, item_stock_states)
 from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,

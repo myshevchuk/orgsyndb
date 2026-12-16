@@ -18,15 +18,15 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
-from inventory.figures import (DeliveryPreview, DeliveryRowInput,
-                               delivery_preview, delivery_reversals,
-                               item_stock_states)
+from inventory.figures import delivery_reversals
 from inventory.forms import (CollectForm, DeliveryRows, HistoricalNoteForm,
                              NoteEditForm, OpenForm, ReversalForm)
 from inventory.history import history_entries
 from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
                               Movement, Recipient)
 from inventory.numbering import next_note_number
+from inventory.previews import (DeliveryPreview, DeliveryRowInput,
+                                delivery_preview, item_stock_states)
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
                                     end_products, note_url)

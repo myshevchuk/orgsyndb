@@ -17,7 +17,7 @@
 
 ## 3. Module splits
 
-- [ ] 3.1 Booking previews move to `inventory/previews.py`
+- [x] 3.1 Booking previews move to `inventory/previews.py`
 - [ ] 3.2 `inventory/forms/` package
 - [ ] 3.3 `inventory/bookings/` package
 - [ ] 3.4 `tasks/views/` package, `task_views.py` merged in
