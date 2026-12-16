@@ -401,8 +401,8 @@ class AccessAndScopeTests(ComposerOrderCase):
         payload = composer_data(
             page(self.client.get(order_url(scratch))), scratch, name="Frei")
         for flags in (
-                {"started": past(2), "ended": past(1), "done": 2},
-                {"started": past(2), "ended": past(1), "failed": True},
+                {"started": past(1), "ended": past(2), "done": 2},
+                {"started": past(1), "ended": past(2), "failed": True},
                 {"cancelled": True}):
             with self.subTest(flags=flags):
                 order = make_order(self.kl, "Aspirin",

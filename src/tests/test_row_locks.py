@@ -119,8 +119,8 @@ class ProcedureAndSequenceLockTests(CollectionCase):
         proc = make_procedure("OSDB-0031", title="Alt")
         rev = proc.revisions.get()
         make_author(rev, "klehmann", position=1)
-        seen = seen_value(
-            page(self.client.get(f"/procedures/{proc.key}/draft/")))
+        seen = seen_value(page(self.client.get(
+            f"/procedures/{proc.key}/revisions/1/sections/summary/")))
         salicylic = Substance.objects.get(name="Salicylic acid")
         ester = ReactionType.objects.get(label="Esterification")
 
@@ -257,13 +257,18 @@ class ProcedureAndSequenceLockTests(CollectionCase):
         from django import forms
 
         # Create higher key first so ID order != key order.
+        salicylic = Substance.objects.get(name="Salicylic acid")
+        asa = Substance.objects.get(name="Acetylsalicylic acid")
         p_high_key = make_procedure("OSDB-0090", general=False)
         e_high = make_entry(p_high_key, "a >> b", position=1)
+        make_entry_substance(e_high, salicylic, "product")
         p_low_key = make_procedure("OSDB-0010", general=False)
         e_low = make_entry(p_low_key, "b >> c", position=1)
+        make_entry_substance(e_low, salicylic, "substrate")
+        make_entry_substance(e_low, asa, "product")
         p_stored = make_procedure("OSDB-0050", general=False)
         e_stored = make_entry(p_stored, "x >> y", position=1)
-        asa = Substance.objects.get(name="Acetylsalicylic acid")
+        make_entry_substance(e_stored, asa, "product")
         seq = make_sequence("SEQ-0001", target=asa)
         make_step(seq, e_stored, position=1)
 
@@ -280,8 +285,8 @@ class ProcedureAndSequenceLockTests(CollectionCase):
         resp, before = capture_before(
             StepsForm, "full_clean",
             lambda: self.client.post(f"/sequences/{seq.key}/steps/", {
-                "entry_0": str(e_low.pk),
-                "entry_1": str(e_high.pk),
+                "entry_0": str(e_high.pk),
+                "entry_1": str(e_low.pk),
             }))
         self.assertEqual(resp.status_code, 302)
         assert_no_advisory_lock(self, before)
