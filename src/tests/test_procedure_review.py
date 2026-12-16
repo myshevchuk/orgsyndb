@@ -178,6 +178,20 @@ class ProcedureReviewTests(CollectionCase):
         self.assertEqual(path_of(returned), "/procedures/")
         self.assertEqual(query_of(returned), query_of(list_url))
 
+        entry = entry_of("AE-1/1")
+        self.proc.journal_entry = entry
+        self.proc.save()
+        make_procedure("OSDB-0032", title="Andere", journal_entry=entry)
+        refused = self.client.post(
+            "/procedures/OSDB-0031/restore/", {"next": returned})
+        self.assertEqual(path_of(refused["Location"]), "/procedures/")
+        self.assertEqual(query_of(refused["Location"]), query_of(list_url))
+        self.assertIn(
+            "Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.",
+            [str(m) for m in sent_messages(refused)])
+        self.proc.refresh_from_db()
+        self.assertTrue(self.proc.withdrawn)
+
     def _confirmation(self, link: Any, **headers: Any) -> Any:
         """Open the confirmation LINK leads to and return it and its form."""
         resp = self.client.get(link.get("href"), **headers)
@@ -213,7 +227,8 @@ class ProcedureReviewTests(CollectionCase):
             form.get("action"), {"seen": seen_value(form)},
             **current("/procedures/OSDB-0031/"))
         self.assertEqual(done.status_code, 204)
-        self.assertEqual(done["HX-Redirect"], "/procedures/OSDB-0031/")
+        self.assertNotIn("HX-Redirect", done)
+        self.assertIn("lab-saved", done["HX-Trigger"])
         self.rev.refresh_from_db()
         self.assertEqual(self.rev.checked_by, self.tb)
         self.assertIn("OSDB-0031 Revision 1 geprüft.",
@@ -249,14 +264,47 @@ class ProcedureReviewTests(CollectionCase):
         _root, form = self._confirmation(
             link, **current("/procedures/OSDB-0031/"))
         refused = self.client.post(
-            form.get("action"), {"seen": seen_value(form)},
+            form.get("action"),
+            {"seen": seen_value(form), "next": field_value(form, "next")},
             **current("/procedures/OSDB-0031/"))
-        self.assertEqual(refused["HX-Redirect"], "/procedures/OSDB-0031/")
+        self.assertEqual(refused.status_code, 200)
         self.rev.refresh_from_db()
         self.assertIsNone(self.rev.checked_by)
+        again = page(refused)
         self.assertIn(
             "Der Entwurf wurde inzwischen geändert oder geprüft; "
-            "bitte neu öffnen.", [str(m) for m in sent_messages(refused)])
+            "bitte neu öffnen.", again.find("div", cls="lab-error-summary", role="alert").text())
+        self.assertEqual(seen_value(again), seen_value(form))
+        self.assertEqual(sent_messages(refused), [])
+
+    def test_a_check_from_the_draft_page_leads_to_the_procedure(
+            self) -> None:
+        """Requirement: Procedure review (a check from the draft page
+        leads to the procedure's page; cancelling returns to the
+        draft)."""
+        self.rev.checked_by = self.kl
+        self.rev.checked_at = timezone.now()
+        self.rev.save()
+        self.client.force_login(self.tb)
+        self.client.post("/procedures/OSDB-0031/draft/new/")
+        draft_url = "/procedures/OSDB-0031/draft/"
+        resp = self.client.get(draft_url)
+        links = [a for a in page(resp).find_all("a")
+                 if path_of(a.get("href", ""))
+                 == "/procedures/OSDB-0031/revisions/2/check/"]
+        self.assertEqual(len(links), 1)
+        standalone = page(self.client.get(links[0].get("href")))
+        self.assertIn(draft_url, [a.get("href")
+                                  for a in standalone.find_all("a")])
+        form = next(f for f in standalone.find_all("form")
+                    if path_of(f.get("action", "")).endswith("/check/"))
+        done = self.client.post(
+            form.get("action"),
+            {"seen": seen_value(form), "next": field_value(form, "next")},
+            **current(draft_url))
+        self.assertEqual(done["HX-Redirect"], "/procedures/OSDB-0031/")
+        self.assertIsNotNone(
+            self.proc.revisions.get(number=2).checked_by)
 
     def test_no_confirmation_for_a_withdrawn_procedure(self) -> None:
         """Requirement: Procedure review (nothing acts on a withdrawn

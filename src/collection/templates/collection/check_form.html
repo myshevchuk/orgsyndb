@@ -8,7 +8,8 @@
 <form class="lab-form" method="post" action="{{ request.path }}"
       {% if dialog %}hx-post="{{ request.path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}>
 {% csrf_token %}
-<input type="hidden" name="seen" value="{{ request.GET.seen }}"><input type="hidden" name="next" value="{{ request.GET.next }}">
+{% include "orgsyndb_web/form_parts.html#summary" %}
+<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="next" value="{{ next }}">
 <p>{% blocktranslate with number=revision.number %}Check revision {{ number }}? A checked revision can no longer be edited; changes need a new draft.{% endblocktranslate %}</p>
 {% translate "Check" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}
 </form>

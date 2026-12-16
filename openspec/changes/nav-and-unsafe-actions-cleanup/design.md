@@ -10,9 +10,12 @@ the lab dialog and answer a dialog post with a client redirect.
 
 - **The check view becomes a confirmation form.** GET renders
   `collection/check_form.html`, modelled on `withdraw_form.html`; POST
-  keeps today's guards in today's order (withdrawn, stale, author)
-  and answers through `_go`, so a dialog post reloads the page with
-  the message, and a plain post still redirects.
+  keeps today's guards in today's order (withdrawn, stale, author).
+  In a dialog a check confirmed on the procedure's page refreshes it
+  in place through `lab-saved`; one confirmed on the draft page, which
+  then no longer shows a draft, leads to the procedure's page, as
+  `withdraw` does; a refusal shows the confirmation again with the
+  error. A plain post still redirects with a message.
 - **`seen` travels in the dialog link's query.** The procedure page
   links to `check/?seen=<edited_at>&next=<path>`; the dialog posts
   `seen` as a hidden field. Reading `edited_at` when the dialog opens
