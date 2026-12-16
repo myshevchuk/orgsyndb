@@ -65,6 +65,47 @@ def database(url: str) -> dict[str, Any]:
             "PORT": "" if port is None else str(port)}
 
 
+def secure_address(address: str) -> bool:
+    """Tell whether Caddy serves the site ADDRESS over HTTPS.
+
+    ADDRESS lists one or more site addresses, separated by commas or
+    white space. It is served over HTTPS when every address begins
+    with ``https://``, or names a host without the scheme ``http://``
+    and with a port other than 80. An empty ADDRESS, or one that
+    names no host, such as ``:8080``, is not.
+    """
+    sites = address.replace(",", " ").split()
+    if not sites:
+        return False
+    for site in sites:
+        if site.startswith("https://"):
+            continue
+        if site.startswith("http://") or site.startswith(":"):
+            return False
+        host, _, port = site.partition("/")[0].rpartition(":")
+        if host and port == "80":
+            return False
+    return True
+
+
+def origins(environ: Mapping[str, str]) -> list[str]:
+    """Return the origins ``ORGSYNDB_CSRF_TRUSTED_ORIGINS`` of ENVIRON
+    lists, separated by commas, or none when it is unset or empty.
+
+    Raise ImproperlyConfigured naming the variable for an origin that
+    does not begin with ``http://`` or ``https://``.
+    """
+    name = "ORGSYNDB_CSRF_TRUSTED_ORIGINS"
+    found = [origin.strip() for origin in environ.get(name, "").split(",")
+             if origin.strip()]
+    for origin in found:
+        if not origin.startswith(("http://", "https://")):
+            raise ImproperlyConfigured(
+                f"{name} must list origins beginning with http:// or "
+                f"https://: {origin}")
+    return found
+
+
 def settings_from(environ: Mapping[str, str]) -> dict[str, Any]:
     """Return the settings ENVIRON decides, by their Django names.
 
@@ -74,7 +115,12 @@ def settings_from(environ: Mapping[str, str]) -> dict[str, Any]:
     ``ORGSYNDB_DATABASE_URL`` (by default ``LOCAL_DATABASE``, the local
     development database), ``ORGSYNDB_DEMO`` from the flag of that name,
     whether to write demo data, and ``ORGSYNDB_LANGUAGE``, the
-    interface language, German when unset or empty. With debug on, the secret
+    interface language, German when unset or empty.
+    ``SESSION_COOKIE_SECURE`` and ``CSRF_COOKIE_SECURE`` come from the
+    flag ``ORGSYNDB_SECURE_COOKIES``, by default whether Caddy serves
+    ``ORGSYNDB_ADDRESS`` over HTTPS (see ``secure_address``), and
+    ``CSRF_TRUSTED_ORIGINS`` from ``ORGSYNDB_CSRF_TRUSTED_ORIGINS`` (see
+    ``origins``). With debug on, the secret
     key and hosts may be omitted. Raise ImproperlyConfigured naming the
     variable when a setting is invalid or a required value is missing.
     """
@@ -100,6 +146,8 @@ def settings_from(environ: Mapping[str, str]) -> dict[str, Any]:
     language = environ.get("ORGSYNDB_LANGUAGE", "").strip() or "de"
     if language not in ("de", "en"):
         raise ImproperlyConfigured("ORGSYNDB_LANGUAGE must be de or en")
+    secure = flag(environ, "ORGSYNDB_SECURE_COOKIES",
+                  secure_address(environ.get("ORGSYNDB_ADDRESS", "")))
     return {
         "DEBUG": debug,
         "SECRET_KEY": secret_key,
@@ -107,4 +155,7 @@ def settings_from(environ: Mapping[str, str]) -> dict[str, Any]:
         "DATABASES": {"default": database(url)},
         "ORGSYNDB_DEMO": flag(environ, "ORGSYNDB_DEMO", False),
         "ORGSYNDB_LANGUAGE": language,
+        "SESSION_COOKIE_SECURE": secure,
+        "CSRF_COOKIE_SECURE": secure,
+        "CSRF_TRUSTED_ORIGINS": origins(environ),
     }

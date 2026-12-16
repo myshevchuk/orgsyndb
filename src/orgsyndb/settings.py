@@ -1,7 +1,8 @@
 """Django settings of the OrgSynDB lab application.
 
 The environment decides the secret key, debug, the host names, the
-database, the demo flag and the interface language. See
+database, the demo flag, the interface language, whether the cookies
+are secure and the trusted origins. See
 ``orgsyndb.config.settings_from``.
 """
 
