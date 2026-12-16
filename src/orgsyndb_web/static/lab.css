@@ -2449,7 +2449,7 @@ main:has(.record-band) { padding-top: 0; }
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.lab-work[data-tabs-ready] .lab-work-panel__heading { display: none; }
+.lab-work:has([data-tabs-ready]) .lab-work-panel__heading { display: none; }
 .lab-work-panel__heading {
   margin: 0;
   padding: 0.45rem 0.6rem 0.15rem;

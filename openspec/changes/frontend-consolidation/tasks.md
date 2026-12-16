@@ -21,7 +21,7 @@
 - [x] 3.3 Arrow stepping requests the pane on pause
 - [x] 3.4 Live-list guards follow every master-detail list
 - [x] 3.5 Vessel unit hidden by `hidden` alone
-- [ ] 3.6 Document listeners become controllers; one `tabs` controller
+- [x] 3.6 Document listeners become controllers; one `tabs` controller
 
 ## 4. Preview answers
 

@@ -2,7 +2,7 @@
 {% translate "In the lab" as lab_work_title %}
 <c-widget :title="lab_work_title" extra_class="procedure-screen-only lab-work" flush>
 <c-slot name="before_body">
-<div class="lab-tabs" role="tablist" aria-label="{{ lab_work_title }}">
+<div class="lab-tabs" role="tablist" data-controller="tabs" data-lab-action="click->tabs#select keydown->tabs#step" aria-label="{{ lab_work_title }}">
 <a id="tab-notebooks" role="tab" href="#panel-notebooks" aria-controls="panel-notebooks" aria-selected="{% if lab_work.active_tab == 'notebooks' %}true{% else %}false{% endif %}">{% translate "Lab notebooks" %} <span class="lab-tabs__count">{{ lab_work.notebooks|length }}</span></a>
 <a id="tab-tasks" role="tab" href="#panel-tasks" aria-controls="panel-tasks" aria-selected="{% if lab_work.active_tab == 'tasks' %}true{% else %}false{% endif %}">{% translate "Tasks" %} <span class="lab-tabs__count">{{ lab_work.stages|length }}</span></a>
 <a id="tab-batches" role="tab" href="#panel-batches" aria-controls="panel-batches" aria-selected="{% if lab_work.active_tab == 'batches' %}true{% else %}false{% endif %}">{% translate "Batches" %} <span class="lab-tabs__count">{{ lab_work.batches|length }}</span></a>

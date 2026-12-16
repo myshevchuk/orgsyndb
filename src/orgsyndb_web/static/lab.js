@@ -19,6 +19,15 @@
 //   - master-detail: nestable row selection, stepping, and view switching
 //   - dialog: shell modal lifecycle, the prompt before input is
 //     discarded, and in-place [data-refresh] morphing
+//   - subdialog, subdialog-select: nested forms and their choices
+//   - suggested-number, conditional-fields, vessel-unit,
+//     substance-filter, structure-values: form field helpers
+//   - back-link: a record's link back to its list through history
+//   - task-checks: growing checklist rows of a task form
+//   - sections: hash targets, table of contents and expand-all of
+//     collapsible widgets in main
+//   - tabs: a tablist, with the chosen tab kept across refreshes
+//   - order-outline: jump links, hash reveal and held stage folds
 (() => {
   "use strict";
 
@@ -658,70 +667,6 @@
     th.setAttribute("aria-sort", descending ? "descending" : "ascending");
   };
 
-  const selectedRunByStage = new Map();
-
-  const stageTabs = (stage) => [
-    ...stage.querySelectorAll('.run-tabs [role="tab"][aria-controls]'),
-  ];
-
-  const activateRunTab = (stage, tab, { hold = false, focus = false } = {}) => {
-    const panelId = tab.getAttribute("aria-controls");
-    if (!panelId) return;
-    for (const item of stageTabs(stage)) {
-      const selected = item === tab;
-      item.setAttribute("aria-selected", selected ? "true" : "false");
-      item.tabIndex = selected ? 0 : -1;
-      const panel = document.getElementById(item.getAttribute("aria-controls"));
-      if (panel) panel.hidden = !selected;
-    }
-    if (hold && stage.id) selectedRunByStage.set(stage.id, panelId);
-    if (focus) tab.focus();
-  };
-
-  const syncRunTabs = (root) => {
-    const stages = [];
-    if (root instanceof Element && root.matches("details[data-task-stage]")) {
-      stages.push(root);
-    }
-    if (typeof root?.querySelectorAll === "function") {
-      stages.push(...root.querySelectorAll("details[data-task-stage]"));
-    }
-    for (const stage of stages) {
-      const tabs = stageTabs(stage);
-      if (!tabs.length) continue;
-      const held = stage.id ? selectedRunByStage.get(stage.id) : null;
-      let chosen = held
-        ? tabs.find((tab) => tab.getAttribute("aria-controls") === held)
-        : null;
-      if (!chosen) {
-        if (held && stage.id) selectedRunByStage.delete(stage.id);
-        chosen = tabs.find(
-          (tab) => tab.getAttribute("aria-selected") === "true") || tabs[0];
-      }
-      activateRunTab(stage, chosen);
-    }
-  };
-
-  const revealOrderTarget = (targetId, { scroll = false } = {}) => {
-    if (!targetId) return;
-    const target = document.getElementById(targetId);
-    if (!target) return;
-    const stage = target.closest("details[data-task-stage]");
-    if (stage) {
-      stage.open = true;
-      stage.dataset.orderFoldHeld = "";
-    }
-    const panel = target.closest('.run-panel[role="tabpanel"]');
-    if (panel && stage) {
-      const tab = stageTabs(stage).find(
-        (item) => item.getAttribute("aria-controls") === panel.id);
-      if (tab) activateRunTab(stage, tab, { hold: true });
-    }
-    if (scroll && typeof target.scrollIntoView === "function") {
-      target.scrollIntoView();
-    }
-  };
-
   // Morphs every element of the page marked data-refresh in place
   // against the matching element of FRESH, replaces the messages, and
   // returns the morphed elements. An element FRESH lacks is removed.
@@ -733,7 +678,7 @@
         const fragment = document.createDocumentFragment();
         fragment.append(document.adoptNode(next));
         htmxMorph(old, fragment, false);
-        syncRunTabs(old);
+        syncTabsIn(old);
         added.push(old);
       } else {
         old.remove();
@@ -3092,207 +3037,312 @@
   // same page, such as one a skip link added, the link is followed.
   // htmx 4 stamps {htmx: true} onto history.state on its first swap, so
   // keep backEntry across any swap that does not push a new entry.
-  if (document.querySelector("a[data-back]")) {
+  const markBackEntry = () => {
     try {
       history.replaceState({ ...(history.state || {}), backEntry: true }, "");
     } catch {
       // History state unavailable: the links are followed.
     }
-  }
-  let swapHadBack = false;
-  let swapPushed = false;
-  document.addEventListener("htmx:before:swap", () => {
-    swapHadBack = Boolean(history.state && history.state.backEntry);
-    swapPushed = false;
-  });
-  document.addEventListener("htmx:after:history:push", () => {
-    swapPushed = true;
-  });
-  document.addEventListener("htmx:finally:swap", () => {
-    if (swapHadBack && !swapPushed
-        && !(history.state && history.state.backEntry)) {
-      try {
-        history.replaceState({ ...(history.state || {}), backEntry: true }, "");
-      } catch {
-        // History state unavailable: the links are followed.
+  };
+  if (document.querySelector("a[data-back]")) markBackEntry();
+  let backSwapsWatched = false;
+  const watchBackSwaps = () => {
+    if (backSwapsWatched) return;
+    backSwapsWatched = true;
+    let swapHadBack = false;
+    let swapPushed = false;
+    document.addEventListener("htmx:before:swap", () => {
+      swapHadBack = Boolean(history.state && history.state.backEntry);
+      swapPushed = false;
+    });
+    document.addEventListener("htmx:after:history:push", () => {
+      swapPushed = true;
+    });
+    document.addEventListener("htmx:finally:swap", () => {
+      if (swapHadBack && !swapPushed
+          && !(history.state && history.state.backEntry)) {
+        markBackEntry();
       }
-    }
-    swapHadBack = false;
-    swapPushed = false;
-  });
-  document.addEventListener("click", (event) => {
-    if (!plain(event) || !(event.target instanceof Element)) return;
-    const link = event.target.closest("a[data-back]");
-    if (!link || history.length < 2 || !document.referrer) return;
-    if (!(history.state && history.state.backEntry)) return;
-    let from;
-    try {
-      from = new URL(document.referrer);
-    } catch {
-      return;
-    }
-    if (from.origin !== location.origin
-        || from.pathname !== new URL(link.href).pathname) return;
-    event.preventDefault();
-    history.back();
-  });
+      swapHadBack = false;
+      swapPushed = false;
+    });
+  };
 
-  // Append a checklist row with the next Django formset index.
-  const appendTaskCheck = (form) => {
-    const template = form.querySelector("[data-task-check-template]");
-    const rows = form.querySelector("[data-task-check-rows]");
-    const total = form.elements["checks-TOTAL_FORMS"];
-    const index = Number(total.value);
-    if (index >= 1000) return;
-    const row = template.content.cloneNode(true);
-    for (const control of row.querySelectorAll("[for], [id], [name]")) {
-      for (const attr of ["for", "id", "name"]) {
-        if (control.hasAttribute(attr)) {
-          control.setAttribute(attr, renumberRowAttr(
-            attr, control.getAttribute(attr), "__prefix__", index));
+  class BackLinkController extends Stimulus.Controller {
+    connect() {
+      watchBackSwaps();
+    }
+
+    follow(event) {
+      if (!plain(event) || history.length < 2 || !document.referrer) return;
+      if (!(history.state && history.state.backEntry)) return;
+      let from;
+      try {
+        from = new URL(document.referrer);
+      } catch {
+        return;
+      }
+      if (from.origin !== location.origin
+          || from.pathname !== new URL(this.element.href).pathname) return;
+      event.preventDefault();
+      history.back();
+    }
+  }
+
+  // Appends a checklist row with the next Django formset index.
+  class TaskChecksController extends Stimulus.Controller {
+    static targets = ["rows", "template"];
+
+    add() {
+      const total = this.element.closest("form")
+        ?.elements["checks-TOTAL_FORMS"];
+      if (!total) return;
+      const index = Number(total.value);
+      if (index >= 1000) return;
+      const row = this.templateTarget.content.cloneNode(true);
+      for (const control of row.querySelectorAll("[for], [id], [name]")) {
+        for (const attr of ["for", "id", "name"]) {
+          if (control.hasAttribute(attr)) {
+            control.setAttribute(attr, renumberRowAttr(
+              attr, control.getAttribute(attr), "__prefix__", index));
+          }
         }
       }
+      const input = row.querySelector("textarea");
+      this.rowsTarget.append(row);
+      total.value = index + 1;
+      input?.focus();
     }
-    const input = row.querySelector("textarea");
-    rows.append(row);
-    total.value = index + 1;
-    input?.focus();
-  };
+  }
 
-  // The text sections that Alle aufklappen and Alle zuklappen fold.
-  const FOLDING_SECTIONS = 'main details.widget[id^="sec-"]';
+  // The page's collapsible sections: a link to an element inside a
+  // closed widget opens it, from the address or a table of contents,
+  // and Alle aufklappen / Alle zuklappen fold the text sections, its
+  // label following their state.
+  class SectionsController extends Stimulus.Controller {
+    static targets = ["expandAll"];
 
-  const syncExpandAll = () => {
-    const button = document.querySelector("[data-expand-all]");
-    if (!button) return;
-    const widgets = document.querySelectorAll(FOLDING_SECTIONS);
-    const allOpen = widgets.length > 0
-      && Array.from(widgets).every((el) => el.open);
-    button.textContent = allOpen
-      ? (button.dataset.collapseLabel || button.textContent)
-      : (button.dataset.expandLabel || button.textContent);
-  };
-
-  const openHashTarget = (hash) => {
-    if (!hash || hash.length < 2) return;
-    let id;
-    try {
-      id = decodeURIComponent(hash.slice(1));
-    } catch {
-      id = hash.slice(1);
+    connect() {
+      this._onToggle = (event) => {
+        if (event.target instanceof HTMLElement
+            && event.target.matches("details.widget")) {
+          this._sync();
+        }
+      };
+      this._onHash = () => this._open(location.hash);
+      this._onRefreshed = () => this._sync();
+      this.element.addEventListener("toggle", this._onToggle, true);
+      window.addEventListener("hashchange", this._onHash);
+      document.addEventListener("htmx:after:settle", this._onRefreshed);
+      document.addEventListener("lab:refreshed", this._onRefreshed);
+      this._sync();
+      this._open(location.hash);
     }
-    const target = document.getElementById(id);
-    const details = target?.closest("details.widget");
-    if (details) {
-      details.open = true;
-      syncExpandAll();
-    }
-  };
 
-  const activateLabTab = (tablist, selected) => {
-    for (const tab of tablist.querySelectorAll('[role="tab"]')) {
-      const active = tab === selected;
-      tab.setAttribute("aria-selected", active ? "true" : "false");
-      tab.tabIndex = active ? 0 : -1;
-      const panelId = tab.getAttribute("aria-controls");
-      const panel = panelId ? document.getElementById(panelId) : null;
-      if (panel) panel.hidden = !active;
+    disconnect() {
+      this.element.removeEventListener("toggle", this._onToggle, true);
+      window.removeEventListener("hashchange", this._onHash);
+      document.removeEventListener("htmx:after:settle", this._onRefreshed);
+      document.removeEventListener("lab:refreshed", this._onRefreshed);
     }
-  };
 
-  const setupLabTabs = (root = document) => {
-    for (const widget of root.querySelectorAll(".lab-work")) {
-      const tablist = widget.querySelector('[role="tablist"]');
-      if (!tablist) continue;
-      widget.dataset.tabsReady = "";
-      const selected = tablist.querySelector('[role="tab"][aria-selected="true"]')
-        || tablist.querySelector('[role="tab"]');
-      if (selected) activateLabTab(tablist, selected);
+    toggleAll() {
+      const sections = this._sections();
+      const open = sections.some((section) => !section.open);
+      for (const section of sections) section.open = open;
+      this._sync();
     }
-  };
 
-  document.addEventListener("toggle", (event) => {
-    if (event.target instanceof HTMLElement
-        && event.target.matches("main details.widget")) {
-      syncExpandAll();
+    follow(event) {
+      if (plain(event)) this._open(event.currentTarget.hash);
     }
-  }, true);
 
-  window.addEventListener("hashchange", () => {
-    openHashTarget(window.location.hash);
-  });
-
-  document.addEventListener("keydown", (event) => {
-    if (!(event.target instanceof Element)) return;
-    const tab = event.target.closest('.lab-work [role="tab"]');
-    if (!tab) return;
-    const tablist = tab.closest('[role="tablist"]');
-    if (!tablist) return;
-    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
-    const index = tabs.indexOf(tab);
-    let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = tabs.length - 1;
-    if (next < 0) return;
-    event.preventDefault();
-    activateLabTab(tablist, tabs[next]);
-    tabs[next].focus();
-  });
-
-  document.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element)) return;
-    const expand = event.target.closest("[data-expand-all]");
-    if (expand) {
-      const widgets = Array.from(
-        document.querySelectorAll(FOLDING_SECTIONS));
-      const shouldOpen = widgets.some((el) => !el.open);
-      for (const el of widgets) el.open = shouldOpen;
-      syncExpandAll();
-      return;
+    _sections() {
+      return Array.from(
+        this.element.querySelectorAll('details.widget[id^="sec-"]'));
     }
-    const tocLink = event.target.closest('.toc-list a[href^="#"]');
-    if (tocLink && plain(event)) {
-      openHashTarget(tocLink.hash);
-    }
-    const tab = event.target.closest('.lab-work [role="tab"]');
-    if (tab && plain(event)) {
-      const tablist = tab.closest('[role="tablist"]');
-      if (tablist) {
-        event.preventDefault();
-        activateLabTab(tablist, tab);
+
+    _sync() {
+      for (const button of this.expandAllTargets) {
+        const sections = this._sections();
+        const allOpen = sections.length > 0
+          && sections.every((section) => section.open);
+        button.textContent = allOpen
+          ? (button.dataset.collapseLabel || button.textContent)
+          : (button.dataset.expandLabel || button.textContent);
       }
-      return;
     }
-    const add = event.target.closest("[data-add-task-check]");
-    if (add?.form) appendTaskCheck(add.form);
-    const runTab = event.target.closest(
-      '.run-tabs [role="tab"][aria-controls]');
-    if (runTab && plain(event)) {
-      const stage = runTab.closest("details[data-task-stage]");
-      if (stage) activateRunTab(stage, runTab, { hold: true });
-      return;
-    }
-    const link = event.target.closest("[data-order-jump]");
-    if (link && plain(event)) {
-      revealOrderTarget(link.hash.slice(1));
-    }
-    const summary = event.target.closest("details[data-task-stage] > summary");
-    if (summary && !event.target.closest("a, button")) {
-      summary.parentElement.dataset.orderFoldHeld = "";
-    }
-  });
 
-  syncExpandAll();
-  openHashTarget(window.location.hash);
-  setupLabTabs();
+    _open(hash) {
+      if (!hash || hash.length < 2) return;
+      let id;
+      try {
+        id = decodeURIComponent(hash.slice(1));
+      } catch {
+        id = hash.slice(1);
+      }
+      const details = document.getElementById(id)?.closest("details.widget");
+      if (details && this.element.contains(details)) {
+        details.open = true;
+        this._sync();
+      }
+    }
+  }
+
+  // A tablist: a click or the arrow, Home and End keys select a tab and
+  // show its panel alone. With a remember value, the tab a user chose
+  // stays chosen while the server's markup is swapped or morphed in
+  // again; otherwise the markup's aria-selected tab is shown.
+  const chosenTabs = new Map();
+
+  const tabsOf = (tablist) => [
+    ...tablist.querySelectorAll('[role="tab"][aria-controls]'),
+  ];
+
+  const selectTab = (tablist, tab, { hold = false, focus = false } = {}) => {
+    const panelId = tab.getAttribute("aria-controls");
+    if (!panelId) return;
+    for (const item of tabsOf(tablist)) {
+      const selected = item === tab;
+      item.setAttribute("aria-selected", selected ? "true" : "false");
+      item.tabIndex = selected ? 0 : -1;
+      const panel = document.getElementById(item.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !selected;
+    }
+    const key = tablist.dataset.tabsRememberValue;
+    if (hold && key) chosenTabs.set(key, panelId);
+    if (focus) tab.focus();
+  };
+
+  const syncTabs = (tablist) => {
+    const tabs = tabsOf(tablist);
+    if (!tabs.length) return;
+    tablist.dataset.tabsReady = "";
+    const key = tablist.dataset.tabsRememberValue;
+    const held = key ? chosenTabs.get(key) : null;
+    let chosen = held
+      ? tabs.find((tab) => tab.getAttribute("aria-controls") === held)
+      : null;
+    if (!chosen) {
+      if (held) chosenTabs.delete(key);
+      chosen = tabs.find(
+        (tab) => tab.getAttribute("aria-selected") === "true") || tabs[0];
+    }
+    selectTab(tablist, chosen);
+  };
+
+  const syncTabsIn = (root) => {
+    if (root.matches?.('[data-controller~="tabs"]')) syncTabs(root);
+    for (const tablist of root.querySelectorAll?.('[data-controller~="tabs"]')
+         ?? []) {
+      syncTabs(tablist);
+    }
+  };
+
+  class TabsController extends Stimulus.Controller {
+    connect() {
+      this._onSwapped = () => syncTabs(this.element);
+      document.addEventListener("htmx:after:swap", this._onSwapped);
+      document.addEventListener("htmx:after:settle", this._onSwapped);
+      document.addEventListener("lab:refreshed", this._onSwapped);
+      syncTabs(this.element);
+    }
+
+    disconnect() {
+      document.removeEventListener("htmx:after:swap", this._onSwapped);
+      document.removeEventListener("htmx:after:settle", this._onSwapped);
+      document.removeEventListener("lab:refreshed", this._onSwapped);
+    }
+
+    select(event) {
+      const tab = event.target instanceof Element
+        && event.target.closest('[role="tab"][aria-controls]');
+      if (!tab || !plain(event)) return;
+      event.preventDefault();
+      selectTab(this.element, tab, { hold: true });
+    }
+
+    step(event) {
+      const tab = event.target instanceof Element
+        && event.target.closest('[role="tab"][aria-controls]');
+      if (!tab) return;
+      const tabs = tabsOf(this.element);
+      const index = tabs.indexOf(tab);
+      if (index < 0) return;
+      let next = -1;
+      if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") {
+        next = (index - 1 + tabs.length) % tabs.length;
+      } else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = tabs.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      selectTab(this.element, tabs[next], { hold: true, focus: true });
+    }
+  }
+
+  // An order's outline: a jump link, or the address on load and on a
+  // change of its hash, opens the stage holding its target and selects
+  // the target's run; a stage a user opened or closed stays so while
+  // the outline is refreshed.
+  const revealOrderTarget = (targetId, { scroll = false } = {}) => {
+    if (!targetId) return;
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    const stage = target.closest("details[data-task-stage]");
+    if (stage) {
+      stage.open = true;
+      stage.dataset.orderFoldHeld = "";
+    }
+    const panel = target.closest('.run-panel[role="tabpanel"]');
+    const tablist = panel && stage?.querySelector('[data-controller~="tabs"]');
+    if (tablist) {
+      const tab = tabsOf(tablist).find(
+        (item) => item.getAttribute("aria-controls") === panel.id);
+      if (tab) selectTab(tablist, tab, { hold: true });
+    }
+    if (scroll && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView();
+    }
+  };
+
+  let orderHashShown = false;
+
+  class OrderOutlineController extends Stimulus.Controller {
+    connect() {
+      this._onHash = () => {
+        if (location.hash) {
+          revealOrderTarget(location.hash.slice(1), { scroll: true });
+        }
+      };
+      window.addEventListener("hashchange", this._onHash);
+      // The address is revealed once a page, not on every outline swap.
+      if (!orderHashShown) {
+        orderHashShown = true;
+        this._onHash();
+      }
+    }
+
+    disconnect() {
+      window.removeEventListener("hashchange", this._onHash);
+    }
+
+    jump(event) {
+      if (plain(event)) revealOrderTarget(event.currentTarget.hash.slice(1));
+    }
+
+    hold(event) {
+      if (event.target instanceof Element
+          && !event.target.closest("a, button")) {
+        event.currentTarget.parentElement.dataset.orderFoldHeld = "";
+      }
+    }
+  }
+
   // A morph restores the server's markup: the print and copy-SMILES
-  // buttons' hidden, the tabs' unset state. Set them up again after
-  // htmx swaps and after the page's own refresh of its parts.
-  const resetupPage = () => {
-    syncExpandAll();
-    setupLabTabs();
+  // buttons' hidden. Show them again after htmx swaps and after the
+  // page's own refresh of its parts.
+  const showPageButtons = () => {
     for (const button of document.querySelectorAll("[data-print][hidden]")) {
       button.hidden = false;
     }
@@ -3302,49 +3352,8 @@
       }
     }
   };
-  document.addEventListener("htmx:after:settle", resetupPage);
-  document.addEventListener("lab:refreshed", resetupPage);
-
-  document.addEventListener("keydown", (event) => {
-    if (!(event.target instanceof Element)) return;
-    const tab = event.target.closest('.run-tabs [role="tab"][aria-controls]');
-    if (!tab) return;
-    const stage = tab.closest("details[data-task-stage]");
-    if (!stage) return;
-    const tabs = stageTabs(stage);
-    const index = tabs.indexOf(tab);
-    if (index < 0) return;
-    let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (event.key === "ArrowLeft") {
-      next = (index - 1 + tabs.length) % tabs.length;
-    } else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = tabs.length - 1;
-    if (next < 0) return;
-    event.preventDefault();
-    activateRunTab(stage, tabs[next], { hold: true, focus: true });
-  });
-
-  const syncOutlineRuns = (event) => {
-    const target = event.detail?.task?.target
-      || event.detail?.ctx?.target
-      || event.target;
-    const outline = (target instanceof Element && target.id === "task-outline")
-      ? target
-      : document.getElementById("task-outline");
-    if (outline) syncRunTabs(outline);
-  };
-  document.addEventListener("htmx:after:swap", syncOutlineRuns);
-  document.addEventListener("htmx:after:settle", syncOutlineRuns);
-  syncRunTabs(document);
-  if (location.hash) {
-    revealOrderTarget(location.hash.slice(1), { scroll: true });
-  }
-  window.addEventListener("hashchange", () => {
-    if (location.hash) {
-      revealOrderTarget(location.hash.slice(1), { scroll: true });
-    }
-  });
+  document.addEventListener("htmx:after:settle", showPageButtons);
+  document.addEventListener("lab:refreshed", showPageButtons);
 
   const schema = {
     ...Stimulus.defaultSchema,
@@ -3367,4 +3376,9 @@
   application.register("dialog", DialogController);
   application.register("subdialog", SubdialogController);
   application.register("subdialog-select", SubdialogSelectController);
+  application.register("back-link", BackLinkController);
+  application.register("task-checks", TaskChecksController);
+  application.register("sections", SectionsController);
+  application.register("tabs", TabsController);
+  application.register("order-outline", OrderOutlineController);
 })();
