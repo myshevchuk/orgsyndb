@@ -19,7 +19,7 @@ A procedure has at most one draft, numbered above every checked revision of the 
 
 A sequence is usable when it is not withdrawn, has at least one step, every step names an entry that is not withdrawn of a procedure that is not withdrawn, every step after the first has its intermediate (below), and the entry of its last step has the target among its products. Planning proposes and the order forms offer usable sequences only (production-planning "Starting from stock", task-tracker "Order forms").
 
-The forms and actions of Procedure forms, Procedure review and Sequence pages and forms and the demo data command (lab-demo "Demo data command") write these records, each write holding the transaction lock. A checked revision, its authors and its reagents never change: saving a checked revision whose stored row is checked, or saving or deleting an author or reagent of a checked revision, raises an error and changes nothing. A scope entry that a stage or a sequence step names keeps its signature and substances; it can only be withdrawn. A new procedure's ID is `OSDB-` and the number one above the highest of every procedure, withdrawn ones included, `0001` for the first; a new sequence's ID is formed in the same way with `SEQ-`. Orders name a sequence and their steps name scope entries (task-tracker "Order record"). A substance, reaction type, project, scope entry, journal entry or account that a row names cannot be deleted. No view deletes a procedure, revision, scope entry or sequence, and only `demo_data --replace` deletes them, with the other lab records. The admin lists procedures, their revisions and sequences for staff, read-only, with no way to add, change or delete one.
+The forms and actions of Procedure forms, Procedure review and Sequence pages and forms and the demo data command (lab-demo "Demo data command") write these records. A write to a procedure, its revisions, scope entries and their rows, or to a sequence and its steps, waits for any other write to the same procedure or sequence to finish, so that each sees the other's result; a write that names a scope entry, such as a sequence's steps or an order's stage, waits in the same way for writes to the entry's procedure. A checked revision, its authors and its reagents never change: saving or deleting a checked revision whose stored row is checked, or saving or deleting an author or reagent of a checked revision, raises an error and changes nothing. A scope entry that a stage or a sequence step names keeps its signature and substances; it can only be withdrawn. A new procedure's ID is `OSDB-` and the number one above the highest of every procedure, withdrawn ones included, `0001` for the first; a new sequence's ID is formed in the same way with `SEQ-`. Two procedures or sequences created at the same time never receive the same ID. Orders name a sequence and their steps name scope entries (task-tracker "Order record"). A substance, reaction type, project, scope entry, journal entry or account that a row names cannot be deleted. No view deletes a procedure, revision, scope entry or sequence, and only `demo_data --replace` deletes them, with the other lab records. The admin lists procedures, their revisions and sequences for staff, read-only, with no way to add, change or delete one.
 
 Each step of a sequence after the first starts from a product of the step before it: the step's intermediate is the first product of the scope entry of step `k - 1`, in the entry's order, that is among the substrates of the scope entry of step `k`.
 
@@ -50,6 +50,22 @@ Each step of a sequence after the first starts from a product of the step before
 #### Scenario: State and shown revision
 - **WHEN** a procedure has a checked revision 1 and a draft revision 2
 - **THEN** its state is `Geprüft`, its shown revision is revision 1 and its shown title is revision 1's title; withdrawn, its state is `Zurückgezogen`
+
+#### Scenario: IDs continue after the highest
+- **WHEN** a test creates a procedure through its form while `OSDB-0041`, withdrawn, is the highest procedure ID, then stores `OSDB-0050` directly and creates another through the form, and creates a sequence while `SEQ-0007` is the highest sequence ID; and then runs `demo_data --replace` and creates a procedure
+- **THEN** the procedures receive `OSDB-0042` and `OSDB-0051` and the sequence `SEQ-0008`, and the procedure after the replacement receives the ID one above the highest procedure ID of the demo data
+
+#### Scenario: Two procedures created at once
+- **WHEN** a test, on two database connections, creates a procedure on each while the other's creation is still open, on a database with no procedure yet created through the form
+- **THEN** both succeed, one receiving the ID one above the highest and the other the next
+
+#### Scenario: Writes lock in one order
+- **WHEN** a test records the row locks taken by a POST of each procedure and sequence form and of `check`, `draft_new` and `restore`, of a sequence's steps, of a new order with a sequence, posted and fixed by the query, of an order edit changing its start step, and of adding a stage with a scope entry
+- **THEN** each takes, before validating, the lock of the order, then the sequence, then the procedures by ascending ID, as far as the write names them
+
+#### Scenario: A checked revision is not deleted
+- **WHEN** a test calls `delete()` on a checked revision
+- **THEN** the deletion raises an error and the revision, its authors and its reagents remain
 
 ### Requirement: Procedure text
 A revision's sections SHALL be rendered as CommonMark with tables, `~text~` as subscript and `^text^` as superscript. Raw HTML in the text is shown as text, and an image `![<text>](<target>)` is shown as `<text>`, with neither an image nor a link. A link whose target is `procedure:<id>` or `substance:<id>`, `<id>` the record's database id, links to the procedure's page (Procedure pages) or the substance's page (lab-registry "Registry pages"); an empty link text becomes the procedure's ID or the substance's shown name, and a given link text is kept. A link whose target begins with `http://`, `https://` or `mailto:` is a link; any other link is shown as its text, without a link.
