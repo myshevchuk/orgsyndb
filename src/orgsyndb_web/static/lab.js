@@ -408,7 +408,9 @@
     document.addEventListener("htmx:after:swap", (event) => {
       const ctx = event.detail?.ctx;
       const target = ctx?.target;
-      if (target && target.id === "item-rows"
+      // The list the live filters replace, named by its id.
+      const list = liveFilterForm()?.getAttribute("hx-target") || "";
+      if (target && list.startsWith("#") && target.id === list.slice(1)
           && !(ctx.response?.status >= 400)) {
         snapshotFilters();
       }
@@ -981,8 +983,11 @@
       this._orderRoute = {
         sequence, substance, steps, plannedStart,
         shownSequence: sequence.value,
-        stepRows: JSON.parse(steps.parentElement.nextElementSibling.textContent),
-        startHelp: JSON.parse(plannedStart.nextElementSibling.textContent),
+        stepRows: JSON.parse(
+          document.getElementById(steps.dataset.orderStarts).textContent),
+        startHelp: JSON.parse(
+          document.getElementById(plannedStart.dataset.orderPlannedStart)
+            .textContent),
       };
       this._onSubstanceChange = () => {
         this._narrowSequences();
@@ -1114,7 +1119,7 @@
     connect() {
       this._onChange = (event) => {
         const name = event.target instanceof Element ? event.target.name : "";
-        if (name === "source" || name === "mode") this._sync();
+        if (name === "source") this._sync();
       };
       this.element.addEventListener("change", this._onChange);
       this._sync();
@@ -1128,12 +1133,6 @@
       const source = this.element.elements.namedItem("source");
       const option = source?.selectedOptions?.[0];
       this.unitTarget.textContent = option?.dataset.unit || "";
-      // The badge class sets display, which would override hidden.
-      const mode = this.element.elements.namedItem("mode");
-      if (mode) {
-        this.unitTarget.classList.toggle(
-          "lab-input-unit__unit", mode.value === "transfer");
-      }
     }
   }
 
@@ -1866,6 +1865,8 @@
     }
   }
 
+  const STEP_PAUSE = 150;
+
   // Nestable master-detail controller binding one tbody's rows to one
   // details pane and one URL parameter. The outer level also owns the
   // page's view switch, stock-menu dismissal, and ticked item boxes.
@@ -2063,6 +2064,8 @@
           return;
         }
         row.focus({ preventScroll: true });
+        clearTimeout(this._stepTimer);
+        this._stepTimer = null;
         htmx.trigger(row, "item-select");
       };
       this._onKeydown = (event) => {
@@ -2086,7 +2089,7 @@
         const next = stepIndex(rows, shown, from, event.key);
         if (next < 0 || next === current || !rows[next]) return;
         rows[next].focus();
-        htmx.trigger(rows[next], "item-select");
+        this._stepSelect(rows[next], event.repeat);
       };
       this._onAfterSwap = (event) => {
         const ctx = event.detail?.ctx;
@@ -2119,6 +2122,23 @@
       document.addEventListener("htmx:after:settle", this._onRefocusable);
     }
 
+    // Selects ROW, reached by an arrow key: at once on a key press, but
+    // on the presses a held key repeats only once they pause for
+    // STEP_PAUSE ms, so holding a key moves the focus row by row and
+    // requests one details pane.
+    _stepSelect(row, repeat) {
+      clearTimeout(this._stepTimer);
+      this._stepTimer = null;
+      if (!repeat) {
+        htmx.trigger(row, "item-select");
+        return;
+      }
+      this._stepTimer = setTimeout(() => {
+        this._stepTimer = null;
+        if (row.isConnected) htmx.trigger(row, "item-select");
+      }, STEP_PAUSE);
+    }
+
     disconnect() {
       if (this._radios) {
         for (const radio of this._radios) {
@@ -2138,6 +2158,8 @@
         "htmx:finally:request", this._onFinallyRequest);
       document.removeEventListener("click", this._onClick);
       document.removeEventListener("keydown", this._onKeydown);
+      clearTimeout(this._stepTimer);
+      this._stepTimer = null;
       document.removeEventListener("htmx:after:swap", this._onAfterSwap);
       document.removeEventListener("htmx:after:settle", this._onRefocusable);
     }
@@ -2652,10 +2674,23 @@
       });
     }
 
+    // Disables the dialog's buttons while LOCKED; unlocking enables
+    // again only those that locking disabled, so a button the form
+    // itself disabled stays disabled.
     _lockDialog(locked) {
       this._saving = locked;
-      for (const button of this.element.querySelectorAll("button")) {
-        button.disabled = locked;
+      if (locked) {
+        this._lockedButtons ??= new Set();
+        for (const button of this.element.querySelectorAll("button")) {
+          if (button.disabled) continue;
+          button.disabled = true;
+          this._lockedButtons.add(button);
+        }
+      } else {
+        for (const button of this._lockedButtons ?? []) {
+          button.disabled = false;
+        }
+        this._lockedButtons = null;
       }
       this._guardBody();
     }

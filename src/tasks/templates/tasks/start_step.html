@@ -1,8 +1,8 @@
 <fieldset class="lab-field lab-start-steps{% if field.errors %} lab-field--error{% endif %}" id="{{ field.auto_id }}" tabindex="-1"{% if not form.start_steps and not field.errors %} hidden{% endif %}>
 <legend>{{ field.label }}</legend>
-<ol class="lab-start-steps__list" data-order-starts>
+{% with data_id=field.auto_id|add:"_by_sequence" %}<ol class="lab-start-steps__list" data-order-starts="{{ data_id }}">
 {% include "tasks/start_radios.html" with steps=form.start_steps chosen=form.chosen_start %}
 </ol>
 {{ field.errors }}
 </fieldset>
-{% if form.sequence %}{{ form.start_radios_by_sequence|json_script }}{% endif %}
+{% if form.sequence %}{{ form.start_radios_by_sequence|json_script:data_id }}{% endif %}{% endwith %}

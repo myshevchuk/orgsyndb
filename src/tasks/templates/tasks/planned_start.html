@@ -1,7 +1,7 @@
-{% load lab %}<div class="lab-field lab-field--date{% if field.errors %} lab-field--error{% endif %}">
+{% load lab %}{% with data_id=field.auto_id|add:"_forecast" %}<div class="lab-field lab-field--date{% if field.errors %} lab-field--error{% endif %}">
 {% field_label field %}
 {{ field }}
-<p class="lab-help" id="{{ field.auto_id }}_helptext" data-order-planned-start{% if not form.planned_start_help %} hidden{% endif %}>{{ form.planned_start_help }}</p>
-{{ form.forecast_start_help|json_script }}
+<p class="lab-help" id="{{ field.auto_id }}_helptext" data-order-planned-start="{{ data_id }}"{% if not form.planned_start_help %} hidden{% endif %}>{{ form.planned_start_help }}</p>
+{{ form.forecast_start_help|json_script:data_id }}
 {{ field.errors }}
-</div>
+</div>{% endwith %}

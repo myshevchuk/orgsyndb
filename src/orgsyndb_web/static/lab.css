@@ -291,6 +291,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.lab-input-unit__unit[hidden] { display: none; }
 .lab-input-unit__unit:empty::before { content: "–"; color: var(--muted); }
 .lab-field--error .lab-input-unit__unit { border-color: var(--focus); }
 .lab-input-action {

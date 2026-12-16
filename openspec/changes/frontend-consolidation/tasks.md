@@ -16,11 +16,11 @@
 
 ## 3. Script
 
-- [ ] 3.1 Order route reads its JSON by `data-*` attributes
-- [ ] 3.2 Dialog unlock re-enables only what it disabled
-- [ ] 3.3 Arrow stepping requests the pane on pause
-- [ ] 3.4 Live-list guards follow every master-detail list
-- [ ] 3.5 Vessel unit hidden by `hidden` alone
+- [x] 3.1 Order route reads its JSON by `data-*` attributes
+- [x] 3.2 Dialog unlock re-enables only what it disabled
+- [x] 3.3 Arrow stepping requests the pane on pause
+- [x] 3.4 Live-list guards follow every master-detail list
+- [x] 3.5 Vessel unit hidden by `hidden` alone
 - [ ] 3.6 Document listeners become controllers; one `tabs` controller
 
 ## 4. Preview answers
