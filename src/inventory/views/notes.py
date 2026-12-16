@@ -516,7 +516,8 @@ def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Delivery note %(note)s saved.")
                      % {"note": note}, note_url(note), note)
 
-    form = NoteEditForm(request.POST or None, instance=note)
+    form = NoteEditForm(request.POST if request.method == "POST" else None,
+                        instance=note)
     return form_page(request, form, book,
                      {"title": _("Edit"), "context_line": str(note),
                       "cancel": note_url(note)})
@@ -533,6 +534,8 @@ def note_reverse(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Delivery note %(note)s reversed.")
                      % {"note": note}, note_url(note), note)
 
-    return form_page(request, ReversalForm(request.POST or None), book,
-                     {"title": _("Reverse"), "context_line": str(note),
-                      "cancel": note_url(note)})
+    return form_page(
+        request,
+        ReversalForm(request.POST if request.method == "POST" else None), book,
+        {"title": _("Reverse"), "context_line": str(note),
+         "cancel": note_url(note)})

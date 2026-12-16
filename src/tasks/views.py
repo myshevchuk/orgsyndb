@@ -22,8 +22,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext, pgettext_lazy
-from django.views.decorators.http import (require_GET, require_POST,
-                                          require_http_methods)
+from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from collection.models import EntrySubstance, Sequence, usable_sequences
@@ -49,8 +48,9 @@ from tasks.composer import PROCEDURE, StageComposerForm
 from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, OrderBaseForm,
                          OrderEditForm, OrderForm)
 from tasks.history import history_entries
-from tasks.models import (OPEN_STATES, ORDER_LEVEL_ONCE, RUN_ENTRY_STATES,
-                          ChecklistItem, Priority, State, Task, Order,
+from tasks.models import (OPEN_STATES, ORDER_LEVEL_ONCE, PRIORITY_ORDER,
+                          RUN_ENTRY_STATES, ChecklistItem, Priority, State,
+                          Task, Order,
                           Stage, TaskKind, WorkStatus)
 from tasks.stages import (append_stage, can_compose, change_stage_order,
                           composition_actions, current_stage, finish_stages)
@@ -60,7 +60,6 @@ from tasks.task_kinds import (editable, stage_actions, task_actions,
 ORDERS_URL = "/orders/"
 ORDER_COOKIE = "order-list-view"
 ORDER_SPLIT_COOKIE = "order-list-split"
-PRIORITY_ORDER = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
 STATE_ORDER = {
     State.RUNNING: 0,
     State.PLANNED: 1,
@@ -789,7 +788,7 @@ def _composition_response(request: HttpRequest, order: Order,
                           ) -> HttpResponse:
     """Return the outline on htmx, the page with field errors, or a
     redirect."""
-    htmx = request.headers.get("HX-Request") == "true"
+    htmx = bool(request.htmx)
     if htmx or form is not None:
         context = outline_context(request, order, form,
                                   include_history=not htmx)
@@ -831,7 +830,7 @@ def stage_add(request: HttpRequest, number: str) -> HttpResponse:
                 append_stage(order, request.user,
                              entry=posted.cleaned_data["entry"],
                              name=posted.cleaned_data["name"])
-                if request.headers.get("HX-Request") == "true":
+                if request.htmx:
                     form = StageComposerForm(
                         order, mode=posted.cleaned_data["mode"])
             elif "name" in posted.errors:
@@ -840,7 +839,7 @@ def stage_add(request: HttpRequest, number: str) -> HttpResponse:
                 messages.error(request, " ".join(dict.fromkeys(
                     error for errors in posted.errors.values()
                     for error in errors)))
-                if request.headers.get("HX-Request") == "true":
+                if request.htmx:
                     form = posted
     return _composition_response(request, order, form)
 
@@ -1191,7 +1190,6 @@ def order_action(request: HttpRequest, number: str, action: str
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def order_confirm(request: HttpRequest, number: str, action: str
                   ) -> HttpResponse:
     """Show or accept confirmation of ACTION for order NUMBER.

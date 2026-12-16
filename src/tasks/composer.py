@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
 from collection.models import EntrySubstance, Procedure, ScopeEntry
+from orgsyndb_web.forms import PostedData
 from tasks.models import Order, Stage
 
 PROCEDURE = "procedure"
@@ -36,7 +37,7 @@ class EntryChoice(forms.ModelChoiceField):
         return f"{label} · {substrates or '–'} → {products or '–'}"
 
 
-class StageComposerForm(forms.Form):
+class StageComposerForm(PostedData, forms.Form):
     """Validate a procedure entry or the optional name of a free stage."""
 
     mode = forms.ChoiceField(
@@ -60,17 +61,15 @@ class StageComposerForm(forms.Form):
     def __init__(self, order: Order, data: Any = None,
                  *, procedure: str | None = None,
                  mode: str = PROCEDURE) -> None:
-        if data is not None:
-            data = data.copy()
-            inactive = ("procedure", "entry") if data.get("mode") == FREE \
-                else ("name",)
-            for name in inactive:
-                data.pop(name, None)
-            procedure = data.get("procedure")
         super().__init__(data, initial={"procedure": procedure,
                                         "mode": mode},
                          auto_id="stage-composer-%s",
                          use_required_attribute=False)
+        if self.is_bound:
+            self.drop_posted(("procedure", "entry")
+                             if self.data.get("mode") == FREE else ("name",))
+            procedure = self.initial["procedure"] = self.data.get(
+                "procedure")
         if self["mode"].value() == FREE:
             self.fields["procedure"].required = False
             self.fields["entry"].required = False

@@ -73,8 +73,9 @@ def notebook_new(request: HttpRequest) -> HttpResponse:
     """Register a notebook, owned by the signed-in user unless the form
     names another account."""
     return notebook_form(
-        request, NotebookForm(request.POST or None,
-                              initial={"user": request.user.pk}),
+        request,
+        NotebookForm(request.POST if request.method == "POST" else None,
+                     initial={"user": request.user.pk}),
         _("New lab notebook"), JOURNAL)
 
 
@@ -84,6 +85,8 @@ def notebook_edit(request: HttpRequest, code: str) -> HttpResponse:
     an unknown code."""
     notebook = get_object_or_404(Notebook, code=code)
     return notebook_form(
-        request, NotebookEditForm(request.POST or None, instance=notebook),
+        request,
+        NotebookEditForm(request.POST if request.method == "POST" else None,
+                         instance=notebook),
         _("Edit"), notebook_url(notebook), notebook.code)
 

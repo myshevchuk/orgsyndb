@@ -26,6 +26,7 @@ from inventory.figures import vessels_by_substance
 from inventory.models import Article, Source, StockCategory, Vessel
 from inventory.summaries import amounts_by_unit
 from orgsyndb_web.dialogs import fix_choice
+from orgsyndb_web.forms import PostedData
 from planning.plan import Plan
 from registry.forms import SubstanceField
 from registry.models import Substance, substance_id
@@ -168,7 +169,7 @@ class SequenceField(forms.ModelChoiceField):
         return f"{obj.key} – {obj.title}"
 
 
-class OrderBaseForm(forms.ModelForm):
+class OrderBaseForm(PostedData, forms.ModelForm):
     """Shared fields, validation and save logic of the order forms.
 
     The substance is named by its ID. When lab-made substances exist,
@@ -240,8 +241,7 @@ class OrderBaseForm(forms.ModelForm):
         substance = self["substance"].value()
         if substance and substance not in lab_made:
             if self.is_bound:
-                self.data = self.data.copy()
-                self.data[self.add_prefix("show_all")] = "on"
+                self.set_posted({"show_all": "on"})
             else:
                 self.initial["show_all"] = True
 
@@ -407,9 +407,7 @@ class OrderForm(OrderBaseForm):
             return
         active = route or self.data.get(self.add_prefix("route"))
         if active == ROUTE_STEPS:
-            self.data = self.data.copy()
-            for name in ("sequence", "start_step"):
-                self.data.pop(self.add_prefix(name), None)
+            self.drop_posted(("sequence", "start_step"))
         elif active == ROUTE_SEQUENCE and not (
                 self.data.get(self.add_prefix("substance")) or "").strip():
             seq_key = (
@@ -418,8 +416,7 @@ class OrderForm(OrderBaseForm):
                 target_id = Sequence.objects.filter(
                     key=seq_key).values_list("target_id", flat=True).first()
                 if target_id is not None:
-                    self.data = self.data.copy()
-                    self.data[self.add_prefix("substance")] = str(target_id)
+                    self.set_posted({"substance": str(target_id)})
 
     @cached_property
     def _start_routes(self) -> dict[str, list[StartOption]]:
@@ -544,11 +541,10 @@ class OrderEditForm(OrderBaseForm):
 
     def _prepare_bound_data(self) -> None:
         """Keep the saved start date when the post omits that field."""
-        name = self.add_prefix("started")
         if (self.is_bound and "started" in self.fields
-                and name not in self.data and self.instance.started):
-            self.data = self.data.copy()
-            self.data[name] = self.instance.started.isoformat()
+                and self.add_prefix("started") not in self.data
+                and self.instance.started):
+            self.set_posted({"started": self.instance.started.isoformat()})
 
     @cached_property
     def start_steps(self) -> list[StartOption]:

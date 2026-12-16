@@ -1,12 +1,12 @@
 ## 1. Shared plumbing
 
-- [ ] 1.1 `@form_view` accepts only GET and POST
-- [ ] 1.2 Form views bind `request.POST` only on POST
-- [ ] 1.3 `tasks` views read HTMX through `request.htmx` / `for_dialog`
-- [ ] 1.4 One `PRIORITY_ORDER` from `tasks.models`
-- [ ] 1.5 `BaseTreeTerm.clean()` names the model's plural
-- [ ] 1.6 Models declare their main-list selection; `dialogs` reads it
-- [ ] 1.7 Shared mixin drops a mode's unused fields from `self.data`
+- [x] 1.1 `@form_view` accepts only GET and POST
+- [x] 1.2 Form views bind `request.POST` only on POST
+- [x] 1.3 `tasks` views read HTMX through `request.htmx` / `for_dialog`
+- [x] 1.4 One `PRIORITY_ORDER` from `tasks.models`
+- [x] 1.5 `BaseTreeTerm.clean()` names the model's plural
+- [x] 1.6 Models declare their main-list selection; `dialogs` reads it
+- [x] 1.7 Shared mixin drops a mode's unused fields from `self.data`
 
 ## 2. Shared bases
 

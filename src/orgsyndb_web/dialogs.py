@@ -20,24 +20,11 @@ from django.forms import BaseForm, HiddenInput, ModelChoiceField
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_http_methods
 from django.views.decorators.vary import vary_on_headers
 from django_htmx.http import HttpResponseClientRedirect, trigger_client_event
 
 FORM_TEMPLATE = "orgsyndb_web/form.html"
-
-# The records a main list selects after a save that created one, by
-# the model's name: the kind the list names and the attribute of the
-# record that its ``selected`` parameter takes.
-SELECTION: dict[str, tuple[str, str]] = {
-    "article": ("article", "pk"),
-    "item": ("item", "pk"),
-    "batch": ("batch", "pk"),
-    "vessel": ("vessel", "pk"),
-    "deliverynote": ("note", "pk"),
-    "order": ("order", "number"),
-    "substance": ("substance", "pk"),
-}
-
 
 def for_dialog(request: HttpRequest) -> bool:
     """Tell whether REQUEST asks for a form to show in the lab's dialog."""
@@ -122,18 +109,21 @@ def form_view(view: Callable[..., HttpResponse]
     """Decorate the form VIEW to need a signed-in user and to answer a
     request for a dialog (see ``for_dialog``).
 
-    A request without a signed-in user is redirected to the sign-in page
-    with ``next`` the path of the request. Where the request is for a
-    dialog, a POST or a sub-dialog request answers ``401 Unauthorized``
-    with an empty body so the open dialog keeps its input; any other
-    dialog GET answers ``204 No Content`` with ``HX-Redirect`` to the
-    sign-in page, whose ``next`` is the address of the page that made
-    the request (see ``sign_in_next``). Every answer varies with the
-    headers ``HX-Request`` and ``HX-Target``.
+    Only GET and POST are accepted; any other method answers ``405
+    Method Not Allowed``. A request without a signed-in user is
+    redirected to the sign-in page with ``next`` the path of the
+    request. Where the request is for a dialog, a POST or a sub-dialog
+    request answers ``401 Unauthorized`` with an empty body so the open
+    dialog keeps its input; any other dialog GET answers ``204 No
+    Content`` with ``HX-Redirect`` to the sign-in page, whose ``next``
+    is the address of the page that made the request (see
+    ``sign_in_next``). Every answer varies with the headers
+    ``HX-Request`` and ``HX-Target``.
     """
     signed_in = login_required(view)
 
     @wraps(view)
+    @require_http_methods(["GET", "POST"])
     @vary_on_headers("HX-Request", "HX-Target")
     def wrapper(request: HttpRequest, *args: Any, **kwargs: Any
                 ) -> HttpResponse:
@@ -213,8 +203,9 @@ def _saved_detail(record: Model | None = None, created: bool = False,
     if record is not None:
         name = record._meta.model_name
         detail[name] = str(record.pk) if name == "substance" else record.pk
-        if created and name in SELECTION:
-            kind, attribute = SELECTION[name]
+        selection = getattr(record, "list_selection", None)
+        if created and selection is not None:
+            kind, attribute = selection
             value = getattr(record, attribute)
             if kind in {"article", "substance"}:
                 value = str(value)
@@ -236,9 +227,11 @@ def finish(request: HttpRequest, target: str, record: Model | None = None,
     Its detail names RECORD's ID, when given, under the record's model
     name, such as ``item``. When CREATED is true and the record's kind
     has a main list, the detail also holds ``select``, the kind and the
-    value the list's ``selected`` parameter takes for the record (see
-    ``SELECTION``). The detail also includes any EXTRA fields. Any other
-    request is redirected to TARGET.
+    value the list's ``selected`` parameter takes for the record: a
+    model with a main list declares them as ``list_selection``, the
+    kind the list names and the record's attribute. The detail also
+    includes any EXTRA fields. Any other request is redirected to
+    TARGET.
     """
     if not for_dialog(request):
         return redirect(target)

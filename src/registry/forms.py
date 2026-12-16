@@ -13,6 +13,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 
 from inventory.models import plain
+from orgsyndb_web.forms import PostedData
 from registry import structures
 from registry.models import Substance, SubstanceClass, substance_id
 from vocabulary.forms import TermChoiceField, TermsChoiceField
@@ -158,7 +159,7 @@ def decimal_field(label: Any, **kwargs: Any) -> forms.DecimalField:
                               **kwargs)
 
 
-class SubstanceForm(forms.ModelForm):
+class SubstanceForm(PostedData, forms.ModelForm):
     """A substance with its chemical classes, at least one of them.
 
     The inventory group and the classes are offered in the order of their
@@ -238,10 +239,8 @@ class SubstanceForm(forms.ModelForm):
             missing = [name for name in ("formula", "mw")
                        if self.add_prefix(name) not in self.data]
             if missing:
-                self.data = self.data.copy()
-                for name in missing:
-                    self.data[self.add_prefix(name)] = (
-                        self.initial.get(name) or "")
+                self.set_posted({name: self.initial.get(name) or ""
+                                 for name in missing})
 
     def clean_molfile(self) -> str:
         """Return the chosen file as LF text or the retained structure.

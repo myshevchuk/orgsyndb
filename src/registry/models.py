@@ -64,6 +64,8 @@ class Substance(LockedWrites, models.Model):
     taken as one, which articles, batches and orders refer to. Its saves and
     deletions take the lock (``orgsyndb_web.lock``)."""
 
+    list_selection = ("substance", "pk")
+
     objects = LockedQuerySet.as_manager()
 
     name = models.CharField(_("Name"), max_length=200)

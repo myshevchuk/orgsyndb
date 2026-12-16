@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
 from inventory.models import plain
+from tasks.models import PRIORITY_ORDER
 
 register = template.Library()
 
@@ -64,9 +65,6 @@ def rough(flag: bool) -> SafeString:
     return format_html(' <span class="lab-mark">({})</span>', _("rough"))
 
 
-PRIORITY_RANK = {"high": "1", "medium": "2", "low": "3"}
-
-
 @register.filter
 def whole_days(value: float | int | None) -> str:
     """Return VALUE as whole days rounded down, written as digits;
@@ -80,7 +78,8 @@ def whole_days(value: float | int | None) -> str:
 def priority_rank(value: str) -> str:
     """Return the sort rank of priority VALUE: ``1`` for high, ``2`` for
     medium and ``3`` for low."""
-    return PRIORITY_RANK.get(value, "")
+    rank = PRIORITY_ORDER.get(value)
+    return "" if rank is None else str(rank + 1)
 
 
 @register.filter

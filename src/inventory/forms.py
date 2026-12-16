@@ -31,6 +31,7 @@ from inventory.models import (FACTOR, Article, ArticleCategory, Batch,
 from inventory.numbering import format_example, matches_number_format
 from inventory.summaries import natural
 from journal.entries import entry_for, named
+from orgsyndb_web.forms import PostedData
 from orgsyndb_web.lab_settings import get_setting
 from registry.forms import SubstanceField, SubstanceSelect, decimal_field
 from registry.models import substance_id
@@ -774,7 +775,7 @@ class CorrectionForm(forms.Form):
         self.fields["date"].initial = timezone.localdate()
 
 
-class ConsumptionForm(forms.Form):
+class ConsumptionForm(PostedData, forms.Form):
     """An entered consumption value of a quarter; left empty, it removes
     the quarter's value.
 
@@ -805,9 +806,8 @@ class ConsumptionForm(forms.Form):
             self.fields[name].initial = value
         self.fields["count"].initial = stored
         if self.is_bound:
-            self.data = self.data.copy()
-            for name, value in pinned.items():
-                self.data[name] = str(value)
+            self.set_posted({name: str(value)
+                             for name, value in pinned.items()})
 
 
 class EntryField(forms.CharField):
@@ -887,7 +887,7 @@ class BatchNumberConfirmation(BaseForm):
         return False
 
 
-class BatchForm(BatchNumberConfirmation, forms.Form):
+class BatchForm(PostedData, BatchNumberConfirmation, forms.Form):
     """A new batch of a substance named by its ID, made in the lab
     unless the source chosen says bought. GOODS_RECEIPT fixes the source
     to bought and omits the source choice and the made-only fields.
@@ -978,9 +978,7 @@ class BatchForm(BatchNumberConfirmation, forms.Form):
                 if active in self.SOURCE_FIELDS:
                     for choice, names in self.SOURCE_FIELDS.items():
                         if choice != active:
-                            self.data = self.data.copy()
-                            for name in names:
-                                self.data.pop(self.add_prefix(name), None)
+                            self.drop_posted(names)
         self.run = run
         self.fields["date"].initial = timezone.localdate()
         self.fields["unit"].initial = Unit.MG
@@ -1238,7 +1236,7 @@ class VesselBatchField(forms.ModelChoiceField):
         return f"{obj} · {obj.substance.shown_name}"
 
 
-class VesselCreateForm(forms.Form):
+class VesselCreateForm(PostedData, forms.Form):
     """A transfer into a new stored vessel or an opening of new stock.
 
     SCOPE set to bulk requires an article for the source or batch.
@@ -1305,9 +1303,7 @@ class VesselCreateForm(forms.Form):
         for choice, names in self.MODE_FIELDS.items():
             if (self.is_bound and active in self.MODE_FIELDS
                     and active != choice):
-                self.data = self.data.copy()
-                for name in names:
-                    self.data.pop(self.add_prefix(name), None)
+                self.drop_posted(names)
 
     @property
     def mode_value(self) -> str:

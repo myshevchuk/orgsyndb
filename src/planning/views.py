@@ -1,7 +1,6 @@
 """The planning list and article details pane."""
 
 import math
-from typing import Any
 from urllib.parse import urlencode
 
 from django.http import Http404, HttpRequest, HttpResponse
@@ -16,12 +15,12 @@ from orgsyndb_web.lists import (SortOrder, Section, SortColumn, clean_choice,
                                 list_view, pick_selected, section,
                                 sort_value, split_major)
 from planning.plan import Plan, Row
+from tasks.models import PRIORITY_ORDER
 
 PLAN = "/planning/"
 ORDERS = "/orders/"
 PLANNING_COOKIE = "planning-list-view"
 PLANNING_SPLIT_COOKIE = "planning-list-split"
-PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 SHOW_CHOICES = (
     ("", gettext_lazy("All")),
     ("high", gettext_lazy("High priority")),

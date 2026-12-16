@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from accounts.forms import AssigneeField
 from inventory.models import Item
+from orgsyndb_web.forms import PostedData
 from tasks.models import (ORDER_LEVEL_ONCE, ChecklistItem, Task, TaskKind,
                           Stage, next_position)
 from tasks.task_kinds import ANALYTICS_CHECKS
@@ -22,7 +23,7 @@ KIND_FIELDS = {
 }
 
 
-class TaskForm(forms.ModelForm):
+class TaskForm(PostedData, forms.ModelForm):
     """Edit a task under the parent fixed by the view."""
 
     kind = forms.ChoiceField(label=_("Task kind"), widget=forms.RadioSelect)
@@ -89,10 +90,8 @@ class TaskForm(forms.ModelForm):
     def _prepare_bound_data(self, kind: str) -> None:
         """Ignore values submitted for fields outside the selected kind."""
         if self.is_bound:
-            self.data = self.data.copy()
-            active = KIND_FIELDS.get(kind, set())
-            for name in set().union(*KIND_FIELDS.values()) - active:
-                self.data.pop(self.add_prefix(name), None)
+            self.drop_posted(set().union(*KIND_FIELDS.values())
+                             - KIND_FIELDS.get(kind, set()))
 
 
 class ChecklistFormSet(BaseInlineFormSet):

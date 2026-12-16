@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_POST
 
 from orgsyndb_web.dialogs import form_view, for_dialog, render_form, saved
 from orgsyndb_web.dialogs import saved_again
@@ -32,7 +32,7 @@ def _action_response(request: HttpRequest, order: Order,
     """Return the refreshed outline or redirect to the order page."""
     if not applied:
         messages.error(request, _("This action is unavailable for this work."))
-    if request.headers.get("HX-Request") == "true":
+    if request.htmx:
         return render(request, "tasks/page.html#outline", {
             **outline_context(request, order, include_history=False),
             "outline_messages": True,
@@ -121,7 +121,6 @@ def _dialog_context(order: Order, title: str, parent: str = ""
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def task_form(request: HttpRequest, number: str,
               pk: int | None = None) -> HttpResponse:
     """Show, create or edit a task and its checklist in one dialog."""
@@ -173,7 +172,6 @@ def task_form(request: HttpRequest, number: str,
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
     """Delete a task and its children, or refuse a run with recorded work."""
     with transaction.atomic():
@@ -196,7 +194,6 @@ def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def stage_checklist(request: HttpRequest, number: str,
                     pk: int) -> HttpResponse:
     """Show or save the checklist of one of NUMBER's stages."""
