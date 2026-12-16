@@ -1,17 +1,17 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n inventory %}
+{% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
 {% block title %}{% translate "End products" %} · {% translate "Deliveries" context "layer" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
 <c-slot name="summary"><span id="note-count" class="lab-count" data-refresh>{% blocktranslate count count=notes|length %}{{ count }} delivery note{% plural %}{{ count }} delivery notes{% endblocktranslate %}</span> · <a id="open-delivery-count" href="{% url 'open_list' %}" data-refresh>{% translate "Open deliveries" %} ({{ open_count }})</a></c-slot>
 <c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="/inventory/deliveries/new/" data-dialog>{% translate "New delivery note" %}</a>{% endif %}</c-slot>
-{% translate "Item" as item_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/inventory/deliveries/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/deliveries/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="#note-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filter-selected:outerMorph" hx-push-url="true" hx-sync="#main:replace">
+{% translate "Item" as item_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/inventory/deliveries/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/deliveries/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'note-count' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
 <c-filter-select name="item" :label="item_label">
 <option value=""{% if not chosen %} selected{% endif %}>{% translate "All" %}</option>
 {% for item in items %}<option value="{{ item.pk }}"{% if item.pk|stringformat:"d" == chosen %} selected{% endif %}>{{ item.article_number }} · {{ item.container }} · {{ item.name }}</option>
 {% endfor %}</c-filter-select>
-<c-slot name="end">{% include "inventory/view_switch.html" %}</c-slot>
+<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
 <c-split dir="columns" :major="major" cookie="delivery-list-split" outer :view="view" view_cookie="delivery-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="note">
@@ -23,7 +23,7 @@
 <col>
 <col class="w-6">
 </colgroup>
-<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="#note-count:outerMorph,#item-head:outerMorph,#item-detail:outerMorph,#filters:outerMorph" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{% list_oob 'note-count' 'filters' %}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">

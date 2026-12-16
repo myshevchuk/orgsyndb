@@ -68,7 +68,7 @@
 {% else %}<p class="lab-empty">{% translate "No open vessel." %}</p>
 {% endif %}{% if user.is_authenticated and item.article_number %}<p class="widget__foot"><a href="/inventory/batches/new/?substance={{ item.substance.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "New batch" %}</a></p>
 {% endif %}</c-widget>
-{% include "inventory/history.html" %}
+{% include "orgsyndb_web/history.html" %}
 </div>
 <aside class="record-aside">
 {% translate "Item data" as item_data_title %}<c-widget :title="item_data_title" note="{{ item.article_number|default:'' }}" note_class="compound-key" flush>

@@ -112,7 +112,7 @@
 {% if order.note %}{% translate "Note" as note_title %}<c-widget :title="note_title">
   <div class="lab-note">{{ order.note|linebreaks }}</div>
 </c-widget>{% endif %}
-{% include "inventory/history.html" %}
+{% include "orgsyndb_web/history.html" %}
 </div>
 {% include "tasks/order_data.html" %}
 </div>

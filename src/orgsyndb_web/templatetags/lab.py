@@ -21,6 +21,15 @@ def indent(depth: int) -> str:
 
 
 @register.simple_tag
+def list_oob(count: str, *extra: str) -> str:
+    """Return the ``hx-select-oob`` value of a main list's request: the
+    element ids COUNT, ``item-head``, ``item-detail`` and then EXTRA,
+    each morphed in place."""
+    ids = (count, "item-head", "item-detail", *extra)
+    return ",".join(f"#{id_}:outerMorph" for id_ in ids)
+
+
+@register.simple_tag
 def withdrawn_mark() -> SafeString:
     """Return the localized inline mark for a withdrawn record."""
     return format_html('<span class="lab-mark">({})</span>', _("withdrawn"))

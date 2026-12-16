@@ -1,9 +1,9 @@
 ## 1. Templates
 
-- [ ] 1.1 Move `view_switch.html` and `history.html` to `orgsyndb_web/`
+- [x] 1.1 Move `view_switch.html` and `history.html` to `orgsyndb_web/`
   and update every include and test
-- [ ] 1.2 Name each list's filter-bar OOB targets once
-- [ ] 1.3 Journal tables use `.aux-table` alone
+- [x] 1.2 Name each list's filter-bar OOB targets once
+- [x] 1.3 Journal tables use `.aux-table` alone
 
 ## 2. CSS
 

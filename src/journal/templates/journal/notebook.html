@@ -13,7 +13,7 @@
 <div class="record-main">
 {% translate "Entries" as entries_title %}<c-widget :title="entries_title" count="{% if entries %}{{ entries|length }}{% endif %}" flush>
 {% if entries %}<div class="table-scroll">
-<table id="notebook-entries" class="aux-table registry-table" data-sortable data-controller="sortable-table">
+<table id="notebook-entries" class="aux-table" data-sortable data-controller="sortable-table">
 <thead>
 <tr><th scope="col">{% translate "Entry" %}</th><th scope="col">{% translate "Procedure" %}</th><th scope="col">{% translate "Runs" context "journal" %}</th><th scope="col">{% translate "Batches" %}</th></tr>
 </thead>
