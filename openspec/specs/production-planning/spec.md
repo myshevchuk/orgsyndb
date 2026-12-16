@@ -14,7 +14,7 @@ The `planning` package SHALL keep one record of planning parameters, with a chan
 - `high_days` and `medium_days`, the priority bands, `0 ≤ high_days < medium_days`, defaults 14 and 56;
 - `target_days`, from 30 to 1095, default 365.
 
-When no record exists, the defaults apply.
+When no record exists, the defaults apply. The database holds at most one record and refuses one whose `high_days` is not below its `medium_days`.
 
 #### Scenario: Defaults
 - **WHEN** no parameter record exists
@@ -23,6 +23,10 @@ When no record exists, the defaults apply.
 #### Scenario: Bands out of order
 - **WHEN** a staff user saves `high_days` 60 and `medium_days` 56
 - **THEN** the admin shows an error and keeps the earlier record
+
+#### Scenario: The database keeps one consistent record
+- **WHEN** a test stores, bypassing validation, a second parameter record, and a record with `high_days` 60 and `medium_days` 56
+- **THEN** the database refuses both writes
 
 ### Requirement: Demand models
 An item's demand SHALL be described by one of two models, estimated from its history window: the last `history_quarters` complete quarters, leaving out quarters before the item's first quarter with data. An item whose history window is empty or holds no use has no demand and no forecast, and so has an item whose level is `dormant` or `undelivered` (end-product-inventory "Stock levels"), whatever its history. Demand events are the item's deliveries that count for planning: its deliveries that are not reversed, whether a delivery note names them or not and those for own use among them (end-product-inventory "Open deliveries"), and the lines of its historical notes that are not reversed. A demand event is either the containers of the item's deliveries made on one day to one recipient, dated that day, its count their sum, or the containers of the item's lines on one historical note, dated as the note; two historical notes are two demand events whatever their dates and recipients. A quarter's total, its use, is its entered consumption value, zero when there is none, plus the counts of its demand events.

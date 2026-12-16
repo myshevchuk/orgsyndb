@@ -162,8 +162,8 @@ class SetByPostTests(RunJournalCase):
         """Requirement: Order page (whatever the order's state)."""
         planned = make_order(self.kl, "Aspirin", stages=1)
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
-        failed = make_order(self.kl, "Aspirin", started=past(2),
-                            ended=past(1), stages=1, failed=True)
+        failed = make_order(self.kl, "Aspirin", started=past(1),
+                            ended=past(2), stages=1, failed=True)
         for number, order in enumerate((planned, cancelled, failed), 6):
             with self.subTest(order=order.number):
                 run = run_of(stages_of(order)[0])
@@ -409,8 +409,8 @@ class RunFormOnThePageTests(RunJournalCase):
     def test_the_form_is_there_whatever_the_state(self) -> None:
         """Requirement: Order page (whatever the order's state)."""
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
-        failed = make_order(self.kl, "Aspirin", started=past(2),
-                            ended=past(1), stages=1, failed=True)
+        failed = make_order(self.kl, "Aspirin", started=past(1),
+                            ended=past(2), stages=1, failed=True)
         for order in (cancelled, failed):
             with self.subTest(order=order.number):
                 run = run_of(stages_of(order)[0])

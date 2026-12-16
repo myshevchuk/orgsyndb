@@ -1,6 +1,7 @@
 """The lab's procedure and sequence pages and forms."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from decimal import Decimal, ROUND_HALF_UP
 from functools import wraps
 from typing import Any
@@ -9,7 +10,7 @@ from urllib.parse import urlsplit
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, Max, OuterRef, Prefetch, QuerySet
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,13 +29,14 @@ from collection.forms import (
 )
 from collection.history import history_for
 from collection.models import (
-    SECTIONS, EntrySubstance, Procedure, ProcedureRevision, Reagent,
-    RevisionAuthor, Role, ScopeEntry, Sequence, Status, Step, intermediates,
+    JOURNAL_ENTRY_ONCE, JOURNAL_ENTRY_TAKEN, SECTIONS, EntrySubstance,
+    Procedure, ProcedureRevision, Reagent, RevisionAuthor, Role, ScopeEntry,
+    Sequence, Status, Step, intermediates, lock_entry_procedures,
 )
 from inventory.models import Batch
-from orgsyndb_web import dialogs, lock
+from orgsyndb_web import dialogs
 from orgsyndb_web.lists import amount_data_sort
-from tasks.models import Order, Stage, Task, TaskKind
+from tasks.models import Counter, Order, Stage, Task, TaskKind
 
 ROWS = "collection/rows_form.html"
 STALE = gettext_lazy(
@@ -47,14 +49,13 @@ ENTRY_IN_USE = gettext_lazy(
 
 def write_view(view: Callable[..., HttpResponse]
                ) -> Callable[..., HttpResponse]:
-    """Require sign-in and serialize the complete read and write of a POST."""
+    """Require sign-in and run each POST in a single transaction."""
     @dialogs.form_view
     @wraps(view)
     def wrapped(request: HttpRequest, *args: Any,
                 **kwargs: Any) -> HttpResponse:
         if request.method == "POST":
             with transaction.atomic():
-                lock.hold()
                 return view(request, *args, **kwargs)
         return view(request, *args, **kwargs)
     return wrapped
@@ -90,16 +91,40 @@ def _go(request: HttpRequest, target: str) -> HttpResponse:
     return redirect(target)
 
 
+@contextmanager
+def _procedure_write() -> Iterator[None]:
+    """Roll back a procedure write and report a journal entry clash."""
+    try:
+        with transaction.atomic():
+            yield
+    except IntegrityError as error:
+        diag = getattr(error.__cause__, "diag", None)
+        if getattr(diag, "constraint_name", None) != JOURNAL_ENTRY_ONCE:
+            raise
+        raise ValidationError(
+            {"journal_entry": JOURNAL_ENTRY_TAKEN}) from error
+
+
 def _next_key(model: type[Procedure] | type[Sequence], prefix: str) -> str:
+    """Issue MODEL's next key under its counter lock until transaction end."""
+    counter, _created = Counter.objects.select_for_update().get_or_create(
+        name=model._meta.model_name)
     key = model.objects.aggregate(last=Max("key"))["last"]
     number = int(key.removeprefix(prefix)) + 1 if key else 1
     if number > 9999:
         raise ValidationError(_("No more IDs are available."))
+    counter.value = number
+    counter.save(update_fields=["value"])
     return f"{prefix}{number:04d}"
 
 
-def _object(model: type, key: str) -> Any:
-    return get_object_or_404(model, key=key)
+def _object(request: HttpRequest, model: type[Procedure] | type[Sequence],
+            key: str) -> Any:
+    """Return MODEL by KEY, locking its row for a POST."""
+    records = model.objects.all()
+    if request.method == "POST":
+        records = records.select_for_update()
+    return get_object_or_404(records, key=key)
 
 
 def _revision(procedure: Procedure, number: int) -> ProcedureRevision:
@@ -368,13 +393,14 @@ def procedure_new(request: HttpRequest) -> HttpResponse:
         """Create a procedure with its first draft and open its page."""
         fields = {name: value for name, value in data.items()
                   if name != "title"}
-        procedure = Procedure(key=_next_key(Procedure, "OSDB-"), **fields)
-        _save(procedure, request)
-        revision = ProcedureRevision(
-            procedure=procedure, number=1, title=data["title"])
-        _save(revision, request)
-        _save(RevisionAuthor(revision=revision, user=request.user, position=1),
-              request)
+        with _procedure_write():
+            procedure = Procedure(key=_next_key(Procedure, "OSDB-"), **fields)
+            _save(procedure, request)
+            revision = ProcedureRevision(
+                procedure=procedure, number=1, title=data["title"])
+            _save(revision, request)
+            _save(RevisionAuthor(revision=revision, user=request.user,
+                                 position=1), request)
         return _go(request, procedure.get_absolute_url())
 
     return _form(request, form, _("New procedure"),
@@ -384,7 +410,7 @@ def procedure_new(request: HttpRequest) -> HttpResponse:
 @write_view
 def draft_edit(request: HttpRequest, key: str, number: int, part: str,
                section: str | None = None) -> HttpResponse:
-    procedure = _object(Procedure, key)
+    procedure = _object(request, Procedure, key)
     revision = _revision(procedure, number)
     if procedure.withdrawn or (request.method != "POST" and revision.checked):
         raise Http404
@@ -457,7 +483,7 @@ def draft_edit(request: HttpRequest, key: str, number: int, part: str,
 @write_view
 @require_POST
 def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
-    procedure = _object(Procedure, key)
+    procedure = _object(request, Procedure, key)
     revision = _revision(procedure, number)
     shown = procedure.shown_revision
     from_draft = (shown and shown.pk != revision.pk) or (
@@ -484,7 +510,7 @@ def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
 @write_view
 @require_POST
 def draft_new(request: HttpRequest, key: str) -> HttpResponse:
-    procedure = _object(Procedure, key)
+    procedure = _object(request, Procedure, key)
     source = procedure.shown_revision
     if source is None:
         raise Http404
@@ -511,7 +537,7 @@ def draft_new(request: HttpRequest, key: str) -> HttpResponse:
 
 @write_view
 def classification(request: HttpRequest, key: str) -> HttpResponse:
-    procedure = _object(Procedure, key)
+    procedure = _object(request, Procedure, key)
     if procedure.withdrawn:
         raise Http404
     form = ClassificationForm(
@@ -520,7 +546,8 @@ def classification(request: HttpRequest, key: str) -> HttpResponse:
     target = procedure.get_absolute_url()
 
     def save(data: dict[str, Any]) -> HttpResponse:
-        _save(procedure, request, data)
+        with _procedure_write():
+            _save(procedure, request, data)
         return dialogs.finish(request, target)
 
     return _form(request, form, _("Edit classification"), target, save)
@@ -529,7 +556,7 @@ def classification(request: HttpRequest, key: str) -> HttpResponse:
 @write_view
 def scope_edit(request: HttpRequest, key: str,
                entry_id: int | None = None) -> HttpResponse:
-    procedure = _object(Procedure, key)
+    procedure = _object(request, Procedure, key)
     if procedure.withdrawn:
         raise Http404
     entry = (get_object_or_404(procedure.entries, pk=entry_id, withdrawn=False)
@@ -613,7 +640,7 @@ def sequence_page(request: HttpRequest, key: str) -> HttpResponse:
 def sequence_edit(request: HttpRequest,
                   key: str | None = None) -> HttpResponse:
     """Show or save a sequence form and open the page of a new sequence."""
-    sequence = _object(Sequence, key) if key else None
+    sequence = _object(request, Sequence, key) if key else None
     if sequence and sequence.withdrawn:
         raise Http404
     form = SequenceForm(request.POST if request.method == "POST" else None,
@@ -628,8 +655,9 @@ def sequence_edit(request: HttpRequest,
         if sequence:
             _save(sequence, request, data)
             return dialogs.finish(request, target)
-        created = Sequence(key=_next_key(Sequence, "SEQ-"), **data)
-        _save(created, request)
+        with transaction.atomic():
+            created = Sequence(key=_next_key(Sequence, "SEQ-"), **data)
+            _save(created, request)
         return _go(request, created.get_absolute_url())
 
     return _form(request, form, title, target, save)
@@ -637,11 +665,14 @@ def sequence_edit(request: HttpRequest,
 
 @write_view
 def sequence_steps(request: HttpRequest, key: str) -> HttpResponse:
-    sequence = _object(Sequence, key)
+    sequence = _object(request, Sequence, key)
     if sequence.withdrawn:
         raise Http404
-    form = StepsForm(request.POST if request.method == "POST" else None,
-                     sequence=sequence,
+    posted = request.POST if request.method == "POST" else None
+    if posted is not None:
+        lock_entry_procedures(StepsForm.posted_entry_ids(posted),
+                              sequence=sequence)
+    form = StepsForm(posted, sequence=sequence,
                      auto_id=dialogs.dialog_auto_id(request))
     target = sequence.get_absolute_url()
 
@@ -658,7 +689,8 @@ def sequence_steps(request: HttpRequest, key: str) -> HttpResponse:
 @write_view
 def withdraw(request: HttpRequest, key: str, kind: str,
              entry_id: int | None = None) -> HttpResponse:
-    parent = _object(Sequence if kind == "sequence" else Procedure, key)
+    parent = _object(request, Sequence if kind == "sequence" else Procedure,
+                     key)
     if parent.withdrawn:
         raise Http404
     record = (get_object_or_404(parent.entries, pk=entry_id, withdrawn=False)
@@ -687,14 +719,19 @@ def withdraw(request: HttpRequest, key: str, kind: str,
 @write_view
 @require_POST
 def restore(request: HttpRequest, key: str, kind: str) -> HttpResponse:
-    record = _object(Sequence if kind == "sequence" else Procedure, key)
+    record = _object(request, Sequence if kind == "sequence" else Procedure,
+                     key)
     if isinstance(record, Procedure) and record.journal_entry_id and (
             Procedure.objects.filter(
                 withdrawn=False, journal_entry_id=record.journal_entry_id)
             .exclude(pk=record.pk).exists()):
-        messages.error(request, _(
-            "Another procedure names this lab notebook entry."))
+        messages.error(request, JOURNAL_ENTRY_TAKEN)
         return redirect(_list_return(request) or record)
-    elif record.withdrawn:
-        _save(record, request, {"withdrawn": False})
+    if record.withdrawn:
+        try:
+            with _procedure_write():
+                _save(record, request, {"withdrawn": False})
+        except ValidationError as refused:
+            messages.error(request, refused.messages[0])
+            return redirect(_list_return(request) or record)
     return redirect(record)

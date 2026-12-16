@@ -7,12 +7,11 @@ and columns).
 import json
 import unittest
 from typing import Any
-from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import translation
 
 from orgsyndb_web import schema_diagram as sd
@@ -60,16 +59,12 @@ class ModelTests(TestCase):
     ``Article.category`` (order 1.1)."""
 
     def test_baseterm_and_term_split(self) -> None:
-        from orgsyndb_web.lock import LockedWrites
         from vocabulary.models import BaseTerm
         ArticleCategory = _category_model()
         self.assertTrue(BaseTerm._meta.abstract)
-        self.assertFalse(issubclass(BaseTerm, LockedWrites))
         self.assertTrue(issubclass(Term, BaseTerm))
-        self.assertTrue(issubclass(Term, LockedWrites))
         self.assertTrue(issubclass(ArticleCategory, BaseTerm))
         self.assertFalse(issubclass(ArticleCategory, Term))
-        self.assertFalse(issubclass(ArticleCategory, LockedWrites))
         for model in (ChemicalClass, Group, Project, ReactionType):
             with self.subTest(model=model.__name__):
                 self.assertTrue(issubclass(model, Term))
@@ -169,27 +164,6 @@ class ModelTests(TestCase):
         self.assertTrue(ArticleCategory.objects.filter(pk=esters.pk).exists())
         unused.delete()
         self.assertFalse(ArticleCategory.objects.filter(pk=unused.pk).exists())
-
-
-class LockTests(TransactionTestCase):
-    """Saving or deleting ``ArticleCategory`` takes no snapshot lock."""
-
-    def test_article_category_writes_take_no_snapshot_lock(self) -> None:
-        ArticleCategory = _category_model()
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            term = ArticleCategory.objects.create(label="Esters")
-            term.label = "Changed"
-            term.save()
-            ArticleCategory.objects.filter(pk=term.pk).update(label="Bulk")
-            term.delete()
-            ArticleCategory.objects.create(label="More")
-            ArticleCategory.objects.filter(label="More").delete()
-        hold.assert_not_called()
-
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            reaction = ReactionType.objects.create(label="Esterification")
-            reaction.delete()
-        self.assertGreaterEqual(hold.call_count, 2)
 
 
 class RegistryPageAndFormTests(FormCase):

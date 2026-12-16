@@ -1,15 +1,21 @@
 """Tests of procedure review actions: check, new draft, withdraw and
 restore (procedures: Procedure review)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Barrier
 from typing import Any
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import override_settings
+from django.db import connections
+from django.test import Client, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from . import berlin, field_value, make_user, page, sent_messages, ticking
+from vocabulary.models import ReactionType
+
+from . import (berlin, field_value, make_demo_accounts, make_demo_notebooks,
+               make_user, page, sent_messages, ticking)
 from .collection_support import (CollectionCase, make_author, make_procedure,
                                  make_reagent, seen_value)
 from .journal_support import entry_of
@@ -63,11 +69,9 @@ class ProcedureReviewTests(CollectionCase):
         """Scenario: Checked by someone else."""
         self.client.force_login(self.tb)
         seen = self._seen_on("/procedures/OSDB-0031/")
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            done = self.client.post(
-                "/procedures/OSDB-0031/revisions/1/check/",
-                {"seen": seen})
-        self.assertTrue(hold.called)
+        done = self.client.post(
+            "/procedures/OSDB-0031/revisions/1/check/",
+            {"seen": seen})
         self.assertRedirects(
             done, "/procedures/OSDB-0031/",
             fetch_redirect_response=False)
@@ -362,3 +366,60 @@ class ProcedureReviewTests(CollectionCase):
         self.assertIn(
             "Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.",
             page(blocked).text())
+
+
+class RestoreClashTests(TransactionTestCase):
+    """Requirement: Procedure review (a journal-entry clash found when
+    restoring answers with the constraint's message and writes
+    nothing)."""
+
+    def setUp(self) -> None:
+        self.kl, *_ = make_demo_accounts()
+        make_demo_notebooks()
+        ReactionType.objects.create(label="Acylation")
+
+    def test_restore_journal_entry_clash_answers_with_error(self) -> None:
+        from collection.models import Procedure
+
+        entry = entry_of("AE-1/1")
+        p1 = make_procedure(
+            "OSDB-0031", withdrawn=True, journal_entry=entry)
+        p2 = make_procedure(
+            "OSDB-0032", withdrawn=True, journal_entry=entry)
+
+        barrier = Barrier(2, timeout=5)
+        orig_save = Procedure.save
+
+        def wait_save(proc_self: Procedure, *args: Any, **kwargs: Any) -> None:
+            barrier.wait()
+            orig_save(proc_self, *args, **kwargs)
+
+        def post(key: str) -> tuple[str, Any]:
+            try:
+                client = Client()
+                client.force_login(self.kl)
+                return key, client.post(
+                    f"/procedures/{key}/restore/", {}, follow=True)
+            finally:
+                connections.close_all()
+
+        with mock.patch.object(
+                Procedure, "save", autospec=True, side_effect=wait_save):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(post, p1.key)
+                second = pool.submit(post, p2.key)
+                results = [first.result(timeout=10),
+                           second.result(timeout=10)]
+
+        p1.refresh_from_db()
+        p2.refresh_from_db()
+        withdrawn_states = sorted([p1.withdrawn, p2.withdrawn])
+        self.assertEqual(withdrawn_states, [False, True])
+        loser = p1 if p1.withdrawn else p2
+        winner = p2 if p1.withdrawn else p1
+        self.assertEqual(loser.history.count(), 1)
+        self.assertEqual(winner.history.count(), 2)
+        loser_resp = dict(results)[loser.key]
+        self.assertIn(
+            "Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.",
+            page(loser_resp).text())

@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
-from orgsyndb_web import lock
+from collection.models import lock_entry_procedures, scope_entry_id
 from tasks.composer import PROCEDURE, StageComposerForm
 from tasks.models import Order
 from tasks.stages import append_stage, can_compose, change_stage_order
@@ -55,13 +55,15 @@ def stage_add(request: HttpRequest, number: str) -> HttpResponse:
     """Append a stage to order NUMBER or show why the request was refused."""
     form = None
     with transaction.atomic():
-        if request.POST.get("mode") == PROCEDURE:
-            lock.hold()
         order = get_object_or_404(Order.objects.select_for_update(),
                                   number=number)
         if not can_compose(order):
             messages.error(request, _("This order's stages cannot change."))
         else:
+            if request.POST.get("mode") == PROCEDURE:
+                entry_id = scope_entry_id(request.POST.get("entry", ""))
+                if entry_id is not None:
+                    lock_entry_procedures([entry_id])
             posted = StageComposerForm(order, request.POST)
             if posted.is_valid():
                 append_stage(order, request.user,

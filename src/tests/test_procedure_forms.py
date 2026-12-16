@@ -1,20 +1,23 @@
 """Tests of the procedure forms, dialogs, previews and stale-edit guards
 (procedures: Procedure forms)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from threading import Barrier
 from typing import Any
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import override_settings
+from django.db import connections
+from django.test import Client, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
-from . import (berlin, context_form, field_value, make_order, page,
-               ticking)
+from . import (berlin, context_form, field_value, make_demo_accounts,
+               make_demo_notebooks, make_order, page, ticking)
 from .collection_support import (CollectionCase, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
@@ -49,12 +52,10 @@ class NewProcedureFormTests(ProcedureFormsCase):
         root = self.get_form("/procedures/new/")
         rt_val = option_value(root, "reaction_type", reaction.pk)
         self.assertEqual(rt_val, str(reaction.pk))
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            done = self.client.post("/procedures/new/", {
-                "title": "Benzoesäure",
-                "reaction_type": rt_val,
-            })
-        self.assertTrue(hold.called)
+        done = self.client.post("/procedures/new/", {
+            "title": "Benzoesäure",
+            "reaction_type": rt_val,
+        })
         self.assertRedirects(
             done, "/procedures/OSDB-0031/",
             fetch_redirect_response=False)
@@ -506,3 +507,109 @@ class ClassificationAndEntryFormsTests(ProcedureFormsCase):
         self.assertTrue(entry1.withdrawn)
         self.assertIn("Nicht verwendbar", page(
             self.client.get("/sequences/SEQ-0001/")).text())
+
+
+class JournalEntryClashTests(TransactionTestCase):
+    """Requirement: Procedure forms (a journal-entry clash found at write
+    time answers with the constraint's message at ``journal_entry`` and
+    writes nothing)."""
+
+    def setUp(self) -> None:
+        self.kl, *_ = make_demo_accounts()
+        make_demo_notebooks()
+        self.reaction = ReactionType.objects.create(label="Acylation")
+        self.entry = entry_of("AE-1/1")
+
+    def test_new_procedure_journal_entry_clash_answers_at_field(self) -> None:
+        from collection.forms import NewProcedureForm
+        from collection.models import (Procedure, ProcedureRevision,
+                                       RevisionAuthor)
+
+        barrier = Barrier(2, timeout=5)
+        orig_clean = NewProcedureForm.clean
+
+        def wait_clean(form_self: NewProcedureForm) -> dict[str, Any]:
+            cleaned = orig_clean(form_self)
+            barrier.wait()
+            return cleaned
+
+        def post(title: str) -> Any:
+            try:
+                client = Client()
+                client.force_login(self.kl)
+                return client.post("/procedures/new/", {
+                    "title": title,
+                    "reaction_type": str(self.reaction.pk),
+                    "journal_entry": str(self.entry.pk),
+                })
+            finally:
+                connections.close_all()
+
+        with mock.patch.object(
+                NewProcedureForm, "clean", autospec=True,
+                side_effect=wait_clean):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(post, "Erste")
+                second = pool.submit(post, "Zweite")
+                responses = [first.result(timeout=10),
+                             second.result(timeout=10)]
+
+        responses.sort(key=lambda r: r.status_code)
+        self.assertEqual([r.status_code for r in responses], [200, 302])
+        refused = responses[0]
+        self.assertIn(
+            "Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.",
+            " ".join(errors_at(page(refused), "journal_entry")))
+        self.assertEqual(Procedure.objects.count(), 1)
+        self.assertEqual(ProcedureRevision.objects.count(), 1)
+        self.assertEqual(RevisionAuthor.objects.count(), 1)
+        self.assertEqual(Procedure.history.count(), 1)
+
+    def test_classification_journal_entry_clash_answers_at_field(
+            self) -> None:
+        from collection.forms import ClassificationForm
+        from collection.models import Procedure
+
+        p1 = make_procedure("OSDB-0001")
+        p2 = make_procedure("OSDB-0002")
+        barrier = Barrier(2, timeout=5)
+        orig_clean = ClassificationForm.clean
+
+        def wait_clean(form_self: ClassificationForm) -> dict[str, Any]:
+            cleaned = orig_clean(form_self)
+            barrier.wait()
+            return cleaned
+
+        def post(key: str) -> tuple[str, Any]:
+            try:
+                client = Client()
+                client.force_login(self.kl)
+                return key, client.post(
+                    f"/procedures/{key}/classification/", {
+                        "reaction_type": str(self.reaction.pk),
+                        "journal_entry": str(self.entry.pk),
+                    })
+            finally:
+                connections.close_all()
+
+        with mock.patch.object(
+                ClassificationForm, "clean", autospec=True,
+                side_effect=wait_clean):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(post, p1.key)
+                second = pool.submit(post, p2.key)
+                results = [first.result(timeout=10),
+                           second.result(timeout=10)]
+
+        results.sort(key=lambda item: item[1].status_code)
+        self.assertEqual([r.status_code for _, r in results], [200, 302])
+        loser_key, refused = results[0]
+        winner_key, _ = results[1]
+        self.assertIn(
+            "Eine andere Vorschrift nennt diesen Eintrag im Laborjournal.",
+            " ".join(errors_at(page(refused), "journal_entry")))
+        loser = Procedure.objects.get(key=loser_key)
+        winner = Procedure.objects.get(key=winner_key)
+        self.assertIsNone(loser.journal_entry_id)
+        self.assertEqual(loser.history.count(), 1)
+        self.assertEqual(winner.journal_entry_id, self.entry.pk)

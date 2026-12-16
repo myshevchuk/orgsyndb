@@ -1,5 +1,6 @@
 """Forms for procedure revisions, scope entries and synthesis sequences."""
 
+import re
 from collections.abc import Callable
 from decimal import Decimal
 from functools import partial
@@ -7,13 +8,14 @@ from typing import Any
 
 from django import forms
 from django.db.models import Q
+from django.http import QueryDict
 from django.utils.translation import gettext_lazy as _
 
 from accounts.forms import AssigneeField
 from accounts.models import User
 from collection.models import (
     BROKEN_CHAIN, WRONG_TARGET, Procedure, ProcedureRevision, ReagentUnit,
-    ScopeEntry, Sequence, intermediates, makes,
+    ScopeEntry, Sequence, intermediates, makes, scope_entry_id,
 )
 from journal.models import Entry
 from orgsyndb_web.forms import DynamicRowForm
@@ -308,6 +310,13 @@ class ScopeChoice(forms.ModelChoiceField):
 
 class StepsForm(RowForm):
     row_fields = {"entry": ScopeChoice}
+
+    @staticmethod
+    def posted_entry_ids(data: QueryDict) -> set[int]:
+        """Return entry IDs named by the submitted step fields."""
+        return {pk for name, value in data.items()
+                if re.fullmatch(r"entry_(0|[1-9][0-9]{0,2})", name)
+                and (pk := scope_entry_id(value)) is not None}
 
     def __init__(self, *args: Any, sequence: Sequence, **kwargs: Any) -> None:
         self.sequence = sequence

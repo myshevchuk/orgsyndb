@@ -9,14 +9,13 @@ import json
 import unittest
 from datetime import date
 from typing import Any
-from unittest import mock
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import translation, timezone
 
 from inventory.bookings import book_open
@@ -84,13 +83,11 @@ class ModelTests(TestCase):
     (order 1.1)."""
 
     def test_baseterm_subclasses_and_tables(self) -> None:
-        from orgsyndb_web.lock import LockedWrites
         for model, table_name in ((_recipient_model(), "inventory_recipient"),
                                   (_supplier_model(), "inventory_supplier")):
             with self.subTest(model=model.__name__):
                 self.assertTrue(issubclass(model, BaseTerm))
                 self.assertFalse(issubclass(model, Term))
-                self.assertFalse(issubclass(model, LockedWrites))
                 self.assertEqual(model._meta.db_table, table_name)
                 names = {f.name for f in model._meta.get_fields()}
                 history_names = {
@@ -251,24 +248,6 @@ class ModelTests(TestCase):
             item=item, kind=Movement.Kind.DELIVERY, count=1,
             quantity_after=4, date=TODAY, booked_at=timezone.now(),
             user=kl, own_use=True, recipient=None)
-
-
-class LockTests(TransactionTestCase):
-    """Saving or deleting ``Recipient`` or ``Supplier`` takes no snapshot
-    lock (order 1.1)."""
-
-    def test_writes_take_no_snapshot_lock(self) -> None:
-        for model in (_recipient_model(), _supplier_model()):
-            with self.subTest(model=model.__name__):
-                with mock.patch("orgsyndb_web.lock.hold") as hold:
-                    term = model.objects.create(label="One")
-                    term.label = "Changed"
-                    term.save()
-                    model.objects.filter(pk=term.pk).update(label="Bulk")
-                    term.delete()
-                    model.objects.create(label="More")
-                    model.objects.filter(label="More").delete()
-                hold.assert_not_called()
 
 
 class RegistryPageAndFormTests(FormCase):

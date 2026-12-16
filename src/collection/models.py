@@ -1,5 +1,7 @@
 """The lab's procedures, scope entries and synthesis sequences."""
 
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any
@@ -8,18 +10,19 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import (MaxValueValidator, MinValueValidator,
                                     RegexValidator)
-from django.db import models, transaction
+from django.db import models, router, transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
-from orgsyndb_web import lock
 from orgsyndb_web.history import RecordedHistory
 from registry.models import Substance
 from vocabulary.models import Project, ReactionType
 
 KEY_LENGTH = 50
+JOURNAL_ENTRY_ONCE = "collection_procedure_entry_once"
+JOURNAL_ENTRY_TAKEN = _("Another procedure names this lab notebook entry.")
 
 
 class Status(models.TextChoices):
@@ -78,9 +81,8 @@ class Procedure(models.Model):
             models.UniqueConstraint(
                 fields=["journal_entry"],
                 condition=Q(journal_entry__isnull=False, withdrawn=False),
-                name="collection_procedure_entry_once",
-                violation_error_message=_(
-                    "Another procedure names this lab notebook entry.")),
+                name=JOURNAL_ENTRY_ONCE,
+                violation_error_message=JOURNAL_ENTRY_TAKEN),
         ]
 
     def __str__(self) -> str:
@@ -116,6 +118,16 @@ class Procedure(models.Model):
     @property
     def state_label(self) -> str:
         return self.state.label
+
+
+def lock_procedures(ids: Iterable[int], using: str | None = None) -> None:
+    """Lock the procedures named by IDS in primary key order."""
+    list(Procedure.objects.using(using).filter(pk__in=ids).order_by("pk")
+         .select_for_update().only("pk"))
+
+
+class _ParentMoved(Exception):
+    """A stored parent changed while its expected parents were locked."""
 
 
 SECTIONS = {
@@ -206,19 +218,45 @@ class ProcedureRevision(models.Model):
                 raise ValidationError(
                     _("The draft must follow all checked revisions."))
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
+    @contextmanager
+    def _draft_write(self, using: str) -> Iterator[None]:
+        """Lock the revision's procedures and refuse a checked stored row."""
+        stored = type(self).objects.using(using).filter(pk=self.pk)
+        while True:
+            try:
+                with transaction.atomic(using=using):
+                    parent = stored.values_list(
+                        "procedure_id", flat=True).first()
+                    lock_procedures({parent, self.procedure_id} - {None},
+                                    using)
+                    current = stored.values_list(
+                        "procedure_id", "checked_by_id").first()
+                    if (current[0] if current else None) != parent:
+                        raise _ParentMoved
+                    if current and current[1] is not None:
+                        raise ValidationError(FROZEN)
+                    yield
+                    return
+            except _ParentMoved:
+                continue
+
+    def save(self, *, using: str | None = None, **kwargs: Any) -> None:
         """Save a revision and update its edit time, or refuse a frozen row."""
-        with transaction.atomic():
-            lock.hold()
-            if self.pk and type(self).objects.filter(
-                    pk=self.pk, checked_by__isnull=False).exists():
-                raise ValidationError(FROZEN)
+        using = using or router.db_for_write(type(self), instance=self)
+        with self._draft_write(using):
             self.clean()
             self.edited_at = timezone.now()
             if kwargs.get("update_fields") is not None:
                 kwargs["update_fields"] = {*kwargs["update_fields"],
                                            "edited_at"}
-            super().save(*args, **kwargs)
+            super().save(using=using, **kwargs)
+
+    def delete(self, using: str | None = None, keep_parents: bool = False
+               ) -> tuple[int, dict[str, int]]:
+        """Delete the revision and its rows, or refuse a frozen revision."""
+        using = using or router.db_for_write(type(self), instance=self)
+        with self._draft_write(using):
+            return super().delete(using=using, keep_parents=keep_parents)
 
 
 class RevisionRow(models.Model):
@@ -227,36 +265,48 @@ class RevisionRow(models.Model):
     class Meta:
         abstract = True
 
-    def _drafts(self) -> Any:
-        ids = {self.revision_id}
-        if self.pk:
-            ids.update(type(self).objects.filter(pk=self.pk).values_list(
-                "revision_id", flat=True))
-        revisions = ProcedureRevision.objects.filter(pk__in=ids)
-        if revisions.filter(checked_by__isnull=False).exists():
-            raise ValidationError(FROZEN)
-        return revisions
+    @contextmanager
+    def _draft_write(self, using: str) -> Iterator[None]:
+        """Lock both drafts through the write and set their edit times."""
+        stored = type(self).objects.using(using).filter(pk=self.pk)
+        parent_id = stored.values_list("revision_id", flat=True)
+        while True:
+            try:
+                with transaction.atomic(using=using):
+                    before = parent_id.first()
+                    revisions = ProcedureRevision.objects.using(using).filter(
+                        pk__in={before, self.revision_id} - {None})
+                    parents = dict(revisions.values_list("pk", "procedure_id"))
+                    lock_procedures(parents.values(), using)
+                    current = dict(
+                        revisions.values_list("pk", "procedure_id"))
+                    if current != parents:
+                        raise _ParentMoved
+                    locked = list(revisions.order_by("pk").select_for_update()
+                                  .only("checked_by"))
+                    if parent_id.first() != before:
+                        raise _ParentMoved
+                    if any(revision.checked for revision in locked):
+                        raise ValidationError(FROZEN)
+                    yield
+                    now = timezone.now()
+                    revisions.update(edited_at=now)
+                    if "revision" in self._state.fields_cache:
+                        self.revision.edited_at = now
+                    return
+            except _ParentMoved:
+                continue
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        with transaction.atomic():
-            lock.hold()
-            revisions = self._drafts()
-            super().save(*args, **kwargs)
-            now = timezone.now()
-            revisions.update(edited_at=now)
-            if "revision" in self._state.fields_cache:
-                self.revision.edited_at = now
+    def save(self, *, using: str | None = None, **kwargs: Any) -> None:
+        using = using or router.db_for_write(type(self), instance=self)
+        with self._draft_write(using):
+            super().save(using=using, **kwargs)
 
-    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
-        with transaction.atomic():
-            lock.hold()
-            revisions = self._drafts()
-            deleted = super().delete(*args, **kwargs)
-            now = timezone.now()
-            revisions.update(edited_at=now)
-            if "revision" in self._state.fields_cache:
-                self.revision.edited_at = now
-            return deleted
+    def delete(self, using: str | None = None, keep_parents: bool = False
+               ) -> tuple[int, dict[str, int]]:
+        using = using or router.db_for_write(type(self), instance=self)
+        with self._draft_write(using):
+            return super().delete(using=using, keep_parents=keep_parents)
 
 
 class RevisionAuthor(RevisionRow):
@@ -544,3 +594,21 @@ class Step(models.Model):
 
     def __str__(self) -> str:
         return f"{self.sequence.key} {self.position}"
+
+
+def scope_entry_id(value: str) -> int | None:
+    """Return VALUE as a positive scope entry ID, or None."""
+    try:
+        pk = int(value)
+    except ValueError:
+        return None
+    return pk if 0 < pk < 2**63 else None
+
+
+def lock_entry_procedures(ids: Iterable[int] = (), *,
+                          sequence: Sequence | None = None) -> None:
+    """Lock procedures of entries in IDS or already used by SEQUENCE."""
+    entries = Q(pk__in=ids)
+    if sequence is not None:
+        entries |= Q(pk__in=sequence.steps.values("entry_id"))
+    lock_procedures(ScopeEntry.objects.filter(entries).values("procedure_id"))

@@ -20,7 +20,6 @@ from inventory.figures import proposed_amount, quarter_of
 from inventory.models import (Article, Batch, BatchStock, DeliveryLine,
                               EnteredConsumption, Item, Movement, StoragePlace,
                               Vessel, VesselMovement)
-from orgsyndb_web import lock
 
 
 def create_item(user: Any, *, article: Article, size: Decimal, unit: str,
@@ -48,7 +47,6 @@ def create_item(user: Any, *, article: Article, size: Decimal, unit: str,
     taken = str(TAKEN)
     try:
         with transaction.atomic():
-            lock.hold()
             stored = Article.objects.select_for_update().filter(
                 pk=article.pk).order_by("pk").first()
             if stored is None:

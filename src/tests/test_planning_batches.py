@@ -239,7 +239,7 @@ class BatchFromARunTests(BatchCase):
 
     def test_the_form_of_an_ended_orders_run_is_refused(self) -> None:
         order = make_order(self.kl, substance="CH-0012", stages=1,
-                           started=past(2), ended=past(1))
+                           started=past(1), ended=past(2))
         run = run_of(order.stages.get())
         self.client.force_login(self.kl)
         done = self.client.post(

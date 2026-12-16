@@ -18,8 +18,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from orgsyndb_web.atomic_writes import AtomicQuerySet, AtomicWrites
 from orgsyndb_web.history import RecordedHistory
-from orgsyndb_web.lock import LockedQuerySet, LockedWrites
 
 CODE_LENGTH = 20
 CODE_PATTERN = r"[A-Z0-9]+(?:-[A-Z0-9]+)*"
@@ -33,14 +33,12 @@ code_rule = RegexValidator(
       "such as AE-2."))
 
 
-class Notebook(LockedWrites, models.Model):
+class Notebook(AtomicWrites, models.Model):
     """A paper notebook of the lab: its CODE, as written on its cover;
     USER, the account whose notebook it is; and a NOTE.
-
-    Saves and deletions take the transaction lock.
     """
 
-    objects = LockedQuerySet.as_manager()
+    objects = AtomicQuerySet.as_manager()
 
     code = models.CharField(
         _("Code"), max_length=CODE_LENGTH, unique=True,
@@ -55,7 +53,7 @@ class Notebook(LockedWrites, models.Model):
                              related_name="notebooks")
     note = models.TextField(_("Note"), blank=True)
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta:
         ordering = ["code"]
@@ -65,19 +63,12 @@ class Notebook(LockedWrites, models.Model):
     def __str__(self) -> str:
         return self.code
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save the notebook, as ``Model.save`` does, under the lock.
-
-        Raise ValidationError, at ``code``, when the notebook exists and
-        its code differs from the stored one; nothing is written then.
-        """
-        if self.pk is not None:
-            stored = type(self).objects.filter(pk=self.pk).values_list(
-                "code", flat=True).first()
-            if stored is not None and stored != self.code:
-                raise ValidationError({"code": _(
-                    "The code of a lab notebook cannot be changed.")})
-        super().save(*args, **kwargs)
+    def _save_locked(self, stored: "Notebook | None", **kwargs: Any) -> None:
+        """Save the notebook or raise ValidationError if its code changed."""
+        if stored is not None and stored.code != self.code:
+            raise ValidationError({"code": _(
+                "The code of a lab notebook cannot be changed.")})
+        super()._save_locked(stored, **kwargs)
 
 
 class Entry(models.Model):

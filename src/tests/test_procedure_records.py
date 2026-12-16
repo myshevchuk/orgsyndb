@@ -1,20 +1,24 @@
 """Tests of the procedure records, revisions, authors, reagents, IDs,
 usable sequences and read-only admin (procedures: Procedure records)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from threading import Barrier
 from typing import Any
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, transaction
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, connections, transaction
 from django.db.models import ProtectedError
+from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
 from registry.models import Substance
 from vocabulary.models import ReactionType
 
-from . import berlin, make_user, page, ticking
+from . import berlin, make_demo_accounts, make_user, page, ticking
 from .collection_support import (CollectionCase, accepts, entry_row_fields,
                                  make_author, make_entry, make_entry_substance,
                                  make_procedure, make_reagent, make_revision,
@@ -124,6 +128,31 @@ class RevisionModelTests(CollectionCase):
             rev.save()
         self.assertEqual(
             ProcedureRevision.objects.get(pk=rev.pk).title, "Fest")
+
+    def test_a_checked_revision_is_not_deleted(self) -> None:
+        """Deleting a stale unchecked instance of a checked revision
+        raises and keeps the revision and its rows."""
+        from collection.models import (
+            ProcedureRevision, Reagent, RevisionAuthor,
+        )
+        rev = make_revision(self.procedure, number=1, title="Fest")
+        author = make_author(rev, "klehmann", position=1)
+        reagent = make_reagent(
+            rev, "Salicylic acid", position=1, amount=Decimal("1.0"),
+            unit="g")
+        checked = ProcedureRevision.objects.get(pk=rev.pk)
+        checked.checked_by = self.kl
+        checked.checked_at = timezone.now()
+        checked.save()
+        self.assertIsNone(rev.checked_by_id)
+
+        with self.assertRaises(ValidationError):
+            rev.delete()
+        self.assertTrue(
+            ProcedureRevision.objects.filter(pk=rev.pk).exists())
+        self.assertTrue(
+            RevisionAuthor.objects.filter(pk=author.pk).exists())
+        self.assertTrue(Reagent.objects.filter(pk=reagent.pk).exists())
 
     def test_rows_of_a_checked_revision(self) -> None:
         """Scenario: Rows of a checked revision."""
@@ -385,7 +414,7 @@ class UsableSequenceTests(CollectionCase):
 
 class IdAllocationTests(CollectionCase):
     """Requirement: Procedure records (next free OSDB- or SEQ- number
-    under the transaction lock, withdrawn included)."""
+    under the counter row, withdrawn included)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -405,10 +434,8 @@ class IdAllocationTests(CollectionCase):
 
     def test_procedure_ids_start_at_0001_and_never_reuse(self) -> None:
         from collection.models import Procedure
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            done = self._new_proc_post("Erste")
+        done = self._new_proc_post("Erste")
         self.assertEqual(done.status_code, 302)
-        self.assertTrue(hold.called)
         self.assertTrue(Procedure.objects.filter(key="OSDB-0001").exists())
 
         make_procedure("OSDB-0030", withdrawn=True)
@@ -419,13 +446,11 @@ class IdAllocationTests(CollectionCase):
     def test_sequence_ids_start_at_0001_and_never_reuse(self) -> None:
         from collection.models import Sequence
         asa = str(Substance.objects.get(name="Acetylsalicylic acid").pk)
-        with mock.patch("orgsyndb_web.lock.hold") as hold:
-            done = self.client.post("/sequences/new/", {
-                "title": "Erster Weg",
-                "target": asa,
-            })
+        done = self.client.post("/sequences/new/", {
+            "title": "Erster Weg",
+            "target": asa,
+        })
         self.assertEqual(done.status_code, 302)
-        self.assertTrue(hold.called)
         self.assertTrue(Sequence.objects.filter(key="SEQ-0001").exists())
 
         make_sequence("SEQ-0006", target="(E)-Cinnamic acid", withdrawn=True)
@@ -435,6 +460,170 @@ class IdAllocationTests(CollectionCase):
         })
         self.assertEqual(done.status_code, 302)
         self.assertTrue(Sequence.objects.filter(key="SEQ-0007").exists())
+
+    def test_ids_continue_after_the_highest(self) -> None:
+        """Scenario: IDs continue after the highest."""
+        from collection.models import Procedure, Sequence
+        make_procedure("OSDB-0041", withdrawn=True)
+        self.assertEqual(self._new_proc_post("Nach 41").status_code, 302)
+        self.assertTrue(Procedure.objects.filter(key="OSDB-0042").exists())
+
+        make_procedure("OSDB-0050")
+        self.assertEqual(self._new_proc_post("Nach 50").status_code, 302)
+        self.assertTrue(Procedure.objects.filter(key="OSDB-0051").exists())
+
+        asa = str(Substance.objects.get(name="Acetylsalicylic acid").pk)
+        make_sequence("SEQ-0007", target="(E)-Cinnamic acid", withdrawn=True)
+        done = self.client.post("/sequences/new/", {
+            "title": "Nach 7",
+            "target": asa,
+        })
+        self.assertEqual(done.status_code, 302)
+        self.assertTrue(Sequence.objects.filter(key="SEQ-0008").exists())
+
+    def test_exhaustion_at_9999_raises(self) -> None:
+        """Requirement: Procedure records (exhaustion above 9999)."""
+        from collection.models import Procedure, Sequence
+
+        make_procedure("OSDB-9999")
+        resp = self._new_proc_post("Zu viele")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Es sind keine weiteren IDs verfügbar.",
+                      page(resp).text())
+        self.assertEqual(Procedure.objects.count(), 1)
+
+        make_sequence("SEQ-9999", target="Acetylsalicylic acid")
+        asa = str(Substance.objects.get(name="Acetylsalicylic acid").pk)
+        seq_resp = self.client.post("/sequences/new/", {
+            "title": "Zu viele Wege",
+            "target": asa,
+        })
+        self.assertEqual(seq_resp.status_code, 200)
+        self.assertIn("Es sind keine weiteren IDs verfügbar.",
+                      page(seq_resp).text())
+        self.assertEqual(Sequence.objects.count(), 1)
+
+
+class ConcurrentIdAllocationTests(TransactionTestCase):
+    """Scenario: Two procedures created at once."""
+
+    def setUp(self) -> None:
+        self.kl, *_ = make_demo_accounts()
+        self.reaction = ReactionType.objects.create(label="Acylation")
+        from . import make_substance
+        self.asa = make_substance("Acetylsalicylic acid")
+
+    def _post_pair(
+        self, form_cls: type[Any], url: str,
+        payloads: tuple[dict[str, str], dict[str, str]],
+    ) -> list[int]:
+        """Submit two concurrent POSTs synchronized after ``form_cls.clean``
+        and return their HTTP status codes."""
+        barrier = Barrier(2, timeout=5)
+        orig_clean = form_cls.clean
+
+        def wait_clean(form_self: Any) -> dict[str, Any]:
+            cleaned = orig_clean(form_self)
+            barrier.wait()
+            return cleaned
+
+        def create(payload: dict[str, str]) -> int:
+            try:
+                client = Client()
+                client.force_login(self.kl)
+                return client.post(url, payload).status_code
+            finally:
+                connections.close_all()
+
+        with mock.patch.object(
+                form_cls, "clean", autospec=True, side_effect=wait_clean):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(create, payloads[0])
+                second = pool.submit(create, payloads[1])
+                return [first.result(timeout=10), second.result(timeout=10)]
+
+    def test_two_procedures_created_at_once(self) -> None:
+        """Scenario: Two procedures created at once."""
+        from collection.forms import NewProcedureForm
+        from collection.models import Procedure
+        from tasks.models import Counter
+
+        make_procedure("OSDB-0005")
+        self.assertFalse(Counter.objects.filter(name="procedure").exists())
+        statuses = self._post_pair(
+            NewProcedureForm, "/procedures/new/",
+            ({"title": "Gleichzeitig 1",
+              "reaction_type": str(self.reaction.pk)},
+             {"title": "Gleichzeitig 2",
+              "reaction_type": str(self.reaction.pk)}))
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(
+            list(Procedure.objects.order_by("key")
+                 .values_list("key", flat=True)),
+            ["OSDB-0005", "OSDB-0006", "OSDB-0007"])
+        self.assertTrue(Counter.objects.filter(name="procedure").exists())
+
+    def test_two_procedures_created_at_once_with_existing_counter(
+            self) -> None:
+        """Two concurrent procedure creates serialize on an existing
+        counter row and receive consecutive IDs."""
+        from collection.forms import NewProcedureForm
+        from collection.models import Procedure
+        from tasks.models import Counter
+
+        make_procedure("OSDB-0005")
+        Counter.objects.create(name="procedure", value=2)
+        statuses = self._post_pair(
+            NewProcedureForm, "/procedures/new/",
+            ({"title": "Vorhanden 1",
+              "reaction_type": str(self.reaction.pk)},
+             {"title": "Vorhanden 2",
+              "reaction_type": str(self.reaction.pk)}))
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(
+            list(Procedure.objects.order_by("key")
+                 .values_list("key", flat=True)),
+            ["OSDB-0005", "OSDB-0006", "OSDB-0007"])
+
+    def test_two_sequences_created_at_once(self) -> None:
+        """Requirement: Procedure records (two sequences created at the same
+        time never receive the same ID)."""
+        from collection.forms import SequenceForm
+        from collection.models import Sequence
+        from tasks.models import Counter
+
+        make_sequence("SEQ-0003", target=self.asa)
+        self.assertFalse(Counter.objects.filter(name="sequence").exists())
+        statuses = self._post_pair(
+            SequenceForm, "/sequences/new/",
+            ({"title": "Weg 1", "target": str(self.asa.pk)},
+             {"title": "Weg 2", "target": str(self.asa.pk)}))
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(
+            list(Sequence.objects.order_by("key")
+                 .values_list("key", flat=True)),
+            ["SEQ-0003", "SEQ-0004", "SEQ-0005"])
+        self.assertTrue(Counter.objects.filter(name="sequence").exists())
+
+    def test_two_sequences_created_at_once_with_existing_counter(
+            self) -> None:
+        """Two concurrent sequence creates serialize on an existing
+        counter row and receive consecutive IDs."""
+        from collection.forms import SequenceForm
+        from collection.models import Sequence
+        from tasks.models import Counter
+
+        make_sequence("SEQ-0003", target=self.asa)
+        Counter.objects.create(name="sequence", value=1)
+        statuses = self._post_pair(
+            SequenceForm, "/sequences/new/",
+            ({"title": "Weg vorhanden 1", "target": str(self.asa.pk)},
+             {"title": "Weg vorhanden 2", "target": str(self.asa.pk)}))
+        self.assertEqual(statuses, [302, 302])
+        self.assertEqual(
+            list(Sequence.objects.order_by("key")
+                 .values_list("key", flat=True)),
+            ["SEQ-0003", "SEQ-0004", "SEQ-0005"])
 
 
 class RevisionProtectionTests(CollectionCase):

@@ -71,6 +71,9 @@ msgstr ""
 msgid "The medium band must lie above the high band."
 msgstr "Die Grenze für mittel muss über der für hoch liegen."
 
+msgid "Only one planning parameter record is allowed."
+msgstr "Es darf nur einen Datensatz für die Planungsparameter geben."
+
 msgid "%(count)s day"
 msgid_plural "%(count)s days"
 msgstr[0] "%(count)s Tag"

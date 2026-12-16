@@ -485,8 +485,8 @@ class FromRunFormTests(BatchFormCase):
 
     def test_a_step_of_an_ended_order_is_refused(self) -> None:
         """Scenario: Not from an ended order."""
-        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                          ended=past(1))
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                          ended=past(2))
         step = ended.stages.get()
         before = snapshot()
         response = self.client.post(self.url(step), batch_data(

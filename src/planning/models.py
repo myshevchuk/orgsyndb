@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import (BaseValidator, MaxValueValidator,
                                     MinValueValidator)
 from django.db import models
+from django.db.models import F, Q, Value
 from django.utils.translation import gettext_lazy as _
 
 from orgsyndb_web.history import RecordedHistory
@@ -59,6 +60,17 @@ class Parameters(models.Model):
     class Meta:
         verbose_name = _("planning parameters")
         verbose_name_plural = _("planning parameters")
+        constraints = [
+            models.UniqueConstraint(
+                Value(1), name="planning_parameters_singleton",
+                violation_error_message=_(
+                    "Only one planning parameter record is allowed.")),
+            models.CheckConstraint(
+                condition=Q(high_days__lt=F("medium_days")),
+                name="planning_parameters_bands_in_order",
+                violation_error_message=_(
+                    "The medium band must lie above the high band.")),
+        ]
 
     def __str__(self) -> str:
         return str(_("Planning parameters"))

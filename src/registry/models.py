@@ -12,12 +12,12 @@ from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.db import models, transaction
+from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from orgsyndb_web.atomic_writes import AtomicQuerySet, AtomicWrites
 from orgsyndb_web.history import RecordedHistory
 from orgsyndb_web.lists import parse_positive_int
-from orgsyndb_web.lock import LockedQuerySet, LockedWrites, hold
 from registry import structures
 from vocabulary.models import ChemicalClass, Group, german
 
@@ -59,14 +59,13 @@ def above_zero(value: Decimal) -> None:
                               code="min_value")
 
 
-class Substance(LockedWrites, models.Model):
+class Substance(AtomicWrites, models.Model):
     """A substance of the registry: a compound, or a mixture or solution
-    taken as one, which articles, batches and orders refer to. Its saves and
-    deletions take the lock (``orgsyndb_web.lock``)."""
+    taken as one, which articles, batches and orders refer to."""
 
     list_selection = ("substance", "pk")
 
-    objects = LockedQuerySet.as_manager()
+    objects = AtomicQuerySet.as_manager()
 
     name = models.CharField(_("Name"), max_length=200)
     name_de = models.CharField(_("German name"), max_length=200,
@@ -95,7 +94,8 @@ class Substance(LockedWrites, models.Model):
                            validators=[cas_rule])
     note = models.TextField(_("Note"), blank=True)
 
-    history = RecordedHistory(excluded_fields=["structure_svg"])
+    history = RecordedHistory(excluded_fields=["structure_svg"],
+                              use_base_model_db=True)
 
     class Meta:
         ordering = ["name", "id"]
@@ -134,8 +134,9 @@ class Substance(LockedWrites, models.Model):
         self.mw = mass
         return {"formula", "mw"}
 
-    def save(self, *args: Any, update_fields: Iterable[str] | None = None,
-             **kwargs: Any) -> None:
+    def _save_locked(self, stored: "Substance | None", *,
+                     update_fields: Iterable[str] | None = None,
+                     **kwargs: Any) -> None:
         """Save with the formula and mass set from the stored structure.
 
         A mass override keeps the supplied mass. Without a structure,
@@ -144,32 +145,24 @@ class Substance(LockedWrites, models.Model):
         Raise ValueError when RDKit cannot draw the molfile or cannot
         derive a positive mass and the override is off.
         """
-        if update_fields is None:
-            self.molfile = structures.lf(self.molfile)
-            self._derive_fields(self.molfile, self.mw_override)
-            self.structure_svg = structures.draw(self.molfile) \
-                if self.molfile else ""
-            super().save(*args, **kwargs)
+        fields = None if update_fields is None else set(update_fields)
+        if fields is not None and not fields:
             return
-        fields = set(update_fields)
-        if not fields:
-            return
-        with transaction.atomic():
-            hold()
-            stored = Substance.objects.filter(pk=self.pk).values(
-                "molfile", "mw_override").first()
-            molfile = self.molfile if stored is None or "molfile" in fields \
-                else stored["molfile"]
-            override = (self.mw_override
-                        if stored is None or "mw_override" in fields
-                        else stored["mw_override"])
+
+        molfile = (self.molfile if stored is None or fields is None
+                   or "molfile" in fields else stored.molfile)
+        override = (self.mw_override if stored is None or fields is None
+                    or "mw_override" in fields else stored.mw_override)
+        if fields is None or "molfile" in fields:
+            self.molfile = molfile = structures.lf(molfile)
+            self.structure_svg = structures.draw(molfile) if molfile else ""
+
+        derived = self._derive_fields(molfile, override)
+        if fields is not None:
+            fields.update(derived)
             if "molfile" in fields:
-                self.molfile = molfile = structures.lf(molfile)
-                self.structure_svg = (structures.draw(molfile)
-                                      if molfile else "")
                 fields.add("structure_svg")
-            fields.update(self._derive_fields(molfile, override))
-            super().save(*args, update_fields=fields, **kwargs)
+        super()._save_locked(stored, update_fields=fields, **kwargs)
 
     @property
     def shown_name(self) -> str:
@@ -187,12 +180,12 @@ class Substance(LockedWrites, models.Model):
             return None
 
 
-class SubstanceClass(LockedWrites, models.Model):
+class SubstanceClass(AtomicWrites, models.Model):
     """A chemical class of a substance: one row per substance and
     class. Its change history records each class given to or taken from
     a substance, and who did it."""
 
-    objects = LockedQuerySet.as_manager()
+    objects = AtomicQuerySet.as_manager()
 
     substance = models.ForeignKey(Substance, verbose_name=_("substance"),
                                   on_delete=models.CASCADE,
@@ -201,7 +194,7 @@ class SubstanceClass(LockedWrites, models.Model):
         ChemicalClass, verbose_name=_("chemical class"),
         on_delete=models.PROTECT, related_name="substance_classes")
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta:
         ordering = ["substance__name", "substance_id",

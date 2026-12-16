@@ -24,7 +24,7 @@ An order SHALL hold:
 - its stages (`Stufe`, `Stage`), in order, each with its `position`, from 1; its `status` (Stage and task states), `open` when planned; `entry`, the scope entry it carries out, or none for a free stage (`Freie Stufe`, `Free stage`); `name`, an optional short name of a free stage, at most 60 characters; and `done_on`, the date it was done, or none. A stage is carried out by its runs (Tasks of an order), each written down in its own journal entry. An order with a sequence has one stage per step of the sequence from `start_step` on, in its order, each with that step's entry; the stages of an order without one are put together by hand (Stages put together by hand). A stage one of whose runs names a journal entry, has made a batch (end-product-inventory "Batches") or has taken a withdrawal (end-product-inventory "Vessels") is never removed, and the order's `start_step` is not changed while a run of one of its stages names a journal entry. A save may change `start_step` only while the order is planned, none of its stages is done and none of their runs has made a batch or taken a withdrawal; it is also refused while a stage is not `open`, or a stage or a task under it holds a task that is not `open` or a ticked checklist item. An empty run is an `open` run without title, assignee or note that names no journal entry, made no batch, took no withdrawal and holds no task or checklist item. When `start_step` changes, the order's stages become one per step of the sequence from the new `start_step` on, in its order, each with that step's entry. A save that leaves `start_step` as it was leaves the stages' entries as they were, so an order keeps its stages after the sequence changes or is withdrawn. Every stage a save adds gets one run;
 - its tasks and checklists (Tasks of an order, Checklists). When the stages are planned anew, the tasks and checklist items of each stage stay with the stage of the same position, and those of a stage that no longer exists go to the new last stage, except its empty runs, which are removed with it;
 - `cancelled`, a flag, off when created;
-- `failed`, a flag, off when created: the synthesis failed and makes no product; a failed order has no product batch;
+- `failed`, a flag, off when created: the synthesis failed and makes no product; a failed order has no product batch; an order is never both cancelled and failed;
 - `note`, optional text of several lines;
 - `created_by` and `created_at`, set when it is created.
 
@@ -93,6 +93,14 @@ Its progress is the number of its steps done divided by the number of its steps,
 #### Scenario: A plan outlives a shorter sequence
 - **WHEN** an order follows a three-step sequence from its third step, saved while the product of its second step had an open vessel holding something, the sequence's third step is then removed, and a signed-in user edits only the order's note
 - **THEN** the save succeeds and the order keeps its `start_step` 3 and its one step
+
+#### Scenario: The database keeps the order's dates and flags consistent
+- **WHEN** a test writes, bypassing validation, an order that is both cancelled and failed, one with an end date and no start, and one that ends before it starts
+- **THEN** the database refuses each write and the stored order is unchanged
+
+#### Scenario: The admin refuses an order both cancelled and failed
+- **WHEN** a staff user saves, in the admin, a running order with both `cancelled` and `failed` checked
+- **THEN** the admin shows an error and the stored order is unchanged
 
 ### Requirement: Order numbers
 An order's number SHALL be `P-` followed by a counter of at least three digits, zero-padded: `P-001`, `P-099`, `P-1000`. A counter row, incremented by one atomic update in the transaction that creates the order and read back in it, gives the next value, so orders created at the same time get different numbers and a number is never given twice, even after its order was deleted. An order's page is `/orders/<number>/`; an unknown number answers 404.

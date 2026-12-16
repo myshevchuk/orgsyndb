@@ -862,12 +862,12 @@ class RunBatchesPageTests(PageCase):
         """Requirement: Order page (while the order is planned or
         running)."""
         self.client.force_login(self.kl)
-        ended = make_order(self.kl, "Aspirin", started=past(2),
-                           ended=past(1), stages=1)
+        ended = make_order(self.kl, "Aspirin", started=past(1),
+                           ended=past(2), stages=1)
         add_task(ended, "report", status="done")
         add_task(ended, "qc", status="done")
-        failed = make_order(self.kl, "Aspirin", started=past(2),
-                            ended=past(1), stages=1, failed=True)
+        failed = make_order(self.kl, "Aspirin", started=past(1),
+                            ended=past(2), stages=1, failed=True)
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
         for order in (ended, failed, cancelled):
             with self.subTest(order=order.number):

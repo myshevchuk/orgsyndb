@@ -172,11 +172,11 @@ class WithdrawalFormTests(WithdrawalCase):
 
     def test_a_run_of_an_order_that_is_not_planned_or_running_is_refused(
             self) -> None:
-        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                           ended=past(1))
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                           ended=past(2))
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
-        failed = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                            ended=past(1), failed=True)
+        failed = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                            ended=past(2), failed=True)
         before = snapshot()
         for order in (ended, cancelled, failed):
             with self.subTest(order=order.number):
@@ -185,8 +185,8 @@ class WithdrawalFormTests(WithdrawalCase):
 
     def test_the_form_offers_the_runs_of_open_orders(self) -> None:
         planned = make_order(self.kl, "Aspirin", stages=1)
-        ended = make_order(self.kl, "Aspirin", stages=1, started=past(2),
-                           ended=past(1))
+        ended = make_order(self.kl, "Aspirin", stages=1, started=past(1),
+                           ended=past(2))
         wanted = {str(run_of(stage).pk) for stage in (
             self.first, self.second, planned.stages.get())}
         unwanted = str(run_of(ended.stages.get()).pk)

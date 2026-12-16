@@ -19,8 +19,8 @@ from django.utils.formats import number_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
+from orgsyndb_web.atomic_writes import AtomicQuerySet, AtomicWrites
 from orgsyndb_web.history import RecordedHistory
-from orgsyndb_web.lock import LockedQuerySet, LockedWrites
 from tasks.models import OPEN_STATES, TaskKind
 from vocabulary.models import BaseTerm, BaseTreeTerm
 
@@ -116,7 +116,7 @@ class StoragePlace(BaseTreeTerm):
         return self.path
 
 
-class Article(LockedWrites, models.Model):
+class Article(AtomicWrites, models.Model):
     """An article: one substance of the registry as the lab delivers it,
     in zero or more container sizes, its items.
 
@@ -124,13 +124,12 @@ class Article(LockedWrites, models.Model):
     most one article. The article number, the one delivery notes carry,
     is None until the article is first delivered and fixed once it is
     set; it is unique among articles. The category is the article's and
-    every size's. Its saves and deletions take the lock
-    (``orgsyndb_web.lock``).
+    every size's.
     """
 
     list_selection = ("article", "pk")
 
-    objects = LockedQuerySet.as_manager()
+    objects = AtomicQuerySet.as_manager()
 
     substance = models.OneToOneField(
         "registry.Substance", verbose_name=_("Substance"),
@@ -141,7 +140,7 @@ class Article(LockedWrites, models.Model):
         ArticleCategory, verbose_name=_("Category"), null=True, blank=True,
         on_delete=models.PROTECT, related_name="articles")
 
-    history = RecordedHistory()
+    history = RecordedHistory(use_base_model_db=True)
 
     class Meta:
         ordering = [models.F("article_number").asc(nulls_last=True),

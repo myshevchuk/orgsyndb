@@ -13,7 +13,7 @@ from tasks.models import Order
 from . import (NOT_IN_COLLECTION, context_form, demo_substance, done_run,
                field_value, make_order, make_user, make_vessel,
                make_withdrawal, order_form_data, order_stages, order_url, page,
-               run_of, stage_items, substance_for)
+               past, run_of, stage_items, substance_for)
 from .collection_support import (add_longer_sequences, retarget_seq_0993,
                                  shorten_seq_0993, withdraw)
 from .journal_support import run_journal_url
@@ -656,6 +656,20 @@ class AdminTests(AdminBase):
         done = self.client.post(path, self.posted(shown))
         self.assertEqual(done.status_code, 403)
         self.assertEqual(Order.objects.get(pk=order.pk).start_step, 1)
+
+    def test_the_admin_refuses_an_order_both_cancelled_and_failed(
+            self) -> None:
+        """Scenario: The admin refuses an order both cancelled and
+        failed."""
+        order = make_order(self.kl, started=past(1), stages=1)
+        response = self.change_page(order)
+        done = self.client.post(
+            f"/admin/tasks/order/{order.pk}/change/",
+            self.posted(response, cancelled="on", failed="on"))
+        self.assertEqual(done.status_code, 200)
+        self.assertTrue(done.context["adminform"].form.errors)
+        order.refresh_from_db()
+        self.assertEqual((order.cancelled, order.failed), (False, False))
 
     def test_the_admin_refuses_another_substance(self) -> None:
         """Scenario: The plan read-only in the admin."""

@@ -5,11 +5,10 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from demo import seed
-from orgsyndb_web import lock
 
 
 class Command(BaseCommand):
@@ -47,7 +46,9 @@ class Command(BaseCommand):
         today = timezone.localdate()
         try:
             with transaction.atomic():
-                lock.hold()
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "LOCK TABLE tasks_counter IN EXCLUSIVE MODE")
                 if seed.holds_records():
                     if if_empty:
                         self.stdout.write("The database holds lab records; "

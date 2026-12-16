@@ -12,9 +12,8 @@ from django.utils.formats import date_format
 from django.utils.translation import ngettext
 from django.utils.translation import gettext as _
 
-from collection.models import Sequence, usable_sequences
+from collection.models import Sequence, lock_entry_procedures, usable_sequences
 from inventory.models import Article
-from orgsyndb_web import lock
 from orgsyndb_web.dialogs import (FORM_TEMPLATE, fixes_choices, form_view,
                                   render_form, saved)
 from planning.plan import Plan
@@ -125,12 +124,11 @@ def order_form(request: HttpRequest, form_class: type[OrderBaseForm],
     given, or save the posted form and answer the save with a message
     (see ``saved``); a form with errors shows again.
 
-    A posted form is checked and saved in one transaction that holds
-    the transaction lock and, for an existing order, its row, so that the
-    stages it checks are the stages it changes.
+    A posted form is checked and saved under locks on the existing order,
+    its sequence and the procedures of the sequence's steps.
     """
     created = order.pk is None
-    extra = form_kwargs or {}
+    extra = dict(form_kwargs or {})
     context: dict[str, Any] = {
         "title": title,
         "context_line": ("" if created else order.number)
@@ -143,9 +141,21 @@ def order_form(request: HttpRequest, form_class: type[OrderBaseForm],
     template = FORM_TEMPLATE if created else "tasks/edit_form.html"
     if request.method == "POST":
         with transaction.atomic():
-            lock.hold()
+            sequences = Sequence.objects.select_for_update()
             if not created:
                 order = Order.objects.select_for_update().get(pk=order.pk)
+                sequence = (sequences.get(pk=order.sequence_id)
+                            if order.sequence_id else None)
+            else:
+                key = (extra.get("fixed", {}).get("sequence")
+                       or request.POST.get("sequence", ""))
+                sequence = sequences.filter(key=key).first() if key else None
+            if sequence is not None:
+                lock_entry_procedures(sequence=sequence)
+            if created:
+                extra["usable"] = usable_sequences()
+            else:
+                order.sequence = sequence
                 context["closing_actions"] = closing_actions(order)
             form = form_class(request.POST, instance=order,
                               user=request.user, **extra)

@@ -27,7 +27,6 @@ from inventory.models import (Article, ArticleCategory, Batch, BatchStock,
                               Supplier, Vessel, VesselMovement)
 from journal.entries import entry_for
 from journal.models import Entry, Notebook
-from orgsyndb_web import lock
 from planning.models import Parameters
 from registry.models import Substance, SubstanceClass
 from tasks.models import (CLOSED_STATES, Counter, State, Task, TaskKind,
@@ -85,13 +84,11 @@ def _delete_tree(model: type[BaseTreeTerm]) -> None:
 
 def clear() -> None:
     """Delete every lab record, with its movements, lines and change
-    history, and set the order counter to zero. The caller provides the
-    transaction, in which the lock (``orgsyndb_web.lock``) is taken
-    first.
+    history, and set the order counter to zero. The caller holds the
+    counter table lock for the transaction.
 
     Delete dependent records before the records they protect.
     """
-    lock.hold()
     Movement.objects.exclude(reverses=None).delete()
     Movement.objects.all().delete()
     DeliveryLine.objects.all().delete()
