@@ -1991,6 +1991,11 @@
             && elt.matches(this._rowSelector())) {
           this._rowRequest = event.detail.ctx;
           pane.inert = true;
+        } else {
+          // A newer action, such as a sort or a filter, wins over a
+          // step still waiting for the keys to pause.
+          clearTimeout(this._stepTimer);
+          this._stepTimer = null;
         }
       };
       // Only the row request in flight frees the pane; one it replaced
@@ -2210,6 +2215,11 @@
         return;
       }
       const notice = event.detail?.notice;
+      // A save's notice, or a save under way, outranks any preview's.
+      const shown = this._body?.querySelector(".lab-dialog-notice");
+      if (this._posting || this._saving || (shown && !this._previewNotice)) {
+        return;
+      }
       if (notice) {
         this.showNotice(notice);
         this._previewNotice = true;

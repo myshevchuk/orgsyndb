@@ -25,7 +25,8 @@
 
 ## 4. Preview answers
 
-- [x] 4.1 Tests for the preview notices (session, failed, superseded)
+- [x] 4.1 Browser tests for the preview notices (session, failed and
+  recovered)
 - [x] 4.2 Fetcher reports error answers; dialog shows the notice
 - [x] 4.3 German catalogue updated and compiled
 

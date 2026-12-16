@@ -43,7 +43,7 @@
 {% if stages %}<ol class="order-stages">
 {% for row in stages %}{% with stage=row.stage %}
 <li><details class="order-stage{% if row.current %} order-stage--current{% endif %}" id="stage-{{ stage.id }}" data-task-stage{% if row.current %} open{% endif %}>
-  <summary class="order-stage__head" data-lab-action="order-outline#hold">
+  <summary class="order-stage__head" data-lab-action="click->order-outline#hold">
     <span class="order-stage__caret" aria-hidden="true"></span>
     <span class="order-stage__identity">{% if stage.procedure %}{% include "tasks/page.html#stage_procedure" %} · {% endif %}<strong>{% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}{% if stage.name %} · {{ stage.name }}{% endif %}</strong>{% if row.procedure_title %} <span class="muted">{{ row.procedure_title }}</span>{% endif %}</span>
     {% include "tasks/work_status.html" with work=row.record waiting_label=row.waiting_label %}
