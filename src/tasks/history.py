@@ -1,18 +1,18 @@
 """The order page's history of order work, newest first."""
 
 from collections import defaultdict
-from datetime import date
 from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from django.utils import formats
 from django.utils.translation import gettext as _
 
 from collection.models import ScopeEntry, Sequence
 from inventory.models import Batch, Item
 from journal.models import Entry as JournalEntry
-from orgsyndb_web.history import Change, Entry
+from orgsyndb_web.history import (Change, Entry, field_changes, ids_of,
+                                  newest_first, stored)
+from orgsyndb_web.history import shown as shown_value
 from registry.models import Substance
 from tasks.models import (ChecklistItem, Priority, Task, TaskKind, Order,
                           Stage, WorkStatus)
@@ -44,35 +44,27 @@ def shown(name: str, value: Any, names: dict[str, dict[Any, str]]) -> str:
         return str(WorkStatus(value).label)
     if name == "kind" and value in TaskKind.values:
         return str(TaskKind(value).label)
-    if isinstance(value, bool):
-        return _("yes") if value else _("no")
-    if isinstance(value, date):
-        return formats.date_format(value)
-    return str(value)
+    return shown_value(value)
 
 
 def _names(records: list[Any], stages: list[Any],
            tasks: list[Any]) -> dict[str, dict]:
     """Return labels for references in order, stage and task history."""
-
-    def ids(rows: list[Any], attname: str) -> set[Any]:
-        return {getattr(row, attname) for row in rows} - {None}
-
-    users = get_user_model().objects.in_bulk(ids(records, "assignee_id"))
+    users = get_user_model().objects.in_bulk(ids_of(records, "assignee_id"))
     entries = ScopeEntry.objects.select_related("procedure").in_bulk(
-        ids(stages, "entry_id"))
+        ids_of(stages, "entry_id"))
     substances = Substance.objects.only("name", "name_de").in_bulk(
-        ids(records, "substance_id"))
+        ids_of(records, "substance_id"))
     return {
         "assignee": {pk: user.initials for pk, user in users.items()},
         "substance": {pk: str(found) for pk, found in substances.items()},
         "sequence": dict(Sequence.objects.filter(
-            pk__in=ids(records, "sequence_id")).values_list("pk", "key")),
+            pk__in=ids_of(records, "sequence_id")).values_list("pk", "key")),
         "entry": {pk: str(entry) for pk, entry in entries.items()},
         "journal_entry": {pk: str(found) for pk, found in
                           JournalEntry.objects.select_related(
                               "notebook").in_bulk(
-                                  ids(tasks, "journal_entry_id")).items()},
+                                  ids_of(tasks, "journal_entry_id")).items()},
     }
 
 
@@ -80,14 +72,9 @@ def _changes(record: Any, before: Any, fields: list[Any],
              names: dict[str, dict]) -> list[Change]:
     """Return the changes of the history RECORD from the record BEFORE
     it in the FIELDS given."""
-    return [Change(label=str(field.verbose_name),
-                   old=shown(field.name, getattr(before, field.attname),
-                             names),
-                   new=shown(field.name, getattr(record, field.attname),
-                             names))
-            for field in fields
-            if getattr(before, field.attname)
-            != getattr(record, field.attname)]
+    return field_changes(
+        before, record, fields,
+        lambda row, field: shown(field.name, stored(row, field), names))
 
 
 def _run_labels(tasks: list[Any]) -> dict[int, str]:
@@ -136,17 +123,14 @@ def history_entries(order: Order) -> list[Entry]:
         .select_related("history_user").order_by("history_id"))
     names = _names(records, stages, tasks)
     accounts = get_user_model().objects.in_bulk(
-        {row.assignee_id for row in tasks if row.assignee_id}
-        | {row.done_by_id for row in checks if row.done_by_id})
+        ids_of(tasks, "assignee_id") | ids_of(checks, "done_by_id"))
     initials = {pk: user.initials for pk, user in accounts.items()}
     names["assignee"].update(initials)
     names["done_by"] = initials
     names["batch"] = dict(Batch.objects.filter(
-        pk__in={row.batch_id for row in tasks if row.batch_id}
-    ).values_list("pk", "number"))
+        pk__in=ids_of(tasks, "batch_id")).values_list("pk", "number"))
     names["item"] = {item.pk: str(item) for item in
-                     Item.objects.filter(pk__in={row.item_id for row in
-                                                 tasks if row.item_id})
+                     Item.objects.filter(pk__in=ids_of(tasks, "item_id"))
                      .select_related("article__substance")}
     names["stage"] = {row.id: _("Stage %(position)s") % {
         "position": row.position} for row in stages}
@@ -216,5 +200,4 @@ def history_entries(order: Order) -> list[Entry]:
                 time=record.history_date, user=record.history_user,
                 heading=heading, created=record.history_type == "+",
                 changes=changes)))
-    return [entry for _key, entry in sorted(found, key=lambda pair: pair[0],
-                                            reverse=True)]
+    return newest_first(found)

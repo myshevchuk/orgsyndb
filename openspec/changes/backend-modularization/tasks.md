@@ -12,7 +12,7 @@
 
 - [x] 2.1 `orgsyndb_web/forms.py` `DynamicRowForm`; `DeliveryRows` and
   collection `RowForm` built on it
-- [ ] 2.2 `orgsyndb_web/history.py` core; app history modules keep
+- [x] 2.2 `orgsyndb_web/history.py` core; app history modules keep
   fields and labels only
 
 ## 3. Module splits
