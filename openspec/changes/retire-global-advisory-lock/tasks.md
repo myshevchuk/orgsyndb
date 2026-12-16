@@ -7,9 +7,16 @@
   key and after `demo_data --replace`; two connections creating at once
   both succeed with consecutive IDs; the `9999` exhaustion error stays
 - [ ] 1.3 `delete()` on a checked revision raises; its rows remain
-- [ ] 1.4 Lock order: the row locks each write in the scenario takes,
-  captured as `FOR UPDATE` statements, come before validation and in
-  the order order, sequence, procedures by ID
+- [ ] 1.4 Lock order: the row locks each write in the scenario takes
+  before validation, captured as `FOR UPDATE` statements, come in the
+  order order, sequence, procedures by ID; `RevisionRow` locks its
+  procedure before its revision
+- [ ] 1.4a Queryset deletes of the mixin's models work on the article
+  admin's list and the demo's tree deletes; `set_category` locks the
+  article
+- [ ] 1.4b `demo_data` (marked `demo_data`) takes the counter table lock
+  before checking for records; the `--replace` ID check runs there,
+  from a demo-marked database
 - [ ] 1.5 Atomic writes: the former `LockedWrites` models save and
   delete in a transaction under their row lock; `Notebook.save` and the
   substance's partial save read the stored row under it

@@ -57,7 +57,7 @@ Each step of a sequence after the first starts from a product of the step before
 - **THEN** both succeed, one receiving the ID one above the highest and the other the next
 
 #### Scenario: Writes lock in one order
-- **WHEN** a test records the row locks taken by a POST of each procedure and sequence form, of a sequence's steps, of a new order with a sequence, of an order edit changing its start step, and of adding a stage with a scope entry
+- **WHEN** a test records the row locks taken by a POST of each procedure and sequence form and of `check`, `draft_new` and `restore`, of a sequence's steps, of a new order with a sequence, posted and fixed by the query, of an order edit changing its start step, and of adding a stage with a scope entry
 - **THEN** each takes, before validating, the lock of the order, then the sequence, then the procedures by ascending ID, as far as the write names them
 
 #### Scenario: A checked revision is not deleted
