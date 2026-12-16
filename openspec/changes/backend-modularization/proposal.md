@@ -22,8 +22,8 @@ these modules, so the seams come first.
   booking functions and refusals the rest of the code calls as
   `bookings.<name>`.
 - Merge `src/tasks/views.py` and `src/tasks/task_views.py` into the
-  package `src/tasks/views/` (`list`, `outline`, `orders`, `stages`,
-  `actions`, `tasks`) without the back-import; `tasks/urls.py` names
+  package `src/tasks/views/` (`lists`, `outline`, `orders`, `stages`,
+  `actions`, `work`) without the back-import; `tasks/urls.py` names
   the submodules.
 - Move the booking previews (`delivery_preview`, `fill_preview`,
   `item_correction_preview`, `withdrawal_preview`, `transfer_preview`,
@@ -78,8 +78,8 @@ reaches through the application's pages, so none is added.
   `src/journal/`, `src/registry/`, `src/vocabulary/models.py`,
   `src/orgsyndb_web/` (dialogs, new forms and history modules).
 - Tests patching a function inside a split module, such as
-  `bookings.flask_rests`, need the patch aimed at the submodule that
-  now calls it; no assertion changes.
+  `bookings.flask_rests`, or importing a moved name need the patch or
+  import aimed at the module that now holds it; no assertion changes.
 - Risk: an import cycle or a missed re-export breaks a page at import
   time; the suite imports every view.
 

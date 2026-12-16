@@ -19,11 +19,11 @@
 
 - [x] 3.1 Booking previews move to `inventory/previews.py`
 - [x] 3.2 `inventory/forms/` package
-- [ ] 3.3 `inventory/bookings/` package
-- [ ] 3.4 `tasks/views/` package, `task_views.py` merged in
+- [x] 3.3 `inventory/bookings/` package
+- [x] 3.4 `tasks/views/` package, `task_views.py` merged in
 
 ## 4. Verification
 
-- [ ] 4.1 Area tests of inventory, tasks/orders, collection pass
-- [ ] 4.2 `makemigrations --check` and `schema_diagram --check` pass
+- [x] 4.1 Area tests of inventory, tasks/orders, collection pass
+- [x] 4.2 `makemigrations --check` and `schema_diagram --check` pass
 - [ ] 4.3 Full suite passes on CI with no assertion changed

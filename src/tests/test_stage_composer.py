@@ -9,7 +9,7 @@ from django.db.models import QuerySet
 from django.test import override_settings
 
 from collection.models import ScopeEntry
-from tasks import views
+from orgsyndb_web import lock
 from tasks.composer import EntryChoice
 from tasks.models import ChecklistItem, Order, Stage, Task
 
@@ -494,7 +494,7 @@ class AccessAndScopeTests(ComposerOrderCase):
         order = make_order(self.kl, "Aspirin")
         entry = ScopeEntry.objects.get(procedure__key="OSDB-0009", position=1)
         calls = []
-        hold = views.lock.hold
+        hold = lock.hold
         get = QuerySet.get
         validate_entry = EntryChoice.clean
 
@@ -512,7 +512,7 @@ class AccessAndScopeTests(ComposerOrderCase):
             calls.append("entry validation")
             return validate_entry(field, value)
 
-        with (mock.patch.object(views.lock, "hold", side_effect=lock_collection),
+        with (mock.patch.object(lock, "hold", side_effect=lock_collection),
               mock.patch.object(QuerySet, "get", autospec=True,
                                 side_effect=get_row),
               mock.patch.object(EntryChoice, "clean", autospec=True,

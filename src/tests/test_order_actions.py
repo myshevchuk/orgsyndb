@@ -887,16 +887,16 @@ class ConcurrencyTests(ActionCase):
         from dataclasses import replace
         from unittest import mock
 
-        from tasks import views
         from tasks.models import Order
+        from tasks.views import actions
         order = make_order(self.kl, stages=1)
-        start = views.ACTIONS["start"]
+        start = actions.ACTIONS["start"]
 
         def meanwhile(current):
             Order.objects.filter(pk=current.pk).update(note="concurrent")
             return start.change(current)
 
-        with mock.patch.dict(views.ACTIONS,
+        with mock.patch.dict(actions.ACTIONS,
                              {"start": replace(start, change=meanwhile)}):
             self.act(order, "start")
         order.refresh_from_db()
