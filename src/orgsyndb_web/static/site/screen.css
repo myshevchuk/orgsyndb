@@ -191,6 +191,7 @@ h1 { font-size: 2.25rem; }
   align-items: center;
   gap: 0.4rem;
 }
+/* A widget's count, a pill on screen only: on paper it is plain text. */
 .widget__count {
   display: inline-block;
   font-size: 0.6875rem;
@@ -251,9 +252,9 @@ details.widget:not([open]) > summary.widget__head { border-bottom: 0; }
 
 .widget .table-scroll { margin: 0; }
 .widget .badge {
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  padding: 0 0.45rem;
+  --badge-font-size: 0.6875rem;
+  --badge-line-height: 1.35;
+  --badge-padding: 0 0.45rem;
   white-space: nowrap;
 }
 .widget .structure {
@@ -345,9 +346,9 @@ details.widget:not([open]) > summary.widget__head { border-bottom: 0; }
 .figure-tile__value a { text-decoration: none; }
 .figure-tile__value a:hover { text-decoration: underline; }
 .figure-tile__value .badge {
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  padding: 0 0.45rem;
+  --badge-font-size: 0.6875rem;
+  --badge-line-height: 1.35;
+  --badge-padding: 0 0.45rem;
   white-space: nowrap;
 }
 .figure-tile__sub {

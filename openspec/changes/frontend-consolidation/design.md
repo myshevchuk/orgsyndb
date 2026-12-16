@@ -33,9 +33,11 @@ names or contracts of `OrgSynLab`'s pure helpers.
   dispatches `lab:preview-failed` with the status; the dialog
   controller shows the notice, so the slot and its removal stay in one
   place. A 401 maps to the existing session notice.
-- **Arrow stepping: leading and trailing request.** The first key
-  press requests at once, as now; presses within 150 ms of the last
-  move the focus only, and the last one requests when they stop.
+- **Arrow stepping: a held key requests on pause.** Each key press
+  requests at once, as now; the presses a held key repeats
+  (`event.repeat`) move the focus only, and the row reached requests
+  once they have stopped for 150 ms. Separate quick presses keep their
+  own requests, which htmx's sync already replaces.
 - **Live-list guards** find the rows bodies from the master-detail
   controllers' `rows` values instead of a fixed `#item-rows`.
 

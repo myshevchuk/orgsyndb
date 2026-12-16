@@ -7,12 +7,12 @@
 
 ## 2. CSS
 
-- [ ] 2.1 Button tokens on `.lab-button` (`--sm`, `--primary`)
-- [ ] 2.2 Badge sizing tokens on `.badge`
-- [ ] 2.3 One `.stock` rule with context modifiers
-- [ ] 2.4 One chevron mask, coloured by `var(--muted)`
-- [ ] 2.5 One print section; `.run-tasks` without `!important`
-- [ ] 2.6 Stale comments removed
+- [x] 2.1 Button tokens on `.lab-button` (`--sm`, `--primary`)
+- [x] 2.2 Badge sizing tokens on `.badge`
+- [x] 2.3 One `.stock` rule with context modifiers
+- [x] 2.4 One chevron mask, coloured by `var(--muted)`
+- [x] 2.5 One print section; `.run-tasks` without `!important`
+- [x] 2.6 Stale comments removed
 
 ## 3. Script
 

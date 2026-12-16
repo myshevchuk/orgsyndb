@@ -16,7 +16,10 @@ place to change each thing first.
   coloured by `var(--muted)`; one `@media print` section; `.run-tasks`
   loses its `!important` overrides; stale comments go; the journal
   tables drop `.registry-table` for `.aux-table` alone. Computed sizes
-  and colours stay as they are.
+  and colours on screen stay as they are; the choice chevron of the
+  filter bar takes `var(--muted)` instead of a fixed grey. On paper the
+  print rules that later screen rules overrode now apply as written: a
+  record's back link is hidden and its heading prints at 1.35rem.
 - **Shared templates:** `view_switch.html` and `history.html` move
   from `inventory/` to `orgsyndb_web/`; the list templates name their
   filter-bar out-of-band targets once instead of four times.
