@@ -582,7 +582,8 @@ form to plan stages. In the admin, staff can set, correct or clear the
 order's dates, including the end date, and its cancellation and failure
 flags, subject to the closure checks. The admin requires a product
 batch to end a successful order and allows the failure flag only on an
-order without one. The same batch and **Abfüllen** restrictions on
+order without one. An order cannot be both cancelled and failed, and
+its end date cannot precede its start date. The same batch and **Abfüllen** restrictions on
 changing the substance apply in the admin. For an order with a sequence,
 staff can only change the substance to the sequence's target.
 
