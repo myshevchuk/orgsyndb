@@ -87,8 +87,12 @@ deployments only.
   a booking that locks the same article are serialized.
   Accounts, terms, substances and their classes, notebooks and
   articles use it. `AccountManager` keeps its name, since
-  `accounts/migrations/0003` imports it, built on the new queryset. The article admin's delete then waits for an item
-  booking and refuses it through the normal protected-delete path.
+  `accounts/migrations/0003` imports it, built on the new queryset.
+  The article admin's delete waits for an item booking on the same
+  article and then deletes only rows still unused; the database's
+  protected reference refuses the rest. The admin checks for items
+  before it takes the lock, so a booking that lands in between ends in
+  an error page, as it did under the advisory lock.
 - **IDs serialized by a counter row, computed from the highest key.**
   `_next_key` locks the `tasks.Counter` row `procedure` or `sequence`
   (created on first use with `get_or_create`, so two first uses race
