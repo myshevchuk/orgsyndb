@@ -128,6 +128,8 @@ class Article(LockedWrites, models.Model):
     (``orgsyndb_web.lock``).
     """
 
+    list_selection = ("article", "pk")
+
     objects = LockedQuerySet.as_manager()
 
     substance = models.OneToOneField(
@@ -189,6 +191,8 @@ class Item(models.Model):
     (``BatchStock``), changes only by movements; the change history
     covers the other fields.
     """
+
+    list_selection = ("item", "pk")
 
     objects = ItemQuerySet.as_manager()
 
@@ -288,6 +292,8 @@ class DeliveryNote(models.Model):
     The date, the kind and the lines are fixed once the note exists.
     """
 
+    list_selection = ("note", "pk")
+
     number = models.CharField(_("Number"), max_length=30, unique=True,
                               null=True, blank=True)
     date = models.DateField(_("Date"))
@@ -372,6 +378,8 @@ class Batch(models.Model):
 
     ``save`` sets NUMBER_KEY, the key that makes the numbers unique.
     """
+
+    list_selection = ("batch", "pk")
 
     substance = models.ForeignKey(
         "registry.Substance", verbose_name=_("Substance"),
@@ -524,6 +532,8 @@ class Vessel(models.Model):
     was first opened, None while it is sealed; a vessel of a made batch
     has none.
     """
+
+    list_selection = ("vessel", "pk")
 
     objects = VesselQuerySet.as_manager()
 

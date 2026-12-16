@@ -52,5 +52,5 @@ msgid "reaction types"
 msgstr "Reaktionstypen"
 
 #, python-format
-msgid "Storage places may be nested at most %(depth)s levels deep."
-msgstr "Lagerorte dürfen höchstens %(depth)s Ebenen tief verschachtelt sein."
+msgid "%(kinds)s may be nested at most %(depth)s levels deep."
+msgstr "%(kinds)s dürfen höchstens %(depth)s Ebenen tief verschachtelt sein."

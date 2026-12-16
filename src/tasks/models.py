@@ -137,6 +137,8 @@ class Order(models.Model):
     sequence. An order with a sequence makes the sequence's target.
     """
 
+    list_selection = ("order", "number")
+
     number = models.CharField(_("No."), max_length=20, unique=True,
                               editable=False)
     substance = models.ForeignKey(

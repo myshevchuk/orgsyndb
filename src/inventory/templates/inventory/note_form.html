@@ -28,7 +28,7 @@
 {% endfor %}</tbody>
 </table>
 </div>
-{% with tpl=form.template_row %}<template data-delivery-rows-target="template"><tr data-row-index="{{ form.row_placeholder }}">
+{% with tpl=form.template_row.1 %}<template data-delivery-rows-target="template"><tr data-row-index="{{ form.row_placeholder }}">
 <td class="lab-field note-line-item">{{ tpl.0 }}</td>
 <td class="lab-field note-line-batch">{{ tpl.1 }}{% partial new_batch_link %}</td>
 <td class="lab-field note-line-count">{{ tpl.2 }}</td>

@@ -21,18 +21,17 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.chart import chart, quarters_shown
-from inventory.figures import (Bulk, Consumption, ConsumptionBatch,
-                               PreviewLine, bulk, consumption,
-                               containers_from, fill_preview,
-                               item_correction_preview, item_stock_states,
-                               molar_mass, proposed_amount,
-                               vessels_by_substance)
+from inventory.figures import (Bulk, Consumption, ConsumptionBatch, bulk,
+                               consumption, containers_from, molar_mass,
+                               proposed_amount, vessels_by_substance)
 from inventory.forms import (ConsumptionForm, CorrectionForm, FillForm,
                              ItemEditForm, ItemForm, ReversalForm,
                              preview_clean)
 from inventory.history import history_entries
 from inventory.models import (FACTOR, LEVEL_ORDER, ArticleCategory, Item,
                               Level, Movement, StoragePlace, Vessel, plain)
+from inventory.previews import (PreviewLine, fill_preview,
+                                item_correction_preview, item_stock_states)
 from inventory.statistics import Statistics, statistics
 from inventory.summaries import natural
 from inventory.views.common import (ITEM_SPLIT_COOKIE, LIST, VIEW_COOKIE,
@@ -735,7 +734,8 @@ def item_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Item %(item)s saved.") % {"item": stored},
                      item_url(stored), stored)
 
-    form = ItemEditForm(request.POST or None, instance=item)
+    form = ItemEditForm(request.POST if request.method == "POST" else None,
+                        instance=item)
     return form_page(
         request, form, book,
         {"title": _("Edit"), "context_line": str(item),
@@ -811,7 +811,8 @@ def item_fill(request: HttpRequest, pk: int) -> HttpResponse:
     nothing.
     """
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
-    form = FillForm(request.POST or None, item=item)
+    form = FillForm(request.POST if request.method == "POST" else None,
+                    item=item)
     wanted = parse_positive_int(request.GET.get("vessel", ""))
     if not form.is_bound and wanted is not None and form.fields[
             "vessel"].queryset.filter(pk=wanted).exists():
@@ -847,7 +848,8 @@ def item_correct(request: HttpRequest, pk: int) -> HttpResponse:
     nothing.
     """
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
-    form = CorrectionForm(request.POST or None, item=item)
+    form = CorrectionForm(request.POST if request.method == "POST" else None,
+                          item=item)
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
             "preview_lines": _item_correction_preview_lines(item, form),
@@ -881,7 +883,8 @@ def movement_reverse(request: HttpRequest, pk: int, movement: int
                      item_url(item), item)
 
     return form_page(
-        request, ReversalForm(request.POST or None), book,
+        request,
+        ReversalForm(request.POST if request.method == "POST" else None), book,
         {"title": _("Reverse: %(kind)s of %(count)s, %(date)s") % {
             "kind": chosen.get_kind_display(), "count": chosen.count,
             "date": localize_input(chosen.date)},
@@ -931,7 +934,8 @@ def item_consumption(request: HttpRequest, pk: int) -> HttpResponse:
 
     return form_page(
         request,
-        ConsumptionForm(request.POST or None, fixed=fixed, stored=stored),
+        ConsumptionForm(request.POST if request.method == "POST" else None,
+                        fixed=fixed, stored=stored),
         book,
         {"title": _("Enter consumption"), "context_line": str(item),
          "width": "sheet", "cancel": item_url(item), "fixed": fixed,

@@ -4,8 +4,9 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from inventory.figures import (DeliveryRowInput, ItemStockState,
-                               delivery_preview, figures_of, quarter_of)
+from inventory.figures import figures_of, quarter_of
+from inventory.previews import (DeliveryRowInput, ItemStockState,
+                                delivery_preview)
 
 from . import berlin, page, ticking
 from .inventory_support import NEW_OPEN, FormCase, stock_snapshot

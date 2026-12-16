@@ -18,15 +18,15 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
-from inventory.figures import (DeliveryPreview, DeliveryRowInput,
-                               delivery_preview, delivery_reversals,
-                               item_stock_states)
+from inventory.figures import delivery_reversals
 from inventory.forms import (CollectForm, DeliveryRows, HistoricalNoteForm,
                              NoteEditForm, OpenForm, ReversalForm)
 from inventory.history import history_entries
 from inventory.models import (Batch, DeliveryLine, DeliveryNote, Item,
                               Movement, Recipient)
 from inventory.numbering import next_note_number
+from inventory.previews import (DeliveryPreview, DeliveryRowInput,
+                                delivery_preview, item_stock_states)
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
                                     end_products, note_url)
@@ -296,8 +296,9 @@ def _note_form_context(request: HttpRequest, form: DeliveryRows,
         "new_batch": new_batch,
         "preview": preview,
         "row_sum": _preview_summary(preview),
-        "row_entries": [(row, cell, batch_urls.get(row[0]))
-                        for row, cell in zip(form.rows(), preview.rows)],
+        "row_entries": [((index, *fields), cell, batch_urls.get(index))
+                        for (index, fields), cell
+                        in zip(form.rows, preview.rows)],
     }
 
 
@@ -516,7 +517,8 @@ def note_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Delivery note %(note)s saved.")
                      % {"note": note}, note_url(note), note)
 
-    form = NoteEditForm(request.POST or None, instance=note)
+    form = NoteEditForm(request.POST if request.method == "POST" else None,
+                        instance=note)
     return form_page(request, form, book,
                      {"title": _("Edit"), "context_line": str(note),
                       "cancel": note_url(note)})
@@ -533,6 +535,8 @@ def note_reverse(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Delivery note %(note)s reversed.")
                      % {"note": note}, note_url(note), note)
 
-    return form_page(request, ReversalForm(request.POST or None), book,
-                     {"title": _("Reverse"), "context_line": str(note),
-                      "cancel": note_url(note)})
+    return form_page(
+        request,
+        ReversalForm(request.POST if request.method == "POST" else None), book,
+        {"title": _("Reverse"), "context_line": str(note),
+         "cancel": note_url(note)})

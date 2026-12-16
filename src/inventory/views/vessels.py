@@ -20,8 +20,8 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
-from inventory.figures import (PreviewLine, transfer_preview,
-                               vessel_correction_preview, withdrawal_preview)
+from inventory.previews import (PreviewLine, transfer_preview,
+                                vessel_correction_preview, withdrawal_preview)
 from inventory.forms import (DisposalForm, NewVesselForm, TransferForm,
                              VesselCorrectionForm, VesselCreateForm,
                              VesselEditForm, WithdrawalForm, preview_clean,
@@ -266,7 +266,9 @@ def vessel_new(request: HttpRequest, pk: int) -> HttpResponse:
                      % {"vessel": vessel}, batch_url(batch), vessel)
 
     return form_page(
-        request, NewVesselForm(request.POST or None), book,
+        request,
+        NewVesselForm(request.POST if request.method == "POST" else None),
+        book,
         {"title": _("New vessel"), "context_line": str(batch),
          "cancel": batch_url(batch)})
 
@@ -338,8 +340,8 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
     unknown vessel. Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.with_substance(), pk=pk)
     substance = vessel.batch.substance
-    form = WithdrawalForm(request.POST or None, initial={
-        "run": request.GET.get("run", "")})
+    form = WithdrawalForm(request.POST if request.method == "POST" else None,
+                          initial={"run": request.GET.get("run", "")})
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
             "preview_lines": _withdrawal_preview_lines(vessel, form),
@@ -428,7 +430,8 @@ def vessel_transfer(request: HttpRequest, pk: int) -> HttpResponse:
     Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.select_related(
         "batch__substance"), pk=pk)
-    form = TransferForm(request.POST or None, source=vessel)
+    form = TransferForm(request.POST if request.method == "POST" else None,
+                        source=vessel)
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
             "preview_lines": _transfer_preview_lines(vessel, form),
@@ -462,7 +465,8 @@ def vessel_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Vessel %(vessel)s saved.")
                      % {"vessel": vessel}, vessel_url(vessel), vessel)
 
-    form = VesselEditForm(request.POST or None, instance=vessel)
+    form = VesselEditForm(request.POST if request.method == "POST" else None,
+                          instance=vessel)
     return form_page(request, form, book,
                      {"title": _("Edit"), "context_line": str(vessel),
                       "cancel": vessel_url(vessel)})
@@ -474,8 +478,9 @@ def vessel_correct(request: HttpRequest, pk: int) -> HttpResponse:
     unknown vessel. Posting with ``preview`` answers the preview alone."""
     vessel = get_object_or_404(Vessel.objects.select_related("batch"),
                                pk=pk)
-    form = VesselCorrectionForm(request.POST or None, initial={
-        "amount": vessel.shown_amount})
+    form = VesselCorrectionForm(
+        request.POST if request.method == "POST" else None,
+        initial={"amount": vessel.shown_amount})
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
             "preview_lines": _vessel_correct_preview_lines(vessel, form),

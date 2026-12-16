@@ -14,6 +14,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, router
 from django.db.models import F, Value
 from django.db.models.functions import Coalesce, Lower, NullIf, Trim
+from django.utils.text import capfirst
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
@@ -167,8 +168,10 @@ class BaseTreeTerm(BaseTerm):
             height = subtree_height(self)
             if parent_depth + height > self.MAX_DEPTH:
                 raise ValidationError({"parent": _(
-                    "Storage places may be nested at most %(depth)s levels "
-                    "deep.") % {"depth": self.MAX_DEPTH}})
+                    "%(kinds)s may be nested at most %(depth)s levels "
+                    "deep.") % {
+                        "kinds": capfirst(self._meta.verbose_name_plural),
+                        "depth": self.MAX_DEPTH}})
 
 
 class TreeTerm(Term, BaseTreeTerm):

@@ -1,10 +1,11 @@
-"""Order work forms and POST actions."""
+"""The work of an order's stages and tasks: their actions, checks,
+task forms and a run's journal entry."""
 
 from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.forms import Form
@@ -13,16 +14,50 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_POST
 
-from orgsyndb_web.dialogs import form_view, for_dialog, render_form, saved
-from orgsyndb_web.dialogs import saved_again
+from journal.entries import entry_for
+from orgsyndb_web.dialogs import (for_dialog, form_view, render_form, saved,
+                                  saved_again)
 from orgsyndb_web.lists import parse_positive_int
-from tasks.models import TASK_PARENTS, ChecklistItem, Order, Task, TaskKind
+from tasks.models import (RUN_ENTRY_STATES, TASK_PARENTS, ChecklistItem, Order,
+                          Task, TaskKind)
 from tasks.task_forms import TaskForm, checklist_formset, save_checklist
 from tasks.task_kinds import (WORK_ACTIONS, add_analytics_checks, editable,
                               stage_actions, task_actions)
-from tasks.views import outline_context
+from tasks.views.outline import outline_context
+
+
+@login_required
+@require_POST
+def run_journal(request: HttpRequest, number: str, pk: int) -> HttpResponse:
+    """Set a run's journal entry and redirect to its order with a message.
+
+    Accept a notebook entry code and number or an empty value. Refuse
+    invalid entries, entries another run names, and clearing an entry
+    required by the run's status. An unknown run or order answers 404.
+    """
+    value = request.POST.get("journal_entry", "").strip()
+    try:
+        with transaction.atomic():
+            order = get_object_or_404(Order.objects.select_for_update(),
+                                      number=number)
+            run = get_object_or_404(order.tasks, pk=pk, kind=TaskKind.RUN)
+            if not value and run.status in RUN_ENTRY_STATES:
+                raise ValidationError(_(
+                    "This run needs a lab notebook entry."))
+            entry = entry_for(value) if value else None
+            if run.journal_entry_id != (entry.pk if entry else None):
+                run.journal_entry = entry
+                run._history_user = request.user
+                run.save(update_fields=["journal_entry"])
+    except ValidationError as refused:
+        messages.error(request, " ".join(refused.messages))
+    else:
+        messages.success(request, _("Lab notebook of %(run)s saved.")
+                         % {"run": run.label})
+    return redirect("order", number=number)
+
 
 WORK_FORM = "tasks/work_form.html"
 
@@ -32,7 +67,7 @@ def _action_response(request: HttpRequest, order: Order,
     """Return the refreshed outline or redirect to the order page."""
     if not applied:
         messages.error(request, _("This action is unavailable for this work."))
-    if request.headers.get("HX-Request") == "true":
+    if request.htmx:
         return render(request, "tasks/page.html#outline", {
             **outline_context(request, order, include_history=False),
             "outline_messages": True,
@@ -102,7 +137,8 @@ def _new_task(order: Order, parent: str) -> Task:
     if ident is None:
         raise Http404
     if kind == "stage":
-        return Task(order=order, stage=get_object_or_404(order.stages, pk=ident))
+        return Task(order=order,
+                    stage=get_object_or_404(order.stages, pk=ident))
     if kind == "task":
         return Task(order=order, parent=get_object_or_404(
             order.tasks, TASK_PARENTS, pk=ident))
@@ -121,7 +157,6 @@ def _dialog_context(order: Order, title: str, parent: str = ""
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def task_form(request: HttpRequest, number: str,
               pk: int | None = None) -> HttpResponse:
     """Show, create or edit a task and its checklist in one dialog."""
@@ -173,7 +208,6 @@ def task_form(request: HttpRequest, number: str,
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
     """Delete a task and its children, or refuse a run with recorded work."""
     with transaction.atomic():
@@ -196,7 +230,6 @@ def task_delete(request: HttpRequest, number: str, pk: int) -> HttpResponse:
 
 
 @form_view
-@require_http_methods(["GET", "POST"])
 def stage_checklist(request: HttpRequest, number: str,
                     pk: int) -> HttpResponse:
     """Show or save the checklist of one of NUMBER's stages."""

@@ -57,8 +57,9 @@ def post_order_confirmation_with_lock_check(
 
     with (
         mock.patch.object(QuerySet, "get", autospec=True, side_effect=get_row),
-        mock.patch.object(bookings, "flask_rests", side_effect=read_rests),
-        mock.patch.object(bookings, "confirmation",
+        mock.patch.object(bookings.flasks, "flask_rests",
+                          side_effect=read_rests),
+        mock.patch.object(bookings.flasks, "confirmation",
                           side_effect=comparison_token),
     ):
         response = case.client.post(url, payload)

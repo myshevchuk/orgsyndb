@@ -2,7 +2,6 @@
 delivery note as its page shows it; an item's includes that of its
 entered consumption."""
 
-from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -14,7 +13,9 @@ from inventory.models import (ArticleCategory, EnteredConsumption, Item,
                               Recipient, StoragePlace, Supplier, Unit, plain)
 from inventory.models import shown as in_unit
 from journal.models import Entry as JournalEntry
-from orgsyndb_web.history import Change, Entry
+from orgsyndb_web.history import (Change, Entry, field_changes, ids_of,
+                                  newest_first)
+from orgsyndb_web.history import shown as shown_value
 from vocabulary.models import BaseTerm, is_tree
 
 TERM_FIELDS: dict[str, type[BaseTerm]] = {
@@ -37,16 +38,12 @@ FIELDS = {
 
 
 def shown(value: Any) -> str:
-    """Return VALUE as the history shows it, in the active language."""
-    if value is None or value == "":
-        return "–"
-    if isinstance(value, bool):
-        return _("yes") if value else _("no")
-    if isinstance(value, date):
-        return formats.date_format(value)
+    """Return VALUE as the history shows it, in the active language: a
+    decimal in plain figures, anything else as ``orgsyndb_web.history``
+    shows it."""
     if isinstance(value, Decimal):
         return formats.number_format(plain(value))
-    return str(value)
+    return shown_value(value)
 
 
 def shown_field(field: models.Field, value: Any) -> str:
@@ -93,16 +90,16 @@ def _own(record: models.Model) -> list[tuple[Any, Entry]]:
     records = list(record.history.select_related("history_user"))
     fields = [type(record)._meta.get_field(name)
               for name in FIELDS[type(record)._meta.model_name]]
-    ids = {row.journal_entry_id for row in records
-           if hasattr(row, "journal_entry_id")} - {None}
+    ids = ids_of((row for row in records
+                  if hasattr(row, "journal_entry_id")), "journal_entry_id")
     entries = {entry.pk: str(entry) for entry in
                JournalEntry.objects.select_related("notebook").filter(
                    pk__in=ids)} if ids else {}
     terms: dict[str, dict[int, str]] = {}
     for name, model in TERM_FIELDS.items():
         attname = f"{name}_id"
-        term_ids = {getattr(row, attname) for row in records
-                    if hasattr(row, attname)} - {None}
+        term_ids = ids_of((row for row in records
+                           if hasattr(row, attname)), attname)
         if term_ids:
             if is_tree(model):
                 rows = model.objects.select_related(
@@ -116,16 +113,11 @@ def _own(record: models.Model) -> list[tuple[Any, Entry]]:
     for position, current in enumerate(records):
         before = records[position + 1] if position + 1 < len(records) \
             else None
-        changes = []
-        if before is not None:
-            for field in fields:
-                old = _raw(before, field)
-                new = _raw(current, field)
-                if old != new:
-                    changes.append(Change(
-                        label=str(field.verbose_name),
-                        old=_text(field, old, entries, terms),
-                        new=_text(field, new, entries, terms)))
+        changes = [] if before is None else field_changes(
+            before, current, fields,
+            lambda row, field: _text(field, _raw(row, field), entries,
+                                     terms),
+            _raw)
         found.append((current, Entry(
             time=current.history_date, user=current.history_user,
             heading="", created=current.history_type == "+",
@@ -180,5 +172,4 @@ def history_entries(record: models.Model) -> list[Entry]:
              for each, entry in own]
     found += [((each.history_date, 1, each.history_id), entry)
               for each, entry in _consumption(record)]
-    return [entry for _key, entry in sorted(found, key=lambda pair: pair[0],
-                                            reverse=True)]
+    return newest_first(found)

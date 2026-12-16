@@ -379,9 +379,10 @@ def substance_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Change the substance with ID PK, or answer 404 if it is unknown."""
     substance = get_object_or_404(Substance, pk=pk)
     return record_form(
-        request, SubstanceForm(request.POST or None, request.FILES or None,
-                               instance=substance,
-                               auto_id=dialog_auto_id(request)),
+        request,
+        SubstanceForm(request.POST if request.method == "POST" else None,
+                      request.FILES or None, instance=substance,
+                      auto_id=dialog_auto_id(request)),
         _("Edit"), substance_url(substance), substance_url,
         context_line=substance.shown_name, width="wide")
 
@@ -577,5 +578,7 @@ def term_edit(request: HttpRequest, vocabulary: str, pk: int
     term = get_object_or_404(model, pk=pk)
     page = f"{REGISTRY}{vocabulary}/"
     return record_form(
-        request, term_form(model, term, data=request.POST or None),
+        request,
+        term_form(model, term,
+                  data=request.POST if request.method == "POST" else None),
         _("Edit"), page, lambda term: page, context_line=str(term))

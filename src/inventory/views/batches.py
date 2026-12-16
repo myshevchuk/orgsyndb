@@ -323,8 +323,8 @@ def batch_edit(request: HttpRequest, pk: int) -> HttpResponse:
         return saved(request, _("Batch %(batch)s saved.")
                      % {"batch": form.instance}, batch_url(batch), batch)
 
-    form = BatchEditForm(request.POST or None, instance=batch,
-                         user=request.user)
+    form = BatchEditForm(request.POST if request.method == "POST" else None,
+                         instance=batch, user=request.user)
     return form_page(request, form, book,
                      {"title": _("Edit"), "context_line": str(batch),
                       "width": "wide", "cancel": batch_url(batch)})
