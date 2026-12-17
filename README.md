@@ -311,10 +311,9 @@ dialog suggests a start from stock when it selects a sequence.
 
 Search the order list by order number, the substance's name in either
 language, the number of a batch its runs recorded, or the order's note.
-The **Bericht** and **QC-Liste** columns read the corresponding tasks
-directly under the order. Each shows **ja** (**yes**) for **Erledigt**,
-**nein** (**no**) for any other state, or `–` if there is no task of
-that kind.
+The list has no column for the order-level **Bericht** and **QC-Liste**
+tasks; the order's page shows them, and an ended order with one still
+open is marked **Nacharbeit**.
 
 Choose **Bearbeiten** (**Edit**) in the order's details pane or on its
 page to change **Priorität** (**Priority**), **Bearbeitung**
@@ -617,8 +616,12 @@ An article without use shows **Kein Verbrauch, keine Prognose.**
 (**No consumption, no forecast.**). The same applies when all its items
 are dormant or never delivered; see
 [Stock levels](#enter-past-consumption-and-read-stock-levels).
+On an order's page, the **Planung** (**Planning**) tile shows the
+article's slack with its calculation, **Reichweite − Puffer −
+Synthese** (**Runway − buffer − synthesis**) in days, and the latest
+start as **Start bis** (**Start by**).
 When a planned or running order has a forecast, its page shows its own
-slack and marks it **verspätet** (**late**) below zero, whatever its
+slack as **Auftrag** (**Order**) and marks it **verspätet** (**late**) below zero, whatever its
 priority. A running order counts only its remaining synthesis time, so
 its computed priority can differ from the article's priority for starting
 a new synthesis.
@@ -927,7 +930,9 @@ Search by English or German name, short name or CAS number, the
 chemical registry identifier. To narrow the list, choose an **Inventory
 group** (**Bestandsgruppe**) or a **Chemical class** (**Stoffklasse**).
 Each choice also includes the terms filed under it. The list shows
-the short name, inventory group, chemical classes, formula and molar mass.
+the name, followed by the short name after a middle dot when there is
+one, the inventory group, chemical classes, formula, with its counts
+as subscripts, and molar mass.
 By default, it sorts by displayed name regardless of case, then by ID
 when names match.
 
@@ -1472,7 +1477,11 @@ with the table and give the named side more space. The split puts the
 table above the details, except on **Lieferungen** (**Deliveries**),
 where they sit side by side. **Lieferungen** starts with more space for
 the details, the other lists with more space for the table. Your
-browser remembers the choice separately for each list.
+browser remembers the choice separately for each list. In a window
+at least 900 pixels wide, you can set the split yourself: drag the
+handle between the table and the details, or focus it and use the
+arrow keys; the table takes between a fifth and four fifths. The browser remembers that share for each list too, and a
+double click on the handle restores the default.
 
 A record's own page opens with the same two header rows as the lists,
 so its data starts where a list's table does. The first row holds the
@@ -1701,8 +1710,9 @@ runway on hand, and links to the size's item page. **Prognose**
 (**Forecast**) shows the article's planning figures, **Bulk** the open
 vessels of its substance, **Aufträge** (**Orders**) the orders that make
 it, running and planned ones first, and **Änderungen** (**History**)
-changes to its article number and category. An item page's back link
-leads to its article's page, and the article page's back link to
+changes to its article number and category. An item page's back link,
+**Artikel &lt;number&gt;** (**Article &lt;number&gt;**), leads to its
+article's page, and the article page's back link to
 **Artikel** with the article selected.
 
 Sign in to manage an article from its page or its details pane. Each
@@ -1859,7 +1869,7 @@ number are dimmed, so the sizes of one article read as a group. Each
 numbered row keeps its own article-number link and, when you are signed
 in, its own check box.
 
-To spot heavily used items in either view, compare the five colour steps
+To spot heavily used items in either view, compare the five blue steps
 in **Ø Jahr** and **Abgegeben**. Read the scale from **wenig** (**little**)
 to **viel** (**much**) in the note below the table. Each column colours
 its positive values by ranking them across the whole inventory into
@@ -2189,7 +2199,9 @@ containers left. A positive entered consumption value, a delivery or a
 line on a historical note can count as use.
 
 The item page's **Prognose** (**Forecast**) section shows how demand is
-estimated, how many days the filled containers last at the chosen
+estimated, as labelled figures: **Mittel**, **Varianz** and **Basis**
+(**Mean**, **Variance**, **Basis**) for quarterly totals, or **Rate**,
+**Ereignisse**, **Median** and **Max.** for demand events; how many days the filled containers last at the chosen
 certainty, its runway on hand, and the delivery rhythm. The article's
 page shows the figures that concern all sizes together: the last
 delivery, usable bulk, combined runway, synthesis time with its basis,
@@ -2521,7 +2533,8 @@ The planning list shows articles with a forecast whose priority is high
 or medium, or for which an action is due. Choose **All articles**
 (`/planning/?all=1`) to see every article with a forecast. Rows are
 ordered by slack, smallest first, then by article number. Each row shows
-the article number and name, the name opening the article's page, with
+the article number in **Artikelnr.**, a column of its own you can sort
+by, and the name in **Artikel**, the name opening the article's page, with
 stock, level and runway on hand for each container size. Container sizes
 link to their item pages. The row also shows demand per year, the last
 delivery and usable bulk in the **Bulk** column. It gives the article's

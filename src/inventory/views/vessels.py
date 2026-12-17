@@ -38,7 +38,7 @@ from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
-                                split_major)
+                                split_major, split_share)
 from tasks.models import Task
 
 
@@ -126,6 +126,7 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
                                  VESSEL_CLASSES),
         "view": list_view(request, VESSEL_COOKIE),
         "major": split_major(request, VESSEL_SPLIT_COOKIE, "first"),
+        "share": split_share(request, VESSEL_COOKIE),
         "empty": empty,
         "flask": flask,
         "kind": kind,

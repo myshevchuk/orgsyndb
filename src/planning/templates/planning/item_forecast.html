@@ -1,6 +1,16 @@
 {% load i18n planning inventory %}{% translate "Forecast" as forecast_title %}<c-widget :title="forecast_title" flush>
 {% if entry.model %}{% with settings=forecast.parameters model=entry.model %}<table class="aux-table kv-table"><tbody>
-<tr><th scope="row">{% translate "Demand model" %}</th> <td>{% if model.rough %}<strong>{% translate "Quarterly totals" %}</strong>{{ model.rough|rough }} <span class="kv-sub">{% blocktranslate with m=model.m|figure v=model.v|figure count=model.quarters %}m = {{ m }}, v = {{ v }} from {{ count }} quarters{% endblocktranslate %}</span>{% else %}<strong>{% blocktranslate with rate=model.rate|figure:4 %}λ = {{ rate }} per day{% endblocktranslate %}</strong> <span class="kv-sub">{% blocktranslate with count=model.sizes|length median=model.median|figure largest=model.largest %}{{ count }} demand events · median {{ median }} · max. {{ largest }} containers{% endblocktranslate %}</span>{% endif %}</td></tr>
+<tr><th scope="row">{% translate "Demand model" %}</th> <td>{% if model.rough %}<strong>{% translate "Quarterly totals" %}</strong>{{ model.rough|rough }}
+<div class="forecast-metrics">
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Mean" %}</span> <span class="forecast-metric__val">{{ model.m|figure }}</span></div>
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Variance" %}</span> <span class="forecast-metric__val">{{ model.v|figure }}</span></div>
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Basis" %}</span> <span class="forecast-metric__val">{% blocktranslate count count=model.quarters %}{{ count }} quarter{% plural %}{{ count }} quarters{% endblocktranslate %}</span></div>
+</div>{% else %}<div class="forecast-metrics forecast-metrics--bare">
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Rate" %}</span> <span class="forecast-metric__val">{% blocktranslate with rate=model.rate|figure:4 %}{{ rate }} per day{% endblocktranslate %}</span></div>
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Events" %}</span> <span class="forecast-metric__val">{{ model.sizes|length }}</span></div>
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Median" %}</span> <span class="forecast-metric__val">{{ model.median|figure }}</span></div>
+<div class="forecast-metric"><span class="forecast-metric__label">{% translate "Max." %}</span> <span class="forecast-metric__val">{{ model.largest }}</span></div>
+</div>{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Runway on hand" %}</th> <td><strong>{{ entry.runway_on_hand|days }}</strong>{{ model.rough|rough }} <span class="kv-sub">{% blocktranslate with stock=entry.item.quantity certainty=settings.certainty|percent %}for {{ stock }} containers at a certainty of {{ certainty }}{% endblocktranslate %}</span></td></tr>
 </tbody></table>
 <h3>{% translate "Delivery rhythm" %}</h3>

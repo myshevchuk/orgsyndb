@@ -130,6 +130,15 @@ class FieldsTests(SubstanceDetailsCase):
                       "C9H8O2", "148,16", "140-10-3", "CH-0012"):
             self.assertIn(shown, text)
 
+    def test_the_formula_uses_subscripts_in_the_details_fragment(self) -> None:
+        acid = self.acid()
+        response = self.client.get(detail_url(acid), **HTMX)
+        self.assertEqual(response.status_code, 200)
+        formula = kv(must_pane(page(response)))["Summenformel"]
+        self.assertEqual(formula.text(), "C9H8O2")
+        self.assertEqual([sub.text() for sub in formula.find_all("sub")],
+                         ["9", "8", "2"])
+
     def test_each_field_without_a_value_reads_a_dash(self) -> None:
         bare = make_substance("Bare")
         text = self.details(bare).text()

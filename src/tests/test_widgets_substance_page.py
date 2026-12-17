@@ -25,10 +25,10 @@ GROUPS = "/registry/groups/"
 EMPTY_WIDGETS = ("Hergestellt nach", "Verwendet in", "Synthesewege",
                  "Herstellungswege")
 LABELS_DE = ["Artikelnr.", "Summenformel", "Molmasse", "CAS-Nummer",
-             "SMILES", "Bestandsgruppe", "Stoffklassen", "ID",
+             "SMILES", "Bestandsgruppe", "Stoffklassen",
              "Name", "Name deutsch", "Kurzname"]
 LABELS_EN = ["Article no.", "Formula", "Molar mass", "CAS number",
-             "SMILES", "Inventory group", "Chemical classes", "ID",
+             "SMILES", "Inventory group", "Chemical classes",
              "Name", "German name", "Short name", "Note"]
 # The registry's catalogue has no entry for the note; the label comes
 # from whichever catalogue answers for ``Note``.
@@ -61,9 +61,10 @@ class CompoundWidgetTests(SubstanceCase):
         cinnamic = self.records["cinnamic"]
         found = self.compound()
         self.assertEqual(found.tag, "section")
-        shown = kv(found)
-        self.assertEqual(shown["ID"].text(), str(cinnamic.pk))
-        self.assertNotIn("Schlüssel", shown)
+        self.assertIn(f"ID {cinnamic.pk}",
+                      found.find(cls="widget__head").text())
+        self.assertNotIn("ID", kv(found))
+        self.assertNotIn("Schlüssel", kv(found))
 
     def test_the_widget_holds_the_figure_then_the_table(self) -> None:
         make_substance("(E)-Cinnamic acid", molfile=ETHANOL)
@@ -75,7 +76,6 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertLess(walked.index(figure), walked.index(table))
 
     def test_the_values_of_a_full_substance(self) -> None:
-        cinnamic = self.records["cinnamic"]
         shown = kv(self.compound())
         for label in LABELS_DE:
             with self.subTest(label=label):
@@ -85,11 +85,16 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertRegex(shown["Molmasse"].text(), r"^148,16 g/mol$")
         self.assertEqual(shown["CAS-Nummer"].text(), "140-10-3")
         self.assertEqual(shown["Stoffklassen"].text(), "Carbonsäuren")
-        self.assertEqual(shown["ID"].text(), str(cinnamic.pk))
         self.assertEqual(shown["Name"].text(), "(E)-Cinnamic acid")
         self.assertEqual(shown["Name deutsch"].text(), "(E)-Zimtsäure")
         self.assertEqual(shown["Kurzname"].text(), "ZS")
         self.assertIn("OC(=O)/C=C/c1ccccc1", shown["SMILES"].text())
+
+    def test_the_compound_formula_uses_subscripts(self) -> None:
+        formula = kv(self.compound())["Summenformel"]
+        self.assertEqual(formula.text(), "C9H8O2")
+        self.assertEqual([sub.text() for sub in formula.find_all("sub")],
+                         ["9", "8", "2"])
 
     def test_the_note_is_a_row_of_its_own(self) -> None:
         rows = kv_rows(self.compound())
@@ -120,7 +125,6 @@ class CompoundWidgetTests(SubstanceCase):
                       "Artikelnr."):
             with self.subTest(label=label):
                 self.assertEqual(shown[label].text(), "–")
-        self.assertEqual(shown["ID"].text(), str(new.pk))
         self.assertEqual(shown["Name"].text(), "New compound 7")
         (note,) = [cell for key, cell in kv_rows(self.compound(new))
                    if key not in LABELS_DE]
@@ -656,7 +660,8 @@ class DemoSubstancePageTests(SeededCase):
         root = self.get(substance_url(cinnamic))
         self.assertEqual(root.find("h1").text(), "(E)-Zimtsäure")
         found = widget(root, *COMPOUND)
-        self.assertEqual(kv(found)["ID"].text(), str(cinnamic.pk))
+        self.assertIn(f"ID {cinnamic.pk}",
+                      found.find(cls="widget__head").text())
         self.assertEqual(kv(found)["Artikelnr."].text(), "CH-0012")
         self.assertTrue(re.fullmatch(
             r"/inventory/items/\d+/",

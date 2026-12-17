@@ -66,6 +66,20 @@ leaves this file then.
   a library. The browser's own menu stays on links, selected text and
   form fields, and every action stays reachable elsewhere, since
   touch screens have no right click (owner, 2026-12-07).
+- **Split direction per list, after 1.0.** A user chooses whether a
+  main list's details sit beside or below its table (owner,
+  2026-12-16).
+- **Checklist status on the order list, after 1.0.** One column shows
+  whether an order's top-level checklists, such as QC, analytics and
+  report, are missing or done, in place of the columns `Bericht` and
+  `QC-Liste` (owner, 2026-12-16).
+- **Alternative names of a substance, after 1.0.** A list of other
+  names replaces the single short name shown after a substance's name
+  (owner, 2026-12-16).
+- **An app toolbar, after 1.0.** A dark bar across the top of the
+  page for quick actions or navigation, so the lab feels like an
+  application rather than a website; some actions may move there. It
+  needs its own round of design (owner, 2026-12-16).
 - **One PDF per synthesis sequence.** Once the application shows
   sequences, a single document joining a sequence and its steps'
   procedures, in order.

@@ -12,16 +12,17 @@
 <c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="planning-list-split" outer :view="view" view_cookie="planning-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="rows" :major="major" cookie="planning-list-split" outer :view="view" view_cookie="planning-list-view" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table planning-table">
 <colgroup>
+<col class="w-7">
 <col>
+<col class="w-7">
 <col class="w-8">
 <col class="w-9">
-<col class="w-10">
-<col class="w-8">
-<col class="w-12">
+<col class="w-6">
+<col class="w-15">
 <col class="w-14">
 </colgroup>
 <thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{% list_oob 'planning-count' 'filters' %}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
@@ -29,7 +30,8 @@
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
 {% for row in rows %}{% with found=row.forecast %}<tr data-item="{{ found.article_number }}" hx-get="/planning/{{ found.article_number|urlencode:"" }}/detail/{{ row_query }}" hx-trigger="item-select"{% if found.article_number == selected %} aria-current="true"{% endif %}>
-<td class="col-strong col-name" title="{{ found.article_number }} {{ found.substance.shown_name }}"><span class="article-number">{{ found.article_number }}</span> {% article found.substance %}</td>
+<td class="col-number compound-key">{{ found.article_number }}</td>
+<td class="col-strong col-name" title="{{ found.substance.shown_name }}">{% article found.substance %}</td>
 <td class="num">{{ found.runway|days }}{{ found.rough|rough }}</td>
 <td class="num">{{ found.synthesis_days|days }}</td>
 <td class="col-strong {% if found.latest_start %}nowrap{% else %}muted{% endif %}">{{ found.latest_start|default_if_none:"–" }}</td>
@@ -44,7 +46,7 @@
 {% empty %}<li>{% if user.is_authenticated %}<a href="/orders/new/?substance={{ found.substance.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "Plan synthesis" %}</a>{% else %}{% translate "Plan synthesis" %}{% endif %}</li>
 {% endfor %}{% endif %}</ul>{% else %}–{% endif %}</td>
 </tr>
-{% endwith %}{% empty %}<tr><td colspan="7" class="lab-empty">{% if show and has_unfiltered %}{% translate "No row matches the filter." %}{% elif all %}{% translate "No article has a forecast." %}{% else %}{% translate "No article needs a synthesis or another action." %}{% endif %}</td></tr>
+{% endwith %}{% empty %}<tr><td colspan="8" class="lab-empty">{% if show and has_unfiltered %}{% translate "No row matches the filter." %}{% elif all %}{% translate "No article has a forecast." %}{% else %}{% translate "No article needs a synthesis or another action." %}{% endif %}</td></tr>
 {% endfor %}</tbody>
 </table>
 </div></c-slot>

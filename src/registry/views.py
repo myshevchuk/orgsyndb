@@ -24,7 +24,7 @@ from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
 from orgsyndb_web.lists import (SortColumn, SortOrder,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
-                                section, sort_value, split_major)
+                                section, sort_value, split_major, split_share)
 from registry.forms import SubstanceForm
 from registry.models import Substance, SubstanceClass
 from tasks.models import Order
@@ -39,8 +39,6 @@ SUBSTANCE_SPLIT_COOKIE = "substance-list-split"
 SUBSTANCE_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("name", gettext_lazy("Name"),
                lambda s: sort_value(s.shown_name)),
-    SortColumn("short_name", gettext_lazy("Short name"),
-               lambda s: sort_value(s.short_name)),
     SortColumn("group", gettext_lazy("Inventory group"),
                lambda s: sort_value(s.group.shown_label if s.group else "")),
     SortColumn("classes", gettext_lazy("Chemical classes"),
@@ -54,7 +52,6 @@ SUBSTANCE_COLUMNS: tuple[SortColumn, ...] = (
 SUBSTANCE_CLASSES = {
     "name": "col-strong col-name",
     "molar_mass": "number",
-    "formula": "col-strong",
 }
 # The vocabularies by the names of their pages, each with its model and
 # its heading.
@@ -164,6 +161,7 @@ def substance_list(request: HttpRequest) -> HttpResponse:
                                  SUBSTANCE_CLASSES),
         "view": list_view(request, SUBSTANCE_COOKIE),
         "major": split_major(request, SUBSTANCE_SPLIT_COOKIE, "first"),
+        "share": split_share(request, SUBSTANCE_COOKIE),
         "q": query, "group": group,
         "chemical_class": chemical_class,
         "group_id": group_id, "class_id": class_id,

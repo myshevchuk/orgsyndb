@@ -151,6 +151,22 @@ class WidgetTests(ItemPageCase):
         self.assertEqual([a for a in root.find_all("a")
                           if a.text() == "Neue Charge"], [])
 
+    def test_the_back_link_names_the_article_number_when_it_has_one(
+            self) -> None:
+        for number, name, text in (
+                ("CH-0012", "(E)-Zimtsäure", "Artikel CH-0012"),
+                (None, "Neuverbindung 9", "Artikel")):
+            with self.subTest(number=number):
+                item = self.item(number, name, size="10", unit="mg")
+                root = self.show(item, signed_in=True)
+                link = root.find("p", cls="lab-back").find("a")
+                self.assertEqual(link.text(
+                    lambda element: element.get("aria-hidden") == "true"),
+                    text)
+                self.assertEqual(
+                    link.get("href"),
+                    f"/inventory/articles/{item.article.substance_id}/")
+
     def test_an_item_without_an_article_number_has_no_such_link(
             self) -> None:
         item = self.item(None, "Neuverbindung 9")

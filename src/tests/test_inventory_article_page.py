@@ -303,10 +303,7 @@ class BackLinkTests(ArticleCase):
         link = self.back(root)
         self.assertEqual(link.get("href"), article_url(item))
         self.assertEqual(link.text().removeprefix("←").strip(),
-                         "CH-0012 · (E)-Zimtsäure")
-        self.assertEqual(
-            link.text().removeprefix("←").strip(),
-            self.show(item).find("h1").text())
+                         "Artikel CH-0012")
 
     def test_the_item_page_of_a_numberless_article(self) -> None:
         substance = make_substance("Neuverbindung 9")
@@ -315,7 +312,7 @@ class BackLinkTests(ArticleCase):
         link = self.back(self.get(item_url(item)))
         self.assertEqual(link.get("href"), article_url(substance))
         self.assertEqual(link.text().removeprefix("←").strip(),
-                         "Neuverbindung 9")
+                         "Artikel")
 
     def test_the_item_page_names_no_other_link_to_the_article(self) -> None:
         item = self.item("CH-0012")

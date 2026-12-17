@@ -22,21 +22,19 @@
 <c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="order-list-split" outer :view="view" view_cookie="order-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="order">
+<c-split dir="rows" :major="major" cookie="order-list-split" outer :view="view" view_cookie="order-list-view" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="order">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table order-table">
 <colgroup>
 <col class="w-6">
 <col>
-<col class="w-7">
+<col class="w-10">
 <col class="w-8">
 <col class="w-7">
 <col class="w-7">
-<col class="w-7">
-<col class="w-8">
-<col class="w-6">
-<col class="w-6">
 <col class="w-9">
+<col class="w-8">
+<col class="w-14">
 </colgroup>
 <thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{% list_oob 'order-counts' 'filters' %}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
@@ -51,8 +49,6 @@
 <td>{{ order.ended|default_if_none:"" }}</td>
 <td>{% include "tasks/progress.html" %}</td>
 <td>{{ batches }}</td>
-<td>{{ order.report_label|default_if_none:"–" }}</td>
-<td>{{ order.qc_label|default_if_none:"–" }}</td>
 <td>{% include "tasks/state.html" %}</td>
 </tr>
 {% endfor %}</tbody>

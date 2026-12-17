@@ -128,8 +128,8 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         searches=(), strong=("name", "amount")),
     MainList(
         "planning", "/planning/",
-        ("article", "runway", "synthesis", "start", "priority", "orders",
-         "actions"),
+        ("number", "article", "runway", "synthesis", "start", "priority",
+         "orders", "actions"),
         "start", "planning-list-view",
         lambda number: f"/planning/{number}/detail/", "planning-count",
         unsorted=frozenset({"actions"}), opens="details", searches=(),
@@ -137,17 +137,16 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
     MainList(
         "order", "/orders/",
         ("number", "product", "priority", "assignee", "started", "ended",
-         "progress", "batch", "report", "qc", "state"),
+         "progress", "batch", "state"),
         "priority", "order-list-view",
         _under("/orders/", "detail/"), "order-counts",
         strong=("product", "priority"), capped="product"),
     MainList(
         "substance", "/registry/",
-        ("name", "short_name", "group", "classes", "formula",
-         "molar_mass"),
+        ("name", "group", "classes", "formula", "molar_mass"),
         "name", "substance-list-view",
         _under("/registry/substances/", "detail/"),
-        "substance-count", strong=("name", "formula"), capped="name"),
+        "substance-count", strong=("name",), capped="name"),
     MainList(
         "procedure", "/procedures/",
         ("id", "title", "reaction_type", "project", "products",

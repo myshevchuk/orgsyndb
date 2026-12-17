@@ -13,7 +13,7 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 from orgsyndb_web.lists import (SortOrder, Section, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, section,
-                                sort_value, split_major)
+                                sort_value, split_major, split_share)
 from planning.plan import Plan, Row
 from tasks.models import PRIORITY_ORDER
 
@@ -36,6 +36,8 @@ def _whole_days(value: float | None) -> int | None:
     return None if value is None else math.floor(value)
 
 PLANNING_COLUMNS: tuple[SortColumn, ...] = (
+    SortColumn("number", gettext_lazy("Article no."),
+               lambda row: sort_value(row.forecast.article_number)),
     SortColumn("article", gettext_lazy("Article"),
                lambda row: sort_value(row.forecast.substance.shown_name)),
     SortColumn("runway", gettext_lazy("Runway"),
@@ -53,6 +55,7 @@ PLANNING_COLUMNS: tuple[SortColumn, ...] = (
                sortable=False),
 )
 PLANNING_CLASSES = {
+    "number": "col-number",
     "article": "col-strong col-name",
     "runway": "num",
     "synthesis": "num",
@@ -121,6 +124,7 @@ def planning_list(request: HttpRequest) -> HttpResponse:
                                  PLANNING_CLASSES),
         "view": list_view(request, PLANNING_COOKIE, default="details"),
         "major": split_major(request, PLANNING_SPLIT_COOKIE, "first"),
+        "share": split_share(request, PLANNING_COOKIE),
         "parameters": plan.parameters,
         "section": order_section(PLAN, plan,
                                  sum(order.active for order in plan.orders)),

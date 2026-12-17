@@ -1,4 +1,4 @@
-{% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory %}
+{% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory formulas %}
 {% block title %}{% translate "Substances" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
@@ -20,12 +20,11 @@
 <c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" cookie="substance-list-split" outer :view="view" view_cookie="substance-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="substance">
+<c-split dir="rows" :major="major" cookie="substance-list-split" outer :view="view" view_cookie="substance-list-view" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="substance">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table registry-table">
 <colgroup>
 <col>
-<col class="w-9">
 <col class="w-10">
 <col class="w-14">
 <col class="w-10">
@@ -36,11 +35,10 @@
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
 {% for found in substances %}<tr id="substance-row-{{ found.pk|unlocalize }}" data-item="{{ found.pk|unlocalize }}" hx-get="/registry/substances/{{ found.pk|unlocalize }}/detail/" hx-trigger="item-select"{% if found == detail_substance %} aria-current="true"{% endif %}>
-<td class="col-strong col-name" title="{{ found.shown_name }}">{% substance found %}</td>
-<td>{{ found.short_name }}</td>
+<td class="col-strong col-name" title="{{ found.shown_name }}{% if found.short_name %} · {{ found.short_name }}{% endif %}">{% substance found %}{% if found.short_name %}<span class="substance-short"> · {{ found.short_name }}</span>{% endif %}</td>
 <td>{{ found.group.shown_label }}</td>
 <td>{% for term in found.chemical_classes.all %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-<td class="col-strong">{{ found.formula }}</td>
+<td data-sort="{{ found.formula }}">{{ found.formula|formula_html }}</td>
 <td class="number">{% if found.mw is not None %}{{ found.mw|decimal }}{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
@@ -58,7 +56,7 @@
 <tr><th scope="row">{% translate "Short name" %}</th><td>{{ substance.short_name|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Inventory group" %}</th><td>{% if substance.group %}{{ substance.group.shown_label }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Chemical classes" %}</th><td>{% for term in detail_classes %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
-<tr><th scope="row">{% translate "Formula" %}</th><td>{{ substance.formula|default:"–" }}</td></tr>
+<tr><th scope="row">{% translate "Formula" %}</th><td>{% if substance.formula %}{{ substance.formula|formula_html }}{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "Molar mass" %}</th><td>{% if substance.mw is not None %}{{ substance.mw|decimal }} g/mol{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "CAS number" %}</th><td>{{ substance.cas|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "Article no." %}</th><td>{{ substance.article_number|default:"–" }}</td></tr>

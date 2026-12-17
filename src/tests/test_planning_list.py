@@ -16,7 +16,8 @@ from .inventory_support import (VESSELS, TODAY, has_number,
 from .main_lists_support import (band_part, band_state, head_of,
                                  hidden_fields, outer_split, query_of,
                                  rows_of, strong_columns)
-from .planning_support import (COLUMNS_DE, COLUMNS_EN, HTMX, PARAMETERS_TITLES,
+from .planning_support import (COLUMNS_DE, COLUMNS_EN, HTMX,
+                               PARAMETERS_TITLES,
                                PLAN, SHOW_DE, SHOW_EN, SHOW_VALUES, WINDOW,
                                PlanningCase, detail_url, has_date, has_word,
                                list_table, order_texts, pane_of, priority_of,
@@ -285,7 +286,7 @@ class FilterFormTests(LiveListAssertions, ListCase):
         head = head_of(root)
         self.assert_inherited_list_attributes(head, SORT_ATTRIBUTES)
         links = head.find_all("a")
-        self.assertEqual(len(links), 6)
+        self.assertEqual(len(links), 7)
         for link in links:
             with self.subTest(link=link.text()):
                 entries = self.assert_live_element(
@@ -370,7 +371,7 @@ class ServerFilterTests(ListCase):
                 cells = rows[0].find_all(("td", "th"))
                 self.assertEqual(len(cells), 1)
                 self.assertEqual(cells[0].text(), NO_MATCH)
-                self.assertEqual(cells[0].get("colspan"), "7")
+                self.assertEqual(cells[0].get("colspan"), str(len(COLUMNS_DE)))
                 self.assertNotIn("data-item", rows[0].attrs)
                 self.assertEqual(rows_by_article(root), {})
                 found = pane_of(root)
@@ -399,6 +400,21 @@ class SortingTests(ListCase):
         equal key keeping that order."""
         default = self.order("")
         return sorted(default, key=key, reverse=descending)
+
+    def test_by_article_number(self) -> None:
+        self.planned_item("NV-02", quantity=30, name="Probe")
+        for direction, numbers in (
+                ("", ["NV-02", "NV-10", "NV-15", "NV-25"]),
+                ("&dir=desc", ["NV-25", "NV-15", "NV-10", "NV-02"])):
+            with self.subTest(direction=direction):
+                root = self.get(PLAN + "?all=1&sort=number" + direction)
+                self.assertEqual(list(rows_by_article(root)), numbers)
+                header = next(c for c in head_of(root).find_all("th")
+                              if c.text() == "Artikelnr.")
+                self.assertEqual(header.get("aria-sort"),
+                                 "descending" if direction else "ascending")
+                self.assertEqual(
+                    query_of(header.find("a").get("href"))["sort"], ["number"])
 
     def test_by_the_article_name(self) -> None:
         self.assertEqual(self.order("&sort=article"),
@@ -497,25 +513,15 @@ class ArticleCellTests(ListCase):
         self.assertEqual(len(links), 1, cell.text())
         return links[0]
 
-    def test_the_name_links_the_article_page_and_the_number_stands_by(
+    def test_the_number_and_linked_article_name_are_in_separate_cells(
             self) -> None:
         item = self.planned_item("NV-1", quantity=10, name="Probe Eins")
-        cell = self.articles()["NV-1"]["Artikel"]
-        link = self.link_of(cell, "Probe Eins")
+        row = self.articles()["NV-1"]
+        self.assertEqual(row["Artikelnr."].text(), "NV-1")
+        self.assertEqual(row["Artikel"].text(), "Probe Eins")
+        link = self.link_of(row["Artikel"], "Probe Eins")
         self.assertEqual(link.get("href"),
                          f"/inventory/articles/{item.article.substance_id}/")
-        self.assertTrue(has_word(cell.text(), "NV-1"), cell.text())
-
-    def test_the_number_comes_first_on_one_line(self) -> None:
-        self.planned_item("NV-1", quantity=10, name="Probe Eins")
-        cell = self.articles()["NV-1"]["Artikel"]
-        self.assertEqual([e.tag for e in cell.walk()
-                          if "kv-sub" in e.classes], [])
-        self.assertEqual([e.tag for e in cell.walk()
-                          if e.tag in ("br", "div", "p", "ul", "ol")], [])
-        self.assertTrue(cell.text().startswith("NV-1"), cell.text())
-        self.assertLess(cell.text().index("NV-1"),
-                        cell.text().index("Probe Eins"))
 
     def test_the_cell_shows_the_whole_name_in_its_title(self) -> None:
         self.planned_item("NV-1", quantity=10, name="Probe Eins")
@@ -1243,7 +1249,7 @@ class EmptyListTests(ListCase):
         cells = rows[0].find_all(("td", "th"))
         self.assertEqual(len(cells), 1)
         self.assertEqual(cells[0].text(), message)
-        self.assertEqual(cells[0].get("colspan"), "7")
+        self.assertEqual(cells[0].get("colspan"), str(len(COLUMNS_DE)))
         self.assertNotIn("data-item", rows[0].attrs)
         self.assertEqual(rows_by_article(root), {})
         found = pane_of(root)

@@ -29,7 +29,8 @@ from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (SortOrder, SortColumn, detail_query,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
-                                pick_selected, sort_value, split_major)
+                                pick_selected, sort_value, split_major,
+                                split_share)
 from tasks.models import Task
 from vocabulary.models import (BaseTerm, ChemicalClass, Group, filed_under,
                                term_id, tree_order)
@@ -474,6 +475,7 @@ def category_list_response(request: HttpRequest, category: str
             extra=lot_extra),
         "view": list_view(request, config.cookie),
         "major": split_major(request, config.split_cookie, "first"),
+        "share": split_share(request, config.cookie),
         "filters": filters,
         "filter_query": filters.query_string(category),
         "locations": offered_locations,

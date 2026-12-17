@@ -28,7 +28,7 @@ from collection.views import (
 from orgsyndb_web.lists import (
     SortOrder, SortColumn, clean_choice, detail_query, htmx_detail_or_redirect,
     htmx_list_push_url, list_view, pick_selected, section, sort_value,
-    split_major,
+    split_major, split_share,
 )
 from vocabulary.models import (BaseTerm, Project, ReactionType, filed_under,
                                term_id, tree_order)
@@ -215,6 +215,7 @@ def _catalogue_section(request: HttpRequest, kind: str,
         "view_cookie": view_cookie, "view": list_view(request, view_cookie),
         "split_cookie": split_cookie,
         "major": split_major(request, split_cookie),
+        "share": split_share(request, view_cookie),
     }
 
 

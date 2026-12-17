@@ -750,3 +750,15 @@ msgstr "Die Anfangsstufe kann nur bei einem geplanten Auftrag geändert werden."
 #, python-format
 msgid "Stage %(number)s"
 msgstr "Stufe %(number)s"
+
+#, python-format
+msgid "Runway %(runway)s%(rough)s − buffer %(buffer)s − synthesis %(synthesis)s"
+msgstr "Reichweite %(runway)s%(rough)s − Puffer %(buffer)s − Synthese %(synthesis)s"
+
+#, python-format
+msgid "Order %(slack)s"
+msgstr "Auftrag %(slack)s"
+
+#, python-format
+msgid "Start by %(day)s"
+msgstr "Start bis %(day)s"

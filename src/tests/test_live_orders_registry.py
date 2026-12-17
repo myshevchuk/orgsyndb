@@ -265,7 +265,7 @@ class OrderListLiveTests(LivePageContractMixin, ListCase):
                 self.assertEqual(counts.text(), counts_text)
 
     def test_the_header_links_update_the_list_in_place(self) -> None:
-        self.assert_live_header_links(ORDERS_URL, "order-counts", 11)
+        self.assert_live_header_links(ORDERS_URL, "order-counts", 9)
 
     def test_the_filter_form_hides_nothing_in_the_default_order(self) -> None:
         root = page(self.client.get(ORDERS_URL, **HTMX))
@@ -465,7 +465,7 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
                     )
 
     def test_the_header_links_update_the_list_in_place(self) -> None:
-        self.assert_live_header_links(REGISTRY_URL, "substance-count", 6)
+        self.assert_live_header_links(REGISTRY_URL, "substance-count", 5)
 
     def test_htmx_get_and_plain_get(self) -> None:
         """Scenario: Live filtering and canonical URL."""

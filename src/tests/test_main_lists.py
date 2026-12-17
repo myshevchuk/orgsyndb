@@ -807,12 +807,11 @@ class HeaderTests(MainListCase):
         self.assertEqual(by_name[0], "ascending")
         self.assertEqual(by_name.count(None), len(by_name) - 1)
         planning = self.fetch("/planning/?sort=actions")
-        cells = head_cells(planning)
-        self.assertEqual(cells[3].get("aria-sort"), "ascending")
-        self.assertEqual(cells[3].text(), "Spätester Start")
-        self.assertEqual(cells[6].text(), "Maßnahmen")
-        self.assertIsNone(cells[6].find("a"))
-        self.assertIsNone(cells[6].get("aria-sort"))
+        cells = {cell.text(): cell for cell in head_cells(planning)}
+        self.assertEqual(cells["Spätester Start"].get("aria-sort"),
+                         "ascending")
+        self.assertIsNone(cells["Maßnahmen"].find("a"))
+        self.assertIsNone(cells["Maßnahmen"].get("aria-sort"))
 
 
 # ---------------------------------------------------------------------------
@@ -918,6 +917,56 @@ class ViewTests(MainListCase):
                          "details")
         self.assertEqual(self.view_of(MAIN_LISTS["planning"], "table"),
                          "table")
+
+    def test_the_order_list_renders_its_share_cookie(self) -> None:
+        """Scenario: Share from the cookie."""
+        self.client.cookies["order-list-view"] = "details"
+        default = must_outer_split(self.fetch("/orders/"))
+        default_handle = default.find(cls="split__handle")
+        self.assertIsNotNone(default_handle, "the split has no handle")
+        for value in ("40", "20", "80", "95", "19", "40.5", "abc",
+                      "4" * 5000):
+            with self.subTest(value=value):
+                self.client.cookies["order-list-share"] = value
+                layout = must_outer_split(self.fetch("/orders/"))
+                handle = layout.find(cls="split__handle")
+                self.assertIsNotNone(handle, "the split has no handle")
+                if value in ("40", "20", "80"):
+                    share = int(value)
+                    self.assertEqual(handle.get("aria-valuenow"), value)
+                    style = layout.get("style", "")
+                    for side, part in (("first", share),
+                                       ("second", 100 - share)):
+                        self.assertRegex(
+                            style, rf"--split-{side}:\s*{part}fr\s*(?:;|$)")
+                else:
+                    self.assertEqual(handle.get("aria-valuenow"),
+                                     default_handle.get("aria-valuenow"))
+                    self.assertEqual(layout.get("style"), default.get("style"))
+
+    def test_the_share_cookie_belongs_to_one_list(self) -> None:
+        self.client.cookies["order-list-share"] = "40"
+        self.client.cookies["planning-list-share"] = "65"
+        for name, value in (("order", "40"), ("planning", "65")):
+            with self.subTest(name=name):
+                spec = MAIN_LISTS[name]
+                self.client.cookies[spec.cookie] = "details"
+                split = must_outer_split(self.fetch(spec.path))
+                handle = split.find(cls="split__handle")
+                self.assertIsNotNone(handle, "the split has no handle")
+                self.assertEqual(handle.get("aria-valuenow"), value)
+
+    @per_list
+    def test_each_list_reads_its_own_share_cookie(
+            self, spec: MainList) -> None:
+        share = spec.cookie.removesuffix("-view") + "-share"
+        self.client.cookies[spec.cookie] = "details"
+        self.client.cookies[share] = "33"
+        split = must_outer_split(self.fetch(spec.path))
+        handle = split.find(cls="split__handle")
+        self.assertIsNotNone(handle, "the split has no handle")
+        self.assertEqual(handle.get("aria-valuenow"), "33")
+        del self.client.cookies[share]
 
     @per_list
     def test_the_picker_buttons_are_named_for_their_layouts(
@@ -1106,7 +1155,8 @@ class MainTableLookTests(MainListCase):
                 self.assertIn(longest, " ".join(
                     (cell.get("title") or "").split()))
 
-    def test_the_planning_article_is_one_line_number_first(self) -> None:
+    def test_the_planning_article_is_one_line_after_its_number(
+            self) -> None:
         spec = MAIN_LISTS["planning"]
         root = self.fetch(spec.path)
         index = spec.keys.index("article")
@@ -1125,9 +1175,9 @@ class MainTableLookTests(MainListCase):
                 text = cell.text()
                 links = cell.find_all("a")
                 self.assertTrue(links)
-                name = links[-1].text()
-                self.assertTrue(text.startswith(number), text)
-                self.assertLess(text.index(number), text.index(name))
+                self.assertNotIn(number, text)
+                self.assertEqual(
+                    cells(row)[spec.keys.index("number")].text(), number)
 
 
 # ---------------------------------------------------------------------------

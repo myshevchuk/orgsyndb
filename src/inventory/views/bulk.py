@@ -21,7 +21,7 @@ from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
-                                split_major)
+                                split_major, split_share)
 
 
 @dataclass(frozen=True)
@@ -164,6 +164,7 @@ def bulk_list(request: HttpRequest) -> HttpResponse:
         "headers": order.headers(BULK, filter_pairs, selected, BULK_CLASSES),
         "view": list_view(request, BULK_COOKIE),
         "major": split_major(request, BULK_SPLIT_COOKIE, "first"),
+        "share": split_share(request, BULK_COOKIE),
         "q": q,
         "location": location,
         "source": source,

@@ -1,5 +1,4 @@
-"""Tests of the level colours in lab.css (end-product-inventory: Stock
-levels)."""
+"""Contrast of stock levels and consumption heat in lab.css."""
 
 import re
 from pathlib import Path
@@ -12,7 +11,7 @@ CSS = SRC / "orgsyndb_web" / "static" / "lab.css"
 LEVELS = ("out", "critical", "low", "watch", "ok", "undelivered",
           "dormant")
 MINIMUM = 4.5
-# Hue ranges in degrees of the colours the spec names; dormant is grey.
+
 
 def luminance(colour: str) -> float:
     """The relative luminance of ``#rrggbb`` as WCAG 2 defines it."""
@@ -63,14 +62,13 @@ def split_schemes(text: str) -> tuple[str, str]:
     return "".join(light), "\n".join(dark)
 
 
-def root_tokens(text: str) -> dict[str, str]:
-    """The level tokens that ``:root`` blocks in ``text`` declare."""
+def root_tokens(text: str, prefix: str = "level") -> dict[str, str]:
+    """The background and foreground tokens with the given prefix."""
     tokens: dict[str, str] = {}
     for found in re.finditer(r":root\s*\{", text):
         body, _ = balanced(text, found.start())
         for name, value in re.findall(
-                r"(--level-(?:out|critical|low|watch|ok|undelivered|"
-                r"dormant)-(?:bg|fg))\s*:\s*"
+                rf"(--{prefix}-[\w-]+-(?:bg|fg))\s*:\s*"
                 r"(#[0-9a-fA-F]{6})\s*;", body):
             tokens[name] = value
     return tokens
@@ -127,3 +125,19 @@ class LevelColourTests(SimpleTestCase):
         self.assertAlmostEqual(contrast("#000000", "#ffffff"), 21.0)
         self.assertAlmostEqual(contrast("#777777", "#ffffff"), 4.478, 3)
         self.assertAlmostEqual(contrast("#ffffff", "#ffffff"), 1.0)
+
+
+class HeatContrastTests(SimpleTestCase):
+
+    def test_every_heat_is_readable_in_both_schemes(self) -> None:
+        light, dark = split_schemes(CSS.read_text(encoding="utf-8"))
+        for scheme, rules in (("light", light), ("dark", dark)):
+            tokens = root_tokens(rules, "heat")
+            for heat in range(1, 6):
+                with self.subTest(scheme=scheme, heat=heat):
+                    bg = f"--heat-{heat}-bg"
+                    fg = f"--heat-{heat}-fg"
+                    self.assertIn(bg, tokens)
+                    self.assertIn(fg, tokens)
+                    self.assertGreaterEqual(
+                        contrast(tokens[bg], tokens[fg]), MINIMUM)

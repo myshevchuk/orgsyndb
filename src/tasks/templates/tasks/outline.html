@@ -24,15 +24,20 @@
     <span class="figure-tile__value">{% include "tasks/product_batches.html" %}</span>
   </div>
   <div class="figure-tile order-summary__planning">
-    <span class="figure-tile__label">{% translate "Planning" %}</span>
-    {% for line in articles %}
-      <div><a href="/planning/">{{ line.article_number }}</a></div>
+    {% if articles %}{% for line in articles %}
+      <div class="order-summary__planning-head">
+        {% if forloop.first %}<span class="figure-tile__label">{% translate "Planning" %}</span>{% endif %}
+        <a href="/planning/">{{ line.article_number }}</a>
+      </div>
       {% if line.forecast %}{% with found=line.forecast %}
       <span class="figure-tile__value">{{ found.slack|days }} <small>{% translate "Slack" %}</small></span>
-      <span class="order-summary-counts">{% translate "Runway" %} {{ found.runway|days }}{{ found.rough|rough }} · {% translate "Synthesis time" %} {{ found.synthesis_days|days }} · {% translate "Latest start" %} {{ found.latest_start|default_if_none:"–" }}</span>
-      {% if shown.slack is not None %}<span class="order-summary-counts order-slack">{% blocktranslate with slack=shown.slack|days %}Slack of this order: {{ slack }}{% endblocktranslate %}{% if shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}</span>{% endif %}
+      <span class="order-summary-counts">{% blocktranslate with runway=found.runway|whole_days rough=found.rough|rough buffer=found.parameters.buffer_days synthesis=found.synthesis_days|days %}Runway {{ runway }}{{ rough }} − buffer {{ buffer }} − synthesis {{ synthesis }}{% endblocktranslate %}</span>
+      {% if shown.slack is not None or found.latest_start %}<span class="order-summary-counts{% if shown.slack is not None %} order-slack{% endif %}">{% if shown.slack is not None %}{% blocktranslate with slack=shown.slack|days %}Order {{ slack }}{% endblocktranslate %}{% if shown.slack < 0 %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% endif %}{% if shown.slack is not None and found.latest_start %} · {% endif %}{% if found.latest_start %}{% blocktranslate with day=found.latest_start|date %}Start by {{ day }}{% endblocktranslate %}{% endif %}</span>{% endif %}
       {% endwith %}{% else %}<span class="order-summary-counts">{% translate "No consumption, no forecast." %}</span>{% endif %}
-    {% empty %}<span class="figure-tile__value">–</span>{% endfor %}
+    {% endfor %}{% else %}
+      <span class="figure-tile__label">{% translate "Planning" %}</span>
+      <span class="figure-tile__value">–</span>
+    {% endif %}
   </div>
 </div>
 <div class="record-grid">

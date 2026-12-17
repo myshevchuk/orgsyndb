@@ -1438,3 +1438,7 @@ msgstr "Der Eintrag des Ansatzes."
 #, python-format
 msgid "New batch of %(order)s, %(run)s"
 msgstr "Neue Charge aus %(order)s, %(run)s"
+
+#, python-format
+msgid "Article %(number)s"
+msgstr "Artikel %(number)s"

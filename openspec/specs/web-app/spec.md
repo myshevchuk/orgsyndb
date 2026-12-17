@@ -284,12 +284,12 @@ A collapsible widget's open or closed state and a sortable table's sorting are v
 - **AND** the change history's table and every `kv-table` carry no `data-sortable`
 
 ### Requirement: Back links
-Each of these record pages SHALL begin its own content with a `p.lab-back`, after the notices of the page shell (the demo note and the messages, Page shell) and before its `h1`, holding one link to the list the record belongs to, with the record selected, whose text is that list's heading, or, for an item, to its article's page, whose text is that page's heading, preceded by an arrow `←` hidden from assistive technology:
+Each of these record pages SHALL begin its own content with a `p.lab-back`, after the notices of the page shell (the demo note and the messages, Page shell) and before its `h1`, holding one link to the list the record belongs to, with the record selected, whose text is that list's heading, or, for an item, to its article's page, whose text names the article, preceded by an arrow `←` hidden from assistive technology:
 
 | Page | Link | Text |
 |---|---|---|
 | an article, `/inventory/articles/<id>/`, `<id>` its substance's ID | `/inventory/end-products/articles/?selected=<id>` | its list's heading |
-| an item, `/inventory/items/<id>/` | `/inventory/articles/<id>/`, `<id>` its article's | its article page's heading |
+| an item, `/inventory/items/<id>/` | `/inventory/articles/<id>/`, `<id>` its article's | `Artikel <number>` (`Article <number>`), `<number>` its article number, or `Artikel` (`Article`) for an article without one |
 | a batch, `/inventory/batches/<id>/` | `/inventory/batches/?selected=<id>` | its list's heading |
 | a vessel, `/inventory/vessels/<id>/` | `/inventory/vessels/?selected=<id>` | its list's heading |
 | a delivery note, `/inventory/deliveries/<id>/` | `/inventory/deliveries/?selected=<id>` | its list's heading |
@@ -303,7 +303,7 @@ The back link is the page's only link to that list, or to the article's page, ou
 
 #### Scenario: Back links match their lists
 - **WHEN** the demo data set is written and a test client requests one page of each kind in the table, and each list page the links lead to
-- **THEN** each record page has exactly one `p.lab-back`, after the demo note and before its `h1`, whose link leads to the stated address and whose text, without the arrow, equals the `h1` of the page it leads to, and the arrow carries `aria-hidden="true"`
+- **THEN** each record page has exactly one `p.lab-back`, after the demo note and before its `h1`, whose link leads to the stated address and whose text, without the arrow, equals the `h1` of the page it leads to, the item's excepted, which reads `Artikel` and its article number, and the arrow carries `aria-hidden="true"`
 - **AND** outside the navigation and the section tabs, each record page has exactly one link to the page its back link leads to, the back link
 - **AND** each list page selects the record its back link names, the article page and the notebook list excepted
 
@@ -314,7 +314,7 @@ The back link is the page's only link to that list, or to the article's page, ou
 
 #### Scenario: English back links
 - **WHEN** a test client with the interface language English requests one page of each kind in the table, and each page their back links lead to
-- **THEN** each back link's text, without the arrow, equals the English `h1` of the page it leads to, `End products` and `Substances` among them
+- **THEN** each back link's text, without the arrow, equals the English `h1` of the page it leads to, `End products` and `Substances` among them, and the item's reads `Article` and its article number
 
 ### Requirement: Live lists
 A list page whose spec opts into live updates SHALL keep its filter form as a GET form with its canonical `action` and no fallback submit button, and wire that form with HTMX (`hx-get`, `hx-push-url="true"`, `hx-sync="#main:replace"`, scoped triggers bound only to the list's own controls with at most one `change` clause per form, `hx-target`, `hx-select`, `hx-swap="outerMorph"`, and disjoint `hx-select-oob` entries using `:outerMorph` for dependent counts, details, and hidden filter state) so changing filters or typing in a search field updates the list in place without a full-page reload. All live controls and split-view row detail requests on the page SHALL share `hx-sync="#main:replace"` so the latest user action aborts any in-flight request, any pending debounced search trigger older than a newer `#main:replace` action SHALL be cancelled before aborting that newer action, and modified or non-primary clicks on live `a[href][hx-get]` links SHALL fall through to native browser navigation. The page shell's `meta` `htmx-config` SHALL set `history` to `"reload"` so browser Back and Forward reload the full page cleanly. Every live list view SHALL return the complete page for plain GET requests, vary on `HX-Request`, and answer HTMX requests with `HX-Push-Url` set to the canonical list URL reflecting the cleaned active filters and, on a split-view list, the resolved `selected` parameter (omitted when the list is empty). A split-view detail endpoint SHALL continue returning only its pane's fragment for HTMX requests, `#item-detail` or, for a nested level, that level's own pane, and redirecting non-HTMX requests, and SHALL set `HX-Replace-Url` on HTMX responses to the list URL carrying the active filter query from a same-host `HX-Current-URL` (falling back to the request query where the endpoint carries filters, else none) with `selected` naming the requested record, or for a nested level `selected` naming the outer record and the level's own parameter naming the requested one, varying on `HX-Request` and `HX-Current-URL`.
@@ -340,9 +340,9 @@ The lists of this table SHALL be the lab's main lists:
 | commercial chemical list | `/inventory/chemicals/` | `substance`, `group`, `amount`, `vessels`, `location`, `suppliers`, `opened` | `substance` ascending | `/inventory/chemicals/<id>/` | `chemical-list-view` |
 | batch list | `/inventory/batches/` | `batch`, `name`, `article`, `source`, `notebook`, `date`, `yield`, `stock` | `date` descending | `/inventory/batches/<id>/detail/` | `batch-list-view` |
 | vessel list | `/inventory/vessels/` | `vessel`, `name`, `kind`, `batch`, `source`, `amount`, `location`, `date` | `name` ascending | `/inventory/vessels/<id>/detail/` | `vessel-list-view` |
-| planning list | `/planning/` | `article`, `runway`, `synthesis`, `start`, `priority`, `orders`, (`actions`) | `start` ascending | `/planning/<article number>/detail/` | `planning-list-view` |
-| order list | `/orders/` | `number`, `product`, `priority`, `assignee`, `started`, `ended`, `progress`, `batch`, `report`, `qc`, `state` | `priority` ascending | `/orders/<number>/detail/` | `order-list-view` |
-| substance list | `/registry/` | `name`, `short_name`, `group`, `classes`, `formula`, `molar_mass` | `name` ascending | `/registry/substances/<id>/detail/` | `substance-list-view` |
+| planning list | `/planning/` | `number`, `article`, `runway`, `synthesis`, `start`, `priority`, `orders`, (`actions`) | `start` ascending | `/planning/<article number>/detail/` | `planning-list-view` |
+| order list | `/orders/` | `number`, `product`, `priority`, `assignee`, `started`, `ended`, `progress`, `batch`, `state` | `priority` ascending | `/orders/<number>/detail/` | `order-list-view` |
+| substance list | `/registry/` | `name`, `group`, `classes`, `formula`, `molar_mass` | `name` ascending | `/registry/substances/<id>/detail/` | `substance-list-view` |
 | procedure list | `/procedures/` | `id`, `title`, `reaction_type`, `project`, `products`, `revision`, `date`, `state` | `id` ascending | `/procedures/<ID>/detail/` | `procedure-list-view` |
 | sequence list | `/sequences/` | `id`, `title`, `target`, `steps`, `state` | `id` ascending | `/sequences/<ID>/detail/` | `sequence-list-view` |
 
@@ -372,7 +372,7 @@ These columns have orders of their own:
 - the item list's `stock` orders by level, most urgent first, in the order end-product-inventory "Stock levels" lists the levels, then by coverage, items without one after the others at their level;
 - its `container` orders by size as end-product-inventory "Items" orders sizes;
 - the bulk list's `article` and the article list's `number` order by article number, articles without one last, then by name regardless of case;
-- the planning list's `article` orders by the article's name.
+- the planning list's `number` orders by article number, and its `article` by the article's name.
 
 Ascending, numbers and amounts come first, then dates, then text; descending reverses that whole order. Empty cells and cells reading `–` come last in either direction. Rows of equal value keep the list's default order; on the item list, they keep the order by article number, then by container, that its order summary states.
 
@@ -382,7 +382,7 @@ Ascending, numbers and amounts come first, then dates, then text; descending rev
 
 A details endpoint answers an HTMX request with its pane alone, `#item-detail` for a record of the list and a nested level's own pane for a record of that level (such as the lot details of end-product-inventory "Lists by substance"), and redirects any other request to the list with `selected` naming the record and a nested level's parameter naming its record (Live lists). An unknown key answers 404. With no record selected, `#item-detail` holds a short note that none is chosen.
 
-**Views.** Each main list shows its records in the views `Tabelle` and `Details` (`Table`, `Details`). The browser remembers the view last chosen in the list's cookie, `table` or `details`. The table view shows the table alone. The details view shows the table with the details of the selected record, which show their data in widgets (Widgets). The list opens in its cookie's view. Without the cookie, or with another value, it opens in the table view, except the planning list, which opens in the details view. The address does not name the view. On paper a main list prints every row of its table, without the details.
+**Views.** Each main list shows its records in the views `Tabelle` and `Details` (`Table`, `Details`). The browser remembers the view last chosen in the list's cookie, `table` or `details`. The table view shows the table alone. The details view shows the table with the details of the selected record, which show their data in widgets (Widgets). The list opens in its cookie's view. Without the cookie, or with another value, it opens in the table view, except the planning list, which opens in the details view. The address does not name the view. In the details view, except in the narrow layout where the details stack below the table, a handle between the table and the details moves the boundary between them, dragged with a pointer or, while it has focus, with the arrow keys, between a fifth and four fifths of the split, and shows the table's share while it moves; a double click restores the default share. The browser remembers the share last set per list in the list's share cookie, named as its view cookie with `-share` for `-view`, as a whole percentage, and the list opens with it; without the cookie, or with a value outside that range, it opens with the default share. On paper a main list prints every row of its table, without the details.
 
 **Table styles.** Every table of the application's pages but the admin's SHALL be a main table or an auxiliary table. The main tables of the main lists, the lot tables of the intermediate and commercial chemical lists' details (end-product-inventory "Lists by substance"), and the terms' table of each vocabulary page (lab-registry "Vocabulary pages") carry the class `main-table`. Every other table carries `aux-table`: in widgets, in details panes, on record pages, on lists that are not main lists, in forms, and key–value tables. No table carries both classes or neither. The main tables share one look and the auxiliary tables another.
 
@@ -414,6 +414,14 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 #### Scenario: Details requested without htmx
 - **WHEN** a test client requests `/orders/<number>/detail/`, `/registry/substances/<id>/detail/`, `/inventory/batches/<id>/detail/`, `/inventory/vessels/<id>/detail/` and `/planning/<article number>/detail/` without HTMX headers, and each with an unknown key
 - **THEN** the first five redirect to their lists with `selected` naming the record, and the others answer 404
+
+#### Scenario: Share from the cookie
+- **WHEN** a test client requests the order list in the details view with `order-list-share` set to `40`, then to `95`, then to `abc`
+- **THEN** the first answer opens the split with the table's share at 40 %, and the second and third with the default share
+
+#### Scenario: Dragging the boundary
+- **WHEN** a user drags the handle of the order list's details view to the middle of the split, reloads the page, and double-clicks the handle
+- **THEN** after the reload the table takes half the split, and after the double click its default share, which the next reload keeps
 
 #### Scenario: Views from the cookie
 - **WHEN** a test client requests the order list without a cookie and with `order-list-view` set to `details`, and the planning list without a cookie and with `planning-list-view` set to `table`
