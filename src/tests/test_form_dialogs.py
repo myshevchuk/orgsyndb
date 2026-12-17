@@ -335,7 +335,8 @@ class FormDialogTests(FormCase):
     def test_main_lists_name_only_their_own_created_record_kind(self) -> None:
         kinds = {"item": "item", "article": "article", "batch": "batch",
                  "delivery": "note", "bulk": "vessel", "vessel": "vessel",
-                 "order": "order", "substance": "substance"}
+                 "order": "order", "substance": "substance",
+                 "historical-note": "note", "notebook": "notebook"}
         attribute = "data-master-detail-kind-value"
         for name, spec in MAIN_LISTS.items():
             with self.subTest(list=name):
@@ -522,15 +523,14 @@ class FormDialogTests(FormCase):
             order_url(self.order), substance_url(self.cinnamic.pk),
             batch_url(self.batch_record), vessel_url(self.source),
             note_url(self.note), notebook_url(self.notebook.code),
-            JOURNAL, *(term_url(vocabulary) for vocabulary in VOCABULARIES),
+            *(term_url(vocabulary) for vocabulary in VOCABULARIES),
         ]
         for url in paths:
             with self.subTest(page=url):
                 self.assert_record_refresh_region(self.get_page(url))
 
     def test_empty_plain_lists_keep_their_refresh_regions(self) -> None:
-        for url, record in ((JOURNAL, self.notebook),
-                            (term_url("projects"), self.terms["projects"])):
+        for url, record in ((term_url("projects"), self.terms["projects"]),):
             with self.subTest(page=url):
                 populated = self.get_page(url)
                 record.delete()

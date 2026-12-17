@@ -278,7 +278,7 @@ class BackLinkTests(ArticleCase):
         self.assertEqual(link.get("href"),
                          f"{LIST}?selected={small.article.substance_id}")
         self.assertEqual(link.text().removeprefix("←").strip(),
-                         "Endprodukte")
+                         "Artikel")
 
     def test_an_article_without_items_selects_itself(self) -> None:
         article = make_article(make_substance("Neuverbindung 5"), "NV-5",
@@ -294,7 +294,7 @@ class BackLinkTests(ArticleCase):
         self.assertEqual(link.get("href"),
                          f"{LIST}?selected={item.article.substance_id}")
         self.assertEqual(link.text().removeprefix("←").strip(),
-                         "End products")
+                         "Articles")
 
     def test_the_item_page_leads_back_to_the_article(self) -> None:
         """Scenario: Back to the article."""
