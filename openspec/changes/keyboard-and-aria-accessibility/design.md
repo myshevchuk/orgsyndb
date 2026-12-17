@@ -60,7 +60,11 @@ links, and the arrange buttons. The buttons submit forms outside the
   and the arrange buttons move out of the `details` into a sibling in
   the stage's `li`, placed on the header's line. Content after the
   `summary` inside `details` hides when folded, so they cannot stay
-  there.
+  there. The sibling comes before the `details` in the source, so the
+  buttons sit just before the toggle in the tab order and never behind
+  an unfolded stage's body; the grid places them at the line's end.
+  A header button does not fold the stage itself; after a move, which
+  stage is unfolded follows the current-stage rule as before.
   - Alternative: replace `details` with a button and
     `aria-expanded`. Rejected because folding, its remembered state
     and `open` on the current stage already rely on `details`.
