@@ -1442,3 +1442,21 @@ msgstr "Neue Charge aus %(order)s, %(run)s"
 #, python-format
 msgid "Article %(number)s"
 msgstr "Artikel %(number)s"
+
+msgid "Delivery notes"
+msgstr "Lieferscheine"
+
+msgid "No open deliveries"
+msgstr "Keine offenen Abgaben"
+
+#, python-format
+msgid "%(count)s open delivery"
+msgid_plural "%(count)s open deliveries"
+msgstr[0] "%(count)s offene Abgabe"
+msgstr[1] "%(count)s offene Abgaben"
+
+#, python-format
+msgid "%(count)s historical delivery note"
+msgid_plural "%(count)s historical delivery notes"
+msgstr[0] "%(count)s historischer Lieferschein"
+msgstr[1] "%(count)s historische Lieferscheine"

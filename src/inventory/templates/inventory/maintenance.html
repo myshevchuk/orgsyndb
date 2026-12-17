@@ -1,30 +1,80 @@
-{% extends "orgsyndb_web/base.html" %}{% load i18n %}
-{% block title %}{% translate "Maintenance" %}{% endblock %}
-{% block main %}
-<div class="lab-heading">
-<h1>{% translate "Maintenance" %}</h1>
-{% if user.is_authenticated %}<p class="actions"><a class="lab-button lab-button--primary" href="{% url 'note_historical' %}" data-dialog>{% translate "Historical delivery note" %}</a></p>
-{% endif %}</div>
-<section aria-labelledby="historical-notes-title">
-<h2 id="historical-notes-title">{% translate "Historical delivery notes" %}</h2>
-<p>{% translate "Record consumption from delivery notes issued before the lab started booking deliveries. Stock stays unchanged." %}</p>
-<div id="historical-notes" data-refresh>
-{% if notes %}<div class="table-scroll">
-<table class="aux-table">
-<thead>
-<tr><th scope="col">{% translate "Number" %}</th><th scope="col">{% translate "Date" %}</th><th scope="col">{% translate "Recipient" %}</th><th scope="col" class="number">{% translate "Lines" %}</th></tr>
+{% extends "orgsyndb_web/base.html" %}{% load i18n l10n lab inventory %}
+{% block title %}{% translate "Maintenance" %} · {% translate "Historical delivery notes" %}{% endblock %}
+{% block body_class %} class="lab-frame"{% endblock %}
+{% block main %}{% list_oob 'historical-count' 'filters' as reset_oob %}
+{% translate "Maintenance" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><span id="historical-count" class="lab-count" data-refresh>{% blocktranslate count count=notes|length %}{{ count }} historical delivery note{% plural %}{{ count }} historical delivery notes{% endblocktranslate %}</span><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
+<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="{% url 'note_historical' %}" data-dialog>{% translate "Historical delivery note" %}</a>{% endif %}</c-slot>
+{% translate "Recipient" as recipient_label %}{% translate "Search" as search_label %}{% translate "Number or recipient" as search_placeholder %}<c-filter-bar id="filters" action="/maintenance/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/maintenance/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'historical-count' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
+<c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
+<c-filter-select name="recipient" :label="recipient_label">
+<option value=""{% if not recipient %} selected{% endif %}>{% translate "All" %}</option>
+{% if recipient_unknown %}<option value="{{ recipient }}" selected>{{ recipient }}</option>
+{% endif %}{% for term in recipients %}<option value="{{ term.pk|unlocalize }}"{% if term.pk == recipient_id %} selected{% endif %}>{{ term.shown_label }}</option>
+{% endfor %}</c-filter-select>
+<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
+</c-filter-bar>
+</c-menu-band>
+<c-split dir="columns" :major="major" cookie="historical-note-list-split" outer :view="view" view_cookie="historical-note-list-view" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="note">
+<c-slot name="first"><div class="table-scroll table-sticky">
+<table class="main-table note-table">
+<colgroup>
+<col class="w-11">
+<col class="w-8">
+<col>
+<col class="w-6">
+</colgroup>
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ reset_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
-<tbody>
-{% for note, state in notes %}<tr>
-<td class="col-strong"><a href="/inventory/deliveries/{{ note.pk }}/">{{ note }}</a>{% include "inventory/note_marks.html#reversal" %}</td>
-<td class="nowrap">{{ note.date }}</td>
-<td>{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td>
+<tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
+{% for note, state in notes %}<tr data-item="{{ note.pk }}" hx-get="/maintenance/{{ note.pk }}/detail/" hx-trigger="item-select"{% if note == selected_note %} aria-current="true"{% endif %}>
+<td class="col-strong"><a href="/inventory/deliveries/{{ note.pk }}/?from=maintenance">{{ note }}</a>{% include "inventory/note_marks.html#reversal" %}</td>
+<td>{{ note.date }}</td>
+<td class="col-strong">{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td>
 <td class="number">{{ note.line_count }}</td>
+</tr>
+{% empty %}<c-empty-row colspan="4" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
+</table>
+</div></c-slot>
+<c-slot name="second">{% partialdef detail inline %}{% if note %}{% translate "Open delivery note" as open_page %}{% translate "Delivery note" as note_title %}{% translate "Lines" as lines_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ note.pk }}" aria-labelledby="item-detail-title">
+<c-pane-head :title="note" href="/inventory/deliveries/{{ note.pk }}/?from=maintenance" :page_label="open_page">
+<c-slot name="title_extra">{% include "inventory/note_marks.html" %}</c-slot>
+<c-slot name="meta">{{ note.date }}{% if note.recipient %} · {{ note.recipient.shown_label }}{% endif %}</c-slot>
+</c-pane-head>
+<c-widget-grid columns="1">
+<c-widget :title="note_title" heading="h3" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Date" %}</th><td>{{ note.date }}</td></tr>
+<tr><th scope="row">{% translate "Recipient" %}</th><td>{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td></tr>
+</tbody></table>
+{% if note.note %}<div class="item-note">{{ note.note|linebreaks }}</div>
+{% endif %}</c-widget>
+<c-widget :title="lines_title" heading="h3" flush>
+<table id="note-detail-lines" class="aux-table" data-sortable data-controller="sortable-table">
+<thead><tr>
+<th scope="col">{% translate "Article no." %}</th>
+<th scope="col">{% translate "Name" %}</th>
+<th scope="col">{% translate "Container" %}</th>
+<th scope="col">{% translate "Batch" %}</th>
+<th scope="col" class="number">{% translate "Count" %}</th>
+</tr></thead>
+<tbody>
+{% for line, deliveries, line_state in lines %}<tr>
+<td>{{ line.item.article_number|default_if_none:"" }}</td>
+<td>{{ line.item.name }}</td>
+<td data-sort="{{ line.item|container_sort }}">{{ line.item.container }}</td>
+<td>{% if line.batch %}<a href="/inventory/batches/{{ line.batch.pk }}/">{{ line.batch }}</a>{% endif %}</td>
+<td class="number" data-sort="{{ line.count }}">{{ line.count }}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
-</div>
-{% else %}<p class="lab-empty">{% translate "No historical delivery note." %}</p>
-{% endif %}</div>
-</section>
+</c-widget>
+</c-widget-grid>
+</aside>
+{% else %}<aside id="item-detail" class="item-detail" data-refresh>
+<p class="lab-empty">{% translate "No delivery note is chosen." %}</p>
+</aside>
+{% endif %}{% endpartialdef %}</c-slot>
+</c-split>
 {% endblock %}

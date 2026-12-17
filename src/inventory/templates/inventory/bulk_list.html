@@ -1,9 +1,9 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
 {% block title %}{% translate "End products" %} · {% translate "Bulk" context "layer" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob 'bulk-count' 'filters' as reset_oob %}
 {% translate "End products" as heading %}<c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><span id="bulk-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
+<c-slot name="summary"><span id="bulk-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/vessels/new/?scope=bulk" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
 {% translate "Search" as search_label %}{% translate "Name, article no., batch" as search_placeholder %}{% translate "Location" as location_label %}{% translate "Source" as source_label %}{% translate "Flasks only" as flask_label %}<c-filter-bar id="filters" action="/inventory/end-products/bulk/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/end-products/bulk/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'bulk-count' 'filter-location' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
@@ -46,7 +46,7 @@
 <td>{{ batch.date|default_if_none:"" }}</td>
 <td>{% partial fills %}</td>
 </tr>{% endwith %}
-{% endfor %}</tbody>
+{% empty %}<c-empty-row colspan="8" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if chosen %}{% with vessel=chosen.vessel batch=chosen.vessel.batch %}{% translate "Open vessel page" as open_page %}{% translate "Newest movements" as movements_title %}{% translate "Vessel details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ vessel.pk }}" aria-labelledby="item-detail-title">

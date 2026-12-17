@@ -217,3 +217,18 @@ msgstr "Größe der Bereiche anpassen"
 
 msgid "Drag to resize · Double-click to reset"
 msgstr "Ziehen zum Ändern der Größe · Doppelklick zum Zurücksetzen"
+
+msgid "Deliveries"
+msgstr "Lieferungen"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "No matches for this filter"
+msgstr "Keine Treffer für diesen Filter"
+
+msgid "Reset filters"
+msgstr "Filter zurücksetzen"
+
+msgid "No entries"
+msgstr "Keine Einträge"

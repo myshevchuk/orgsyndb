@@ -27,6 +27,7 @@ from inventory.views.common import (CHEMICAL_COOKIE, CHEMICAL_SPLIT_COOKIE,
                                     oldest_vessel_order, place_subtree_ids)
 from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (SortOrder, SortColumn, detail_query,
+                                reset_url,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pairs_sort_key,
                                 pick_selected, sort_value, split_major,
@@ -487,6 +488,8 @@ def category_list_response(request: HttpRequest, category: str
         "stale_class": unknown_term(filters.chemical_class, class_id, classes),
         "stale_group": unknown_term(filters.group, group_id, groups),
         "section": lab_stock(config.base_url),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(config.base_url, order, selected),
     })
     return htmx_list_push_url(
         request, response,

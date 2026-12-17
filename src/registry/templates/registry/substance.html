@@ -112,7 +112,7 @@
 <tr><th scope="row">{% translate "Molar mass" %}</th><td{% if substance.mw is None %} class="muted"{% endif %}>{% if substance.mw is not None %}{{ substance.mw|decimal }} g/mol{% else %}–{% endif %}</td></tr>
 <tr><th scope="row">{% translate "CAS number" %}</th><td{% if not substance.cas %} class="muted"{% endif %}>{{ substance.cas|default:"–" }}</td></tr>
 <tr><th scope="row">{% translate "SMILES" %}</th><td{% if not substance.smiles %} class="muted"{% endif %}>{% if substance.smiles %}<div class="smiles-row"><code data-smiles>{{ substance.smiles }}</code><button type="button" class="copy-button" data-copy-smiles data-copied="{% translate "Copied" %}" data-selected="{% translate "Selected: press Ctrl+C" %}" hidden>{% translate "Copy" %}</button></div>{% else %}–{% endif %}</td></tr>
-<tr><th scope="row">{% translate "Inventory group" %}</th><td><a href="/registry/groups/">{{ substance.group.shown_label }}</a></td></tr>
+<tr><th scope="row">{% translate "Inventory group" %}</th><td><a href="/registry/?group={{ substance.group.pk|unlocalize }}">{{ substance.group.shown_label }}</a></td></tr>
 <tr><th scope="row">{% translate "Chemical classes" %}</th><td{% if not classes %} class="muted"{% endif %}>{% for term in classes %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td></tr>
 <tr><th scope="row">{% translate "Name" %}</th><td>{{ substance.name }}</td></tr>
 <tr><th scope="row">{% translate "German name" %}</th><td{% if not substance.name_de %} class="muted"{% endif %}>{{ substance.name_de|default:"–" }}</td></tr>

@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy, pgettext, pgettext_lazy
 from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from orgsyndb_web.lists import (SortOrder, Section, SortColumn, clean_choice,
+                                reset_url,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, section,
                                 sort_value, split_major, split_share)
@@ -128,6 +129,12 @@ def planning_list(request: HttpRequest) -> HttpResponse:
         "parameters": plan.parameters,
         "section": order_section(PLAN, plan,
                                  sum(order.active for order in plan.orders)),
+        "filtered": bool(show),
+        "reset": reset_url(
+            PLAN, order, selected,
+            extra=(("all", "1"),) if every else ()),
+        "empty_text": (_("No article has a forecast.") if every else
+                       _("No article needs a synthesis or another action.")),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

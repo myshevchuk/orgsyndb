@@ -18,6 +18,7 @@ from inventory.views.articles import article_parts
 from inventory.views.common import (ARTICLE_COOKIE, ARTICLE_SPLIT_COOKIE,
                                     ARTICLES, end_products)
 from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
+                                reset_url,
                                 htmx_list_push_url, list_view, pick_selected,
                                 sort_value, split_major, split_share)
 from vocabulary.models import term_id
@@ -147,6 +148,8 @@ def article_list(request: HttpRequest) -> HttpResponse:
         "categories": categories,
         "unnumbered": unnumbered,
         "section": end_products(ARTICLES),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(ARTICLES, order, selected),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

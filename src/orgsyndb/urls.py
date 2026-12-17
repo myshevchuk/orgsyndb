@@ -3,12 +3,14 @@
 from django.contrib import admin
 from django.urls import include, path
 
-from inventory.views.maintenance import maintenance
+from inventory.views.maintenance import maintenance, maintenance_detail
 from overview import views as overview
 
 urlpatterns = [
     path("", overview.overview, name="overview"),
     path("maintenance/", maintenance, name="maintenance"),
+    path("maintenance/<int:pk>/detail/", maintenance_detail,
+         name="maintenance_detail"),
     path("inventory/", include("inventory.urls")),
     path("planning/", include("planning.urls")),
     path("orders/", include("tasks.urls")),

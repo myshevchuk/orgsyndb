@@ -1,9 +1,9 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
 {% block title %}{% translate "Orders" context "orders" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob 'order-counts' 'filters' as reset_oob %}
 {% translate "Orders" context "orders" as heading %}<c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><p id="order-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p></c-slot>
+<c-slot name="summary"><p id="order-counts" class="count lab-count" data-refresh>{% blocktranslate with planned=counts.planned running=counts.running followup=counts.followup %}{{ planned }} planned · {{ running }} running · {{ followup }} follow-up{% endblocktranslate %}</p><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/orders/new/" data-dialog>{% translate "New order" %}</a></c-slot>{% endif %}
 {% translate "State" as state_label %}{% translate "Person" as person_label %}{% translate "Priority" as priority_label %}{% translate "Search" as search_label %}{% translate "Number, substance, batch or note" as search_placeholder %}<c-filter-bar id="filters" action="/orders/" :selected="selected" :sort="sort_order.sort_field" :dir="sort_order.dir_field" hx-get="/orders/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'order-counts' 'filter-selected' %}">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
@@ -51,7 +51,7 @@
 <td>{{ batches }}</td>
 <td>{% include "tasks/state.html" %}</td>
 </tr>
-{% endfor %}</tbody>
+{% empty %}<c-empty-row colspan="9" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_order %}{% with order=detail_order shown=detail_shown %}{% translate "Open order page" as open_page %}{% translate "Stages" as stages_title %}{% translate "Note" as note_title %}{% translate "Order details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ order.number }}" aria-labelledby="item-detail-title">

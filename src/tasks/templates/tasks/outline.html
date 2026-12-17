@@ -27,7 +27,7 @@
     {% if articles %}{% for line in articles %}
       <div class="order-summary__planning-head">
         {% if forloop.first %}<span class="figure-tile__label">{% translate "Planning" %}</span>{% endif %}
-        <a href="/planning/">{{ line.article_number }}</a>
+        <a href="{{ line.url }}">{{ line.article_number }}</a>
       </div>
       {% if line.forecast %}{% with found=line.forecast %}
       <span class="figure-tile__value">{{ found.slack|days }} <small>{% translate "Slack" %}</small></span>

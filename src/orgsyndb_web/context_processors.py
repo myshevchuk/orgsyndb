@@ -40,7 +40,9 @@ GROUPS = (
     (_("Stock"), (
         Link(_("End products"), "/inventory/end-products/",
              ("/inventory/end-products/", "/inventory/articles/",
-              "/inventory/items/", "/inventory/deliveries/")),
+              "/inventory/items/")),
+        Link(_("Deliveries"), "/inventory/deliveries/open/",
+             ("/inventory/deliveries/",)),
         Link(_("Lab stock"), "/inventory/intermediates/",
              ("/inventory/intermediates/", "/inventory/chemicals/")),
         Link(_("Batches"), "/inventory/batches/",
@@ -48,7 +50,7 @@ GROUPS = (
     )),
     (_("Settings"), (
         Link(_("Master data"), VOCABULARIES[0], VOCABULARIES),
-        Link(_("Maintenance"), "/maintenance/", ()),
+        Link(_("Maintenance"), "/maintenance/", ("/maintenance/",)),
     )),
 )
 

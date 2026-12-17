@@ -3,7 +3,7 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="note-refresh" class="record-refresh" data-refresh>
-{% translate "End products" as back %}<c-record-band back_url="/inventory/deliveries/" :back_text="back" :back_key="note.pk">
+<c-record-band :back_url="back_url" :back_text="back_text" :back_key="note.pk">
 <c-slot name="title_slot">{% translate "Delivery note" %} {{ note }}</c-slot>
 <c-slot name="badges">{% include "inventory/note_marks.html" %}</c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">

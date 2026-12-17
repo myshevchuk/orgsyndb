@@ -19,6 +19,7 @@ from inventory.views.common import (BULK, BULK_COOKIE, BULK_SPLIT_COOKIE,
                                     place_subtree_ids, vessel_amount_sort)
 from inventory.views.vessels import vessel_ledger
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
+                                reset_url,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
                                 split_major, split_share)
@@ -172,6 +173,8 @@ def bulk_list(request: HttpRequest) -> HttpResponse:
         "flask": flask,
         "locations": locations,
         "section": end_products(BULK),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(BULK, order, selected),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

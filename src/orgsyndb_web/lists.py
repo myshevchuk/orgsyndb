@@ -416,6 +416,20 @@ def htmx_list_push_url(request: HttpRequest, response: HttpResponse,
     return response
 
 
+def reset_url(
+    base_url: str,
+    order: SortOrder,
+    selected: str = "",
+    extra: Sequence[tuple[str, str]] = (),
+) -> str:
+    """Return BASE_URL without filter parameters, keeping EXTRA, ORDER
+    when not default, and SELECTED when non-empty."""
+    pairs: list[tuple[str, str]] = [*extra, *order.pairs()]
+    if selected:
+        pairs.append(("selected", selected))
+    return f"{base_url}?{urlencode(pairs)}" if pairs else base_url
+
+
 def list_view(request: HttpRequest, cookie: str,
               default: str = "table") -> str:
     """Return the view remembered in COOKIE (``"table"`` or ``"details"``),

@@ -1,28 +1,78 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
 {% block title %}{% translate "Lab notebooks" %}{% endblock %}
-{% block main %}
-<div id="notebooks-refresh" data-refresh>
-<div class="lab-heading">
-<h1>{% translate "Lab notebooks" %}</h1>
-<span class="lab-count">{{ notebooks|length }}</span>
-{% if user.is_authenticated %}<p class="actions"><a href="/journal/new/" data-dialog>{% translate "New lab notebook" %}</a></p>
-{% endif %}</div>
-<div class="table-scroll">
-<table class="aux-table">
-<thead>
-<tr><th scope="col">{% translate "Notebook" %}</th><th scope="col">{% translate "Owner" %}</th><th scope="col" class="number">{% translate "Entries" %}</th><th scope="col">{% translate "Note" %}</th></tr>
+{% block body_class %} class="lab-frame"{% endblock %}
+{% block main %}{% list_oob 'notebook-count' 'filters' as reset_oob %}
+{% translate "Lab notebooks" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><span id="notebook-count" class="lab-count" data-refresh>{% blocktranslate count count=notebooks|length %}{{ count }} lab notebook{% plural %}{{ count }} lab notebooks{% endblocktranslate %}</span><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
+<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="/journal/new/" data-dialog>{% translate "New lab notebook" %}</a>{% endif %}</c-slot>
+{% translate "Search" as search_label %}{% translate "Code, owner or note" as search_placeholder %}{% translate "Owner" as owner_label %}<c-filter-bar id="filters" action="/journal/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/journal/" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'notebook-count' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
+<c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
+<c-filter-select name="owner" :label="owner_label">
+<option value=""{% if not owner %} selected{% endif %}>{% translate "All" %}</option>
+{% if owner_unknown %}<option value="{{ owner }}" selected>{{ owner }}</option>
+{% endif %}{% for account in owners %}<option value="{{ account.initials }}"{% if account.initials == owner %} selected{% endif %}>{{ account.initials }} · {{ account.display_name }}</option>
+{% endfor %}</c-filter-select>
+<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
+</c-filter-bar>
+</c-menu-band>
+<c-split dir="columns" :major="major" cookie="notebook-list-split" outer :view="view" view_cookie="notebook-list-view" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="notebook">
+<c-slot name="first"><div class="table-scroll table-sticky">
+<table class="main-table notebook-table">
+<colgroup>
+<col class="w-8">
+<col class="w-14">
+<col class="w-6">
+<col>
+</colgroup>
+<thead id="item-head" hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ reset_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+<tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
+<tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
+{% for nb in notebooks %}<tr data-item="{{ nb.code }}" hx-get="/journal/{{ nb.code }}/detail/" hx-trigger="item-select"{% if nb == selected_notebook %} aria-current="true"{% endif %}>
+<td class="col-strong"><a href="/journal/{{ nb.code }}/">{{ nb.code }}</a></td>
+<td>{% person nb.user %} {{ nb.user.display_name }}</td>
+<td class="number">{{ nb.entry_count }}</td>
+<td>{{ nb.note }}</td>
+</tr>
+{% empty %}<c-empty-row colspan="4" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
+</table>
+</div></c-slot>
+<c-slot name="second">{% partialdef detail inline %}{% if notebook %}{% translate "Open lab notebook" as open_page %}{% translate "Notebook data" as data_title %}{% translate "Entries" as entries_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ notebook.code }}" aria-labelledby="item-detail-title">
+<c-pane-head :title="notebook.code" href="/journal/{{ notebook.code }}/" :page_label="open_page">
+<c-slot name="meta">{% person notebook.user %} {{ notebook.user.display_name }}</c-slot>
+{% if user.is_authenticated %}<c-slot name="menu"><a href="/journal/{{ notebook.code }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+</c-pane-head>
+<c-widget-grid columns="1">
+<c-widget :title="entries_title" heading="h3" count="{% if entries %}{{ entries|length }}{% endif %}" flush>
+{% if entries %}<table id="notebook-detail-entries" class="aux-table" data-sortable data-controller="sortable-table">
+<thead><tr>
+<th scope="col">{% translate "Entry" %}</th>
+<th scope="col">{% translate "Procedure" %}</th>
+<th scope="col">{% translate "Runs" context "journal" %}</th>
+<th scope="col">{% translate "Batches" %}</th>
+</tr></thead>
 <tbody>
-{% for notebook in notebooks %}<tr>
-<td><a href="/journal/{{ notebook.code }}/">{{ notebook.code }}</a></td>
-<td>{% person notebook.user %} {{ notebook.user.display_name }}</td>
-<td class="number">{{ notebook.entry_count }}</td>
-<td>{{ notebook.note }}</td>
+{% for entry in entries %}<tr>
+<td class="nowrap">{{ notebook.code }}/{{ entry.number }}</td>
+<td class="nowrap">{% for found in entry.procedures.all %}<a href="{{ found.get_absolute_url }}">{{ found.key }}</a>{% if found.withdrawn %} {% withdrawn_mark %}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+<td>{% with run=entry.run %}{% if run %}<a href="/orders/{{ run.order.number }}/">{{ run.order.number }} · {{ run.run_context }}</a>{% endif %}{% endwith %}</td>
+<td>{% for batch in entry.batches.all %}<a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a> {{ batch.substance.shown_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>
-</div>
-{% if not notebooks %}<p>{% translate "No lab notebooks." %}</p>
-{% endif %}
-</div>
+{% else %}<p class="lab-empty">{% translate "No entries." %}</p>
+{% endif %}</c-widget>
+<c-widget :title="data_title" heading="h3" flush>
+<table class="aux-table kv-table"><tbody>
+<tr><th scope="row">{% translate "Owner" %}</th><td>{% person notebook.user %} {{ notebook.user.display_name }}</td></tr>
+<tr><th scope="row">{% translate "Note" %}</th><td{% if not notebook.note %} class="muted"{% endif %}>{{ notebook.note|default:"–" }}</td></tr>
+</tbody></table>
+</c-widget>
+</c-widget-grid>
+</aside>
+{% else %}<aside id="item-detail" class="item-detail" data-refresh>
+<p class="lab-empty">{% translate "No lab notebook is chosen." %}</p>
+</aside>
+{% endif %}{% endpartialdef %}</c-slot>
+</c-split>
 {% endblock %}

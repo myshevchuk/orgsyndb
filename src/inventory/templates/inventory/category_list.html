@@ -1,9 +1,9 @@
 {% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory %}
 {% block title %}{{ heading }}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob 'category-count' 'filters' as reset_oob %}
 <c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><span id="category-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} substance{% plural %}{{ count }} substances{% endblocktranslate %} · {% blocktranslate count count=vessel_total %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
+<c-slot name="summary"><span id="category-count" class="lab-count" data-refresh>{% blocktranslate count count=rows|length %}{{ count }} substance{% plural %}{{ count }} substances{% endblocktranslate %} · {% blocktranslate count count=vessel_total %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions">{% if is_intermediate %}<a class="lab-button lab-button--primary" href="/inventory/batches/new/" data-dialog data-selection="substance" data-selection-rows="item-rows">{% translate "New batch" %}</a>{% else %}<a class="lab-button lab-button--primary" href="/inventory/batches/new/?source=bought" data-dialog data-selection="substance" data-selection-rows="item-rows">{% translate "Goods receipt" %}</a>{% endif %}</c-slot>{% endif %}
 {% translate "Search" as search_label %}{% if is_intermediate %}{% translate "Name, batch, order" as search_placeholder %}{% else %}{% translate "Name, CAS, supplier, batch" as search_placeholder %}{% endif %}{% translate "Group" as group_label %}{% translate "Location" as location_label %}{% translate "Chemical class" as class_label %}{% translate "Supplier" as supplier_label %}{% translate "Flasks only" as flask_label %}{% translate "Older than 1 y" as old_label %}{% translate "Sealed only" as sealed_label %}<c-filter-bar id="filters" :action="base_url" :selected="selected" :lot="lot" :sort="order.sort_field" :dir="order.dir_field" hx-get="{{ base_url }}" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'category-count' 'filter-location' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-search id="filter-q" :value="filters.q" :label="search_label" :placeholder="search_placeholder" />
@@ -58,7 +58,7 @@
 {% else %}<td>{{ row.suppliers.first }}{% if row.suppliers.more %} <span class="cat-meta">+{{ row.suppliers.more }}</span>{% endif %}</td>
 <td>{% if row.opened_on %}{{ row.opened_on }}{% else %}<span class="badge badge--sealed">{% translate "sealed" %}</span>{% endif %}</td>
 {% endif %}</tr>
-{% endfor %}</tbody>
+{% empty %}<c-empty-row colspan="{{ headers|length }}" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% translate "Open substance page" as open_substance_page %}<aside id="item-detail" class="item-detail" data-item="{{ detail_substance.pk|unlocalize }}" data-refresh aria-labelledby="item-detail-title">

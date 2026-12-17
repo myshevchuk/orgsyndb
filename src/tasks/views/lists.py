@@ -15,6 +15,7 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory.models import Batch
 from orgsyndb_web.lists import (SortColumn, SortOrder, clean_choice,
+                                reset_url,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
                                 split_major, split_share)
@@ -257,6 +258,8 @@ def order_list(request: HttpRequest) -> HttpResponse:
         },
         "section": order_section(ORDERS_URL, plan,
                                  sum(order.active for order in orders)),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(ORDERS_URL, sort_order, selected_key),
     })
     pairs = [*filter_pairs, *sort_order.pairs()]
     if selected_key:

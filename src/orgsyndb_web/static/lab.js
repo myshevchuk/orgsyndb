@@ -3542,6 +3542,116 @@
     }
   }
 
+  class DeliveryPickController extends Stimulus.Controller {
+    connect() {
+      this.max = 50;
+      this.picked = new Set();
+      this.button = this.element.querySelector('button[type="submit"]');
+      this.baseLabel =
+        (this.button && this.button.dataset.label) ||
+        (this.button ? this.button.textContent.trim() : "");
+      this._onChange = (event) => {
+        const box = event.target;
+        if (
+          !(box instanceof HTMLInputElement) ||
+          box.type !== "checkbox" ||
+          box.name !== "item" ||
+          box.getAttribute("form") !== this.element.id
+        ) {
+          return;
+        }
+        if (box.checked) {
+          if (this.picked.size < this.max) {
+            this.picked.add(box.value);
+          } else {
+            box.checked = false;
+          }
+        } else {
+          this.picked.delete(box.value);
+        }
+        this._sync();
+      };
+      this._syncing = false;
+      this._onSwap = () => {
+        this._sync();
+      };
+      document.addEventListener("change", this._onChange);
+      document.addEventListener("htmx:after:swap", this._onSwap);
+      document.addEventListener("htmx:after:settle", this._onSwap);
+      document.addEventListener("htmx:finally:swap", this._onSwap);
+      document.addEventListener("lab:refreshed", this._onSwap);
+      const table = document.getElementById("item-rows")?.parentElement;
+      if (table) {
+        this._observer = new MutationObserver(() => this._sync());
+        this._observer.observe(table, { childList: true, subtree: true });
+      }
+      this._sync();
+    }
+
+    disconnect() {
+      document.removeEventListener("change", this._onChange);
+      document.removeEventListener("htmx:after:swap", this._onSwap);
+      document.removeEventListener("htmx:after:settle", this._onSwap);
+      document.removeEventListener("htmx:finally:swap", this._onSwap);
+      document.removeEventListener("lab:refreshed", this._onSwap);
+      if (this._observer) {
+        this._observer.disconnect();
+        this._observer = null;
+      }
+    }
+
+    _boxes() {
+      return Array.from(
+        document.querySelectorAll(
+          `#item-rows input[type="checkbox"][name="item"][form="${this.element.id}"]`
+        )
+      );
+    }
+
+    _sync() {
+      if (this._syncing) return;
+      this._syncing = true;
+      try {
+        const visible = new Set();
+        const atLimit = this.picked.size >= this.max;
+        for (const box of this._boxes()) {
+          visible.add(box.value);
+          const checked = this.picked.has(box.value);
+          box.checked = checked;
+          box.disabled = atLimit && !checked;
+        }
+        for (const hidden of this.element.querySelectorAll(
+          'input[type="hidden"][data-picked-hidden]'
+        )) {
+          hidden.remove();
+        }
+        for (const id of this.picked) {
+          if (!visible.has(id)) {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "item";
+            input.value = id;
+            input.dataset.pickedHidden = "";
+            this.element.appendChild(input);
+          }
+        }
+        if (this.button) {
+          const count = this.picked.size;
+          this.button.textContent =
+            count > 0 ? `${this.baseLabel} (${count})` : this.baseLabel;
+          this.button.disabled = count === 0;
+          if (count === 0) {
+            this.button.setAttribute("aria-disabled", "true");
+          } else {
+            this.button.removeAttribute("aria-disabled");
+          }
+        }
+      } finally {
+        this._syncing = false;
+      }
+    }
+  }
+
   // A morph restores the server's markup: the print and copy-SMILES
   // buttons' hidden. Show them again after htmx swaps and after the
   // page's own refresh of its parts.
@@ -3584,4 +3694,5 @@
   application.register("sections", SectionsController);
   application.register("tabs", TabsController);
   application.register("order-outline", OrderOutlineController);
+  application.register("delivery-pick", DeliveryPickController);
 })();

@@ -1,9 +1,9 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
 {% block title %}{{ heading }}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob count_id 'filters' as reset_oob %}
 <c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><p id="{{ count_id }}" class="count lab-count" data-refresh>{% if is_procedure %}{% blocktranslate with checked=counts.checked count drafts=counts.draft %}{{ checked }} checked · {{ drafts }} draft{% plural %}{{ checked }} checked · {{ drafts }} drafts{% endblocktranslate %}{% else %}{% blocktranslate with usable=counts.usable unusable=counts.unusable %}{{ usable }} usable · {{ unusable }} not usable{% endblocktranslate %}{% endif %}</p></c-slot>
+<c-slot name="summary"><p id="{{ count_id }}" class="count lab-count" data-refresh>{% if is_procedure %}{% blocktranslate with checked=counts.checked count drafts=counts.draft %}{{ checked }} checked · {{ drafts }} draft{% plural %}{{ checked }} checked · {{ drafts }} drafts{% endblocktranslate %}{% else %}{% blocktranslate with usable=counts.usable unusable=counts.unusable %}{{ usable }} usable · {{ unusable }} not usable{% endblocktranslate %}{% endif %}</p><span id="list-reset" hx-swap-oob="outerMorph">{% if q or filters.0.value != filters.0.default or is_procedure and filters.1.value != filters.1.default or is_procedure and filters.2.value != filters.2.default or is_procedure and filters.3.value != filters.3.default %} · <a href="{{ list_url }}{% if order.sort_field %}?sort={{ order.sort_field }}{% if order.dir_field %}&amp;dir={{ order.dir_field }}{% endif %}{% if selected %}&amp;selected={{ selected|urlencode:"" }}{% endif %}{% elif selected %}?selected={{ selected|urlencode:"" }}{% endif %}" hx-get="{{ list_url }}{% if order.sort_field %}?sort={{ order.sort_field }}{% if order.dir_field %}&amp;dir={{ order.dir_field }}{% endif %}{% if selected %}&amp;selected={{ selected|urlencode:"" }}{% endif %}{% elif selected %}?selected={{ selected|urlencode:"" }}{% endif %}" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{{ reset_oob }}" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</span></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions">
 {% if is_procedure %}<a class="lab-button lab-button--primary" href="{% url 'collection:procedure_new' %}" data-dialog>{% translate "New procedure" %}</a>
 {% else %}<a class="lab-button lab-button--primary" href="{% url 'collection:sequence_new' %}" data-dialog>{% translate "New sequence" %}</a>{% endif %}
@@ -55,7 +55,9 @@
 <td>{{ row.step_count }}</td>
 <td class="col-strong">{% include "collection/sequence_state.html" %}</td>
 {% endif %}
-</tr>{% endwith %}{% endfor %}
+</tr>{% endwith %}{% empty %}<tr class="table-empty-row">
+<td colspan="{{ headers|length }}" class="{% if q or filters.0.value != filters.0.default or is_procedure and filters.1.value != filters.1.default or is_procedure and filters.2.value != filters.2.default or is_procedure and filters.3.value != filters.3.default %}table-empty--guided{% else %}table-empty--quiet{% endif %}">{% if q or filters.0.value != filters.0.default or is_procedure and filters.1.value != filters.1.default or is_procedure and filters.2.value != filters.2.default or is_procedure and filters.3.value != filters.3.default %}<div class="table-empty__inner"><p class="table-empty__title">{% translate "No matches for this filter" %}</p><p class="table-empty__actions"><a class="lab-button" href="{{ list_url }}{% if order.sort_field %}?sort={{ order.sort_field }}{% if order.dir_field %}&amp;dir={{ order.dir_field }}{% endif %}{% if selected %}&amp;selected={{ selected|urlencode:"" }}{% endif %}{% elif selected %}?selected={{ selected|urlencode:"" }}{% endif %}" hx-get="{{ list_url }}{% if order.sort_field %}?sort={{ order.sort_field }}{% if order.dir_field %}&amp;dir={{ order.dir_field }}{% endif %}{% if selected %}&amp;selected={{ selected|urlencode:"" }}{% endif %}{% elif selected %}?selected={{ selected|urlencode:"" }}{% endif %}" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{{ reset_oob }}" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset filters" %}</a></p></div>{% else %}{% translate "No entries" %}{% endif %}</td>
+</tr>{% endfor %}
 </tbody>
 </table>
 </div></c-slot>

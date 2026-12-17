@@ -36,6 +36,7 @@ from inventory.views.common import (BATCHES, BULK, VESSEL_COOKIE,
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                   is_subdialog, render_form, safe_next, saved)
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
+                                reset_url,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
                                 split_major, split_share)
@@ -132,6 +133,8 @@ def vessel_list(request: HttpRequest) -> HttpResponse:
         "kind": kind,
         "kinds": VesselKind.choices,
         "section": batch_section(VESSELS),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(VESSELS, order, selected),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:
