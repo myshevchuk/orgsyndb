@@ -17,7 +17,7 @@ from inventory.models import Batch
 from orgsyndb_web.lists import (SortColumn, SortOrder, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pick_selected, sort_value,
-                                split_major)
+                                split_major, split_share)
 from planning.plan import OrderPriority, Plan
 from planning.views import order_section
 from tasks.models import (PRIORITY_ORDER, STATE_ORDER, Order, Priority,
@@ -58,12 +58,6 @@ ORDER_COLUMNS: tuple[SortColumn, ...] = (
     SortColumn("progress", gettext_lazy("Progress"), _progress_sort),
     SortColumn("batch", gettext_lazy("Batch"),
                lambda row: sort_value(_first_product_number(row[0]))),
-    SortColumn("report", gettext_lazy("Report"),
-               lambda row: sort_value(
-                   row[0].report_label)),
-    SortColumn("qc", gettext_lazy("QC list"),
-               lambda row: sort_value(
-                   row[0].qc_label)),
     SortColumn("state", gettext_lazy("State"),
                lambda row: STATE_ORDER[row[0].state]),
 )
@@ -251,6 +245,7 @@ def order_list(request: HttpRequest) -> HttpResponse:
             ORDERS_URL, filter_pairs, selected_key, ORDER_CLASSES),
         "view": list_view(request, ORDER_COOKIE),
         "major": split_major(request, ORDER_SPLIT_COOKIE, "first"),
+        "share": split_share(request, ORDER_COOKIE),
         "filters": filters,
         "accounts": accounts,
         "state_filters": STATE_FILTERS,

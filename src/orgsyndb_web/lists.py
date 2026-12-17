@@ -424,6 +424,48 @@ def list_view(request: HttpRequest, cookie: str,
     return value if value in ("table", "details") else default
 
 
+SPLIT_SHARE_MIN = 20
+SPLIT_SHARE_MAX = 80
+
+
+@dataclass(frozen=True)
+class SplitShare:
+    """Remembered table-to-details percentage split of an outer main list.
+
+    FIRST is the table pane's percentage (20 to 80) and SECOND is
+    ``100 - FIRST``.
+    """
+
+    first: int
+    second: int
+
+    @property
+    def style(self) -> str:
+        """Return the inline CSS custom properties setting the split tracks."""
+        return (f"--split-first: {self.first}fr; "
+                f"--split-second: {self.second}fr;")
+
+
+def share_cookie_name(view_cookie: str) -> str:
+    """Return the split-share cookie name for VIEW_COOKIE, replacing a
+    trailing ``-view`` suffix with ``-share``."""
+    if view_cookie.endswith("-view"):
+        return f"{view_cookie[:-5]}-share"
+    return f"{view_cookie}-share"
+
+
+def split_share(request: HttpRequest, view_cookie: str) -> SplitShare | None:
+    """Return the remembered table share from VIEW_COOKIE's ``-share``
+    cookie when it is a whole percentage from 20 to 80, else None."""
+    raw = request.COOKIES.get(share_cookie_name(view_cookie), "")
+    if not raw.isascii() or not raw.isdecimal():
+        return None
+    value = int(raw)
+    if SPLIT_SHARE_MIN <= value <= SPLIT_SHARE_MAX:
+        return SplitShare(value, 100 - value)
+    return None
+
+
 def split_major(request: HttpRequest, cookie: str,
                 default: str = "first") -> str:
     """Return the larger side of a list's split remembered in COOKIE

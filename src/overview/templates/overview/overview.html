@@ -18,9 +18,9 @@
 {% for entry in next %}<tr>
 <td class="nowrap"><a href="/inventory/articles/{{ entry.forecast.substance.pk|unlocalize }}/">{{ entry.forecast.article_number }}</a></td>
 <td>{% substance entry.forecast.substance %}</td>
-<td data-sort="{{ entry.forecast.priority|priority_rank }}">{{ entry.forecast.priority_label }}</td>
+<td data-sort="{{ entry.forecast.priority|priority_rank }}"><span class="badge priority priority--{{ entry.forecast.priority }}">{{ entry.forecast.priority_label }}</span></td>
 <td class="nowrap"{% if entry.forecast.latest_start %} data-sort="{{ entry.forecast.latest_start|date:'Y-m-d' }}"{% endif %}>{{ entry.forecast.latest_start|default_if_none:"–" }}</td>
-<td class="nowrap">{% if entry.order %}<a href="/orders/{{ entry.order.order.number }}/">{{ entry.order.order.number }}</a> {{ entry.state }}{% if entry.order.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+<td class="nowrap">{% if entry.order %}<a href="/orders/{{ entry.order.order.number }}/">{{ entry.order.order.number }}</a> {% include "tasks/state.html" with order=entry.order.order %}{% if entry.order.late %} <span class="badge badge--late">{% translate "late" %}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
 </tr>
 {% endfor %}</tbody>
 </table>

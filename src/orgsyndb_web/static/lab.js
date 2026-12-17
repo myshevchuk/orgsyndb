@@ -1917,10 +1917,70 @@
       }
     }
 
+    _shareCookie() {
+      const viewCookie = this.element.dataset.cookie || "";
+      if (!viewCookie) return "";
+      return viewCookie.endsWith("-view")
+        ? `${viewCookie.slice(0, -5)}-share`
+        : `${viewCookie}-share`;
+    }
+
+    _isColumns() {
+      return this.element.classList.contains("split--columns");
+    }
+
+    _defaultShare() {
+      return this.element.dataset.major === "second" ? 38 : 62;
+    }
+
+    _writeShareCookie(value) {
+      const name = this._shareCookie();
+      if (!name) return;
+      document.cookie = `${name}=${value};`
+        + ` path=${location.pathname}; max-age=31536000; SameSite=Lax`;
+    }
+
+    _deleteShareCookie() {
+      const name = this._shareCookie();
+      if (!name) return;
+      document.cookie = `${name}=; path=${location.pathname}; max-age=0;`
+        + " SameSite=Lax";
+    }
+
+    _applyShare(pct, persist = false) {
+      const clamped = Math.max(20, Math.min(80, Math.round(pct)));
+      this._share = clamped;
+      const rest = 100 - clamped;
+      this.element.style.setProperty("--split-first", `${clamped}fr`);
+      this.element.style.setProperty("--split-second", `${rest}fr`);
+      if (this._handle) {
+        this._handle.setAttribute("aria-valuenow", String(clamped));
+        const ratio = this._handle.querySelector(".split__ratio");
+        if (ratio) ratio.textContent = `${clamped} %`;
+      }
+      if (persist) this._writeShareCookie(clamped);
+    }
+
+    _resetShare() {
+      const fallback = this._defaultShare();
+      this._share = fallback;
+      this.element.style.removeProperty("--split-first");
+      this.element.style.removeProperty("--split-second");
+      if (this._handle) {
+        this._handle.setAttribute("aria-valuenow", String(fallback));
+        const ratio = this._handle.querySelector(".split__ratio");
+        if (ratio) ratio.textContent = `${fallback} %`;
+      }
+      this._deleteShareCookie();
+    }
+
     connect() {
       makeFocusable(this._rows());
       this._radios = null;
       this._liveTicked = null;
+      this._handle = null;
+      this._dragging = false;
+      this._moved = false;
 
       if (this._isOuter()) {
         this.element.dataset.scripted = "";
@@ -1929,11 +1989,91 @@
         if (checked) this.element.dataset.view = checked.value;
         this._wanted = this.element.dataset.view;
 
+        this._handle = this.element.querySelector(":scope > .split__handle");
+        if (this._handle) {
+          const initial = Number(this._handle.getAttribute("aria-valuenow"));
+          this._share = Number.isFinite(initial)
+            ? Math.max(20, Math.min(80, Math.round(initial)))
+            : this._defaultShare();
+
+          this._onHandlePointerDown = (event) => {
+            if (event.button !== 0) return;
+            this._dragging = true;
+            this._moved = false;
+            this._handle.classList.add("is-dragging");
+            if (typeof this._handle.setPointerCapture === "function") {
+              try {
+                this._handle.setPointerCapture(event.pointerId);
+              } catch {
+                // Synthetic mouse events may not have a capturable pointer.
+              }
+            }
+            event.preventDefault();
+          };
+          this._onHandlePointerMove = (event) => {
+            if (!this._dragging) return;
+            const rect = this.element.getBoundingClientRect();
+            const pct = this._isColumns()
+              ? (rect.width > 0
+                ? ((event.clientX - rect.left) / rect.width) * 100
+                : this._share)
+              : (rect.height > 0
+                ? ((event.clientY - rect.top) / rect.height) * 100
+                : this._share);
+            this._moved = true;
+            this._applyShare(pct, false);
+          };
+          this._onHandlePointerEnd = (event) => {
+            if (!this._dragging) return;
+            this._dragging = false;
+            this._handle.classList.remove("is-dragging");
+            if (typeof this._handle.releasePointerCapture === "function") {
+              try {
+                this._handle.releasePointerCapture(event.pointerId);
+              } catch {
+                // Pointer capture was already released.
+              }
+            }
+            if (this._moved && event.type === "pointerup") {
+              this._writeShareCookie(this._share);
+            }
+          };
+          this._onHandleDblClick = () => {
+            this._resetShare();
+          };
+          this._onHandleKeydown = (event) => {
+            let next = null;
+            if (this._isColumns()) {
+              if (event.key === "ArrowLeft") next = this._share - 2;
+              else if (event.key === "ArrowRight") next = this._share + 2;
+            } else {
+              if (event.key === "ArrowUp") next = this._share - 2;
+              else if (event.key === "ArrowDown") next = this._share + 2;
+            }
+            if (event.key === "Home") next = 20;
+            else if (event.key === "End") next = 80;
+            if (next === null) return;
+            event.preventDefault();
+            this._applyShare(next, true);
+          };
+          this._handle.addEventListener(
+            "pointerdown", this._onHandlePointerDown);
+          this._handle.addEventListener(
+            "pointermove", this._onHandlePointerMove);
+          this._handle.addEventListener(
+            "pointerup", this._onHandlePointerEnd);
+          this._handle.addEventListener(
+            "pointercancel", this._onHandlePointerEnd);
+          this._handle.addEventListener("dblclick", this._onHandleDblClick);
+          this._handle.addEventListener("keydown", this._onHandleKeydown);
+        }
+
         this._onRadioChange = (event) => {
           const radio = event.currentTarget;
           if (!radio.checked) return;
           const major = radio.dataset.major || "";
           if (major) {
+            const changedMajor = this.element.dataset.major !== major;
             // Written even when unchanged here: another tab may have
             // stored the other side.
             this.element.dataset.major = major;
@@ -1943,6 +2083,7 @@
                 + ` path=${location.pathname}; max-age=31536000;`
                 + " SameSite=Lax";
             }
+            if (changedMajor && this._handle) this._resetShare();
           }
           if (this._wanted === radio.value) return;
           this._wanted = radio.value;
@@ -2105,6 +2246,18 @@
     }
 
     disconnect() {
+      if (this._handle) {
+        this._handle.removeEventListener(
+          "pointerdown", this._onHandlePointerDown);
+        this._handle.removeEventListener(
+          "pointermove", this._onHandlePointerMove);
+        this._handle.removeEventListener(
+          "pointerup", this._onHandlePointerEnd);
+        this._handle.removeEventListener(
+          "pointercancel", this._onHandlePointerEnd);
+        this._handle.removeEventListener("dblclick", this._onHandleDblClick);
+        this._handle.removeEventListener("keydown", this._onHandleKeydown);
+      }
       if (this._radios) {
         for (const radio of this._radios) {
           radio.removeEventListener("change", this._onRadioChange);

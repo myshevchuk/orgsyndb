@@ -14,7 +14,7 @@
 <c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="columns" :major="major" cookie="delivery-list-split" outer :view="view" view_cookie="delivery-list-view" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="note">
+<c-split dir="columns" :major="major" cookie="delivery-list-split" outer :view="view" view_cookie="delivery-list-view" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected" kind="note">
 <c-slot name="first"><div class="table-scroll table-sticky">
 <table class="main-table note-table">
 <colgroup>

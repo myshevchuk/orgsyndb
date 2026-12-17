@@ -31,7 +31,7 @@
 {% endif %}<c-slot name="end">{% include "orgsyndb_web/view_switch.html" %}</c-slot>
 </c-filter-bar>
 </c-menu-band>
-<c-split dir="rows" :major="major" :cookie="split_cookie" outer :view="view" :view_cookie="cookie" level="outer" rows="item-rows" pane="item-detail" param="selected">
+<c-split dir="rows" :major="major" :cookie="split_cookie" outer :view="view" :view_cookie="cookie" :share="share" level="outer" rows="item-rows" pane="item-detail" param="selected">
 <c-slot name="first"><div id="category-table-scroll" class="table-scroll table-sticky">
 <table class="main-table category-table">
 <colgroup>

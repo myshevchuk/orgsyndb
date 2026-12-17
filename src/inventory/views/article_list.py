@@ -19,7 +19,7 @@ from inventory.views.common import (ARTICLE_COOKIE, ARTICLE_SPLIT_COOKIE,
                                     ARTICLES, end_products)
 from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
-                                sort_value, split_major)
+                                sort_value, split_major, split_share)
 from vocabulary.models import term_id
 
 
@@ -140,6 +140,7 @@ def article_list(request: HttpRequest) -> HttpResponse:
                                  ARTICLE_CLASSES),
         "view": list_view(request, ARTICLE_COOKIE),
         "major": split_major(request, ARTICLE_SPLIT_COOKIE, "first"),
+        "share": split_share(request, ARTICLE_COOKIE),
         "q": q,
         "category": category,
         "category_id": category_id,

@@ -351,3 +351,31 @@ msgstr "Aufträge"
 msgctxt "planning"
 msgid "Demand"
 msgstr "Bedarf"
+
+msgid "Article no."
+msgstr "Artikelnr."
+
+msgid "Mean"
+msgstr "Mittel"
+
+msgid "Variance"
+msgstr "Varianz"
+
+msgid "Basis"
+msgstr "Basis"
+
+msgid "Rate"
+msgstr "Rate"
+
+#, python-format
+msgid "%(rate)s per day"
+msgstr "%(rate)s je Tag"
+
+msgid "Events"
+msgstr "Ereignisse"
+
+msgid "Median"
+msgstr "Median"
+
+msgid "Max."
+msgstr "Max."

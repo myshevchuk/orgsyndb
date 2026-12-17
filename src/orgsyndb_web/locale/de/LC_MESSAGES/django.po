@@ -211,3 +211,9 @@ msgstr "Einstellungen"
 
 msgid "This section is in preparation: QC reports and raw data will be kept here."
 msgstr "Dieser Bereich ist in Vorbereitung: Hier werden QC-Berichte und Rohdaten abgelegt."
+
+msgid "Resize panes"
+msgstr "Größe der Bereiche anpassen"
+
+msgid "Drag to resize · Double-click to reset"
+msgstr "Ziehen zum Ändern der Größe · Doppelklick zum Zurücksetzen"

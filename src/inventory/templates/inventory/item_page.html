@@ -3,7 +3,7 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="item-refresh" class="record-refresh" data-refresh>
-<c-record-band :back_url="article_url" :back_text="item.article.heading">
+{% if item.article_number %}{% blocktranslate with number=item.article_number asvar back_text %}Article {{ number }}{% endblocktranslate %}{% else %}{% translate "Article" as back_text %}{% endif %}<c-record-band :back_url="article_url" :back_text="back_text">
 <c-slot name="title_slot">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.name }}{% if item|new_on:today %}<sup class="mark-new">{% translate "new" context "item" %}</sup>{% endif %}</c-slot>
 <c-slot name="badges"><span class="badge badge--class">{{ item.container }}</span></c-slot>
 {% if user.is_authenticated %}<div class="lab-actions">

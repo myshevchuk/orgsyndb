@@ -30,7 +30,8 @@ from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
 from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, parse_positive_int,
-                                pick_selected, sort_value, split_major)
+                                pick_selected, sort_value, split_major,
+                                split_share)
 from tasks.models import Order, Task, TaskKind
 
 
@@ -126,6 +127,7 @@ def batch_list(request: HttpRequest) -> HttpResponse:
                                  BATCH_CLASSES),
         "view": list_view(request, BATCH_COOKIE),
         "major": split_major(request, BATCH_SPLIT_COOKIE, "first"),
+        "share": split_share(request, BATCH_COOKIE),
         "q": q,
         "section": batch_section(BATCHES),
     })

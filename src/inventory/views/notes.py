@@ -36,7 +36,7 @@ from orgsyndb_web.dialogs import (for_dialog, form_page, form_view,
 from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view,
                                 parse_positive_int, pick_selected, sort_value,
-                                split_major)
+                                split_major, split_share)
 from vocabulary.models import label_order, term_id
 
 NOTE_COLUMNS: tuple[SortColumn, ...] = (
@@ -152,6 +152,7 @@ def note_list(request: HttpRequest) -> HttpResponse:
            if selected_note else {}),
         "view": list_view(request, NOTE_COOKIE),
         "major": split_major(request, NOTE_SPLIT_COOKIE, "second"),
+        "share": split_share(request, NOTE_COOKIE),
         "section": end_products(DELIVERIES),
         "q": q,
         "chosen": chosen,

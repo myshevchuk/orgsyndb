@@ -289,7 +289,7 @@ class FilterFormTests(LiveListAssertions, ListCase):
         head = head_of(root)
         self.assert_inherited_list_attributes(head, SORT_ATTRIBUTES)
         links = head.find_all("a")
-        self.assertEqual(len(links), 6)
+        self.assertEqual(len(links), 7)
         for link in links:
             with self.subTest(link=link.text()):
                 entries = self.assert_live_element(

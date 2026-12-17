@@ -1141,7 +1141,8 @@ class MainTableLookTests(MainListCase):
                 self.assertIn(longest, " ".join(
                     (cell.get("title") or "").split()))
 
-    def test_the_planning_article_is_one_line_number_first(self) -> None:
+    def test_the_planning_article_is_one_line_after_its_number(
+            self) -> None:
         spec = MAIN_LISTS["planning"]
         root = self.fetch(spec.path)
         index = spec.keys.index("article")
@@ -1160,9 +1161,9 @@ class MainTableLookTests(MainListCase):
                 text = cell.text()
                 links = cell.find_all("a")
                 self.assertTrue(links)
-                name = links[-1].text()
-                self.assertTrue(text.startswith(number), text)
-                self.assertLess(text.index(number), text.index(name))
+                self.assertNotIn(number, text)
+                self.assertEqual(
+                    cells(row)[spec.keys.index("number")].text(), number)
 
 
 # ---------------------------------------------------------------------------

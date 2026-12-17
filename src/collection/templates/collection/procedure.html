@@ -4,7 +4,7 @@
 {% block main %}
 <div id="procedure-content" class="record-refresh" data-refresh>
 {% url 'collection:catalogue' as back %}{% translate "Procedures" as back_label %}
-<c-record-band :back_url="back" :back_text="back_label" :back_key="procedure.key" :key="procedure.key">
+<c-record-band :back_url="back" :back_text="back_label" :back_key="procedure.key">
 <c-slot name="title_slot">{{ procedure.key }} {{ revision.title }}</c-slot>
 <c-slot name="badges">{% include "collection/state.html" %}</c-slot>
 <div class="lab-actions procedure-screen-only">

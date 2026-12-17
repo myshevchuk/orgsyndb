@@ -44,7 +44,8 @@ from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, parse_positive_int,
-                                pick_selected, sort_value, split_major)
+                                pick_selected, sort_value, split_major,
+                                split_share)
 from planning import plan
 from vocabulary.models import term_id
 
@@ -539,6 +540,7 @@ def item_list(request: HttpRequest) -> HttpResponse:
         "selected": selected,
         "view": list_view(request, VIEW_COOKIE),
         "major": split_major(request, ITEM_SPLIT_COOKIE, "first"),
+        "share": split_share(request, VIEW_COOKIE),
         "total": len(rows),
         "filters": filters,
         "columns": columns(specs, filters, today.year, selected),
