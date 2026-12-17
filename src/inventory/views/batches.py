@@ -28,6 +28,7 @@ from orgsyndb_web.dialogs import (dialog_auto_id, fix_choice, fixes_choices,
                                   form_page, form_view, is_subdialog,
                                   safe_next, saved)
 from orgsyndb_web.lists import (SortOrder, SortColumn, amount_sort_key,
+                                reset_url,
                                 htmx_detail_or_redirect, htmx_list_push_url,
                                 list_view, pairs_sort_key, parse_positive_int,
                                 pick_selected, sort_value, split_major,
@@ -130,6 +131,8 @@ def batch_list(request: HttpRequest) -> HttpResponse:
         "share": split_share(request, BATCH_COOKIE),
         "q": q,
         "section": batch_section(BATCHES),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(BATCHES, order, selected),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:

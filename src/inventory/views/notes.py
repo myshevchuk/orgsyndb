@@ -29,14 +29,14 @@ from inventory.previews import (DeliveryPreview, DeliveryRowInput,
                                 delivery_preview, item_stock_states)
 from inventory.views.common import (DELIVERIES, NOTE_COOKIE,
                                     NOTE_SPLIT_COOKIE, OPEN_DELIVERIES,
-                                    end_products, note_url)
+                                    deliveries_section, note_url)
 from orgsyndb_web.dialogs import (for_dialog, form_page, form_view,
                                   is_subdialog, render_form, saved,
                                   saved_again, show_refusal)
 from orgsyndb_web.lists import (SortOrder, SortColumn, htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view,
-                                parse_positive_int, pick_selected, sort_value,
-                                split_major, split_share)
+                                parse_positive_int, pick_selected, reset_url,
+                                sort_value, split_major, split_share)
 from vocabulary.models import label_order, term_id
 
 NOTE_COLUMNS: tuple[SortColumn, ...] = (
@@ -139,7 +139,6 @@ def note_list(request: HttpRequest) -> HttpResponse:
         filter_pairs.append(("item", chosen))
     response = render(request, "inventory/note_list.html", {
         "notes": [(note, states[note.pk]) for note in shown],
-        "open_count": bookings.open_deliveries().count(),
         "selected_note": selected_note,
         "selected": selected,
         "order": order,
@@ -153,11 +152,13 @@ def note_list(request: HttpRequest) -> HttpResponse:
         "view": list_view(request, NOTE_COOKIE),
         "major": split_major(request, NOTE_SPLIT_COOKIE, "second"),
         "share": split_share(request, NOTE_COOKIE),
-        "section": end_products(DELIVERIES),
+        "section": deliveries_section(DELIVERIES),
         "q": q,
         "chosen": chosen,
         "items": sorted(Item.objects.numbered().with_substance(),
                         key=Item.sort_key),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(DELIVERIES, order, selected),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected:
@@ -173,8 +174,15 @@ def note_page(request: HttpRequest, pk: int) -> HttpResponse:
     note = get_object_or_404(
         DeliveryNote.objects.select_related("recipient").annotate(
             line_count=Count("lines")), pk=pk)
+    from_maintenance = (note.historical
+                        and request.GET.get("from") == "maintenance")
     return render(request, "inventory/note_page.html", {
-        **note_context(note), "history": history_entries(note)})
+        **note_context(note),
+        "history": history_entries(note),
+        "back_url": "/maintenance/" if from_maintenance else DELIVERIES,
+        "back_text": (_("Historical delivery notes") if from_maintenance
+                      else _("Delivery notes")),
+    })
 
 
 @vary_on_headers("HX-Request", "HX-Current-URL")
@@ -384,6 +392,8 @@ def open_list(request: HttpRequest) -> HttpResponse:
     ordered = sorted(by_id.values(), key=label_order)
     return render(request, "inventory/open_list.html", {
         "groups": [(recipient, groups[recipient.pk]) for recipient in ordered],
+        "open_count": sum(len(ds) for ds in groups.values()),
+        "section": deliveries_section(OPEN_DELIVERIES),
     })
 
 

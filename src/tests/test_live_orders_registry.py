@@ -165,11 +165,13 @@ class OrderListLiveTests(LivePageContractMixin, ListCase):
     def row_ids(self, root: Any) -> list[str]:
         tbody = root.find("tbody", id="item-rows")
         self.assertIsNotNone(tbody)
-        return [tr.get("id") for tr in tbody.find_all("tr")]
+        return [tr.get("id") for tr in tbody.find_all("tr")
+                if tr.get("data-item") is not None]
 
     def row_keys(self, root: Any) -> list[str]:
         return [tr.get("data-item") for tr in
-                root.find("tbody", id="item-rows").find_all("tr")]
+                root.find("tbody", id="item-rows").find_all("tr")
+                if tr.get("data-item") is not None]
 
     def test_the_filter_controls_are_inline(self) -> None:
         for kind, extra in (("plain", {}), ("htmx", HTMX)):
@@ -300,11 +302,13 @@ class RegistryListLiveTests(LivePageContractMixin, RegistryCase):
     def row_ids(self, root: Any) -> list[str]:
         tbody = root.find("tbody", id="item-rows")
         self.assertIsNotNone(tbody)
-        return [tr.get("id") for tr in tbody.find_all("tr")]
+        return [tr.get("id") for tr in tbody.find_all("tr")
+                if tr.get("data-item") is not None]
 
     def row_keys(self, root: Any) -> list[str]:
         return [tr.get("data-item") for tr in
-                root.find("tbody", id="item-rows").find_all("tr")]
+                root.find("tbody", id="item-rows").find_all("tr")
+                if tr.get("data-item") is not None]
 
     def test_the_filter_controls_are_inline(self) -> None:
         for kind, extra in (("plain", {}), ("htmx", HTMX)):

@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
+from urllib.parse import quote, urlencode
 
 from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse
@@ -29,6 +30,15 @@ from tasks.views.actions import ACTIONS
 
 
 
+@dataclass(frozen=True)
+class OrderArticleLink:
+    """An article matched by an order with its forecast and target link."""
+
+    article_number: str
+    forecast: Any
+    url: str
+
+
 def order_plan_info(order: Order) -> tuple[OrderPriority, list[Any]]:
     """Return ORDER's shown priority and matching articles using a scoped
     Plan when its substance has a numbered article, else without Plan."""
@@ -37,7 +47,18 @@ def order_plan_info(order: Order) -> tuple[OrderPriority, list[Any]]:
     number = article.article_number if article is not None else None
     if number is not None:
         plan = Plan(timezone.localdate(), article_number=number)
-        return plan.order_priority(order), plan.articles_of(order)
+        links = []
+        for line in plan.articles_of(order):
+            if line.forecast is not None:
+                params = ([] if plan.row(line.forecast).listed
+                          else [("all", "1")])
+                params.append(("selected", line.article_number))
+                url = f"/planning/?{urlencode(params, quote_via=quote)}"
+            else:
+                url = f"/inventory/articles/{article.pk}/"
+            links.append(OrderArticleLink(
+                line.article_number, line.forecast, url))
+        return plan.order_priority(order), links
     return OrderPriority(order.priority or Priority.MEDIUM, False, None), []
 
 

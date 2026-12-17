@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext_lazy
 
+from inventory import bookings
 from inventory.models import (BASE_UNIT, Article, Batch, DeliveryNote, Item,
                               Source, StoragePlace, Vessel)
 from orgsyndb_web.lists import Section, amount_sort_key, section
@@ -65,16 +66,25 @@ def bulk_vessels() -> Any:
 
 def end_products(current: str) -> Section:
     """Return the section of the end products for the menu band: the
-    item list, the bulk list, the article list and the delivery list,
-    each with the number of rows it shows without filters, marking
-    CURRENT, the path of the list shown."""
+    item list, the bulk list and the article list, each with the number
+    of rows it shows without filters, marking CURRENT, the path of the
+    list shown."""
     return section(_("End products"), current, (
         (LIST, pgettext_lazy("layer", "Containers"), Item.objects.count()),
         (BULK, pgettext_lazy("layer", "Bulk"), bulk_vessels().count()),
         (ARTICLES, pgettext_lazy("layer", "Articles"),
-         Article.objects.count()),
-        (DELIVERIES, pgettext_lazy("layer", "Deliveries"),
-         DeliveryNote.objects.count())))
+         Article.objects.count())))
+
+
+def deliveries_section(current: str) -> Section:
+    """Return the section of the deliveries for the menu band: the
+    open-delivery list and the delivery list, each with the number of
+    rows it shows without filters, marking CURRENT, the path of the list
+    shown."""
+    return section(_("Deliveries"), current, (
+        (OPEN_DELIVERIES, _("Open deliveries"),
+         bookings.open_deliveries().count()),
+        (DELIVERIES, _("Delivery notes"), DeliveryNote.objects.count())))
 
 
 def _substances_in_stock(source: str) -> int:

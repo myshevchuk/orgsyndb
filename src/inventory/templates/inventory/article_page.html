@@ -3,7 +3,7 @@
 {% block body_class %} class="lab-frame record-frame"{% endblock %}
 {% block main %}
 <div id="article-refresh" class="record-refresh" data-refresh>
-{% translate "End products" as back %}<c-record-band back_url="/inventory/end-products/articles/" :back_text="back" :back_key="article.pk" :heading="article.heading">
+{% translate "Articles" context "layer" as back %}<c-record-band back_url="/inventory/end-products/articles/" :back_text="back" :back_key="article.pk" :heading="article.heading">
 {% if article.category %}<c-slot name="badges"><span class="badge badge--class">{{ article.category.shown_label }}</span></c-slot>{% endif %}
 {% if user.is_authenticated %}<div class="lab-actions">
 {% if not article.article_number %}<a class="lab-button lab-button--primary" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}

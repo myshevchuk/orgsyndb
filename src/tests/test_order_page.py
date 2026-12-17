@@ -2,6 +2,7 @@
 
 import re
 from datetime import date
+from urllib.parse import quote
 
 from django.test import override_settings
 
@@ -17,6 +18,7 @@ from . import (NOT_IN_COLLECTION, Element, add_run, add_task, berlin, done_run,
 from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
+from .main_lists_support import marked, must_pane
 from .registry_support import substance_url
 from .order_support import (OrderCase, add_free_stages, history_text,
                             make_product_batch, stage_remove_url, stages_of)
@@ -58,7 +60,7 @@ class PlanningTileTests(PlanningCase):
         order = make_order(self.kl, substance="NV-1")
         tile = self.planning_tile(order)
         links = [(a.text(), a.get("href")) for a in tile.find_all("a")]
-        self.assertEqual(links, [("NV-1", "/planning/")])
+        self.assertEqual(links, [("NV-1", "/planning/?selected=NV-1")])
         text = tile.text()
         for expected in (r"\bPlanung\b", r"11 Tage\s+Spielraum",
                          r"Reichweite 60\s*\(?grob\)? − Puffer 28 − "
@@ -66,6 +68,20 @@ class PlanningTileTests(PlanningCase):
                          r"Start bis 15\.11\.2026", r"Auftrag 11 Tage"):
             with self.subTest(expected=expected):
                 self.assertRegex(text, expected)
+
+    def test_the_article_link_widens_the_list_to_select_its_article(
+            self) -> None:
+        self.planned_item("NV-1", quantity=5)
+        number = "XY 1&2+3#4/5"
+        item = self.planned_item(number, quantity=25)
+        order = make_order(self.kl, substance=item.article.substance)
+        tile = self.planning_tile(order)
+        links = [(a.text(), a.get("href")) for a in tile.find_all("a")]
+        self.assertEqual(links, [
+            (number, "/planning/?all=1&selected=" + quote(number, safe=""))])
+        listing = self.get(links[0][1])
+        self.assertEqual(marked(listing), [number])
+        self.assertEqual(must_pane(listing).get("data-item"), number)
 
     def test_the_order_slack_marks_a_late_order(self) -> None:
         self.planned_item("NV-5", quantity=5)
@@ -141,8 +157,10 @@ class DetailTests(PageCase):
         make_article(found, "CH-0099")
         order = make_order(self.kl, substance=found)
         root = self.show(order)
-        self.assertIn("/planning/", [a.get("href")
-                                         for a in root.find_all("a")])
+        tile = root.find(cls="order-summary__planning")
+        links = [(a.text(), a.get("href")) for a in tile.find_all("a")]
+        self.assertEqual(links, [
+            ("CH-0099", f"/inventory/articles/{found.pk}/")])
         text = root.text()
         self.assertIn("CH-0099", text)
         self.assertIn("Kein Verbrauch, keine Prognose.", text)

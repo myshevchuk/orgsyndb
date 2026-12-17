@@ -21,7 +21,7 @@ from inventory.models import (Article, ArticleCategory, Batch, DeliveryNote,
                               Supplier, Vessel)
 from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
                                   safe_next, saved)
-from orgsyndb_web.lists import (SortColumn, SortOrder,
+from orgsyndb_web.lists import (SortColumn, SortOrder, reset_url,
                                 htmx_detail_or_redirect,
                                 htmx_list_push_url, list_view, pick_selected,
                                 section, sort_value, split_major, split_share)
@@ -173,6 +173,8 @@ def substance_list(request: HttpRequest) -> HttpResponse:
             term.pk != class_id for term, _ in classes),
         "section": section(_("Substances"), REGISTRY, (
             (REGISTRY, _("Substances"), Substance.objects.count()),)),
+        "filtered": bool(filter_pairs),
+        "reset": reset_url(REGISTRY, order, selected_key),
     })
     pairs = [*filter_pairs, *order.pairs()]
     if selected_key:

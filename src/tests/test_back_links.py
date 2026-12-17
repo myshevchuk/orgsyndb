@@ -2,13 +2,13 @@
 links), on the pages of the demo data set."""
 
 from typing import Iterator
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from django.test import override_settings
 
 from . import Element, page
 from .demo_support import SeededCase
-from .main_lists_support import marked, must_pane, query_of
+from .main_lists_support import marked, must_pane, query_of, tab_label
 
 ARROW = "←"
 
@@ -71,8 +71,9 @@ class BackLinkTests(SeededCase):
     def selections(self) -> dict[str, str | None]:
         """The ``selected`` that the back link of each kind of record
         names: the record's key, the ID of its substance for an article,
-        none for an item and a notebook."""
+        none for an item."""
         from inventory.models import Batch, DeliveryNote, Item, Vessel
+        from journal.models import Notebook
         from registry.models import Substance
         from tasks.models import Order
         return {
@@ -83,7 +84,7 @@ class BackLinkTests(SeededCase):
             "delivery note": str(DeliveryNote.objects.first().pk),
             "order": Order.objects.first().number,
             "substance": str(Substance.objects.first().pk),
-            "notebook": None,
+            "notebook": Notebook.objects.first().code,
         }
 
     def pages(self) -> Iterator[tuple[str, Element, str, Element]]:
@@ -115,7 +116,11 @@ class BackLinkTests(SeededCase):
                     self.assertEqual(href, list_url)
                 else:
                     self.assertEqual(query_of(href).get("selected"), [key])
-                heading = listing.find("h1").text()
+                tab = listing.find("nav", cls="menu-tabs")
+                current = (tab.find("a", attrs={"aria-current": "page"})
+                           if tab else None)
+                heading = (tab_label(current) if current
+                           else listing.find("h1").text())
                 self.assertNotEqual(heading, "")
                 expected = (f"{article_label} {number}" if kind == "item"
                             else heading)
@@ -124,9 +129,11 @@ class BackLinkTests(SeededCase):
                 arrows = [e for e in back.walk() if hidden(e)]
                 self.assertEqual([e.text() for e in arrows], [ARROW])
                 self.assertTrue(back.text().startswith(ARROW))
+                own = set(parse_qs(urlsplit(links[0].get("href")).query))
                 self.assertEqual(
                     [a for a in root.find_all("a")
                      if urlsplit(a.get("href") or "").path == list_url
+                     and set(parse_qs(urlsplit(a.get("href")).query)) <= own
                      and not in_navigation(a)],
                     [links[0]])
 
@@ -138,19 +145,22 @@ class BackLinkTests(SeededCase):
         """Scenario: English back links."""
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.check_links("Article")
-        for kind, wanted in (("article", "End products"),
+        for kind, wanted in (("article", "Articles"),
+                             ("delivery note", "Delivery notes"),
+                             ("notebook", "Lab notebooks"),
                              ("substance", "Substances")):
             with self.subTest(kind=kind):
                 root = self.get(self.url_of(kind))
                 self.assertEqual(
                     self.back_link(root).find("a").text(hidden), wanted)
 
-    def test_the_text_is_the_lists_german_heading(self) -> None:
+    def test_the_german_labels_name_the_lists(self) -> None:
         """Scenario: Back links match their lists (the table's German
         headings)."""
         found = {kind: self.back_link(root).find("a").text(hidden)
                  for kind, root, _, _ in self.pages()}
-        self.assertEqual(found["article"], "Endprodukte")
+        self.assertEqual(found["article"], "Artikel")
+        self.assertEqual(found["delivery note"], "Lieferscheine")
         self.assertEqual(found["substance"], "Substanzen")
         self.assertEqual(found["notebook"], "Laborjournale")
 
@@ -164,12 +174,11 @@ class BackLinkTests(SeededCase):
             "delivery note": "/inventory/deliveries/?selected={}",
             "order": "/orders/?{}selected={}",
             "substance": "/registry/?selected={}",
-            "notebook": "/journal/",
+            "notebook": "/journal/?selected={}",
         }
         from inventory.models import Vessel
         from tasks.models import Order
         keys = self.selections()
-        from inventory.models import Item
         keys["item"] = keys["article"]
         # A list that hides the record by default is told to show it.
         hidden = {
@@ -187,13 +196,6 @@ class BackLinkTests(SeededCase):
                                  wanted[kind].format(*args))
                 self.assertIn("data-back", link.attrs)
 
-    def test_the_notebook_link_carries_no_selected(self) -> None:
-        from journal.models import Notebook
-        root = self.get(f"/journal/{Notebook.objects.first().code}/")
-        href = self.back_link(root).find("a").get("href")
-        self.assertEqual(href, "/journal/")
-        self.assertEqual(query_of(href), {})
-
     def test_each_list_selects_the_record_its_back_link_names(
             self) -> None:
         """Scenario: Back links match their lists (each list page
@@ -201,10 +203,11 @@ class BackLinkTests(SeededCase):
         for kind, root, _, _ in self.pages():
             link = self.back_link(root).find("a")
             names = query_of(link.get("href")).get("selected")
-            if kind in ("item", "notebook"):
+            if kind == "item":
                 self.assertIsNone(names)
                 continue
             with self.subTest(kind=kind):
+                self.assertIsNotNone(names)
                 self.assertEqual(len(names), 1)
                 listing = self.get(link.get("href"))
                 self.assertEqual(marked(listing), names)
@@ -243,14 +246,26 @@ class BackLinkTests(SeededCase):
         self.assertLess(position(walked, back),
                         position(walked, root.find("h1")))
 
-    def test_the_notebook_page_keeps_no_plain_link(self) -> None:
-        """Requirement: Back links (the notebook page's former plain
-        link to ``/journal/`` is gone)."""
-        from journal.models import Notebook
-        root = self.get(f"/journal/{Notebook.objects.first().code}/")
-        links = [a for a in root.find_all("a")
-                 if a.get("href") == "/journal/"
-                 and not in_navigation(a)]
-        self.assertEqual(len(links), 1)
-        self.assertIsNotNone(links[0].closest("p"))
-        self.assertIn("lab-back", links[0].closest("p").classes)
+    def test_a_historical_note_returns_to_its_source_list(self) -> None:
+        from inventory.models import DeliveryNote
+
+        note = DeliveryNote.objects.filter(historical=True).first()
+        path = f"/inventory/deliveries/{note.pk}/"
+        link = self.get("/maintenance/").find("a",
+                                              href=path + "?from=maintenance")
+        self.assertIsNotNone(link)
+        cases = (
+            (link.get("href"), "/maintenance/", "Historische Lieferscheine"),
+            (path, "/inventory/deliveries/", "Lieferscheine"),
+        )
+        for address, listing, label in cases:
+            with self.subTest(address=address):
+                back = self.back_link(self.get(address)).find("a")
+                self.assertEqual(back.get("href"),
+                                 f"{listing}?selected={note.pk}")
+                self.assertEqual(back.text(hidden), label)
+                self.assertEqual(marked(self.get(back.get("href"))),
+                                 [str(note.pk)])
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            back = self.back_link(self.get(link.get("href"))).find("a")
+            self.assertEqual(back.text(hidden), "Historical delivery notes")

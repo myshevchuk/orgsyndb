@@ -208,11 +208,12 @@ def metadata(root: Element) -> dict[str, Element]:
 
 
 def article_links(root: Element) -> list[Element]:
-    """The links to the planning list that the page holds outside its
-    header."""
+    """The links to the planning list, and to an article's page, that
+    the page holds outside its header: an order's article links to the
+    one or the other."""
     found = []
     for link in root.find_all("a"):
-        if not link.get("href", "").startswith(PLAN):
+        if not link.get("href", "").startswith((PLAN, "/inventory/articles/")):
             continue
         node = link.parent
         while node is not None and node.tag not in ("header", "nav"):

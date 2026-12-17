@@ -13,6 +13,7 @@ from .inventory_support import (LEVELS, LIST, OPEN_DELIVERIES, FormCase,
                                 fresh, has_number, item_url, movement_url)
 from .test_inventory_consumption_widget import (bars_of, figures_of,
                                                 quarter_figures)
+from .main_lists_support import band_nav
 from .test_inventory_dialogs import HTMX
 
 DELIVERIES = "/inventory/deliveries/"
@@ -167,7 +168,7 @@ class DeliveryListTests(OwnUseCase):
         self.own_use(item, 1, date(2026, 10, 27))
         self.own_use(item, 1, date(2026, 10, 28))
         root = self.show(DELIVERIES)
-        (link,) = root.find_all("a", href=OPEN_DELIVERIES)
+        (link,) = band_nav(root).find_all("a", href=OPEN_DELIVERIES)
         self.assertTrue(has_number(link.text(), "1"), link.text())
         self.assertFalse(has_number(link.text(), "3"), link.text())
 

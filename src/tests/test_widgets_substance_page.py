@@ -21,7 +21,6 @@ from .widget_support import (count_of, kv, kv_rows, title_of, widget,
                              widget_grid, widgets)
 
 COMPOUND = ("Verbindung", "Compound")
-GROUPS = "/registry/groups/"
 EMPTY_WIDGETS = ("Hergestellt nach", "Verwendet in", "Synthesewege",
                  "Herstellungswege")
 LABELS_DE = ["Artikelnr.", "Summenformel", "Molmasse", "CAS-Nummer",
@@ -104,9 +103,10 @@ class CompoundWidgetTests(SubstanceCase):
         self.assertIn(note[0], NOTE_LABELS_DE)
         self.assertEqual(note[1].text(), "Notiz")
 
-    def test_the_group_links_to_the_groups(self) -> None:
+    def test_the_group_filters_the_substance_list(self) -> None:
         cell = kv(self.compound())["Bestandsgruppe"]
-        self.assertEqual(link_of(cell).get("href"), GROUPS)
+        self.assertRegex(link_of(cell).get("href"),
+                         r"^/registry/\?group=\d+$")
         self.assertEqual(cell.text(), "Endprodukte")
 
     def test_the_smiles_has_its_copy_button_beside_it(self) -> None:

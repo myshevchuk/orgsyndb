@@ -20,7 +20,7 @@ from .demo_support import (ACCOUNTS, ARTICLES, DAY, DELIVERIES,
                            noon, opening, run, sample_chemicals, seed_once)
 from .inventory_support import (OPEN_DELIVERIES, collect_links, has_number,
                                 recipient_of)
-from .main_lists_support import projected_marks
+from .main_lists_support import band_nav, projected_marks
 from .planning_support import detail_pane, details
 from .registry_support import demo_registry
 from .widget_support import widget
@@ -1127,7 +1127,7 @@ class InventoryTests(SeededCase):
                     f"/inventory/batches/{movement.batch_id}/", hrefs)
         self.assertEqual({recipient_of(a) for a in collect_links(root)},
                          {str(movement.recipient_id) for movement in opened})
-        link = self.get(DELIVERIES).find("a", href=OPEN_DELIVERIES)
+        link = band_nav(self.get(DELIVERIES)).find("a", href=OPEN_DELIVERIES)
         self.assertIsNotNone(link)
         self.assertTrue(has_number(link.text(), str(opened.count())),
                         link.text())

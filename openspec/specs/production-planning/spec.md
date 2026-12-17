@@ -168,12 +168,12 @@ The form keeps their values and the order in force. It implements live list upda
 - `Aufträge` lists every matching planned or running order, running first, then by number, with its number linking to it and its state, marked `verspätet` (`late`) when its slack is below zero. It reads `–` when there is none, and sorts by its first order's number.
 - `Maßnahmen` gives each action that applies, or reads `–`:
   - `Abfüllen <size>` (`Fill <size>`), for each item whose runway on hand is below `buffer_days` and of whose containers the open vessels of its substance would fill at least one, linking to its filling form;
-  - `Bulk prüfen` (`Check bulk`), linking to the vessel list, when an open vessel of the article's substance does not convert;
+  - `Bulk prüfen` (`Check bulk`), linking to the bulk list searched for the article number, `/inventory/end-products/bulk/?q=<article number>`, the article number percent-encoded, when an open vessel of the article's substance does not convert;
   - a synthesis, when the priority is high or medium, no matching order is planned or running, and every open vessel of the article's substance converts, since a vessel that does not may hold enough. For each sequence that Starting from stock proposes, it offers `Synthese planen über <ID>` (`Plan synthesis via <ID>`), followed, when the sequence starts at a later step `k`, by ` ab Stufe <k>, <name> vorrätig` (` from step <k>, <name> in stock`), the name of the substance in stock. For a signed-in user it links to `/orders/new/?substance=<id>&sequence=<ID>&start_step=<k>&fixed=1`, `<id>` the ID of the article's substance. When Starting from stock proposes no sequence, it offers `Synthese planen` (`Plan synthesis`), linking for a signed-in user to `/orders/new/?substance=<id>&fixed=1`. Both open the new-order form with their substance and sequence fixed (web-app "Choices set by the opener").
 
 When the list has no article, `#item-rows` holds a single row whose one cell, spanning the columns, says:
 
-- `Keine Zeile passt zum Filter.` (`No row matches the filter.`) when `show` is in force and the list without it has a row;
+- `Keine Treffer für diesen Filter` (`No matches for this filter`) with a link `Filter zurücksetzen` (`Reset filters`), as web-app "Main lists" states, when `show` is in force;
 - otherwise `Kein Artikel braucht eine Synthese oder eine andere Maßnahme.` (`No article needs a synthesis or another action.`);
 - or, with `all=1`, `Kein Artikel hat eine Prognose.` (`No article has a forecast.`).
 
@@ -219,7 +219,7 @@ A row requests its article's details with the list's `all` and `show` in force a
 
 #### Scenario: A filter that matches no row
 - **WHEN** the list without `all=1` holds only articles of medium priority with no late order, and a test client requests it with `show=late`, once with `HX-Request: true`
-- **THEN** both answers' `#item-rows` hold a single row saying `Keine Zeile passt zum Filter.` and no article, and `#item-detail` holds no article's details
+- **THEN** both answers' `#item-rows` hold a single row saying `Keine Treffer für diesen Filter` with a link `Filter zurücksetzen` to `/planning/`, and no article, and `#item-detail` holds no article's details
 
 #### Scenario: An article number with reserved characters
 - **WHEN** an article `XY 1&2+3#4/5` has a forecast, and a test client requests the list with `all=1` and `selected` naming it, and then its details endpoint with `all=1` and without HTMX headers

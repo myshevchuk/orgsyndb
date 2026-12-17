@@ -1,9 +1,9 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab inventory %}
 {% block title %}{% translate "Vessels" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob 'vessel-count' 'filters' as reset_oob %}
 {% translate "Vessels" as heading %}<c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><span id="vessel-count" class="lab-count" data-refresh>{% blocktranslate count count=vessels|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span></c-slot>
+<c-slot name="summary"><span id="vessel-count" class="lab-count" data-refresh>{% blocktranslate count count=vessels|length %}{{ count }} vessel{% plural %}{{ count }} vessels{% endblocktranslate %}</span><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/inventory/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>{% endif %}
 {% translate "Kind" as kind_label %}{% translate "Flasks only" as flask_label %}{% translate "Used-up vessels too" as empty_label %}<c-filter-bar id="filters" action="/inventory/vessels/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/inventory/vessels/" hx-trigger="submit, change target:'select, input[type=checkbox]'" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'vessel-count' 'filter-selected' %}" hx-push-url="true" hx-sync="#main:replace">
 <c-filter-select name="kind" :label="kind_label">
@@ -42,7 +42,7 @@
 <td>{% if vessel.location %}{{ vessel.location.path }}{% endif %}</td>
 <td>{{ batch.date|default_if_none:"" }}</td>
 </tr>{% endwith %}
-{% endfor %}</tbody>
+{% empty %}<c-empty-row colspan="8" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_vessel %}{% with vessel=detail_vessel batch=detail_vessel.batch %}{% include "inventory/vessel_pane.html" with pane_id="item-detail" title_id="item-detail-title" actions_id="item-actions" columns="2" %}{% endwith %}{% else %}<aside id="item-detail" class="item-detail" data-refresh>

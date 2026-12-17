@@ -1,9 +1,9 @@
 {% extends "orgsyndb_web/base.html" %}{% load l10n i18n lab inventory formulas %}
 {% block title %}{% translate "Substances" %}{% endblock %}
 {% block body_class %} class="lab-frame"{% endblock %}
-{% block main %}
+{% block main %}{% list_oob 'substance-count' 'filters' as reset_oob %}
 {% translate "Substances" as heading %}<c-menu-band :heading="heading" :section="section">
-<c-slot name="summary"><span class="lab-count"><span id="substance-count" data-refresh>{{ substances|length }}</span> {% translate "shown" context "count" %}</span></c-slot>
+<c-slot name="summary"><span class="lab-count"><span id="substance-count" data-refresh>{{ substances|length }}</span> {% translate "shown" context "count" %}</span><c-reset-link :filtered="filtered" :reset="reset" :oob="reset_oob" /></c-slot>
 {% if user.is_authenticated %}<c-slot name="actions"><a class="lab-button lab-button--primary" href="/registry/substances/new/" data-dialog>{% translate "New substance" %}</a></c-slot>{% endif %}
 {% translate "Search substances" as search_label %}{% translate "Name, short name or CAS" as search_placeholder %}{% translate "Inventory group" as group_label %}{% translate "Chemical class" as class_label %}<c-filter-bar id="filters" action="/registry/" :selected="selected" :sort="order.sort_field" :dir="order.dir_field" hx-get="/registry/" hx-push-url="true" hx-sync="#main:replace" hx-trigger="submit, search from:#filter-q, input delay:200ms from:#filter-q, change target:select" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{% list_oob 'substance-count' 'filter-selected' %}">
 <c-filter-search id="filter-q" :value="q" :label="search_label" :placeholder="search_placeholder" />
@@ -41,7 +41,7 @@
 <td data-sort="{{ found.formula }}">{{ found.formula|formula_html }}</td>
 <td class="number">{% if found.mw is not None %}{{ found.mw|decimal }}{% endif %}</td>
 </tr>
-{% endfor %}</tbody>
+{% empty %}<c-empty-row colspan="5" :filtered="filtered" :reset="reset" :oob="reset_oob" />{% endfor %}</tbody>
 </table>
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Orders" as orders_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.pk|unlocalize }}" aria-labelledby="item-detail-title">

@@ -1,19 +1,15 @@
 {% extends "orgsyndb_web/base.html" %}{% load i18n lab %}
-{% block title %}{% translate "Open deliveries" %}{% endblock %}
+{% block title %}{% translate "Deliveries" %} · {% translate "Open deliveries" %}{% endblock %}
+{% block body_class %} class="lab-frame"{% endblock %}
 {% block main %}
-<div id="open-deliveries" data-refresh>
-{% translate "Deliveries" context "layer" as back %}{% url "note_list" as notes_url %}{% include "orgsyndb_web/back.html" with url=notes_url text=back %}
-<h1>{% translate "Open deliveries" %}</h1>
-{% if user.is_authenticated %}<div class="lab-actions">
-<a href="{% url 'open_new' %}" data-dialog>{% translate "Book delivery" %}</a>
-</div>
-{% endif %}
-{% for recipient, deliveries in groups %}
-<section>
-<h2>{{ recipient.shown_label }} ({{ deliveries|length }})</h2>
-{% if user.is_authenticated %}<div class="lab-actions">
-<a href="{% url 'note_new' %}?recipient={{ recipient.pk|stringformat:"s" }}" data-dialog>{% translate "Make delivery note" %}</a>
-</div>{% endif %}
+{% translate "Deliveries" as heading %}<c-menu-band :heading="heading" :section="section">
+<c-slot name="summary"><span id="open-count" class="lab-count" data-refresh>{% if open_count %}{% blocktranslate count count=open_count %}{{ count }} open delivery{% plural %}{{ count }} open deliveries{% endblocktranslate %}{% else %}{% translate "No open deliveries" %}{% endif %}</span></c-slot>
+<c-slot name="actions">{% if user.is_authenticated %}<a class="lab-button lab-button--primary" href="{% url 'open_new' %}" data-dialog>{% translate "Book delivery" %}</a>{% endif %}</c-slot>
+</c-menu-band>
+<div id="open-deliveries" class="open-deliveries-body" data-refresh>
+{% if groups %}<div class="widget-stack">
+{% for recipient, deliveries in groups %}<c-widget :title="recipient.shown_label" count="{{ deliveries|length }}" flush>
+{% if user.is_authenticated %}<c-slot name="head_extra"><div class="widget__actions"><a class="lab-button" href="{% url 'note_new' %}?recipient={{ recipient.pk|stringformat:'s' }}" data-dialog>{% translate "Make delivery note" %}</a></div></c-slot>{% endif %}
 <div class="table-scroll">
 <table class="aux-table">
 <thead><tr>
@@ -29,21 +25,21 @@
 </tr></thead>
 <tbody>
 {% for delivery in deliveries %}<tr>
-<td>{{ delivery.date }}</td>
-<td><a href="{% url 'item' delivery.item_id %}">{{ delivery.item.article_number }}</a></td>
+<td class="nowrap">{{ delivery.date }}</td>
+<td class="nowrap"><a href="{% url 'item' delivery.item_id %}">{{ delivery.item.article_number }}</a></td>
 <td>{{ delivery.item.name }}</td>
-<td>{{ delivery.item.container }}</td>
-<td><a href="{% url 'batch' delivery.batch_id %}">{{ delivery.batch }}</a></td>
+<td class="nowrap">{{ delivery.item.container }}</td>
+<td class="nowrap"><a href="{% url 'batch' delivery.batch_id %}">{{ delivery.batch }}</a></td>
 <td class="number">{{ delivery.count }}</td>
-<td>{% person delivery.user %}</td>
+<td class="nowrap">{% person delivery.user %}</td>
 <td>{{ delivery.note }}</td>
-{% if user.is_authenticated %}<td><a href="{% url 'movement_reverse' delivery.item_id delivery.pk %}" data-dialog>{% translate "Reverse" %}</a></td>{% endif %}
+{% if user.is_authenticated %}<td class="col-actions"><a href="{% url 'movement_reverse' delivery.item_id delivery.pk %}" data-dialog>{% translate "Reverse" %}</a></td>{% endif %}
 </tr>
 {% endfor %}</tbody>
 </table>
 </div>
-</section>
-{% empty %}<p class="lab-empty">{% translate "There are no open deliveries." %}</p>
-{% endfor %}
-</div>
+</c-widget>
+{% endfor %}</div>
+{% else %}<p class="lab-empty">{% translate "There are no open deliveries." %}</p>
+{% endif %}</div>
 {% endblock %}

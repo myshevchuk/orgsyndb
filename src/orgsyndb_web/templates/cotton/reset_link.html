@@ -1,0 +1,1 @@
+{% load i18n %}<c-vars filtered="" reset="" oob="" /><span id="list-reset" hx-swap-oob="outerMorph">{% if filtered %} · <a href="{{ reset }}" hx-get="{{ reset }}" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{{ oob }}" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset" %}</a>{% endif %}</span>

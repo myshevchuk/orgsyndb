@@ -15,7 +15,6 @@ from . import (Element, field_value, make_batch, make_order, make_place,
                make_substance, make_vessel, page, past, run_of, table)
 from .inventory_support import (
     ARTICLES,
-    DELIVERIES,
     LIST,
     NEW_BATCH,
     InventoryCase,
@@ -88,8 +87,8 @@ class BulkCase(InventoryCase):
 
 class LayerTests(BulkCase):
 
-    def test_four_layers(self) -> None:
-        """Scenario: Four layers."""
+    def test_three_layers(self) -> None:
+        """Scenario: Three layers."""
         first = self.item("CH-0012", size="100", unit="mg", quantity=4)
         self.item("CH-0012", size="1", unit="g", quantity=2)
         self.vessel("CH-0012", "g", "2")
@@ -109,23 +108,14 @@ class LayerTests(BulkCase):
                     [("Gebinde", LIST, 2, None),
                      ("Bulk", BULK, 1, "page" if current == 1 else None),
                      ("Artikel", ARTICLES, 1,
-                      "page" if current == 2 else None),
-                     ("Lieferungen", DELIVERIES, 3, None)])
+                      "page" if current == 2 else None)])
                 self.assertEqual(band_nav(root).get("aria-label"),
                                  "Endprodukte")
                 self.assertEqual(root.find_all("nav", cls="section-tabs"),
                                  [])
                 self.assertEqual(root.find_all("nav", cls="lab-layers"), [])
 
-    def test_all_four_lists_offer_the_layers(self) -> None:
-        """Requirement: End product layers ("each has the heading
-        `Endprodukte` (`End products`) and offers the four layers as links,
-        to `/inventory/end-products/`, `/inventory/end-products/bulk/`,
-        `/inventory/end-products/articles/` and
-        `/inventory/deliveries/`, each with its count, the number of
-        all items, of the vessels the bulk list lists without filters, of
-        all articles and of all delivery notes, and marks its own as
-        current.")."""
+    def test_all_three_lists_offer_the_layers(self) -> None:
         item = self.item("CH-0012", quantity=5)
         self.vessel("CH-0012", "g", "2", flask=True)
         self.vessel("CH-0012", "g", "1", location="Shelf")
@@ -133,8 +123,7 @@ class LayerTests(BulkCase):
         self.deliver(item, 1, number="LS-1")
         for path, active in ((LIST, 0), (BULK, 1), (BULK + "?flask=1", 1),
                              (ARTICLES, 2), (ARTICLES + "?q=nothing", 2),
-                             (DELIVERIES, 3), (LIST + "?q=nothing", 0),
-                             (DELIVERIES + "?q=nothing", 3)):
+                             (LIST + "?q=nothing", 0)):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
@@ -144,19 +133,18 @@ class LayerTests(BulkCase):
                 found = layers(root)
                 self.assertEqual([(a, b) for a, b, _, _ in found],
                                  [("Gebinde", LIST), ("Bulk", BULK),
-                                  ("Artikel", ARTICLES),
-                                  ("Lieferungen", DELIVERIES)])
+                                  ("Artikel", ARTICLES)])
                 self.assertEqual([count for _, _, count, _ in found],
-                                 [1, 2, 1, 1])
+                                 [1, 2, 1])
                 self.assertEqual(
                     [current for _, _, _, current in found],
                     ["page" if index == active else None
-                     for index in range(4)])
+                     for index in range(3)])
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         root = self.listing()
         self.assertEqual(root.find("main").find("h1").text(), "End products")
         self.assertEqual([label for label, _, _, _ in layers(root)],
-                         ["Containers", "Bulk", "Articles", "Deliveries"])
+                         ["Containers", "Bulk", "Articles"])
 
 
 class BulkListTests(BulkCase):

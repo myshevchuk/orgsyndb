@@ -10,6 +10,7 @@ from . import (make_article, make_category, make_order, make_substance,
                make_vessel)
 from .browser_support import BrowserCase
 from .inventory_support import ARTICLES, VESSELS
+from .journal_support import JOURNAL, make_notebook
 
 
 @pytest.mark.browser
@@ -131,6 +132,9 @@ class OrderSplitBrowserTests(BrowserCase):
     def setUp(self) -> None:
         super().setUp()
         self.page.set_viewport_size({"width": 1680, "height": 1050})
+        # Without motion the view switch runs no view transition, whose
+        # overlay would take a drag that starts before it ends.
+        self.page.emulate_media(reduced_motion="reduce")
         make_order(self.user, substance="Probe")
         self.page.goto("/orders/")
         self.page.get_by_title("Details, Tabelle größer").click()
@@ -209,3 +213,38 @@ class OrderSplitBrowserTests(BrowserCase):
         self.handle.press(increase)
         expect(self.handle).to_have_attribute("aria-valuenow", "80")
         self.assertEqual(self.share_cookies(), [("80", "/orders/")])
+
+
+@pytest.mark.browser
+class NotebookListBrowserTests(BrowserCase):
+
+    def test_saving_a_notebook_selects_it_in_the_list(self) -> None:
+        make_notebook("AE-1", self.user)
+        self.page.goto(JOURNAL + "?selected=AE-1")
+        dialog = self.open_form("Neues Laborjournal")
+        dialog.locator('input[name="code"]').fill("CE-4")
+        dialog.get_by_role("button", name="Speichern", exact=True).click()
+        expect(dialog).to_be_hidden()
+        row = self.page.locator('#item-rows tr[data-item="CE-4"]')
+        expect(row).to_have_attribute("aria-current", "true")
+        pane = self.page.locator("#item-detail")
+        expect(pane).to_have_attribute("data-item", "CE-4")
+        expect(pane).to_contain_text("CE-4")
+        expect(self.page).to_have_url(re.compile(r"/journal/\?selected=CE-4$"))
+
+    def test_reset_keeps_a_selection_made_in_place(self) -> None:
+        """Scenario: Reset only under a filter (a selection made after
+        the page loaded)."""
+        make_notebook("AE-1", self.user)
+        make_notebook("AE-2", self.user)
+        self.page.goto(JOURNAL + "?q=AE&selected=AE-1")
+        self.page.get_by_title("Details, Tabelle größer").click()
+        row = self.page.locator('#item-rows tr[data-item="AE-2"]')
+        row.get_by_role("cell").nth(2).click()
+        expect(row).to_have_attribute("aria-current", "true")
+        self.page.locator("#list-reset").get_by_role(
+            "link", name="Zurücksetzen").click()
+        expect(self.page).to_have_url(
+            re.compile(r"/journal/\?selected=AE-2$"))
+        expect(self.page.locator("#item-detail")).to_have_attribute(
+            "data-item", "AE-2")

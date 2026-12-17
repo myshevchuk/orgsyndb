@@ -1,4 +1,4 @@
-"""Tests of what the thirteen main lists share (web-app: Main lists): the main
+"""Tests of what the main lists share (web-app: Main lists): the main
 table, sorting, the canonical address, the selection, the views, the
 details endpoints and the two table classes.
 
@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
@@ -19,7 +19,8 @@ from django.test import override_settings
 from . import (Element, demo_substance, make_batch, make_category, make_order,
                make_substance, make_vessel, page, past)
 from .demo_support import SeededCase
-from .inventory_support import InventoryCase
+from .inventory_support import MAINTENANCE, OPEN_DELIVERIES, InventoryCase
+from .journal_support import JOURNAL
 from .main_lists_support import (ACTIONS, HTMX, LOT_TABLE,
                                  MAIN_LISTS, NARROWING, SEARCHED,
                                  MainList, aria_sorts,
@@ -201,6 +202,8 @@ SPLIT_COOKIES = {
     "vessel": "vessel-list-split", "planning": "planning-list-split",
     "order": "order-list-split", "substance": "substance-list-split",
     "procedure": "procedure-list-split", "sequence": "sequence-list-split",
+    "historical-note": "historical-note-list-split",
+    "notebook": "notebook-list-split",
 }
 # The values of the controller `master-detail` on the outer split.
 OUTER_VALUES = {
@@ -371,6 +374,9 @@ ACTION_LINKS = {
     "substance": {"Neue Substanz": "/registry/substances/new/"},
     "procedure": {"Neue Vorschrift": "/procedures/new/"},
     "sequence": {"Neuer Syntheseweg": "/sequences/new/"},
+    "historical-note": {"Historischer Lieferschein":
+                        "/inventory/deliveries/historical/"},
+    "notebook": {"Neues Laborjournal": "/journal/new/"},
 }
 
 
@@ -437,7 +443,12 @@ class MenuBandTests(MainListCase):
     @per_list
     def test_each_badge_counts_what_its_list_shows_without_filters(
             self, spec: MainList) -> None:
-        for path, (count, _) in band_state(self.fetch(spec.path)).items():
+        tabs = band_state(self.fetch(spec.path))
+        if spec.name == "delivery":
+            self.assertIn(OPEN_DELIVERIES, tabs)
+        for path, (count, _) in tabs.items():
+            if path == OPEN_DELIVERIES:
+                continue
             with self.subTest(tab=path):
                 self.assertGreater(count, 0)
                 self.assertEqual(len(row_keys(self.fetch(path))), count)
@@ -451,9 +462,13 @@ class MenuBandTests(MainListCase):
         self.assertLess(shown, len(row_keys(root)))
         self.assertEqual(band_state(narrowed), band_state(root))
         summary = band_part(narrowed, "summary")
+        resets = [a for a in summary.find_all("a")
+                  if a.text() == "Zurücksetzen"]
+        self.assertEqual(len(resets), 1)
         if spec.name in ("procedure", "sequence"):
-            self.assertEqual(summary.text(),
-                             band_part(root, "summary").text())
+            before = band_part(root, "summary").text()
+            self.assertEqual(summary.text(lambda el: el is resets[0])
+                             .rstrip(" ·"), before)
         else:
             self.assertNotEqual(summary.text(),
                                 band_part(root, "summary").text())
@@ -594,6 +609,8 @@ PAGES_OF = {
     "substance": r"^/registry/substances/{key}/$",
     "procedure": r"^/procedures/{key}/$",
     "sequence": r"^/sequences/{key}/$",
+    "historical-note": r"^/inventory/deliveries/{key}/$",
+    "notebook": r"^/journal/{key}/$",
 }
 
 
@@ -1280,13 +1297,30 @@ class TableClassesTests(MainListCase):
             f"/registry/substances/{cinnamic_id}/",
             f"/inventory/items/{item.pk}/consumption/",
             "/inventory/deliveries/historical/",
-            "/journal/",
+            JOURNAL,
             f"/journal/{Notebook.objects.first().code}/",
         ]
         self.assertTrue(Vessel.objects.exists())
         for path in paths:
             with self.subTest(path=path):
-                self.assert_classes(self.fetch(path), path)
+                self.assert_classes(self.fetch(path), path,
+                                    main=int(path == JOURNAL))
+
+    def test_the_notebooks_and_historical_notes_are_main_lists(self) -> None:
+        for path, cookie in (
+                (JOURNAL, "notebook-list-view"),
+                (MAINTENANCE, "historical-note-list-view")):
+            with self.subTest(path=path):
+                self.client.cookies[cookie] = "details"
+                root = self.fetch(path)
+                self.assertEqual(must_outer_split(root).get("data-view"),
+                                 "details")
+                self.assert_classes(root, path, main=1)
+                key = marked(root)[0]
+                self.assertEqual(must_pane(root).get("data-item"), key)
+                response = self.client.get(f"{path}{key}/detail/", **HTMX)
+                self.assertEqual(response.status_code, 200)
+                self.assert_classes(page(response), path)
 
     def test_a_vocabulary_holds_one_main_table_with_fixed_columns(
             self) -> None:
@@ -1622,3 +1656,129 @@ class PaneTablesTests(MainListCase):
                                          f"{cell.text()!r} keys {key!r}")
 
 
+
+
+class FilterResetTests(MainListCase):
+
+    def test_reset_appears_in_each_filtered_lists_summary(self) -> None:
+        queries = {
+            "item": {"q": "CH-0012"},
+            "bulk": {"source": "made"},
+            "article": {"q": "CH-0012"},
+            "delivery": {"q": "LS-"},
+            "intermediate": {"q": "a"},
+            "chemical": {"q": "a"},
+            "batch": {"q": "a"},
+            "vessel": {"flask": "1"},
+            "planning": {"show": "high"},
+            "order": {"state": "all"},
+            "substance": {"q": "zimt"},
+            "procedure": {"q": "OSDB"},
+            "sequence": {"q": "SEQ"},
+            "historical-note": {"q": "LS-"},
+            "notebook": {"owner": "MW"},
+        }
+        cases = [(spec.path, queries[spec.name])
+                 for spec in MAIN_LISTS.values()]
+        for path, filters in cases:
+            with self.subTest(path=path):
+                plain = self.fetch(path)
+                summary = band_part(plain, "summary")
+                self.assertNotIn("Zurücksetzen",
+                                 [a.text() for a in summary.find_all("a")])
+                filtered = self.fetch(path + "?" + urlencode(filters))
+                selected = marked(filtered)
+                self.assertEqual(len(selected), 1, filters)
+                summary = band_part(filtered, "summary")
+                links = [a for a in summary.find_all("a")
+                         if a.text() == "Zurücksetzen"]
+                self.assertEqual(len(links), 1, summary.text())
+                href = links[0].get("href")
+                self.assertEqual(path_of(href), path)
+                self.assertEqual(query_of(href), {"selected": selected})
+
+    def test_no_matches_link_to_the_same_reset_as_the_summary(self) -> None:
+        paths = [spec.path for spec in MAIN_LISTS.values()
+                 if spec.name in SEARCHED]
+        for path in paths:
+            with self.subTest(path=path):
+                sort = "&sort=number" if path == "/orders/" else ""
+                root = self.fetch(path + "?q=zzzz" + sort)
+                body = root.find(id="item-rows")
+                self.assertIsNotNone(body)
+                rows = body.find_all("tr")
+                self.assertEqual(len(rows), 1)
+                self.assertNotIn("data-item", rows[0].attrs)
+                self.assertIsNone(rows[0].get("aria-current"))
+                cells_in_row = cells(rows[0])
+                self.assertEqual(len(cells_in_row), 1)
+                cell = cells_in_row[0]
+                self.assertEqual(cell.get("colspan"),
+                                 str(len(head_cells(root))))
+                reset = cell.find("a")
+                self.assertIsNotNone(reset)
+                self.assertEqual(reset.text(), "Filter zurücksetzen")
+                self.assertEqual(cell.text(lambda el: el is reset),
+                                 "Keine Treffer für diesen Filter")
+                expected = path + ("?sort=number" if sort else "")
+                self.assertEqual(reset.get("href"), expected)
+                summary = band_part(root, "summary")
+                self.assertEqual(
+                    [a.get("href") for a in summary.find_all("a")
+                     if a.text() == "Zurücksetzen"], [expected])
+
+    def test_planning_reset_preserves_all_sort_and_selection(self) -> None:
+        path = "/planning/"
+        root = self.fetch(path + "?all=1&show=high&sort=number&dir=desc")
+        selected = marked(root)
+        self.assertEqual(len(selected), 1)
+        links = [a for a in band_part(root, "summary").find_all("a")
+                 if a.text() == "Zurücksetzen"]
+        self.assertEqual(len(links), 1)
+        self.assertEqual(path_of(links[0].get("href")), path)
+        self.assertEqual(query_of(links[0].get("href")), {
+            "all": ["1"], "sort": ["number"], "dir": ["desc"],
+            "selected": selected,
+        })
+        root = self.fetch(path + "?all=1")
+        self.assertNotIn("Zurücksetzen", [
+            a.text() for a in band_part(root, "summary").find_all("a")])
+
+
+class EmptyMainListTests(InventoryCase):
+
+    def assert_empty_row(self, root: Element) -> Element:
+        body = root.find(id="item-rows")
+        self.assertIsNotNone(body)
+        rows = body.find_all("tr")
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn("data-item", rows[0].attrs)
+        self.assertIsNone(rows[0].get("aria-current"))
+        found = cells(rows[0])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].get("colspan"), str(len(head_cells(root))))
+        return found[0]
+
+    def test_each_unfiltered_empty_list_shows_an_empty_row(self) -> None:
+        paths = [spec.path for spec in MAIN_LISTS.values()]
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                cell = self.assert_empty_row(page(response))
+                self.assertTrue(cell.text())
+                if path in ("/inventory/batches/", JOURNAL):
+                    self.assertEqual(cell.text(), "Keine Einträge")
+                    self.assertIsNone(cell.find("a"))
+
+    def test_a_vessel_filter_without_matches_offers_a_reset(self) -> None:
+        self.vessel(flask=False)
+        path = MAIN_LISTS["vessel"].path
+        root = page(self.client.get(path + "?flask=1"))
+        cell = self.assert_empty_row(root)
+        reset = cell.find("a")
+        self.assertIsNotNone(reset)
+        self.assertEqual(reset.get("href"), path)
+        self.assertEqual(reset.text(), "Filter zurücksetzen")
+        self.assertEqual(cell.text(lambda el: el is reset),
+                         "Keine Treffer für diesen Filter")

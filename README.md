@@ -611,7 +611,10 @@ calculation and its parameters.
 
 The order page shows the matching article's runway (how many days the
 stock lasts at the chosen certainty), synthesis time, slack and latest
-start, with its article number linking to the planning list.
+start. Choose the article number to open the planning list with that
+article selected. The link opens **Alle Artikel** (**All articles**)
+when the article falls outside the default list. If the article has
+no forecast, the number opens the article's page.
 An article without use shows **Kein Verbrauch, keine Prognose.**
 (**No consumption, no forecast.**). The same applies when all its items
 are dormant or never delivered; see
@@ -903,7 +906,8 @@ five recipients by the same measure. It uses the recipient of each
 delivery and skips deliveries without one. In both lists a bar beside
 each count shows its share of the list's largest count. **Letzte
 Lieferscheine** (**Latest delivery notes**) shows the first five notes
-in the delivery list, with number, date, recipient and container count.
+from the **Lieferscheine** (**Delivery notes**) tab, with number, date,
+recipient and container count.
 Follow the number to open a note. A note without a number uses its ID
 prefixed with `#` as the link. A note without a recipient shows `–` for
 it. Empty lists show **Keine Abgaben.** (**No deliveries.**).
@@ -940,6 +944,8 @@ The database assigns each substance a permanent numeric ID when you
 create it. The details pane shows the ID and article number. Open the
 substance's name to visit `/registry/substances/<id>/`. The **Verbindung**
 (**Compound**) section shows `ID <id>` and the article number.
+Choose the **Bestandsgruppe** (**Inventory group**) there to open the
+substance list filtered to that group and its subgroups.
 Links, query parameters such as `selected=<id>` on the registry list,
 and form values that identify a substance use this ID.
 
@@ -991,9 +997,15 @@ its link to continue.
 Register a paper notebook before recording a reference to it on a run
 or batch. Choose **Laborjournale** (**Lab notebooks**) in the sidebar's
 **Labor** (**Lab**) group, or open `/journal/`.
-You need no sign-in to read it. The table lists notebooks by code, with
-the owner's initials and name, entry count and note. An empty list shows
-**Keine Laborjournale.** (**No lab notebooks.**).
+You can read it without signing in. Search by notebook code, owner
+initials or name, or text in the note. Use **Inhaber** (**Owner**) to
+show one owner's notebooks. The table shows each notebook's code,
+owner's initials and name, entry count and note. It sorts by code by
+default. Choose a column heading to change the order.
+
+In the **Details** view, select a row to read the notebook's owner,
+note and entries. Choose **Laborjournal öffnen** (**Open lab notebook**)
+or the code in the table to open its page.
 
 Sign in and choose **Neues Laborjournal** (**New lab notebook**) to open
 the registration dialog. Enter the code as written on the cover, an
@@ -1002,13 +1014,18 @@ joined by single hyphens, at most 20 characters, for example `AE-2`. It
 must be unused and cannot change once saved. You can choose any account
 as owner. Your signed-in account is preselected. A bad or taken code shows
 an error and saves nothing. Saving the dialog updates the notebook list
-and shows **Laborjournal &lt;code&gt; gespeichert.** (**Lab notebook
-&lt;code&gt; saved.**). Saving at `/journal/new/` as a full page opens
-the notebook page with the same message.
+and selects the new notebook if it matches your filters. It shows
+**Laborjournal &lt;code&gt; gespeichert.** (**Lab notebook &lt;code&gt;
+saved.**). Saving at `/journal/new/` as a full page opens the notebook
+page with the same message.
 
-Open a code to read `/journal/<code>/`: its owner, note and entries in
-number order. `AE-2/8` means entry 8 of notebook `AE-2`; numbers run from 1
-to 9999 and have no leading zero. The entry's contents stay on paper. The app
+The notebook page at `/journal/<code>/` shows its owner, note and entries
+in number order. Use the **Laborjournale** (**Lab notebooks**) back link
+to return to the list. If you opened the notebook from elsewhere, the
+link opens the list with that notebook selected.
+
+`AE-2/8` means entry 8 of notebook `AE-2`. Numbers run from 1 to 9999 and
+have no leading zero. The entry's contents stay on paper. The app
 creates an entry record when a procedure, run or batch first names it.
 
 In **Vorschrift** (**Procedure**), each ID links to a procedure that
@@ -1428,7 +1445,7 @@ list. `/` opens the [lab overview](#lab-overview). You can read the
 inventory without signing in. Use the same account as for orders to enter
 items, book stock changes or edit records.
 
-Use the tabs at the top of **Endprodukte** to switch between four lists.
+Use the tabs at the top of **Endprodukte** to switch between three lists.
 
 - **Gebinde** (**Containers**) counts items, one per article and
   container size. Use it to find finished containers and check how long
@@ -1439,9 +1456,15 @@ Use the tabs at the top of **Endprodukte** to switch between four lists.
 - **Artikel** (**Articles**), `/inventory/end-products/articles/`,
   counts articles. Use it to see when each was introduced and first
   delivered.
-- **Lieferungen** (**Deliveries**), `/inventory/deliveries/`, counts
-  delivery notes. Use it to find a past delivery or collect open
-  deliveries on a new note.
+
+Choose **Lieferungen** (**Deliveries**) under **Bestand** (**Stock**) to
+book a delivery, collect open deliveries on a note or find a past note.
+The section opens on the first of its two tabs.
+
+- **Offene Abgaben** (**Open deliveries**), `/inventory/deliveries/open/`,
+  counts deliveries still waiting for a note.
+- **Lieferscheine** (**Delivery notes**), `/inventory/deliveries/`,
+  counts all delivery notes.
 
 Choose **Laborlager** (**Lab stock**) under **Bestand** (**Stock**) to find
 stock for substances without an article. It has two tabs.
@@ -1473,23 +1496,33 @@ show the available layouts. Point at a button to see its name.
 **Tabelle** (**Table**) shows the table alone to compare rows.
 **Details, Tabelle größer** (**Details, larger table**) and **Details,
 Details größer** (**Details, larger details**) show the selected record
-with the table and give the named side more space. The split puts the
-table above the details, except on **Lieferungen** (**Deliveries**),
-where they sit side by side. **Lieferungen** starts with more space for
-the details, the other lists with more space for the table. Your
-browser remembers the choice separately for each list. In a window
-at least 900 pixels wide, you can set the split yourself: drag the
-handle between the table and the details, or focus it and use the
-arrow keys; the table takes between a fifth and four fifths. The browser remembers that share for each list too, and a
-double click on the handle restores the default.
+with the table and give the named side more space. On **Lieferscheine**
+(**Delivery notes**), **Historische Lieferscheine** (**Historical
+delivery notes**) and **Laborjournale** (**Lab notebooks**), the panes
+sit side by side with more space for the details by default. The other
+lists put the table above the details and give the table more space by
+default. Your browser remembers the choice separately for each list.
+In a window at least 900 pixels wide, drag the handle between the table
+and details to move the split, or focus it and use the arrow keys. The
+table takes between a fifth and four fifths of the space. The browser
+remembers that share for each list. Double-click the handle to restore
+the default.
+
+When a main list has an active filter, choose **Zurücksetzen** (**Reset**)
+in its summary to clear the filters. The list keeps your sort order
+and keeps the selected record if it is still listed. If nothing matches,
+the table shows one row with **Keine Treffer für diesen Filter**
+(**No matches for this filter**) and a **Filter zurücksetzen** (**Reset
+filters**) link that does the same thing. An empty unfiltered list shows
+its own message or **Keine Einträge** (**No entries**) in that row.
 
 A record's own page opens with the same two header rows as the lists,
 so its data starts where a list's table does. The first row holds the
-record's name and, at its right end, the back button; the second its
-actions, such as **Bearbeiten** (**Edit**). The back button returns to
-the list as you left it, with its filters and selection, like the
-browser's back button. Opened from elsewhere, it opens the list with
-that record selected.
+record's name and, at its right end, the back link. The second row
+holds actions such as **Bearbeiten** (**Edit**). If you opened the
+record from its list in the same tab, the back link restores the list's
+filters, selection and view. When you open the record from elsewhere,
+the link opens the list with that record selected.
 
 The details pane groups the record's data in titled sections called
 widgets. Its header shows the record's title and a link to its full
@@ -1699,7 +1732,7 @@ links and the check box. When focus is in the table, press ↑ or ↓ to
 select the previous or next row. A click on a link follows it in either
 view. The article number opens the item page, and the name opens the
 article's page, for unnumbered items too. Use the row's check box to
-select it for a delivery note.
+select it for a delivery.
 
 The article page gathers all of the article's container sizes.
 Its address is `/inventory/articles/<id>/`, where `<id>` is the
@@ -1712,8 +1745,8 @@ vessels of its substance, **Aufträge** (**Orders**) the orders that make
 it, running and planned ones first, and **Änderungen** (**History**)
 changes to its article number and category. An item page's back link,
 **Artikel &lt;number&gt;** (**Article &lt;number&gt;**), leads to its
-article's page, and the article page's back link to
-**Artikel** with the article selected.
+article's page. The article page's **Artikel** (**Articles**) back link
+returns to the article list with the article selected.
 
 Sign in to manage an article from its page or its details pane. Each
 action opens a dialog.
@@ -1774,7 +1807,7 @@ container size and category when set. It marks new items with **neu**
 quarterly mean and stock movements.
 
 When you sign in, **Abgabe buchen** (**Book delivery**) opens the delivery
-note dialog for a numbered item from its details pane or its item page.
+dialog for a numbered item from its details pane or its item page.
 Both also offer dialogs for **Bestand korrigieren** (**Correct count**),
 **Bearbeiten** (**Edit**) and, for numbered items, **Verbrauch nachtragen**
 (**Enter consumption**). **Fill** appears when the item's substance has
@@ -1832,9 +1865,7 @@ The address uses the place's ID in the `place` parameter. Choices apply
 as soon as they change. Consumption, coverage and bulk have no filter.
 
 The summary at the top right shows how many items match out of the whole
-inventory and how the list is sorted. While any filter is in force,
-**Zurücksetzen** (**Reset**) in the summary clears every filter and keeps
-your order.
+inventory and how the list is sorted.
 
 To reorder the list, choose any column header.
 Choose it again to reverse the order. ▲ or ▼ marks the sorted column.
@@ -1910,16 +1941,24 @@ batch or a batch of another substance.
 
 For one item, choose **Abgabe buchen** (**Book delivery**) in its details
 pane or on its page to open the delivery dialog with that item in the
-first row. To hand out several items at once, tick their rows in the
-item list's **Artikelnr.** (**Article no.**) column. Only items with an
-article number have a check box. Choose **Auswahl abgeben** (**Deliver
-selection**) at the top right. The dialog opens with one row per
-selected item, in the list's order from top to bottom. If you select
-more than 50 items, the dialog shows the first 50. Book the rest in
-another round. To start with one empty row, go to **Lieferungen** under
-**Endprodukte** and follow **Offene Abgaben** (**Open deliveries**),
-which shows the number of open deliveries. Choose **Abgabe buchen**
-(**Book delivery**) there.
+first row. To start with one empty row, choose **Lieferungen**
+(**Deliveries**) under **Bestand** (**Stock**) and use **Abgabe buchen**
+on **Offene Abgaben** (**Open deliveries**).
+
+To hand out several items at once, tick their rows in the item list's
+**Artikelnr.** (**Article no.**) column. When you sign in, each item with
+an article number has a check box. **Auswahl abgeben** (**Deliver
+selection**) at the top right is disabled until you tick an item.
+The button then shows the count, for example **Auswahl abgeben (3)**
+(**Deliver selection (3)**). Your ticks stay in place when you filter,
+reset the filters, sort or select another row to see its details.
+Reloading the page clears all ticks.
+
+You can tick up to 50 items. At 50, untick one to enable the other check
+boxes again, or book additional items separately. Choose **Auswahl
+abgeben** to open the dialog with one row per ticked item, including
+those hidden by a filter. Items visible in the list follow its order.
+
 Each item choice shows the article number, container size and name,
 followed by the storage path if recorded, for example
 `CH-0012 · 100 mg · (E)-Zimtsäure · Schrank › Fach 2 › Box 7`.
@@ -1980,15 +2019,19 @@ Deliveries to a recipient stay open until you collect them on a note or
 reverse them. Deliveries for own use are complete when you book them and
 are excluded from the open list and delivery notes.
 
-In **Offene Abgaben**, find the recipient by name. The list sorts the
-recipients by name and shows each one's delivery count. Each recipient
-record is its own group, even when two share a name. If a delivery went
-to the wrong recipient, reverse it and book it again with the right one.
+In **Offene Abgaben**, find the recipient by name. Each recipient has
+a separate table headed by their name and delivery count. Recipients
+with the same name have separate tables. Within each table, the oldest
+deliveries come first. If a delivery went to the wrong recipient,
+reverse it and book it again with the right one.
 
-To write a delivery note, open **Lieferungen** and choose **Neuer
-Lieferschein** (**New delivery note**) at the top right. A note only
-collects open deliveries and never books stock. What the dialog shows
-depends on the open deliveries:
+To write a delivery note, sign in and choose **Lieferschein erstellen**
+(**Make delivery note**) above the recipient's table in **Offene Abgaben**.
+This opens the form for that recipient. You can also switch to
+**Lieferscheine** (**Delivery notes**) and choose **Neuer Lieferschein**
+(**New delivery note**) at the top right. A note collects open
+deliveries and leaves stock unchanged. **Neuer Lieferschein** starts
+with one of three screens.
 
 - With no open deliveries, it says **Es gibt keine offenen Abgaben.**
   (**There are no open deliveries.**) and offers **Abgabe buchen**
@@ -1998,10 +2041,6 @@ depends on the open deliveries:
 - With open deliveries to several recipients, it lists them, each with
   its number of open deliveries. Choose a recipient to open that
   recipient's note form in the same dialog.
-
-You can also choose **Lieferschein erstellen** (**Make delivery note**)
-in a recipient's group in **Offene Abgaben** to open that recipient's
-note form directly.
 
 The note form fixes the recipient and checks all that recipient's open
 deliveries. Leave at least one checked and clear the check boxes for any
@@ -2037,13 +2076,14 @@ unknown stock hold together, the application refuses the whole booking
 and changes nothing. A historical note records consumption without
 changing stock.
 
-In **Lieferungen**, find the newest notes first. Filter by item or
-search by number or recipient. In both views, each row shows the note's
-number, date, recipient and number of lines. Marks beside the number
-show whether the note was **nachgetragen** (**entered later**),
-**storniert** (**reversed**) or **teilweise storniert** (**partly
-reversed**). In **Details**, select a row and read the article, batch
-and container count for each delivery line under **Zeilen** (**Lines**).
+In **Lieferscheine** (**Delivery notes**), find the newest notes first.
+Filter by item or search by number or recipient. In both views, each
+row shows the note's number, date, recipient and number of lines.
+Marks beside the number show whether the note was **nachgetragen**
+(**entered later**), **storniert** (**reversed**) or **teilweise storniert**
+(**partly reversed**). In **Details**, select a row and read the article,
+batch and container count for each delivery line under **Zeilen**
+(**Lines**).
 Choose **Lieferschein öffnen** (**Open delivery note**) to open the note's
 page.
 
@@ -2055,8 +2095,8 @@ delivery with its date and who booked it. If you reverse some deliveries
 on a line, the line shows
 **teilweise storniert** (**partly reversed**). If you reverse them all,
 it shows **storniert** (**reversed**). Print the note as a pick list when
-fetching the containers. Use **Endprodukte** on the note page to return
-to **Lieferungen**.
+fetching the containers. Use the **Lieferscheine** (**Delivery notes**)
+back link to return to the list.
 
 On the item page, **Gebinde nach Charge** (**Containers by batch**)
 shows the count for each batch with stock and links to its page. It
@@ -2134,15 +2174,25 @@ delivery note, has no such link. Every entry, change and removal of a
 quarter's value appears in the item's history under **Verbrauch Q3
 2026** and the like, with the old and new count.
 
-Open **Wartung** (**Maintenance**) under **Einstellungen** (**Settings**)
-to find **Historische Lieferscheine** (**Historical delivery notes**),
-newest first. Each row shows the date, recipient, line count and any
-reversal mark. Choose the note's number to open it. To record an old
-paper delivery note, sign in and choose **Historischer Lieferschein**
-(**Historical delivery note**). The dialog takes a number, filled in
-with a suggestion you can change, a date, an optional recipient and
-note, and rows as on the delivery form. These notes add
-consumption on the note's date without changing stock, and the delivery
+To find a historical delivery note, open **Wartung** (**Maintenance**)
+under **Einstellungen** (**Settings**) or go to `/maintenance/`. Its
+**Historische Lieferscheine** (**Historical delivery notes**) tab counts
+the historical notes and lists them newest first by default.
+Search by note number or recipient name, or use **Empfänger**
+(**Recipient**) to show one recipient's notes. Choose a column heading
+to sort. Each row shows the note number, date, recipient, line count and
+any reversal mark.
+
+In the **Details** view, select a row to read the note and its lines.
+Open the note by its number or with **Lieferschein öffnen** (**Open
+delivery note**). The **Historische Lieferscheine** (**Historical
+delivery notes**) back link returns to the list in **Wartung**.
+
+To record an old paper delivery note, sign in and choose
+**Historischer Lieferschein** (**Historical delivery note**). The dialog
+takes a number, filled in with a suggestion you can change, a date, an
+optional recipient and note, and rows as on the delivery form. These notes
+add consumption on the note's date without changing stock, and the delivery
 list marks them **nachgetragen** (**entered later**). For each item and
 quarter, use either an entered consumption value or these old notes;
 the application refuses to combine them. Remove an entered value before
@@ -2530,11 +2580,12 @@ entered history. They assume independent demand events at a steady rate
 and do not model seasons.
 
 The planning list shows articles with a forecast whose priority is high
-or medium, or for which an action is due. Choose **All articles**
-(`/planning/?all=1`) to see every article with a forecast. Rows are
-ordered by slack, smallest first, then by article number. Each row shows
-the article number in **Artikelnr.**, a column of its own you can sort
-by, and the name in **Artikel**, the name opening the article's page, with
+or medium, or for which an action is due. Choose **Alle Artikel** (**All
+articles**) (`/planning/?all=1`) to see every article with a forecast.
+**Zurücksetzen** (**Reset**) keeps this choice when it clears the filters.
+Rows are ordered by slack, smallest first, then by article number. Each
+row shows the article number in **Artikelnr.**, a column of its own you can
+sort by, and the name in **Artikel**, the name opening the article's page, with
 stock, level and runway on hand for each container size. Container sizes
 link to their item pages. The row also shows demand per year, the last
 delivery and usable bulk in the **Bulk** column. It gives the article's
@@ -2555,7 +2606,8 @@ Use the actions offered for each article:
 - `Abfüllen <size>` (`Fill <size>`) opens that size's filling dialog
   when its filled containers last less than the buffer and an open
   vessel can fill at least one container.
-- **Bulk prüfen** (**Check bulk**) opens the vessel list when the amount
+- **Bulk prüfen** (**Check bulk**) opens the **Bulk** list with the
+  article number entered as the search term. It appears when the amount
   in an open vessel cannot be converted because its substance has no
   molar mass in the registry.
 - The synthesis action appears when priority is high or medium,

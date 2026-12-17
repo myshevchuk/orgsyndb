@@ -37,9 +37,12 @@ from .inventory_support import (DELIVERIES, HISTORICAL_NOTE, NEW_NOTE,
                                 open_data, recipient_of, recipient_record,
                                 set_shares, share, shares, snapshot,
                                 still_open, stock_snapshot)
+from .main_lists_support import (band_nav, band_part, count_of,
+                                 has_ancestor_class)
 from .test_inventory_dialogs import HTMX
 from .test_inventory_forms import (assert_editable_number,
                                    assert_suggested_number, form_names)
+from .widget_support import title_of
 
 MONDAY = date(2026, 10, 26)
 WEDNESDAY = date(2026, 10, 28)
@@ -976,14 +979,22 @@ class OpenListTests(OpenCase):
         links = collect_links(root)
         self.assertEqual([a.text() for a in links],
                          ["Lieferschein erstellen"] * 2)
-        for link, name, count in zip(links, ("AK Weber", "Produktion"),
-                                     ("2", "1")):
+        for link, name, deliveries in zip(
+                links, ("AK Weber", "Produktion"), (weber, [produktion])):
             with self.subTest(recipient=name):
-                text = block_around(link, links).text()
-                self.assertIn(name, text)
-                self.assertTrue(has_number(text, count), text)
-        self.assertFalse(has_number(
-            block_around(links[1], links).text(), "2"))
+                widget = has_ancestor_class(link, "widget")
+                self.assertIsNotNone(widget)
+                self.assertIn(name, title_of(widget) or "")
+                header = widget.find(cls="widget__head")
+                self.assertTrue(
+                    has_number(header.text(), str(len(deliveries))),
+                    header.text())
+                self.assertEqual(collect_links(widget), [link])
+                self.assertEqual(self.reversal_links(widget),
+                                 [movement_url(row) for row in deliveries])
+                self.assertIn("lab-button", link.classes)
+        self.assertIsNot(has_ancestor_class(links[0], "widget"),
+                         has_ancestor_class(links[1], "widget"))
 
     def test_the_groups_stand_in_order_regardless_of_case(self) -> None:
         item = self.stocked("CH-0012", (self.a, 20))
@@ -1044,14 +1055,18 @@ class OpenListTests(OpenCase):
         root = self.show()
         hrefs = {a.text(): a.get("href") for a in root.find_all("a")}
         self.assertEqual(hrefs.get("Lieferschein erstellen"), collect_url())
-        self.assertEqual(hrefs.get("Abgabe buchen"), NEW_OPEN)
+        action = band_part(root, "actions").find("a", href=NEW_OPEN)
+        self.assertIsNotNone(action)
+        self.assertEqual(action.text(), "Abgabe buchen")
+        self.assertIn("lab-button--primary", action.classes)
 
-    def test_an_empty_list_has_no_collection_link(self) -> None:
+    def test_an_empty_list_has_no_recipient_widget(self) -> None:
         root = self.show()
-        hrefs = {a.text(): a.get("href") for a in root.find_all("a")}
-        self.assertEqual(hrefs.get("Abgabe buchen"), NEW_OPEN)
-        self.assertEqual(collect_links(root), [])
-        self.assertNotIn("Lieferschein erstellen", hrefs)
+        main = root.find("main")
+        self.assertEqual(main.find_all(cls="widget"), [])
+        self.assertIn("Es gibt keine offenen Abgaben.", main.text())
+        self.assertIsNotNone(band_part(root, "actions").find("a",
+                                                           href=NEW_OPEN))
 
     def test_the_english_links(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -1932,14 +1947,15 @@ class NewNoteStartTests(FormCase):
 class OpenCountRefreshTests(FormCase):
 
     def open_list_link(self, root: Element, count: int) -> Element:
-        link = root.find("main").find("a", href=OPEN_DELIVERIES)
+        link = band_nav(root).find("a", href=OPEN_DELIVERIES)
         self.assertIsNotNone(link)
         self.assertIn("Offene Abgaben", link.text())
-        self.assertTrue(has_number(link.text(), str(count)), link.text())
+        self.assertEqual(count_of(link), count)
         return link
 
     def refresh_id(self, link: Element) -> str:
-        region = link
+        badge = link.find(cls="menu-count")
+        region = badge
         while region is not None:
             if "data-refresh" in region.attrs and region.get("id"):
                 return region.get("id")

@@ -1,0 +1,3 @@
+{% load i18n %}<c-vars colspan="" filtered="" reset="" oob="" text="" /><tr class="table-empty-row">
+<td colspan="{{ colspan }}" class="{% if filtered %}table-empty--guided{% else %}table-empty--quiet{% endif %}">{% if filtered %}<div class="table-empty__inner"><p class="table-empty__title">{% translate "No matches for this filter" %}</p><p class="table-empty__actions"><a class="lab-button" href="{{ reset }}" hx-get="{{ reset }}" hx-target="#item-rows" hx-select="#item-rows" hx-swap="outerMorph" hx-select-oob="{{ oob }}" hx-push-url="true" hx-sync="#main:replace">{% translate "Reset filters" %}</a></p></div>{% else %}{% if text %}{{ text }}{% else %}{% translate "No entries" %}{% endif %}{% endif %}</td>
+</tr>

@@ -83,3 +83,18 @@ msgstr "Chargen"
 
 msgid "Notebook data"
 msgstr "Journaldaten"
+
+#, python-format
+msgid "%(count)s lab notebook"
+msgid_plural "%(count)s lab notebooks"
+msgstr[0] "%(count)s Laborjournal"
+msgstr[1] "%(count)s Laborjournale"
+
+msgid "Code, owner or note"
+msgstr "Code, Inhaber oder Notiz"
+
+msgid "Open lab notebook"
+msgstr "Laborjournal öffnen"
+
+msgid "No lab notebook is chosen."
+msgstr "Kein Laborjournal ausgewählt."
