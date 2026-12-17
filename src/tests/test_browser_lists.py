@@ -10,6 +10,7 @@ from . import (make_article, make_category, make_order, make_substance,
                make_vessel)
 from .browser_support import BrowserCase
 from .inventory_support import ARTICLES, VESSELS
+from .journal_support import JOURNAL, make_notebook
 
 
 @pytest.mark.browser
@@ -209,3 +210,21 @@ class OrderSplitBrowserTests(BrowserCase):
         self.handle.press(increase)
         expect(self.handle).to_have_attribute("aria-valuenow", "80")
         self.assertEqual(self.share_cookies(), [("80", "/orders/")])
+
+
+@pytest.mark.browser
+class NotebookListBrowserTests(BrowserCase):
+
+    def test_saving_a_notebook_selects_it_in_the_list(self) -> None:
+        make_notebook("AE-1", self.user)
+        self.page.goto(JOURNAL + "?selected=AE-1")
+        dialog = self.open_form("Neues Laborjournal")
+        dialog.locator('input[name="code"]').fill("CE-4")
+        dialog.get_by_role("button", name="Speichern", exact=True).click()
+        expect(dialog).to_be_hidden()
+        row = self.page.locator('#item-rows tr[data-item="CE-4"]')
+        expect(row).to_have_attribute("aria-current", "true")
+        pane = self.page.locator("#item-detail")
+        expect(pane).to_have_attribute("data-item", "CE-4")
+        expect(pane).to_contain_text("CE-4")
+        expect(self.page).to_have_url(re.compile(r"/journal/\?selected=CE-4$"))

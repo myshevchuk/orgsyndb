@@ -11,7 +11,7 @@ from tasks.models import Order
 from django.test import override_settings
 
 from . import Element, field_value, make_order, order_form_data, page
-from .inventory_support import (VESSELS, TODAY, has_number,
+from .inventory_support import (TODAY, has_number,
                                 item_url, num)
 from .main_lists_support import (band_part, band_state, head_of,
                                  hidden_fields, outer_split, query_of,
@@ -34,7 +34,8 @@ FORM_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
             "#item-detail:outerMorph", "#filter-selected:outerMorph"]
 LINK_OOB = ["#planning-count:outerMorph", "#item-head:outerMorph",
             "#item-detail:outerMorph", "#filters:outerMorph"]
-NO_MATCH = "Keine Zeile passt zum Filter."
+NO_MATCH = "Keine Treffer für diesen Filter"
+BULK = "/inventory/end-products/bulk/"
 URGENT = "Kein Artikel braucht eine Synthese oder eine andere Maßnahme."
 EVERY = "Kein Artikel hat eine Prognose."
 
@@ -370,7 +371,12 @@ class ServerFilterTests(ListCase):
                 self.assertEqual(len(rows), 1)
                 cells = rows[0].find_all(("td", "th"))
                 self.assertEqual(len(cells), 1)
-                self.assertEqual(cells[0].text(), NO_MATCH)
+                reset = cells[0].find("a")
+                self.assertIsNotNone(reset)
+                self.assertEqual(reset.text(), "Filter zurücksetzen")
+                self.assertEqual(reset.get("href"), PLAN)
+                self.assertEqual(cells[0].text(lambda el: el is reset),
+                                 NO_MATCH)
                 self.assertEqual(cells[0].get("colspan"), str(len(COLUMNS_DE)))
                 self.assertNotIn("data-item", rows[0].attrs)
                 self.assertEqual(rows_by_article(root), {})
@@ -1027,8 +1033,9 @@ class ActionTests(ListCase):
         self.assertEqual([a.get("href") for a in fill],
                          [item_url(first, "fill")])
         second = rows["NV-2"]["Maßnahmen"]
-        self.assertTrue([a for a in second.find_all("a")
-                         if a.text() == CHECK_DE and a.get("href") == VESSELS])
+        check = [a.get("href") for a in second.find_all("a")
+                 if a.text() == CHECK_DE]
+        self.assertEqual(check, [BULK + "?q=NV-2"])
         self.assertNotIn(PLAN_DE, second.text())
         third = rows["NV-3"]["Maßnahmen"]
         plan_links = [a for a in third.find_all("a")
@@ -1101,11 +1108,17 @@ class ActionTests(ListCase):
         self.assertIn("Abfüllen 2,5 mg", self.actions("NV-1").text())
 
     def test_check_bulk_for_a_vessel_that_does_not_convert(self) -> None:
-        self.planned_item("NV-1", quantity=25)
-        self.vessel("NV-1", "umol", "1000")
-        links = [a for a in self.actions("NV-1").find_all("a")
+        number = "XY 1&2+3#4/5"
+        self.planned_item(number, quantity=25)
+        vessel = self.vessel(number, "umol", "1000")
+        self.vessel("NV-2", "mg", "10")
+        links = [a for a in self.actions(number).find_all("a")
                  if a.text() == CHECK_DE]
-        self.assertEqual([a.get("href") for a in links], [VESSELS])
+        href = BULK + "?q=" + quote(number, safe="")
+        self.assertEqual([a.get("href") for a in links], [href])
+        body = self.get(href).find(id="item-rows")
+        self.assertEqual([tr.get("data-item") for tr in body.find_all("tr")],
+                         [str(vessel.pk)])
 
     def test_check_bulk_is_not_offered_for_a_used_up_vessel(self) -> None:
         self.planned_item("NV-1", quantity=25)
@@ -1248,7 +1261,18 @@ class EmptyListTests(ListCase):
         self.assertEqual(len(rows), 1, query)
         cells = rows[0].find_all(("td", "th"))
         self.assertEqual(len(cells), 1)
-        self.assertEqual(cells[0].text(), message)
+        cell = cells[0]
+        if message in (NO_MATCH, "No matches for this filter"):
+            reset = cell.find("a")
+            self.assertIsNotNone(reset)
+            self.assertEqual(reset.text(),
+                             "Reset filters" if language == "en"
+                             else "Filter zurücksetzen")
+            self.assertEqual(reset.get("href"),
+                             PLAN + ("?all=1" if "all=1" in query else ""))
+            self.assertEqual(cell.text(lambda el: el is reset), message)
+        else:
+            self.assertEqual(cell.text(), message)
         self.assertEqual(cells[0].get("colspan"), str(len(COLUMNS_DE)))
         self.assertNotIn("data-item", rows[0].attrs)
         self.assertEqual(rows_by_article(root), {})
@@ -1287,12 +1311,12 @@ class EmptyListTests(ListCase):
         self.assertMessage("?all=1&show=late", NO_MATCH)
         self.assertMessage("?show=high", NO_MATCH)
 
-    def test_a_filter_on_a_list_without_a_row_gives_the_plain_message(
+    def test_a_filter_on_an_empty_list_offers_a_reset(
             self) -> None:
-        self.assertMessage("?show=late", URGENT)
-        self.assertMessage("?all=1&show=late", EVERY)
+        self.assertMessage("?show=late", NO_MATCH)
+        self.assertMessage("?all=1&show=late", NO_MATCH)
         self.planned_item("NV-25", quantity=25)
-        self.assertMessage("?show=late", URGENT)
+        self.assertMessage("?show=late", NO_MATCH)
 
     def test_the_messages_are_not_shown_with_rows(self) -> None:
         self.planned_item("NV-10", quantity=10)
@@ -1308,7 +1332,7 @@ class EmptyListTests(ListCase):
             "", "No article needs a synthesis or another action.")
         self.assertMessage("?all=1", "No article has a forecast.")
         self.planned_item("NV-15", quantity=15)
-        self.assertMessage("?show=late", "No row matches the filter.")
+        self.assertMessage("?show=late", "No matches for this filter", "en")
 
     def test_the_parameters_stay(self) -> None:
         self.assertIsNotNone(

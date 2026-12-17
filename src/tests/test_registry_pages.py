@@ -288,6 +288,20 @@ class SubstancePageTests(RegistryCase):
                 self.assertIn(shown, text)
         self.assertRegex(text, r"148[,.]16")
 
+    def test_the_inventory_group_links_to_its_filtered_substances(
+            self) -> None:
+        found = self.records["cinnamic"]
+        root = self.get(substance_url(found))
+        cell = kv(widget(root, "Verbindung"))["Bestandsgruppe"]
+        link = cell.find("a")
+        self.assertIsNotNone(link)
+        self.assertEqual(link.text(), "Endprodukte")
+        self.assertEqual(link.get("href"),
+                         f"/registry/?group={found.group_id}")
+        _, rows = table(self.get(link.get("href")))
+        self.assertEqual([row["Name"].find("a").text() for row in rows],
+                         ["(E)-Zimtsäure"])
+
     def test_a_missing_value_shows_a_dash(self) -> None:
         text = self.get(substance_url(self.records["bare"])).text()
         # German name, short name, classes, formula, molar mass, SMILES,

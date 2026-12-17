@@ -17,9 +17,10 @@ from .inventory_support import (BATCHES, COMPOUND_PAGE, DELIVERIES, LEVELS,
                                 batch_url, book_collected_note, delivery_line,
                                 has_amount, has_number, historical_line,
                                 historical_note, item_url, note_blocks,
-                                note_url, num, still_open, vessel_url)
+                                note_url, num, vessel_url)
 from .journal_support import entry_of, make_notebook
-from .main_lists_support import (band_state, has_ancestor_class,
+from .main_lists_support import (band_part, band_state, band_tabs,
+                                 has_ancestor_class,
                                  must_pane, pane_head, pane_widgets,
                                  projected_marks, record_tables, row_for,
                                  strong_columns, texts_of_links)
@@ -435,8 +436,8 @@ class SectionTabTests(ListCase):
             with self.subTest(path=path):
                 self.assertEqual(self.tabs(path + query), self.tabs(path))
 
-    def test_the_end_product_lists_link_the_four_layers(self) -> None:
-        destinations = {LIST, BULK, ARTICLES, DELIVERIES}
+    def test_the_end_product_lists_link_the_three_layers(self) -> None:
+        destinations = {LIST, BULK, ARTICLES}
         for path in sorted(destinations):
             with self.subTest(path=path):
                 self.assertEqual(set(self.tabs(path)), destinations)
@@ -1140,8 +1141,8 @@ class DeliveryListTests(InventoryCase):
         links = self.listing().find_all("a", href=NEW_NOTE)
         self.assertEqual([a.text() for a in links], ["Neuer Lieferschein"])
 
-    def test_open_deliveries_counted(self) -> None:
-        """Scenario: Open deliveries counted."""
+    def test_delivery_tabs_count_open_deliveries_and_all_notes(self) -> None:
+        """Scenario: Two layers."""
         item = self.item("CH-0012", quantity=20)
         batch = self.batch("CH-0012", number="KL0412")
         self.open_delivery(item, 1, date(2026, 10, 26), batch=batch)
@@ -1151,20 +1152,28 @@ class DeliveryListTests(InventoryCase):
         taken = self.open_delivery(item, 1, date(2026, 10, 29), batch=batch)
         self.collect([taken], date(2026, 10, 30), number="LS-W")
         self.deliver(item, 1, date(2026, 10, 31), number="LS-1")
-        (link,) = self.listing().find_all("a", href=OPEN_DELIVERIES)
-        self.assertTrue(has_number(link.text(), "2"), link.text())
-        reverse(self.kl, still_open()[0], note="falsch")
-        (link,) = self.listing().find_all("a", href=OPEN_DELIVERIES)
-        self.assertTrue(has_number(link.text(), "1"), link.text())
+        self.deliver(item, 1, date(2026, 11, 1), number="LS-2")
+        for language, heading, open_tab, note_tab in (
+                ("de", "Lieferungen", "Offene Abgaben", "Lieferscheine"),
+                ("en", "Deliveries", "Open deliveries", "Delivery notes")):
+            with override_settings(ORGSYNDB_LANGUAGE=language):
+                for path in (OPEN_DELIVERIES, DELIVERIES):
+                    with self.subTest(path=path, language=language):
+                        response = self.client.get(path)
+                        self.assertEqual(response.status_code, 200)
+                        root = page(response)
+                        self.assertEqual(root.find("h1").text(), heading)
+                        self.assertEqual(band_tabs(root), [
+                            (open_tab, OPEN_DELIVERIES, 2,
+                             "page" if path == OPEN_DELIVERIES else None),
+                            (note_tab, DELIVERIES, 3,
+                             "page" if path == DELIVERIES else None),
+                        ])
 
-    def test_the_link_to_the_open_deliveries_is_for_everyone(self) -> None:
-        item = self.item("CH-0012", quantity=20)
-        self.open_delivery(item, 1, date(2026, 10, 26))
-        self.assertEqual(len(self.listing().find_all(
-            "a", href=OPEN_DELIVERIES)), 1)
-        self.client.force_login(self.kl)
-        self.assertEqual(len(self.listing().find_all(
-            "a", href=OPEN_DELIVERIES)), 1)
+    def test_the_summary_has_no_link_to_open_deliveries(self) -> None:
+        self.open_delivery(self.item(), 1)
+        summary = band_part(self.listing(), "summary")
+        self.assertIsNone(summary.find("a", href=OPEN_DELIVERIES))
 
     def test_a_collected_note_is_listed_with_its_lines(self) -> None:
         item = self.item("CH-0012", quantity=20)

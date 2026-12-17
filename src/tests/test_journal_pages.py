@@ -4,11 +4,14 @@ from typing import Any
 
 from django.test import override_settings
 
-from . import NOT_IN_COLLECTION, make_user, order_url, table
+from . import (NOT_IN_COLLECTION, Element, field_value, make_user, order_url,
+               page, table)
 from .collection_support import withdraw
 from .demo_support import SeededCase
 from .journal_support import (JOURNAL, NEW_NOTEBOOK, JournalCase,
                               entry_of, make_notebook, notebook_url)
+from .main_lists_support import (HTMX, aria_sorts, band_part, main_table,
+                                 marked, must_outer_split, must_pane, row_for)
 
 LIST_DE = ["Journal", "Inhaber", "Einträge", "Notiz"]
 LIST_EN = ["Notebook", "Owner", "Entries", "Note"]
@@ -76,6 +79,8 @@ class NotebookListTests(DemoJournalCase):
         the columns `Journal`, `Inhaber`, `Einträge` and `Notiz`)."""
         root = self.anonymous(JOURNAL)
         self.assertEqual(root.find("h1").text(), "Laborjournale")
+        self.assertIsNotNone(main_table(root))
+        self.assertEqual(must_outer_split(root).get("data-view"), "table")
         self.assertEqual(table(root)[0], LIST_DE)
 
     def test_the_heading_and_the_columns_in_english(self) -> None:
@@ -137,10 +142,75 @@ class NotebookListTests(DemoJournalCase):
         owner = self.account("jkoch")
         for code in ("B-1", "AA-1", "AE-10"):
             make_notebook(code, owner)
-        codes = list(rows_of(self.anonymous(JOURNAL)))
-        self.assertEqual(codes, sorted(codes))
-        self.assertEqual(codes[0], "AA-1")
-        self.assertIn("AE-10", codes)
+        root = self.anonymous(JOURNAL)
+        self.assertEqual(aria_sorts(root), ["ascending", None, None, None])
+        self.assertEqual(list(rows_of(root)),
+                         ["AA-1", "AE-1", "AE-2", "AE-10", "B-1", "CE-1",
+                          "CE-3"])
+
+    def test_sorting_by_owner_keeps_the_notebook_selected(self) -> None:
+        root = self.anonymous(JOURNAL + "?sort=owner&dir=desc&selected=AE-2")
+        self.assertEqual(list(rows_of(root)), ["CE-3", "AE-1", "CE-1", "AE-2"])
+        self.assertEqual(aria_sorts(root), [None, "descending", None, None])
+        self.assertEqual(marked(root), ["AE-2"])
+        row = row_for(root, "AE-2")
+        self.assertEqual(row.get("hx-get"), notebook_url("AE-2", "detail"))
+        self.assertEqual(row.get("hx-trigger"), "item-select")
+        self.assertEqual(must_pane(root).get("data-item"), "AE-2")
+
+    def test_notebooks_filter_by_owner_and_search_text(self) -> None:
+        make_notebook("ZZ-1", self.account("aschmidt"), note="Gelbes Heft")
+        for field, value, code in (
+                ("owner", "MW", "CE-3"), ("q", "lehmann", "AE-1"),
+                ("q", "jk", "CE-1"), ("q", "ae-2", "AE-2"),
+                ("q", "gelbes", "ZZ-1")):
+            with self.subTest(field=field, value=value):
+                root = self.anonymous(f"{JOURNAL}?{field}={value}")
+                self.assertEqual(list(rows_of(root)), [code])
+                self.assertEqual(field_value(root.find(id="filters"), field),
+                                 value)
+        owner = self.anonymous(JOURNAL).find("select", name="owner")
+        self.assertIsNotNone(owner)
+        self.assertEqual({option.get("value") for option in
+                          owner.find_all("option") if option.get("value")},
+                         {"AS", "JK", "KL", "MW"})
+
+    def assert_notebook_pane(self, pane: Element) -> None:
+        self.assertEqual(pane.get("data-item"), "AE-1")
+        self.assertIn("Katrin Lehmann", pane.text())
+        self.assertIn(notebook_url("AE-1"), hrefs(pane))
+        rows = rows_of(pane)
+        self.assertEqual(list(rows), ["AE-1/1", "AE-1/2", "AE-1/3"])
+        for index, row in enumerate(rows.values(), 1):
+            self.assertEqual(hrefs(row["Vorschrift"]),
+                             [f"/procedures/OSDB-{index:04}/"])
+
+    def test_the_details_view_shows_the_selected_notebook(self) -> None:
+        self.client.cookies["notebook-list-view"] = "details"
+        root = self.get(JOURNAL + "?selected=AE-1")
+        self.assertEqual(must_outer_split(root).get("data-view"), "details")
+        self.assert_notebook_pane(must_pane(root))
+
+    def test_the_details_endpoint_serves_the_pane_for_htmx(self) -> None:
+        from journal.models import Notebook
+
+        note = "Grünes Laborjournal"
+        Notebook.objects.filter(code="AE-1").update(note=note)
+        response = self.client.get(notebook_url("AE-1", "detail"), **HTMX)
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        self.assertIsNone(root.find("html"))
+        pane = must_pane(root)
+        self.assert_notebook_pane(pane)
+        self.assertIn(note, pane.text())
+
+    def test_the_details_endpoint_redirects_to_the_selected_notebook(
+            self) -> None:
+        response = self.client.get(notebook_url("AE-2", "detail"))
+        self.assertRedirects(response, JOURNAL + "?selected=AE-2")
+        for headers in ({}, HTMX):
+            self.assertEqual(self.client.get(
+                notebook_url("ZZ-999", "detail"), **headers).status_code, 404)
 
     def test_the_new_link_is_for_signed_in_users(self) -> None:
         """Requirement: Journal pages (for a signed-in user it links
@@ -149,6 +219,10 @@ class NotebookListTests(DemoJournalCase):
         links = [a for a in root.find_all("a")
                  if a.text() == "Neues Laborjournal"]
         self.assertEqual([a.get("href") for a in links], [NEW_NOTEBOOK])
+        primary = band_part(root, "actions").find("a", href=NEW_NOTEBOOK)
+        self.assertIsNotNone(primary)
+        self.assertIn("lab-button--primary", primary.classes)
+        self.assertIn("data-dialog", primary.attrs)
 
     def test_the_new_link_in_english(self) -> None:
         """Requirement: Journal pages (`New lab notebook`)."""

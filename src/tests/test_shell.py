@@ -286,7 +286,7 @@ VOCABULARY_PATHS = (
     "/registry/suppliers/", "/registry/storage-places/",
 )
 REQUIRED_DESTINATIONS = (
-    "/", "/journal/", "/maintenance/",
+    "/", "/journal/", "/maintenance/", "/inventory/deliveries/open/",
     *MAIN_LIST_PATHS, *VOCABULARY_PATHS,
 )
 
@@ -311,6 +311,26 @@ class NavigationTests(SeededCase):
                 self.get(path)
                 visited.add(path)
         self.assertEqual(set(REQUIRED_DESTINATIONS) - visited, set())
+
+
+    def test_delivery_pages_mark_the_deliveries_section(self) -> None:
+        from inventory.models import DeliveryNote
+
+        opens = "/inventory/deliveries/open/"
+        for path, current in (
+                (opens, "page"),
+                ("/inventory/deliveries/", "true"),
+                (f"/inventory/deliveries/{DeliveryNote.objects.first().pk}/",
+                 "true")):
+            with self.subTest(path=path):
+                nav = ns.nav(self.get(path))
+                link = nav.find("a", href=opens)
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), "Lieferungen")
+                self.assertEqual(link.get("aria-current"), current)
+                self.assertIsNone(
+                    nav.find("a", href="/inventory/end-products/")
+                    .get("aria-current"))
 
     def test_every_lab_page_lies_in_a_section(self) -> None:
         """Scenario: Every lab page lies in a section."""
