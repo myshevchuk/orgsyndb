@@ -1529,6 +1529,14 @@ widgets. Its header shows the record's title and a link to its full
 page. When available, the main action appears in the header and other
 actions appear under **Aktionen** (**Actions**).
 
+**Aktionen** and the other buttons that open a menu, such as a stage's
+**⋯**, **Entnahme buchen** (**Book a withdrawal**) and
+**Bestandsstatus** (**Stock status**), work with the keyboard. Press
+Enter, Space or ↓ on the button to open the menu with the first entry
+focused. Use ↑ and ↓ to move through the entries, Pos1 (Home) and Ende
+(End) to jump to the first and last, and Enter to choose one. Escape
+closes the menu and returns to its button; Tab closes it and moves on.
+
 With the sidebar open, the lab's main tables are designed to fit a
 window 1650 px wide. At window widths of 900 px and up, tables and
 individual widgets scroll in their own areas. The main table headers
@@ -1728,9 +1736,11 @@ units and the current year for **Abgegeben**.
 each unit, for example `150 mg`.
 
 In either view, select an item with a plain click on its row, away from
-links and the check box. When focus is in the table, press ↑ or ↓ to
-select the previous or next row. A click on a link follows it in either
-view. The article number opens the item page, and the name opens the
+links and the check box. Tab reaches the table's rows once, at the
+row you last used or the selected one. Press ↑ or ↓ to select the
+previous or next row, Pos1 (Home) or Ende (End) for the first or last,
+and Enter to open the selected record's page. Every main list works
+this way. A click on a link follows it in either view. The article number opens the item page, and the name opens the
 article's page, for unnumbered items too. Use the row's check box to
 select it for a delivery.
 
