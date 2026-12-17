@@ -47,7 +47,18 @@
 <c-widget :title="stage_title" count="{% if stage_counts.1 %}[{{ stage_counts.0 }}/{{ stage_counts.1 }}]{% endif %}" flush>
 {% if stages %}<ol class="order-stages">
 {% for row in stages %}{% with stage=row.stage %}
-<li><details class="order-stage{% if row.current %} order-stage--current{% endif %}" id="stage-{{ stage.id }}" data-task-stage{% if row.current %} open{% endif %}>
+<li>{% if stage.procedure or row.composition_actions %}
+<div class="order-stage__controls">
+  {% if stage.procedure %}<span class="order-stage__procedure">{% include "tasks/page.html#stage_procedure" %}</span>{% endif %}
+  {% if row.composition_actions %}<span class="order-stage__arrange">
+    {% for action in row.composition_actions %}
+    {% if action == "up" %}{% translate "Move up" as label %}{% elif action == "down" %}{% translate "Move down" as label %}{% else %}{% translate "Remove" as label %}{% endif %}
+    <button type="submit" class="lab-button lab-button--sm" form="stage-{{ stage.id }}-{{ action }}" aria-label="{{ label }}" title="{{ label }}"><span aria-hidden="true">{% if action == "up" %}↑{% elif action == "down" %}↓{% else %}×{% endif %}</span></button>
+    {% endfor %}
+  </span>{% endif %}
+</div>
+{% endif %}
+<details class="order-stage{% if row.current %} order-stage--current{% endif %}" id="stage-{{ stage.id }}" data-task-stage{% if row.current %} open{% endif %}>
   <summary class="order-stage__head" data-lab-action="click->order-outline#hold">
     <span class="order-stage__caret" aria-hidden="true"></span>
     <span class="order-stage__identity"><strong>{% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}{% if stage.name %} · {{ stage.name }}{% endif %}</strong>{% if row.procedure_title %} <span class="muted">{{ row.procedure_title }}</span>{% endif %}</span>
@@ -97,17 +108,6 @@
     {% endif %}
   </div>
 </details>
-{% if stage.procedure or row.composition_actions %}
-<div class="order-stage__controls">
-  {% if stage.procedure %}<span class="order-stage__procedure">{% include "tasks/page.html#stage_procedure" %}</span>{% endif %}
-  {% if row.composition_actions %}<span class="order-stage__arrange">
-    {% for action in row.composition_actions %}
-    {% if action == "up" %}{% translate "Move up" as label %}{% elif action == "down" %}{% translate "Move down" as label %}{% else %}{% translate "Remove" as label %}{% endif %}
-    <button type="submit" class="lab-button lab-button--sm" form="stage-{{ stage.id }}-{{ action }}" aria-label="{{ label }}" title="{{ label }}"><span aria-hidden="true">{% if action == "up" %}↑{% elif action == "down" %}↓{% else %}×{% endif %}</span></button>
-    {% endfor %}
-  </span>{% endif %}
-</div>
-{% endif %}
 {% for action in row.composition_actions %}
 {% with route="stage_"|add:action %}{% url route order.number stage.id as url %}
 <form hidden id="stage-{{ stage.id }}-{{ action }}" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">{% csrf_token %}</form>

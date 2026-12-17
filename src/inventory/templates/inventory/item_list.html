@@ -32,7 +32,7 @@
 <c-slot name="after"><div class="filter-control filter-control--menu">
 <span id="stock-filter-label" class="filter-control__name">{% translate "Stock status" %}</span>
 <button type="button" id="stock-filter" class="filter-control__value" data-refresh{% if stock_choice.level %} data-active{% endif %} popovertarget="stock-menu" aria-haspopup="menu" aria-expanded="false" aria-labelledby="stock-filter-label stock-filter">{% if stock_choice.level %}{{ stock_choice.label }}{% else %}{% translate "All" %}{% endif %} ({{ stock_choice.count }})</button>
-<div id="stock-menu" class="lab-popup stock-menu" role="menu" aria-labelledby="stock-filter" popover data-controller="popover-anchor">
+<div id="stock-menu" class="lab-popup stock-menu" role="menu" aria-labelledby="stock-filter-label" popover data-controller="popover-anchor">
 <ul id="stock-entries" role="none" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ item_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
 {% for entry in stock_menu %}<li role="none"><a role="menuitem" href="{{ entry.href }}" hx-get="{{ entry.href }}"{% if entry.current %} aria-current="true"{% endif %}><span class="swatch{% if entry.level %} level-{{ entry.level }}{% else %} swatch-all{% endif %}" aria-hidden="true"></span><span class="entry-label"><strong>{{ entry.label }}</strong>{% if entry.meaning %}<small>{{ entry.meaning }}</small>{% endif %}</span><span class="count">{{ entry.count }}</span></a></li>
 {% endfor %}</ul>

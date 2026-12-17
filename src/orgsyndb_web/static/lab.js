@@ -2348,7 +2348,11 @@
         const shown = rows.map((row) => !row.hidden);
         const current = rows.indexOf(from);
         const next = stepIndex(rows, shown, from, event.key);
-        if (next < 0 || next === current || !rows[next]) return;
+        if (next < 0 || !rows[next]) return;
+        // Staying on a row is a step only while its details failed to
+        // load: the key then tries again, as a click would.
+        if (next === current
+            && rows[next].dataset.item === this._paneItem()) return;
         this._focusedItem = rows[next].dataset.item || "";
         this._syncTabStop(rows);
         rows[next].focus();
