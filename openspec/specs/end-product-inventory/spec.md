@@ -338,7 +338,7 @@ A signed-in user sees a link `Neues Gebinde` (`New item`) to `/inventory/end-pro
 
 #### Scenario: Page of a position without an article number
 - **WHEN** a signed-in user requests the page of an item of 10 mg of the substance `Neuverbindung 9`, without an article number
-- **THEN** its heading is `Neuverbindung 9`, its substance links to `/registry/substances/<id>/`, `<id>` the substance's ID, and it has none of `Abgabe buchen`, `Verbrauch nachtragen` and `Artikelnr. eintragen`
+- **THEN** its heading is `Neuverbindung 9`, its back link reads `Artikel`, its substance links to `/registry/substances/<id>/`, `<id>` the substance's ID, and it has none of `Abgabe buchen`, `Verbrauch nachtragen` and `Artikelnr. eintragen`
 
 #### Scenario: Fill link hidden without open bulk
 - **WHEN** a signed-in user requests the page and details fragment of an item whose substance has only a used-up (zero-amount) vessel while another substance has an open vessel, and then again after an open vessel of the item's substance is opened
@@ -366,7 +366,7 @@ A signed-in user sees a link `Neues Gebinde` (`New item`) to `/inventory/end-pro
 
 #### Scenario: Back to the article
 - **WHEN** a test client requests the page of the 500 mg item of `CH-0012` `(E)-Zimtsäure`
-- **THEN** its back link reads `CH-0012 · (E)-Zimtsäure` and leads to `/inventory/articles/<id>/`, `<id>` the ID of `(E)-Cinnamic acid`
+- **THEN** its back link reads `Artikel CH-0012` and leads to `/inventory/articles/<id>/`, `<id>` the ID of `(E)-Cinnamic acid`
 
 ### Requirement: Inventory forms
 For a signed-in user, the application SHALL offer:
@@ -552,7 +552,7 @@ The admin SHALL list articles, items, batches, vessels, delivery notes and the m
 - **THEN** the article keeps `CH-0021` and has the new category
 
 ### Requirement: Consumption heat
-The heat of an item's mean per year, and that of its current year's consumption, SHALL be, for a value above zero, `heat-<n>` with `n` being `1 + ⌊5B/N⌋`, where `N` is the number of items whose value of the same kind is above zero and `B` the number of those whose value is smaller. A value of zero, or none, has no heat. The heats run from a pale pink, `heat-1`, through red to a blackish red, `heat-5`; each cell carrying one shows its text with a contrast of at least 4.5:1 to the heat's background in both colour schemes.
+The heat of an item's mean per year, and that of its current year's consumption, SHALL be, for a value above zero, `heat-<n>` with `n` being `1 + ⌊5B/N⌋`, where `N` is the number of items whose value of the same kind is above zero and `B` the number of those whose value is smaller. A value of zero, or none, has no heat. The heats are shades of blue, leaving red to low stock and errors, and run from the faintest, `heat-1`, to the strongest, `heat-5`: from pale to deep blue in the light scheme and from deep to bright blue in the dark one; each cell carrying one shows its text with a contrast of at least 4.5:1 to the heat's background in both colour schemes.
 
 #### Scenario: Fifths of the consuming items
 - **WHEN** six items' consumption in the current year is 0, 1, 2, 2, 5 and 9 containers, and a test client requests the list, then with `q=` naming the item of 9 alone

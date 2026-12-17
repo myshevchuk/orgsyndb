@@ -132,11 +132,11 @@ An article's slack SHALL be its runway minus `buffer_days` minus `L`; its latest
 - **THEN** its slack is 13 days and its priority high
 
 ### Requirement: Item forecast
-An item's forecast, shown on the item page, SHALL hold for an item with demand: its model, with `λ`, the number of demand events and their median and largest size, or `m`, `v` and the number of quarters, marked `grob`; its runway on hand; and its delivery rhythm: the last delivery's date, the number of demand events (Demand models) in the past 365 days, and, given at least three demand events in the past 730 days, the median number of days between their consecutive dates, rounded half up to a whole day, and the next delivery expected that many days after the last. Reversed deliveries and the lines of reversed historical notes do not count. Each figure names the parameters it used. A dormant item shows `Ruhend, keine Prognose.` (`Dormant, no forecast.`), and every other item without demand `Kein Verbrauch, keine Prognose.` (`No consumption, no forecast.`). The figures of the item's article are on the article's page (Article forecast).
+An item's forecast, shown on the item page, SHALL hold for an item with demand: its model, each figure under a label of its own: for the demand-event model `Rate` (`Rate`), `λ` per day, `Ereignisse` (`Events`), the number of demand events, `Median` and `Max.` (`Max.`), their median and largest size; for the quarterly model, marked `grob`, `Mittel` (`Mean`), `m`, `Varianz` (`Variance`), `v`, and `Basis` (`Basis`), `<n> Quartale` (`<n> quarters`); its runway on hand; and its delivery rhythm: the last delivery's date, the number of demand events (Demand models) in the past 365 days, and, given at least three demand events in the past 730 days, the median number of days between their consecutive dates, rounded half up to a whole day, and the next delivery expected that many days after the last. Reversed deliveries and the lines of reversed historical notes do not count. Each figure names the parameters it used. A dormant item shows `Ruhend, keine Prognose.` (`Dormant, no forecast.`), and every other item without demand `Kein Verbrauch, keine Prognose.` (`No consumption, no forecast.`). The figures of the item's article are on the article's page (Article forecast).
 
 #### Scenario: Forecast figures
 - **WHEN** on 2026-11-04 with the default parameters the page of the 1 mg item with 10 containers, `m` 9, `v` 9, no bulk and a substance without molar mass is requested
-- **THEN** it shows the quarterly model with `m` 9 and `v` 9 and the runway on hand 60 days, marked `grob`, and no slack, latest start or priority
+- **THEN** it shows the quarterly model with `Mittel` 9 and `Varianz` 9 and the runway on hand 60 days, marked `grob`, and no slack, latest start or priority
 
 #### Scenario: Delivery rhythm
 - **WHEN** on 2026-11-04 an item has deliveries to `AK Weber` dated 2026-06-01, 2026-07-01, 2026-08-31 and 2026-10-01
@@ -161,9 +161,9 @@ The form keeps their values and the order in force. It implements live list upda
 - `sort` and `dir=desc` as web-app "Main lists" states;
 - the resolved `selected` article number, omitted when the list is empty.
 
-**The list's table** has the columns `Artikel`, `Reichweite`, `Synthesedauer`, `Spätester Start`, `Priorität`, `Aufträge` and `Maßnahmen` (`Article`, `Runway`, `Synthesis time`, `Latest start`, `Priority`, `Orders`, `Actions`), and each row carries `data-item` with its article number.
+**The list's table** has the columns `Artikelnr.`, `Artikel`, `Reichweite`, `Synthesedauer`, `Spätester Start`, `Priorität`, `Aufträge` and `Maßnahmen` (`Article no.`, `Article`, `Runway`, `Synthesis time`, `Latest start`, `Priority`, `Orders`, `Actions`), and each row carries `data-item` with its article number.
 
-- `Artikel` holds the article's name, the shown name of its substance, linking to the article's page (end-product-inventory "Article page"), and the article number.
+- `Artikelnr.` holds the article number, and `Artikel` the article's name, the shown name of its substance, linking to the article's page (end-product-inventory "Article page").
 - `Reichweite` holds the runway, marked `grob` when the model is rough; `Synthesedauer` the synthesis time; `Spätester Start` the latest start, or `–`; and `Priorität` the priority. The runway and the synthesis time sort by their days.
 - `Aufträge` lists every matching planned or running order, running first, then by number, with its number linking to it and its state, marked `verspätet` (`late`) when its slack is below zero. It reads `–` when there is none, and sorts by its first order's number.
 - `Maßnahmen` gives each action that applies, or reads `–`:
@@ -228,6 +228,10 @@ A row requests its article's details with the list's `all` and `show` in force a
 #### Scenario: The canonical address
 - **WHEN** with `all=1` the list holds an article with a late order, and a test client requests `/planning/?all=1&show=late&sort=priority&dir=desc` and `/planning/?show=bogus&sort=start` with `HX-Request: true`
 - **THEN** the first pushes `/planning/?all=1&show=late&sort=priority&dir=desc&selected=<resolved>`, and the second `/planning/?selected=<resolved>`, or `/planning/` when it lists no row
+
+#### Scenario: Article numbers in a column of their own
+- **WHEN** with `all=1` the list holds `CH-0012` `(E)-Zimtsäure` and `CH-0010` `Acetylsalicylsäure`, and a test client requests it with `sort=number` and with `sort=article`
+- **THEN** the first lists `CH-0010` before `CH-0012`, the second `Acetylsalicylsäure` before `(E)-Zimtsäure`, and in both each row's `Artikelnr.` cell holds its article number and its `Artikel` cell the name alone
 
 #### Scenario: Parameters closed
 - **WHEN** a test client requests the list with the default parameters
