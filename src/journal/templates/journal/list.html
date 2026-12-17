@@ -28,7 +28,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for nb in notebooks %}<tr data-item="{{ nb.code }}" hx-get="/journal/{{ nb.code }}/detail/" hx-trigger="item-select"{% if nb == selected_notebook %} aria-current="true"{% endif %}>
+{% for nb in notebooks %}<tr data-item="{{ nb.code }}" data-href="/journal/{{ nb.code }}/" hx-get="/journal/{{ nb.code }}/detail/" hx-trigger="item-select"{% if nb == selected_notebook %} aria-current="true"{% endif %}>
 <td class="col-strong"><a href="/journal/{{ nb.code }}/">{{ nb.code }}</a></td>
 <td>{% person nb.user %} {{ nb.user.display_name }}</td>
 <td class="number">{{ nb.entry_count }}</td>
@@ -40,7 +40,7 @@
 <c-slot name="second">{% partialdef detail inline %}{% if notebook %}{% translate "Open lab notebook" as open_page %}{% translate "Notebook data" as data_title %}{% translate "Entries" as entries_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ notebook.code }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="notebook.code" href="/journal/{{ notebook.code }}/" :page_label="open_page">
 <c-slot name="meta">{% person notebook.user %} {{ notebook.user.display_name }}</c-slot>
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/journal/{{ notebook.code }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a role="menuitem" href="/journal/{{ notebook.code }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="1">
 <c-widget :title="entries_title" heading="h3" count="{% if entries %}{{ entries|length }}{% endif %}" flush>

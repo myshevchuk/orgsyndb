@@ -27,7 +27,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for note, state in notes %}<tr data-item="{{ note.pk }}" hx-get="/inventory/deliveries/{{ note.pk }}/detail/" hx-trigger="item-select"{% if note == selected_note %} aria-current="true"{% endif %}>
+{% for note, state in notes %}<tr data-item="{{ note.pk }}" data-href="/inventory/deliveries/{{ note.pk }}/" hx-get="/inventory/deliveries/{{ note.pk }}/detail/" hx-trigger="item-select"{% if note == selected_note %} aria-current="true"{% endif %}>
 <td class="col-strong"><a href="/inventory/deliveries/{{ note.pk }}/">{{ note }}</a>{% include "inventory/note_marks.html" %}</td>
 <td>{{ note.date }}</td>
 <td class="col-strong">{% if note.recipient %}{{ note.recipient.shown_label }}{% endif %}</td>

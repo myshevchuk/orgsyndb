@@ -23,7 +23,7 @@
 {% endfor %}
 <div class="note-lines-wrap">
 <table class="aux-table note-lines">
-<thead><tr>{% for label in form.column_labels %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"></th></tr></thead>
+<thead><tr>{% for label in form.column_labels %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr></thead>
 <tbody data-delivery-rows-target="body">
 {% for row in form.rows %}{% partial row %}{% endfor %}
 </tbody>

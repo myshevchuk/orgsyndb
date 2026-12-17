@@ -3,11 +3,11 @@
 <c-widget :title="details" :heading="widget_heading" flush>
 {% if active %}<c-slot name="head_extra"><span class="widget__actions">
 {% if edit_draft %}
-<button type="button" class="pane-head__btn lab-menu-button" popovertarget="details-edit-menu">{% translate "Edit" %}</button>
-<div id="details-edit-menu" class="lab-popup pane-actions" popover data-controller="popover-anchor">
-<a href="{% url 'collection:details' procedure.key revision.number %}" data-dialog>{% translate "Details" context "procedure" %}</a>
-<a href="{% url 'collection:authors' procedure.key revision.number %}" data-dialog>{% translate "Authors" %}</a>
-<a href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Classification" %}</a>
+<button type="button" id="details-edit-menu-button" class="pane-head__btn lab-menu-button" popovertarget="details-edit-menu" aria-haspopup="menu" aria-expanded="false">{% translate "Edit" %}</button>
+<div id="details-edit-menu" class="lab-popup pane-actions" role="menu" aria-labelledby="details-edit-menu-button" popover data-controller="popover-anchor">
+<a role="menuitem" href="{% url 'collection:details' procedure.key revision.number %}" data-dialog>{% translate "Details" context "procedure" %}</a>
+<a role="menuitem" href="{% url 'collection:authors' procedure.key revision.number %}" data-dialog>{% translate "Authors" %}</a>
+<a role="menuitem" href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Classification" %}</a>
 </div>
 {% else %}
 <a class="pane-head__btn" href="{% url 'collection:classification' procedure.key %}" data-dialog>{% translate "Edit" %}</a>

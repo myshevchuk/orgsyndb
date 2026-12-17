@@ -15,12 +15,12 @@
     <div class="order-work-actions">
       {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.inline_actions primary=row.done_primary %}
       {% with menu_id=anchor_prefix|default:''|add:row.anchor|add:'-actions' %}
-      <button type="button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-label="{% translate 'Actions' %}">⋯</button>
-      <div id="{{ menu_id }}" class="lab-popup pane-actions order-action-menu" popover data-controller="popover-anchor">
-        {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.menu_actions %}
-        <a href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
-        <a href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
-        {% if work.can_hold_tasks %}<a href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
+      <button type="button" id="{{ menu_id }}-button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-haspopup="menu" aria-expanded="false" aria-label="{% translate 'Actions' %}">⋯</button>
+      <div id="{{ menu_id }}" class="lab-popup pane-actions order-action-menu" role="menu" aria-labelledby="{{ menu_id }}-button" popover data-controller="popover-anchor">
+        {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.menu_actions menu=True %}
+        <a role="menuitem" href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
+        <a role="menuitem" href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
+        {% if work.can_hold_tasks %}<a role="menuitem" href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
       </div>
       {% endwith %}
     </div>

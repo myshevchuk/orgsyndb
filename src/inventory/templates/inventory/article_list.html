@@ -29,7 +29,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with found=row.article substance=row.article.substance %}<tr data-item="{{ substance.pk|unlocalize }}" hx-get="/inventory/end-products/articles/{{ substance.pk|unlocalize }}/" hx-trigger="item-select"{% if found.pk == article.pk %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with found=row.article substance=row.article.substance %}<tr data-item="{{ substance.pk|unlocalize }}" data-href="/inventory/articles/{{ substance.pk|unlocalize }}/" hx-get="/inventory/end-products/articles/{{ substance.pk|unlocalize }}/" hx-trigger="item-select"{% if found.pk == article.pk %} aria-current="true"{% endif %}>
 <td>{{ found.article_number|default_if_none:"" }}</td>
 <td class="col-strong col-name" title="{% if found.article_number %}{{ found.article_number }} {% endif %}{{ substance.shown_name }}">{% article substance %}</td>
 <td{% if not found.category %} class="muted"{% endif %}>{% if found.category %}{{ found.category.shown_label }}{% else %}–{% endif %}</td>
@@ -45,8 +45,8 @@
 {% if user.is_authenticated %}
 <c-slot name="primary">{% if article.article_number %}<a class="pane-head__btn" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "New item" %}</a>{% else %}<a class="pane-head__btn" href="/inventory/articles/{{ article.pk|unlocalize }}/number/" data-dialog>{% translate "Enter article number" %}</a>{% endif %}</c-slot>
 <c-slot name="menu">
-{% if not article.article_number %}<a href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "New item" %}</a>{% endif %}
-<a href="/inventory/articles/{{ article.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
+{% if not article.article_number %}<a role="menuitem" href="/inventory/end-products/new/?article={{ article.pk|unlocalize }}&amp;fixed=1" data-dialog>{% translate "New item" %}</a>{% endif %}
+<a role="menuitem" href="/inventory/articles/{{ article.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a>
 </c-slot>
 {% endif %}
 </c-pane-head>

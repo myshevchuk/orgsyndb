@@ -7,14 +7,14 @@
 {% if detail_can_restore %}
 <form method="post" action="{% url 'collection:procedure_restore' procedure.key %}">{% csrf_token %}
 <input type="hidden" name="next" value="{{ detail_next }}">
-<button type="submit">{% translate "Restore" %}</button></form>
+<button type="submit" role="menuitem">{% translate "Restore" %}</button></form>
 {% else %}
 {% if detail_can_new_draft %}
 <form method="post" action="{% url 'collection:draft_new' procedure.key %}">{% csrf_token %}
 <input type="hidden" name="next" value="{{ detail_next }}">
-<button type="submit">{% translate "Start a new draft" %}</button></form>
+<button type="submit" role="menuitem">{% translate "Start a new draft" %}</button></form>
 {% endif %}
-<a class="pane-actions__danger" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
+<a class="pane-actions__danger" role="menuitem" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
 {% endif %}
 </c-slot>{% endif %}
 </c-pane-head>

@@ -44,12 +44,12 @@
   <div class="run-field__top">
     <span class="run-field__k">{% translate "Withdrawals" %}{% if row.withdrawals %} <span class="muted">({{ row.withdrawals|length }})</span>{% endif %}</span>
     {% if recording and row.offered %}
-    <button type="button" class="lab-button lab-button--sm lab-menu-button" popovertarget="run-{{ work.pk }}-withdraw">{% translate "Book a withdrawal" %}</button>
-    <div id="run-{{ work.pk }}-withdraw" class="lab-popup pane-actions withdraw-menu" popover data-controller="popover-anchor">
+    <button type="button" id="run-{{ work.pk }}-withdraw-button" class="lab-button lab-button--sm lab-menu-button" popovertarget="run-{{ work.pk }}-withdraw" aria-haspopup="menu" aria-expanded="false">{% translate "Book a withdrawal" %}</button>
+    <div id="run-{{ work.pk }}-withdraw" class="lab-popup pane-actions withdraw-menu" role="menu" aria-labelledby="run-{{ work.pk }}-withdraw-button" popover data-controller="popover-anchor">
       {% for substance, vessels in row.offered %}
       <div class="lab-popup__group" role="group" aria-label="{{ substance.shown_name }}">
-        <a class="lab-popup__heading" href="/registry/substances/{{ substance.pk|unlocalize }}/">{{ substance.shown_name }}</a>
-        {% for vessel, label in vessels %}<a href="/inventory/vessels/{{ vessel.pk }}/withdraw/?run={{ work.pk }}" data-dialog>{{ label }}</a>
+        <a class="lab-popup__heading" role="menuitem" href="/registry/substances/{{ substance.pk|unlocalize }}/">{{ substance.shown_name }}</a>
+        {% for vessel, label in vessels %}<a role="menuitem" href="/inventory/vessels/{{ vessel.pk }}/withdraw/?run={{ work.pk }}" data-dialog>{{ label }}</a>
         {% endfor %}
       </div>
       {% endfor %}
