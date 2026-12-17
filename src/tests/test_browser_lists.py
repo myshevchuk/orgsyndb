@@ -132,6 +132,9 @@ class OrderSplitBrowserTests(BrowserCase):
     def setUp(self) -> None:
         super().setUp()
         self.page.set_viewport_size({"width": 1680, "height": 1050})
+        # Without motion the view switch runs no view transition, whose
+        # overlay would take a drag that starts before it ends.
+        self.page.emulate_media(reduced_motion="reduce")
         make_order(self.user, substance="Probe")
         self.page.goto("/orders/")
         self.page.get_by_title("Details, Tabelle größer").click()
