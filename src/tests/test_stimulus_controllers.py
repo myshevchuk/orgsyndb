@@ -2496,20 +2496,28 @@ const lotClick = clicked("lc3");
 const outerKey = stepped("o1", "ArrowDown");
 const lotDown = stepped("l2", "ArrowDown");
 const lotUp = stepped("l2", "ArrowUp");
+// At the end of a list a key steps nowhere once the pane shows the row's
+// record, and asks for it again while the pane does not.
+const lotRetry = stepped("l3", "ArrowDown");
+const showing = (paneId, rowId) => h.doc.getElementById(paneId)
+  .setAttribute("data-item", h.doc.getElementById(rowId).dataset.item);
+showing("lot-detail", "l3");
 const lotLast = stepped("l3", "ArrowDown");
+showing("lot-detail", "l1");
 const lotFirst = stepped("l1", "ArrowUp");
+showing("item-detail", "o2");
 const outerLast = stepped("o2", "ArrowDown");
 const withLink = clicked("lot-edit");
 process.stdout.write(JSON.stringify({
-  outerClick, lotClick, outerKey, lotDown, lotUp, lotLast, lotFirst,
-  outerLast, withLink,
+  outerClick, lotClick, outerKey, lotDown, lotUp, lotRetry, lotLast,
+  lotFirst, outerLast, withLink,
 }));
 """))
         self.assertEqual(result, {
             "outerClick": ["o2"], "lotClick": ["l3"],
             "outerKey": ["o2"], "lotDown": ["l3"], "lotUp": ["l1"],
-            "lotLast": [], "lotFirst": [], "outerLast": [],
-            "withLink": []})
+            "lotRetry": ["l3"], "lotLast": [], "lotFirst": [],
+            "outerLast": [], "withLink": []})
 
     def test_the_arrow_keys_focus_the_row_they_move_to(self) -> None:
         result = run_node_test(nested_script(r"""

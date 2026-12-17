@@ -120,8 +120,12 @@ class ComposerOrderCase(OrderCase):
 
     def assert_stage_controls(self, root: Element, stage: Stage,
                               *offered: str) -> None:
-        stage_panel = root.find(id=f"stage-{stage.pk}")
-        assert stage_panel is not None
+        details = root.find(id=f"stage-{stage.pk}")
+        assert details is not None
+        # The arrange buttons stand beside the stage's details, in its
+        # list item.
+        stage_panel = details.parent
+        assert stage_panel is not None and stage_panel.tag == "li"
         for action, url, label in (
                 ("up", stage_up_url(stage), "Nach oben"),
                 ("down", stage_down_url(stage), "Nach unten"),

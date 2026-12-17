@@ -55,6 +55,8 @@ class MainListKeysTests(BrowserCase):
                 row = rows.and_(self.page.locator(f'[data-item="{code}"]'))
                 expect(row).to_be_focused(timeout=3000)
                 expect(row).to_have_attribute("aria-current", "true")
+                expect(rows.and_(self.page.locator('[tabindex="0"]'))
+                       ).to_have_attribute("data-item", code)
                 expect(self.page.locator("#item-detail")).to_have_attribute(
                     "data-item", code)
                 self.assertEqual(
@@ -64,6 +66,31 @@ class MainListKeysTests(BrowserCase):
         self.page.keyboard.press("Enter")
         expect(self.page).to_have_url(
             self.live_server_url + "/journal/AE-1/", timeout=3000)
+
+    def test_a_key_at_the_end_retries_details_that_failed(self) -> None:
+        self.open_notebooks()
+        rows = self.page.locator("#item-rows tr[data-item]")
+        last = rows.and_(self.page.locator('[data-item="CE-1"]'))
+        pane = self.page.locator("#item-detail")
+        self.page.route("**/journal/CE-1/detail/**",
+                        lambda route: route.fulfill(status=500, body=""))
+        rows.nth(1).focus()
+        with self.page.expect_response("**/journal/CE-1/detail/**"):
+            self.page.keyboard.press("End")
+        expect(last).to_be_focused()
+        expect(pane).to_have_attribute("data-item", "AE-2")
+        # The focus moved; the selection and the address did not, and the
+        # tab stop is the row the user is on, not the selected one.
+        selected = rows.and_(self.page.locator('[aria-current="true"]'))
+        expect(selected).to_have_attribute("data-item", "AE-2")
+        self.assertEqual(
+            parse_qs(urlsplit(self.page.url).query)["selected"], ["AE-2"])
+        tab_stop = rows.and_(self.page.locator('[tabindex="0"]'))
+        expect(tab_stop).to_have_attribute("data-item", "CE-1")
+        self.page.unroute("**/journal/CE-1/detail/**")
+        self.page.keyboard.press("End")
+        expect(pane).to_have_attribute("data-item", "CE-1", timeout=3000)
+        expect(last).to_have_attribute("aria-current", "true")
 
     def test_enter_on_an_unnumbered_item_row_opens_the_item(self) -> None:
         item = make_item(self.user, None, name="Neuverbindung 9")

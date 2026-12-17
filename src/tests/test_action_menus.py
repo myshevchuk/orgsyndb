@@ -7,6 +7,14 @@ from . import (Element, make_item, make_order, make_substance, make_user,
 from .inventory_support import LIST
 
 
+def named_text(root: Element, id_: str) -> str:
+    """The text the element ID_ gives a name that references it."""
+    found = root.find(id=id_)
+    if found is None:
+        return ""
+    return found.get("aria-label") or found.text()
+
+
 class ActionMenuTests(TestCase):
 
     def setUp(self) -> None:
@@ -33,15 +41,19 @@ class ActionMenuTests(TestCase):
             self.assertEqual(
                 {
                     "role": menu.get("role"),
-                    "labelled by its button": bool(button.get("id"))
-                    and menu.get("aria-labelledby") == button.get("id"),
+                    # The name a browser gives the menu: aria-labelledby
+                    # does not follow a second reference.
+                    "named like its button": " ".join(
+                        named_text(root, id_) for id_ in
+                        (menu.get("aria-labelledby") or "").split()
+                    ).startswith(button_label),
                     "aria-haspopup": button.get("aria-haspopup"),
                     "aria-expanded": button.get("aria-expanded"),
                     "item roles": {item.get("role") for item in items},
                 },
                 {
                     "role": "menu",
-                    "labelled by its button": True,
+                    "named like its button": True,
                     "aria-haspopup": "menu",
                     "aria-expanded": "false",
                     "item roles": {"menuitem"},

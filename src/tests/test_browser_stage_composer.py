@@ -39,12 +39,19 @@ class StageComposerBrowserTests(BrowserCase):
         self.page.keyboard.press("Space")
         expect(stage).to_have_js_property("open", False)
 
-        move_down = stage.locator("xpath=ancestor::li[1]").get_by_role(
-            "button", name="Nach unten", exact=True)
-        self.page.keyboard.press("Tab")
-        expect(move_down).to_be_focused(timeout=3000)
-        expect(move_down).to_be_visible()
+        # The header's buttons come just before the fold toggle in the
+        # tab order, whether the stage is folded or not.
+        remove = stage.locator("xpath=ancestor::li[1]").get_by_role(
+            "button", name="Entfernen", exact=True)
+        self.page.keyboard.press("Shift+Tab")
+        expect(remove).to_be_focused(timeout=3000)
+        expect(remove).to_be_visible()
         expect(stage).to_have_js_property("open", False)
+        toggle.press("Enter")
+        expect(stage).to_have_js_property("open", True)
+        self.page.keyboard.press("Shift+Tab")
+        expect(remove).to_be_focused(timeout=3000)
+        expect(stage).to_have_js_property("open", True)
 
     def test_appending_stages_and_refreshing_after_an_order_edit(self) -> None:
         withdraw_entry("OSDB-0009", position=2)

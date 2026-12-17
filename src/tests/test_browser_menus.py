@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import Route, expect
 
-from . import make_item, make_order, past
+from . import make_item, make_vessel
 from .browser_support import BrowserCase
 from .inventory_support import LIST
 
@@ -14,18 +14,24 @@ from .inventory_support import LIST
 @pytest.mark.browser
 class ActionMenuBrowserTests(BrowserCase):
 
-    def test_enter_opens_order_actions_and_escape_returns_focus(self) -> None:
-        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
+    def test_enter_opens_pane_actions_and_escape_returns_focus(self) -> None:
+        vessel = make_vessel(self.user)
         self.page.emulate_media(reduced_motion="reduce")
-        self.page.goto(f"/orders/?selected={order.number}")
+        self.page.goto(f"/inventory/vessels/?selected={vessel.pk}")
         self.page.get_by_title("Details, Tabelle größer").click()
         pane = self.page.locator("#item-detail")
         button = pane.get_by_role("button", name="Aktionen", exact=True)
-        menu = pane.locator("[popover]")
+        menu = pane.get_by_role("menu", name="Aktionen")
+        items = menu.get_by_role("menuitem")
         button.press("Enter")
         expect(menu).to_be_visible()
-        expect(menu.locator("a, button").first).to_be_focused(timeout=3000)
+        expect(items).to_have_count(3)
+        expect(items.first).to_be_focused(timeout=3000)
         expect(button).to_have_attribute("aria-expanded", "true")
+        self.page.keyboard.press("ArrowUp")
+        expect(items.last).to_be_focused()
+        self.page.keyboard.press("Home")
+        expect(items.first).to_be_focused()
 
         self.page.keyboard.press("Escape")
         expect(menu).to_be_hidden()
@@ -38,7 +44,7 @@ class ActionMenuBrowserTests(BrowserCase):
         button = self.page.get_by_role(
             "button", name=re.compile(r"^Bestandsstatus\b"))
         button.press("ArrowDown")
-        menu = self.page.locator("#stock-menu")
+        menu = self.page.get_by_role("menu", name="Bestandsstatus")
         expect(menu).to_be_visible(timeout=3000)
         items = menu.locator("a, button")
         expect(items.nth(1)).to_be_visible()
@@ -65,7 +71,7 @@ class ActionMenuBrowserTests(BrowserCase):
                 next_focus = self.page.locator(":focus").element_handle()
                 button.press("Space")
                 expect(menu).to_be_visible()
-                menu.locator("a").first.focus()
+                expect(menu.locator("a").first).to_be_focused()
                 self.page.keyboard.press(key)
                 expect(menu).to_be_hidden(timeout=3000)
                 self.assertTrue(next_focus.evaluate(
