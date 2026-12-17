@@ -2640,7 +2640,8 @@ process.stdout.write(JSON.stringify({
   tabIndex: fresh.map((row) => row.tabIndex), lotClick,
 }));
 """))
-        self.assertEqual(result["tabIndex"], [-1, -1])
+        # The first lot row is the level's one tab stop.
+        self.assertEqual(result["tabIndex"], [0, -1])
         self.assertEqual(result["lotClick"], ["n2"])
 
     def test_only_the_outer_level_handles_the_view_switch(self) -> None:
@@ -2850,7 +2851,8 @@ process.stdout.write(JSON.stringify({
         # their panes, and the lot is in the field and the address.
         self.assertEqual(result["current"], ["true", None, "true", None,
                                              None])
-        self.assertEqual(result["tabIndex"], [-1] * 5)
+        # Each level's selected row is its one tab stop.
+        self.assertEqual(result["tabIndex"], [0, -1, 0, -1, -1])
         self.assertEqual(result["selected"], "a")
         self.assertEqual(result["lot"], "1")
         self.assertEqual(parse_qs(result["search"][1:]),

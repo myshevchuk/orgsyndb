@@ -62,7 +62,9 @@ class StageComposerBrowserTests(BrowserCase):
         entries = composer.locator('select[name="entry"]')
         name = composer.get_by_label(re.compile(r"^Bezeichnung:?$"))
         append = composer.get_by_role("button", name="Stufe anhängen")
-        stage_headers = outline.locator(".order-stage__head")
+        # A stage's procedure link stands beside its fold toggle, so the
+        # whole stage item is its header here.
+        stage_headers = outline.locator(".order-stages > li")
 
         expect(stage_headers).to_have_count(0)
         composer.get_by_text("Aus Vorschrift", exact=True).click()
