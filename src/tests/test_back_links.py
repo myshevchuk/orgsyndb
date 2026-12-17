@@ -246,7 +246,6 @@ class BackLinkTests(SeededCase):
         self.assertLess(position(walked, back),
                         position(walked, root.find("h1")))
 
-
     def test_a_historical_note_returns_to_its_source_list(self) -> None:
         from inventory.models import DeliveryNote
 

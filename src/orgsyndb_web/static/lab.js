@@ -598,7 +598,8 @@
   const stepIndex = (rows, shown, from, key) =>
     planStep(shown, rows.indexOf(from), key);
 
-  const OWN_LINKS = ".main-table thead a, #stock-entries a, #list-summary a";
+  const OWN_LINKS =
+    ".main-table thead a, #stock-entries a, #list-summary a, #list-reset a";
 
   const paneItemOf = (paneId) => {
     const pane = document.getElementById(paneId);

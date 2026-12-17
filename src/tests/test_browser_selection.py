@@ -55,7 +55,8 @@ class DeliverySelectionTests(BrowserCase):
     def test_the_form_receives_visible_and_hidden_ticks(self) -> None:
         self.open_list()
         self.box(self.first).check()
-        self.page.locator("#filter-category").select_option(str(self.ketone.pk))
+        self.page.locator("#filter-category").select_option(
+            str(self.ketone.pk))
         expect(self.box(self.first)).to_have_count(0)
         self.assert_same_document()
         self.box(self.second).check()

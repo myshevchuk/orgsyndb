@@ -228,3 +228,20 @@ class NotebookListBrowserTests(BrowserCase):
         expect(pane).to_have_attribute("data-item", "CE-4")
         expect(pane).to_contain_text("CE-4")
         expect(self.page).to_have_url(re.compile(r"/journal/\?selected=CE-4$"))
+
+    def test_reset_keeps_a_selection_made_in_place(self) -> None:
+        """Scenario: Reset only under a filter (a selection made after
+        the page loaded)."""
+        make_notebook("AE-1", self.user)
+        make_notebook("AE-2", self.user)
+        self.page.goto(JOURNAL + "?q=AE&selected=AE-1")
+        self.page.get_by_title("Details, Tabelle größer").click()
+        row = self.page.locator('#item-rows tr[data-item="AE-2"]')
+        row.get_by_role("cell").nth(2).click()
+        expect(row).to_have_attribute("aria-current", "true")
+        self.page.locator("#list-reset").get_by_role(
+            "link", name="Zurücksetzen").click()
+        expect(self.page).to_have_url(
+            re.compile(r"/journal/\?selected=AE-2$"))
+        expect(self.page.locator("#item-detail")).to_have_attribute(
+            "data-item", "AE-2")

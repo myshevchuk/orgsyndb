@@ -45,7 +45,8 @@ def maintenance(request: HttpRequest) -> HttpResponse:
     words = q.casefold()
     shown = [
         note for note in all_notes
-        if (not recipient or note.recipient_id == recipient_id)
+        if (not recipient or (recipient_id is not None
+                              and note.recipient_id == recipient_id))
         and (not words or words in "\n".join((
             note.number or "",
             note.recipient.label if note.recipient else "",

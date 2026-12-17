@@ -142,6 +142,7 @@ class MaintenanceRefreshTests(InventoryCase):
             self.kl, date=TODAY, lines=[historical_line(self.item(), 1)])
         self.assert_note_appears_after_save(previous)
 
+
 class HistoricalListTests(InventoryCase):
 
     def setUp(self) -> None:
@@ -181,6 +182,14 @@ class HistoricalListTests(InventoryCase):
                                   recipients.find_all("option")
                                   if option.get("value")},
                                  {"AK Weber", "Produktion"})
+
+    def test_an_unknown_recipient_lists_no_note(self) -> None:
+        historical_note(self.kl, date=TODAY, number="LS-105",
+                        lines=[historical_line(self.item_record, 1)])
+        for value in ("bogus", "999999"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    row_keys(self.listing(f"?recipient={value}")), [])
 
     def test_sorting_keeps_the_selected_note(self) -> None:
         default = self.listing()

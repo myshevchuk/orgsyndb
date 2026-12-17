@@ -202,6 +202,8 @@ SPLIT_COOKIES = {
     "vessel": "vessel-list-split", "planning": "planning-list-split",
     "order": "order-list-split", "substance": "substance-list-split",
     "procedure": "procedure-list-split", "sequence": "sequence-list-split",
+    "historical-note": "historical-note-list-split",
+    "notebook": "notebook-list-split",
 }
 # The values of the controller `master-detail` on the outer split.
 OUTER_VALUES = {
@@ -372,6 +374,9 @@ ACTION_LINKS = {
     "substance": {"Neue Substanz": "/registry/substances/new/"},
     "procedure": {"Neue Vorschrift": "/procedures/new/"},
     "sequence": {"Neuer Syntheseweg": "/sequences/new/"},
+    "historical-note": {"Historischer Lieferschein":
+                        "/inventory/deliveries/historical/"},
+    "notebook": {"Neues Laborjournal": "/journal/new/"},
 }
 
 
@@ -604,6 +609,8 @@ PAGES_OF = {
     "substance": r"^/registry/substances/{key}/$",
     "procedure": r"^/procedures/{key}/$",
     "sequence": r"^/sequences/{key}/$",
+    "historical-note": r"^/inventory/deliveries/{key}/$",
+    "notebook": r"^/journal/{key}/$",
 }
 
 
@@ -1668,10 +1675,11 @@ class FilterResetTests(MainListCase):
             "substance": {"q": "zimt"},
             "procedure": {"q": "OSDB"},
             "sequence": {"q": "SEQ"},
+            "historical-note": {"q": "LS-"},
+            "notebook": {"owner": "MW"},
         }
         cases = [(spec.path, queries[spec.name])
                  for spec in MAIN_LISTS.values()]
-        cases.extend(((JOURNAL, {"owner": "MW"}), (MAINTENANCE, {"q": "LS-"})))
         for path, filters in cases:
             with self.subTest(path=path):
                 plain = self.fetch(path)
@@ -1692,7 +1700,7 @@ class FilterResetTests(MainListCase):
     def test_no_matches_link_to_the_same_reset_as_the_summary(self) -> None:
         paths = [spec.path for spec in MAIN_LISTS.values()
                  if spec.name in SEARCHED]
-        for path in (*paths, JOURNAL, MAINTENANCE):
+        for path in paths:
             with self.subTest(path=path):
                 sort = "&sort=number" if path == "/orders/" else ""
                 root = self.fetch(path + "?q=zzzz" + sort)
@@ -1753,7 +1761,7 @@ class EmptyMainListTests(InventoryCase):
 
     def test_each_unfiltered_empty_list_shows_an_empty_row(self) -> None:
         paths = [spec.path for spec in MAIN_LISTS.values()]
-        for path in (*paths, JOURNAL, MAINTENANCE):
+        for path in paths:
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)

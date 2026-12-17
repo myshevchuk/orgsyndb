@@ -60,9 +60,10 @@ class MainList:
     @property
     def layout(self) -> tuple[str, str]:
         """The direction of the outer split and the side that is larger
-        by default: the delivery list side by side with the pane larger,
-        every other list stacked with the table larger."""
-        if self.name == "delivery":
+        by default: the delivery, historical-note and notebook lists
+        side by side with the pane larger, every other list stacked with
+        the table larger."""
+        if self.name in ("delivery", "historical-note", "notebook"):
             return "columns", "second"
         return "rows", "first"
 
@@ -99,6 +100,18 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         "date", "delivery-list-view",
         _under("/inventory/deliveries/", "detail/"), "note-count",
         descending=True, strong=("number", "recipient")),
+    MainList(
+        "historical-note", "/maintenance/",
+        ("number", "date", "recipient", "lines"),
+        "date", "historical-note-list-view",
+        _under("/maintenance/", "detail/"), "historical-count",
+        descending=True, strong=("number", "recipient")),
+    MainList(
+        "notebook", "/journal/",
+        ("code", "owner", "entries", "note"),
+        "code", "notebook-list-view",
+        _under("/journal/", "detail/"), "notebook-count",
+        strong=("code",)),
     MainList(
         "intermediate", "/inventory/intermediates/",
         ("substance", "amount", "vessels", "location", "source", "age"),
@@ -592,7 +605,9 @@ ACTIONS = {
            "batch": ["Neue Charge"], "vessel": ["Neues Gefäß"],
            "order": ["Neuer Auftrag"], "substance": ["Neue Substanz"],
            "procedure": ["Neue Vorschrift"],
-           "sequence": ["Neuer Syntheseweg"]},
+           "sequence": ["Neuer Syntheseweg"],
+           "historical-note": ["Historischer Lieferschein"],
+           "notebook": ["Neues Laborjournal"]},
     "en": {"item": ["Deliver selection", "New item"],
            "bulk": ["New vessel"], "article": ["New article"],
            "delivery": ["New delivery note"],
@@ -600,7 +615,9 @@ ACTIONS = {
            "batch": ["New batch"], "vessel": ["New vessel"],
            "order": ["New order"], "substance": ["New substance"],
            "procedure": ["New procedure"],
-           "sequence": ["New sequence"]},
+           "sequence": ["New sequence"],
+           "historical-note": ["Historical delivery note"],
+           "notebook": ["New lab notebook"]},
 }
 # A request that narrows each list: it lists fewer rows than the list
 # without filters, which the demo data set gives every list.
@@ -610,10 +627,12 @@ NARROWING = {"item": "?q=zzzz", "bulk": "?q=zzzz", "article": "?q=zzzz",
              "batch": "?q=zzzz", "vessel": "?flask=1",
              "planning": "?show=late", "order": "?q=zzzz",
              "substance": "?q=zzzz", "procedure": "?q=zzzz",
-             "sequence": "?q=zzzz"}
+             "sequence": "?q=zzzz", "historical-note": "?q=zzzz",
+             "notebook": "?q=zzzz"}
 # The lists that have a search field.
 SEARCHED = ("item", "bulk", "article", "delivery", "intermediate", "chemical",
-            "batch", "order", "substance", "procedure", "sequence")
+            "batch", "order", "substance", "procedure", "sequence",
+            "historical-note", "notebook")
 
 
 def band(root: Element) -> Element:

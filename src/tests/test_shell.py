@@ -312,7 +312,6 @@ class NavigationTests(SeededCase):
                 visited.add(path)
         self.assertEqual(set(REQUIRED_DESTINATIONS) - visited, set())
 
-
     def test_delivery_pages_mark_the_deliveries_section(self) -> None:
         from inventory.models import DeliveryNote
 
