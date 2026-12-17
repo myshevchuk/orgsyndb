@@ -1060,6 +1060,10 @@ sub {
   font-weight: 400;
 }
 
+/* A cell of an article number alone sits on the row's baseline, as the
+   number beside a name does. */
+.planning-table > tbody > tr > td { vertical-align: baseline; }
+
 .main-table .article-number {
   font-family: var(--font-mono);
   font-size: 0.71875rem;
@@ -2070,7 +2074,7 @@ main:has(.split--outer.split--columns) .layout-icon__cols { display: inline; }
     left: 50%;
     transform: translateX(-50%);
   }
-  .split__handle.is-dragging > .split__ratio {
+  .split__handle:is(.is-dragging, :focus-visible) > .split__ratio {
     opacity: 0.92;
   }
 
@@ -3167,7 +3171,7 @@ body.record-frame .record-body .table-scroll.consumption-table-wrap {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: stretch;
 }
-@media (min-width: 60rem) {
+@media (min-width: 80rem) {
   .order-summary {
     grid-template-columns: minmax(10rem, 1fr) minmax(10rem, 1fr) minmax(8.5rem, 0.8fr) minmax(22rem, 1.9fr);
   }

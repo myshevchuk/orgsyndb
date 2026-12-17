@@ -458,7 +458,7 @@ def split_share(request: HttpRequest, view_cookie: str) -> SplitShare | None:
     """Return the remembered table share from VIEW_COOKIE's ``-share``
     cookie when it is a whole percentage from 20 to 80, else None."""
     raw = request.COOKIES.get(share_cookie_name(view_cookie), "")
-    if not raw.isascii() or not raw.isdecimal():
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 3:
         return None
     value = int(raw)
     if SPLIT_SHARE_MIN <= value <= SPLIT_SHARE_MAX:

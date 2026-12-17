@@ -52,7 +52,6 @@ SUBSTANCE_COLUMNS: tuple[SortColumn, ...] = (
 SUBSTANCE_CLASSES = {
     "name": "col-strong col-name",
     "molar_mass": "number",
-    "formula": "col-strong",
 }
 # The vocabularies by the names of their pages, each with its model and
 # its heading.

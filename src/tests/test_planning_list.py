@@ -16,7 +16,8 @@ from .inventory_support import (VESSELS, TODAY, has_number,
 from .main_lists_support import (band_part, band_state, head_of,
                                  hidden_fields, outer_split, query_of,
                                  rows_of, strong_columns)
-from .planning_support import (HTMX, PARAMETERS_TITLES,
+from .planning_support import (COLUMNS_DE, COLUMNS_EN, HTMX,
+                               PARAMETERS_TITLES,
                                PLAN, SHOW_DE, SHOW_EN, SHOW_VALUES, WINDOW,
                                PlanningCase, detail_url, has_date, has_word,
                                list_table, order_texts, pane_of, priority_of,
@@ -26,10 +27,6 @@ from .test_inventory_live_lists import (ROW_ATTRIBUTES, SORT_ATTRIBUTES,
                                         LiveListAssertions)
 from .widget_support import grid, kv_rows, title_of, widget, widgets
 
-COLUMNS_DE = ["Artikelnr.", "Artikel", "Reichweite", "Synthesedauer",
-              "Spätester Start", "Priorität", "Aufträge", "Maßnahmen"]
-COLUMNS_EN = ["Article no.", "Article", "Runway", "Synthesis time",
-              "Latest start", "Priority", "Orders", "Actions"]
 CHECK_DE = "Bulk prüfen"
 PLAN_DE = "Synthese planen"
 NEW_ORDER = "/orders/new/"

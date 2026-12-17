@@ -146,7 +146,7 @@ MAIN_LISTS: dict[str, MainList] = {spec.name: spec for spec in (
         ("name", "group", "classes", "formula", "molar_mass"),
         "name", "substance-list-view",
         _under("/registry/substances/", "detail/"),
-        "substance-count", strong=("name", "formula"), capped="name"),
+        "substance-count", strong=("name",), capped="name"),
     MainList(
         "procedure", "/procedures/",
         ("id", "title", "reaction_type", "project", "products",

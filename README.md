@@ -1477,10 +1477,10 @@ with the table and give the named side more space. The split puts the
 table above the details, except on **Lieferungen** (**Deliveries**),
 where they sit side by side. **Lieferungen** starts with more space for
 the details, the other lists with more space for the table. Your
-browser remembers the choice separately for each list. To set the
-split yourself, drag the handle between the table and the details, or
-focus it and use the arrow keys; the table takes between a fifth and
-four fifths. The browser remembers that share for each list too, and a
+browser remembers the choice separately for each list. In a window
+at least 900 pixels wide, you can set the split yourself: drag the
+handle between the table and the details, or focus it and use the
+arrow keys; the table takes between a fifth and four fifths. The browser remembers that share for each list too, and a
 double click on the handle restores the default.
 
 A record's own page opens with the same two header rows as the lists,

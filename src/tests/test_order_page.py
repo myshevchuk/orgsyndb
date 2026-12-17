@@ -61,18 +61,36 @@ class PlanningTileTests(PlanningCase):
         self.assertEqual(links, [("NV-1", "/planning/")])
         text = tile.text()
         for expected in (r"\bPlanung\b", r"11 Tage\s+Spielraum",
-                         r"Reichweite 60(?:\s*(?:\(grob\)|grob))? − Puffer 28 − "
+                         r"Reichweite 60\s*\(?grob\)? − Puffer 28 − "
                          r"Synthese 21 Tage",
                          r"Start bis 15\.11\.2026", r"Auftrag 11 Tage"):
             with self.subTest(expected=expected):
                 self.assertRegex(text, expected)
-        self.assertIn("grob", text)
 
     def test_the_order_slack_marks_a_late_order(self) -> None:
         self.planned_item("NV-5", quantity=5)
         order = make_order(self.kl, substance="NV-5")
         text = self.planning_tile(order).text()
         self.assertRegex(text, r"Auftrag [-−]25 Tage\s+verspätet")
+
+    def test_the_english_tile(self) -> None:
+        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
+        self.planned_item("NV-1", quantity=10)
+        order = make_order(self.kl, substance="NV-1")
+        text = self.planning_tile(order).text()
+        for expected in (r"Runway 60\s*\(?rough\)? − buffer 28 − "
+                         r"synthesis 21 days",
+                         r"Start by 2026-11-15", r"Order 11 days"):
+            with self.subTest(expected=expected):
+                self.assertRegex(text, expected)
+
+    def test_an_ended_order_has_no_slack_of_its_own(self) -> None:
+        self.planned_item("NV-1", quantity=10)
+        order = make_order(self.kl, substance="NV-1",
+                           started=date(2026, 9, 1), ended=date(2026, 9, 20))
+        text = self.planning_tile(order).text()
+        self.assertRegex(text, r"Reichweite 60")
+        self.assertNotIn("Auftrag", text)
 
 
 class DetailTests(PageCase):

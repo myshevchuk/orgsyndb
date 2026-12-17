@@ -35,7 +35,12 @@ class FormulaHtmlTests(SimpleTestCase):
                          "Ca(OH)<sub>2</sub>[H<sub>2</sub>O]<sub>12</sub>")
 
     def test_formula_text_is_html_escaped(self) -> None:
-        self.assertEqual(self.render('H2<&>"'), "H<sub>2</sub>&lt;&amp;&gt;&quot;")
+        self.assertEqual(self.render('H2<&>"'),
+                         "H<sub>2</sub>&lt;&amp;&gt;&quot;")
+
+    def test_an_empty_formula_renders_nothing(self) -> None:
+        self.assertEqual(self.render(""), "")
+        self.assertEqual(self.render(None), "")
 
     def test_formula_without_counts_is_plain_text(self) -> None:
         self.assertEqual(self.render("NaCl"), "NaCl")

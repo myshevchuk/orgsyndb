@@ -355,6 +355,7 @@ class ForecastPageTests(PageCase):
         their median size)."""
         text = self.prognosis(self.eight_events()).text()
         self.assertRegex(text, r"Ereignisse\s*8\b")
+        self.assertRegex(text, r"Median\s*2\b")
 
     def test_the_demand_event_model_counts_demand_events_in_english(
             self) -> None:
@@ -381,12 +382,14 @@ class ForecastPageTests(PageCase):
         item = self.item("NV-1", "NV-1", "1", "mg", 10)
         self.events(item, *[(date(2026, month, 10), size)
                             for month, size in enumerate(EVENT_SIZES, 1)])
-        text = kv(self.prognosis(item))["Bedarfsmodell"].text()
+        prognosis = self.prognosis(item)
+        text = kv(prognosis)["Bedarfsmodell"].text()
         for figure in (r"Rate\s*0,0330? je Tag\b", r"Ereignisse\s*9\b",
                        r"Median\s*17\b", r"Max\.\s*59\b"):
             with self.subTest(figure=figure):
                 self.assertRegex(text, figure)
-        self.assertEqual(rough_marks(text), 0, text)
+        self.assertEqual(rough_marks(prognosis.text()), 0,
+                         prognosis.text())
 
     def test_the_english_page(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))

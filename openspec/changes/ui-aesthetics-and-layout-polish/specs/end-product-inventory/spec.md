@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Consumption heat
-The heat of an item's mean per year, and that of its current year's consumption, SHALL be, for a value above zero, `heat-<n>` with `n` being `1 + ⌊5B/N⌋`, where `N` is the number of items whose value of the same kind is above zero and `B` the number of those whose value is smaller. A value of zero, or none, has no heat. The heats run from a pale blue, `heat-1`, to a deep blue, `heat-5`, in both colour schemes, leaving red to low stock and errors; each cell carrying one shows its text with a contrast of at least 4.5:1 to the heat's background in both colour schemes.
+The heat of an item's mean per year, and that of its current year's consumption, SHALL be, for a value above zero, `heat-<n>` with `n` being `1 + ⌊5B/N⌋`, where `N` is the number of items whose value of the same kind is above zero and `B` the number of those whose value is smaller. A value of zero, or none, has no heat. The heats are shades of blue, leaving red to low stock and errors, and run from the faintest, `heat-1`, to the strongest, `heat-5`: from pale to deep blue in the light scheme and from deep to bright blue in the dark one; each cell carrying one shows its text with a contrast of at least 4.5:1 to the heat's background in both colour schemes.
 
 #### Scenario: Fifths of the consuming items
 - **WHEN** six items' consumption in the current year is 0, 1, 2, 2, 5 and 9 containers, and a test client requests the list, then with `q=` naming the item of 9 alone

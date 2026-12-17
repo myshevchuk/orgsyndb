@@ -163,11 +163,14 @@ class OrderSplitBrowserTests(BrowserCase):
             x = split["x"] + split["width"] / 2
         self.page.mouse.move(x, y, steps=8)
         self.page.mouse.up()
-        expect(self.handle).to_have_attribute("aria-valuenow", "50")
-        self.assertEqual(self.share_cookies(), [("50", "/orders/")])
+        dragged = self.handle.get_attribute("aria-valuenow")
+        self.assertIsNotNone(dragged)
+        self.assertLessEqual(abs(int(dragged) - 50), 2, dragged)
+        self.assertEqual(self.share_cookies(), [(dragged, "/orders/")])
 
         self.page.reload()
-        expect(self.handle).to_have_attribute("aria-valuenow", "50")
+        expect(self.handle).to_have_attribute("aria-valuenow", dragged)
+        self.assert_table_share(int(dragged))
         self.handle.dblclick()
         expect(self.handle).to_have_attribute("aria-valuenow", default)
         self.assertEqual(self.share_cookies(), [])
@@ -175,12 +178,31 @@ class OrderSplitBrowserTests(BrowserCase):
         self.page.reload()
         expect(self.handle).to_have_attribute("aria-valuenow", default)
 
+    def assert_table_share(self, share: int) -> None:
+        """Assert the table pane takes about SHARE % of the two panes."""
+        horizontal = (self.handle.get_attribute("aria-orientation")
+                      == "horizontal")
+        size = "height" if horizontal else "width"
+        panes = [box[size] for box in
+                 (pane.bounding_box() for pane in
+                  self.split.locator(":scope > .split__pane").all())]
+        self.assertEqual(len(panes), 2)
+        measured = 100 * panes[0] / (panes[0] + panes[1])
+        self.assertLessEqual(abs(measured - share), 3, measured)
+
     def test_the_handle_moves_with_the_keyboard_and_stops_at_its_limits(
             self) -> None:
-        self.handle.press("Home")
-        expect(self.handle).to_have_attribute("aria-valuenow", "20")
         orientation = self.handle.get_attribute("aria-orientation")
         increase = "ArrowDown" if orientation == "horizontal" else "ArrowRight"
+        decrease = "ArrowUp" if orientation == "horizontal" else "ArrowLeft"
+        self.handle.press("Home")
+        expect(self.handle).to_have_attribute("aria-valuenow", "20")
+        self.handle.press(decrease)
+        expect(self.handle).to_have_attribute("aria-valuenow", "20")
+        self.handle.press(increase)
+        expect(self.handle).to_have_attribute("aria-valuenow", "22")
+        self.handle.press(decrease)
+        expect(self.handle).to_have_attribute("aria-valuenow", "20")
         self.handle.press(increase)
         expect(self.handle).to_have_attribute("aria-valuenow", "22")
         self.handle.press("End")

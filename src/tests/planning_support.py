@@ -22,10 +22,10 @@ PLAN = "/planning/"
 VESSEL_LIST = "/inventory/vessels/"
 NEW_ORDER = "/orders/new/"
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
-COLUMNS_DE = ["Artikel", "Reichweite", "Synthesedauer", "Spätester Start",
-              "Priorität", "Aufträge", "Maßnahmen"]
-COLUMNS_EN = ["Article", "Runway", "Synthesis time", "Latest start",
-              "Priority", "Orders", "Actions"]
+COLUMNS_DE = ["Artikelnr.", "Artikel", "Reichweite", "Synthesedauer",
+              "Spätester Start", "Priorität", "Aufträge", "Maßnahmen"]
+COLUMNS_EN = ["Article no.", "Article", "Runway", "Synthesis time",
+              "Latest start", "Priority", "Orders", "Actions"]
 SHOW_DE = ["Alle", "Priorität hoch", "Mit Maßnahme", "Verspätet"]
 SHOW_EN = ["All", "High priority", "With action", "Late"]
 SHOW_VALUES = ["", "high", "action", "late"]

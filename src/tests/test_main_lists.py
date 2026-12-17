@@ -924,19 +924,21 @@ class ViewTests(MainListCase):
         default = must_outer_split(self.fetch("/orders/"))
         default_handle = default.find(cls="split__handle")
         self.assertIsNotNone(default_handle, "the split has no handle")
-        for value in ("40", "95", "19", "40.5", "abc"):
+        for value in ("40", "20", "80", "95", "19", "40.5", "abc",
+                      "4" * 5000):
             with self.subTest(value=value):
                 self.client.cookies["order-list-share"] = value
                 layout = must_outer_split(self.fetch("/orders/"))
                 handle = layout.find(cls="split__handle")
                 self.assertIsNotNone(handle, "the split has no handle")
-                if value == "40":
-                    self.assertEqual(handle.get("aria-valuenow"), "40")
+                if value in ("40", "20", "80"):
+                    share = int(value)
+                    self.assertEqual(handle.get("aria-valuenow"), value)
                     style = layout.get("style", "")
-                    for side, share in (("first", 40), ("second", 60)):
+                    for side, part in (("first", share),
+                                       ("second", 100 - share)):
                         self.assertRegex(
-                            style,
-                            rf"--split-{side}:\s*{share}(?:fr)?\s*(?:;|$)")
+                            style, rf"--split-{side}:\s*{part}fr\s*(?:;|$)")
                 else:
                     self.assertEqual(handle.get("aria-valuenow"),
                                      default_handle.get("aria-valuenow"))
@@ -953,6 +955,18 @@ class ViewTests(MainListCase):
                 handle = split.find(cls="split__handle")
                 self.assertIsNotNone(handle, "the split has no handle")
                 self.assertEqual(handle.get("aria-valuenow"), value)
+
+    @per_list
+    def test_each_list_reads_its_own_share_cookie(
+            self, spec: MainList) -> None:
+        share = spec.cookie.removesuffix("-view") + "-share"
+        self.client.cookies[spec.cookie] = "details"
+        self.client.cookies[share] = "33"
+        split = must_outer_split(self.fetch(spec.path))
+        handle = split.find(cls="split__handle")
+        self.assertIsNotNone(handle, "the split has no handle")
+        self.assertEqual(handle.get("aria-valuenow"), "33")
+        del self.client.cookies[share]
 
     @per_list
     def test_the_picker_buttons_are_named_for_their_layouts(
