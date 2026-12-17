@@ -31,7 +31,6 @@ GROUPS = (
         Link(_("Overview"), "/", ()),
         Link(_("Orders"), "/orders/", ("/orders/", "/planning/")),
         Link(_("Lab notebooks"), "/journal/"),
-        Link(_("Analytics"), "/analytics/", ()),
     )),
     (_("Library"), (
         Link(_("Substances"), "/registry/", ("/registry/substances/",)),

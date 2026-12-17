@@ -69,6 +69,8 @@ class DefaultViewTests(ListCase):
         add_task(cls.followup, "qc", status="done")
         cls.cancelled = make_order(cls.kl, substance="Epsilon",
                                    cancelled=True)
+        cls.failed = make_order(cls.kl, substance="Zeta", started=past(1),
+                                ended=past(2), failed=True)
 
     def test_default_view(self) -> None:
         """Scenario: Default view."""
@@ -95,14 +97,24 @@ class DefaultViewTests(ListCase):
             "?state=running": [self.running],
             "?state=followup": [self.followup],
             "?state=ended": [self.done, self.followup],
+            "?state=failed": [self.failed],
             "?state=cancelled": [self.cancelled],
-            "?state=all": [self.running, self.done, self.cancelled,
-                           self.planned, self.followup],
+            "?state=all": [self.running, self.done, self.failed,
+                           self.cancelled, self.planned, self.followup],
         }
         for query, orders in expected.items():
             with self.subTest(query=query):
                 self.assertEqual(self.shown(query),
                                  [t.number for t in orders])
+
+    def test_failed_orders(self) -> None:
+        """Scenario: Failed orders (the filter)."""
+        root = self.listing("?state=failed")
+        self.assertEqual(numbers(root), [self.failed.number])
+        self.assertEqual(field_value(root, "state"), "failed")
+        select = root.find("main").find("select", name="state")
+        labels = {o.get("value"): o.text() for o in select.find_all("option")}
+        self.assertEqual(labels["failed"], "Fehlgeschlagen")
 
     def test_filters_keep_their_values_in_the_form(self) -> None:
         root = self.listing("?state=running&person=KL&priority=high&q=be")
@@ -356,13 +368,24 @@ class OrderTests(ListCase):
 
     def test_state_order_within_a_priority(self) -> None:
         cancelled = make_order(self.kl, cancelled=True)
+        failed = make_order(self.kl, started=past(1), ended=past(2),
+                            failed=True)
         ended = make_order(self.kl, started=past(1), ended=past(2))
         planned = make_order(self.kl)
         running = make_order(self.kl, started=past(3))
         self.assertEqual(
             self.shown("?state=all"),
             [running.number, planned.number, ended.number,
-             cancelled.number])
+             failed.number, cancelled.number])
+
+    def test_the_state_column_sorts_failed_before_cancelled(self) -> None:
+        cancelled = make_order(self.kl, cancelled=True)
+        failed = make_order(self.kl, started=past(1), ended=past(2),
+                            failed=True)
+        ended = make_order(self.kl, started=past(1), ended=past(2))
+        self.assertEqual(
+            self.shown("?state=all&sort=state"),
+            [ended.number, failed.number, cancelled.number])
 
     def test_start_date_then_number(self) -> None:
         late = make_order(self.kl, started=past(20))

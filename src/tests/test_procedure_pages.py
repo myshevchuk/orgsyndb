@@ -19,6 +19,7 @@ from .collection_support import (CollectionCase, entry_row_fields,
                                  make_procedure, make_reagent, make_revision,
                                  seen_value)
 from .inventory_support import batch_url
+from .main_lists_support import path_of
 from .journal_support import entry_of, make_notebook, notebook_url
 from .registry_support import substance_url
 from .order_support import history_text
@@ -318,7 +319,7 @@ class ProcedurePageTests(CollectionCase):
         self.assertIn("/procedures/OSDB-0002/withdraw/", checked_hrefs)
         self.assertNotIn(
             "/procedures/OSDB-0002/revisions/2/check/",
-            [f.get("action") for f in checked_root.find_all("form")])
+            [path_of(href) for href in checked_hrefs])
 
         # On draft page: draft forms and Prüfen ARE shown
         draft_root = page(self.client.get("/procedures/OSDB-0002/draft/"))
@@ -334,7 +335,7 @@ class ProcedurePageTests(CollectionCase):
             draft_hrefs)
         self.assertIn(
             "/procedures/OSDB-0002/revisions/2/check/",
-            [f.get("action") for f in draft_root.find_all("form")])
+            [path_of(href) for href in draft_hrefs])
 
         # On /revisions/2/: no forms or actions
         rev_root = page(

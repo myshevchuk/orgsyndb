@@ -1,0 +1,18 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% partialdef form inline %}
+<div class="lab-form-root lab-dialog--narrow">
+{% include "orgsyndb_web/form_parts.html#head" %}
+<form class="lab-form" method="post" action="{{ request.path }}"
+      {% if dialog %}hx-post="{{ request.path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}>
+{% csrf_token %}
+{% include "orgsyndb_web/form_parts.html#summary" %}
+<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="next" value="{{ next }}">
+<p>{% blocktranslate with number=revision.number %}Check revision {{ number }}? A checked revision can no longer be edited; changes need a new draft.{% endblocktranslate %}</p>
+{% translate "Check" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}
+</form>
+</div>
+{% endpartialdef %}
+{% endblock %}

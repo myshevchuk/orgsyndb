@@ -262,6 +262,16 @@ msgstr "Wiederherstellen"
 msgid "Check"
 msgstr "Prüfen"
 
+msgid "Check revision"
+msgstr "Revision prüfen"
+
+msgid ""
+"Check revision %(number)s? A checked revision can no longer be edited; "
+"changes need a new draft."
+msgstr ""
+"Revision %(number)s prüfen? Eine geprüfte Revision kann nicht mehr "
+"bearbeitet werden; Änderungen brauchen einen neuen Entwurf."
+
 msgid "Start a new draft"
 msgstr "Neuen Entwurf beginnen"
 

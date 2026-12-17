@@ -14,9 +14,7 @@
 {% elif not procedure.withdrawn %}
 {% if active and edit_draft %}{% if is_author %}
 <span class="record-band__note">{% translate "Only someone who is not an author can check." %}</span>
-{% else %}<form method="post" action="{% url 'collection:check' procedure.key revision.number %}">{% csrf_token %}
-<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="next" value="{{ request.path }}">
-<button class="lab-button lab-button--primary" type="submit">{% translate "Check" %}</button></form>
+{% else %}<a class="lab-button lab-button--primary" href="{% url 'collection:check' procedure.key revision.number %}?seen={{ seen|urlencode }}&amp;next={{ request.path|urlencode }}" data-dialog>{% translate "Check" %}</a>
 {% endif %}{% endif %}
 <button type="button" class="lab-button" data-print hidden>{% translate "Print" %}</button>
 {% if active %}

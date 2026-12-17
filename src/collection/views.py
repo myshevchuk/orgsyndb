@@ -141,6 +141,9 @@ def _shown_draft_url(procedure: Procedure) -> str:
         procedure.get_absolute_url())
 
 
+CHECK_FORM = "collection/check_form.html"
+
+
 def _matches(request: HttpRequest, revision: ProcedureRevision) -> bool:
     return (not revision.checked
             and request.POST.get("seen") == revision.edited_at.isoformat())
@@ -481,30 +484,58 @@ def draft_edit(request: HttpRequest, key: str, number: int, part: str,
 
 
 @write_view
-@require_POST
 def check(request: HttpRequest, key: str, number: int) -> HttpResponse:
+    """Confirm the check of revision NUMBER of procedure KEY, and check it.
+
+    A GET shows the confirmation, which posts the query's ``seen`` and
+    ``next``. A POST checks the revision for a user who is not among its
+    authors when its ``edited_at`` matches the posted ``seen``, leading
+    to the procedure's page; in a dialog it refreshes the page the
+    dialog was opened from when that is the procedure's page. A refused
+    POST changes nothing: in a dialog it shows the confirmation again
+    with the refusal, otherwise it leads back with the refusal as a
+    message. A withdrawn procedure answers 404 to a GET.
+    """
     procedure = _object(request, Procedure, key)
     revision = _revision(procedure, number)
+    target = procedure.get_absolute_url()
+    data = request.POST if request.method == "POST" else request.GET
+    form = forms.Form(request.POST if request.method == "POST" else None)
+    context = {
+        "title": _("Check revision"), "revision": revision,
+        "seen": data.get("seen", ""), "next": data.get("next", ""),
+        "cancel": dialogs.safe_next(request) or target,
+        "context_line": f"{key} {revision.title}",
+    }
+    if request.method != "POST":
+        if procedure.withdrawn:
+            raise Http404
+        return dialogs.render_form(request, form, context, CHECK_FORM)
     shown = procedure.shown_revision
     from_draft = (shown and shown.pk != revision.pk) or (
         dialogs.safe_next(request) == _draft_url(procedure))
-    target = procedure.get_absolute_url()
     if procedure.withdrawn:
-        messages.error(request, WITHDRAWN)
+        refusal = WITHDRAWN
     elif not _matches(request, revision):
-        messages.error(request, STALE)
+        refusal = STALE
     elif revision.authors.filter(user=request.user).exists():
-        messages.error(request, AUTHOR)
+        refusal = AUTHOR
     else:
         _save(revision, request, {
             "checked_by": request.user, "checked_at": timezone.now()})
-        messages.success(request, _("%(key)s revision %(number)s checked.")
-                         % {"key": key, "number": number})
-        return redirect(target)
-    return redirect(
-        _list_return(request)
-        or (_draft_url(procedure) if from_draft and procedure.draft
-            else target))
+        text = (_("%(key)s revision %(number)s checked.")
+                % {"key": key, "number": number})
+        if dialogs.for_dialog(request) and (
+                request.htmx.current_url_abs_path != target):
+            messages.success(request, text)
+            return _go(request, target)
+        return dialogs.saved(request, text, target)
+    if dialogs.for_dialog(request):
+        form.add_error(None, refusal)
+        return dialogs.render_form(request, form, context, CHECK_FORM)
+    messages.error(request, refusal)
+    return redirect(_draft_url(procedure)
+                    if from_draft and procedure.draft else target)
 
 
 @write_view
