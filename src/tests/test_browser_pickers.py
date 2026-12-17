@@ -145,7 +145,7 @@ class SelectionPickerBrowserTests(BrowserCase):
 
     def test_no_row_shown_opens_new_item_empty(self) -> None:
         self.page.locator("#filter-q").fill("nichts dergleichen")
-        expect(self.page.locator("#item-rows").get_by_role("row")
+        expect(self.page.locator("#item-rows tr[data-item]")
                ).to_have_count(0)
         dialog = self.open_form("Neues Gebinde")
         expect(dialog.locator("#id_article")).to_have_value("")

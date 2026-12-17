@@ -17,12 +17,12 @@ Each of these record pages SHALL begin its own content with a `p.lab-back`, afte
 
 A list's tab is the label of the section tab its page marks as current, and its heading the `h1` of its page, both in the same language. An order the order list hides by default, one neither planned, running nor needing follow-up, adds `state=all` before `selected`, and a used-up vessel adds `empty=1`, so the list shows the record it selects. An item's link carries no `selected`, since the article page is no list and selects nothing. When the page was opened from the page its link leads to in the same tab, activating the link with no modifier key returns there as the browser's back button does, so the list shows the filters, selection and view it had; otherwise the link opens its address.
 
-The back link is the page's only link to that list, or to the article's page, outside the navigation and the section tabs; the notebook page's former plain link to `/journal/` is gone.
+The back link is the page's only link to that list, or to the article's page, outside the navigation, the section tabs and links to that list filtered, such as a substance's inventory group linking to the substance list filtered by it; the notebook page's former plain link to `/journal/` is gone.
 
 #### Scenario: Back links match their lists
 - **WHEN** the demo data set is written and a test client requests one page of each kind in the table, and each list page the links lead to
 - **THEN** each record page has exactly one `p.lab-back`, after the demo note and before its `h1`, whose link leads to the stated address and whose text, without the arrow, equals the label of the tab the page it leads to marks as current, or that page's `h1` where it has no tabs, the item's excepted, which reads `Artikel` and its article number, and the arrow carries `aria-hidden="true"`
-- **AND** outside the navigation and the section tabs, each record page has exactly one link to the page its back link leads to, the back link
+- **AND** outside the navigation and the section tabs, each record page has exactly one link to the page its back link leads to that names no parameter the back link does not, the back link
 - **AND** each list page selects the record its back link names, the article page excepted
 
 #### Scenario: Back to the list as it was

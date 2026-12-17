@@ -990,11 +990,19 @@ def table(root: Element) -> tuple[list[str], list[dict[str, Element]]]:
     """The header texts of the first table, from its first row and
     without the notes in ``small`` beneath them, and its rows outside
     ``thead`` as mappings from header text to cell; the rows of tables
-    inside its cells are left out."""
+    inside its cells, and a main table's empty row, the row of
+    ``#item-rows`` without ``data-item``, are left out."""
     grid = root.find("table")
     if grid is None:
         raise AssertionError("the page holds no table")
-    rows = [tr for tr in grid.find_all("tr") if tr.closest("table") is grid]
+
+    def empty_row(tr: Element) -> bool:
+        body = tr.closest("tbody")
+        return (body is not None and body.get("id") == "item-rows"
+                and tr.get("data-item") is None)
+
+    rows = [tr for tr in grid.find_all("tr")
+            if tr.closest("table") is grid and not empty_row(tr)]
 
     def cells(tr: Element) -> list[Element]:
         return [c for c in tr.children

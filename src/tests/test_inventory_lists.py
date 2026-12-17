@@ -1198,14 +1198,14 @@ class DeliveryListTests(InventoryCase):
         links = self.listing().find_all("a", href=NEW_NOTE)
         self.assertEqual([a.text() for a in links], ["New delivery note"])
 
-    def test_heading_is_end_products(self) -> None:
+    def test_heading_is_deliveries(self) -> None:
         """Requirement: Delivery list ("`/inventory/deliveries/` SHALL list
-        the delivery notes, under the heading `Endprodukte`")."""
+        the delivery notes, under the heading `Lieferungen`")."""
         self.assertEqual(self.listing().find("main").find("h1").text(),
-                         "Endprodukte")
+                         "Lieferungen")
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         self.assertEqual(self.listing().find("main").find("h1").text(),
-                         "End products")
+                         "Deliveries")
 
     def test_view_cookie_and_selected(self) -> None:
         """Requirement: Delivery list ("The list shows its notes in the views

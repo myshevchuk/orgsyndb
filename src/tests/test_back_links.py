@@ -2,7 +2,7 @@
 links), on the pages of the demo data set."""
 
 from typing import Iterator
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from django.test import override_settings
 
@@ -129,9 +129,11 @@ class BackLinkTests(SeededCase):
                 arrows = [e for e in back.walk() if hidden(e)]
                 self.assertEqual([e.text() for e in arrows], [ARROW])
                 self.assertTrue(back.text().startswith(ARROW))
+                own = set(parse_qs(urlsplit(links[0].get("href")).query))
                 self.assertEqual(
                     [a for a in root.find_all("a")
                      if urlsplit(a.get("href") or "").path == list_url
+                     and set(parse_qs(urlsplit(a.get("href")).query)) <= own
                      and not in_navigation(a)],
                     [links[0]])
 

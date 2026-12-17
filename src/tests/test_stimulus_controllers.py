@@ -41,6 +41,7 @@ EXPECTED_CONTROLLERS = [
     "batch-narrow",
     "searchable-choice",
     "delivery-rows",
+    "delivery-pick",
     "booking-preview",
     "suggested-number",
     "conditional-fields",
