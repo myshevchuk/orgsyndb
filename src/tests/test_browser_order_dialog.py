@@ -111,7 +111,8 @@ class OrderWorkbenchBrowserTests(BrowserCase):
         self.page.locator(
             f'[popovertarget="stage-{stage.pk}-actions"]').click()
         menu = self.page.locator(f"#stage-{stage.pk}-actions")
-        menu.get_by_role("button", name="Beginnen").click()
+        menu.get_by_role("menuitem", name="Beginnen", exact=True).press(
+            "Enter")
         expect(self.page.locator(f"#stage-{stage.pk} summary")
                ).to_contain_text("In Arbeit")
         expect(self.page.locator("[popover]:popover-open")).to_have_count(0)

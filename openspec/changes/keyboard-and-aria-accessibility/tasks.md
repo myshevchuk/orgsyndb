@@ -6,7 +6,7 @@
       on a row's link follows the link
 - [ ] 1.2 Browser: action menus open with the focus on the first item;
       arrows wrap; `Pos1` and `Ende`; Escape returns the focus; Tab
-      leaves and closes; `Lagerstatus` stays open and expanded through
+      leaves and closes; `Bestandsstatus` stays open and expanded through
       a live update
 - [ ] 1.3 Server: menu roles and names, `aria-haspopup` and
       `aria-expanded` on the item list, the order details and a running

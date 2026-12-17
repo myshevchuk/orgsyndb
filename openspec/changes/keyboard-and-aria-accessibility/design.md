@@ -54,7 +54,7 @@ links, and the arrange buttons. The buttons submit forms outside the
   popover puts the pop-up after its button in the tab order, so
   closing the menu and focusing the button before the browser's own
   Tab gives the expected next element.
-- **`Lagerstatus` is a menu too.** Its entries are links that filter
+- **`Bestandsstatus` is a menu too.** Its entries are links that filter
   the list; `aria-current` keeps marking the one in force.
 - **The stage header keeps `details`/`summary`.** The procedure link
   and the arrange buttons move out of the `details` into a sibling in
@@ -82,7 +82,7 @@ links, and the arrange buttons. The buttons submit forms outside the
 - [Moving controls out of the `summary` can shift the header layout]
   → the UI specialist keeps alignment and checks it on screenshots at
   1680 px, light and dark.
-- [A live update morphs `Lagerstatus` while its menu is open] → the
+- [A live update morphs `Bestandsstatus` while its menu is open] → the
   template renders `aria-expanded="false"`, which the morph would copy
   over the open state. The controller sets the state again after each
   swap while the menu is open. A browser test covers this.

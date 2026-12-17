@@ -1,23 +1,23 @@
 ## ADDED Requirements
 
 ### Requirement: Action menus
-Each pop-up that a button on a lab page opens to offer links or buttons, such as `Aktionen` (`Actions`) in a details pane, a stage's `⋯`, a run's `Entnahme buchen` (`Book a withdrawal`), a procedure's actions and the item list's `Lagerstatus` (`Stock status`) filter, SHALL be a menu: the pop-up carries `role="menu"`, named by its button, each link and button in it `role="menuitem"`, and each group of them `role="group"` with its label; its button carries `aria-haspopup="menu"` and `aria-expanded`, `true` while the menu is open and `false` otherwise, also after the page updates the button or the menu in place while the menu is open. Opening the menu, with a click, Enter or Space on its button, or the down arrow on it, puts the focus on its first item. While the focus is in the menu, the arrow keys up and down move it to the previous and the next item, from the last to the first and back, and `Pos1` (`Home`) and `Ende` (`End`) to the first and the last; Enter chooses the focused item as a click does. Escape closes the menu and puts the focus on its button; Tab and Shift+Tab close it and move the focus on from its button, forwards or backwards, as from the button with the menu closed.
+Each pop-up that a button on a lab page opens to offer links or buttons, such as `Aktionen` (`Actions`) in a details pane, a stage's `⋯`, a run's `Entnahme buchen` (`Book a withdrawal`), a procedure's actions and the item list's `Bestandsstatus` (`Stock status`) filter, SHALL be a menu: the pop-up carries `role="menu"`, named by its button, each link and button in it `role="menuitem"`, and each group of them `role="group"` with its label; its button carries `aria-haspopup="menu"` and `aria-expanded`, `true` while the menu is open and `false` otherwise, also after the page updates the button or the menu in place while the menu is open. Opening the menu, with a click, Enter or Space on its button, or the down arrow on it, puts the focus on its first item. While the focus is in the menu, the arrow keys up and down move it to the previous and the next item, from the last to the first and back, and `Pos1` (`Home`) and `Ende` (`End`) to the first and the last; Enter chooses the focused item as a click does. Escape closes the menu and puts the focus on its button; Tab and Shift+Tab close it and move the focus on from its button, forwards or backwards, as from the button with the menu closed.
 
 #### Scenario: A details pane's actions by keyboard
 - **WHEN** a signed-in user's page shows the details of a running order, the focus is on `Aktionen` and the user presses Enter
 - **THEN** the menu opens with `aria-expanded="true"` on the button and the focus on its first item; the up arrow moves the focus to its last item, `Pos1` to its first, and Escape closes the menu with `aria-expanded="false"` and the focus on `Aktionen`
 
 #### Scenario: A menu stays open through a live update
-- **WHEN** the item list's `Lagerstatus` menu is open and a search typed before it opened updates the list in place
-- **THEN** the menu is still open and `Lagerstatus` still carries `aria-expanded="true"`
+- **WHEN** the item list's `Bestandsstatus` menu is open and a search typed before it opened updates the list in place
+- **THEN** the menu is still open and `Bestandsstatus` still carries `aria-expanded="true"`
 
 #### Scenario: Tab leaves a menu
-- **WHEN** the item list's `Lagerstatus` menu is open with the focus on its first entry, and the user presses Tab
-- **THEN** the menu closes and the focus is on the first element after `Lagerstatus` in the tab order
+- **WHEN** the item list's `Bestandsstatus` menu is open with the focus on its first entry, and the user presses Tab
+- **THEN** the menu closes and the focus is on the first element after `Bestandsstatus` in the tab order
 
 #### Scenario: Menus carry their roles
 - **WHEN** a signed-in user requests the item list, the details of a running order, and the page of a running order whose run can book a withdrawal
-- **THEN** each pop-up of `Lagerstatus`, `Aktionen`, a stage's `⋯` and `Entnahme buchen` carries `role="menu"`, each link and button in it `role="menuitem"`, the substances' groups of `Entnahme buchen` `role="group"` with the substance's name as label, and each button opening one `aria-haspopup="menu"` and `aria-expanded="false"`
+- **THEN** each pop-up of `Bestandsstatus`, `Aktionen`, a stage's `⋯` and `Entnahme buchen` carries `role="menu"`, each link and button in it `role="menuitem"`, the substances' groups of `Entnahme buchen` `role="group"` with the substance's name as label, and each button opening one `aria-haspopup="menu"` and `aria-expanded="false"`
 
 ### Requirement: Accessible names
 Every header cell of a table on a lab page SHALL hold text, hidden from view where its column shows none, such as `Aktionen` (`Actions`) over the buttons of a form's rows.

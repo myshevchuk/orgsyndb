@@ -211,6 +211,17 @@ class DraftFormsTests(ProcedureFormsCase):
              for a in self.rev.authors.order_by("position")],
             ["tbauer", "klehmann"])
 
+    def test_reagents_form_has_a_hidden_actions_header(self) -> None:
+        root = self.get_form("/procedures/OSDB-0001/revisions/1/reagents/")
+        table = root.find("table", cls="note-lines")
+        self.assertIsNotNone(table)
+        header = table.find_all("th")[-1]
+        self.assertEqual(header.text(), "Aktionen")
+        hidden = header.find(cls="visually-hidden")
+        self.assertIsNotNone(hidden)
+        self.assertEqual(hidden.text(), "Aktionen")
+        self.assertNotIn("", [cell.text() for cell in root.find_all("th")])
+
     def test_reagent_rows_saved(self) -> None:
         """Scenario: Reagent rows saved."""
         url = "/procedures/OSDB-0001/revisions/1/reagents/"

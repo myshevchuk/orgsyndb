@@ -7,7 +7,7 @@ audit of 2026-12-15 found that its most used controls fall short there:
   them. Inside the table only the up and down arrows work: no `Pos1`,
   `Ende` or Enter.
 - The pop-up menus (`Aktionen`, a stage's `⋯`, `Entnahme buchen`,
-  `Lagerstatus`) carry no menu semantics. Opening one leaves the focus
+  `Bestandsstatus`) carry no menu semantics. Opening one leaves the focus
   on its button, and the arrow keys do nothing in it.
 - A stage's fold toggle on the order page, its `summary`, holds the
   procedure link and the buttons that move or remove the stage.
