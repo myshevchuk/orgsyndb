@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: Stage headers
-On the order page, the part of a stage's header that folds and unfolds the stage, its `summary`, SHALL hold no link, button or form control: the links to the stage's procedure and its entry and, where they apply (Stages put together by hand), the buttons `Nach oben` (`Move up`), `Nach unten` (`Move down`) and `Entfernen` (`Remove`) stand in the stage's header outside it. A click on the part, or Enter or Space while it has the focus, folds or unfolds the stage; a click on a link or button of the header acts on it alone and leaves the stage folded or unfolded as it was.
+On the order page, the part of a stage's header that folds and unfolds the stage, its `summary`, SHALL hold no link, button or form control: the link to the stage's procedure and, where they apply (Stages put together by hand), the buttons `Nach oben` (`Move up`), `Nach unten` (`Move down`) and `Entfernen` (`Remove`) stand in the stage's header outside it and outside what folds, so that they show and take the focus whether the stage is folded or not. A click on the part, or Enter or Space while it has the focus, folds or unfolds the stage; a click on a link or button of the header acts on it alone and leaves the stage folded or unfolded as it was.
 
 #### Scenario: Controls outside the fold toggle
 - **WHEN** a signed-in user requests the page of a running order without a sequence whose first stage has a procedure and is not untouched, and whose second and third stages are untouched and have none
-- **THEN** no stage's `summary` holds an `a`, `button`, `input`, `select` or `textarea`; the first stage's header links its procedure, and the second stage's header holds `Nach unten` and `Entfernen` and the third's `Nach oben` and `Entfernen`
+- **THEN** no stage's `summary` holds an `a`, `button`, `input`, `select` or `textarea`; the first stage's header links its procedure, and the second stage's header holds `Nach unten` and `Entfernen` and the third's `Nach oben` and `Entfernen`, none of them inside the stage's folding content
 
-#### Scenario: A header button leaves the fold
+#### Scenario: Header controls of a folded stage
 - **WHEN** the order page's script runs on such an order with its second stage folded, and the user puts the focus on the second stage's fold toggle and presses Enter, then Space, then Tab
-- **THEN** the stage unfolds on Enter and folds on Space, and Tab puts the focus on the second stage's `Nach unten`
+- **THEN** the stage unfolds on Enter and folds on Space, and Tab puts the focus on the second stage's `Nach unten`, which shows while the stage is folded

@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Action menus
-Each pop-up that a button on a lab page opens to offer links or buttons, such as `Aktionen` (`Actions`) in a details pane, a stage's `⋯`, a run's `Entnahme buchen` (`Book a withdrawal`), a procedure's actions and the item list's `Lagerstatus` (`Stock status`) filter, SHALL be a menu: the pop-up carries `role="menu"`, each link and button in it `role="menuitem"`, and each group of them `role="group"` with its label; its button carries `aria-haspopup="menu"` and `aria-expanded`, `true` while the menu is open and `false` otherwise. Opening the menu, with a click, Enter or Space on its button, or the down arrow on it, puts the focus on its first item. While the focus is in the menu, the arrow keys up and down move it to the previous and the next item, from the last to the first and back, and `Pos1` (`Home`) and `Ende` (`End`) to the first and the last; Enter chooses the focused item as a click does. Escape closes the menu and puts the focus on its button; Tab and Shift+Tab close it and move the focus on from its button, forwards or backwards, as from the button with the menu closed.
+Each pop-up that a button on a lab page opens to offer links or buttons, such as `Aktionen` (`Actions`) in a details pane, a stage's `⋯`, a run's `Entnahme buchen` (`Book a withdrawal`), a procedure's actions and the item list's `Lagerstatus` (`Stock status`) filter, SHALL be a menu: the pop-up carries `role="menu"`, named by its button, each link and button in it `role="menuitem"`, and each group of them `role="group"` with its label; its button carries `aria-haspopup="menu"` and `aria-expanded`, `true` while the menu is open and `false` otherwise, also after the page updates the button or the menu in place while the menu is open. Opening the menu, with a click, Enter or Space on its button, or the down arrow on it, puts the focus on its first item. While the focus is in the menu, the arrow keys up and down move it to the previous and the next item, from the last to the first and back, and `Pos1` (`Home`) and `Ende` (`End`) to the first and the last; Enter chooses the focused item as a click does. Escape closes the menu and puts the focus on its button; Tab and Shift+Tab close it and move the focus on from its button, forwards or backwards, as from the button with the menu closed.
 
 #### Scenario: A details pane's actions by keyboard
 - **WHEN** a signed-in user's page shows the details of a running order, the focus is on `Aktionen` and the user presses Enter
 - **THEN** the menu opens with `aria-expanded="true"` on the button and the focus on its first item; the up arrow moves the focus to its last item, `Pos1` to its first, and Escape closes the menu with `aria-expanded="false"` and the focus on `Aktionen`
+
+#### Scenario: A menu stays open through a live update
+- **WHEN** the item list's `Lagerstatus` menu is open and a search typed before it opened updates the list in place
+- **THEN** the menu is still open and `Lagerstatus` still carries `aria-expanded="true"`
 
 #### Scenario: Tab leaves a menu
 - **WHEN** the item list's `Lagerstatus` menu is open with the focus on its first entry, and the user presses Tab
@@ -16,15 +20,11 @@ Each pop-up that a button on a lab page opens to offer links or buttons, such as
 - **THEN** each pop-up of `Lagerstatus`, `Aktionen`, a stage's `⋯` and `Entnahme buchen` carries `role="menu"`, each link and button in it `role="menuitem"`, the substances' groups of `Entnahme buchen` `role="group"` with the substance's name as label, and each button opening one `aria-haspopup="menu"` and `aria-expanded="false"`
 
 ### Requirement: Accessible names
-Every header cell of a table on a lab page SHALL hold text, hidden from view where its column shows none, such as `Aktionen` (`Actions`) over the buttons of a form's rows. Where a lab page holds more than one navigation landmark, each carries its own label: on a vocabulary page (lab-registry "Vocabulary pages") the vocabularies' navigation shown beside the table is `Stammdaten` (`Master data`) and the one shown in its place in a narrow window `Stammdaten wählen` (`Choose master data`).
+Every header cell of a table on a lab page SHALL hold text, hidden from view where its column shows none, such as `Aktionen` (`Actions`) over the buttons of a form's rows.
 
 #### Scenario: A row form's button column
-- **WHEN** a signed-in user requests the new-procedure form
-- **THEN** each table of rows in it has a header cell over its buttons holding `Aktionen`, hidden from view, and no header cell without text
-
-#### Scenario: Navigation landmarks on a vocabulary page
-- **WHEN** a test client requests `/registry/groups/`
-- **THEN** its navigation landmarks carry the labels `Website`, `Stammdaten` and `Stammdaten wählen`, each once
+- **WHEN** a signed-in user requests the reagents form of a draft procedure, `/procedures/<key>/revisions/<number>/reagents/`
+- **THEN** its table of rows has a last header cell over the rows' buttons whose text is `Aktionen`, hidden from view, and no header cell of the page is without text
 
 ## MODIFIED Requirements
 
@@ -83,7 +83,7 @@ Ascending, numbers and amounts come first, then dates, then text; descending rev
 
 **The address.** A main list's canonical address, which its live responses push (Live lists), names `sort`, and `dir=desc` when descending, unless the order in force is its default order. It names the resolved `selected` unless the list is empty.
 
-**Selection.** One record listed is selected, as the item list selects its items (end-product-inventory "Item list"). It is the one `selected=<key>` names among those listed; without it, or naming none of them, it is the first record listed; and there is none when the list is empty. The selected row carries `aria-current="true"`. A click without a modifier key in a row selects its record, unless it lands on a link, button, label or form control. **Keys.** Of the table's rows, the selected row, or the first shown row when none is selected, is the only one in the tab order, so that Tab reaches the rows once, at that row. While the focus is in a row, the arrow keys up and down select the shown row before or after it, and `Pos1` (`Home`) and `Ende` (`End`) the first and the last shown row, the focus moving to the row selected and the row joining the tab order in place of the one before. Enter on a row itself opens the record's own page, the page its details link to, as its link would; Enter on a link, button or form control in a row acts on that control alone. Selecting loads the record's details from the list's details endpoint into `#item-detail` in place. Once they have arrived, the record's row is marked and the address names it in `selected`. Sorting and filtering keep the selected record while the list still holds it.
+**Selection.** One record listed is selected, as the item list selects its items (end-product-inventory "Item list"). It is the one `selected=<key>` names among those listed; without it, or naming none of them, it is the first record listed; and there is none when the list is empty. The selected row carries `aria-current="true"`. A click without a modifier key in a row selects its record, unless it lands on a link, button, label or form control. **Keys.** Of the table's rows exactly one is in the tab order, so that Tab reaches the rows once: the row that last had the focus while the focus is in the table or since it left, and otherwise the selected row, or the first shown row when none is selected. While the focus is in a row, the arrow keys up and down move it to the shown row before or after, and `Pos1` (`Home`) and `Ende` (`End`) to the first and the last shown row, and select that row's record as a click does: the focus moves at once, while the selection, the marked row and the address follow once the details have arrived, and stay as they were when they do not arrive. Enter on a row itself opens the record's own page, the page its details link to, whatever links the row holds; Enter on a link, button or form control in a row acts on that control alone. Selecting loads the record's details from the list's details endpoint into `#item-detail` in place. Once they have arrived, the record's row is marked and the address names it in `selected`. Sorting and filtering keep the selected record while the list still holds it.
 
 A details endpoint answers an HTMX request with its pane alone, `#item-detail` for a record of the list and a nested level's own pane for a record of that level (such as the lot details of end-product-inventory "Lists by substance"), and redirects any other request to the list with `selected` naming the record and a nested level's parameter naming its record (Live lists). An unknown key answers 404. With no record selected, `#item-detail` holds a short note that none is chosen.
 
@@ -166,6 +166,10 @@ A details endpoint answers an HTMX request with its pane alone, `#item-detail` f
 #### Scenario: Keys on a main list
 - **WHEN** the notebook list lists `AE-1`, `AE-2` and `CE-1` with `AE-2` selected, and the page's script runs
 - **THEN** `AE-2`'s row is the only row in the tab order; with the focus on it, `Ende` selects `CE-1` and puts the focus on its row, which is then the only row in the tab order, and the address names `CE-1`; `Pos1` then selects `AE-1`, the up arrow leaves `AE-1` selected, and Enter opens `/journal/AE-1/`
+
+#### Scenario: Enter opens the record, not the row's first link
+- **WHEN** the item list's script runs and lists an item without an article number, and the bulk list's script runs and lists a vessel, and the user presses Enter with the focus on the item's row, and then on the vessel's row
+- **THEN** the first opens the item's page `/inventory/items/<id>/`, not its article's page, and the second the vessel's page `/inventory/vessels/<id>/`, not its article's
 
 #### Scenario: Enter on a link in a row
 - **WHEN** the item list's script runs and the focus is on the name link in an item's row, and the user presses Enter

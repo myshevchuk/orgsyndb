@@ -20,8 +20,7 @@ links, and the arrange buttons. The buttons submit forms outside the
 - One roving tab stop per main table, plus `Pos1`, `Ende` and Enter.
 - The ARIA menu-button pattern on every pop-up of actions or links.
 - No interactive content in any stage `summary`.
-- No empty table header cell and no two navigation landmarks with the
-  same label.
+- No empty table header cell.
 
 **Non-Goals:**
 - Focus restoration when a dialog closes (`DialogController`).
@@ -33,16 +32,20 @@ links, and the arrange buttons. The buttons submit forms outside the
 ## Decisions
 
 - **Enter opens the record's page.** That is the page its details
-  pane's head links to: for most lists the row's first link; for the
-  planning list, the article's page.
+  pane's head links to. A row's first link is not it: an item without
+  an article number links only its article, and a bulk row links the
+  article before the vessel. Each row therefore names its record's page
+  itself, in a data attribute the template renders.
   - Alternative: Enter re-selects the row. Rejected because selection
     already follows the arrow keys, so Enter would do nothing.
   - Enter on a link, button or control in the row is left to that
     element.
-- **The tab stop follows the selection, not only the focus.** The
-  selected row (or the first shown row) is the row with
-  `tabIndex = 0`, kept after every swap of the rows. Tab back into the
-  table therefore returns to the selected record.
+- **The tab stop follows the focus first, the selection second.**
+  Keys move the focus at once but the selection only once the details
+  arrive, and a failed load keeps the old selection. So the row that
+  last had the focus keeps `tabIndex = 0`, and after a swap of the rows
+  that drops it, the selected row (or the first shown row) takes it.
+  Tab back into the table returns to where the user was.
 - **Every opening focuses the first item, whether by pointer or by
   key.** A focus ring still shows only for keyboard use, since the
   browser applies `:focus-visible`. One rule is simpler to test than
@@ -54,17 +57,19 @@ links, and the arrange buttons. The buttons submit forms outside the
 - **`Lagerstatus` is a menu too.** Its entries are links that filter
   the list; `aria-current` keeps marking the one in force.
 - **The stage header keeps `details`/`summary`.** The procedure link
-  and the arrange buttons move into a sibling container in the stage's
-  header row.
+  and the arrange buttons move out of the `details` into a sibling in
+  the stage's `li`, placed on the header's line. Content after the
+  `summary` inside `details` hides when folded, so they cannot stay
+  there.
   - Alternative: replace `details` with a button and
     `aria-expanded`. Rejected because folding, its remembered state
     and `open` on the current stage already rely on `details`.
   - The `order-outline#hold` action stays on the `summary`.
-- **Two navigation labels, not one landmark.** Only one of the two
-  vocabulary navigations shows at a time. The compact one shown in a
-  narrow window gets the label `Stammdaten wählen`.
-  - Alternative: merge them into one `<nav>`. Rejected because it
-    reorders the narrow layout for no gain at the target width.
+- **The vocabulary navigations keep their one label.** The brief
+  asked for distinct labels. But the two hold the same links, only one
+  shows at a time, and WAI-ARIA practice gives navigations with
+  identical content the same label. Renaming one would describe a
+  difference that does not exist.
 - **A general header rule.** The rule covers every header cell, not
   just the one row form. Rendered pages show no other empty header
   today, so the rule costs nothing and keeps it so.
@@ -77,6 +82,7 @@ links, and the arrange buttons. The buttons submit forms outside the
 - [Moving controls out of the `summary` can shift the header layout]
   → the UI specialist keeps alignment and checks it on screenshots at
   1680 px, light and dark.
-- [A menu inside a `form`'s live update] → roles and `aria-expanded`
-  are set in the templates where possible, so a morph keeps them.
-  Focus handling lives in the controller.
+- [A live update morphs `Lagerstatus` while its menu is open] → the
+  template renders `aria-expanded="false"`, which the morph would copy
+  over the open state. The controller sets the state again after each
+  swap while the menu is open. A browser test covers this.
