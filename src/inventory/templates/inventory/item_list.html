@@ -31,10 +31,10 @@
 {% endif %}{% endif %}</span>
 <c-slot name="after"><div class="filter-control filter-control--menu">
 <span id="stock-filter-label" class="filter-control__name">{% translate "Stock status" %}</span>
-<button type="button" id="stock-filter" class="filter-control__value" data-refresh{% if stock_choice.level %} data-active{% endif %} popovertarget="stock-menu" aria-labelledby="stock-filter-label stock-filter">{% if stock_choice.level %}{{ stock_choice.label }}{% else %}{% translate "All" %}{% endif %} ({{ stock_choice.count }})</button>
-<div id="stock-menu" class="lab-popup stock-menu" popover data-controller="popover-anchor">
-<ul id="stock-entries" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ item_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
-{% for entry in stock_menu %}<li><a href="{{ entry.href }}" hx-get="{{ entry.href }}"{% if entry.current %} aria-current="true"{% endif %}><span class="swatch{% if entry.level %} level-{{ entry.level }}{% else %} swatch-all{% endif %}" aria-hidden="true"></span><span class="entry-label"><strong>{{ entry.label }}</strong>{% if entry.meaning %}<small>{{ entry.meaning }}</small>{% endif %}</span><span class="count">{{ entry.count }}</span></a></li>
+<button type="button" id="stock-filter" class="filter-control__value" data-refresh{% if stock_choice.level %} data-active{% endif %} popovertarget="stock-menu" aria-haspopup="menu" aria-expanded="false" aria-labelledby="stock-filter-label stock-filter">{% if stock_choice.level %}{{ stock_choice.label }}{% else %}{% translate "All" %}{% endif %} ({{ stock_choice.count }})</button>
+<div id="stock-menu" class="lab-popup stock-menu" role="menu" aria-labelledby="stock-filter-label" popover data-controller="popover-anchor">
+<ul id="stock-entries" role="none" data-refresh hx-target:inherited="#item-rows" hx-select:inherited="#item-rows" hx-swap:inherited="outerMorph" hx-select-oob:inherited="{{ item_oob }}" hx-push-url:inherited="true" hx-sync:inherited="#main:replace">
+{% for entry in stock_menu %}<li role="none"><a role="menuitem" href="{{ entry.href }}" hx-get="{{ entry.href }}"{% if entry.current %} aria-current="true"{% endif %}><span class="swatch{% if entry.level %} level-{{ entry.level }}{% else %} swatch-all{% endif %}" aria-hidden="true"></span><span class="entry-label"><strong>{{ entry.label }}</strong>{% if entry.meaning %}<small>{{ entry.meaning }}</small>{% endif %}</span><span class="count">{{ entry.count }}</span></a></li>
 {% endfor %}</ul>
 </div>
 </div></c-slot>
@@ -51,7 +51,7 @@
 <tr>{% for column in columns %}<c-sort-th :label="column.label" :href="column.href" :classes="column.classes" :aria_sort="column.aria_sort" :unit="column.unit" hx-get="{{ column.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}<tr id="item-row-{{ row.item.pk }}" data-item="{{ row.item.pk }}" data-article="{{ row.item.article_id|unlocalize }}" hx-get="/inventory/items/{{ row.item.pk }}/detail/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}{% if row.category_start or row.tint or row.same_article %} class="{% if row.category_start %}category-start {% endif %}{% if row.tint %}tint-{{ row.tint }} {% endif %}{% if row.same_article %}same-article{% endif %}"{% endif %}>
+{% for row in rows %}<tr id="item-row-{{ row.item.pk }}" data-item="{{ row.item.pk }}" data-href="/inventory/items/{{ row.item.pk }}/" data-article="{{ row.item.article_id|unlocalize }}" hx-get="/inventory/items/{{ row.item.pk }}/detail/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}{% if row.category_start or row.tint or row.same_article %} class="{% if row.category_start %}category-start {% endif %}{% if row.tint %}tint-{{ row.tint }} {% endif %}{% if row.same_article %}same-article{% endif %}"{% endif %}>
 {% for column in columns %}{% partial cell %}{% endfor %}
 </tr>
 {% empty %}<c-empty-row colspan="{{ columns|length }}" :filtered="filters.active" :reset="reset" :oob="item_oob" />{% endfor %}</tbody>
@@ -62,10 +62,10 @@
 {% if item|new_on:today %}<c-slot name="title_extra"><sup class="mark-new">{% translate "new" context "item" %}</sup></c-slot>{% endif %}
 <c-slot name="meta">{% if item.article_number %}{{ item.article_number }} · {% endif %}{{ item.container }}{% if item.category %} · {{ item.category.shown_label }}{% endif %}{% if item.status != "active" %} · {{ item.get_status_display }}{% endif %}</c-slot>
 {% if user.is_authenticated %}{% if item.article_number %}<c-slot name="primary"><a class="pane-head__btn" href="{% url 'open_new' %}?item={{ item.pk }}" data-dialog>{% translate "Book delivery" %}</a></c-slot>{% endif %}
-<c-slot name="menu">{% if bulk.vessels %}<a href="/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>{% endif %}
-<a href="/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>
-{% if item.article_number %}<a href="/inventory/items/{{ item.pk }}/consumption/" data-dialog>{% translate "Enter consumption" %}</a>
-{% endif %}<a href="/inventory/items/{{ item.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+<c-slot name="menu">{% if bulk.vessels %}<a role="menuitem" href="/inventory/items/{{ item.pk }}/fill/" data-dialog>{% translate "Fill" %}</a>{% endif %}
+<a role="menuitem" href="/inventory/items/{{ item.pk }}/correct/" data-dialog>{% translate "Correct count" %}</a>
+{% if item.article_number %}<a role="menuitem" href="/inventory/items/{{ item.pk }}/consumption/" data-dialog>{% translate "Enter consumption" %}</a>
+{% endif %}<a role="menuitem" href="/inventory/items/{{ item.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="3">
 <c-widget :title="stock_title" heading="h3" flush>

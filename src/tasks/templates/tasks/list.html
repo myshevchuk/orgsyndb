@@ -40,7 +40,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for order, shown, batches in orders %}<tr id="order-row-{{ order.pk }}" data-state="{{ order.state }}" data-item="{{ order.number }}" hx-get="/orders/{{ order.number }}/detail/" hx-trigger="item-select"{% if order == detail_order %} aria-current="true"{% endif %}>
+{% for order, shown, batches in orders %}<tr id="order-row-{{ order.pk }}" data-state="{{ order.state }}" data-item="{{ order.number }}" data-href="/orders/{{ order.number }}/" hx-get="/orders/{{ order.number }}/detail/" hx-trigger="item-select"{% if order == detail_order %} aria-current="true"{% endif %}>
 <td><a href="/orders/{{ order.number }}/">{{ order.number }}</a></td>
 <td class="col-strong col-name" title="{{ order.substance.shown_name }}">{% substance order.substance %}</td>
 <td class="col-strong">{% include "tasks/priority.html" %}</td>
@@ -57,7 +57,7 @@
 <c-slot name="second">{% partialdef detail inline %}{% if detail_order %}{% with order=detail_order shown=detail_shown %}{% translate "Open order page" as open_page %}{% translate "Stages" as stages_title %}{% translate "Note" as note_title %}{% translate "Order details" as details_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ order.number }}" aria-labelledby="item-detail-title">
 <c-pane-head title="{{ order.number }} · {{ order.substance.shown_name }}" href="/orders/{{ order.number }}/" :page_label="open_page">
 <c-slot name="meta">{% include "tasks/state.html" %}</c-slot>
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/orders/{{ order.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a role="menuitem" href="/orders/{{ order.number }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <div class="widget-grid__col">

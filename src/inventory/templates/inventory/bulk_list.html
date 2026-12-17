@@ -36,7 +36,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with vessel=row.vessel batch=row.vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="/inventory/end-products/bulk/{{ vessel.pk }}/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with vessel=row.vessel batch=row.vessel.batch %}<tr data-item="{{ vessel.pk }}" data-href="/inventory/vessels/{{ vessel.pk }}/" hx-get="/inventory/end-products/bulk/{{ vessel.pk }}/" hx-trigger="item-select"{% if row is chosen %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{% if batch.substance.article.article_number %}{{ batch.substance.article.article_number }} {% endif %}{{ batch.substance.shown_name }}"><span class="article-number">{{ batch.substance.article.article_number|default_if_none:_("no number") }}</span> {% article batch.substance %}</td>
 <td><a href="/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>

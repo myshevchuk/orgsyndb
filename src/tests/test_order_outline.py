@@ -4,6 +4,7 @@ Nacharbeit, links offered, and task/checklist history
 
 from decimal import Decimal
 
+from collection.models import ScopeEntry
 from django.test import override_settings
 
 from inventory.bookings import fill, record_batch
@@ -18,6 +19,46 @@ from .order_support import OrderCase, make_product_batch, stages_of
 def stage_details(root: Element) -> list[Element]:
     """The disclosure elements representing synthesis stages."""
     return root.find_all("details", cls="order-stage")
+
+
+class StageHeaderTests(OrderCase):
+
+    def test_stage_controls_are_outside_the_disclosures(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=3,
+                           done=1)
+        first, second, third = stages_of(order)
+        first.entry = ScopeEntry.objects.get(
+            procedure__key="OSDB-0008", position=1)
+        first.save(update_fields=["entry"])
+        response = self.client.get(order_url(order))
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        for stage, buttons in (
+                (first, ()), (second, ("Nach unten", "Entfernen")),
+                (third, ("Nach oben", "Entfernen"))):
+            details = root.find("details", id=f"stage-{stage.pk}")
+            self.assertIsNotNone(details)
+            summary = details.find("summary")
+            self.assertIsNotNone(summary)
+            with self.subTest(stage=stage.position, element="summary"):
+                controls = summary.find_all(
+                    ("a", "button", "input", "select", "textarea"))
+                self.assertEqual([control.tag for control in controls], [])
+
+            stage_item = details.closest("li")
+            self.assertIsNotNone(stage_item)
+            if stage == first:
+                with self.subTest(stage=stage.position, control="Vorschrift"):
+                    link = stage_item.find("a", href="/procedures/OSDB-0008/")
+                    self.assertIsNotNone(link)
+                    self.assertEqual(link.text(), "OSDB-0008")
+                    self.assertIsNone(link.closest("details"))
+            for label in buttons:
+                with self.subTest(stage=stage.position, control=label):
+                    button = stage_item.find("button",
+                                             attrs={"aria-label": label})
+                    self.assertIsNotNone(button)
+                    self.assertIsNone(button.closest("details"))
 
 
 class OrderOutlineSummaryTests(OrderCase):

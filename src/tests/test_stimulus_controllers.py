@@ -2496,20 +2496,28 @@ const lotClick = clicked("lc3");
 const outerKey = stepped("o1", "ArrowDown");
 const lotDown = stepped("l2", "ArrowDown");
 const lotUp = stepped("l2", "ArrowUp");
+// At the end of a list a key steps nowhere once the pane shows the row's
+// record, and asks for it again while the pane does not.
+const lotRetry = stepped("l3", "ArrowDown");
+const showing = (paneId, rowId) => h.doc.getElementById(paneId)
+  .setAttribute("data-item", h.doc.getElementById(rowId).dataset.item);
+showing("lot-detail", "l3");
 const lotLast = stepped("l3", "ArrowDown");
+showing("lot-detail", "l1");
 const lotFirst = stepped("l1", "ArrowUp");
+showing("item-detail", "o2");
 const outerLast = stepped("o2", "ArrowDown");
 const withLink = clicked("lot-edit");
 process.stdout.write(JSON.stringify({
-  outerClick, lotClick, outerKey, lotDown, lotUp, lotLast, lotFirst,
-  outerLast, withLink,
+  outerClick, lotClick, outerKey, lotDown, lotUp, lotRetry, lotLast,
+  lotFirst, outerLast, withLink,
 }));
 """))
         self.assertEqual(result, {
             "outerClick": ["o2"], "lotClick": ["l3"],
             "outerKey": ["o2"], "lotDown": ["l3"], "lotUp": ["l1"],
-            "lotLast": [], "lotFirst": [], "outerLast": [],
-            "withLink": []})
+            "lotRetry": ["l3"], "lotLast": [], "lotFirst": [],
+            "outerLast": [], "withLink": []})
 
     def test_the_arrow_keys_focus_the_row_they_move_to(self) -> None:
         result = run_node_test(nested_script(r"""
@@ -2640,7 +2648,8 @@ process.stdout.write(JSON.stringify({
   tabIndex: fresh.map((row) => row.tabIndex), lotClick,
 }));
 """))
-        self.assertEqual(result["tabIndex"], [-1, -1])
+        # The first lot row is the level's one tab stop.
+        self.assertEqual(result["tabIndex"], [0, -1])
         self.assertEqual(result["lotClick"], ["n2"])
 
     def test_only_the_outer_level_handles_the_view_switch(self) -> None:
@@ -2850,7 +2859,8 @@ process.stdout.write(JSON.stringify({
         # their panes, and the lot is in the field and the address.
         self.assertEqual(result["current"], ["true", None, "true", None,
                                              None])
-        self.assertEqual(result["tabIndex"], [-1] * 5)
+        # Each level's selected row is its one tab stop.
+        self.assertEqual(result["tabIndex"], [0, -1, 0, -1, -1])
         self.assertEqual(result["selected"], "a")
         self.assertEqual(result["lot"], "1")
         self.assertEqual(parse_qs(result["search"][1:]),

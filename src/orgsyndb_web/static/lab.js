@@ -160,8 +160,9 @@
   };
 
   // The index of the nearest shown row before ("ArrowUp") or after
-  // ("ArrowDown") CURRENT in SHOWN, a list of booleans in current row
-  // order; returns CURRENT when none lies in that direction.
+  // ("ArrowDown") CURRENT, or the first ("Home") or last ("End") shown
+  // row in SHOWN, a list of booleans in current row order; returns
+  // CURRENT when none matches.
   const planStep = (shown, current, key) => {
     if (key === "ArrowDown") {
       for (let i = current + 1; i < shown.length; i += 1) {
@@ -174,6 +175,14 @@
         if (shown[i]) return i;
       }
       return current;
+    }
+    if (key === "Home") {
+      const first = shown.indexOf(true);
+      return first >= 0 ? first : current;
+    }
+    if (key === "End") {
+      const last = shown.lastIndexOf(true);
+      return last >= 0 ? last : current;
     }
     return current;
   };
@@ -260,6 +269,12 @@
         if (detail?.attrName === "data-order-fold-held"
             && elt.matches?.("details[data-order-fold-held]")) {
           return false;
+        }
+        if (detail?.attrName === "aria-expanded"
+            && elt.hasAttribute?.("popovertarget")) {
+          const target = document.getElementById(
+            elt.getAttribute("popovertarget"));
+          if (target?.matches?.(":popover-open")) return false;
         }
       },
     });
@@ -551,10 +566,6 @@
     select.dispatchEvent(new CustomEvent("lab:options-changed"));
   };
 
-  const makeFocusable = (rows) => {
-    for (const row of rows) row.tabIndex = -1;
-  };
-
   const markCurrent = (rows, active) => {
     for (const row of rows) {
       if (row === active) {
@@ -708,8 +719,9 @@
     return added;
   };
 
-  // Positions .lab-popup[popover] elements via OrgSynLab.place when the
-  // browser lacks full CSS Anchor Positioning.
+  // Positions .lab-popup[popover] menus (via CSS Anchor Positioning or
+  // OrgSynLab.place fallback) and manages their aria-expanded state,
+  // opening focus, and keyboard navigation.
   class PopoverAnchorController extends Stimulus.Controller {
     connect() {
       this._open = false;
@@ -717,15 +729,14 @@
       // Name the button that opens the popover as its anchor before it
       // shows; without a named anchor the popover sits in the corner.
       this._onBeforeToggle = (event) => {
-        if (event.newState !== "open" || !supportsAnchor()) return;
+        if (event.newState !== "open") return;
         const button = this._button();
-        if (!button) return;
-        const name = "--anchor-" + this.element.id;
-        button.style.setProperty("anchor-name", name);
-        this.element.style.setProperty("position-anchor", name);
+        if (button) this._syncAnchor(button);
       };
       this._onToggle = (event) => {
+        const button = this._button();
         if (event.newState === "open") {
+          if (button) button.setAttribute("aria-expanded", "true");
           if (!supportsAnchor()) {
             this._open = true;
             this.element.dataset.placed = "";
@@ -733,7 +744,10 @@
             document.addEventListener("scroll", this._onReposition, true);
             window.addEventListener("resize", this._onReposition);
           }
+          const first = this._items()[0];
+          if (first) first.focus();
         } else {
+          if (button) button.setAttribute("aria-expanded", "false");
           this._detachPositionListeners();
         }
       };
@@ -744,12 +758,79 @@
         const entry = event.target.closest(
           'a[href], button[type="submit"], button:not([type])');
         if (!entry || !this.element.contains(entry)) return;
-        if (!this.element.matches(":popover-open")) return;
+        if (!this._isOpen()) return;
         this.element.hidePopover();
+      };
+      this._onKeydown = (event) => {
+        if (!this._isOpen()) return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === "Tab") {
+          const button = this._button();
+          this.element.hidePopover();
+          if (button) button.focus();
+          return;
+        }
+        if (event.shiftKey) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          this.element.hidePopover();
+          const button = this._button();
+          if (button) button.focus();
+          return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp"
+            && event.key !== "Home" && event.key !== "End") {
+          return;
+        }
+        const items = this._items();
+        if (!items.length) return;
+        event.preventDefault();
+        const at = items.indexOf(document.activeElement);
+        let next = 0;
+        if (event.key === "ArrowDown") {
+          next = at >= 0 ? (at + 1) % items.length : 0;
+        } else if (event.key === "ArrowUp") {
+          next = at >= 0
+            ? (at - 1 + items.length) % items.length : items.length - 1;
+        } else if (event.key === "End") {
+          next = items.length - 1;
+        }
+        items[next].focus();
+      };
+      this._onDocKeydown = (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        const button = this._button();
+        if (!button || event.target !== button) return;
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          if (!this._isOpen()) {
+            this.element.showPopover();
+          } else {
+            const first = this._items()[0];
+            if (first) first.focus();
+          }
+        } else if (event.key === "Escape" && this._isOpen()) {
+          event.preventDefault();
+          this.element.hidePopover();
+          button.focus();
+        }
+      };
+      this._syncExpanded = () => {
+        const button = this._button();
+        if (!button) return;
+        const open = this._isOpen();
+        button.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) this._syncAnchor(button);
       };
       this.element.addEventListener("beforetoggle", this._onBeforeToggle);
       this.element.addEventListener("toggle", this._onToggle);
       this.element.addEventListener("click", this._onChoose);
+      this.element.addEventListener("keydown", this._onKeydown);
+      document.addEventListener("keydown", this._onDocKeydown);
+      document.addEventListener("htmx:after:swap", this._syncExpanded);
+      document.addEventListener("htmx:after:settle", this._syncExpanded);
     }
 
     disconnect() {
@@ -757,7 +838,33 @@
         "beforetoggle", this._onBeforeToggle);
       this.element.removeEventListener("toggle", this._onToggle);
       this.element.removeEventListener("click", this._onChoose);
+      this.element.removeEventListener("keydown", this._onKeydown);
+      document.removeEventListener("keydown", this._onDocKeydown);
+      document.removeEventListener("htmx:after:swap", this._syncExpanded);
+      document.removeEventListener("htmx:after:settle", this._syncExpanded);
       this._detachPositionListeners();
+    }
+
+    _isOpen() {
+      try {
+        return this.element.matches(":popover-open");
+      } catch {
+        return this._open;
+      }
+    }
+
+    _syncAnchor(button) {
+      if (!supportsAnchor()) return;
+      const name = "--anchor-" + this.element.id;
+      button.style.setProperty("anchor-name", name);
+      this.element.style.setProperty("position-anchor", name);
+    }
+
+    _items() {
+      return [...this.element.querySelectorAll(
+        '[role="menuitem"], a[href], button')]
+        .filter((el) => !el.disabled && !el.hidden
+          && !el.closest("[hidden]"));
     }
 
     _detachPositionListeners() {
@@ -1856,13 +1963,36 @@
       return paneItemOf(this.paneValue);
     }
 
+    _syncTabStop(rows) {
+      const shown = rows.filter((row) => !row.hidden);
+      const focused = document.activeElement instanceof Element
+        && document.activeElement.matches(this._rowSelector())
+        && this.element.contains(document.activeElement)
+        ? document.activeElement : null;
+      if (focused && !focused.hidden) {
+        this._focusedItem = focused.dataset.item || "";
+      }
+      let stop = this._focusedItem
+        ? shown.find((row) => row.dataset.item === this._focusedItem) || null
+        : null;
+      if (!stop) {
+        this._focusedItem = "";
+        stop = shown.find(
+          (row) => row.getAttribute("aria-current") === "true")
+          || shown[0] || null;
+      }
+      for (const row of rows) {
+        row.tabIndex = row === stop ? 0 : -1;
+      }
+    }
+
     _syncRows(id) {
       const rows = this._rows();
-      makeFocusable(rows);
       const active = id !== ""
         ? rows.find((row) => row.dataset.item === id) || null
         : null;
       markCurrent(rows, active);
+      this._syncTabStop(rows);
     }
 
     _syncParam(name, value) {
@@ -1976,7 +2106,8 @@
     }
 
     connect() {
-      makeFocusable(this._rows());
+      this._focusedItem = "";
+      this._syncTabStop(this._rows());
       this._radios = null;
       this._liveTicked = null;
       this._handle = null;
@@ -2175,9 +2306,15 @@
         this._stepTimer = null;
         htmx.trigger(row, "item-select");
       };
+      this._onFocusIn = (event) => {
+        if (event.target instanceof Element
+            && event.target.matches(this._rowSelector())) {
+          this._focusedItem = event.target.dataset.item || "";
+          this._syncTabStop(this._rows());
+        }
+      };
       this._onKeydown = (event) => {
         if (typeof htmx === "undefined") return;
-        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
           return;
         }
@@ -2185,6 +2322,23 @@
         const body = document.getElementById(this.rowsValue);
         const table = body && body.closest("table");
         if (!table || event.target.closest("table") !== table) return;
+        if (event.key === "Enter") {
+          const row = event.target.closest(this._rowSelector());
+          if (!row || !this.element.contains(row)
+              || event.target.closest(
+                "a, button, label, input, select, textarea")) {
+            return;
+          }
+          const href = row.dataset.href;
+          if (!href) return;
+          event.preventDefault();
+          window.location.assign(href);
+          return;
+        }
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown"
+            && event.key !== "Home" && event.key !== "End") {
+          return;
+        }
         const rows = this._rows();
         const marked = rows.find(
           (row) => row.getAttribute("aria-current") === "true") || null;
@@ -2194,7 +2348,13 @@
         const shown = rows.map((row) => !row.hidden);
         const current = rows.indexOf(from);
         const next = stepIndex(rows, shown, from, event.key);
-        if (next < 0 || next === current || !rows[next]) return;
+        if (next < 0 || !rows[next]) return;
+        // Staying on a row is a step only while its details failed to
+        // load: the key then tries again, as a click would.
+        if (next === current
+            && rows[next].dataset.item === this._paneItem()) return;
+        this._focusedItem = rows[next].dataset.item || "";
+        this._syncTabStop(rows);
         rows[next].focus();
         this._stepSelect(rows[next], event.repeat);
       };
@@ -2207,7 +2367,6 @@
             }
             this._liveTicked = null;
           }
-          makeFocusable(this._rows());
           this._syncRows(this._paneItem());
           return;
         }
@@ -2217,7 +2376,7 @@
           if (!(ctx.response?.status >= 400)) this._follow(this._paneItem());
           return;
         }
-        makeFocusable(this._rows());
+        this._syncTabStop(this._rows());
       };
       this._onRefocusable = () => this._syncRows(this._paneItem());
 
@@ -2225,6 +2384,7 @@
       document.addEventListener("htmx:finally:request", this._onFinallyRequest);
       document.addEventListener("click", this._onClick);
       document.addEventListener("keydown", this._onKeydown);
+      this.element.addEventListener("focusin", this._onFocusIn);
       document.addEventListener("htmx:after:swap", this._onAfterSwap);
       document.addEventListener("htmx:after:settle", this._onRefocusable);
     }
@@ -2277,6 +2437,7 @@
         "htmx:finally:request", this._onFinallyRequest);
       document.removeEventListener("click", this._onClick);
       document.removeEventListener("keydown", this._onKeydown);
+      this.element.removeEventListener("focusin", this._onFocusIn);
       clearTimeout(this._stepTimer);
       this._stepTimer = null;
       document.removeEventListener("htmx:after:swap", this._onAfterSwap);

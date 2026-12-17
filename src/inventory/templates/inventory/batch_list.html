@@ -27,7 +27,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for batch, stock in rows %}<tr data-item="{{ batch.pk }}" data-substance="{{ batch.substance_id|unlocalize }}" hx-get="/inventory/batches/{{ batch.pk }}/detail/" hx-trigger="item-select"{% if batch == detail_batch %} aria-current="true"{% endif %}>
+{% for batch, stock in rows %}<tr data-item="{{ batch.pk }}" data-href="/inventory/batches/{{ batch.pk }}/" data-substance="{{ batch.substance_id|unlocalize }}" hx-get="/inventory/batches/{{ batch.pk }}/detail/" hx-trigger="item-select"{% if batch == detail_batch %} aria-current="true"{% endif %}>
 <td><a href="/inventory/batches/{{ batch.pk }}/">{{ batch }}</a></td>
 <td class="col-strong col-name" title="{{ batch.substance.shown_name }}">{% substance batch.substance %}</td>
 <td>{{ batch.article_number|default_if_none:"" }}</td>
@@ -44,7 +44,7 @@
 <c-pane-head :title="batch" href="/inventory/batches/{{ batch.pk }}/" :page_label="open_page">
 <c-slot name="meta">{% substance batch.substance %}{% if batch.article_number %} · {{ batch.article_number }}{% endif %}</c-slot>
 {% if user.is_authenticated %}<c-slot name="primary"><a class="pane-head__btn" href="/inventory/batches/{{ batch.pk }}/vessels/new/" data-dialog>{% translate "New vessel" %}</a></c-slot>
-<c-slot name="menu"><a href="/inventory/batches/{{ batch.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+<c-slot name="menu"><a role="menuitem" href="/inventory/batches/{{ batch.pk }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <c-widget :title="vessels_title" heading="h3" flush>

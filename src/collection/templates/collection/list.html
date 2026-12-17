@@ -39,7 +39,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with record=row.record %}<tr id="{{ kind }}-row-{{ record.pk }}" data-item="{{ record.key }}" hx-get="{{ record.get_absolute_url }}detail/" hx-trigger="item-select"{% if record.key == selected %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with record=row.record %}<tr id="{{ kind }}-row-{{ record.pk }}" data-item="{{ record.key }}" data-href="{{ record.get_absolute_url }}" hx-get="{{ record.get_absolute_url }}detail/" hx-trigger="item-select"{% if record.key == selected %} aria-current="true"{% endif %}>
 <td><a href="{{ record.get_absolute_url }}">{{ record.key }}</a></td>
 {% if is_procedure %}
 <td class="col-strong col-name" title="{{ row.revision.title }}">{{ row.revision.title }}</td>

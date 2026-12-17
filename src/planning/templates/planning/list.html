@@ -29,7 +29,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for row in rows %}{% with found=row.forecast %}<tr data-item="{{ found.article_number }}" hx-get="/planning/{{ found.article_number|urlencode:"" }}/detail/{{ row_query }}" hx-trigger="item-select"{% if found.article_number == selected %} aria-current="true"{% endif %}>
+{% for row in rows %}{% with found=row.forecast %}<tr data-item="{{ found.article_number }}" data-href="/inventory/articles/{{ found.substance.pk|unlocalize }}/" hx-get="/planning/{{ found.article_number|urlencode:"" }}/detail/{{ row_query }}" hx-trigger="item-select"{% if found.article_number == selected %} aria-current="true"{% endif %}>
 <td class="col-number compound-key">{{ found.article_number }}</td>
 <td class="col-strong col-name" title="{{ found.substance.shown_name }}">{% article found.substance %}</td>
 <td class="num">{{ found.runway|days }}{{ found.rough|rough }}</td>

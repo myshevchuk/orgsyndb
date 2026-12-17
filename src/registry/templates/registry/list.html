@@ -34,7 +34,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for found in substances %}<tr id="substance-row-{{ found.pk|unlocalize }}" data-item="{{ found.pk|unlocalize }}" hx-get="/registry/substances/{{ found.pk|unlocalize }}/detail/" hx-trigger="item-select"{% if found == detail_substance %} aria-current="true"{% endif %}>
+{% for found in substances %}<tr id="substance-row-{{ found.pk|unlocalize }}" data-item="{{ found.pk|unlocalize }}" data-href="/registry/substances/{{ found.pk|unlocalize }}/" hx-get="/registry/substances/{{ found.pk|unlocalize }}/detail/" hx-trigger="item-select"{% if found == detail_substance %} aria-current="true"{% endif %}>
 <td class="col-strong col-name" title="{{ found.shown_name }}{% if found.short_name %} · {{ found.short_name }}{% endif %}">{% substance found %}{% if found.short_name %}<span class="substance-short"> · {{ found.short_name }}</span>{% endif %}</td>
 <td>{{ found.group.shown_label }}</td>
 <td>{% for term in found.chemical_classes.all %}{{ term.shown_label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
@@ -46,7 +46,7 @@
 </div></c-slot>
 <c-slot name="second">{% partialdef detail inline %}{% if detail_substance %}{% with substance=detail_substance %}{% translate "Open substance page" as open_page %}{% translate "Containers" context "substance" as containers_title %}{% translate "Batches" context "substance" as batches_title %}{% translate "Orders" as orders_title %}{% translate "Compound" as compound_title %}<aside id="item-detail" class="item-detail" data-refresh data-item="{{ substance.pk|unlocalize }}" aria-labelledby="item-detail-title">
 <c-pane-head :title="substance.shown_name" href="/registry/substances/{{ substance.pk|unlocalize }}/" :page_label="open_page">
-{% if user.is_authenticated %}<c-slot name="menu"><a href="/registry/substances/{{ substance.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
+{% if user.is_authenticated %}<c-slot name="menu"><a role="menuitem" href="/registry/substances/{{ substance.pk|unlocalize }}/edit/" data-dialog>{% translate "Edit" %}</a></c-slot>{% endif %}
 </c-pane-head>
 <c-widget-grid columns="2">
 <c-widget :title="compound_title" heading="h3" flush>

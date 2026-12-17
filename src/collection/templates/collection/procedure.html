@@ -18,10 +18,10 @@
 {% endif %}{% endif %}
 <button type="button" class="lab-button" data-print hidden>{% translate "Print" %}</button>
 {% if active %}
-<button type="button" class="lab-button lab-menu-button" popovertarget="procedure-actions">{% translate "Actions" %}</button>
-<div id="procedure-actions" class="lab-popup pane-actions" popover data-controller="popover-anchor">
-{% if mode == "shown" and not draft %}<form method="post" action="{% url 'collection:draft_new' procedure.key %}">{% csrf_token %}<button type="submit">{% translate "Start a new draft" %}</button></form>{% endif %}
-<a class="pane-actions__danger" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
+<button type="button" id="procedure-actions-button" class="lab-button lab-menu-button" popovertarget="procedure-actions" aria-haspopup="menu" aria-expanded="false">{% translate "Actions" %}</button>
+<div id="procedure-actions" class="lab-popup pane-actions" role="menu" aria-labelledby="procedure-actions-button" popover data-controller="popover-anchor">
+{% if mode == "shown" and not draft %}<form method="post" action="{% url 'collection:draft_new' procedure.key %}">{% csrf_token %}<button type="submit" role="menuitem">{% translate "Start a new draft" %}</button></form>{% endif %}
+<a class="pane-actions__danger" role="menuitem" href="{% url 'collection:procedure_withdraw' procedure.key %}" data-dialog>{% translate "Withdraw" context "collection" %}</a>
 </div>
 {% endif %}
 {% endif %}

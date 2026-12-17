@@ -32,7 +32,7 @@
 <tr>{% for col in headers %}<c-sort-th :label="col.label" :href="col.href" :classes="col.classes" :aria_sort="col.aria_sort" hx-get="{{ col.href }}" />{% endfor %}</tr>
 </thead>
 <tbody id="item-rows" data-refresh hx-target:inherited="#item-detail" hx-swap:inherited="outerHTML" hx-sync:inherited="#main:replace" hx-indicator:inherited="#item-detail">
-{% for vessel in vessels %}{% with batch=vessel.batch %}<tr data-item="{{ vessel.pk }}" hx-get="/inventory/vessels/{{ vessel.pk }}/detail/" hx-trigger="item-select"{% if vessel == detail_vessel %} aria-current="true"{% endif %}>
+{% for vessel in vessels %}{% with batch=vessel.batch %}<tr data-item="{{ vessel.pk }}" data-href="/inventory/vessels/{{ vessel.pk }}/" hx-get="/inventory/vessels/{{ vessel.pk }}/detail/" hx-trigger="item-select"{% if vessel == detail_vessel %} aria-current="true"{% endif %}>
 <td><a href="/inventory/vessels/{{ vessel.pk }}/">#{{ vessel.pk }}</a></td>
 <td class="col-strong">{% substance batch.substance %}</td>
 <td>{{ vessel.kind_label }}{% if vessel.flask %} <span class="badge badge--flask">{% translate "Flask" %}</span>{% endif %}</td>
