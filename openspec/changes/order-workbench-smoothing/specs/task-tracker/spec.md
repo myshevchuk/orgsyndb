@@ -113,11 +113,11 @@ The current stage of a running order shows what marking it done needs (Actions o
 
 #### Scenario: A run names an unknown notebook
 - **WHEN** the same user posts `journal_entry` `ZZ-1/1` for that run, and then `CE-3`
-- **THEN** each leads back to the order's page with an error message, the first `Laborjournal ZZ existiert nicht.`, and the run names no entry
+- **THEN** each leads back to the order's page with an error message, the first `Laborjournal ZZ-1 existiert nicht.`, and the run names no entry
 
 #### Scenario: A journal entry from htmx
 - **WHEN** a signed-in user posts `journal_entry` `ZZ-1/1` with `HX-Request: true` for the second run of a stage, then `CE-3/7`
-- **THEN** the first answers with the order's outline showing the second run with `Laborjournal ZZ existiert nicht.` at its journal field holding `ZZ-1/1`, and the second with the outline showing that run naming `CE-3/7`; neither answer redirects
+- **THEN** the first answers with the order's outline showing the second run with `Laborjournal ZZ-1 existiert nicht.` at its journal field holding `ZZ-1/1`, and the second with the outline showing that run naming `CE-3/7`; neither answer redirects
 
 #### Scenario: A journal entry on an ended order
 - **WHEN** a signed-in user posts `journal_entry` `CE-3/8` for a `done` run of an ended order that names `CE-3/2`
