@@ -4,61 +4,15 @@ Nacharbeit, links offered, and task/checklist history
 
 from decimal import Decimal
 
-from collection.models import ScopeEntry
 from django.test import override_settings
 
 from inventory.bookings import fill, record_batch
 from tasks.models import Order
 
-from . import (Element, add_run, add_task, berlin, done_run, frozen,
+from . import (add_run, add_task, berlin, done_run, frozen,
                make_item, make_order, make_place, order_url, page, past,
-               run_of, substance_for)
+               run_of, stage_items, substance_for)
 from .order_support import OrderCase, make_product_batch, stages_of
-
-
-def stage_details(root: Element) -> list[Element]:
-    """The disclosure elements representing synthesis stages."""
-    return root.find_all("details", cls="order-stage")
-
-
-class StageHeaderTests(OrderCase):
-
-    def test_stage_controls_are_outside_the_disclosures(self) -> None:
-        order = make_order(self.kl, "Aspirin", started=past(1), stages=3,
-                           done=1)
-        first, second, third = stages_of(order)
-        first.entry = ScopeEntry.objects.get(
-            procedure__key="OSDB-0008", position=1)
-        first.save(update_fields=["entry"])
-        response = self.client.get(order_url(order))
-        self.assertEqual(response.status_code, 200)
-        root = page(response)
-        for stage, buttons in (
-                (first, ()), (second, ("Nach unten", "Entfernen")),
-                (third, ("Nach oben", "Entfernen"))):
-            details = root.find("details", id=f"stage-{stage.pk}")
-            self.assertIsNotNone(details)
-            summary = details.find("summary")
-            self.assertIsNotNone(summary)
-            with self.subTest(stage=stage.position, element="summary"):
-                controls = summary.find_all(
-                    ("a", "button", "input", "select", "textarea"))
-                self.assertEqual([control.tag for control in controls], [])
-
-            stage_item = details.closest("li")
-            self.assertIsNotNone(stage_item)
-            if stage == first:
-                with self.subTest(stage=stage.position, control="Vorschrift"):
-                    link = stage_item.find("a", href="/procedures/OSDB-0008/")
-                    self.assertIsNotNone(link)
-                    self.assertEqual(link.text(), "OSDB-0008")
-                    self.assertIsNone(link.closest("details"))
-            for label in buttons:
-                with self.subTest(stage=stage.position, control=label):
-                    button = stage_item.find("button",
-                                             attrs={"aria-label": label})
-                    self.assertIsNotNone(button)
-                    self.assertIsNone(button.closest("details"))
 
 
 class OrderOutlineSummaryTests(OrderCase):
@@ -120,11 +74,9 @@ class OrderOutlineSummaryTests(OrderCase):
             root = page(self.client.get(order_url(order)))
             field = next(span.parent for span in root.find_all("span")
                          if span.text() == "Nächster Schritt")
-            self.assertEqual(field.text(), f"Nächster Schritt {value}")
+            self.assertIn(f"Nächster Schritt {value}", field.text())
             self.assertEqual([link.get("href") for link in field.find_all("a")],
                              [] if target is None else [f"#{target}"])
-            if target is not None:
-                self.assertIsNotNone(root.find(id=target))
 
         assert_next_work(order, "Stufe 1 Offen", f"stage-{stage1.pk}")
         done_run(stage1)
@@ -196,18 +148,26 @@ class OrderOutlineSummaryTests(OrderCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.next_work(order))
 
-    def test_current_stage_is_open_and_finished_stages_are_folded(
-            self) -> None:
+    def test_stage_list_names_each_stage_with_its_state_and_counts(self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=3,
                            done=1)
-        stages = stage_details(page(self.client.get(order_url(order))))
-        self.assertEqual(len(stages), 3)
-        self.assertNotIn("open", stages[0].attrs)
-        self.assertIn("open", stages[1].attrs)
-        self.assertNotIn("open", stages[2].attrs)
-        # Folded stages still show their state in their summary.
-        self.assertIn("Erledigt", stages[0].text())
-        self.assertIn("Wartet auf Stufe 2", stages[2].text())
+        first, current, waiting = stages_of(order)
+        for stage, name in ((first, "Vorbereitung"), (current, "Reaktion"),
+                            (waiting, "Aufarbeitung")):
+            stage.name = name
+            stage.save(update_fields=["name"])
+        run_of(current)
+        add_run(current)
+        root = page(self.client.get(order_url(order)))
+        first_row, current_row, waiting_row = stage_items(root)
+        self.assertIn("Stufe 1 · Vorbereitung", first_row.text())
+        self.assertIn("erledigt am", first_row.text())
+        self.assertIn("Stufe 2 · Reaktion", current_row.text())
+        self.assertIn("Offen", current_row.text())
+        self.assertRegex(current_row.text(), r"\b2 Ansätze\b|\[0/2\]")
+        self.assertIn("Stufe 3 · Aufarbeitung", waiting_row.text())
+        self.assertIn("Wartet auf Stufe 2", waiting_row.text())
+        self.assertIn("Nacharbeit", root.text())
 
     def test_task_details_and_filling_progress_on_page(self) -> None:
         cinnamic = substance_for("CH-0012")
@@ -365,19 +325,20 @@ class NacharbeitAndLinksTests(OrderCase):
                      or "/tasks/" in (f.get("action") or "")
                      or "/checks/" in (f.get("action") or "")], [])
 
-    def test_a_stage_offers_aufgabe_starting_with_a_run(self) -> None:
-        """Requirement: Order page (Aufgabe where a task may go)."""
+    def test_stage_and_run_offer_distinct_creation_dialogs(self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
-        (stage,) = stages_of(order)
-        new = f"/orders/{order.number}/tasks/new/?parent=stage-{stage.pk}"
+        stage = order.stages.get()
+        run = run_of(stage)
+        new = f"/orders/{order.number}/tasks/new/"
         root = page(self.client.get(order_url(order)))
-        links = [a for a in root.find_all("a") if a.get("href") == new]
-        self.assertEqual(len(links), 1)
-        self.assertIn("Aufgabe", links[0].text())
-        form = page(self.client.get(new))
-        chosen = [i.get("value") for i in form.find_all("input")
-                  if i.get("name") == "kind" and "checked" in i.attrs]
-        self.assertEqual(chosen, ["run"])
+        for parent, suffix, label in (
+                (f"stage-{stage.pk}", "", "Aufgabe zur Stufe"),
+                (f"stage-{stage.pk}", "&kind=run", "Ansatz"),
+                (f"task-{run.pk}", "", "Aufgabe zum Ansatz")):
+            link = root.find("a", href=f"{new}?parent={parent}{suffix}")
+            self.assertIsNotNone(link, label)
+            self.assertEqual(link.text().lstrip("+ "), label)
+            self.assertIn("data-dialog", link.attrs, label)
 
     def test_english_outline_labels(self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=1)

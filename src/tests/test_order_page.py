@@ -7,14 +7,13 @@ from urllib.parse import quote
 from django.test import override_settings
 
 from inventory.bookings import reverse_withdrawal
-from inventory.forms import vessel_label
 from tasks.models import Order
 
 from . import (NOT_IN_COLLECTION, Element, add_run, add_task, berlin, done_run,
                frozen, make_article, make_batch, make_order, make_vessel,
                make_place, make_withdrawal, order_form_data, order_url, page,
                past, run_of,
-               runs_of, stage_items, substance_for)
+               stage_items, substance_for)
 from .collection_support import change_entry, withdraw
 from .inventory_support import batch_url, has_amount, vessel_url
 from .journal_support import entry_of
@@ -221,7 +220,7 @@ class DetailTests(PageCase):
             [a.text() for a in self.show(order).find_all(
                 "a", href=order_url(order, "edit"))], ["Edit"])
 
-    def test_header_has_no_start_without_stages_and_no_fail(self) -> None:
+    def test_start_requires_stages_and_fail_uses_confirmation(self) -> None:
         self.client.force_login(self.kl)
         planned = make_order(self.kl)
         planned_root = self.show(planned)
@@ -231,7 +230,7 @@ class DetailTests(PageCase):
         running_root = self.show(running)
         self.assertIsNone(
             running_root.find("form", action=order_url(running, "fail")))
-        self.assertIsNone(
+        self.assertIsNotNone(
             running_root.find("a", href=order_url(running, "fail/confirm")))
 
 
@@ -610,11 +609,6 @@ class StageHistoryTests(PageCase):
         self.assertIn("Stufe 2", text)
 
 
-def vessel_href(vessel, action: str = "", run=None) -> str:
-    path = vessel_url(vessel, action)
-    return f"{path}?run={run.pk}" if run else path
-
-
 def hrefs(item: Element) -> list[str]:
     return [a.get("href") for a in item.find_all("a")]
 
@@ -677,7 +671,7 @@ class OrderWorkbenchTests(PageCase):
             lines.append(node.text())
         return lines
 
-    def assert_run_steps(self, order: Order, run, done: tuple[bool, ...],
+    def assert_run_steps(self, order: Order, run, done: tuple[bool | None, ...],
                          next_step: str | None) -> None:
         run_panel = run_item(self.show(order), run)
         lines = self.marked_labels(run_panel, self.STEPS)
@@ -686,7 +680,14 @@ class OrderWorkbenchTests(PageCase):
         self.assertEqual(positions, sorted(positions))
         for label, line, finished in zip(self.STEPS, lines, done, strict=True):
             with self.subTest(step=label):
-                self.assertEqual("✓" in line, finished, line)
+                if finished is None:
+                    self.assertIn("Keine Aufgaben", line)
+                    self.assertNotIn("✓", line)
+                    self.assertNotIn("○", line)
+                    self.assertNotIn("–", line)
+                else:
+                    self.assertEqual("✓" in line, finished, line)
+                    self.assertNotIn("Keine Aufgaben", line)
                 self.assertEqual(
                     "Als Nächstes" in line, label == next_step, line)
         self.assertEqual(text.count("Als Nächstes"),
@@ -721,7 +722,7 @@ class OrderWorkbenchTests(PageCase):
     def test_a_run_without_a_journal_entry(self) -> None:
         order = make_order(self.kl, "Aspirin", stages=1)
         run = run_of(stages_of(order)[0])
-        self.assert_run_steps(order, run, (False, False, True, False),
+        self.assert_run_steps(order, run, (False, False, None, False),
                               "1. Laborjournal")
 
     def test_a_reversed_withdrawal_leaves_the_step_open(self) -> None:
@@ -732,7 +733,7 @@ class OrderWorkbenchTests(PageCase):
         taken = make_withdrawal(self.kl, vessel, run, "1")
         reverse_withdrawal(self.kl, taken)
 
-        self.assert_run_steps(order, run, (True, False, True, True), None)
+        self.assert_run_steps(order, run, (True, False, None, True), None)
 
     def test_no_steps_or_closing_conditions_on_closed_orders(self) -> None:
         for state, fields in (
@@ -796,21 +797,12 @@ class RunBatchesPageTests(PageCase):
         self.first, self.second = stages_of(self.order)
         self.run1, self.run2 = run_of(self.first), run_of(self.second)
 
-    def sequence_order(self) -> Order:
-        self.client.force_login(self.kl)
-        self.create(sequence="SEQ-0002")
-        order = Order.objects.order_by("-pk").first()
-        order.started = past(1)
-        order.save(update_fields=["started"])
-        self.client.logout()
-        return order
-
     def test_a_run_lists_the_batches_it_made(self) -> None:
         batch = make_batch(self.kl, substance=self.order.substance,
                            number="KL0412", run=self.run1)
-        first, second = stage_items(self.show(self.order))
+        root = self.show(self.order)
+        first = run_item(root, self.run1)
         self.assertIn(batch_url(batch), hrefs(first))
-        self.assertNotIn(batch_url(batch), hrefs(second))
         self.assertIn("KL0412", first.text())
 
     def test_a_batch_shows_its_entry_its_flask_and_its_stored_amount(
@@ -822,7 +814,7 @@ class RunBatchesPageTests(PageCase):
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="300",
                     location="shelf")
-        text = stage_items(self.show(self.order))[0].text()
+        text = run_item(self.show(self.order), self.run1).text()
         self.assertIn("AE-1/9", text)
         self.assertTrue(has_amount(text, "2", "g"), text)
         self.assertTrue(has_amount(text, "300", "mg"), text)
@@ -834,23 +826,23 @@ class RunBatchesPageTests(PageCase):
         make_vessel(self.kl, batch, unit="g", amount="0", flask=True)
         make_vessel(self.kl, batch, unit="mg", amount="300",
                     location="shelf")
-        text = stage_items(self.show(self.order))[0].text()
+        text = run_item(self.show(self.order), self.run1).text()
         self.assertTrue(has_amount(text, "300", "mg"), text)
         self.assertFalse(has_amount(text, "0", "g"), text)
 
     def test_a_run_lists_the_withdrawals_into_it(self) -> None:
         vessel = make_vessel(self.kl, substance=self.order.substance)
         make_withdrawal(self.kl, vessel, self.run2, "1")
-        first, second = stage_items(self.show(self.order))
-        self.assertIn(vessel_href(vessel), hrefs(second))
-        self.assertNotIn(vessel_href(vessel), hrefs(first))
+        self.first.status, self.first.done_on = "done", past(2)
+        self.first.save()
+        root = self.show(self.order)
+        self.assertIn(vessel_url(vessel), hrefs(run_item(root, self.run2)))
 
     def test_the_batches_of_other_orders_are_not_listed(self) -> None:
         other = make_order(self.kl, "Aspirin", started=past(1), stages=1)
         batch = make_batch(self.kl, substance=other.substance,
                            run=run_of(other.stages.get()))
-        for item in stage_items(self.show(self.order)):
-            self.assertNotIn(batch_url(batch), hrefs(item))
+        self.assertNotIn(batch_url(batch), hrefs(self.show(self.order)))
 
     def test_each_run_of_a_stage_lists_its_own_batches(self) -> None:
         """Scenario: A second run after a partial one (the stage holds
@@ -869,7 +861,7 @@ class RunBatchesPageTests(PageCase):
         make_withdrawal(self.kl, vessel, failed, "1")
         self.client.force_login(self.kl)
         root = self.show(self.order)
-        own = {failed: ({batch_url(small), vessel_href(vessel)}, "KL1"),
+        own = {failed: ({batch_url(small), vessel_url(vessel)}, "KL1"),
                second_run: ({batch_url(enough)}, "KL2")}
         for run, (links, number) in own.items():
             others = set().union(*(found for other, (found, _n) in
@@ -888,42 +880,39 @@ class RunBatchesPageTests(PageCase):
         """Requirement: Order page (each run offers to record a batch)."""
         self.client.force_login(self.kl)
         added = add_run(self.first)
-        item = stage_items(self.show(self.order))[0]
-        found = [a.get("href") for a in item.find_all("a")
-                 if a.text() == "Charge erfassen"]
-        self.assertEqual(sorted(found), sorted(
-            f"/inventory/batches/new/?run={run.pk}"
-            for run in (self.run1, added)))
+        root = self.show(self.order)
+        for run in (self.run1, added):
+            found = [link.get("href")
+                     for link in run_item(root, run).find_all("a")
+                     if link.text() == "Charge erfassen"]
+            self.assertEqual(found, [f"/inventory/batches/new/?run={run.pk}"])
 
     def test_each_run_of_an_open_order_offers_to_record_a_batch(
             self) -> None:
         """Requirement: Order page (`Charge erfassen` to
         `/inventory/batches/new/?run=<id>`)."""
         self.client.force_login(self.kl)
-        planned = make_order(self.kl, "Aspirin", stages=2)
-        runs = {self.order: runs_of(self.order),
-                planned: runs_of(planned)}
-        for order in (self.order, planned):
-            items = stage_items(self.show(order))
-            for run, item in zip(runs[order], items, strict=True):
-                with self.subTest(order=order.number, run=run.pk):
-                    links = [a for a in item.find_all("a")
-                             if a.text() == "Charge erfassen"]
-                    self.assertEqual(
-                        [a.get("href") for a in links],
-                        [f"/inventory/batches/new/?run={run.pk}"])
+        planned = make_order(self.kl, "Aspirin", stages=1)
+        for order, run in ((self.order, self.run1),
+                           (planned, run_of(planned.stages.get()))):
+            with self.subTest(order=order.number):
+                item = run_item(self.show(order), run)
+                links = [a for a in item.find_all("a")
+                         if a.text() == "Charge erfassen"]
+                self.assertEqual([a.get("href") for a in links],
+                                 [f"/inventory/batches/new/?run={run.pk}"])
 
     def test_the_link_in_english(self) -> None:
         self.client.force_login(self.kl)
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        item = stage_items(self.show(self.order))[0]
+        item = run_item(self.show(self.order), self.run1)
         self.assertIn("Record batch", [a.text() for a in item.find_all("a")])
 
     def test_no_links_to_record_without_a_sign_in(self) -> None:
-        for item in stage_items(self.show(self.order)):
-            self.assertEqual([a for a in item.find_all("a")
-                              if a.text() in ("Charge erfassen",
-                                              "Entnahme buchen")], [])
+        links = self.show(self.order).find_all("a")
+        self.assertFalse(any(link.text() in ("Charge erfassen",
+                                             "Entnahme buchen")
+                             for link in links))
 
     def test_no_links_to_record_on_an_order_that_is_not_open(self) -> None:
         """Requirement: Order page (while the order is planned or
@@ -938,104 +927,42 @@ class RunBatchesPageTests(PageCase):
         cancelled = make_order(self.kl, "Aspirin", stages=1, cancelled=True)
         for order in (ended, failed, cancelled):
             with self.subTest(order=order.number):
-                (item,) = stage_items(self.show(order))
+                item = self.show(order)
                 self.assertEqual(
                     [a for a in item.find_all("a")
                      if a.text() in ("Charge erfassen", "Entnahme buchen")],
                     [])
 
-    def test_a_withdrawal_comes_from_the_open_vessels_of_the_substrates(
-            self) -> None:
-        """Requirement: Order page (`Entnahme buchen`, listing the open
-        vessels of the run's stage's substrates)."""
-        order = self.sequence_order()
-        first, second = runs_of(order)
+    def test_a_run_offers_the_withdrawal_dialog(self) -> None:
         self.client.force_login(self.kl)
-        open_vessel = make_vessel(self.kl, substance=substance_for(
-            "4-Acetylbiphenyl"))
-        used_up = make_vessel(self.kl, substance=substance_for(
-            "4-Acetylbiphenyl"), amount="0")
-        other = make_vessel(self.kl, substance=substance_for(
-            "(E)-Cinnamic acid"))
-        items = stage_items(self.show(order))
-        self.assertIn("Entnahme buchen", items[1].text())
-        self.assertIn(vessel_href(open_vessel, "withdraw", second),
-                      hrefs(items[1]))
-        for vessel in (used_up, other):
-            with self.subTest(vessel=vessel.pk):
-                self.assertNotIn(vessel_href(vessel, "withdraw", second),
-                                 hrefs(items[1]))
-        self.assertNotIn(vessel_href(open_vessel, "withdraw", first),
-                         hrefs(items[0]))
-
-    def test_withdrawal_vessels_are_grouped_by_substance(self) -> None:
-        """Requirement: Order page (`Entnahme buchen`, grouped under their
-        substance's shown name, each offered as the filling form offers a
-        vessel)."""
-        self.client.force_login(self.kl)
-        place = make_place("Cupboard 1", label_de="Chemikalienschrank 1")
-        aspirin = make_vessel(self.kl, substance=self.order.substance,
-                              unit="g", amount="100", location=place)
-        cinnamic = substance_for("(E)-Cinnamic acid")
-        flask = make_vessel(self.kl, substance=cinnamic, unit="g",
-                            amount="2", flask=True)
         root = self.show(self.order)
-        menu = root.find(id=f"run-{self.run1.pk}-withdraw")
-        groups = {group.get("aria-label"): group
-                  for group in menu.find_all(role="group")}
-        self.assertEqual(
-            set(groups), {self.order.substance.shown_name,
-                          cinnamic.shown_name})
-        for substance, vessel in ((self.order.substance.shown_name, aspirin),
-                                  (cinnamic.shown_name, flask)):
-            with self.subTest(vessel=vessel.pk):
-                group = groups[substance]
-                heading = group.find("a", cls="lab-popup__heading")
-                self.assertEqual(heading.text(), substance)
-                self.assertEqual(heading.get("href"), substance_url(
-                    vessel.batch.substance))
-                (link,) = [a for a in group.find_all("a")
-                           if a.get("href") == vessel_href(
-                               vessel, "withdraw", self.run1)]
-                self.assertEqual(link.text(), vessel_label(vessel))
-        self.assertIn("Chemikalienschrank 1",
-                      vessel_label(aspirin))
+        url = f"/inventory/vessels/withdraw/?run={self.run1.pk}"
+        link = root.find("a", href=url)
+        self.assertIsNotNone(link)
+        self.assertEqual(link.text(), "Entnahme buchen")
+        self.assertIn("data-dialog", link.attrs)
+        with override_settings(ORGSYNDB_LANGUAGE="en"):
+            link = self.show(self.order).find("a", href=url)
+            self.assertIsNotNone(link)
+            self.assertEqual(link.text(), "Book withdrawal")
 
-    def test_a_flask_is_offered_for_a_withdrawal_too(self) -> None:
-        order = self.sequence_order()
-        first, second = runs_of(order)
+    def test_run_flask_actions_only_for_a_flask_holding_something(self) -> None:
         self.client.force_login(self.kl)
-        intermediate = make_batch(
-            self.kl, substance=substance_for("4-Acetylbiphenyl"),
-            run=first)
-        flask = make_vessel(self.kl, intermediate, unit="g", amount="1",
-                            flask=True)
-        items = stage_items(self.show(order))
-        self.assertIn(vessel_href(flask, "withdraw", second),
-                      hrefs(items[1]))
-
-    def test_a_run_of_a_stage_without_an_entry_offers_every_open_vessel(
-            self) -> None:
-        self.client.force_login(self.kl)
-        mine = make_vessel(self.kl, substance=self.order.substance)
-        other = make_vessel(self.kl, substance=substance_for(
-            "(E)-Cinnamic acid"))
-        used_up = make_vessel(self.kl, substance=self.order.substance,
-                              amount="0")
-        first, second = stage_items(self.show(self.order))
-        for item, run in ((first, self.run1), (second, self.run2)):
-            with self.subTest(run=run.pk):
-                self.assertIn("Entnahme buchen", item.text())
-                self.assertIn(vessel_href(mine, "withdraw", run),
-                              hrefs(item))
-                self.assertIn(vessel_href(other, "withdraw", run),
-                              hrefs(item))
-                self.assertNotIn(vessel_href(used_up, "withdraw", run),
-                                 hrefs(item))
-
-    def test_the_withdrawal_link_in_english(self) -> None:
-        self.client.force_login(self.kl)
-        make_vessel(self.kl, substance=self.order.substance)
-        self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
-        item = stage_items(self.show(self.order))[0]
-        self.assertIn("Book a withdrawal", item.text())
+        empty_run = add_run(self.first)
+        full = make_vessel(
+            self.kl, substance=self.order.substance, run=self.run1,
+            amount="300", flask=True)
+        empty = make_vessel(
+            self.kl, substance=self.order.substance, run=empty_run,
+            amount="0", flask=True)
+        root = self.show(self.order)
+        for action, label in (("transfer", "Umfüllen"),
+                              ("dispose", "Entsorgen")):
+            with self.subTest(action=action):
+                link = run_item(root, self.run1).find(
+                    "a", href=vessel_url(full, action))
+                self.assertIsNotNone(link)
+                self.assertEqual(link.text(), label)
+                self.assertIn("data-dialog", link.attrs)
+                self.assertIsNone(root.find(
+                    "a", href=vessel_url(empty, action)))

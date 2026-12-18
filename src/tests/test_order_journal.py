@@ -12,12 +12,12 @@ from tasks.models import Order, Task
 
 from . import (add_run, add_task, context_form, field_value, forget_messages,
                make_order, make_user, order_url, page, past, run_of,
-               sent_messages, stage_items)
+               sent_messages)
 from .demo_support import SeededCase
 from .journal_support import (entries_named, entry_of, make_notebook,
                               run_journal_url)
 from .order_support import (OrderCase, add_free_stage, history_text,
-                            stage_remove_url, stages_of)
+                            make_product_batch, stage_remove_url, stages_of)
 
 
 def journal_links(root: Any) -> list[Any]:
@@ -114,11 +114,9 @@ class SetByPostTests(RunJournalCase):
     def test_the_page_shows_the_entry_with_its_run(self) -> None:
         """Requirement: Order page (the entry linking to the notebook's
         page)."""
-        self.post(self.second, "CE-3/5")
-        first, second = stage_items(page(self.client.get(order_url(
-            self.order))))
-        self.assertEqual(journal_links(first), [])
-        links = journal_links(second)
+        self.post(self.first, "CE-3/5")
+        root = page(self.client.get(order_url(self.order)))
+        links = journal_links(root.find(id=f"task-{self.first.pk}"))
         self.assertEqual(len(links), 1)
         self.assertIn("CE-3/5", links[0].text())
         self.assertEqual(links[0].get("href"), "/journal/CE-3/")
@@ -126,8 +124,8 @@ class SetByPostTests(RunJournalCase):
     def test_the_entry_is_shown_to_everyone(self) -> None:
         self.post(self.first, "AE-2/3")
         self.client.logout()
-        first = stage_items(page(self.client.get(order_url(self.order))))[0]
-        links = journal_links(first)
+        root = page(self.client.get(order_url(self.order)))
+        links = journal_links(root.find(id=f"task-{self.first.pk}"))
         self.assertEqual([a.get("href") for a in links], ["/journal/AE-2/"])
         self.assertIn("AE-2/3", links[0].text())
 
@@ -171,6 +169,21 @@ class SetByPostTests(RunJournalCase):
                 self.assertRedirects(done, order_url(order),
                                      fetch_redirect_response=False)
                 self.assertEqual(self.named(run), f"CE-3/{number}")
+
+    def test_done_run_of_an_ended_order_can_change_its_entry(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1,
+                           done=1)
+        run = run_of(order.stages.get(), status="done", journal_entry="CE-3/2")
+        make_product_batch(order)
+        order.ended = past(3)
+        order.save()
+        response = self.post(run, "CE-3/8")
+        self.assertRedirects(response, order_url(order),
+                             fetch_redirect_response=False)
+        self.assertEqual(self.named(run), "CE-3/8")
+        change = run.history.first()
+        self.assertEqual(change.journal_entry_id, entry_of("CE-3/8").pk)
+        self.assertEqual(change.history_user, self.kl)
 
     def test_an_unknown_run_answers_404(self) -> None:
         done = self.client.post(
@@ -374,13 +387,45 @@ class RunFormOnThePageTests(RunJournalCase):
         return found
 
     def test_each_run_has_a_form_of_its_own(self) -> None:
+        another = add_run(stages_of(self.order)[0])
         root = page(self.client.get(order_url(self.order)))
-        for run in (self.first, self.second):
+        for run in (self.first, another):
             with self.subTest(run=run.pk):
                 form = self.form_of(root, run)
                 self.assertEqual(form.get("method", "").lower(), "post")
                 self.assertIsNotNone(form.find(
                     ("input", "select", "textarea"), name="journal_entry"))
+
+    def test_htmx_journal_error_keeps_value_then_success_shows_the_entry(
+            self) -> None:
+        run = add_run(stages_of(self.order)[0])
+        bad = self.client.post(
+            run_journal_url(run), {"journal_entry": "ZZ-1/1"},
+            HTTP_HX_REQUEST="true")
+        self.assertEqual(bad.status_code, 200)
+        root = page(bad)
+        self.assertIsNone(root.find("html"))
+        outline = root.find(id="task-outline")
+        self.assertIsNotNone(outline)
+        form = self.form_of(outline, run)
+        self.assertEqual(field_value(form, "journal_entry"), "ZZ-1/1")
+        self.assertIn("Laborjournal ZZ existiert nicht.", form.text())
+        self.assertIsNone(self.named(run))
+
+        saved = self.client.post(
+            run_journal_url(run), {"journal_entry": "CE-3/7"},
+            HTTP_HX_REQUEST="true")
+        self.assertEqual(saved.status_code, 200)
+        root = page(saved)
+        self.assertIsNone(root.find("html"))
+        outline = root.find(id="task-outline")
+        self.assertIsNotNone(outline)
+        form = self.form_of(outline, run)
+        self.assertEqual(field_value(form, "journal_entry"), "CE-3/7")
+        self.assertTrue(any(link.get("href") == "/journal/CE-3/"
+                            and link.text() == "CE-3/7"
+                            for link in journal_links(outline)))
+        self.assertEqual(self.named(run), "CE-3/7")
 
     def test_a_second_run_has_a_form_too(self) -> None:
         added = add_run(stages_of(self.order)[0])
@@ -389,13 +434,13 @@ class RunFormOnThePageTests(RunJournalCase):
 
     def test_the_field_holds_the_runs_entry(self) -> None:
         """Requirement: Order page (a form holding the run's entry)."""
-        self.post(self.second, "CE-3/5")
+        another = add_run(stages_of(self.order)[0])
+        self.post(another, "CE-3/5")
         root = page(self.client.get(order_url(self.order)))
         self.assertEqual(
             field_value(self.form_of(root, self.first), "journal_entry"), "")
         self.assertEqual(
-            field_value(self.form_of(root, self.second), "journal_entry"),
-            "CE-3/5")
+            field_value(self.form_of(root, another), "journal_entry"), "CE-3/5")
 
     def test_no_form_without_a_sign_in(self) -> None:
         """Requirement: Order page (for a signed-in user)."""
@@ -580,7 +625,11 @@ class DemoRunTests(SeededCase):
                                         {"journal_entry": value})
                 self.assertRedirects(done, order_url(self.running()),
                                      fetch_redirect_response=False)
-                self.assertEqual(levels(done), [constants.ERROR])
+                (message,) = sent_messages(done)
+                self.assertEqual(message.level, constants.ERROR)
+                if value == "ZZ-1/1":
+                    self.assertEqual(message.message,
+                                     "Laborjournal ZZ existiert nicht.")
                 self.assertIsNone(Task.objects.get(pk=run.pk).journal_entry)
 
     def test_the_done_run_of_the_first_stage_names_its_entry(self) -> None:

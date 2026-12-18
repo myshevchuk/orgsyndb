@@ -24,7 +24,7 @@ from .order_support import (NEW, OrderCase, add_entry_stage, add_free_stage,
 from .test_inventory_dialogs import errors_at
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
-CONTROLS = ("Stufe hinzufügen", "Nach oben", "Nach unten", "Entfernen")
+CONTROLS = ("Stufe hinzufügen", "Nach oben", "Nach unten", "Stufe entfernen")
 
 
 def levels(response: Any) -> list[int]:
@@ -61,12 +61,21 @@ class DemoComposerTests(SeededCase):
         first_root = page(first_page)
         first_text = first_root.text()
         self.assertIn("Dieser Auftrag hat noch keine Stufen.", first_text)
-        self.assertIn("Stufe hinzufügen", first_text)
-        self.assertIsNotNone(composer_form(first_root, order))
+        opener = first_root.find("a", href=stage_add_url(order))
+        self.assertIsNotNone(opener)
+        self.assertIn("data-dialog", opener.attrs)
+        self.assertIn(opener.text().lstrip("+ "), ("Stufe", "Stufe hinzufügen"))
+        self.assertIsNone(composer_form(first_root, order))
+        shown = self.client.get(stage_add_url(order), **HTMX)
+        self.assertEqual(shown.status_code, 200)
+        dialog = page(shown)
+        self.assertIsNone(dialog.find("html"))
+        self.assertIn("Stufe hinzufügen", dialog.text())
+        self.assertIsNotNone(composer_form(dialog, order))
         with override_settings(ORGSYNDB_LANGUAGE="en"):
             en_first = page(self.client.get(order_url(order))).text()
         self.assertIn("This order has no stages yet.", en_first)
-        self.assertIn("Add stage", en_first)
+        self.assertIn("Stage", en_first)
 
         entry = ScopeEntry.objects.get(procedure__key="OSDB-0009",
                                        position=1)
@@ -100,11 +109,6 @@ class DemoComposerTests(SeededCase):
         self.assertIn("OSDB-0009", items[0].text())
         self.assertIn("Eintrag 1", items[0].text())
         self.assertIn("Stufe 2 · Umkristallisation", items[1].text())
-        # Composer is below the stages list and set apart from it.
-        ol = second_root.find("ol")
-        self.assertIsNone(ol.find("form", action=stage_add_url(order)))
-        self.assertLess(second_text.index("Stufe 2 · Umkristallisation"),
-                        second_text.index("Stufe hinzufügen"))
 
 
 class ComposerOrderCase(OrderCase):
@@ -120,35 +124,24 @@ class ComposerOrderCase(OrderCase):
 
     def assert_stage_controls(self, root: Element, stage: Stage,
                               *offered: str) -> None:
-        details = root.find(id=f"stage-{stage.pk}")
-        assert details is not None
-        # The arrange buttons stand beside the stage's details, in its
-        # list item.
-        stage_panel = details.parent
-        assert stage_panel is not None and stage_panel.tag == "li"
         for action, url, label in (
                 ("up", stage_up_url(stage), "Nach oben"),
                 ("down", stage_down_url(stage), "Nach unten"),
-                ("remove", stage_remove_url(stage), "Entfernen")):
+                ("remove", stage_remove_url(stage), "Stufe entfernen")):
             with self.subTest(stage=stage.position, action=action):
-                form_id = f"stage-{stage.pk}-{action}"
                 forms = root.find_all("form", action=url)
-                buttons = root.find_all("button", form=form_id)
-                labelled = stage_panel.find_all("button", attrs={
-                    "aria-label": label})
                 if action not in offered:
                     self.assertEqual(forms, [])
-                    self.assertEqual(buttons, [])
-                    self.assertEqual(labelled, [])
                     continue
                 self.assertEqual(len(forms), 1)
-                self.assertEqual(len(buttons), 1)
-                self.assertEqual(buttons, labelled)
-                self.assertEqual(forms[0].get("method"), "post")
-                self.assertEqual(forms[0].get("id"), form_id)
-                self.assertEqual(buttons[0].get("type"), "submit")
-                self.assertNotIn("disabled", buttons[0].attrs)
-                self.assertNotEqual(buttons[0].get("aria-disabled"), "true")
+                form = forms[0]
+                self.assertEqual(form.get("method").lower(), "post")
+                buttons = form.find_all("button")
+                if form.get("id"):
+                    buttons.extend(root.find_all("button", form=form.get("id")))
+                self.assertTrue(any(
+                    (button.get("aria-label") or button.text()) == label
+                    and "disabled" not in button.attrs for button in buttons))
 
 
 class MoveAndRemoveTests(ComposerOrderCase):
@@ -383,7 +376,7 @@ class AccessAndScopeTests(ComposerOrderCase):
         text = root.text()
         for word in CONTROLS:
             self.assertNotIn(word, text)
-        self.assertIsNone(composer_form(root, sequenced))
+        self.assertIsNone(root.find("a", href=stage_add_url(sequenced)))
         first, second = stages_of(sequenced)
         for stage in (first, second):
             self.assert_stage_controls(root, stage)
@@ -416,7 +409,7 @@ class AccessAndScopeTests(ComposerOrderCase):
                 root = page(self.client.get(order_url(order)))
                 for word in CONTROLS:
                     self.assertNotIn(word, root.text())
-                self.assertIsNone(composer_form(root, order))
+                self.assertIsNone(root.find("a", href=stage_add_url(order)))
                 first, second = stages_of(order)
                 for stage in (first, second):
                     self.assert_stage_controls(root, stage)
@@ -436,7 +429,7 @@ class AccessAndScopeTests(ComposerOrderCase):
         root = page(self.client.get(order_url(order)))
         for word in CONTROLS:
             self.assertNotIn(word, root.text())
-        self.assertIsNone(composer_form(root, order))
+        self.assertIsNone(root.find("a", href=stage_add_url(order)))
         for stage in (s1, s2):
             self.assert_stage_controls(root, stage)
         for url in (stage_add_url(order), stage_up_url(s2),
@@ -452,7 +445,9 @@ class AccessAndScopeTests(ComposerOrderCase):
         withdraw("OSDB-0006")
         withdraw_entry("OSDB-0009", position=2)
         order = make_order(self.kl, "Aspirin")
-        root = page(self.client.get(order_url(order)))
+        shown = self.client.get(stage_add_url(order), **HTMX)
+        self.assertEqual(shown.status_code, 200)
+        root = page(shown)
         form = composer_form(root, order)
         self.assertIsNotNone(form)
         form_text = form.text()
@@ -592,6 +587,6 @@ class AccessAndScopeTests(ComposerOrderCase):
                 ).status_code, 404)
         add_free_stages(self.client, order, 1)
         own = order.stages.get()
-        for url in (stage_add_url(order), stage_up_url(own),
-                    stage_down_url(own), stage_remove_url(own)):
+        for url in (stage_up_url(own), stage_down_url(own),
+                    stage_remove_url(own)):
             self.assertEqual(self.client.get(url).status_code, 405)

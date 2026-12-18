@@ -46,8 +46,11 @@ class OrderWorkbenchBrowserTests(BrowserCase):
 
     def test_run_tabs_switch_and_keep_the_selection_after_a_toggle(
             self) -> None:
-        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
-        stage = order.stages.get()
+        order = make_order(self.user, "Aspirin", started=past(1), stages=2)
+        current, stage = order.stages.all()
+        stage.name = "Aufarbeitung"
+        stage.save()
+        add_task(order, stage=current, title="Reaktion protokollieren")
         first = run_of(stage)
         second = add_run(stage)
         add_task(order, parent=first, title="Erstes Spektrum auswerten")
@@ -57,7 +60,14 @@ class OrderWorkbenchBrowserTests(BrowserCase):
         self.page.goto(order_url(order))
         self.mark_document()
 
-        tabs = self.page.get_by_role("tablist")
+        current_task = self.page.get_by_text("Reaktion protokollieren",
+                                             exact=True)
+        expect(current_task).to_be_visible()
+        self.page.locator("a, button, [role=tab]").filter(
+            has_text=re.compile(r"\bStufe 2 · Aufarbeitung")).first.click()
+        expect(current_task).to_be_hidden()
+        tabs = self.page.get_by_role("tablist").filter(
+            has_text=re.compile(r"Ansatz 1"))
         expect(tabs).to_be_visible()
         first_tab = tabs.get_by_text(re.compile(r"^Ansatz 1\b"))
         second_tab = tabs.get_by_text(re.compile(r"^Ansatz 2\b"))
@@ -86,48 +96,8 @@ class OrderWorkbenchBrowserTests(BrowserCase):
         expect(count.first).to_be_visible()
         expect(second_task).to_be_visible()
         expect(first_task).to_be_hidden()
+        expect(current_task).to_be_hidden()
         self.assert_same_document()
-
-    def test_a_stage_menu_opens_beside_its_button(self) -> None:
-        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
-        self.page.goto(order_url(order))
-        stage = order.stages.get()
-        button = self.page.locator(
-            f'[popovertarget="stage-{stage.pk}-actions"]')
-        menu = self.page.locator(f"#stage-{stage.pk}-actions")
-        button.click()
-        expect(menu).to_be_visible()
-        at = button.bounding_box()
-        box = menu.bounding_box()
-        assert at is not None and box is not None
-        near = (abs(box["y"] - (at["y"] + at["height"])) < 40
-                or abs(box["y"] + box["height"] - at["y"]) < 40)
-        self.assertTrue(near, (at, box))
-
-    def test_a_stage_menu_closes_after_its_action(self) -> None:
-        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
-        self.page.goto(order_url(order))
-        stage = order.stages.get()
-        self.page.locator(
-            f'[popovertarget="stage-{stage.pk}-actions"]').click()
-        menu = self.page.locator(f"#stage-{stage.pk}-actions")
-        menu.get_by_role("menuitem", name="Beginnen", exact=True).press(
-            "Enter")
-        expect(self.page.locator(f"#stage-{stage.pk} summary")
-               ).to_contain_text("In Arbeit")
-        expect(self.page.locator("[popover]:popover-open")).to_have_count(0)
-
-    def test_a_link_to_a_task_selects_its_runs_tab(self) -> None:
-        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
-        stage = order.stages.get()
-        add_task(order, parent=run_of(stage), title="Erstes Spektrum")
-        second = add_run(stage)
-        task = add_task(order, parent=second, title="Zweites Spektrum")
-        self.page.goto(order_url(order) + f"#task-{task.pk}")
-        expect(self.page.get_by_text("Zweites Spektrum", exact=True)
-               ).to_be_visible()
-        expect(self.page.get_by_text("Erstes Spektrum", exact=True)
-               ).to_be_hidden()
 
 
 @pytest.mark.browser
@@ -368,68 +338,6 @@ class OrderDialogBrowserTests(BrowserCase):
         self.assert_start(form, "1")
         self.choose_sequence(form, "SEQ-0993")
         self.assert_start(form, "3", STOCKED_INTERMEDIATE)
-
-    def assert_order_closure(self, link: str, question: str, button: str,
-                             state: str) -> None:
-        order = make_order(self.user, self.cinnamic, started=past(1), stages=1)
-        self.page.goto(order_url(order))
-        self.mark_document()
-        dialog = self.open_form("Bearbeiten")
-        dialog.get_by_role("link", name=link, exact=True).click()
-        expect(dialog.get_by_role("heading", name=question.format(
-            number=order.number), exact=True)).to_be_visible()
-        self.assert_same_document()
-        order.refresh_from_db()
-        self.assertEqual(order.state, "running")
-
-        dialog.get_by_role("button", name=button, exact=True).click()
-        expect(dialog).to_be_hidden()
-        order.refresh_from_db()
-        self.assertEqual(order.state, state)
-
-    def test_edit_dialog_confirms_cancellation(self) -> None:
-        self.assert_order_closure("Verwerfen", "Auftrag {number} verwerfen?",
-                                  "Verwerfen", "cancelled")
-
-    def test_edit_dialog_confirms_failure(self) -> None:
-        self.assert_order_closure(
-            "Fehlgeschlagen", "Auftrag {number} als fehlgeschlagen markieren?",
-            "Als fehlgeschlagen markieren", "failed")
-
-    def test_closure_links_ask_before_discarding_an_edit(self) -> None:
-        order = make_order(self.user, self.cinnamic, started=past(1), stages=1)
-        for label, question in (
-            ("Verwerfen", f"Auftrag {order.number} verwerfen?"),
-            ("Fehlgeschlagen",
-             f"Auftrag {order.number} als fehlgeschlagen markieren?"),
-        ):
-            with self.subTest(link=label):
-                self.page.goto(order_url(order))
-                dialog = self.open_form("Bearbeiten")
-                note = dialog.locator("#id_note")
-                note.fill("Eine ungespeicherte Notiz")
-                link = dialog.get_by_role("link", name=label, exact=True)
-                keep = dialog.get_by_role("button", name="Weiter bearbeiten")
-                discard = dialog.get_by_role("button",
-                                             name="Änderungen verwerfen")
-                heading = dialog.get_by_role("heading", name=question,
-                                             exact=True)
-
-                link.click()
-                expect(keep).to_be_focused()
-                expect(discard).to_be_visible()
-                expect(heading).to_be_hidden()
-                keep.click()
-                expect(note).to_have_value("Eine ungespeicherte Notiz")
-                expect(heading).to_be_hidden()
-
-                link.click()
-                expect(discard).to_be_visible()
-                discard.click()
-                expect(heading).to_be_visible()
-                expect(note).to_have_count(0)
-                order.refresh_from_db()
-                self.assertEqual((order.state, order.note), ("running", ""))
 
     def test_edit_dialog_uses_saved_start_and_updates_stock_marks(self) -> None:
         make_vessel(self.user, substance=demo_substance("Benzaldehyde"),

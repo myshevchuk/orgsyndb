@@ -133,7 +133,7 @@ class CreateTests(FormCase):
         names.discard("csrfmiddlewaretoken")
         self.assertEqual(names, NEW_FIELDS)
 
-    def test_the_edit_form_keeps_its_fields_and_action_links(self) -> None:
+    def test_edit_fields_follow_the_order_state_and_omit_closure_links(self) -> None:
         """Scenario: Only what a new order needs."""
         planned = make_order(self.kl)
         running = make_order(self.kl, started=past(1))
@@ -152,20 +152,16 @@ class CreateTests(FormCase):
         cancelled = make_order(self.kl, cancelled=True, stages=1)
 
         cases = [
-            (planned, EDIT_BASE | {"substance", "show_all", "planned_start"},
-             {"cancel"}),
-            (running, EDIT_BASE | {"substance", "show_all", "started"},
-             {"cancel", "fail"}),
-            (planned_seq, EDIT_BASE | {"planned_start", "start_step"},
-             {"cancel"}),
-            (running_seq, EDIT_BASE | {"started"}, {"cancel", "fail"}),
-            (running_batch, EDIT_BASE | {"started"}, {"cancel"}),
-            (ended, EDIT_BASE | {"substance", "show_all", "started"}, set()),
-            (failed, EDIT_BASE | {"substance", "show_all", "started"}, set()),
-            (cancelled,
-             EDIT_BASE | {"substance", "show_all", "started"}, set()),
+            (planned, EDIT_BASE | {"substance", "show_all", "planned_start"}),
+            (running, EDIT_BASE | {"substance", "show_all", "started"}),
+            (planned_seq, EDIT_BASE | {"planned_start", "start_step"}),
+            (running_seq, EDIT_BASE | {"started"}),
+            (running_batch, EDIT_BASE | {"started"}),
+            (ended, EDIT_BASE | {"substance", "show_all", "started", "ended"}),
+            (failed, EDIT_BASE | {"substance", "show_all", "started"}),
+            (cancelled, EDIT_BASE | {"substance", "show_all", "started"}),
         ]
-        for order, expected, links in cases:
+        for order, expected in cases:
             with self.subTest(state=order.state,
                               seq=bool(order.sequence_id),
                               batch=order.has_product_batch):
@@ -177,7 +173,7 @@ class CreateTests(FormCase):
                 names.discard("csrfmiddlewaretoken")
                 self.assertEqual(names, expected)
                 for gone in ("route", "sequence", "steps_total", "steps_done",
-                             "report", "qc_list", "defaults", "ended",
+                             "report", "qc_list", "defaults",
                              "cancelled", "failed"):
                     self.assertNotIn(gone, names)
                 if order.sequence_id:
@@ -186,36 +182,9 @@ class CreateTests(FormCase):
                     radios = form.find_all("input", type="radio",
                                            name="start_step")
                     self.assertTrue(radios)
-                cancel_link = root.find(
-                    "a", href=order_url(order, "cancel/confirm"))
-                fail_link = root.find(
-                    "a", href=order_url(order, "fail/confirm"))
-                self.assertEqual(cancel_link is not None, "cancel" in links)
-                self.assertEqual(fail_link is not None, "fail" in links)
-                walked = list(root.walk())
-                last_field = form.find_all(
-                    ("input", "select", "textarea"))[-1]
-                if cancel_link is not None:
-                    self.assertEqual(cancel_link.text(), "Verwerfen")
-                    self.assertIn("data-dialog", cancel_link.attrs)
-                    self.assertLess(walked.index(last_field),
-                                    walked.index(cancel_link))
-                if fail_link is not None:
-                    self.assertEqual(fail_link.text(), "Fehlgeschlagen")
-                    self.assertIn("data-dialog", fail_link.attrs)
-                    self.assertLess(walked.index(last_field),
-                                    walked.index(fail_link))
-
-        with override_settings(ORGSYNDB_LANGUAGE="en"):
-            en_root = page(self.client.get(order_url(running_seq, "edit")))
-        self.assertEqual(
-            en_root.find(
-                "a", href=order_url(running_seq, "cancel/confirm")).text(),
-            "Cancel")
-        self.assertEqual(
-            en_root.find(
-                "a", href=order_url(running_seq, "fail/confirm")).text(),
-            "Failed")
+                for action in ("cancel", "fail"):
+                    self.assertIsNone(root.find(
+                        "a", href=order_url(order, f"{action}/confirm")))
 
     def test_priority_choices_and_default(self) -> None:
         root = page(self.client.get(NEW))
@@ -263,6 +232,45 @@ class ValidationTests(FormCase):
         self.assertEqual(order.started, date(2026, 11, 1))
         self.assertEqual(order.ended, date(2026, 11, 4))
         self.assertEqual(order.history.count(), 1)
+
+    def test_correcting_the_end_date_keeps_stage_dates(self) -> None:
+        with frozen(berlin(2026, 11, 10)):
+            order = make_order(
+                self.kl, started=date(2026, 11, 2), stages=2,
+                done=2, done_on=date(2026, 11, 4))
+            last = order.stages.get(position=2)
+            last.done_on = date(2026, 11, 6)
+            last.save()
+            make_product_batch(order)
+            order.ended = date(2026, 11, 6)
+            order.save()
+            stage_dates = done_days(order)
+            endpoint = order_url(order, "edit")
+            self.assertEqual(field_value(page(self.client.get(endpoint)),
+                                         "ended"), "2026-11-06")
+            for invalid in ("2026-11-11", "2026-11-05", ""):
+                with self.subTest(ended=invalid):
+                    response = self.change(order, ended=invalid)
+                    self.refused(response, "ended")
+                    self.assertTrue(errors_at(page(response), "ended"))
+                    order.refresh_from_db()
+                    self.assertEqual(order.ended, date(2026, 11, 6))
+                    self.assertEqual(done_days(order), stage_dates)
+
+            saved = self.change(order, ended="2026-11-08")
+            self.assertRedirects(saved, order_url(order),
+                                 fetch_redirect_response=False)
+            order.refresh_from_db()
+            self.assertEqual(order.ended, date(2026, 11, 8))
+            self.assertEqual(order.history.first().ended, order.ended)
+            self.assertEqual(done_days(order), stage_dates)
+
+            running = make_order(self.kl, started=date(2026, 11, 2), stages=1)
+            make_product_batch(running)
+            self.assertEqual(self.change(running, ended="2026-11-05")
+                             .status_code, 302)
+            running.refresh_from_db()
+            self.assertEqual((running.state, running.ended), ("running", None))
 
     def test_start_date_cannot_be_cleared_on_edit(self) -> None:
         """Requirement: Order forms (start date can be corrected, never

@@ -519,6 +519,22 @@ class RunActionTests(OrderCase):
             messages.ERROR, [m.level for m in sent_messages(started)])
         self.assertEqual(self.status(), ("in_progress", None))
 
+    def test_a_run_waits_for_its_journal_entry(self) -> None:
+        hint = "Abschließen nach Laborjournal-Eintrag"
+        url = order_url(self.order)
+        action = self.run_url(self.order, self.run, "done")
+        before = page(self.client.get(url))
+        self.assertIn(hint, before.text())
+        self.assertIsNone(before.find("form", action=action))
+
+        self.client.post(run_journal_url(self.run),
+                         {"journal_entry": "AE-1/9"})
+        after = page(self.client.get(url))
+        self.assertNotIn(hint, after.text())
+        form = after.find("form", action=action)
+        self.assertIsNotNone(form)
+        self.assertIn("Ansatz abschließen", form.text())
+
     def test_start_done_and_fail_need_an_entry(self) -> None:
         """Requirement: Actions on tasks (on a run `start`, `done` and
         `fail` only while it names a journal entry)."""
@@ -625,7 +641,8 @@ class TaskFormTests(OrderCase):
         item = make_item(self.kl, "CH-0012", substance=cinnamic,
                          size="250", unit="mg", quantity=0)
         other_item = make_item(self.kl, "CH-0013")
-        order = make_order(self.kl, cinnamic, started=past(1), stages=2)
+        order = make_order(self.kl, cinnamic, started=past(1), stages=2,
+                           done=1)
         last_stage = stages_of(order)[1]
 
         url = self.new_url(order, f"stage-{last_stage.pk}")
@@ -636,7 +653,7 @@ class TaskFormTests(OrderCase):
         self.assertIn("Neue Aufgabe", root.text())
         self.assertEqual(
             self.kind_values(root),
-            {"run", "analytics", "filling", "report", "other"})
+            {"analytics", "filling", "report", "other"})
         item_select = root.find("select", name="item")
         item_vals = {o.get("value") for o in item_select.find_all("option")
                      if o.get("value")}
@@ -723,23 +740,34 @@ class TaskFormTests(OrderCase):
         self.assertEqual(bad.status_code, 200)
         self.assertTrue(context_form(bad).errors)
 
-    def test_a_run_is_added_under_a_stage(self) -> None:
-        """Scenario: Where tasks stand (a second run under the second
-        stage, shown as `Ansatz 2`)."""
-        from tasks.models import Task
-        order = make_order(self.kl, "Aspirin", started=past(1), stages=2)
-        first, second = stages_of(order)
-        run_of(second)
-        url = self.new_url(order, f"stage-{second.pk}")
-        posted = self.client.post(url, {"kind": "run", **empty_checks()},
-                                  **HTMX)
+    def test_the_run_dialog_fixes_the_kind(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = order.stages.get()
+        run_of(stage)
+        task_url = self.new_url(order, f"stage-{stage.pk}")
+        url = f"{task_url}&kind=run"
+        shown = self.client.get(url, **HTMX)
+        self.assertEqual(shown.status_code, 200)
+        root = page(shown)
+        self.assertIn("Neuer Ansatz", root.text())
+        self.assertFalse(self.kind_values(root))
+
+        posted = self.client.post(url, empty_checks(), **HTMX)
         self.assertEqual(posted.status_code, 204)
-        runs = list(Task.objects.filter(stage=second, kind="run"
-                                        ).order_by("position"))
+        runs = list(stage.tasks.filter(kind="run").order_by("position"))
         self.assertEqual(len(runs), 2)
         self.assertIsNone(runs[1].parent_id)
-        text = page(self.client.get(order_url(order))).text()
-        self.assertIn("Ansatz 2", text)
+        self.assertIn("Ansatz 2", page(self.client.get(order_url(order))).text())
+
+    def test_the_stage_task_form_refuses_a_posted_run(self) -> None:
+        order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
+        stage = order.stages.get()
+        url = self.new_url(order, f"stage-{stage.pk}")
+        refused = self.client.post(
+            url, {"kind": "run", **empty_checks()}, **HTMX)
+        self.assertEqual(refused.status_code, 200)
+        self.assertTrue(context_form(refused).errors)
+        self.assertFalse(stage.tasks.filter(kind="run").exists())
 
     def test_a_run_is_refused_at_the_order_level_and_under_a_task(
             self) -> None:

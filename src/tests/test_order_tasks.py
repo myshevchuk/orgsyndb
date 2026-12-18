@@ -15,7 +15,7 @@ from inventory.models import Movement
 
 from . import (add_run, add_task, berlin, done_run, frozen, make_batch,
                make_item, make_order, make_place, order_url, page, past,
-               run_of, substance_for)
+               run_of, stage_items, substance_for)
 from .journal_support import entries_named, entry_of
 from .order_support import OrderCase, stages_of
 
@@ -572,9 +572,13 @@ class StageAndTaskStateTests(OrderCase):
 
         def assert_waiting_labels(stage: str, follow_up: str) -> None:
             root = page(self.client.get(order_url(order)))
-            later = root.find(id=f"stage-{stage2.pk}").find("summary")
+            waiting = "Wartet auf Stufe "
+            self.assertEqual(
+                any(waiting in item.text() for item in stage_items(root)),
+                bool(stage))
+            if stage:
+                self.assertIn(stage, stage_items(root)[1].text())
             for row, expected in (
-                (later, stage),
                 (root.find(id=f"task-{report.pk}"), follow_up),
                 (root.find(id=f"task-{qc.pk}"), follow_up),
                 (root.find(id=f"task-{other.pk}"), ""),
