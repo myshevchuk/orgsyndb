@@ -3,6 +3,7 @@
 import copy
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from datetime import date
 from functools import cached_property
 from typing import Any
 from urllib.parse import urlencode
@@ -17,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format, number_format
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import ngettext
+from django.utils.translation import ngettext, pgettext_lazy
 
 from accounts.forms import AssigneeField
 from collection.models import (EntrySubstance, Procedure, Role, Sequence,
@@ -45,6 +46,30 @@ ROUTE_CHOICES = (
     (ROUTE_STEPS, _("Without a route")),
 )
 START_RADIOS = "tasks/start_radios.html"
+
+
+class OrderEndForm(forms.Form):
+    """Validate an end date for an order without changing its state."""
+
+    ended = forms.DateField(label=pgettext_lazy("date", "Ended"), widget=DATE)
+
+    def __init__(self, order: Order, data: Any = None) -> None:
+        today = timezone.localdate()
+        super().__init__(data, initial={"ended": today})
+        self.order = order
+        attrs = self.fields["ended"].widget.attrs
+        attrs["max"] = today.isoformat()
+        earliest = order.earliest_end()
+        if earliest is not None:
+            attrs["min"] = earliest.isoformat()
+
+    def clean_ended(self) -> date:
+        """Return the posted end date or raise its validation error."""
+        ended = self.cleaned_data["ended"]
+        error = self.order.end_date_error(ended)
+        if error is not None:
+            raise error
+        return ended
 
 
 @dataclass(frozen=True)
@@ -283,8 +308,8 @@ class OrderBaseForm(PostedData, forms.ModelForm):
 
         The caller holds the lock on an existing order from validation
         through the save. Replanning moves the work of removed stages to
-        the new last stage. An ended order's unfinished stages are marked
-        done today.
+        the new last stage. An ended order's unfinished stages take its
+        end date.
         """
         if not commit:
             return super().save(commit=False)
@@ -292,7 +317,7 @@ class OrderBaseForm(PostedData, forms.ModelForm):
             order = super().save()
             self.stages.apply(self.user)
             if order.state == State.ENDED:
-                finish_stages(order, timezone.localdate(), self.user)
+                finish_stages(order, order.ended, self.user)
         return order
 
 
@@ -525,6 +550,11 @@ class OrderEditForm(OrderBaseForm):
     an item.
     """
 
+    class Meta(OrderBaseForm.Meta):
+        fields = ["substance", "priority", "assignee", "planned_start",
+                  "started", "ended", "start_step", "note"]
+        widgets = {**OrderBaseForm.Meta.widgets, "ended": DATE}
+
     def _set_up_fields(self) -> None:
         """Keep the fields the stored order allows the user to edit."""
         order = self.instance
@@ -537,14 +567,23 @@ class OrderEditForm(OrderBaseForm):
         self.fields.pop("started" if planned else "planned_start")
         if not planned:
             self.fields["started"].required = order.started is not None
+        if order.state == State.ENDED:
+            self.fields["ended"].required = True
+            self.fields["ended"].widget.attrs["max"] = (
+                timezone.localdate().isoformat())
+        else:
+            self.fields.pop("ended")
         super()._set_up_fields()
 
     def _prepare_bound_data(self) -> None:
-        """Keep the saved start date when the post omits that field."""
-        if (self.is_bound and "started" in self.fields
-                and self.add_prefix("started") not in self.data
-                and self.instance.started):
-            self.set_posted({"started": self.instance.started.isoformat()})
+        """Keep the saved dates whose fields the post omits."""
+        if not self.is_bound:
+            return
+        for field in ("started", "ended"):
+            value = getattr(self.instance, field)
+            if (value and field in self.fields
+                    and self.add_prefix(field) not in self.data):
+                self.set_posted({field: value.isoformat()})
 
     @cached_property
     def start_steps(self) -> list[StartOption]:
@@ -576,8 +615,10 @@ class OrderEditForm(OrderBaseForm):
             visible = defaultdict(list)
             for name, problems in errors.error_dict.items():
                 for problem in problems:
-                    field = ("started" if problem.code == "end_before_start"
-                             else name)
+                    field = name
+                    if (problem.code == "end_before_start"
+                            and "ended" not in self.changed_data):
+                        field = "started"
                     visible[field if field in self.fields else NON_FIELD_ERRORS
                             ].append(problem)
             errors = ValidationError(visible)

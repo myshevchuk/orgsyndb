@@ -27,7 +27,7 @@
 //   - sections: hash targets, table of contents and expand-all of
 //     collapsible widgets in main
 //   - tabs: a tablist, with the chosen tab kept across refreshes
-//   - order-outline: jump links, hash reveal and held stage folds
+//   - order-outline: jump links and stage and run selection from the hash
 (() => {
   "use strict";
 
@@ -262,12 +262,7 @@
         api.initSecurity?.(null, refuse, refuse);
       },
       htmx_before_morph_attr(elt, detail) {
-        if (detail?.attrName === "open"
-            && elt.matches?.("details.widget, details[data-order-fold-held]")) {
-          return false;
-        }
-        if (detail?.attrName === "data-order-fold-held"
-            && elt.matches?.("details[data-order-fold-held]")) {
+        if (detail?.attrName === "open" && elt.matches?.("details.widget")) {
           return false;
         }
         if (detail?.attrName === "aria-expanded"
@@ -1907,6 +1902,28 @@
     }
   }
 
+  class WithdrawalTableController extends Stimulus.Controller {
+    static targets = ["row", "empty", "unit"];
+
+    filter(event) {
+      const query = event.target.value.trim().toLocaleLowerCase();
+      let anyMatch = false;
+      for (const row of this.rowTargets) {
+        const searchable = [...row.cells].slice(1, -1);
+        const matches = searchable.some(cell =>
+          cell.textContent.toLocaleLowerCase().includes(query));
+        row.hidden = !matches;
+        anyMatch ||= matches;
+      }
+      this.emptyTarget.hidden = anyMatch;
+    }
+
+    pick(event) {
+      this.unitTarget.textContent = event.target.dataset.unit;
+      this.unitTarget.hidden = false;
+    }
+  }
+
   // Enhances a table[data-sortable] with sort buttons and sorts on click.
   class SortableTableController extends Stimulus.Controller {
     connect() {
@@ -2755,6 +2772,10 @@
         const ctx = event.detail?.ctx;
         if (!ctx || ctx.target !== this._body || ctx.swap === "none") return;
         if (String(ctx.request?.method).toLowerCase() === "post") {
+          if (this._body.querySelector("[data-dialog-saved]")) {
+            this._closeAfterSave();
+            return;
+          }
           this._postSwapped = true;
           this._changed = true;
           return;
@@ -2794,6 +2815,7 @@
         const ctx = event.detail?.ctx;
         if (ctx && this._changed && ctx.sourceElement !== this._body
             && this._body.contains(ctx.sourceElement)
+            && !ctx.sourceElement.hasAttribute("data-dialog-dependent")
             && String(ctx.request?.method).toLowerCase() === "get") {
           if (this._replaying === ctx.sourceElement) {
             this._replaying = null;
@@ -2882,14 +2904,7 @@
           if (!this._posting) this._finishAgain();
           return;
         }
-        this._closingAfterSave = true;
-        try {
-          this.element.close();
-        } finally {
-          this._closingAfterSave = false;
-        }
-        this._focusAfterSave();
-        this._opener = null;
+        this._closeAfterSave();
       };
 
       document.addEventListener("click", this._onDocClick);
@@ -3036,6 +3051,17 @@
         return;
       }
       this._opener.focus({ preventScroll: true });
+    }
+
+    _closeAfterSave() {
+      this._closingAfterSave = true;
+      try {
+        this.element.close();
+      } finally {
+        this._closingAfterSave = false;
+      }
+      this._focusAfterSave();
+      this._opener = null;
     }
 
     _focusAfterSave() {
@@ -3584,6 +3610,15 @@
     if (!tabs.length) return;
     tablist.dataset.tabsReady = "";
     const key = tablist.dataset.tabsRememberValue;
+    const preferred = tablist.dataset.tabsPrefer;
+    if (preferred) {
+      delete tablist.dataset.tabsPrefer;
+      const tab = tabs.find(item => item.getAttribute("aria-controls") === preferred);
+      if (tab) {
+        selectTab(tablist, tab, { hold: true });
+        return;
+      }
+    }
     const held = key ? chosenTabs.get(key) : null;
     let chosen = held
       ? tabs.find((tab) => tab.getAttribute("aria-controls") === held)
@@ -3635,8 +3670,10 @@
       const index = tabs.indexOf(tab);
       if (index < 0) return;
       let next = -1;
-      if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-      else if (event.key === "ArrowLeft") {
+      const vertical = this.element.getAttribute("aria-orientation") === "vertical";
+      if (event.key === (vertical ? "ArrowDown" : "ArrowRight")) {
+        next = (index + 1) % tabs.length;
+      } else if (event.key === (vertical ? "ArrowUp" : "ArrowLeft")) {
         next = (index - 1 + tabs.length) % tabs.length;
       } else if (event.key === "Home") next = 0;
       else if (event.key === "End") next = tabs.length - 1;
@@ -3646,25 +3683,22 @@
     }
   }
 
-  // An order's outline: a jump link, or the address on load and on a
-  // change of its hash, opens the stage holding its target and selects
-  // the target's run; a stage a user opened or closed stays so while
-  // the outline is refreshed.
+  // Select the stage or follow-up panel containing the target, then its run.
   const revealOrderTarget = (targetId, { scroll = false } = {}) => {
     if (!targetId) return;
     const target = document.getElementById(targetId);
     if (!target) return;
-    const stage = target.closest("details[data-task-stage]");
-    if (stage) {
-      stage.open = true;
-      stage.dataset.orderFoldHeld = "";
+    const workspace = target.closest(".stage-workspace");
+    const stageTab = workspace
+      && document.getElementById(workspace.getAttribute("aria-labelledby"));
+    if (stageTab) {
+      selectTab(stageTab.closest('[role="tablist"]'), stageTab, { hold: true });
     }
     const panel = target.closest('.run-panel[role="tabpanel"]');
-    const tablist = panel && stage?.querySelector('[data-controller~="tabs"]');
-    if (tablist) {
-      const tab = tabsOf(tablist).find(
-        (item) => item.getAttribute("aria-controls") === panel.id);
-      if (tab) selectTab(tablist, tab, { hold: true });
+    const runTab = panel
+      && document.getElementById(panel.getAttribute("aria-labelledby"));
+    if (runTab) {
+      selectTab(runTab.closest('[role="tablist"]'), runTab, { hold: true });
     }
     if (scroll && typeof target.scrollIntoView === "function") {
       target.scrollIntoView();
@@ -3695,12 +3729,17 @@
     jump(event) {
       if (plain(event)) revealOrderTarget(event.currentTarget.hash.slice(1));
     }
+  }
 
-    hold(event) {
-      if (event.target instanceof Element
-          && !event.target.closest("a, button")) {
-        event.currentTarget.parentElement.dataset.orderFoldHeld = "";
-      }
+  class StageRenameController extends Stimulus.Controller {
+    focus() {
+      if (this.element.open) this.element.querySelector("[name=name]")?.focus();
+    }
+
+    cancel() {
+      this.element.querySelector("form")?.reset();
+      this.element.open = false;
+      this.element.querySelector("summary")?.focus();
     }
   }
 
@@ -3846,6 +3885,7 @@
   application.register("delivery-rows", DeliveryRowsController);
   application.register("structure-values", StructureValuesController);
   application.register("booking-preview", BookingPreviewController);
+  application.register("withdrawal-table", WithdrawalTableController);
   application.register("sortable-table", SortableTableController);
   application.register("master-detail", MasterDetailController);
   application.register("dialog", DialogController);
@@ -3856,5 +3896,6 @@
   application.register("sections", SectionsController);
   application.register("tabs", TabsController);
   application.register("order-outline", OrderOutlineController);
+  application.register("stage-rename", StageRenameController);
   application.register("delivery-pick", DeliveryPickController);
 })();

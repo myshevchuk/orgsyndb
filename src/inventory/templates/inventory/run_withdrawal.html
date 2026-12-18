@@ -1,0 +1,68 @@
+{% extends "orgsyndb_web/base.html" %}{% load i18n inventory l10n lab %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% partialdef form inline %}
+<div class="lab-form-root lab-dialog--withdrawal">
+  {% include "orgsyndb_web/form_parts.html#head" %}
+  {% if refusal %}
+  <div class="lab-form">
+    <div class="lab-error-summary" role="alert"><p>{{ refusal }}</p></div>
+    <div class="lab-dialog-foot"><p class="lab-buttons"><a class="lab-button" href="{{ cancel }}">{% translate "Cancel" %}</a></p></div>
+  </div>
+  {% else %}
+  <form class="lab-form" method="post" action="{{ request.get_full_path }}" data-controller="withdrawal-table booking-preview"{% if dialog %} hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}>
+    {% csrf_token %}
+    {% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}
+    <fieldset id="{{ form.vessel.auto_id }}" class="lab-section lab-section--first withdraw-pick{% if form.vessel.errors %} lab-field--error{% endif %}">
+      <legend class="visually-hidden">{{ form.vessel.label }}</legend>
+      <div class="withdraw-pick-toolbar">
+        <label class="filter-search">
+          <span class="visually-hidden">{% translate "Search vessels" %}</span>
+          <input type="search" placeholder="{% translate 'Search vessels' %}" data-lab-action="input->withdrawal-table#filter" autocomplete="off">
+        </label>
+      </div>
+      {{ form.vessel.errors }}
+      {% with vessels=vessels %}
+      <div class="table-scroll withdraw-pick-scroll">
+        <table class="aux-table withdraw-pick-table">
+          <thead><tr>
+            <th scope="col" aria-label="{% translate 'Select' %}"></th>
+            <th scope="col">{% translate "Substance" %}</th>
+            <th scope="col">{% translate "Vessel" %}</th>
+            <th scope="col">{% translate "Kind" %}</th>
+            <th scope="col">{% translate "Place" %}</th>
+            <th scope="col" class="number">{% translate "Amount" %}</th>
+          </tr></thead>
+          <tbody>
+          {% for vessel in vessels %}
+            <tr data-withdrawal-table-target="row">
+              <td><input type="radio" name="vessel" value="{{ vessel.pk|unlocalize }}" id="withdraw-vessel-{{ vessel.pk|unlocalize }}" aria-labelledby="withdraw-label-{{ vessel.pk|unlocalize }}" data-unit="{{ vessel.unit_label }}" data-lab-action="change->withdrawal-table#pick"{% if vessel.pk == selected_vessel.pk %} checked{% endif %}{% if form.vessel.errors %} aria-invalid="true" aria-describedby="{{ form.vessel.auto_id }}_error"{% endif %}></td>
+              <td>{{ vessel.batch.substance.shown_name }}</td>
+              <td><label id="withdraw-label-{{ vessel.pk|unlocalize }}" for="withdraw-vessel-{{ vessel.pk|unlocalize }}">{{ vessel }}</label></td>
+              <td>{{ vessel.kind_label }}</td>
+              <td>{{ vessel.location.path|default:"–" }}</td>
+              <td class="number nowrap">{{ vessel.amount|in_vessel_unit:vessel }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="withdraw-pick-empty muted" data-withdrawal-table-target="empty"{% if vessels %} hidden{% endif %}>{% translate "No matching vessels." %}</p>
+      </div>
+      {% endwith %}
+    </fieldset>
+    <div class="lab-row withdraw-pick-booking">
+      <div class="lab-field{% if form.amount.errors %} lab-field--error{% endif %}">
+        {% field_label form.amount %}
+        <div class="lab-input-unit">{{ form.amount }}<span class="lab-input-unit__unit" data-withdrawal-table-target="unit"{% if not selected_vessel %} hidden{% endif %}>{{ selected_vessel.unit_label }}</span></div>
+        {{ form.amount.errors }}
+      </div>
+      {% include "orgsyndb_web/form_parts.html#field" with field=form.date %}
+    </div>
+    {% include "inventory/booking_preview.html" %}
+    {% translate "Book withdrawal" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}
+  </form>
+  {% endif %}
+</div>
+{% endpartialdef %}
+{% endblock %}

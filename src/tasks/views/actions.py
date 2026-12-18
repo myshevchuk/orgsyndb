@@ -3,6 +3,7 @@ cancelling it, and their confirmation."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from django.contrib import messages
@@ -19,10 +20,12 @@ from django.views.decorators.http import require_POST
 
 from inventory.bookings import (FlaskRestRefused, close_flasks, confirmation,
                                 flask_rests)
-from orgsyndb_web.dialogs import form_view, render_form, saved
+from orgsyndb_web.dialogs import form_view, render_form, saved, show_refusal
 from tasks.closing import amounts, disposal_warning
+from tasks.forms import OrderEndForm
 from tasks.models import OPEN_STATES, Order, State
 from tasks.stages import finish_stages
+from tasks.views.outline import outline_response
 
 
 
@@ -33,7 +36,6 @@ def _start(order: Order) -> str:
 
 
 def _end(order: Order) -> str:
-    order.ended = timezone.localdate()
     finish_stages(order, order.ended, getattr(order, "_history_user", None))
     return _("Order %(number)s ended.")
 
@@ -52,7 +54,7 @@ def _cancel(order: Order) -> str:
 
 @dataclass(frozen=True)
 class Action:
-    """A state change offered on the order page or its edit dialog.
+    """A state change offered on the order page.
 
     LABEL names the action. APPLIES tests eligibility and REFUSAL
     explains ineligibility. CHANGE updates FIELDS and returns a success
@@ -115,18 +117,22 @@ def closing_actions(order: Order) -> list[tuple[str, Any]]:
 
 def _apply_action(user: Any, order: Order, action: Action,
                   confirmed: str | None = None, *,
+                  ended: date | None = None,
                   require_confirmation: bool = False) -> str:
     """Apply ACTION to the locked ORDER and return its success message.
 
     Raise FlaskRestRefused, changing nothing, when the closure ACTION
     makes is refused for the rests of the order's flasks. CONFIRMED is
-    the posted token. REQUIRE_CONFIRMATION also checks it for empty flasks.
+    the posted token. ENDED is the validated date for an end action.
+    REQUIRE_CONFIRMATION also checks the token for empty flasks.
     """
     movements = (close_flasks(
         user, order, action.closure, confirmed,
         require_confirmation=require_confirmation)
                  if action.closure is not None else [])
     order._history_user = user
+    if ended is not None:
+        order.ended = ended
     text = action.change(order)
     order.save(update_fields=action.fields)
     text = text % {"number": order.number}
@@ -148,11 +154,11 @@ def order_action(request: HttpRequest, number: str, action: str
     The order is read, checked and saved in one transaction, locked on
     PostgreSQL, and only the fields the action sets are written, so
     actions on one order at once neither act on a stale state nor undo
-    each other. An end can write off small flask rests. A refusal of
-    the action or closure changes nothing and leaves an error message.
+    each other. A refusal of the action or closure changes nothing and
+    leaves an error message.
     Answer 404 for an unknown order or action, and 405 for other methods.
     """
-    if action not in ACTIONS:
+    if action not in ACTIONS or action == "end":
         raise Http404
     chosen = ACTIONS[action]
     try:
@@ -165,13 +171,54 @@ def order_action(request: HttpRequest, number: str, action: str
                 refusal = (_("An order without stages cannot start.")
                            if stageless else chosen.refusal)
                 messages.error(request, refusal)
-                return redirect("order", number=number)
-            text = _apply_action(request.user, order, chosen)
+            else:
+                text = _apply_action(request.user, order, chosen)
+                messages.success(request, text)
     except FlaskRestRefused as refused:
         messages.error(request, " ".join(refused.messages))
-    else:
-        messages.success(request, text)
+    if request.htmx and action == "start":
+        return outline_response(request, order)
     return redirect("order", number=number)
+
+
+@form_view
+def order_end(request: HttpRequest, number: str) -> HttpResponse:
+    """Show or submit the end form for order NUMBER.
+
+    An omitted date defaults to today. A refusal leaves the order and
+    its stock unchanged. Successful dialog posts refresh the outline.
+    """
+    action = ACTIONS["end"]
+    posted = request.method == "POST"
+    text = None
+    with transaction.atomic():
+        orders = Order.objects.select_for_update() if posted else Order.objects
+        order = get_object_or_404(orders, number=number)
+        data = ({"ended": request.POST.get(
+            "ended", timezone.localdate().isoformat())} if posted else None)
+        form = OrderEndForm(order, data)
+        refusal = None if action.applies(order) else action.refusal
+        if posted and not refusal and form.is_valid():
+            try:
+                text = _apply_action(request.user, order, action,
+                                     ended=form.cleaned_data["ended"])
+            except FlaskRestRefused as refused:
+                show_refusal(form, refused)
+    if text is not None:
+        messages.success(request, text)
+        if request.htmx:
+            return outline_response(request, order, dialog_saved=True)
+        return redirect("order", number=number)
+    if posted and not request.htmx and "ended" not in request.POST:
+        messages.error(request, refusal or " ".join(
+            error for errors in form.errors.values() for error in errors))
+        return redirect("order", number=number)
+    return render_form(request, form, {
+        "title": _("End order %(number)s") % {"number": number},
+        "submit": action.label,
+        "cancel": reverse("order", args=[number]),
+        "refusal": refusal,
+    }, "tasks/end_form.html")
 
 
 @form_view

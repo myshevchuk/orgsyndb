@@ -21,7 +21,6 @@ from registry.models import Substance, substance_id
 from tasks.forms import (ROUTE_SEQUENCE, ROUTE_STEPS, OrderBaseForm,
                          OrderEditForm, OrderForm)
 from tasks.models import Order
-from tasks.views.actions import closing_actions
 from tasks.views.lists import ORDERS_URL
 
 
@@ -156,7 +155,6 @@ def order_form(request: HttpRequest, form_class: type[OrderBaseForm],
                 extra["usable"] = usable_sequences()
             else:
                 order.sequence = sequence
-                context["closing_actions"] = closing_actions(order)
             form = form_class(request.POST, instance=order,
                               user=request.user, **extra)
             stored = None
@@ -169,8 +167,6 @@ def order_form(request: HttpRequest, form_class: type[OrderBaseForm],
                          reverse("order", kwargs={"number": stored.number}),
                          stored, created=created)
     else:
-        if not created:
-            context["closing_actions"] = closing_actions(order)
         form = form_class(instance=order, initial=initial, user=request.user,
                           **extra)
     return render_form(request, form, context, template)

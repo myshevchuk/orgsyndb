@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.forms import Form
 from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -25,37 +25,47 @@ from tasks.models import (RUN_ENTRY_STATES, TASK_PARENTS, ChecklistItem, Order,
 from tasks.task_forms import TaskForm, checklist_formset, save_checklist
 from tasks.task_kinds import (WORK_ACTIONS, add_analytics_checks, editable,
                               stage_actions, task_actions)
-from tasks.views.outline import outline_context
+from tasks.views.outline import outline_response
 
 
 @login_required
 @require_POST
 def run_journal(request: HttpRequest, number: str, pk: int) -> HttpResponse:
-    """Set a run's journal entry and redirect to its order with a message.
+    """Set a run's journal entry and return to the order outline.
 
     Accept a notebook entry code and number or an empty value. Refuse
     invalid entries, entries another run names, and clearing an entry
     required by the run's status. An unknown run or order answers 404.
     """
-    value = request.POST.get("journal_entry", "").strip()
+    value = request.POST.get("journal_entry", "")
+    code = value.strip()
     try:
         with transaction.atomic():
             order = get_object_or_404(Order.objects.select_for_update(),
                                       number=number)
             run = get_object_or_404(order.tasks, pk=pk, kind=TaskKind.RUN)
-            if not value and run.status in RUN_ENTRY_STATES:
+            if not code and run.status in RUN_ENTRY_STATES:
                 raise ValidationError(_(
                     "This run needs a lab notebook entry."))
-            entry = entry_for(value) if value else None
+            entry = entry_for(code) if code else None
             if run.journal_entry_id != (entry.pk if entry else None):
                 run.journal_entry = entry
                 run._history_user = request.user
                 run.save(update_fields=["journal_entry"])
     except ValidationError as refused:
-        messages.error(request, " ".join(refused.messages))
+        error = (_("Lab notebook %(code)s does not exist.") % {
+            "code": code.partition("/")[0]}
+                 if getattr(refused, "code", None) == "unknown"
+                 else " ".join(refused.messages))
+        if request.htmx:
+            return outline_response(request, order, journal_run=run,
+                                    journal_error=(pk, value, error))
+        messages.error(request, error)
     else:
         messages.success(request, _("Lab notebook of %(run)s saved.")
                          % {"run": run.label})
+    if request.htmx:
+        return outline_response(request, order, journal_run=run)
     return redirect("order", number=number)
 
 
@@ -68,10 +78,7 @@ def _action_response(request: HttpRequest, order: Order,
     if not applied:
         messages.error(request, _("This action is unavailable for this work."))
     if request.htmx:
-        return render(request, "tasks/page.html#outline", {
-            **outline_context(request, order, include_history=False),
-            "outline_messages": True,
-        })
+        return outline_response(request, order)
     return redirect("order", number=order.number)
 
 
@@ -165,14 +172,18 @@ def task_form(request: HttpRequest, number: str,
         parent_key = request.GET.get("parent", "order")
         instance = (_new_task(order, parent_key) if pk is None
                     else get_object_or_404(order.tasks, pk=pk))
+        new_run = pk is None and request.GET.get("kind") == TaskKind.RUN
+        if new_run and instance.stage_id is None:
+            raise Http404
         parent = instance.stage or instance.parent
+        title = (_("Edit") if pk is not None else
+                 _("New run") if new_run else _("New task"))
         context = _dialog_context(
-            order, _("New task") if pk is None else _("Edit"),
-            parent.label if parent else _("Order level"))
+            order, title, parent.label if parent else _("Order level"))
         context["add_another"] = pk is None
         context["task"] = instance
         data = request.POST if request.method == "POST" else None
-        form = TaskForm(data, instance=instance)
+        form = TaskForm(data, instance=instance, new_run=new_run)
         checks = checklist_formset(instance, data)
         context["checks"] = checks
         if data is not None:
@@ -199,7 +210,7 @@ def task_form(request: HttpRequest, number: str,
                     return saved_again(
                         request, message,
                         lambda: render_form(
-                            request, TaskForm(instance=fresh),
+                            request, TaskForm(instance=fresh, new_run=new_run),
                             fresh_context, WORK_FORM),
                         instance, created=True)
                 return saved(request, message, context["cancel"], instance,

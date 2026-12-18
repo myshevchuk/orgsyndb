@@ -12,9 +12,11 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
+from collection.models import EntrySubstance, Role
 from inventory.forms.common import (DATE, NOTE, MetadataForm, place_field,
                                     vessel_label)
-from inventory.models import Batch, Source, Unit, Vessel, not_in_future
+from inventory.models import (Batch, Source, Unit, Vessel, VesselQuerySet,
+                              not_in_future)
 from orgsyndb_web.forms import PostedData
 from registry.forms import decimal_field
 from tasks.models import Task, TaskKind
@@ -196,17 +198,16 @@ class RunField(forms.ModelChoiceField):
             **kwargs)
         searchable(self.widget)
 
-    def label_from_instance(self, obj: Task) -> str:
+    @staticmethod
+    def label_from_instance(obj: Task) -> str:
         order = obj.order
         return (f"{order.number} {order.substance.shown_name} · "
                 f"{obj.run_context}")
 
 
-class WithdrawalForm(forms.Form):
-    """An amount taken from a vessel into a run of an order that is
-    planned or running, in the vessel's unit."""
+class WithdrawalAmountForm(forms.Form):
+    """Validate the amount and date of a withdrawal."""
 
-    run = RunField(label=_("Run"), empty_label="–")
     amount = decimal_field(_("Amount taken"))
     date = forms.DateField(label=_("Date"), widget=DATE,
                            validators=[not_in_future])
@@ -214,6 +215,37 @@ class WithdrawalForm(forms.Form):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["date"].initial = timezone.localdate()
+
+
+class WithdrawalForm(WithdrawalAmountForm):
+    """Choose the run receiving a withdrawal from a fixed vessel."""
+
+    field_order = ("run", "amount", "date")
+    run = RunField(label=_("Run"), empty_label="–")
+
+
+class RunWithdrawalForm(WithdrawalAmountForm):
+    """Choose the source vessel for a withdrawal into a fixed run."""
+
+    vessel = forms.ModelChoiceField(
+        queryset=Vessel.objects.none(), label=_("Vessel"),
+        error_messages={"invalid_choice": _(
+            "Choose a vessel offered for this run.")})
+
+    def __init__(self, *args: Any, run: Task, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["vessel"].queryset = self.offered_vessels(run)
+
+    @staticmethod
+    def offered_vessels(run: Task) -> VesselQuerySet:
+        """Return the open vessels the stage of RUN can withdraw from."""
+        vessels = Vessel.objects.open().with_substance()
+        if run.stage.entry_id:
+            substrates = EntrySubstance.objects.filter(
+                entry_id=run.stage.entry_id, role=Role.SUBSTRATE
+            ).values("substance_id")
+            vessels = vessels.filter(batch__substance_id__in=substrates)
+        return vessels
 
 
 class DisposalForm(forms.Form):

@@ -1,0 +1,85 @@
+{% load i18n lab %}
+{% with stage=row.stage %}
+<section class="stage-workspace" id="stage-{{ stage.id }}" role="tabpanel" aria-labelledby="tab-stage-{{ stage.id }}"{% if stage.id != selected_stage %} hidden{% endif %}>
+  <header class="stage-pane-head">
+    <div class="stage-pane-head__main">
+      <h2>{% blocktranslate with position=stage.position %}Stage {{ position }}{% endblocktranslate %}{% if stage.name %} · {{ stage.name }}{% endif %}</h2>
+      {% if row.name_form %}
+      <details class="stage-rename" id="stage-rename-{{ stage.id }}"{% if row.name_form.errors %} open{% endif %} data-controller="stage-rename" data-lab-action="toggle->stage-rename#focus">
+        <summary class="lab-button lab-button--sm stage-rename__pencil" aria-label="{% translate 'Rename stage' %}" title="{% translate 'Rename stage' %}">✎</summary>
+        {% url 'stage_rename' order.number stage.id as rename_url %}
+        <form class="stage-rename__form" method="post" action="{{ rename_url }}" hx-post="{{ rename_url }}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">
+          {% csrf_token %}
+          <div class="stage-rename__field">
+            <label class="visually-hidden" for="{{ row.name_form.name.id_for_label }}">{{ row.name_form.name.label }}</label>
+            {{ row.name_form.name }}
+            {{ row.name_form.name.errors }}
+          </div>
+          <button type="submit" class="lab-button lab-button--sm lab-button--primary">{% translate "Save" %}</button>
+          <button type="button" class="lab-button lab-button--sm" data-lab-action="stage-rename#cancel">{% translate "Cancel" %}</button>
+        </form>
+      </details>
+      {% endif %}
+      {% include "tasks/work_status.html" with work=row.record waiting_label=row.waiting_label %}
+      {% if stage.procedure %}<span class="stage-pane-head__procedure">{% include "tasks/page.html#stage_procedure" %}{% if row.procedure_title %} · {{ row.procedure_title }}{% endif %}</span>{% endif %}
+      {% include "tasks/work_count.html" with counts=row.task_counts %}
+      {% include "tasks/work_count.html" with counts=row.check_counts %}
+    </div>
+    {% if row.menu_actions or row.composition_actions %}
+    <button type="button" id="stage-{{ stage.id }}-actions-button" class="lab-button lab-button--sm" popovertarget="stage-{{ stage.id }}-actions" aria-haspopup="menu" aria-expanded="false" aria-label="{% translate 'Actions' %}">⋯</button>
+    <div id="stage-{{ stage.id }}-actions" class="lab-popup pane-actions order-action-menu" role="menu" aria-labelledby="stage-{{ stage.id }}-actions-button" popover data-controller="popover-anchor">
+      {% include "tasks/work_actions.html" with route="stage_action" pk=stage.id actions=row.menu_actions menu=True %}
+      {% for action in row.composition_actions %}
+        {% with route="stage_"|add:action %}{% url route order.number stage.id as url %}
+        <form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">
+          {% csrf_token %}
+          <button type="submit" role="menuitem" class="lab-button lab-button--sm{% if action == 'remove' %} pane-actions__danger{% endif %}">{% if action == "up" %}{% translate "Move up" %}{% elif action == "down" %}{% translate "Move down" %}{% else %}{% translate "Remove stage" %}{% endif %}</button>
+        </form>
+        {% endwith %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </header>
+  {% if row.runs or work_editable %}
+  <div class="run-tabs-bar">
+    <div class="run-tabs" role="tablist" data-controller="tabs" data-tabs-remember-value="stage-{{ stage.id }}" data-lab-action="click->tabs#select keydown->tabs#step" aria-label="{% blocktranslate with position=stage.position %}Runs of stage {{ position }}{% endblocktranslate %}">
+      {% for run in row.runs %}
+      <button type="button" class="run-tab{% if run.work.status == 'failed' %} run-tab--failed{% elif run.work.status == 'skipped' %} run-tab--muted{% endif %}" role="tab" id="tab-{{ run.anchor }}" aria-selected="{% if run.work.pk == row.active_run_id %}true{% else %}false{% endif %}" aria-controls="{{ run.anchor }}"{% if run.work.pk != row.active_run_id %} tabindex="-1"{% endif %}><span class="run-tab__dot run-tab__dot--{{ run.work.status }}" aria-hidden="true"></span>{{ run.tab_label }}{% if run.work.journal_entry %} <span class="run-tab__meta">{{ run.work.journal_entry }}</span>{% elif run.work.status == 'failed' %} <span class="run-tab__meta">{{ run.work.get_status_display }}</span>{% endif %}</button>
+      {% endfor %}
+    </div>
+    {% if work_editable %}<a class="run-tab run-tab--new" href="{% url 'task_new' order.number %}?parent=stage-{{ stage.id }}&amp;kind=run" data-dialog><span aria-hidden="true">+</span> {% translate "Run" %}</a>{% endif %}
+  </div>
+  {% endif %}
+  {% for run in row.runs %}{% include "tasks/run_panel.html" with row=run active_run_id=row.active_run_id %}{% endfor %}
+  {% if row.checks or row.other_tasks or work_editable %}
+  <div class="stage-tasks-section">
+    <h3>{% translate "Stage tasks" %}</h3>
+    {% include "tasks/checklist.html" with checks=row.checks %}
+    {% if row.other_tasks %}<ul class="order-tasks order-tasks--root">{% for row in row.other_tasks %}{% include "tasks/task.html" %}{% endfor %}</ul>{% endif %}
+    {% if work_editable %}<div class="stage-tasks-section__actions">
+      <a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=stage-{{ stage.id }}" data-dialog>{% translate "Task for the stage" %}</a>
+      <a class="lab-button lab-button--sm" href="{% url 'stage_checklist' order.number stage.id %}" data-dialog>{% translate "Checklist" %}</a>
+    </div>{% endif %}
+  </div>
+  {% endif %}
+  {% if row.closing %}
+  <div class="stage-closing">
+    <div class="stage-closing__criteria">
+      <strong class="stage-closing__heading">{% blocktranslate with position=stage.position %}Close stage {{ position }}:{% endblocktranslate %}</strong>
+      <span class="stage-closing__list">{% for cond in row.closing %}<span class="stage-closing__item{% if cond.met %} stage-closing__item--met{% endif %}"><span aria-hidden="true">{{ cond.met|yesno:"✓,○" }}</span> {{ cond.label }}</span>{% endfor %}</span>
+    </div>
+    <div class="stage-closing__action">
+      <span class="stage-rail__count{% if row.close_actions %} stage-closing__count--ready{% endif %}">{{ row.closing_met }}/{{ row.closing|length }}</span>
+      {% if work_editable %}{% if row.close_actions %}
+      {% include "tasks/work_actions.html" with route="stage_action" pk=stage.id actions=row.close_actions primary=True %}
+      {% else %}<button type="button" class="lab-button lab-button--sm" disabled>{% translate "Close stage" %}</button>{% endif %}{% endif %}
+    </div>
+  </div>
+  {% elif stage.done_on %}
+  <div class="stage-closing stage-closing--done">
+    <strong>{% blocktranslate with position=stage.position %}Stage {{ position }} done{% endblocktranslate %}</strong>
+    <span>{% blocktranslate with day=stage.done_on|date %}done on {{ day }}{% endblocktranslate %}</span>
+  </div>
+  {% endif %}
+</section>
+{% endwith %}

@@ -45,7 +45,8 @@ class TaskForm(PostedData, forms.ModelForm):
             "count": forms.NumberInput(attrs={"inputmode": "numeric"}),
         }
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, new_run: bool = False,
+                 **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         task = self.instance
         allowed = task.allowed_kinds
@@ -55,13 +56,16 @@ class TaskForm(PostedData, forms.ModelForm):
             ).values_list("kind", flat=True))
             allowed = [(kind, label) for kind, label in allowed
                        if kind not in taken]
+        if not task.pk and not new_run:
+            allowed = [(kind, label) for kind, label in allowed
+                       if kind != TaskKind.RUN]
         self.fields["kind"].choices = allowed
-        # Under a stage a new task is most often another run.
-        start = (TaskKind.RUN if TaskKind.RUN in dict(allowed)
-                 else TaskKind.ANALYTICS)
+        start = allowed[0][0]
         self.fields["kind"].initial = start
-        if task.pk:
+        if task.pk or new_run:
             self.fields.pop("kind")
+            if new_run:
+                task.kind = TaskKind.RUN
             kind = task.kind
         else:
             kind = self["kind"].value()
@@ -75,7 +79,7 @@ class TaskForm(PostedData, forms.ModelForm):
             self.fields[name].empty_label = "–"
         self.fields["count"].help_text = _(
             "Progress counts containers filled from this stage's runs.")
-        if task.pk:
+        if task.pk or new_run:
             self.fields.pop("analytics_checks")
             keep = KIND_FIELDS.get(kind, set())
             for name in {"batch", "reference", "item", "count"} - keep:
