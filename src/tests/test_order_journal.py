@@ -409,7 +409,7 @@ class RunFormOnThePageTests(RunJournalCase):
         self.assertIsNotNone(outline)
         form = self.form_of(outline, run)
         self.assertEqual(field_value(form, "journal_entry"), "ZZ-1/1")
-        self.assertIn("Laborjournal ZZ existiert nicht.", form.text())
+        self.assertIn("Laborjournal ZZ-1 existiert nicht.", form.text())
         self.assertIsNone(self.named(run))
 
         saved = self.client.post(
@@ -629,7 +629,7 @@ class DemoRunTests(SeededCase):
                 self.assertEqual(message.level, constants.ERROR)
                 if value == "ZZ-1/1":
                     self.assertEqual(message.message,
-                                     "Laborjournal ZZ existiert nicht.")
+                                     "Laborjournal ZZ-1 existiert nicht.")
                 self.assertIsNone(Task.objects.get(pk=run.pk).journal_entry)
 
     def test_the_done_run_of_the_first_stage_names_its_entry(self) -> None:

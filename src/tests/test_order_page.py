@@ -461,8 +461,8 @@ class SequenceTests(PageCase):
         order = self.follow("SEQ-0001")
         change_entry("OSDB-0002")
         items = self.stages(order)
-        self.assertEqual([i.text().split()[0] for i in items],
-                         ["OSDB-0001", "OSDB-0002"])
+        self.assertEqual([re.search(r"OSDB-\d{4}", i.text())[0]
+                          for i in items], ["OSDB-0001", "OSDB-0002"])
 
     def test_the_progress_counts_the_stages_done(self) -> None:
         """Requirement: Order page (progress)."""
@@ -470,7 +470,7 @@ class SequenceTests(PageCase):
         order.stages.filter(position=1).update(
             status="done", done_on=past(2))
         root = self.show(order)
-        self.assertIn("50 %", root.find("aside").text())
+        self.assertIn("[1/2]", root.find(cls="figure-tile").text())
 
 
 class HistoryTests(PageCase):

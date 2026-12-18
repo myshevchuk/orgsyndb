@@ -15,7 +15,7 @@ from inventory.models import Article
 from planning import plan
 from tasks.models import Order
 
-from . import (context_form, demo_substance, edit_data, field_value,
+from . import (Element, context_form, demo_substance, edit_data, field_value,
                load_demo_registry, make_article, make_batch,
                make_demo_accounts, make_demo_notebooks, make_order, make_user,
                make_vessel, numbers, order_form_data, order_url, page, past,
@@ -42,6 +42,14 @@ def start_errors(root: Any) -> list[str]:
     if steps is None:
         return errors_at(root, "start_step")
     return [e.text() for e in steps.find_all("ul", cls="errorlist")]
+
+
+def planned_start_shown(root: Element, label: str) -> str:
+    """The planned start the order page shows beside LABEL."""
+    for span in root.find_all("span"):
+        if span.text().strip().startswith(label) and span.find("strong"):
+            return span.find("strong").text().strip()
+    raise AssertionError(f"the page shows no {label}")
 
 class OrderModelSetupTests(PlanningCase):
     """Tasks 1.1 and 1.4: priority nullability, planned_start and
@@ -186,7 +194,7 @@ class PriorityOverrideTests(PlanningCase):
         self.assertIsNotNone(late_slack)
         self.assertTrue(late_slack.text().startswith(
             "Auftrag -25 Tage verspätet"), late_slack.text())
-        late_prio = metadata(late_page)["Priorität"].text()
+        late_prio = late_page.find(cls="order-summary__priority").text()
         self.assertIn("niedrig", late_prio)
         self.assertIn("manuell", late_prio)
 
@@ -195,7 +203,7 @@ class PriorityOverrideTests(PlanningCase):
         self.assertIsNotNone(in_time_slack)
         self.assertTrue(in_time_slack.text().startswith(
             "Auftrag 11 Tage"), in_time_slack.text())
-        in_time_prio = metadata(in_time_page)["Priorität"].text()
+        in_time_prio = in_time_page.find(cls="order-summary__priority").text()
         self.assertIn("niedrig", in_time_prio)
         self.assertIn("manuell", in_time_prio)
 
@@ -703,7 +711,7 @@ class NewAndEditFormSetupTests(PlanningCase):
         self.assertIsNone(root_cancelled.find("input", name="planned_start"))
         self.assertIsNotNone(root_cancelled.find("input", name="started"))
 
-    def test_order_data_aside_and_details_show_planned_start(self) -> None:
+    def test_order_page_and_details_show_planned_start(self) -> None:
         with_plan = make_order(self.kl, planned_start=date(2026, 11, 10))
         without_plan = make_order(self.kl)
 
@@ -711,10 +719,9 @@ class NewAndEditFormSetupTests(PlanningCase):
                 (with_plan, "10.11.2026", "2026-11-10"),
                 (without_plan, "–", "–")):
             with self.subTest(order=order.number):
-                aside = page(self.client.get(order_url(order))).find("aside")
-                self.assertEqual(
-                    dict(kv_rows(aside))["Geplanter Beginn"].text().strip(),
-                    expected_de)
+                root = page(self.client.get(order_url(order)))
+                self.assertEqual(planned_start_shown(root, "Geplanter Beginn"),
+                                 expected_de)
                 detail = must_pane(page(self.client.get(
                     f"/orders/{order.number}/detail/", **HTMX)))
                 self.assertEqual(
@@ -722,11 +729,9 @@ class NewAndEditFormSetupTests(PlanningCase):
                     expected_de)
 
                 with override_settings(ORGSYNDB_LANGUAGE="en"):
-                    en_aside = page(self.client.get(order_url(order))).find(
-                        "aside")
+                    en_root = page(self.client.get(order_url(order)))
                     self.assertEqual(
-                        dict(kv_rows(en_aside))["Planned start"]
-                        .text().strip(),
+                        planned_start_shown(en_root, "Planned start"),
                         expected_en)
                     en_detail = must_pane(page(self.client.get(
                         f"/orders/{order.number}/detail/", **HTMX)))

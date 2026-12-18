@@ -64,12 +64,12 @@ class OrderCase(TestCase):
 
 
 def history_text(root) -> str:
-    """The text of the page below the heading of the change history."""
-    text = root.text()
-    for heading in ("Änderungen", "History"):
-        if heading in text:
-            return text.split(heading, 1)[1]
-    raise AssertionError("the page shows no history")
+    """The text of the change history's table."""
+    widget = root.find(id="history")
+    table = widget.find("table") if widget is not None else None
+    if table is None:
+        raise AssertionError("the page shows no history")
+    return table.text()
 
 
 def make_product_batch(order: Any, amount: str = "5", unit: str = "g",
