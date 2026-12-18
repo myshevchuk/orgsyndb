@@ -6,6 +6,16 @@ leaves this file then.
 
 ## Wanted features
 
+- **One control for each kind of interaction.** The owner wants
+  (2026-12-18) a settled element for each kind of interaction, used
+  wherever that interaction or a similar one occurs, written down as
+  one of the most important interface requirements. Today alike
+  choices look different: the run's progress ribbon, the stage
+  composer's mode tabs and a ribbon-like row of choices proposed for
+  the task dialog's kind sit beside the new-order dialog's vertical
+  radio list. Open: the kinds of interaction (one of a few, one of
+  many, the steps of a process, a status), the element for each, and
+  the spec that holds them.
 - **Procedures in the database, before 1.0.** The owner decided on
   2026-12-02 to give up the static collection: procedures and
   synthesis sequences move from Org and Markdown files in Git into
