@@ -7,10 +7,11 @@
 - [ ] 1.3 `start` and `end` answer htmx with the refreshed page
   content
 - [ ] 1.4 `end` takes `ended`; the end dialog `/orders/<number>/end/`
-  with `Ende`, the stages done by it and the rests written off on
-  that date
-- [ ] 1.5 Edit form: `Ende` on ended orders, bounds, later stage dates
-  moved; no `Verwerfen` or `Fehlgeschlagen` in it
+  with `Ende`, closing the dialog and swapping the outline on
+  success; stages done by any ending dated on the end date; rests
+  written off on the booking day
+- [ ] 1.5 Edit form: `Ende` on ended orders, not before a stage's done
+  date; no `Verwerfen` or `Fehlgeschlagen` in it
 - [ ] 1.6 Task form `?kind=run` (`Neuer Ansatz`); the stage form
   without `Ansatz`
 - [ ] 1.7 Stage rename `/orders/<number>/stages/<id>/rename/`
@@ -36,7 +37,11 @@
   `Auftragsdaten` column; `Angelegt` in the `Änderungen` bar
 - [ ] 2.6 Order `⋯` beside `Bearbeiten` with `Verwerfen` and
   `Fehlgeschlagen`
-- [ ] 2.7 Remove the fold toggles and their script
+- [ ] 2.7 Remove the fold toggles; move their navigation (`Nächster
+  Schritt`, URL fragments) to the stage choice; default choice per
+  the spec
+- [ ] 2.8 Replace the fold tests in `test_order_outline.py` and
+  `test_browser_stage_composer.py` with stage-choice tests
 
 ## 3. Locales and docs
 
@@ -45,5 +50,6 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Area tests and browser tests of the order page
+- [ ] 4.1 Area tests and browser tests of the order page, among
+  them submitting the end dialog
 - [ ] 4.2 Owner's browser check against the mock-ups

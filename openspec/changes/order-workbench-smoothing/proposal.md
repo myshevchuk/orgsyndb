@@ -69,8 +69,11 @@ the page.
     neither after today nor before the start.
   - `Verwerfen` and `Fehlgeschlagen` leave the edit dialog for the
     order's own `⋯` beside `Bearbeiten`.
-- **Edit form:** the edit form of an ended order holds `Ende`. Moving
-  it earlier moves the done date of any stage done after it.
+- **End date rules:** stages done by an ending take the end date.
+  The end date is never before a stage's done date, and flask
+  write-offs keep their booking day.
+- **Edit form:** the edit form of an ended order holds `Ende`, within
+  the same bounds.
 - **BREAKING:** the `Stage headers` requirement is removed. Stages no
   longer fold.
 
@@ -81,6 +84,8 @@ the page.
 ### Modified Capabilities
 
 - `task-tracker`:
+  - "Order record": stages done by an ending take the end date, which
+    is never before a stage's done date.
   - "Order page": stage list, `Nacharbeit` entry, new labels, journal
     over htmx, withdrawal link, flask actions, `Keine Aufgaben`.
   - "Order actions": htmx, end dialog with a date, cancel and fail

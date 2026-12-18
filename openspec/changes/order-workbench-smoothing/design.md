@@ -58,12 +58,19 @@ earlier rounds:
   POST takes an optional `ended` and keeps today as its default, so
   existing callers keep working.
   - The dialog is the UI's path.
-  - Stages done by the end and the small rests written off take the
-    end date. Their history then tells the same day as the order.
-- **Moving the end date earlier moves later stage dates with it.** A
-  stage done after its order ended would contradict the record. The
-  small rests written off keep their booking date: the ledger is not
-  rewritten.
+  - Stages done by the end take the end date, through every path
+    that ends an order ("Order record"), so no stage is done after its
+    order ended.
+  - The small rests written off keep the booking day, as every
+    movement does. A backdated write-off could fall before the
+    opening or transfer that left the rest.
+- **The end date is never before a stage's done date.** The end
+  dialog and the edit form share this bound, and a correction never
+  moves a stage date. A stage done by the end then pins the end date
+  from below: after ending, the edit form can move `Ende` later, or
+  earlier only down to the latest stage date. Backdating happens in
+  the end dialog. Flask movements set no bound: their dates are
+  booking days, not lab events.
 - **The bare `cancel` and `fail` POSTs stay.** The audit brief asked
   to restrict `order_action` to `start` and `end`. The bare POSTs are
   already refused while a flask holds anything, so they bypass no
@@ -90,9 +97,22 @@ earlier rounds:
 
 ## Risks
 
-- **The htmx answer of `start` and `end` replaces more than the
-  outline:** the band, the cards and the outline. The answer is the
-  page's refreshed content in one swap, `#record-refresh` or its
-  equivalent. Tests check that it is not a redirect.
-- **Browser tests of folding stages go**, together with the removed
-  requirement. Tests of choosing a stage in the list replace them.
+- **The htmx answer of `start` and `end`:** `#task-outline` already
+  holds the band, the cards and the work area, so `start` answers
+  with the outline in one swap. The end dialog's form targets the
+  dialog body, and a dialog save normally triggers a separate page
+  fetch. Its success therefore closes the dialog and swaps the
+  outline in place, while validation errors stay in the dialog. A
+  browser test submits the end dialog and checks the band, the cards
+  and the work area in the same document.
+- **The fold script carries navigation.** `lab.js` uses it to reveal
+  the stage and run that `Nächster Schritt` and URL fragments name.
+  That navigation moves to choosing in the stage list. Server and
+  browser tests of disclosure markup, default open states and
+  keyboard folding (`test_order_outline.py`,
+  `test_browser_stage_composer.py`) are replaced by tests of the
+  choice: by default, the current stage; without one, `Nacharbeit`
+  while it has an open task, else the last stage.
+- **Unverified:** the audit's measurements, such as the 109 vessels
+  in the popover, come from the audit brief and were not re-measured
+  for this proposal.
