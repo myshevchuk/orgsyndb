@@ -16,6 +16,11 @@ leaves this file then.
   radio list. Open: the kinds of interaction (one of a few, one of
   many, the steps of a process, a status), the element for each, and
   the spec that holds them.
+- **Only tabs in the order page's stage list.** The vertical tab list
+  of stages (2026-12-19) also holds each stage's procedure link and
+  the `Auftrag` group heading, where ARIA expects only tabs. Open:
+  where the procedure link goes while the order page still lists each
+  stage's procedure, linking to its page.
 - **Procedures in the database, before 1.0.** The owner decided on
   2026-12-02 to give up the static collection: procedures and
   synthesis sequences move from Org and Markdown files in Git into
