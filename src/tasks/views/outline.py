@@ -475,9 +475,11 @@ def outline_context(
                 for work in (task, *by_parent[task.pk]):
                     if work.pk in open_ids:
                         stage_follow_up.append((stage.label, shown_task(work)))
-    order_work = [task for root in roots for task in (root, *by_parent[root.pk])]
+    order_work = [task for root in roots
+                  for task in (root, *by_parent[root.pk])]
     follow_up_open = editable(order) and (
-        bool(stage_follow_up) or any(task.pk in open_ids for task in order_work))
+        bool(stage_follow_up)
+        or any(task.pk in open_ids for task in order_work))
     preferred_stage = journal_stage or current
     if preferred_stage is None and stages and not follow_up_open:
         preferred_stage = stages[-1]

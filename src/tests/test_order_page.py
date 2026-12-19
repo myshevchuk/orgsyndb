@@ -671,7 +671,8 @@ class OrderWorkbenchTests(PageCase):
             lines.append(node.text())
         return lines
 
-    def assert_run_steps(self, order: Order, run, done: tuple[bool | None, ...],
+    def assert_run_steps(self, order: Order, run,
+                         done: tuple[bool | None, ...],
                          next_step: str | None) -> None:
         run_panel = run_item(self.show(order), run)
         lines = self.marked_labels(run_panel, self.STEPS)
@@ -946,7 +947,8 @@ class RunBatchesPageTests(PageCase):
             self.assertIsNotNone(link)
             self.assertEqual(link.text(), "Book withdrawal")
 
-    def test_run_flask_actions_only_for_a_flask_holding_something(self) -> None:
+    def test_run_flask_actions_only_for_a_flask_holding_something(
+            self) -> None:
         self.client.force_login(self.kl)
         empty_run = add_run(self.first)
         full = make_vessel(

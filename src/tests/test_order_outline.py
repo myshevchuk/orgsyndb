@@ -148,7 +148,8 @@ class OrderOutlineSummaryTests(OrderCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, self.next_work(order))
 
-    def test_stage_list_names_each_stage_with_its_state_and_counts(self) -> None:
+    def test_stage_list_names_each_stage_with_its_state_and_counts(
+            self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=3,
                            done=1)
         first, current, waiting = stages_of(order)

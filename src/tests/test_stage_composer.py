@@ -64,7 +64,8 @@ class DemoComposerTests(SeededCase):
         opener = first_root.find("a", href=stage_add_url(order))
         self.assertIsNotNone(opener)
         self.assertIn("data-dialog", opener.attrs)
-        self.assertIn(opener.text().lstrip("+ "), ("Stufe", "Stufe hinzufügen"))
+        self.assertIn(opener.text().lstrip("+ "),
+                      ("Stufe", "Stufe hinzufügen"))
         self.assertIsNone(composer_form(first_root, order))
         shown = self.client.get(stage_add_url(order), **HTMX)
         self.assertEqual(shown.status_code, 200)
@@ -138,7 +139,8 @@ class ComposerOrderCase(OrderCase):
                 self.assertEqual(form.get("method").lower(), "post")
                 buttons = form.find_all("button")
                 if form.get("id"):
-                    buttons.extend(root.find_all("button", form=form.get("id")))
+                    buttons.extend(
+                        root.find_all("button", form=form.get("id")))
                 self.assertTrue(any(
                     (button.get("aria-label") or button.text()) == label
                     and "disabled" not in button.attrs for button in buttons))

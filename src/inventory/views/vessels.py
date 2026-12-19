@@ -298,9 +298,10 @@ def _taking_preview_lines(vessel: Vessel, form: DisposalForm,
 def _withdrawal_preview_lines(vessel: Vessel, cleaned: dict[str, Any],
                               *, run: Task | None = None
                               ) -> list[PreviewLine]:
-    """Return the preview for withdrawing from VESSEL: its amounts under
-    its substance's name and, once the form names a valid run, the run
-    as the run choice offers it with the journal entry it names."""
+    """Return the preview for withdrawing from VESSEL the amount in
+    CLEANED: its amounts under its substance's name and, for RUN or
+    else the run in CLEANED, when either is given, the run as the run
+    choice offers it with the journal entry it names."""
     amount = cleaned.get("amount")
     named = f"{vessel.batch.substance.shown_name} · {vessel}"
     lines = [replace(line, label=named)

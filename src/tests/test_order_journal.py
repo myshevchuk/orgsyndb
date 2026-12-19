@@ -440,7 +440,8 @@ class RunFormOnThePageTests(RunJournalCase):
         self.assertEqual(
             field_value(self.form_of(root, self.first), "journal_entry"), "")
         self.assertEqual(
-            field_value(self.form_of(root, another), "journal_entry"), "CE-3/5")
+            field_value(self.form_of(root, another), "journal_entry"),
+            "CE-3/5")
 
     def test_no_form_without_a_sign_in(self) -> None:
         """Requirement: Order page (for a signed-in user)."""

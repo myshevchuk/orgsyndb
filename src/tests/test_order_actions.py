@@ -93,7 +93,8 @@ class StartTests(ActionCase):
         self.assertIn("In Arbeit", outline.text())
         self.assertIn("Fortschritt", outline.text())
         self.assertIn("Stufe 1", outline.text())
-        self.assertIsNone(outline.find("form", action=order_url(order, "start")))
+        self.assertIsNone(
+            outline.find("form", action=order_url(order, "start")))
         order.refresh_from_db()
         self.assertEqual(order.started, TODAY)
 

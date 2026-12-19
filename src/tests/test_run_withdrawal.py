@@ -1,4 +1,5 @@
-"""Choosing a vessel for a run (end-product-inventory: Withdrawals into a run)."""
+"""Choosing a vessel for a run (end-product-inventory: Withdrawals into
+a run)."""
 
 from decimal import Decimal
 from urllib.parse import urlencode
@@ -11,7 +12,8 @@ from tasks.models import Task
 
 from . import (Element, context_form, field_value, make_order, make_place,
                make_vessel, page, past, run_of, substance_for)
-from .collection_support import make_entry, make_entry_substance, make_procedure
+from .collection_support import (make_entry, make_entry_substance,
+                                 make_procedure)
 from .order_support import OrderCase, make_product_batch
 from .test_inventory_dialogs import errors_at
 

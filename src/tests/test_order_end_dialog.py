@@ -41,7 +41,8 @@ class OrderEndDialogTests(OrderCase):
         self.last.refresh_from_db()
         self.assertEqual(self.order.state, "running")
         self.assertEqual((self.last.status, self.last.done_on), ("open", None))
-        self.assertFalse(self.flask.movements.filter(kind="remainder").exists())
+        self.assertFalse(
+            self.flask.movements.filter(kind="remainder").exists())
 
     def assert_ended(self) -> None:
         self.order.refresh_from_db()
@@ -80,7 +81,8 @@ class OrderEndDialogTests(OrderCase):
                 self.assertTrue(errors_at(root, "ended"))
                 self.assert_running()
 
-    def test_backdated_htmx_end_refreshes_content_and_books_today(self) -> None:
+    def test_backdated_htmx_end_refreshes_content_and_books_today(
+            self) -> None:
         self.transfer("1.95")
         response = self.client.post(self.url, {"ended": END.isoformat()},
                                     **HTMX)

@@ -29,7 +29,8 @@ class StageChoiceBrowserTests(BrowserCase):
                            done=1)
         tasks = []
         for stage, name, task_title in zip(
-                order.stages.all(), ("Vorbereitung", "Reaktion", "Aufarbeitung"),
+                order.stages.all(),
+                ("Vorbereitung", "Reaktion", "Aufarbeitung"),
                 ("Gefäße prüfen", "Ansatz abwiegen", "Rückstand prüfen"),
                 strict=True):
             stage.name = name
@@ -79,9 +80,11 @@ class StageChoiceBrowserTests(BrowserCase):
         order = make_order(self.user, "Aspirin", started=past(1), stages=2,
                            done=2)
         first, last = order.stages.all()
-        first_task = add_task(order, stage=first, title="Erste Stufe protokolliert",
+        first_task = add_task(order, stage=first,
+                              title="Erste Stufe protokolliert",
                               status="done")
-        last_task = add_task(order, stage=last, title="Letzte Stufe protokolliert",
+        last_task = add_task(order, stage=last,
+                             title="Letzte Stufe protokolliert",
                              status="done")
         report = add_task(order, "report", title="Abschlussbericht ablegen")
         self.page.goto(order_url(order))
@@ -104,8 +107,10 @@ class StageChoiceBrowserTests(BrowserCase):
         make_notebook("KL-1", user=self.user)
         first = run_of(current, journal_entry="KL-1/9", status="failed")
         second = add_run(current)
-        first_task = add_task(order, parent=first, title="Erstes Spektrum prüfen")
-        second_task = add_task(order, parent=second, title="Zweites Spektrum prüfen")
+        first_task = add_task(order, parent=first,
+                              title="Erstes Spektrum prüfen")
+        second_task = add_task(order, parent=second,
+                               title="Zweites Spektrum prüfen")
         waiting_task = add_task(order, stage=waiting, title="Rückstand prüfen")
         url = order_url(order)
 
@@ -121,7 +126,8 @@ class StageChoiceBrowserTests(BrowserCase):
     def test_task_fragment_chooses_its_stage_and_run(self) -> None:
         order = make_order(self.user, "Aspirin", started=past(1), stages=2)
         current, waiting = order.stages.all()
-        current_task = add_task(order, stage=current, title="Reaktion notieren")
+        current_task = add_task(order, stage=current,
+                                title="Reaktion notieren")
         first = add_task(order, parent=run_of(waiting),
                          title="Ersten Rückstand wägen")
         second = add_task(order, parent=add_run(waiting),

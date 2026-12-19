@@ -133,7 +133,8 @@ class CreateTests(FormCase):
         names.discard("csrfmiddlewaretoken")
         self.assertEqual(names, NEW_FIELDS)
 
-    def test_edit_fields_follow_the_order_state_and_omit_closure_links(self) -> None:
+    def test_edit_fields_follow_the_order_state_and_omit_closure_links(
+            self) -> None:
         """Scenario: Only what a new order needs."""
         planned = make_order(self.kl)
         running = make_order(self.kl, started=past(1))

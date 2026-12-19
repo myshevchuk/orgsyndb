@@ -8,8 +8,9 @@ from django.utils import timezone
 from inventory.bookings import fill
 from inventory.models import Vessel
 
-from . import (Element, add_run, add_task, field_value, make_batch, make_item, make_order,
-               make_vessel, order_url, page, past, run_of, substance_for)
+from . import (Element, add_run, add_task, field_value, make_batch,
+               make_item, make_order, make_vessel, order_url, page, past,
+               run_of, substance_for)
 from .order_support import OrderCase
 
 
@@ -28,7 +29,8 @@ class OrderFillFromTaskTests(OrderCase):
                              item=self.item, count=10)
         batch = make_batch(self.kl, substance=self.substance, number="KL0412",
                            run=run_of(self.stage), date=date(2025, 3, 5))
-        self.flask = make_vessel(self.kl, batch, unit="g", amount="3", flask=True)
+        self.flask = make_vessel(self.kl, batch, unit="g", amount="3",
+                                 flask=True)
         fill(self.kl, self.item, count=4, vessel=self.flask)
 
     def task_fill(self) -> Element | None:

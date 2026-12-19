@@ -757,7 +757,8 @@ class TaskFormTests(OrderCase):
         runs = list(stage.tasks.filter(kind="run").order_by("position"))
         self.assertEqual(len(runs), 2)
         self.assertIsNone(runs[1].parent_id)
-        self.assertIn("Ansatz 2", page(self.client.get(order_url(order))).text())
+        self.assertIn("Ansatz 2",
+                      page(self.client.get(order_url(order))).text())
 
     def test_the_stage_task_form_refuses_a_posted_run(self) -> None:
         order = make_order(self.kl, "Aspirin", started=past(1), stages=1)
